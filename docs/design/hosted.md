@@ -778,7 +778,7 @@ hint.
 
 | Tool | Scope | What |
 |---|---|---|
-| `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link, and who opens it ("your own document: only you, signed in"); a build that failed or was cancelled is an error. `execution.taskSupport: "optional"` |
+| `cad_build` | build | `{"name", "code"?, "inputs"?}`: `POST /v1/builds`; or `{"build"}` alone, to wait for an earlier one. Its result (`BuildResult`), its text each model's line then its link, and who opens it ("your own document: only you, signed in"); a build that failed or was cancelled is an error. `execution.taskSupport: "optional"`. This server's own, not the catalogue's: the catalogue's `cad_build` (`cad build` of a script of the computer's) is `cad mcp`'s alone, and its copy leaves it out |
 | `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | read | Listed from the catalogue as it gives them to the hosted server (`tools.generated.json`: titles, descriptions, annotations, the arguments marked `hosted` as the input schema), each its read's route. A snapshot answers `{"report"}`, each picture an `image` content item (PNG, base64) beside it; an export `{"download", "said"}` and a `resource_link` to the download |
 | `cad_open` | read | `{"source"}`: `{"link", "name", "launch"}`: the page, `<ORIGIN>/p/<id>`, of the caller's own document or of a share; its listing mounts the CAD app's page (`_meta.ui.resourceUri`, below), which `launch` starts on; its text says a view opens on the document with the answer where the app shows them, so nothing more is called to show it (`cad_show` is for another document later: one called before the page has loaded and synced finds no view), and gives the link for an app that does not, with who opens it ("a share: anyone with the link", or "your own document: only you, signed in": the link does not say) |
 | `cad_show` | read | `{"source", "view"?}`: the view named, or the one heard from last, is asked to show it: `{"shown": true, "view"}`; with none open, `{"shown": false, "link"}`, its text "no view is open: call cad_open once, or give the person this link", with who opens it as `cad_open` says it |
@@ -797,8 +797,9 @@ shell takes `cad_open`'s `launch` (`{"protocol": 1, "page": "viewer", "surface":
 "browser", "version"}`, `model` and `browser` the document's link, `kind` what that page is of, `document` or
 `share`, which the link does not say; a `cad_show` the sync hands on carries its `kind` too) and loads the app through `cad_http` (`GET /app`): here the
 hosted app (`apps/mcp`'s `src/hosted/`, built as one module, `dist/hosted/app.js`), the shared viewer over one document
-or share, read as the web viewer's page of it reads it (`@cad/core`'s `openHosted`). It syncs once a second
-(`cad_sync`, the hosted shape above): a `cad_show` switches it; a new revision of the document it shows (a build) is
+or share, read as the web viewer's page of it reads it (`@cad/core`'s `openHosted`). It syncs once a second, and
+each 30 s while no one sees it, inside `VIEW_SECONDS` (`cad_sync`, the hosted shape above; an answer's `nextSyncMs`,
+where it says one, sets the pace): a `cad_show` switches it; a new revision of the document it shows (a build) is
 read behind it and replaces it when drawn, asked for only when the sync's `revisions` say it moved. The deploy's build
 copies both files into the assets (`mcp/shell.html`, 19 KB; `mcp/app.js`, 1.9 MB: the renderers, each a gzip'd chunk
 loaded when a document needs it), which the server reads through the binding; the Worker's script is unchanged.
@@ -960,8 +961,8 @@ keychain in memory.
 
 ## Publishing from a computer
 
-`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run --share SCRIPT.py` and `cad clone LINK
-[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `run.py`; the client is `cad._share.sharing`, its
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]` and `cad clone LINK
+[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`; the client is `cad._share.sharing`, its
 requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
 `missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
@@ -1004,7 +1005,7 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 | compute | cad's workers | Lambda functions running the native `cad`, an instance an account's own: a build of a model and the command's verbs, each a task (`cad_fun/tasks.py`, `cad_fun/work`) |
 | the artifact store | the disk cache (`/api/derived`) | S3 (not built yet) |
 | who is asking | one person's token | an account's credential: a personal token, an access token, a session (`cad_fun/who.py`, `cad_fun/auth`) |
-| events | the file watcher | the account's change feed, read by a WebSocket API (the feed is built; its reader is not) |
+| events | the file watcher | the account's change feed, read by the event socket, a WebSocket API (`cad_fun/events.py`, `event_socket.py`, `publisher.py`) |
 
 **What is cad's.** The service imports the local service's code wherever the two do the same thing, from `cad`
 (`packages/cad/src`, a package: no app imports another): the request and its answer, written through the local
@@ -1031,23 +1032,25 @@ written) and `tmp/` (deleted a day after it is written).
 | Table | Key | What it holds |
 | --- | --- | --- |
 | accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names |
-| documents | `id` | `account`, `kind`, `name` (its own file's), `version`, `files`, `facts`, `parameters` (what the document records), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first |
-| feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL) |
+| documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
+| feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
 | identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
 | sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires` |
 | codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window: both until they expire |
 | oauth | `pk`, `sk` | the authorization server's records, each JSON in `data` until it expires: clients (`client:<id>`), an account's grants and access tokens (`account:<account>`: `grant:<id>`, `token:<grant>:<digest>`), consents, device flows, sign-in round trips and the refresh tokens used once |
+| connections | `connection` | an open event socket, by API Gateway's id of it: its `account`, the credential that admitted it (`via`: `bearer` or `cookie`), the address it asked (`origin`), `connected`, `expires` (the table's TTL, 2 hours and 10 minutes on), and what it watches: `documents`, `places`, their digest (`named`) and the feed's `cursor` when it said so; the index `account` lists an account's |
 
-**A commit** (`Store.commit`), which a push and a build will call: every file's bytes held already (`Missing` names
+**A commit** (`Store.commit`), which a push and a build's settling call: every file's bytes held already (`Missing` names
 those that are not), then one transaction: the account's `seq` moved on by one (conditional on the number read), the
 document written (a new one conditional on no document of its id; a changed one on the version it was read at, and
 refused, `Conflict`, where the caller expected another) and the change written at that number. Two commits of one
 account at once take turns: the one whose number was taken reads it again. It changes the account's item only where
-it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every change to a document or to what
-an account's home lists has its number in the account's feed, in order, and the event stream will read the feed as
-the local stream reads the watcher: what changed after a cursor, each subject once at its latest state; a cursor
-older than the feed keeps, or of another epoch, reads the current state, as a local cursor of another watcher does.
+it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every
+change to a document or to what an account's home lists has its number in the account's feed, in order, and the event
+socket reads the feed as the local one reads the watcher (**The event socket**, below): what changed after a cursor,
+each subject once at its latest state; a cursor older than the feed keeps, or of another epoch, reads the current
+state, as a local cursor of another watcher does.
 
 **The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through an API Gateway HTTP
 API, which CloudFront forwards `/api/*` and `/p/*` to. It reads the HTTP API's request (payload 2.0) as the local
@@ -1061,20 +1064,28 @@ rest for the next read. No route holds a request open on work. Routes:
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false |
-| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `path` the document's link, `project` null; `projects` none; a project's place 404 |
-| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker` |
-| `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false: none names the event socket, which a page finds as it finds the local one |
+| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`) and `shared`; a search matches the name, the link and the location; `projects` none; a project's place 404 |
+| `POST /api/home` | a change to what the home shows, the local wire (**The account's documents**) |
+| `GET`, `PUT /api/settings` | the account's settings, the local wire (**The account's documents**) |
+| `POST /api/uploads` | links to PUT the bytes of files the account does not hold (**The account's documents**) |
+| `POST /api/documents` | a commit: the next version of the account's document of a name, or a new one (**The account's documents**) |
+| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker`; `source`, a model's sent with its source; and, to its owner alone, `location`, `shared` and `link` |
+| `DELETE /api/documents/<id>` | the document gone (**The account's documents**) |
+| `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
+| `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
 | `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
-| `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (Tasks, below) |
+| `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
+| `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (**Tasks**, below) |
 
-`/api/events`, `/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
+`/api/derived`, `/api/projects`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
 a suspended account, and for a credential without the scope the request needs (`cad:read` to read, `cad:build` to
-change something); another account's document is a 404, as one that is not there. Sign-in's routes are answered
+change something); another account's document is a 404, as one that is not there, but where it is shared (**A
+shared document**, below). Sign-in's routes are answered
 first, behind one line of `HostedApp.handle` (`auth.answers(request, response)`). The function is made once an
 instance as it starts, boto3's clients with it.
 
@@ -1102,8 +1113,10 @@ registration (RFC 7591) and client metadata documents, authorization with PKCE (
 the browser, the token endpoint (codes, refresh tokens rotated with the one before still good until the next, a
 refresh token that worked once and is refused now ending its grant, and the device grant) and revocation (RFC 7009).
 Its scopes are `cad:read` and `cad:build`; its resources `<ORIGIN>/v1` (the API) and `<ORIGIN>/mcp` (the MCP server).
-A client's address, which limits count by, is the viewer's as CloudFront gives it (`x-viewer-address`), else the HTTP
-API's (`x-cad-source-ip`, which the adapter sets, in place of any the request carried). The pages are plain HTML (their
+A client's address, which limits count by, is the viewer's as CloudFront gives it (`x-viewer-address`), taken only
+from a request that carries the stage's origin secret (`x-cad-origin-secret`, which CloudFront alone adds, and the
+adapter checks and removes), else the HTTP API's (`x-cad-source-ip`, which the adapter sets, in place of any the
+request carried): a caller of the `execute-api` address names no viewer. The pages are plain HTML (their
 look is the site's to give), never framed or cached, their forms posting to the service alone.
 
 | Path | Methods | What |
@@ -1125,7 +1138,7 @@ look is the site's to give), never framed or cached, their forms posting to the 
 | `/v1/account` | GET, DELETE | the account (`id`, `email`, `name`, `identities`), read by a token or the browser; deleted by the browser, with `{"confirm": "<its email>"}` |
 | `/v1/tokens` | GET, POST | personal tokens, listed and made by the browser |
 | `/v1/tokens/<id>` | DELETE | a personal token revoked by the browser |
-| `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); the server is not built here yet (501) |
+| `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); POST, the MCP server (**The MCP server**, below) |
 
 `/v1/account`, `/v1/tokens` and the API's resource `<ORIGIN>/v1` keep the Worker's versioned prefix, which `cad`
 and the page call today; the service's own API has none. Deleting an account ends its grants first, then deletes its
@@ -1133,27 +1146,321 @@ tokens, documents, feed, bytes, identities and the account (its sessions sign in
 
 **Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
 `github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
-`scripts/deploy/hosted_aws.py secrets` from the environment and read by the function once an instance, at its first
-need of them; a provider without both of its secrets is not offered, and no code is mailed without the key. Nothing
-secret is in the stack, the package, a log or the repository. The service's origin (`ORIGIN`, the authorization
-server's issuer) is the stack's parameter `Origin`, which the deploy script sets to CloudFront's address (a domain's,
-once there is one).
+`scripts/deploy/hosted_aws.py secrets` from the environment, and `origin-secret`, a random value the deploy makes once a
+stage and passes to the stack as the `NoEcho` parameter `OriginSecret`, which CloudFront sends the HTTP API as
+`x-cad-origin-secret`. The function reads them once an instance, at its first need of them; a provider without both of
+its secrets is not offered, and no code is mailed without the key. Nothing secret is in the stack's outputs, the
+function's environment, the package, a log or the repository. A failed read breaks only what needs a secret (a
+provider's round trip, a code mailed: `500`; `/signin` then offers no provider, and no viewer's address is believed):
+the metadata, a token's check and the rest answer as before. The service's origins (`ORIGIN`, the authorization
+server's issuer, and `MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`, which the
+deploy script sets to CloudFront's address (a domain's, once there is one).
+
+**The event socket** is `/api/events` as a WebSocket, speaking the local socket's messages
+([wire-format.md](wire-format.md): the event socket): a page says `{"watch": {"documents": [<id>], "places":
+[<place>]}, "cursor": <the last answer's, or null>}` as it connects and whenever what it watches changes, and
+`{"keepalive": true}` every four minutes; each is answered with a batch, `{"events": [{"event", "data"}], "cursor",
+"refused"?}`, and a batch of the same shape comes by itself as each change is committed. Nothing holds a connection
+here: an API Gateway WebSocket API does, and calls a function for each thing that happens on one.
+
+| Piece | What it does |
+| --- | --- |
+| `cad_fun/events.py` | `since(app, account, origin, names, cursor)`, the local `events_since`: what the documents and places named are now, or what changed of them since the cursor, read from the account's feed. The socket answers a watch with it; a caller that holds no socket (the CAD app's sync) calls it again with the cursor it was given |
+| `cad_fun/event_socket.py`, the events function | the WebSocket API's three routes. `$connect`: the handshake, held to the gates below, and a row of the connections table for one admitted. `$default`: a message, answered as the route's response; a watch is kept in the connection's row. `$disconnect`: the row deleted |
+| `cad_fun/publisher.py`, the publisher function | called by the feed table's stream with each change written (an account's in order, read as soon as it is written). It reads the account's connections (the index `account`), and says to each one that named the change's document or a place it moved a batch of what the changes it was given touched: each subject once, as it is now, with the cursor of the last change for what that connection names. A connection API Gateway says is gone has its row deleted. An account with no socket open costs one read of the index |
+
+*The handshake* passes every route's gates and the socket's own, in the local order: who is asking, the route
+table's own gate (`HostedApp._asker`, over `who.Credentials`: an `Authorization` bearer, a personal token or an access
+token for the API; or, since a browser cannot set a header on a WebSocket, the same token as `?token=`, as the local
+socket takes its own; or the page's session, whose cookie a browser sends with a WebSocket's handshake to the page's
+own origin), with `cad:read`: 401 for no one, 403 for a suspended account (whose session signs in no one) or a
+credential without `cad:read`; then an address that names nothing but `token` (400); then a browser's `Origin`, which
+must be the service's own by the local rule (403: its host and port are the `Host` asked, or the first
+`X-Forwarded-Host`, which CloudFront's function sets), which is what holds a cookie to the service's own pages. The
+handshake renews no session (the page's other requests do). It reads no viewer's address and no origin secret: the
+socket counts no limit by address, so CloudFront sends neither to the WebSocket API, and the function drops both
+should a caller send them. A caller of the WebSocket API's own address is held to the same gates; a browser's page
+there sends no cookie of the service's and cannot name the service's host. With no credential the hosted handshake
+is refused 401, where the local one is refused 403 ("engine token required"): the page's client reads both as
+refused. A refused handshake is answered with the gate's status and its
+`{"error", "hint"}` (its headers are API Gateway's: a 401's `WWW-Authenticate` does not reach the caller), and never
+becomes a connection. What API Gateway answers before the function is asked is its own: 426 with
+`Sec-WebSocket-Version: 13` and no body for a version other than 13, and a `Sec-WebSocket-Key` that is not 16 bytes is
+taken as it is (the local service answers 400). `GET /api/events` with no handshake goes to the API function, which
+answers the local 426.
+
+*The events* are the local ones: `engine`, the service's facts as `GET /api/server` says them (a deployment's, so it
+changes with the code alone); `document`, `{"id", "version", "files", "facts"?}`, the read's, or `{"id", "gone":
+true}`; `home`, `{"place", "revision"}`, the revision the home's read of the place answers at the address the socket
+was asked at (a row names its document by its link), null for a place that names nothing. A first answer says the
+service's facts, then each document, each place. There is no `settings` event yet: a page reads the account's
+settings when it loads (`GET /api/settings`), and a change in another page is not said to it. A
+name is refused as locally, alone, in `refused`: an id that is no document id, a place that is none; and a document
+that is not there or is another account's, in the same words for both (a preview's id among them). One reader
+names at most 200 documents (every one is read for each answer, since whose it is must be known), and one more is
+refused the same way.
+
+*A cursor* is `<feed>.<number>.<names>`, opaque: a digest of the account's feed (`epoch`) and the service's code
+(`instance`), the feed's number read up to, and a digest of what was named, as a local cursor names its watcher, its
+number and its names. It reads as none, and is answered with the current state, where it is of another account or
+deployment (a deployment's new code says its facts again), given for other names, ahead of the feed, more than 1,000
+changes behind it (the state is then fewer reads), or where the feed no longer keeps every change since (30 days).
+Else it is answered with the subjects that changed since, each once as it is now, in the order they last changed.
+The number is read before the state, and a watch is kept in the connection's row before the state it is answered
+with is read: a change committed after that read finds the row and is said by the publisher, one before it is in the
+answer, and one in between is said twice (a page hears a state it has as nothing new). A keepalive is answered with
+the cursor the connection's watch was answered with.
+
+*Where it differs from the local socket*, beside the above: the connection is not this service's, so it cannot ping a
+quiet page (the page's keepalive is what keeps it), close with a status of its choice (a failure of the function's
+ends the connection, which the page sees closed normally, 1000, and it connects again), or end a socket when its
+credential ends (a token that expires is held until the connection does, two hours at most). A change is said by the
+publisher within its few tries (three); past them it is dropped, and the page reads it when it next says a watch or
+connects. A deployment's new facts are said to a page when it next connects, not to the sockets open then. The index
+of an account's connections follows its table by a moment (it is eventually consistent), so a change committed within
+that moment of a connection's watch may go unsaid to it until the next.
+
+*Limits.* API Gateway carries text alone (a binary message closes the connection, 1003, as locally) of at most
+128 KiB a message (1009 past it; the local socket takes 1 MiB), in frames it documents as 32 KiB at most (a page's
+message of 130 KB in one frame was taken all the same). It drops a connection that said and heard nothing for 10
+minutes, with no close frame, and ends any connection after 2 hours; the page connects again with its cursor and is
+told what changed while it was away. A batch over 120,000 bytes is said in several, each a batch of its own, the
+cursor on the last alone (the others say `null`, so a page that leaves in between asks again from the cursor it had);
+a document whose own event is over that (about a thousand files) cannot be said and is refused by its name. The
+stage lets through 100 messages a second, 200 at once (`DefaultRouteSettings`). The events function has API
+Gateway's 29 seconds to answer a message.
+
+*How long it takes* (measured on staging, through CloudFront, from us-east, with sign-in's credentials): a
+connection opens in about 0.13 s, with a token or a session alike (0.6 to 0.8 s where the function starts anew), and
+a watch is answered in about 0.06 s. A change reaches a socket 0.1 to 0.5 s after its commit returns (on a trial stage
+before, up to 1.4 s after one that comes alone: Lambda reads a quiet stream less often). The publisher's first call
+after a deployment adds about half a second.
+
+*Through CloudFront*, a page opens `wss://<address>/api/events`. A WebSocket API answers at its stage's path alone
+(`/events`; anything below it is 403), so the behaviour for `/api/events` runs a CloudFront function that sends a
+handshake (a request with a `Sec-WebSocket-Key`: a function is not shown `Upgrade` or `Connection`) to the WebSocket
+API as `/events`, and anything else to the HTTP API (with the viewer's address, as on `/api/*`, and its origin's
+secret), each with the host the viewer asked for as `X-Forwarded-Host`. Every header but `Host` and the query are passed on, so the bearer token, the cookie, the origin
+and `token` reach the function.
+
+*What it costs* (us-east-2's list prices): a WebSocket API is $0.25 a million connection-minutes and $1.00 a million
+messages, each way, counted in 32 KiB; a function $0.20 a million calls and $0.0000133 a GB-second (arm64, 1 GiB
+here); a table $0.125 a million read units and $0.625 a million write units; CloudFront $1.00 a million requests and
+$0.085 a GB. Lambda's reads of a table's stream are not charged. So an open socket with nothing changing is about
+$0.00005 an hour: its 60 minutes ($0.000015), its fifteen keepalives and their answers ($0.00003), and the fifteen
+calls that answer them, about 9 ms each with one read of the connection's row ($0.000007). Connecting adds about
+$0.00001: CloudFront's request, three calls, the row written, changed and deleted, the first watch and its reads. A
+page open all month is about 4 cents. A million events, each one change said to one socket, are about $2.30: the
+messages ($1.00), the publisher's calls ($0.20) and their time (about 40 ms each, $0.55), its reads (the account's
+connections, its feed's epoch, the document, and the place's revision, which reads the home's rows: about $0.50 for an
+account of a few dozen documents, more for a longer home), and CloudFront's bytes (a few cents). Each further socket
+that hears the same change adds its message. Nothing is paid while no socket is open and nothing changes.
+
+**The account's documents** (`cad_fun/documents.py`, `preferences.py`, `app.py`, over `storage.py`): everything a
+client needs to put documents in an account, change them and share them, with no CAD work. Only a document's current
+version is kept; a file's bytes once an account, by their SHA-256, whatever names them; no packs, no quotas.
+
+*An upload*, `POST /api/uploads` `{"files": [{"sha256", "size", "name"?}]}` (at most 1,000), is answered `{"uploads":
+[{"sha256", "url", "method": "PUT", "headers"}], "held": [<sha256>], "expires"}`: for each file whose bytes the
+account does not hold, a link that PUTs them to their key, signed with the headers given (`content-type`
+`application/octet-stream`, `content-length`, `x-amz-checksum-sha256`, `if-none-match: *`), which the client sends as
+they are; for each it holds, its digest alone. S3 takes the bytes only of that length and SHA-256 (400 for others,
+403 for other headers) and only once (412 to a PUT of bytes held since: done). A link may be started for 15 minutes
+(S3 checks that as a request starts; the bytes may take longer). A file is one signed PUT, not a multipart upload: S3
+checks a single PUT's whole bytes against their SHA-256, where a multipart upload's checksum is a digest of its parts'
+digests, never the file's, so its bytes could not be held to the key that names them without reading them again; one
+PUT takes up to 5 GB, past the 4 GiB a document holds in all. A size said of bytes held that is not theirs is refused
+(400).
+
+*A commit*, `POST /api/documents` `{"name", "kind", "files", "source"?, "facts"?, "parameters"?, "shared"?,
+"expect"?}`, commits a document's next version of bytes the account holds:
+
+* `name`, the account's name of the document, a path (`parts/arm.xbf`): the account's document of that name is
+  found, or made (one name is one document, however many commits of it come at once: the name's claim is written in
+  the commit's transaction, on condition that none is there). A row's `name` is its own file's (`arm.xbf`), as a local
+  row's is; the name, and so its folder (`parts`), is the read's and the row's `location`;
+* `kind`, its type's id, one the service keeps (`xbf`, `step`, `stl`, `threemf`, `glb`, `dxf`; the read's `3mf` too);
+* `files`, `[{"name", "sha256", "size"?}]`: what its page draws, its own file first (of its kind's suffix), then the
+  assets its viewing reads (`sharing.asset`): what a page fetches;
+* `source`, a model's alone, the same shape: what a clone writes beside its files to build it again, each a name a
+  source takes (`sharing.source_name`: never a hidden file, settings, compiled code or a library). A page never
+  fetches it; the read lists it apart (`source`);
+* every name a path a share takes (`sharing.sharable`); no two of them one file where a system compares names
+  without their case (`sharing.collision_key`), none that would make a command in a clone's folder read a version
+  control's settings (`sharing.controlled`): as `cad push` and `cad clone` judge them;
+* `facts` (an object) and `parameters` (a list), where the client knows them; `shared`, where it says (else a new
+  document is not shared, and a next version keeps what it was); `expect`, the version it read last.
+
+It is answered with the owner's read and the document's `link`, `<origin>/p/<id>`: 201 for a new document, 200 for a
+next version, and 200, nothing written, for the version it holds (a commit sent again). Refused 409 `code`
+`missing`, `missing` the digests, where the account does not hold some file's bytes (upload them, commit again); 409
+`code` `conflict` where the document is at another version than `expect`, or moved while the commit was made; 413
+past a ceiling; 400 for anything else, saying what. A commit is the storage's transaction (**A commit**, above): the
+document's change in the account's feed, which a page watching it, or its home, hears.
+
+*Ceilings*, technical, no quota: a file at most 4 GiB (what a push sends in all, under one PUT's 5 GB); a document's
+files and source at most 1,000 together and 4 GiB together; its item at most 300 KB (its names, facts and parameters:
+a table's item holds 400 KB); a request's body 4 MiB (an upload's or a commit's); an upload's link 15 minutes; a file's
+read link 5 minutes.
+
+*A delete*, `DELETE /api/documents/<id>`, its owner's alone, answered `{"id", "gone": true}`: one transaction of the
+document, its name's claim and its change in the feed, which names it with no version, so a page watching it hears
+`{"id", "gone": true}` and its home's places move; its link answers no one after (404 to its owner, as to anyone).
+Its bytes are left: another document of the account may name them, and the index the account's documents are read
+by follows its table by a moment, so a delete of bytes no document names now could take those a commit of the same
+moment names. A sweep takes bytes no document names a day after they were written (not built yet).
+
+*A share*, `POST /api/documents/<id>/share` `{"shared": true|false}`, its owner's alone, answered with the owner's
+read: a document is shared by a flag on it. Its link is its own, `<origin>/p/<id>`; anyone with it reads the document
+as it is now, and a later commit changes what they see; unshared, it is refused them at once. No share ids, no
+version pinned, no zip. The change is numbered in the feed as any other (its version unchanged); said again it
+changes nothing.
+
+*A shared document* is read without a credential, or with any credential that is not its owner's; nothing else of
+its account answers a visitor. The routes that answer one, and nothing else:
+
+| Route | To a visitor of a shared document |
+| --- | --- |
+| `GET /p/<id>` | the page (public for any id, as before: it holds nothing of the account) |
+| `GET /api/server` | the service's facts (public, as before) |
+| `GET /api/documents/<id>` | the read, without what only its owner reads (`location`, `shared`, `link`) |
+| `GET /api/documents/<id>/file?name=` | a file of its `files` or its `source`, as its owner reads it |
+| `GET /api/documents/<id>/thumbnail` | its answer: no picture yet (404) |
+
+Any other route, and these for a document that is not shared or whose account is suspended, answer a visitor as a
+document that is not there: 401 with no credential (sign in), 404 with another account's. A visitor reaches no home,
+no other document, no change (a delete, a share, a star, a preview, a commit) and no event socket. The page of a
+shared document a visitor opens therefore reads it once: the socket admits accounts alone, and a watch names only the
+account's own documents. A visitor's watch of the one shared document would need an anonymous connection, admitted
+by the document's id alone, held under the owner's account (so the publisher reaches it), metered nowhere: a public
+surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
+push is seen by a visitor when the page is loaded again.
+
+*The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`;
+413 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving
+`recents` and `starred`); `opened`, `picture` (`png`, `version`) and `count` (`parts`, `version`) checked as the local
+service checks them and kept nowhere yet: the hosted home has no pictures or counts of parts, and orders by when a
+document changed. A document that is not the account's is the local 404 ("no document <id> is here").
+
+*The account's settings*, `GET` and `PUT /api/settings`, the local wire, kept per account (the `settings` map of the
+account's item, a section a setting, as the local settings file keeps them), checked by the local modules' own rules
+(`background`, `grid`, `language`, `navigation`, `theme`; What's new's `seen` and the notices' `dismissed` added to,
+never taken from), the whole change checked before any of it is kept, 413 over 4,096 bytes. What only a computer does
+answers as the local service answers where it cannot: `telemetry` null and a change of it 409 ("this viewer keeps no
+usage stats"), `auto_update` null and a change 409 ("this cad does not update itself"); `share` null too, the local
+switch being whether a computer pushes at all, and a change of it 409, naming a document's share. What's new's
+`release` is the minor of the release the service answers as; an account with no section yet is a new person's, who
+has seen everything up to it, which its first read keeps, so the next release's notes show.
+
+*A clone* needs a document's files with what each is, and its source: its read lists both (`files`, its own first,
+then its assets; `source`), each with its size and SHA-256, and its file route reads each of either, to its owner and
+to a visitor of a shared document alike. Nothing is missing for it; `cad clone` itself still reads the Worker's zip.
+
+*How long it takes* (measured on staging, through CloudFront, from us-east, with a personal token, the function
+warm): an upload's answer 0.14 to 0.18 s, a PUT of a few KB to S3 by its link about 0.15 s, a commit 0.15 to 0.2 s,
+a read, a share, a star or a settings change about 0.1 s each, and a page's socket hears a commit, or a delete,
+0.3 to 0.4 s after it returns.
+
+**The MCP server** (`cad_fun/mcp.py`, over `views.py`, `tunnel.py` and `tools.py`) is `<origin>/mcp` on the API
+function: the computer's tools, by their local names and shapes, over the account's documents, for an agent app that
+signed the person in (an access token of the `<origin>/mcp` audience, or a personal token). One tool set, two
+backends: where a tool here answers what the local one answers, its schema and its answer are the local ones; where
+it cannot, the difference is said below.
+
+*The transport* is Streamable HTTP, stateless, JSON only: each POST is one JSON-RPC message (a batch only where the
+version header is absent or `2025-03-26`), answered `application/json`; a notification `202`; any other method `405`
+(`Allow: POST`), a body that is not JSON `415`, an `Accept` that takes neither JSON nor an event stream `406`, a
+version header the server does not speak `400`, a message over 5 MiB `413`. Versions `2025-11-25`, `2025-06-18`,
+`2025-03-26` and `2024-11-05`; an `initialize` of another is answered with the newest. No session id is issued and
+none is read. A caller with no token, or a token of another audience (the API's, `/v1`), is challenged `401`
+(`error="invalid_token"` for the second); a tool whose scope the token lacks is `403`, `WWW-Authenticate: Bearer
+error="insufficient_scope", scope="..."`, as the Worker answers it. Reads need `cad:read`; `cad_push`, `cad_clone`,
+`cad_delete` and the CAD work need `cad:build`.
+
+*The tools*, listed in this order:
+
+| Tool | Here | Where it differs from the local tool, and why |
+| --- | --- | --- |
+| `cad_open {source}` | opens a document in a new CAD tab: its launch (`{protocol: 11, page: "viewer", model: <id>, surface: "agent", browser: <origin>/p/<id>, version}`), and in `_meta` the read (`dev.texttocad/document`), the service's facts (`dev.texttocad/server`) and the view's capability (`dev.texttocad/httpToken`) | `source` is a path in the account (`parts/arm.xbf`) or a link to a document (`<origin>/p/<id>`, or cad.fun's), never a computer's file; another account's document only where it is shared |
+| `cad_show {source, view?}` | sends a document to the thread's CAD view: `{delivered, view?, seen?, opening?}` | the same answers; which view is the thread's is told by the app's `_meta.threadId`, and a show made while a tab cad_open opened has not yet synced is held for it (a minute) |
+| `cad_list {place?, search?}` | the account's home: `recents` or `starred`, the local row's keys beside `location` and `shared` | no projects or folders: the account's documents are named by path, not kept in folders |
+| `cad_push {name, text \| content \| sha256+size}` | commits a document's next version: a small file in the call (at most 3 MiB), else an upload link | no local tool: a computer's files are already its own |
+| `cad_clone {link, folder?}` | copies a share (its files, and its source where it was shared with it) into a folder of the account; a model's scripts answered as text (up to 256 KB) | no local tool: a clone on a computer writes files there |
+| `cad_delete {source}` | deletes the account's document | the local tool forgets a file the computer keeps; here the document is the file |
+| `cad_sync {view, surface, app, model?, focused?, seen?, watch?, cursor?}` | the page's: says the view is open and takes the requests waiting for it, and answers the events of what it watches since `cursor` (`events.since`, the event socket's) | `nextSyncMs` 2000, not 1000: each sync is a function's call; the page alone calls it (`app`: the account's view capability) |
+| `cad_http {method, url, headers, body?}` | the page's: one request to this service, answered `{status, headers, body (base64), encoding?}` as the local tunnel answers it | the document's file, `/app` and `/libcad/*` are read from S3 in ranges, as bytes (the API answers a file by a `307` a page in an app's frame cannot follow) |
+| `cad_build {name, code?, model?}` | builds a model of a script of the account on the CAD functions, and answers the build's report and the `document` it committed | the local tool builds a file of the computer's; here the script's text is sent (or was, the last time) and the built `.xbf` is the next version of the account's document of that name |
+| `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | the command's verbs on a document, answered as the local tools answer: the command's JSON, a snapshot's pictures as images | the schemas are the local ones for the hosted server (`cad._mcp.catalog`); `source` is a document, and what a verb writes is answered in `downloads` (links), never at a path: an export takes a `format` and no `dst` |
+| `cad_wait {task}` | waits for a task that was still running when its call answered | no local tool: a local call blocks until the work ends, a function's call cannot |
+
+*Views.* A view is a CAD tab that syncs: the `Views` table (key `account`, `view:<id>`), one item a view with its
+surface, thread, model, when it last synced and whether it is in sight, and the requests waiting for it; a sync is one
+`UpdateItem` that says the view and takes its requests (`ALL_OLD`), a show one conditional append. A view is live for
+75 s after its last sync (30 minutes while out of sight); items expire an hour after (TTL). An account's views are
+the account's, not a connection's: the server is stateless and an app's session is unknown to it, so the thread is the
+app's `_meta.threadId` where it gives one. Where no view of the account has synced, cad_open cannot tell whether the
+app shows CAD tabs, and says so, with the browser link (the local server knows its client).
+
+*The page* is the computer's MCP app (`apps/mcp`'s `shell.html` and its `app.js`, and the viewer's core under
+`libcad/`), kept in the bucket under `site/mcp/` and `site/libcad/` (`hosted_aws.py page`), served as
+`ui://cad/<build>/app.html` (`text/html;profile=mcp-app`, the local CSP: `connectDomains` and `resourceDomains`
+`data:` and `blob:`, clipboard writes), and any build's URI is answered with the current one. It speaks the local
+wire, `cad_sync` and `cad_http`, which this server answers; its requests run in the function, as the account (their
+`authorization` and `cookie` dropped), never over the network. `apps/mcp`'s hosted page speaks the Worker's wire
+(packs, a manifest) and is not what is served here.
+
+*Limits*, Lambda's: an answer of at most 6 MB (6,291,456 bytes) and a request of at most 6 MB. A message at most
+5 MiB; an answer at most 6,000,000 bytes, a larger one refused, saying so (a tool's as its error, any other as `-32603`); `cad_http` reads at
+most 4 MiB a reply (the local tunnel's), so a page reads a large file in ranges; `cad_push` takes at most 3 MiB in the
+call (base64 grows it by a third under the request's ceiling), else answers a link to upload by.
+
+*The CAD tools* (`cad_fun/tools.py`) are tasks (**Tasks**, below): there is one task mechanism in the service, and a
+tool's call starts, waits for and reads a task exactly as `/api/tasks` does, so nothing here runs CAD and the two
+see each other's tasks. They are listed between `cad_show` and `cad_list`, only where the stack has the CAD
+functions. The verb tools' entries (name, description, input schema, annotations) are the command's own catalogue
+for the hosted server, read from `cad._mcp.catalog` as the package carries it: one source, and no generated copy is
+read by this service. A call's arguments are checked against that schema first (a refusal in the local server's
+words, and no task); `source` is resolved as every tool resolves one (a path in the account, or a link; a share by
+its link), and the rest are the task's arguments. `cad_build` needs `cad:build`, the verbs and `cad_wait` `cad:read`.
+
+A call waits up to 20 s for its task (the function answers within 29). One that ends in time is answered as the
+local tool answers: the command's JSON as the text and the structured content, a snapshot's PNGs as image content
+(at most the catalogue's eight, 3 MiB each, and no more than the answer has room for: one left out is named), a
+refusal or a failure as an error result `{"ok": false, "error", "reason", ...}`. What the hosted answer adds is
+where things are: `downloads`, each file the task wrote as `{"name", "bytes", "url"}` (an export's file, every
+picture), and `document`, what a build committed (`{"id", "kind", "name", "location", "version", "new", "link"}`,
+its `location` what `cad_show` and the verbs take as `source`). A task still going after 20 s is answered `{"task",
+"state"}` with a line saying to call `cad_wait {"task"}`, which waits as long again and answers the same way, as
+often as it is asked. MCP's own tasks (2025-11-25) are offered beside it for a client that speaks them: `tools/call`
+with `task` answers the task at once, then `tasks/get`, `tasks/result` (which waits as a call waits, and is refused
+`-32000` while the task still works, to be asked again) and `tasks/cancel`; a task's state `canceled` is MCP's
+`cancelled`.
+
+*How long it takes* (staging, through CloudFront, from us-east, with an access token an app was given): after the
+function idled 20 minutes, an `initialize` 0.79 s (a function's start), then `tools/list` 0.18 s and `cad_list`
+0.22 s; warm, `initialize`, `tools/list`, `cad_list`, `cad_show` and `cad_sync` 0.06 to 0.12 s each, `cad_push` of a
+small file and `cad_open` 0.13 to 0.16 s, a sync hearing a push 0.11 s after it returns, `cad_http` of a document's
+read 0.06 to 0.1 s, and of the 1.9 MB `/app` or a 4 MiB range of the view core about 0.4 s.
 
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
-bytes depend on its contents alone (about 1.5 MB, most of it the command's catalogue and parsers, which the tasks'
-verbs are read off): no numpy, no kernel, no page, none of `cad_fun/work`. It is imported with nothing beside it
-before it is used.
+bytes depend on its contents alone (about 1.9 MB, half of it the command's catalogue and parsers, which the tasks'
+verbs and the MCP server's verb tools are read off): no numpy, no kernel, no page, none of `cad_fun/work`. It is
+imported with nothing beside it before it is used. The API function, the events function, the publisher and the
+`finish` function run the one package, each from its own entry.
 
-**Tasks** (`cad_fun/tasks.py`) are the one way the API offers work that outlasts a request: a build of a model from
-its code, and the command's verbs on a document. The API never waits on such work; it writes the task, asks the
-function that runs it (an asynchronous invocation, the account its tenant) and answers. The function runs the
-account's code and is trusted with nothing: it is handed the task's files as links, leaves what it made under the
-task's own prefix of the bucket, and the service settles the task from that (Settling, below).
+**Tasks** (`cad_fun/tasks.py`) are the one way the service offers work that outlasts a request: a build of a model
+from its code, and the command's verbs on a document. There is one mechanism, with two callers that start, read and
+cancel the same tasks: the routes below, and the MCP server's CAD tools (**The MCP server**, above), so a task a
+tool started is read at `GET /api/tasks/<id>` and the other way. The API never waits on such work; it writes the
+task, asks the function that runs it (an asynchronous invocation, the account its tenant) and answers. The function
+runs the account's code and is trusted with nothing: it is handed the task's files as links, leaves what it made
+under the task's own prefix of the bucket, and the service settles the task from that (Settling, below). A stack
+without the CAD functions offers none of this: the routes answer 501, and the tools are not listed.
 
 | Route | What it does |
 | --- | --- |
-| `POST /api/tasks` | starts one: `{"kind": "build", "name", "code", "model"?}` or `{"kind": "inspect" \| "snapshot" \| "export" \| "dfm", "source", ...the verb's arguments, "dst"?}`; `202 {"id", "state"}` |
+| `POST /api/tasks` | starts one: `{"kind": "build", "name", "code"?, "model"?}` or `{"kind": "inspect" \| "snapshot" \| "export" \| "dfm", "source", ...the verb's arguments, "dst"?}`; `202 {"id", "state"}` |
 | `GET /api/tasks/<id>` | `{"id", "kind", "state", "created", "started", "ended", "timings", "result" \| "error"}`: `state` is `queued`, `running`, `done`, `failed` or `canceled`, its `result` or `error` there once it has ended |
 | `DELETE /api/tasks/<id>` | cancels it: one that waits is canceled at once, one that runs is asked to stop, which its function hears within a second and answers by killing what it started; `202 {"id", "state"}`, `409` for one that has ended |
 
@@ -1165,20 +1472,24 @@ another's is a 404, as one that is not there. A task is kept a day.
 
 *A build's input* is one module: `name`, its file's name in the account (`robots/arm.py`); `code`, its text (a
 million characters at most), kept among the account's bytes before the task is written, so the task holds its digest
-and the built document its source; and `model`, the function to build, which may be left out where the module
-declares one. *A verb's input* is its tool's as the command's own catalogue offers it hosted
-(`cad._mcp.catalog`, read by `cad_fun/verbs.py`: the arguments are the command's parsers', never a second list):
-`source` names a document of the account by its id, its link or its own file's name in the account, the rest are the
-command's options by their names (`query`, `camera`, `format`, ...), checked before the task starts (400, in the
-catalogue's words). `dst`, on an export, is a name in the account of the format's kind: the exported file is then
-committed there as a document.
+and the built document its source; and `model`, the function to build (`cad build FILE.py::MODEL`'s `MODEL`), which
+may be left out where the module declares one. A build that sends no `code` builds the text the name was last
+built from (the tasks table's `script:` item names those bytes), and is refused (400) where the account has none.
+*A verb's input* is its tool's as the command's own catalogue offers it hosted (`cad._mcp.catalog`, read by
+`cad_fun/verbs.py`: the arguments are the command's parsers', never a second list): `source` names a document the
+asker reads, as every caller of the service names one (`documents.named`): the account's own by its id, its link
+(`<origin>/p/<id>`, or cad.fun's) or its name in the account (`robots/arm.xbf`), or another account's share by its
+link or id; the rest are the command's options by their names (`query`, `camera`, `format`, ...), checked before the
+task starts (400, in the catalogue's words). `dst`, on an export, is a name in the account of the format's kind: the
+exported file is then committed there as a document.
 
-*A result.* A build's is `{"document": {"id", "kind", "name", "version", "new", "link"}, "report", "warm",
-"left_out", "stderr"}`: `report` is what `cad build --json` prints for the model, its files by their names in the
-account. A verb's is `{"json", "files", "document"?, "stderr"}`: `json` is the command's own answer, and each file it
-wrote (a snapshot's PNG, an export) is `{"name", "bytes", "url"}`, `url` a link that reads it from the bucket's
-temporary prefix for five minutes (signed at each read of the task, for a day); an export with a `dst` answers its
-`document` instead. A failure's `error` is `{"reason", "message", ...}`: `message` is Python's own last line or the
+*A result.* A build's is `{"document": {"id", "kind", "name", "location", "version", "new", "link"}, "report",
+"warm", "left_out", "stderr"}`: `document` is what it committed (`name` its own file's, `location` the account's
+name of it, `new` whether the account named no document so before, `link` its page), and `report` is what `cad build
+--json` prints for the model, its files by their names in the account. A verb's is `{"json", "files", "document"?,
+"stderr"}`: `json` is the command's own answer, and each file it wrote (a snapshot's PNG, an export) is `{"name",
+"bytes", "url"}`, `url` a link that reads it from the bucket's temporary prefix for five minutes (signed at each
+read of the task, for a day); an export with a `dst` answers its `document` instead. A failure's `error` is `{"reason", "message", ...}`: `message` is Python's own last line or the
 command's own refusal, `reason` the command's (`failed`, `usage`, `invalid_argument`, `wrong_type`, `not_found`) or
 the service's (`missing_package`, `timeout`, `too_large`, `canceled`, `not_started`, `lost`, `internal_error`), and a
 build's carries the build's own words in full (`error`, the model's frames) and the end of what it wrote (`stdout`,
@@ -1189,8 +1500,11 @@ writing what it made), `work` (the function's whole) and `settle` (the service's
 
 *The record* is the stack's tasks table (`account`, `sk`; each item deleted at its `expires`): `task:<id>`, the
 task (its request, state, times, result or error as JSON; a result over 200 KB is an object of the temporary prefix
-instead); `run:<id>`, one for each task of the account that has not ended; and `lock:<name>`, the build of a module
-going now. A state moves by a conditional write, to its end by whoever ends it first.
+instead); `run:<id>`, one for each task of the account that has not ended; `lock:<name>`, the build of a module
+going now; and `script:<the name's SHA-256>`, the bytes a module's name was last built from, kept with no end. A
+state moves by a conditional write, to its end by whoever ends it first. An account deleted takes all of it
+(`Tasks.forget`): each task not ended is asked to stop, every item of the account's is deleted, and so is what its
+tasks left under `tmp/tasks/<account>/`.
 
 *What a function is given.* A CAD function holds no credential of the service's (Isolation, below), so each
 invocation carries what its task needs, as links the API signs for that task alone and that die with it
@@ -1208,9 +1522,13 @@ function (`cad_fun.tasks.finished`, the API's package and role), so a task nobod
 whose function died is failed at once (`lost`; `not_started` where no instance took it in five minutes) and not at
 its deadline. What a function left is the account's own word and is checked as such: the answer's shape and size,
 each file's name, and its size and SHA-256 as S3 holds them, never as the answer claims them. A build's document
-(its file, copied within the bucket to the account's bytes by its SHA-256, with the module's code the API kept) and
-an export's with a `dst` are committed here (`Store.commit`), as the next version of the account's document of that
-name or as a new one. One settles a task at a time (a conditional claim), an ended task is never settled again, and
+(its file, copied within the bucket to the account's bytes by its SHA-256, with the module's code the API kept as
+its source) and an export's with a `dst` are committed here, through the one path every commit takes
+(`documents.commit`, which `POST /api/documents` and `cad_push` call): the next version of the account's document of
+that name, found by the name's claim item, or a new one, and one change in the account's feed, which the publisher
+says to every connection that watches the document or the home. A page that has a model open therefore hears its
+build's version on the event socket as it hears any other commit, about a third of a second after the commit. One
+settles a task at a time (a conditional claim), an ended task is never settled again, and
 the `finish` function believes a record only by the task's own word, a random key the API made for that invocation
 and keeps as its digest. A task whose function never answers and whose end never arrives is read as `failed` once
 its deadline has passed (the function's timeout and five minutes to start).
@@ -1231,16 +1549,16 @@ is a run: one command started in a scratch folder (`/tmp/cad/work`, emptied befo
 made for it, watched until it ends, is asked to stop (the task's `cancel` mark, read every second) or runs out of
 time, and every process it started found again and killed.
 
-* *A build* (`build.py`) places the module at its name and runs `cad build --json` on it: the script imported as a
-  module, never run as a program (a module that calls nothing under `__main__` still builds), its model called in
-  the script's worker. Built, the model's `.xbf` (a model that declares none: the first document it declares) is
+* *A build* (`build.py`) places the module at its name and runs the command's own program on it (`python -P -m
+  cad._internal.program --build --json FILE [MODEL]`, what `cad build` runs): the script imported as a module, never
+  run as a program (a module that calls nothing under `__main__` still builds), its model called in the script's
+  worker. The process that asks loads no kernel where the script says `import build123d as bd` (the kernel is
+  loaded at a name's first use, which is in the worker); a script that says `from build123d import Box` loads it in
+  that process too, by the package's design, which costs a warm build about 1.3 s. Built, the model's `.xbf` (a model that declares none: the first document it declares) is
   written under the task's prefix, and the service commits it with the module's code in one change, as the next
   version of the account's document whose own file has that name, or as a new one, with the model's parameters;
   what else the build wrote (a file the model derives beside its `.xbf`, a child model's document) is named in
-  `left_out` and not kept. A build has its one
-  module: another file of the account's is not placed beside it yet. Until the `cad` package of this branch has
-  `cad build`, the function runs a program of its own that answers the same (`build_program.py`), and takes the
-  package's the day it is there.
+  `left_out` and not kept. A build has its one module: another file of the account's is not placed beside it yet.
 * *A read* (`read.py`) fetches the document's files to their names (16 at a time), runs the verb as the command
   (`python -m cad._cli <verb> ... --json`, the document read in the command's own process) and answers the
   command's JSON; a verb writes into `.out/` of the run's folder, which no name of an account's is, and each file
@@ -1252,6 +1570,14 @@ time, and every process it started found again and killed.
 A build's worker (the engine's, which outlives the command on purpose) is kept between an account's builds in an
 instance, so the next build of the module starts warm; it is killed with everything else where a build fails, is
 canceled or runs out of time.
+
+*The warm-up* (`warm.py`). Lambda reads a container image as it is used, so the first invocation after an image is
+deployed waits while the kernel's files are fetched, whichever account's task it is. A deploy that changes the image
+therefore ends by asking each function to run once (`hosted_aws.py warm`, a synchronous invocation `{"warm":
+true}`), under a tenant no account has (`warm`; an account's id is 22 characters): it builds a model the image
+carries with the command's own program, the read function reads it back with `cad inspect`, and everything it
+started and wrote is gone before it answers how long it took. It is given no task, no link and no account's data,
+and an invocation that says `warm` under any other tenant runs nothing.
 
 **The CAD functions' image** (`apps/hosted/aws/Dockerfile`) is `python:3.13-slim` (Debian) for Linux x86_64 with the
 kernel's OpenGL library and the stills' font, cad's wheel of the commit with its `build123d` and `trimesh` extras,
@@ -1280,12 +1606,20 @@ instance serves one account for its whole life, so what an account's code leaves
 refused. Inside an instance nothing separates an account's code from the function that started it: a function has
 one user, and Lambda lets a process neither change it nor close itself to its own user's other processes (the
 `prctl` call that would is refused there), so the account's code can read the function's memory and environment,
-the role's temporary credentials among them. The design therefore gives a CAD function nothing worth reading. Its
-role may write its log, hold its network interfaces and have Lambda send its invocations' ends to the `finish`
-function; it names no bucket and no table. Everything of an account's comes and goes by the task's own links, which
+the role's temporary credentials among them. The design therefore gives a CAD function nothing worth reading. Each
+function has a role of its own, which names no bucket and no table: it may write to its own log group, and Lambda,
+acting in its name outside the function, may make and delete the function's network interfaces in this stack's two
+subnets with its one security group and send each invocation's end to the `finish` function. The credentials an
+account's code can read are refused even those two: every request made with them carries the function they were
+given to (`lambda:SourceFunctionArn`), wherever it is made from, and the role denies EC2 and Lambda to any request
+that does. **What a credential taken from an instance can still do** is write log events to that function's own log
+group (which nothing reads back to an account, and which costs what CloudWatch charges to take them); it can read
+nothing, of the log or of anything else. Everything of an account's comes and goes by the task's own links, which
 reach that account's files and that task's prefix alone, and what the function answers is checked by the service as
-the account's own word, which is what it may be. The `finish` function, which that role may invoke, believes a
-record only by its task's key, so a credential taken from an instance settles no task but its taker's own.
+the account's own word, which is what it may be. The `finish` function believes a record only by its task's key.
+An account's code can also call the function's own runtime interface on its instance's loopback address (read the
+invocation waiting there, or answer it): the instance is its account's alone, so what it reads is a task of its
+own, and what it answers in the function's place is again its own word.
 
 Both functions run in a network with no route out: two private subnets whose route table holds the gateway endpoint
 for S3 and nothing else (no internet gateway, no NAT gateway, no interface endpoint), the endpoint's policy letting
@@ -1305,7 +1639,7 @@ the client's whole wait and the task's own `timings`:
 | a build, its module built before in this instance (its worker warm) | 0.9 s | 0.22 s | 0.16-0.18 s | 0.34 s | 0.09-0.15 s | 0.54 s |
 | a build, a module new to a warm instance (its worker started, the kernel loaded) | 4 s | 0.22 s | 2.5-3.0 s | 2.7-3.3 s | 0.13 s | 2.9-3.5 s |
 | a build, an account's first in a while (an instance started) | 5.7-9.4 s | 0.9-1.5 s (0.5-1.0 s) | 4.1-6.8 s | 4.3-6.9 s | 0.1 s | 4.9-8.1 s |
-| the first build after an image is deployed (Lambda fetches the image as it is read) | 75 s | 5.1 s (4.4 s) | 69 s | 69 s | 0.15 s | 73 s |
+| a build with no warm-up after an image is deployed (Lambda fetches the image as it is read) | 75 s | 5.1 s (4.4 s) | 69 s | 69 s | 0.15 s | 73 s |
 | an inspect, the instance warm | 0.8-1.1 s | 0.2 s | 0.25 s | 0.35-0.4 s | 0 | 0.51-0.6 s |
 | an inspect, an instance started | 1.6 s | 0.8 s (0.3 s) | 0.34 s | 0.46 s | 0 | 0.99 s |
 | a snapshot, warm (cold: 2.8 s) | 1.3 s | 0.3 s | 0.4 s | 0.6 s | 0.04 s | 0.86 s |
@@ -1337,55 +1671,82 @@ The memory a build is given is the obvious lever: a small build fits in a tenth 
 size, not the use (Not built yet, below).
 
 **The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
-`cad-fun-production`): the bucket (private, TLS only, its lifecycle rules, CORS for reads), the four tables (deletion
-protection and point-in-time recovery in production), the function, its log (two weeks), its role (it reads the
-accounts' bytes and the site and the tables, and nothing else) and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address
-answers as CloudFront's does, every route asking who calls), and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
-and `/p/*` from the HTTP API, never cached, every header but `Host` sent on, and a CloudFront function that sends
-the host a viewer asked for as `x-forwarded-host`, which the links name, and the viewer's address as
-`x-viewer-address`. Its sign-in section, marked apart, holds sign-in's four tables, what the function may do beside
-its reads (write sign-in's tables and the tokens table, delete an account's documents, feed and bytes, read its
-secrets' path, and mail from `MailFrom` alone) and its paths in CloudFront (`/signin*`, `/signout`, `/device*`,
-`/account`, `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`, each as `/api/*`). The stack is made in two steps (its bucket
-and tables first, since the function's package is kept in that bucket). Nothing in it costs anything while it is not
-used, but what its bucket and tables keep. Its CAD functions' section, marked apart, holds the image's repository
-and the tasks table (both there from the first step), what the service may do for a task (ask either function, keep
-a build's code, sign and read what is under a task's prefix, commit what a task made), and, once the stack is given
+`cad-fun-production`, or a trial's own name, deleted when the trial is done): the bucket (private, TLS only, its
+lifecycle rules, CORS for reads and uploads), the tables (deletion protection and point-in-time recovery in production), the API
+function, its log (two weeks), its role (it reads the accounts' bytes, the site and the tables; it writes the
+accounts' bytes, by the links it signs and as the MCP server, their documents, feed and settings, and the MCP
+server's views, and nothing else)
+and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address answers as
+CloudFront's does, every route asking who calls); the sign-in section, marked apart: sign-in's four tables, what the
+API function may do beside its reads (write sign-in's tables and the tokens table, delete an account's documents,
+feed and bytes, read its secrets' path, and mail from `MailFrom` alone); the event socket's section: the WebSocket
+API, its three routes and its stage, the events function, the connections table, the feed table's stream and the
+publisher it calls, each function with a log and a role of its own (the events function's reads who is asking as the
+API function does, and holds no secret); the CAD functions' section, marked apart: the image's repository and the
+tasks table (both there from the first step), what the API function may do for a task (ask either function, and
+sign, read and clear what is under a task's prefix; a task's commit is the API's own), and, once the stack is given
 an image (`ImageUri`): the `finish` function, the network (a VPC, two private subnets, one route table, the gateway
-endpoint for S3, a security group), the CAD functions' role, their logs, the two functions and each one's
-invocation settings (no retry; an invocation not taken in five minutes dropped; every end sent to `finish`). The
-API finds the tasks table and the two functions by the names the stack gives them beside its own
-(`cad-fun-<stage>-tasks`, `-build`, `-read`). Later stages add sections beside these without moving them: the
-WebSocket API the event stream is, and a custom domain (CloudFront's aliases and certificate), each behind a parameter
-where it is optional.
+endpoint for S3, a security group), the two functions, each with its log and its role, the policy of what Lambda
+does in their name, and each one's invocation settings (no retry; an invocation not taken in five minutes dropped;
+every end sent to `finish`); and CloudFront: the static site from `site/` through an origin access
+control, the default; `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
+anything else to the HTTP API; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
+`/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) from the HTTP API, never cached, every header but `Host` sent on, and a
+CloudFront function that sends the host a viewer asked for as `x-forwarded-host`, which the links name, and the
+viewer's address as `x-viewer-address`, beside the origin secret, the HTTP API's origin's own header, which vouches for
+it. The stack is made in two steps (its bucket and tables first, since the function's package is kept in that
+bucket). The API function is told the tasks table and, where the stack has them, the two functions (`TASKS_TABLE`,
+`BUILD_FUNCTION`, `READ_FUNCTION`): without them it offers no task and lists no CAD tool. Nothing in the stack costs
+anything while it is not used, but what its bucket, its tables and its repository keep. A later stage adds a custom
+domain (CloudFront's aliases and certificate) beside these, behind a parameter.
 
-**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built, pushed and deployed too; and `delete` for any stage but production, and the operator's
-`secrets`, `token`, `seed` and, on staging, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
+*The template's size.* CloudFormation takes a template of 51,200 bytes with a request, and of 1 MB from a bucket.
+The template is 57.8 KB as it is read, a quarter of it the comments that say what each resource is for, so the
+deploy script sends it compact (`compact`: without its comment lines, the comments at its lines' ends and its blank
+lines, a block scalar's lines untouched; what CloudFormation reads is the same): 43.8 KB. Once a stage has its
+bucket, a template larger even so is sent through the bucket's `deploy/` prefix, where the packages are; only a new
+stage's first step, which has no bucket yet, must fit a request. No resource stands for this.
+
+**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
+pushed, deployed and warmed too; `warm`, the warm-up alone; and `delete` for any stage but production, and
+the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `page`, the MCP app's page
+and the viewer's core put in the bucket, `end`, a session or personal token a file holds ended and the file deleted,
+and, on any stage but production, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)`
+(`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/README.md` says how.
 
 **Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
 function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
-device flow, email codes, GitHub, sessions, tokens and the account), tasks (`test_aws_tasks.py`: each route and
-refusal, a task's life, the limits, what a function left checked and settled, an invocation's end believed by its
-task's key alone, the package and the template's names and the CAD functions' empty role) and the CAD functions (`test_aws_work.py`:
-a task started through the API, run as its function's invocation runs it with a command that stands in for `cad`
-and the stand-in bucket answering the task's links, and read back: what is placed, left and settled, the run's
-environment, a cancel and a timeout leaving no process and no file; and, where the checkout has the kernel, one build and one inspect with the command itself),
-and the package, over stand-ins for S3, DynamoDB,
-SSM, SES and the providers written for them (`aws_fakes.py`: the calls the service makes, as boto3's low-level clients
-take them, with the conditions, updates and transactions it writes), the standard library and cad's source alone; the package answers every route in a process with nothing but itself and
-the stand-ins on its path. No test reaches AWS.
+device flow, email codes, GitHub, sessions, tokens and the account), the event socket called as API Gateway and the
+feed's stream call its functions (`test_aws_events.py`), the MCP server (`test_aws_mcp.py`: the transport, the
+tools and their refusals, views, the tunnel, and the CAD tools over the tasks: a verb answered as the command
+answers it, a picture carried as an image, a task that outlasts a call waited for, MCP's own tasks), tasks
+(`test_aws_tasks.py`: each route and refusal, a task's life, the limits, what a function left checked and settled,
+an invocation's end believed by its task's key alone, a build asked again without its text, an account forgotten,
+the template's names and the CAD functions' roles) and the CAD functions (`test_aws_work.py`: a task started through
+the API, run as its function's invocation runs it with a command that stands in for `cad` and the stand-in bucket
+answering the task's links, and read back: what is placed, left and settled, the run's environment, a cancel and a
+timeout leaving no process and no file, the warm-up; and, where the checkout has the kernel, a build, an inspect and
+a warm-up with the command itself, and that the process which asks for a build loads no kernel), and the package,
+over stand-ins for S3, DynamoDB, SSM, SES,
+the providers and the WebSocket API's management client written for them (`aws_fakes.py`: the calls the service
+makes, as boto3's low-level clients take them, with the conditions, updates and transactions it writes, a table's
+stream and what each connection was told), the standard library and cad's source alone; the package answers every
+route, a watch and a change in a process with nothing but itself and the stand-ins on its path. No test reaches AWS.
 
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
 and country of a device flow's address on its page; the push and clone
-routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); a build of a module that reads
+client over the documents API and a client of the tasks (`cad push` and `cad clone` speak the Worker's today, and
+`cad build --remote` and a verb on a link have no client of `/api/tasks` yet); a build of a module that reads
 another file of the account's (a build has its one module), a build's other documents (a child model's, a derived
 file's) and the pieces a page draws a document from (one more kind of read); a build function sized to its build (a
-small one pays for ten times the memory it uses), an image whose layers Lambda still holds after a deploy that
-changed only the service's code (the first build after any deploy waits a minute for the image), and a read of a
-document of more than 64 files;
-the event stream; the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
-the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes no
-document names.
+small one pays for ten times the memory it uses); a cap on the workers an instance keeps (each module built in an
+instance leaves its worker there until the instance ends: 948 MB after builds of several modules, of the 10,240 a
+build function has); an image whose first read costs no account a wait without the deploy's warm-up (a new instance
+in a zone the warm-up did not reach still fetches what it reads); a read of a document of more than 64 files;
+the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
+of a shared document; the `settings` event; the artifact store (`/api/derived`); a document's pictures and counts of
+parts; the viewer's page on the static site; reports and takedowns; a custom domain; a sweep of bytes
+no document names.

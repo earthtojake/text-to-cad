@@ -1,6 +1,7 @@
-"""Tasks: the one way the API offers work that outlasts a request, a build of a model and each verb of the command on
-a document. The API function never waits on such work (its answer is due within seconds); it starts a task, which a
-CAD function runs (``work/``), and reads it.
+"""Tasks: the one way the service offers work that outlasts a request, a build of a model and each verb of the command
+on a document. The API function never waits on such work (its answer is due within seconds); it starts a task, which
+a CAD function runs (``work/``), and reads it. The routes here and the MCP server's CAD tools (``tools.py``) are its
+two callers, and start, read and cancel the same tasks.
 
 * ``POST /api/tasks`` ``{"kind": "build", "name", "code", "model"?}`` or ``{"kind": "inspect" | "snapshot" |
   "export" | "dfm", "source", ...the verb's arguments, "dst"?}``: ``202 {"id", "state"}``, the task queued and its
@@ -19,14 +20,16 @@ export with a ``dst``), ``cad:build``. A task is its account's: any other's is a
 
 **A build's input** is one module: ``name`` its file's name in the account (``arm.py``, ``robots/arm.py``), ``code``
 its text, ``model`` the function to build (it may be left out where the module declares one). The code is kept as
-the account's bytes first (it is the source the built document carries), so a task holds its digest, never the text.
+the account's bytes first (it is the source the built document carries), so a task holds its digest, never the text;
+and which bytes a module's name last was is kept (``script:``, below), so a build that sends no ``code`` builds the
+module as it was last sent.
 
 **A verb's input** is its tool's, as the hosted server of the command's own catalogue offers it
-(``cad._mcp.catalog``, read by ``verbs``): ``source`` names a document of the account, by its id, its link
-(``https://<host>/p/<id>``) or its own file's name in the account (``robots/arm.xbf``); the rest are the command's
-options by their names. ``dst``, which the catalogue keeps for a computer's path, is here a name in the account: an
-export is then committed there as a document (a new one, or the next version of the one of that name), where
-otherwise the file is answered as a short-lived link.
+(``cad._mcp.catalog``, read by ``verbs``): ``source`` names a document the asker reads (``documents.named``: its id,
+its link, ``https://<host>/p/<id>``, or the account's name of it, ``robots/arm.xbf``; the account's own, or a
+share's); the rest are the command's options by their names. ``dst``, which the catalogue keeps for a computer's
+path, is here a name in the account: an export is then committed there as a document (a new one, or the next version
+of the one of that name), where otherwise the file is answered as a short-lived link.
 
 **What a CAD function is given, and what is taken from it.** A CAD function runs the account's code, which can read
 whatever the function holds; so it holds no credential of the service's, and the API hands each task what it needs
@@ -39,8 +42,11 @@ The service **settles** a task from what its prefix holds (``Tasks.settle``): wh
 its invocation ends (Lambda sends each one's end to the ``finish`` function, ``finished``, so a task nobody waits
 for is settled too). What the function wrote is the account's own word, checked as such: the answer's shape, each
 file's name, its size and its SHA-256 as S3 took it. A build's document (its file, and the module's code the API
-kept) and an export's (``dst``) are committed here, by the service, as the next version of the account's document
-of that name or as a new one. One settles at a time (``settling``), and an ended task is never settled again.
+kept as its source) and an export's (``dst``) are committed here, by the service, through the one path every commit
+takes (``documents.commit``, as ``POST /api/documents`` commits): the next version of the account's document of that
+name (found by the name's claim) or a new one, numbered in the account's feed, so a page that watches the document
+hears the build's version as it hears any other. One settles at a time (``settling``), and an ended task is never
+settled again.
 
 **The record** (the tasks table, ``account`` and ``sk``; every item is deleted at its ``expires``, the table's TTL):
 
@@ -51,7 +57,12 @@ of that name or as a new one. One settles at a time (``settling``), and an ended
 * ``run:<id>``: one for each task of the account that has not ended, until its deadline: what an account runs at
   once is counted from these (``ACCOUNT_TASKS``, ``ACCOUNT_BUILDS`` of them builds);
 * ``lock:<name>``: the build of a module going now, by the module's name: one build at a time for a document, a
-  second refused (409) naming the first.
+  second refused (409) naming the first;
+* ``script:<the name's SHA-256>``: the bytes a module's name was last built from (``code``, their SHA-256), kept
+  with no end: what a build that sends no code builds, where the account still holds them.
+
+**An account deleted** takes its tasks with it (``Tasks.forget``): each one not ended is asked to stop, every item
+of the account's here is deleted, and so is what its tasks left under ``tmp/tasks/<account>/``.
 
 A task that has not ended by its ``deadline`` (the time its function may take, and ``QUEUE_SECONDS`` to start) is
 read as failed: ``not_started`` where no function took it, ``lost`` where one did and never answered (it ran out of
@@ -71,7 +82,6 @@ import time
 import uuid
 from dataclasses import dataclass
 from typing import Any, Callable
-from urllib.parse import urlsplit
 
 from cad._engine.ids import is_id
 from cad._engine.parameters import record as parameters_record
@@ -79,14 +89,16 @@ from cad._engine.parameters import recorded
 from cad._viewer.content_types import content_type_for_path
 from cad._viewer.http_app import ApiError, send_json
 from cad._viewer.kinds import file_kind
-from cad._viewer.pages import document_of_page, document_page
+from cad._viewer.pages import document_page
 
+from . import documents
+from .auth.basics import origin_of
 from .auth.store import Table
-from .storage import LINK_SECONDS, Store, Tables, _name, blob_key, error_code
+from .storage import LINK_SECONDS, Conflict, Missing, Store, Tables, TooLarge, _name, blob_key, error_code
 
 __all__ = ["ACCOUNT_BUILDS", "ACCOUNT_TASKS", "BUILD", "CANCEL", "ENDED", "Functions", "KINDS", "MAX_DOCUMENT",
-           "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "RESULT", "SECONDS", "STARTED", "STATES",
-           "Tasks", "answer", "finished", "named", "settled", "temporary_key"]
+           "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "READS", "RESULT", "SECONDS", "STARTED",
+           "STATES", "TASK_SECONDS", "Tasks", "answer", "finished", "of_environment", "settled", "temporary_key"]
 
 BUILD = "build"
 #: The verbs that are tasks: the command's own (``cad._mcp.catalog.VERBS``), which ``verbs`` reads.
@@ -144,11 +156,9 @@ def temporary_key(account: str, task: str, name: str) -> str:
     return f"tmp/tasks/{account}/{task}/{name}"
 
 
-def named(store: Store, account: str, name: str) -> dict[str, Any] | None:
-    """The account's document whose own file is ``name`` (its path in the account), the last changed where several
-    are; None for none. Read from the account's documents, the last changed first."""
-    found, _more = store.documents(account, 1 << 30)
-    return next((record for record in found if record["files"][0]["name"] == name), None)
+def _script(name: str) -> str:
+    """The sort key of the item that holds which bytes the module ``name`` was last built from."""
+    return f"script:{hashlib.sha256(name.encode('utf-8')).hexdigest()}"
 
 
 @dataclass(frozen=True)
@@ -370,13 +380,28 @@ class Tasks:
                                       ContentType="application/octet-stream", MetadataDirective="REPLACE")
         return sha
 
-    def _committed(self, account: str, name: str, files: list[tuple[str, str]],
+    def _committed(self, account: str, location: str, sha: str, source: list[tuple[str, str]] = (),
                    parameters: Any = None) -> dict[str, Any]:
-        """``files`` committed as the next version of the account's document ``name``, or as a new one."""
-        prior = named(self.store, account, name)
-        committed = self.store.commit(account, files, document=prior["id"] if prior else None, parameters=parameters)
-        return {"id": committed["id"], "kind": committed["kind"], "name": name, "version": committed["version"],
-                "new": prior is None}
+        """The bytes ``sha`` committed as the account's document named ``location`` (its own file, by that name's
+        last part), with ``source`` where it is a model's: its next version, or a new document. The one commit
+        path's (``documents.commit``), its refusals the task's."""
+        kind = file_kind(location)
+        payload: dict[str, Any] = {"name": location, "kind": kind,
+                                   "files": [{"name": location.rsplit("/", 1)[-1], "sha256": sha}]}
+        if source and kind == "xbf":  # only a model has a source
+            payload["source"] = [{"name": name, "sha256": held} for name, held in source]
+        if parameters is not None:
+            payload["parameters"] = parameters
+        try:
+            given = documents.checked_commit(payload)
+            new = self.store.claimed(account, given["location"]) is None  # the account names no document so yet
+            committed = documents.commit(self.store, account, given)
+        except (ValueError, ApiError, Missing, Conflict, TooLarge) as refused:
+            words = str(refused) if not isinstance(refused, Missing) else "the account no longer holds its bytes"
+            raise _Refused({"reason": "too_large" if isinstance(refused, TooLarge) else "failed",
+                            "message": f"{location} was made, and could not be kept as a document: {words}"}) from None
+        return {"id": committed["id"], "kind": committed["kind"], "name": committed["name"], "location": location,
+                "version": committed["version"], "new": new}
 
     def _built(self, account: str, ident: str, request: dict[str, Any], said: dict[str, Any]) -> dict[str, Any]:
         """A build's result: the file it names committed with the module's code as the document of that name."""
@@ -394,8 +419,8 @@ class Tasks:
         except Exception:  # noqa: BLE001 -- parameters that are none are not recorded
             parameters = None
         left = said.get("left_out") if isinstance(said.get("left_out"), list) else []
-        return {"document": self._committed(account, name, [(name, sha), (request["name"], request["code"])],
-                                            parameters),
+        source = [(request["name"].rsplit("/", 1)[-1], request["code"])]
+        return {"document": self._committed(account, name, sha, source, parameters),
                 "report": report, "warm": said.get("warm") is True,
                 "left_out": [{"name": _text(each.get("name"), 500), "bytes": each.get("bytes")} for each in left[:100]
                              if isinstance(each, dict) and isinstance(each.get("bytes"), int)],
@@ -418,7 +443,7 @@ class Tasks:
         dst = request.get("dst")
         if dst is not None and len(names) == 1:
             sha = self._kept(account, temporary_key(account, ident, OUT + names[0]), MAX_DOCUMENT)
-            result["document"] = self._committed(account, dst, [(dst, sha)])
+            result["document"] = self._committed(account, dst, sha)
             return result
         total = 0
         for name in names:
@@ -434,8 +459,10 @@ class Tasks:
                             "at most"})
         return result
 
-    def _grant(self, account: str, ident: str, files: list[tuple[str, str]], seconds: int) -> dict[str, Any]:
-        """What the task's invocation carries to work with (the module): links signed here, for it alone."""
+    def _grant(self, account: str, ident: str, files: list[tuple[str, str]], seconds: int,
+               owner: str | None = None) -> dict[str, Any]:
+        """What the task's invocation carries to work with (the module): links signed here, for it alone. The
+        files are ``owner``'s bytes (the account's own, unless it reads a share)."""
         s3, bucket, prefix = self.store.s3, self.store.bucket, temporary_key(account, ident, "")
 
         def link(key: str) -> str:
@@ -445,7 +472,7 @@ class Tasks:
             Bucket=bucket, Key=prefix + "${filename}", Fields={"x-amz-checksum-algorithm": "SHA256"},
             Conditions=[["content-length-range", 0, MAX_UPLOAD], {"x-amz-checksum-algorithm": "SHA256"},
                         ["starts-with", "$x-amz-checksum-sha256", ""]], ExpiresIn=seconds)
-        return {"files": [{"name": name, "url": link(blob_key(account, sha))} for name, sha in files],
+        return {"files": [{"name": name, "url": link(blob_key(owner or account, sha))} for name, sha in files],
                 "upload": {"url": form["url"], "prefix": prefix,
                            "fields": {name: value for name, value in form["fields"].items() if name != "key"}},
                 "marks": {STARTED: link(prefix + STARTED), CANCEL: link(prefix + CANCEL)}}
@@ -455,8 +482,9 @@ class Tasks:
     def start(self, account: str, kind: str, request: dict[str, Any], scope: str,
               files: list[tuple[str, str]]) -> dict[str, Any]:
         """A task of ``account`` queued and its function asked to run it on ``files`` (``(name, sha256)`` each, the
-        account's bytes it places): its item. Refused (``ApiError``) where the account runs as many as it may, where
-        the module is being built already, or where no function takes it."""
+        bytes it places: the account's, or those of the account ``request`` names, a share's): its item. Refused
+        (``ApiError``) where the account runs as many as it may, where the module is being built already, or where
+        no function takes it."""
         now = self.clock()
         function = KINDS[kind]
         running = [each for each in self.table.query("#account = :account AND begins_with(#sk, :run)",
@@ -491,7 +519,7 @@ class Tasks:
             asked = {key: value for key, value in request.items() if key in ("name", "model", "arguments")}
             self.invoke(getattr(self.functions, function), account, {
                 "account": account, "task": ident, "kind": kind, "created": now, "key": word, "request": asked,
-                **self._grant(account, ident, files, int(deadline - now))})
+                **self._grant(account, ident, files, int(deadline - now), request.get("account"))})
         except Exception as error:  # noqa: BLE001 -- whatever kept the function from being asked ends the task
             self._ended(task, "failed", was="queued",
                         error={"reason": "not_started", "message": "the task's function could not be asked to run it"})
@@ -567,39 +595,43 @@ class Tasks:
 
     # --- what a request asks ---------------------------------------------------------------------------------------
 
-    def build_request(self, account: str, body: dict[str, Any]) -> tuple[dict[str, Any], list[tuple[str, str]]]:
-        """A build's request, checked, its code kept among the account's bytes: ``{"name", "model", "code"}``,
-        ``code`` its SHA-256; and the file its function places, the module."""
-        unknown = sorted(set(body) - {"kind", "name", "code", "model"})
+    def build_request(self, account: str, given: dict[str, Any]) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+        """A build's request (``{"name", "code"?, "model"?}``), checked, its code kept among the account's bytes:
+        ``{"name", "model", "code"}``, ``code`` its SHA-256; and the file its function places, the module. With no
+        code, the module is the bytes its name was last built from."""
+        unknown = sorted(set(given) - {"name", "code", "model"})
         if unknown:
             raise ValueError(f"a build takes name, code and model, not {', '.join(unknown)}")
-        name, code, model = body.get("name"), body.get("code"), body.get("model")
+        name, code, model = given.get("name"), given.get("code"), given.get("model")
         if not isinstance(name, str) or not name.endswith(".py"):
             raise ValueError('a build names its module, a .py file: "name": "arm.py" (in a folder: "robots/arm.py")')
         _name(name)
         if any(part.startswith(".") for part in name.split("/")):
             raise ValueError(f"{name} names a hidden file or folder: a module's name starts with none")
-        if not isinstance(code, str) or not code.strip() or len(code) > MAX_CODE:
-            raise ValueError(f'a build sends its module\'s text: "code", {MAX_CODE} characters at most')
         if model is not None and (not isinstance(model, str) or not _MODEL.fullmatch(model)):
             raise ValueError('"model" is the function to build, by its name')
-        sha = self.store.put_blob(account, code.encode("utf-8"))
+        if code is None:
+            kept = self.table.get(account=account, sk=_script(name))
+            if kept is None or self.store.held(account, kept["code"]) is None:
+                raise ValueError(f'{name} has no text in the account to build again: send it, "code"')
+            sha = kept["code"]
+        elif not isinstance(code, str) or not code.strip() or len(code) > MAX_CODE:
+            raise ValueError(f'a build sends its module\'s text: "code", {MAX_CODE} characters at most')
+        else:
+            sha = self.store.put_blob(account, code.encode("utf-8"))
+            self.table.put({"account": account, "sk": _script(name), "name": name, "code": sha, "at": self.clock()})
         return {"name": name, "model": model, "code": sha}, [(name, sha)]
 
-    def read_request(self, account: str, kind: str, body: dict[str, Any],
-                     host: str) -> tuple[dict[str, Any], list[tuple[str, str]]]:
-        """A verb's request, checked against the command's own catalogue: ``{"kind", "document", "version",
-        "arguments", "dst"}``, the document the account's that ``source`` names, as it is now; and the files its
-        function places, the document's, its own first."""
+    def read_request(self, account: str, kind: str, arguments: dict[str, Any], record: dict[str, Any],
+                     dst: Any = None) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+        """A verb's request on the document ``record`` (one the account reads: its own, or a share), its
+        ``arguments`` (the tool's, but its source) checked against the command's own catalogue: ``{"kind",
+        "document", "account", "version", "arguments", "dst"}``, the document as it is now and whose it is; and the
+        files its function places, the document's, its own first."""
         from . import verbs  # the catalogue, read off the command's parsers: only a verb's task needs it
 
-        arguments = {key: value for key, value in body.items() if key not in ("kind", "source", "dst")}
         if len(json.dumps(arguments).encode("utf-8")) > MAX_ARGUMENTS:
             raise ValueError(f"a task's arguments are {MAX_ARGUMENTS} bytes of JSON at most")
-        source, dst = body.get("source"), body.get("dst")
-        if not isinstance(source, str) or not source:
-            raise ValueError(f'cad {kind} reads a document of the account: "source", {verbs.SOURCE}')
-        record = self._document(account, source, host)
         try:
             verbs.words(kind, arguments, record["files"][0]["name"])
         except verbs.Refused as refused:
@@ -607,57 +639,78 @@ class Tasks:
         if dst is not None:
             if kind != "export":
                 raise ValueError(f"cad {kind} writes no document: only an export takes dst, a name in the account")
-            if not isinstance(dst, str) or file_kind(_name(dst)) != verbs.kind_of(arguments["format"]):
+            if not isinstance(dst, str) or file_kind(dst) != verbs.kind_of(arguments["format"]):
                 raise ValueError(f'"dst" is the exported document\'s name in the account, a {arguments["format"]} '
                                  f"file's (exports/part.{arguments['format']})")
+            documents.checked_commit({"name": dst, "kind": file_kind(dst),
+                                      "files": [{"name": dst.rsplit("/", 1)[-1], "sha256": "0" * 64}]})
         files = record["files"]
         size = sum(int(each.get("size") or 0) for each in files)
         if len(files) > MAX_PLACED or size > MAX_PLACED_BYTES:
             raise ValueError(f"{files[0]['name']} is {len(files)} files of {size} bytes: a task reads a document of "
                              f"{MAX_PLACED} files and {MAX_PLACED_BYTES} bytes at most")
-        return ({"kind": kind, "document": record["id"], "version": record["version"], "arguments": arguments,
-                 "dst": dst}, [(each["name"], each["version"]) for each in files])
+        return ({"kind": kind, "document": record["id"], "account": record["account"], "version": record["version"],
+                 "arguments": arguments, "dst": dst}, [(each["name"], each["version"]) for each in files])
 
-    def _document(self, account: str, source: str, host: str) -> dict[str, Any]:
-        """The account's document ``source`` names: by its id, its page's link on this service, or its own file's
-        name in the account. 404 for none, or another account's."""
-        ident = source
-        if "://" in source:
-            link = urlsplit(source)
-            ident = document_of_page(link.path) if link.netloc == host else None
-        if ident is not None and is_id(ident):
-            record = self.store.document(ident)
-            record = record if record is not None and record["account"] == account else None
-        else:
-            record = named(self.store, account, source) if "://" not in source else None
-        if record is None:
-            raise ApiError(404, f"no document {source} is here",
-                           "name a document of the account by its id, its link or its file's name in the account")
-        return record
+    def picture(self, account: str, ident: str, name: str, most: int) -> bytes | None:
+        """The bytes of the file ``name`` the account's task left, where they are ``most`` bytes at most."""
+        key = temporary_key(account, ident, OUT + name)
+        found = self._head(key)
+        if found is None or int(found.get("ContentLength") or 0) > most:
+            return None
+        return self.store.s3.get_object(Bucket=self.store.bucket, Key=key)["Body"].read()
+
+    def forget(self, account: str) -> int:
+        """What the account's tasks hold, gone (the module's **An account deleted**): how many tasks were asked to
+        stop. The ``cancel`` mark of each of those is left where it is (its function reads it; the temporary
+        prefix lets it go in a day)."""
+        mine = self.table.query("#account = :account", {"#account": "account"}, {":account": account})
+        running = [each for each in mine if each["sk"].startswith("task:") and each.get("state") not in ENDED]
+        for task in running:
+            self.store.s3.put_object(Bucket=self.store.bucket, Key=temporary_key(account, task["id"], CANCEL),
+                                     Body=b"", ContentType="application/octet-stream")
+        for each in mine:
+            self.table.delete({"account": account, "sk": each["sk"]})
+        kept = {temporary_key(account, task["id"], CANCEL) for task in running}
+        prefix, token = temporary_key(account, "", "")[:-1], None
+        while True:
+            listed = self.store.s3.list_objects_v2(Bucket=self.store.bucket, Prefix=prefix,
+                                                   **({"ContinuationToken": token} if token else {}))
+            keys = [{"Key": each["Key"]} for each in listed.get("Contents", []) if each["Key"] not in kept]
+            for start in range(0, len(keys), 1000):
+                self.store.s3.delete_objects(Bucket=self.store.bucket, Delete={"Objects": keys[start:start + 1000]})
+            token = listed.get("NextContinuationToken")
+            if not token:
+                return len(running)
 
 
 # --- the routes --------------------------------------------------------------------------------------------------
 
 
 def of(app: Any) -> Tasks:
-    """The app's tasks: the ones it was given (``app.tasks``), else made once from the function's environment --
-    ``TASKS_TABLE``, ``BUILD_FUNCTION`` and ``READ_FUNCTION`` where set, else the names the stack gives them beside
-    this function's own (``cad-fun-<stage>-tasks``, ``-build``, ``-read``, as it is ``cad-fun-<stage>-api``)."""
+    """The app's tasks (``app.tasks``); 501 where the deployment has no CAD functions."""
     held = getattr(app, "tasks", None)
     if held is None:
-        stack = os.environ.get("AWS_LAMBDA_FUNCTION_NAME", "").removesuffix("-api")
-        held = app.tasks = Tasks(app.store, os.environ.get("TASKS_TABLE") or f"{stack}-tasks",
-                                 Functions(os.environ.get("BUILD_FUNCTION") or f"{stack}-build",
-                                           os.environ.get("READ_FUNCTION") or f"{stack}-read"), _invoker())
+        raise ApiError(501, "tasks are not offered by this deployment: it has no CAD functions",
+                       "nothing to send again: the deployment runs no builds and no reads")
     return held
 
 
-def _invoker() -> Callable[[str, str, dict[str, Any]], None]:
+def of_environment(store: Store, environ: Any = os.environ) -> Tasks | None:
+    """The task mechanism over the stack's tasks table and CAD functions, as the environment names them
+    (``TASKS_TABLE``, ``BUILD_FUNCTION``, ``READ_FUNCTION``); None where the stack has no CAD functions."""
+    if not (environ.get("TASKS_TABLE") and environ.get("BUILD_FUNCTION") and environ.get("READ_FUNCTION")):
+        return None
+    return Tasks(store, environ["TASKS_TABLE"], Functions(environ["BUILD_FUNCTION"], environ["READ_FUNCTION"]),
+                 _invoker(environ))
+
+
+def _invoker(environ: Any = os.environ) -> Callable[[str, str, dict[str, Any]], None]:
     """Asks a CAD function to run, as its tenant, without waiting (Lambda's asynchronous invocation)."""
     import boto3
     from botocore.config import Config
 
-    client = boto3.client("lambda", region_name=os.environ.get("AWS_REGION"),
+    client = boto3.client("lambda", region_name=environ.get("AWS_REGION"),
                           config=Config(connect_timeout=3, read_timeout=10, retries={"max_attempts": 2}))
 
     def invoke(function: str, account: str, payload: dict[str, Any]) -> None:
@@ -758,14 +811,25 @@ def _post(app: Any, tasks: Tasks, request: Any, response: Any) -> None:
     if body is None or kind not in KINDS:
         raise ValueError('a task is {"kind": ' + " | ".join(f'"{each}"' for each in KINDS) + ", ...its input}")
     seconds = _wait(request)
-    host = urlsplit(app._origin(request)).netloc
-    asked, files = (tasks.build_request(asker.account, body) if kind == BUILD
-                    else tasks.read_request(asker.account, kind, body, host))
+    given = {key: value for key, value in body.items() if key != "kind"}
+    if kind == BUILD:
+        asked, files = tasks.build_request(asker.account, given)
+    else:
+        source, dst = given.pop("source", None), given.pop("dst", None)
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError(f'cad {kind} reads a document: "source", its id, its link (https://<host>/p/<id>) or '
+                             "its name in the account (parts/bracket.xbf)")
+        record = documents.named(app, asker.account, source.strip(), origin_of(request))
+        if record is None:
+            raise ApiError(404, f"no document {source} is here",
+                           "name a document of the account by its id, its link or its name in the account, or a "
+                           "share by its link")
+        asked, files = tasks.read_request(asker.account, kind, given, record, dst)
     task = tasks.start(asker.account, kind, asked, scope, files)
     if seconds:
         ended = tasks.wait(asker.account, task["id"], seconds)
         if ended is not None and ended["state"] in ENDED:
-            return send_json(response, 200, tasks.shown(ended, app._origin(request)))
+            return send_json(response, 200, tasks.shown(ended, origin_of(request)))
         task = ended or task
     send_json(response, 202, {"id": task["id"], "state": task["state"]})
 
@@ -783,7 +847,7 @@ def _get(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> Non
     task = _owned(tasks, asker.account, ident)
     if seconds and task["state"] not in ENDED:
         task = tasks.wait(asker.account, ident, seconds) or task
-    send_json(response, 200, tasks.shown(task, app._origin(request)))
+    send_json(response, 200, tasks.shown(task, origin_of(request)))
 
 
 def _delete(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> None:

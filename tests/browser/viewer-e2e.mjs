@@ -1802,6 +1802,9 @@ async function framePolicyGate() {
     const { context, page, errors } = await newPage();
     const modules = [];
     try {
+      // The page below is answered by this test (its policy written in), so the browser takes its document for one
+      // from the public network, and its event socket to this computer's viewer needs the person's leave.
+      await context.grantPermissions(["local-network-access"]);
       await context.route(/\/[0-9a-f-]{36}$/, async (route) => {
         // Fetched from Node like openFile's requests, so closed from first use for the same reason.
         const answer = await route.fetch({ headers: { ...route.request().headers(), Connection: "close" } });

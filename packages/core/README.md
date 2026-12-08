@@ -133,8 +133,8 @@ protocol relationship never imports Python or discovers an interpreter.
 src/
   client/          # CAD service contracts and the HTTP adapter; the Documents interface's
                    #   backends: engineDocuments.js (a local engine's, its bytes through
-                   #   fileCache.js, its changes from a host's events port: eventStream.js
-                   #   is the web's), localFiles.js (one document read from a set of
+                   #   fileCache.js, its changes from a host's events port, applied by
+                   #   eventFeed.js: eventSocket.js is the web's), localFiles.js (one document read from a set of
                    #   files, with no engine: files in hand or a share's), share.js (a
                    #   share opened by its link; a hosted document or share by its
                    #   page); libcad.js: a kernel document's exports made in the page
@@ -267,7 +267,7 @@ none. An engine's client reads it by the engine's document routes (`client/engin
 /api/documents/<id>` or `?path=`, its files at `GET /api/documents/<id>/file?name=`) with the client's own fetch,
 through the page's one bounded memory of files keyed by document, name and version (`client/fileCache.js`, with the
 host's store behind it where it gives one: `store`), its changes heard from the host's events port (`events`: the
-web's one stream per tab, `client/eventStream.js`; the CAD app's sync); a share's and a file's in hand never change.
+web's one socket per tab, `client/eventSocket.js`; the CAD app's sync; each answer applied by `client/eventFeed.js`); a share's and a file's in hand never change.
 The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module is beside the page
 (`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
 serves them from the libcad package, the share service from the viewer's build, which puts a copy there), read with

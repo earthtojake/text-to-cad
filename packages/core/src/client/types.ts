@@ -176,7 +176,8 @@ export interface CadDocuments {
   open(ref: string, options?: CadRequestOptions & { keep?: boolean }): Promise<CadDocument>;
 }
 /**
- * One engine event (`GET /api/events`' `event:` and `data:`, or a sync's `events`): `engine`, `document`, `build`,
+ * One engine event (an item of an events answer's `events`, `{ event, data }`, whichever carried it: the page's event
+ * socket, `GET /api/events`, or a sync's answer): `engine`, `document`, `build`,
  * `home`, `settings`, and `refused` (`{ kind: 'document' | 'place' | 'watch', name?, error }`: a
  * name the engine would not watch, or all it was asked to watch, `watch`, and why); and `connection`
  * (`{ connected }`), which every host's port says to every subscriber when its engine goes away and when it is back
@@ -187,7 +188,7 @@ export interface CadEngineEvent { event: string; data: any }
  * How a host hears its engine's events (an engine backend's `watch`): `subscribe` names the
  * documents (by id) and the home's places it watches, and hears every event of them, the first
  * ones the current state; it answers how to stop. A host merges what every subscription names into one feed (a tab's
- * one stream, a view's one sync).
+ * one socket, a view's one sync), whose answers one applier hands on (`createEventFeed`).
  */
 export interface CadEventsPort {
   subscribe(watched: { documents?: readonly string[]; places?: readonly string[] },
@@ -358,9 +359,12 @@ export interface EngineFacts {
   update: CadUpdateState | null;
   notices: CadNotice[];
 }
-/** `GET /api/server`: the engine's facts, the system its file manager is, what it does for who asks. */
+/**
+ * `GET /api/server`: the engine's facts, the system its file manager is (null where it has none of the viewer's, as a
+ * hosted service), what it does for who asks.
+ */
 export interface WorkspaceServer extends EngineFacts {
-  platform: 'darwin' | 'win32' | 'linux';
+  platform: 'darwin' | 'win32' | 'linux' | null;
   capabilities: WorkspaceCapabilities;
 }
 /**

@@ -1,12 +1,11 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Boxes, Clapperboard, Cpu, Layers, ListTree, Move3d, MoreHorizontal, Search, SlidersHorizontal, Waypoints } from "lucide-react";
+import { Search } from "lucide-react";
 import { useI18n } from "@cad/ui/i18n";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@cad/ui/primitives/dropdown-menu";
+import { ScrollArea } from "@cad/ui/primitives/scroll-area";
 import { TreeFilterInput } from "@cad/ui/primitives/tree-filter";
 import { TreeRowHeading, TreeRowsLoading } from "@cad/ui/primitives/tree-row";
 import { PILL_CLASS } from "@cad/ui/primitives/pill";
 import { cn } from "@cad/ui/utils";
-import { FLOATING_SURFACE_CLASS } from "../../../lib/floatingSurface.js";
 import { ChangedDot } from "../tools/ChangedDot.jsx";
 import { ToolStackContext } from "../tools/ToolStack.jsx";
 import { FilePanelContext, hasLegacyFilePanel, legacyFilePanel, legacyFilePanelTab, readFilePanel, withoutLegacyFilePanel } from "../../../file-viewer/filePanel.js";
@@ -39,8 +38,9 @@ import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
  *   `useFlatPanel()` (a tab it does not cover reads none), and a tab whose results the arrow keys walk registers its
  *   keys there (the Parts' and the Nets'): the arrows go through the groups in order (`keyed`: the group whose cursor
  *   is drawn), Enter picks under the cursor.
- * - **The tabs** take the head row's width as they fit it, measured; those that do not fit are a ⋯ menu's items at the
- *   row's end, with their icons (`fitTabs`), and the open tab always shows.
+ * - **The tabs** are one row that scrolls sideways where they do not all fit (`TabStrip`): every tab is in it, none
+ *   behind a menu. An edge with more tabs past it fades out (`tabStripFades`), and the open tab is scrolled clear of the
+ *   fades as it is chosen (`revealTab`). A mouse's wheel scrolls it sideways, as a trackpad and a finger do.
  * - **Two ways to be shown**: `docked` over the picture's left edge, nothing moving for it, its
  *   width the person's (a grip on its right edge, kept); `page`, on a phone, the whole of the sidebar sheet it is in,
  *   the same head, tabs, search and rows as docked (no grip, no Back); a pick in it closes it.
@@ -123,36 +123,97 @@ export function useFlatPanelState({ frameRef, kind, toolStack, onToolStackChange
 }
 
 // The panel's lines, surface, head row, scroller and grip are `file-viewer/PanelSurface.jsx`'s.
+/** How far an edge of the tab strip fades out while there are more tabs past it. */
+export const TAB_FADE_PX = 24;
+
 /**
- * Which tabs the head's row shows, measured: `ids` in order, `widths` each one's drawn width, `room` the row's width
- * for tabs (and the ⋯ menu's button, `more` wide), `gap` between them. Every tab that fits shows; where they do not
- * all fit, the row ends with ⋯ and the tabs that do not fit beside it are its items, in order. The open tab
- * (`active`) always shows: where it would be in the menu it takes the place of the last tab shown (more of them, as
- * its width needs). `{ visible, hidden }`, each a list of ids in the tabs' order but the swapped-in tab, last.
- * @param {{ ids: string[], widths: Map<string, number>, room: number, more: number, gap?: number, active?: string }} options
+ * Which edges of the tab strip have more tabs past them, from its scroller: `{ start, end }`, half a pixel of slack for a
+ * zoomed page's fractional scroll.
+ * @param {{ scrollLeft: number, scrollWidth: number, clientWidth: number }} scroller
  */
-export function fitTabs({ ids, widths, room, more, gap = 2, active }) {
-  const width = list => list.reduce((sum, id, at) => sum + (widths.get(id) ?? 0) + (at ? gap : 0), 0);
-  if (width(ids) <= room + 0.5) return { visible: [...ids], hidden: [] };
-  const budget = room - more - gap;
-  const visible = [];
-  for (const id of ids) {
-    if (width([...visible, id]) > budget + 0.5) break;
-    visible.push(id);
-  }
-  if (active && ids.includes(active) && !visible.includes(active)) {
-    while (visible.length && width([...visible, active]) > budget + 0.5) visible.pop();
-    visible.push(active);
-  }
-  return { visible, hidden: ids.filter(id => !visible.includes(id)) };
+export function tabStripFades({ scrollLeft, scrollWidth, clientWidth }) {
+  return { start: scrollLeft > 0.5, end: scrollLeft + clientWidth < scrollWidth - 0.5 };
 }
 
-/** A tab's icon in the ⋯ menu: its own (`icon`), else its kind's by its id. */
-const TAB_ICONS = Object.freeze({ tree: Boxes, parameters: SlidersHorizontal, position: Move3d, animation: Clapperboard, parts: Cpu, nets: Waypoints,
-  layers: Layers, hierarchy: ListTree });
+/**
+ * Where the tab strip scrolls to show a tab whole and clear of the fades (`fade` either side of it, where there is room
+ * past it), moving as little as it can: `left` and `right` are the tab's edges in the strip's content.
+ * @param {{ left: number, right: number, scrollLeft: number, scrollWidth: number, clientWidth: number, fade?: number }} options
+ */
+export function revealTab({ left, right, scrollLeft, scrollWidth, clientWidth, fade = TAB_FADE_PX }) {
+  let next = scrollLeft;
+  if (right + fade > next + clientWidth) next = right + fade - clientWidth;
+  if (left - fade < next) next = left - fade;
+  return Math.min(Math.max(0, scrollWidth - clientWidth), Math.max(0, next));
+}
+
+/**
+ * The head's tabs, one row that scrolls sideways where they do not all fit, with no bar: a trackpad's or a finger's
+ * swipe scrolls it, and so does a mouse's wheel (its up and down taken as left and right while there is room that way).
+ * An edge with more tabs past it fades out over `TAB_FADE_PX` (a mask, so it reads on any surface), and only then. The
+ * open tab (`active`) is scrolled into view, clear of the fades, whenever it changes or the strip is resized. The pills'
+ * focus ring is drawn outside them, so the row is padded by the ring's width inside its scroller and hangs out by as
+ * much: nothing moves for it, and the ring is never cut off.
+ * @param {{ label: string, active?: string, children: import("react").ReactNode }} props
+ */
+function TabStrip({ label, active, children }) {
+  const viewport = useRef(null);
+  const activeRef = useRef(active);
+  activeRef.current = active;
+  const [fades, setFades] = useState({ start: false, end: false });
+  const update = useCallback(() => {
+    const element = viewport.current;
+    if (!element) return;
+    const next = tabStripFades(element);
+    setFades(current => (current.start === next.start && current.end === next.end ? current : next));
+  }, []);
+  const reveal = useCallback(() => {
+    const element = viewport.current;
+    const tab = activeRef.current == null ? null : element?.querySelector(`[data-flat-panel-tab="${CSS.escape(activeRef.current)}"]`);
+    if (tab && element.clientWidth) {
+      const box = element.getBoundingClientRect(), at = tab.getBoundingClientRect();
+      const next = revealTab({ left: at.left - box.left + element.scrollLeft, right: at.right - box.left + element.scrollLeft,
+        scrollLeft: element.scrollLeft, scrollWidth: element.scrollWidth, clientWidth: element.clientWidth });
+      if (Math.abs(next - element.scrollLeft) > 0.5) element.scrollLeft = next;
+    }
+    update();
+  }, [update]);
+  useLayoutEffect(() => { reveal(); }, [active, reveal]);
+  useLayoutEffect(() => {
+    const element = viewport.current;
+    if (!element) return undefined;
+    // A wheel's turn (up and down) scrolls the row sideways while it can go that way; a sideways swipe is the browser's.
+    const onWheel = event => {
+      if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) return;
+      const room = element.scrollWidth - element.clientWidth;
+      const step = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? element.clientWidth : 1);
+      const next = Math.min(room, Math.max(0, element.scrollLeft + step));
+      if (room <= 0 || Math.abs(next - element.scrollLeft) < 0.5) return;
+      event.preventDefault();
+      element.scrollLeft = next;
+    };
+    element.addEventListener("wheel", onWheel, { passive: false });
+    // The strip resized (the panel's grip, a translation, a tab arriving): the fades again, and the open tab in view.
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => reveal());
+    observer?.observe(element);
+    const content = element.querySelector("[data-flat-panel-tabs]");
+    if (content) observer?.observe(content);
+    return () => { element.removeEventListener("wheel", onWheel); observer?.disconnect(); };
+  }, [reveal]);
+  const mask = fades.start || fades.end
+    ? `linear-gradient(to right, ${fades.start ? `transparent, #000 ${TAB_FADE_PX}px` : "#000"}, ${fades.end ? `#000 calc(100% - ${TAB_FADE_PX}px), transparent` : "#000"})`
+    : undefined;
+  return <ScrollArea orientation="horizontal" scrollbar={false} className="-mx-0.5 min-w-0 flex-1" viewportRef={viewport}
+    viewportProps={{ onScroll: update, style: mask ? { maskImage: mask, WebkitMaskImage: mask } : undefined }}
+    data-flat-panel-tab-row="" data-fade-start={fades.start ? "" : undefined} data-fade-end={fades.end ? "" : undefined}>
+    <div role="tablist" aria-label={label} className="flex w-max items-center p-0.5" style={{ gap: TAB_GAP_PX }} data-flat-panel-tabs="">
+      {children}
+    </div>
+  </ScrollArea>;
+}
 
 // The head's row is 32px (the 28px pills and 4px), so with the 8px round it the head's rule is on the strip's bottom
-// line. It holds the tabs, then ⋯ where some do not fit, then the search's icon.
+// line. It holds the tabs, then the search's icon.
 /** The sections (`ToolPanel` ids) that are a file's structure, which the search covers: the Model tree, the Links. */
 const STRUCTURE_SECTIONS = new Set(["tree"]);
 /** Whether the search covers a tab (a tree-like one): a structure section, or a tab handed in unless it says `search: false`. */
@@ -238,7 +299,7 @@ function rowlessTabs(body, searchable) {
 
 /**
  * @param {{ mode: "docked" | "page", open: boolean, onClose(): void, label: string,
- *   searchLabel: string, tabs: { id: string, label: string, content: import("react").ReactNode, search?: boolean, icon?: import("react").ComponentType }[],
+ *   searchLabel: string, tabs: { id: string, label: string, content: import("react").ReactNode, search?: boolean }[],
  *   tab: string, onTabChange(id: string): void, width: number, maxWidth: number, onWidthChange(width: number): void,
  *   focusSearch: number, peek?: boolean, peekLeaving?: boolean, peekEntered?: boolean, onPeekExited?: () => void, surfaceRef?: import("react").Ref<HTMLElement>,
  *   surfaceProps?: object | null, loading?: boolean }} props
@@ -411,43 +472,17 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
   // tab labels' line.
   const single = tabs.length === 1 ? tabs[0] : null;
 
-  // The row's tabs as they fit it, measured (`fitTabs`): a hidden ruler draws every tab as the row would, and the row
-  // says how wide it is; both are watched, so a resize, a translation or a count measures again.
-  const row = useRef(null), ruler = useRef(null);
-  const ids = tabs.map(entry => entry.id);
-  const [fitted, setFitted] = useState(null);
-  const measure = useCallback(() => {
-    // Layout widths (`offsetWidth`, untouched by a transform); a row or a tab not laid out (0) is not measured: every tab shows.
-    const room = row.current?.offsetWidth ?? 0, rulers = ruler.current;
-    const widths = new Map([...(rulers?.querySelectorAll("[data-tab-ruler]") ?? [])].map(node => [node.getAttribute("data-tab-ruler"), node.offsetWidth]));
-    if (!room || !widths.size || [...widths.values()].some(value => !value)) { setFitted(null); return; }
-    // ⋯ and the 4px before it, less the tabs' own gap `fitTabs` counts.
-    const more = (rulers.querySelector("[data-more-ruler]")?.offsetWidth || 28) + ICON_GAP_PX - TAB_GAP_PX;
-    const next = fitTabs({ ids: [...widths.keys()], widths, room, more, gap: TAB_GAP_PX, active: activeRef.current });
-    setFitted(current => (current && current.visible.join() === next.visible.join() && current.hidden.join() === next.hidden.join() ? current : next));
-  }, []);
-  useLayoutEffect(() => { measure(); }, [measure, ids.join(), tabs.map(entry => entry.label).join(), active, single, open, hidden, searchOpen]);
-  useLayoutEffect(() => {
-    if (typeof ResizeObserver === "undefined" || !row.current) return undefined;
-    const observer = new ResizeObserver(() => measure());
-    observer.observe(row.current);
-    if (ruler.current) observer.observe(ruler.current);
-    return () => observer.disconnect();
-  }, [measure, single, open, hidden, searchOpen]);
-  const visible = fitted ? fitted.visible.filter(id => ids.includes(id)) : ids;
-  const hiddenTabs = fitted ? tabs.filter(entry => fitted.hidden.includes(entry.id)) : [];
-
   const tabbed = useMemo(() => ({ tabbed: true, activeSection: displayed, searching, register, loadingTabs: rowless }), [displayed, searching, register, rowless]);
   const ids_ = id => ({ tab: `flat-panel-tab-${id}`, panel: `flat-panel-body-${id}` });
-  const tabName = (entry, on, ruled = false) => {
+  const tabName = (entry, on) => {
     return <>
       {/* The open tab's name is medium weight; every tab is as wide as its name in that weight (an unseen copy holds
           it), so choosing one moves nothing. */}
       <span className="relative grid justify-items-center">
         <span aria-hidden="true" className="invisible col-start-1 row-start-1 font-medium">{entry.label}</span>
         {/* Against the name's top-right, outside its box: the tab's width and its name's place never move for it. */}
-        {changed[entry.id] && !ruled ? <ChangedDot className="-right-[5px] -top-px" /> : null}
-        <span className={cn("col-start-1 row-start-1", on && "font-medium")} data-flat-panel-tab-name={ruled ? undefined : ""}>{entry.label}</span>
+        {changed[entry.id] ? <ChangedDot className="-right-[5px] -top-px" /> : null}
+        <span className={cn("col-start-1 row-start-1", on && "font-medium")} data-flat-panel-tab-name="">{entry.label}</span>
       </span>
     </>;
   };
@@ -464,44 +499,16 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
         event.preventDefault();
         const at = tabs.findIndex(item => item.id === entry.id), next = tabs[(at + step + tabs.length) % tabs.length];
         chooseTab(next.id);
-        requestAnimationFrame(() => head.current?.querySelector(`[data-flat-panel-tab="${CSS.escape(next.id)}"]`)?.focus());
+        // The strip has already scrolled it clear of its fades (`TabStrip`): the focus moves nothing.
+        requestAnimationFrame(() => head.current?.querySelector(`[data-flat-panel-tab="${CSS.escape(next.id)}"]`)?.focus({ preventScroll: true }));
       }}
       className={cn(TAB_CLASS, on ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent/50 hover:text-foreground")}>
       {tabName(entry, on)}
     </button>;
   };
-  // The tabs' row: the tabs that fit, ⋯ for the rest, then the search's icon (where a tab is searchable and the
-  // search is shut). A hidden ruler beside it measures every tab.
-  // The tabs stand at the row's left, ⋯ at its right, beside the search's icon: the room left over is between them.
-  const tabRow = single ? null : <div ref={row} className="relative flex min-w-0 flex-1 items-center gap-1" data-flat-panel-tab-row="">
-    <div role="tablist" aria-label={label} className="flex min-w-0 flex-1 items-center overflow-hidden" style={{ gap: TAB_GAP_PX }} data-flat-panel-tabs="">
-      {visible.map(id => tabs.find(entry => entry.id === id)).filter(Boolean).map(tabButton)}
-    </div>
-      {hiddenTabs.length ? <DropdownMenu modal={false}>
-        <DropdownMenuTrigger asChild>
-          <button type="button" aria-label={t("flatPanel.moreTabs")} className={cn(ICON_BUTTON_CLASS, "relative")} data-flat-panel-more=""
-            data-changed={hiddenTabs.some(entry => changed[entry.id]) ? "" : undefined}>
-            <MoreHorizontal aria-hidden="true" />{hiddenTabs.some(entry => changed[entry.id]) ? <ChangedDot /> : null}
-          </button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" collisionPadding={8} className={cn(FLOATING_SURFACE_CLASS, "min-w-40")} aria-label={t("flatPanel.moreTabs")}
-          data-flat-panel-more-menu="">
-          {hiddenTabs.map(entry => {
-            const Icon = entry.icon || TAB_ICONS[entry.id];
-            return <DropdownMenuItem key={entry.id} onSelect={() => chooseTab(entry.id)} data-flat-panel-more-tab={entry.id}
-              aria-label={changed[entry.id] ? t("flatPanel.tabChanged", { name: entry.label }) : undefined} data-changed={changed[entry.id] ? "" : undefined}>
-              {Icon ? <Icon className="size-4" /> : <span className="size-4 shrink-0" aria-hidden="true" />}
-              <span className="relative flex-1"><span className="relative">{entry.label}{changed[entry.id] ? <ChangedDot className="-right-[5px] -top-px" /> : null}</span></span>
-            </DropdownMenuItem>;
-          })}
-        </DropdownMenuContent>
-      </DropdownMenu> : null}
-    {/* Every tab as the row draws it, unseen, for its width. */}
-    <div ref={ruler} aria-hidden="true" className="pointer-events-none invisible absolute left-0 top-0 flex items-center" style={{ gap: TAB_GAP_PX }}>
-      {tabs.map(entry => <span key={entry.id} data-tab-ruler={entry.id} className={cn(TAB_CLASS, "font-normal")}>{tabName(entry, entry.id === active, true)}</span>)}
-      <span data-more-ruler="" className={ICON_BUTTON_CLASS} />
-    </div>
-  </div>;
+  // The tabs' row, every tab in it, scrolling sideways where they do not fit (`TabStrip`), then the search's icon (where
+  // a tab is searchable and the search is shut) at the row's right end.
+  const tabRow = single ? null : <TabStrip label={label} active={active}>{tabs.map(tabButton)}</TabStrip>;
   const searchButton = searchable.size && !searchOpen ? <button type="button" aria-label={searchLabel} className={ICON_BUTTON_CLASS} onClick={openSearch}
     data-flat-panel-search-open=""><Search aria-hidden="true" /></button> : null;
   const searchBox = searchOpen ? <TreeFilterInput label={searchLabel} placeholder={t("flatPanel.searchPlaceholder")} value={query} onChange={setQuery} onKeyDown={onSearchKeyDown}
@@ -516,7 +523,7 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
     scrollerProps={{ "data-flat-panel-scroller": "" }} foot={<PanelFoot />}
     head={<>
     {/* The head, one row as Figma's Layers panel's, the same on a phone: the tabs (or one tab's title) across its
-        width, ⋯ where some do not fit, and the search's icon at its right end; its rule 8px under it, a lone
+        width, scrolling sideways where they do not fit, and the search's icon at its right end; its rule 8px under it, a lone
         title's as the tabs' (one block). With the search open the row IS its box, the X in the icon's place: no tabs, no title. */}
       {searchOpen ? searchBox : null}
       {single && !searchOpen ? <h2 id={ids_(single.id).tab} className="flex h-control min-w-0 flex-1 items-center truncate px-1.5 text-ui font-medium text-foreground" data-flat-panel-heading=""
@@ -563,7 +570,7 @@ const TAB_PAD_PX = 6;
 const TAB_GAP_PX = 4;
 /** How far the head's boxes hang out past the panel's inset (`--panel-inset`), so what they hold stands on it: a tab's
  * pill (and the one tab's title in its place) by its own padding (`TAB_PAD_PX`), the
- * icon buttons at the row's end (⋯, the search) by theirs (a 14px glyph centred in the control: 7px on a desktop, 11 on a
+ * search's icon button at the row's end by its own (a 14px glyph centred in the control: 7px on a desktop, 11 on a
  * phone, THE scale). */
 const HEAD_END_INSET = "calc((var(--cad-control) - 14px) / 2)";
 const HEAD_INSETS = Object.freeze({ start: TAB_PAD_PX, end: HEAD_END_INSET });
@@ -572,5 +579,3 @@ const HEAD_INSETS = Object.freeze({ start: TAB_PAD_PX, end: HEAD_END_INSET });
 const SEARCH_INSETS = Object.freeze({ start: 7, end: 8 });
 /** The box hangs out past the head's padding by the difference, so its icon starts, and its X ends, on the inset. */
 const SEARCH_BOX_HANG = Object.freeze({ marginLeft: HEAD_INSETS.start - SEARCH_INSETS.start, marginRight: `calc(${HEAD_END_INSET} - ${SEARCH_INSETS.end}px)` });
-/** The room between the head row's icons (⋯ and the search) and before them: Tailwind's gap-1. */
-const ICON_GAP_PX = 4;

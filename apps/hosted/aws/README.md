@@ -20,33 +20,39 @@ service/cad_fun/            # the API function's code (the package the function 
   who.py                    # who is asking: a personal token, an access token or the browser's session
   auth/                     # sign-in and the account, the Worker's routes and wire kept (routes.py: all of them)
   function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
-  tasks.py                  # /api/tasks: a build or a verb started, read, canceled and settled; the tasks table
+  events.py                 # what changed of what a reader names since its cursor, from the account's feed
+  event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds
+  publisher.py              # the feed's stream: each change said to the account's sockets that watch it
+  tasks.py                  # the task mechanism: a build or a verb started, read, canceled and settled; /api/tasks
   verbs.py                  # the command's verbs and their arguments, read off cad's own catalogue
+  tools.py                  # the MCP server's CAD tools (cad_build, the verbs, cad_wait), each a task
   work/                     # the CAD functions' code (the image's, never the API's package)
     function.py             # the two Lambda entries, build and read: a task taken, run and answered
     carry.py                # what a task is given: its files, its upload form and its marks, as links
     build.py                # a build: the module placed, `cad build --json`, the document handed over
     read.py                 # a read: the document's files placed, one verb run, its JSON and files answered
     runs.py                 # a run: its scratch folder, its environment, every process it starts found and killed
-    build_program.py        # `cad build --json` until the package has it
+    warm.py                 # the model the image carries, which a warm-up builds
 Dockerfile                  # the CAD functions' image: cad's wheel with its kernel, and work/
-template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the functions, CloudFront
+template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the functions, the APIs, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
 
-Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES and the providers written for them
-(`tests/python/hosted/aws_fakes.py`: the calls the service makes, as boto3's low-level clients take them), with the
-standard library and cad's source alone; `scripts/test/test-hosted.sh` runs them (CI's `hosted` job), or alone:
+Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, the providers and the
+WebSocket API's management client written for them (`tests/python/hosted/aws_fakes.py`: the calls the service makes,
+as boto3's low-level clients take them), with the standard library and cad's source alone;
+`scripts/test/test-hosted.sh` runs them (CI's `hosted` job), or alone:
 
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
-  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_package \
+  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_documents \
+  tests.python.hosted.test_aws_events tests.python.hosted.test_aws_mcp tests.python.hosted.test_aws_package \
   tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_work
 ```
 
 No test reaches AWS. `test_aws_work.py` runs the CAD functions' handlers with a command that stands in for `cad`
 (Linux: a run's processes are found by `/proc`), and, where the checkout has the kernel (the native library built,
-`build123d` installed), one build and one inspect with the command itself.
+`build123d` installed), a build, an inspect and a warm-up with the command itself.
 
 ## Deploy
 
@@ -63,26 +69,35 @@ $operator token --stage staging --email me@example.com --out tmp/token    # a pe
 $operator session --stage staging --email me@example.com --out tmp/cookie # a browser's session cookie (staging)
 $operator seed --stage staging --account <account> part.step    # a document of the account: its id and link
 curl -H "Authorization: Bearer $(cat tmp/token)" "<Address>/api/home?place=recents"
+$operator seed --stage staging --account <account> --document <id> part.step    # its next version
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack deleted
 ```
 
-A stage is `staging`, `production`, or a trial's own name (a lower-case word): `--stage try1` makes `cad-fun-try1`,
-whole and apart, and `delete` removes it.
+The event socket is `wss://<Address's host>/api/events` (the bearer header from a program, `?token=<token>` or the
+session's cookie from a page of the service's own): say `{"watch": {"documents": ["<id>"], "places": ["recents"]}, "cursor": null}` and seed the document's
+next version to see its event come. A stage is `staging`, `production`, or a trial's own short name (`--stage
+trial`): a stack of its own, deleted when the trial is done.
 
 The CAD functions' image (`Dockerfile`) needs the native library for Linux x86_64 at `packages/libcad/dist/libcad.so`
 (or `--library FILE`): `packages/libcad`'s scripts link it, in the manylinux_2_28 container as the workflows'
 `libcad-native` action does, and `image` builds cad's wheel around it (`scripts/release/wheel_contents.py`) and the
-image from that wheel. A deploy without `--image` leaves the functions the image they have; a stack that never had
-one has no CAD functions, and a task is refused there (501). Deleting a stack that has them waits for Lambda to
-give up their network interfaces, which can take half an hour.
+image from that wheel. `deploy --image` ends by warming it (`warm --stage <stage>` does that alone): each CAD function
+is asked once, under a tenant no account has, and the build function builds the model the image carries, so Lambda
+has read the image before an account's first build waits for it. A deploy without `--image` leaves the functions the
+image they have; a stack that never had one has no CAD functions: a task is refused there (501) and the MCP server
+lists no CAD tool. Deleting a stack that has them waits for Lambda to give up their network interfaces, which can
+take half an hour.
 
 A stack is made in two steps, since the function's package is kept in its own bucket: its bucket and tables first,
 then everything; a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
 CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the address codes are
 mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from the environment
-(its `--help` names the variables) and never printed; a function instance reads them once, so one already running
-keeps what it read until it is replaced. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket,
-its tables, its image repository and, once it has them, its CAD functions. Nothing in it costs anything while it is not used but what its bucket keeps.
+(its `--help` names the variables) and never printed, beside `origin-secret`, which `deploy` makes once a stage and
+hands the stack (CloudFront sends it to the HTTP API, so the function believes only CloudFront's `x-viewer-address`);
+a function instance reads them once, so one already running keeps what it read until it is replaced. Its outputs are
+its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own; `EventsEndpoint`, its WebSocket API's
+own), its bucket, its tables, its image repository and, once it has them, its CAD functions. Nothing in it costs
+anything while it is not used but what its bucket and its repository keep.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment

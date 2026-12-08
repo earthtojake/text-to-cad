@@ -178,8 +178,9 @@ def _type_of(verb: str, source: str) -> str:
     if script.lower().endswith(".py"):
         import shlex
 
-        raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its models, "
-                      f"writes each one's .xbf and prints its path, which cad {verb} takes", "wrong_type")
+        model = named if "::" in named else f"{script}::MODEL"
+        raise Failure(f"{source} is a model's script, not a document: `cad build {shlex.quote(model)}` builds the "
+                      f"model, writes its .xbf and prints its path, which cad {verb} takes", "wrong_type")
     from cad._engine.addresses import web_link
 
     shown = web_link(named)  # a link that ``linked`` left as it was: no share's, and no page of this server's

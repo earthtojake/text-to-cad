@@ -44,13 +44,14 @@ after(async () => {
 
 /**
  * A server for one test: the harness page, and `route(url, root, response)` for the workspace
- * behind it (it answers `true` for what it served). A harness-only renderer's files are its own,
- * so an empty catalog serves it, and the fonts it asks for are not found.
+ * behind it (it answers `true` for what it served), and `upgrade` for its page's event socket (a document's routes'
+ * own). A harness-only renderer's files are its own, so an empty catalog serves it, and the fonts it asks for are not
+ * found.
  */
 /** A mesh file the engine holds as its document (`/api/documents`, its bytes by name), at `/models/<name>`. */
 const meshDocument = (name, bytes) => documentRoutes([{ path: `/models/${name}`, id: name, version: () => 'v1', size: () => bytes.length, bytes: () => bytes }]);
 
-async function serve(t, route = () => false) {
+async function serve(t, route = () => false, upgrade = (_request, socket) => socket.destroy()) {
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
@@ -60,11 +61,22 @@ async function serve(t, route = () => false) {
     else if (/\.(woff2|ttf)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
+  // An upgraded socket is the server's no longer (`closeAllConnections` passes it by) but still one of its connections.
+  const sockets = new Set();
+  server.on('upgrade', (request, socket, head) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    upgrade(request, socket, head);
+  });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  // Closed with its connections: a test's after-hooks run in the order they were added, so this runs before the
-  // page's close, and a request the page still has open (a held or long one) kept `close` waiting for ever: the spec
-  // stalled between tests, idle.
-  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  // Closed with its connections, the page's event socket among them: a test's after-hooks run in the order they were
+  // added, so this runs before the page's close, and a request the page still has open (a held or long one, or the
+  // socket) kept `close` waiting for ever: the spec stalled between tests, idle.
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+    for (const socket of sockets) socket.destroy();
+  }));
   return `http://127.0.0.1:${server.address().port}`;
 }
 
@@ -668,18 +680,29 @@ test('a toolbar button under the pointer is seen on its surface in the dark, ove
 });
 
 // Preview's chrome over the model is drawn in the backdrop's ink, not the app's: in the dark app over a light backdrop
-// (the viewport's Background light, so Preview's own backdrop its light blue-grey), its bar is the light frost, and its
-// name and its buttons read dark on it, as the navbar's do on the navbar.
-test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in the dark app, at 4.5:1 or more', async (t) => {
+// (the viewport's Background light, so Preview's own backdrop its light blue-grey), its bar has no surface (no fill,
+// blur or rule: the picture runs under it to the view's top edge), and its name and its buttons read dark on the
+// backdrop, as the navbar's do on the navbar. The navbar of the tools view keeps its opaque surface.
+test('Preview\'s bar is transparent and takes the backdrop\'s ink: dark text on a light backdrop in the dark app, at 4.5:1 or more; the navbar opaque', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness&background=light`);
   const pane = page.getByTestId('one');
   await pane.getByRole('group', { name: 'Interaction tools' }).waitFor();
   assert.equal(await pane.evaluate(element => Boolean(element.closest('.dark'))), true, 'the dark app');
+  const surface = element => { const style = getComputedStyle(element);
+    return { fill: style.backgroundColor, blur: style.backdropFilter, rule: [style.borderBottomWidth, style.borderBottomColor] }; };
+  const navbar = await page.locator('[data-viewer-navbar]').first().evaluate(surface);
+  assert.ok(/^rgb\(/.test(navbar.fill) && navbar.rule[0] === '1px' && !/, 0\)$/.test(navbar.rule[1]), `the tools view's navbar is opaque, with its rule: ${JSON.stringify(navbar)}`);
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   const bar = pane.locator('[data-preview-bar]');
   await bar.waitFor();
+  assert.equal(await page.locator('[data-viewer-navbar]').count(), 0, 'the navbar is hidden in Preview');
+  const drawn = await bar.evaluate(surface);
+  assert.deepEqual([drawn.fill, drawn.blur, /, 0\)$|transparent/.test(drawn.rule[1])], ['rgba(0, 0, 0, 0)', 'none', true], `Preview's bar has no surface: ${JSON.stringify(drawn)}`);
+  // The picture runs under it: Preview's view starts at the view's top edge, not under the bar.
+  const [view, top] = await Promise.all([pane.locator('[data-preview-view]').first().boundingBox(), bar.boundingBox()]);
+  assert.ok(view.y <= top.y + 0.5, `the picture runs under the bar: ${JSON.stringify({ view, top })}`);
   // The cover lifted and faded out (it fades over the bar as it goes).
   await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
@@ -688,7 +711,7 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
   const box = await bar.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 120);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="one"] [data-preview-bar]')).opacity === '1');
-  // The ground the bar's ink stands on, as drawn: its frost over the backdrop, read between its name and its controls.
+  // The ground the bar's ink stands on, as drawn: the backdrop itself, read between its name and its controls.
   const shot = PNG.sync.read(await page.screenshot({ clip: { x: box.x + box.width / 2 - 8, y: box.y + box.height / 2 - 4, width: 16, height: 8 } }));
   const ground = [0, 1, 2].map(channel => {
     let sum = 0;
@@ -704,7 +727,7 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
     return { scheme: element.getAttribute('data-scheme'), ground, name: ratio(rgb(getComputedStyle(name).color), ground), button: ratio(rgb(getComputedStyle(button).color), ground) };
   }, ground);
   assert.equal(read.scheme, 'light');
-  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on its frost: ${JSON.stringify(read)}`);
+  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on the backdrop: ${JSON.stringify(read)}`);
   assert.deepEqual(errors, []);
 });
 
@@ -714,7 +737,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   const origin = await serve(t, (url, root, response, request) => {
     requests.push(`${url.pathname}${url.search}`);
     return part.answer(request, response, url);
-  });
+  }, part.upgrade);
   // A Retina page: the drawing buffer is device pixels, and a quality switch resizes it.
   const { page, errors } = await newPage(t, { deviceScaleFactor: 2, timeout: 10000 });
   await page.addInitScript(() => {
@@ -870,7 +893,7 @@ test('every view draws through the one GPU device: a view that goes leaves it an
   const origin = await serve(t, (url, root, response, request) => {
     if (part.answer(request, response, url)) return true;
     return false;
-  });
+  }, part.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => {
     window.Worker = undefined;
@@ -965,7 +988,7 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const origin = await serve(t, (url, root, response, request) => {
     if (plate.answer(request, response, url)) return true;
     return false;
-  });
+  }, plate.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
   await page.goto(`${origin}/?file=plate.stl`);
@@ -1704,10 +1727,11 @@ test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Promp
 });
 
 // The panel is budgeted for three tabs: the widest three a model can have (Model, Params and Motion) and the search's icon
-// fit the 216px panel in English, with no ⋯. A fourth (the qdd actuator's Joints) puts the tabs that do not fit in ⋯, in
-// order, the open tab always shown, a tab chosen from it taking the last shown tab's place (`FlatPanel.jsx`'s `fitTabs`);
-// at the grip's 200px the same. Measured as drawn: nothing in the row overlapping, cut or past the panel.
-test('three tabs and the search fit the 216px panel with no ⋯; a fourth is ⋯\'s, the open tab still shown, at 216px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
+// fit the 216px panel in English, with no fade. A fourth (the qdd actuator's Joints) makes the row scroll sideways, every
+// tab in it and none behind a ⋯ (`FlatPanel.jsx`'s `TabStrip`): an edge fades only while there are tabs past it, a
+// mouse's wheel, a finger's swipe and the keyboard scroll it, and the open tab is scrolled whole into view with its focus
+// ring uncut; at the grip's 200px the same. Measured as drawn: nothing in the row overlapping, cut or past the panel.
+test('three tabs and the search fit the 216px panel with no fade; four scroll sideways under a fade by wheel, swipe and keys, at 216px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel-qdd-three.harness`);
@@ -1715,46 +1739,105 @@ test('three tabs and the search fit the 216px panel with no ⋯; a fourth is ⋯
   await pane.locator('[data-flat-panel-tab="animation"]').waitFor();
   const head = () => pane.locator('aside[data-flat-panel]').evaluate(aside => {
     const box = aside.getBoundingClientRect(), row = aside.querySelector('[data-flat-panel-head]');
-    const shown = [...row.querySelectorAll('[role=tab], [data-flat-panel-more], [data-flat-panel-search-open]')].map(node => node.getBoundingClientRect());
+    const strip = row.querySelector('[data-flat-panel-tab-row]');
+    const shown = [strip, row.querySelector('[data-flat-panel-search-open]')].filter(Boolean).map(node => node.getBoundingClientRect());
     const tabs = [...row.querySelectorAll('[role=tab]')];
     return { width: Math.round(box.width), tabs: tabs.map(tab => tab.getAttribute('data-flat-panel-tab')),
       names: tabs.map(tab => tab.querySelector('[data-flat-panel-tab-name]').textContent),
       more: Boolean(row.querySelector('[data-flat-panel-more]')), search: Boolean(row.querySelector('[data-flat-panel-search-open]')),
+      fades: [strip.hasAttribute('data-fade-start'), strip.hasAttribute('data-fade-end')],
       apart: shown.every((rect, at) => at === 0 || shown[at - 1].right <= rect.left + 0.5),
       inside: shown.every(rect => rect.left >= box.left - 0.5 && rect.right <= box.left + aside.clientWidth + 0.5),
       whole: tabs.every(tab => tab.scrollWidth <= tab.clientWidth + 0.5) };
   });
   assert.deepEqual(await head(), { width: 216, tabs: ['tree', 'parameters', 'animation'], names: ['Model', 'Params', 'Motion'],
-    more: false, search: true, apart: true, inside: true, whole: true });
-  // Four tabs: ⋯ holds what does not fit, in order; the open tab (the first) shown; the last chosen from ⋯ takes the
-  // last shown tab's place.
+    more: false, search: true, fades: [false, false], apart: true, inside: true, whole: true });
+  // Four tabs: every one in the row, in order, the row scrolling under its fades.
   await page.goto(`${origin}/?file=panel-qdd.harness`);
   await pane.locator('[data-flat-panel-tab="tree"]').waitFor();
-  await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-head] [data-flat-panel-more]'));
+  await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]')?.hasAttribute('data-fade-end'));
   const order = ['tree', 'parameters', 'position', 'animation'];
-  const overflow = async (width, open) => {
+  // The strip as drawn: its scroll, its fades and its mask, and each tab's place in what it shows.
+  const strip = () => pane.locator('[data-flat-panel-tab-row]').evaluate(root => {
+    const viewport = root.querySelector('[data-slot="scroll-area-viewport"]'), box = viewport.getBoundingClientRect();
+    const tab = id => { const rect = root.querySelector(`[data-flat-panel-tab="${id}"]`).getBoundingClientRect(); return { left: rect.left - box.left, right: rect.right - box.left }; };
+    return { scroll: viewport.scrollLeft, room: viewport.scrollWidth - viewport.clientWidth, width: viewport.clientWidth,
+      fades: [root.hasAttribute('data-fade-start'), root.hasAttribute('data-fade-end')], mask: getComputedStyle(viewport).maskImage,
+      open: root.querySelector('[aria-selected="true"]').getAttribute('data-flat-panel-tab'), focused: document.activeElement?.getAttribute('data-flat-panel-tab') ?? null,
+      ring: document.activeElement?.matches?.(':focus-visible') ?? false, tabs: Object.fromEntries(['tree', 'animation'].map(id => [id, tab(id)])) };
+  });
+  const scrolled = (predicate, arg) => page.waitForFunction(([source, value]) => {
+    const viewport = document.querySelector('[data-testid="one"] [data-flat-panel-tab-row] [data-slot="scroll-area-viewport"]');
+    return new Function('viewport', 'value', `return (${source})(viewport, value)`)(viewport, value);
+  }, [predicate.toString(), arg]);
+  const scrolls = async width => {
     const now = await head();
-    assert.deepEqual([now.width, now.more, now.search, now.apart, now.inside, now.whole, now.tabs.includes(open)], [width, true, true, true, true, true, true],
+    assert.deepEqual([now.width, now.tabs, now.more, now.search, now.apart, now.inside, now.whole], [width, order, false, true, true, true, true],
       `at ${width}px: ${JSON.stringify(now)}`);
-    await page.locator('[data-flat-panel-more-menu]').waitFor({ state: 'detached' });
-    await pane.locator('[data-flat-panel-more]').click();
-    const held = await page.locator('[data-flat-panel-more-menu] [data-flat-panel-more-tab]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-flat-panel-more-tab')));
-    assert.ok(held.length > 0 && held.every(id => !now.tabs.includes(id)), `⋯ holds the tabs not shown: ${JSON.stringify({ held, shown: now.tabs })}`);
-    assert.deepEqual([...held].sort((a, b) => order.indexOf(a) - order.indexOf(b)), held, 'in the tabs\' order');
-    assert.deepEqual([...now.tabs, ...held].sort(), [...order].sort(), 'every tab shown or in ⋯');
-    return held;
+    assert.equal(await page.locator('[data-flat-panel-more], [data-flat-panel-more-menu]').count(), 0, 'no ⋯ and no menu of tabs');
+    // At its start, the first tab open: more past the right edge alone, and only that edge fades.
+    await pane.locator('[data-flat-panel-tab="tree"]').click();
+    await scrolled(viewport => viewport.scrollLeft === 0);
+    let at = await strip();
+    assert.ok(at.room > 0, `the four tabs overflow at ${width}px: ${JSON.stringify(at)}`);
+    assert.deepEqual([at.fades, /linear-gradient/.test(at.mask), /(transparent|rgba\(0, 0, 0, 0\))\)$/.test(at.mask), /^linear-gradient\(to right, rgb\(0, 0, 0\)/.test(at.mask)], [[false, true], true, true, true], JSON.stringify(at));
+    // A mouse's wheel (up and down) scrolls it sideways, to its end: then only the left edge fades.
+    const rect = await pane.locator('[data-flat-panel-tab-row]').boundingBox();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.wheel(0, 30);
+    await scrolled(viewport => viewport.scrollLeft > 0);
+    assert.deepEqual((await strip()).fades, [true, true], 'part way: both edges fade');
+    await page.mouse.wheel(0, 1000);
+    await scrolled(viewport => viewport.scrollLeft >= viewport.scrollWidth - viewport.clientWidth - 0.5);
+    await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]').hasAttribute('data-fade-end'));
+    at = await strip();
+    assert.deepEqual([at.fades, /^linear-gradient\(to right, (transparent|rgba\(0, 0, 0, 0\)),/.test(at.mask)], [[true, false], true], JSON.stringify(at));
+    // A finger's swipe to the right scrolls it back to its start: no fade. (The browser's own touch input, step by step.)
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+    const y = Math.round(rect.y + rect.height / 2);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(rect.x + 16), y }] });
+    for (let step = 1; step <= 12; step += 1) {
+      await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: Math.round(rect.x + 16 + step * 10), y }] });
+    }
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await scrolled(viewport => viewport.scrollLeft === 0);
+    await touch.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+    await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]').hasAttribute('data-fade-start'));
+    assert.deepEqual((await strip()).fades, [false, true], 'swiped back to its start');
+    await touch.detach();
+    // The keyboard: ← from the first tab opens the last, scrolled whole into view with its focus ring uncut.
+    await pane.locator('[data-flat-panel-tab="tree"]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-flat-panel-tab') === 'animation');
+    await scrolled(viewport => viewport.scrollLeft >= viewport.scrollWidth - viewport.clientWidth - 0.5);
+    at = await strip();
+    assert.deepEqual([at.open, at.focused, at.ring, at.tabs.animation.left >= 2, at.tabs.animation.right + 2 <= at.width + 0.5, at.fades], ['animation', 'animation', true, true, true, [true, false]],
+      `the last tab whole and its ring inside the strip: ${JSON.stringify(at)}`);
+    // → wraps to the first, the row back at its start, its ring uncut on the left.
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-flat-panel-tab') === 'tree');
+    await scrolled(viewport => viewport.scrollLeft === 0);
+    at = await strip();
+    assert.deepEqual([at.open, at.ring, at.tabs.tree.left >= 2, at.fades], ['tree', true, true, [false, true]], JSON.stringify(at));
   };
-  await overflow(216, 'tree');
-  await page.locator('[data-flat-panel-more-tab="animation"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-tab="animation"][aria-selected="true"]'));
-  assert.equal((await head()).tabs.at(-1), 'animation', 'the tab chosen from ⋯ takes the last shown tab\'s place');
+  await scrolls(216);
+  // A tab past the right edge, pressed, scrolls whole into view clear of the fade.
+  await pane.locator('[data-flat-panel-tab="position"]').click();
+  await page.waitForFunction(() => {
+    const root = document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]'), viewport = root.querySelector('[data-slot="scroll-area-viewport"]');
+    const box = viewport.getBoundingClientRect(), tab = root.querySelector('[data-flat-panel-tab="position"]').getBoundingClientRect();
+    return tab.left >= box.left - 0.5 && tab.right <= box.right - (root.hasAttribute('data-fade-end') ? 24 : 0) + 0.5;
+  });
   await pane.getByRole('separator', { name: 'Resize panel' }).press('Home');
   await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 200);
-  await overflow(200, 'animation');
-  await page.keyboard.press('Escape');
-  await page.locator('[data-flat-panel-more-menu]').waitFor({ state: 'detached' });
+  await scrolls(200);
+  // Wide enough for every tab: no scroll and no fade.
   await pane.getByRole('separator', { name: 'Resize panel' }).press('End');
-  await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-head] [data-flat-panel-more]'));
+  await page.waitForFunction(() => {
+    const root = document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]');
+    return !root.hasAttribute('data-fade-start') && !root.hasAttribute('data-fade-end') && getComputedStyle(root.querySelector('[data-slot="scroll-area-viewport"]')).maskImage === 'none';
+  });
   // On a phone the panel is a sheet of the same components: a tree row's gap, glyph slot and actions (their gap, size
   // and inset) and a tab's padding are the desktop's, the row a finger's height (36px, its own) and a tab the phone's
   // control (36px) at its text (14px); the four tabs fit the sheet's head, with no ⋯.

@@ -15,7 +15,7 @@ before a kept result is served (``cad._engine.checks``, ``api.check``). This is 
 No build compares it now. A script's builds are its own worker's, which the library in the script's process starts,
 in that process's Python: a worker is keyed by the library's release among the rest (``cad._engine.workers``), so
 another release meets another worker and no build meets another release; an earlier release's library that asks the
-viewer service to build is answered in one line naming the release to update to (``cad._viewer.service.EARLIER``).
+viewer service to build is answered in one line saying to update it (``cad._viewer.service.EARLIER``).
 ``interpreter`` (the Python an order came from), ``refusal`` (the one line an order of another contract was refused
 with, naming which package to update) and ``notice`` (the line a run said once when its build came from another
 release of one contract) are those of the build server earlier releases ran; nothing in cad calls them.

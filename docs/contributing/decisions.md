@@ -379,7 +379,7 @@ repeats it hourly. The hour is taken in one step across processes, so one proces
 find it due at once. Inside a sandbox nothing is started and nothing is said. Where the check finds a newer
 release and automatic updates are on, it begins the update; with them off it only notes the release, for
 the button and `cad update`. The update's worker then waits, with no deadline, until no page of the viewer
-is in view (the viewer counts its browser pages' event streams, which a page closes while it is hidden; a
+is in view (the viewer counts its browser pages' event sockets, which a page closes while it is hidden; a
 dropped connection counts as closed) and no `cad` command runs (a lock the operating system holds: every
 command holds it shared while it runs, the worker takes it exclusively for its switch, and a command that
 starts during the switch waits for it, then runs on the release installed). Only then does it stop the
@@ -393,7 +393,7 @@ one click updates in place and restarts. Nothing opens, by itself or on a click.
 
 **Why.** The restart is the one part of an update a person can feel: a page they are looking at loses its
 server, says so, and reloads; a command cut short fails. So the update waits for exactly those two, by
-facts the system keeps rather than by how busy or idle the viewer looks: a page in view is an event stream
+facts the system keeps rather than by how busy or idle the viewer looks: a page in view is an event socket
 open, and a command running is a lock held, which the system lets go however the process ends. A rule by
 idleness can be held off for ever by anything that keeps talking to the viewer (a busy agent, a CAD app view
 that syncs every second, a feature added later), and it held cad's own update off silently. An earlier rule

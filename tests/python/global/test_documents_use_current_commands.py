@@ -6,7 +6,7 @@ inspect FILE``). A document that still teaches the old one sends its reader to
 that refusal, and an agent copies what it reads. So every tracked text file is read for a mention of ``cad`` and the
 words after it, and the command's own table judges each: whatever it answers with a hint is an earlier spelling, and a
 spelling added to the table is held out of every document the moment it is added. So is a command removed with nothing
-in its place (``REMOVED``: ``cad serve``, ``cad delete``), which is answered as any unknown command is.
+in its place (``REMOVED``: ``cad serve``), which is answered as any unknown command is.
 
 ``test_documented_commands.py`` puts the skills' fenced command lines through the parsers; this reads the rest of the
 text, prose and code alike: a type's operation (``cad step inspect``, ``cad <type> snapshot``) wherever it stands, and
@@ -77,7 +77,7 @@ ALLOWED: dict[str, frozenset[str] | None] = {
 
 #: The commands 0.12 removed with nothing in their place (docs/migrations/migrating-0.11-to-0.12.md): answered as any
 #: unknown command is, so no hint names them.
-REMOVED = frozenset({"serve", "delete"})
+REMOVED = frozenset({"serve"})
 # A type as a mention spells one: its name, an alias's (``model``), or a placeholder for any.
 PLACEHOLDERS = ("<type>", "<kind>", "TYPE", "<TYPE>", "{type}")
 TYPES = frozenset({*DOCUMENT_TYPES, *ALIASES, *PLACEHOLDERS})
@@ -221,7 +221,7 @@ class DocumentsUseCurrentCommands(unittest.TestCase):
                      "(cad <type> export, exports.py)", "`cad\n  model snapshot` draws",
                      "# `cad kicad_pcb\n#  snapshot`", "`cad dxf` has no",
                      "`cad server --port N`", "`cad orcaslicer`", "`cad serve DOC`",
-                     "`cad delete`", "`cad help step export`", '"$COMMAND_PATH" xbf export a.xbf a.step \\\n  >log',
+                     "`cad help step export`", '"$COMMAND_PATH" xbf export a.xbf a.step \\\n  >log',
                      'fail "$COMMAND step dfm --process $process"',
                      '"$VENV/bin/cad" kicad_pcb drc b.kicad_pcb', '& "$tool\\cad.exe" serve a.xbf'):
             with self.subTest(text=text):
@@ -230,7 +230,7 @@ class DocumentsUseCurrentCommands(unittest.TestCase):
                      "`cad mujoco check`", "`cad kicad`", "`cad server`", "`cad status`", "``cad stop``",
                      '"cad status --json"', "& $cad status", '"${CAD}" stop', "`cad server start --port 0`",
                      "`cad server --rotate-token --port 3245 --yes`", "`cad viewer arm.xbf`", "`cad help kicad drc`",
-                     "`cad <verb> --help`", "`cad --version`", "`cad[build123d]`", "``cad.export``",
+                     "`cad <verb> --help`", "`cad --version`", "`cad list starred`", "`cad delete arm.stl`", "`cad[build123d]`", "``cad.export``",
                      "uv run cad export a.xbf a.stl", "the cad server is running", "its cad step ended 0",
                      "a text-to-cad model", '"$COMMAND_PATH" export a.xbf a.step', '"$COMMAND_PATH" server start',
                      '"$VENV/bin/cad" server stop', '"$SHIM_COMMAND" --help', '"$GIT" status', "$py model.py",

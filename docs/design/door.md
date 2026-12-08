@@ -65,6 +65,12 @@ viewer service; its connections' pipes are in the `clients/` folder beside them.
   library is (`service.OLD_OPS`). The HTTP listener serves pages, which run outside any shell's sandbox, and `/mcp` for earlier releases'
   relays. Whether a page shows a document is asked through the door (`{"op": "page", "document"}`, with
   `"opening": true` once a browser was opened on it: `{"ok": true, "shown"}`), by `cad mcp`.
+- **A command's writes.** What a command changes in the state folder or the cache, the viewer service that runs
+  writes for it, so a shell whose sandbox may write neither needs no permission: the update switch (`{"op":
+  "auto_update"}`), a push kept (`{"op": "share"}`), and a file or a project of the home forgotten (`{"op":
+  "forget", "path": <an absolute path>}`: `{"ok": true, "forgotten"}`, `home.answer`, after which every place a
+  socket watches is said again at once). With none answering, or one of a release that does not know the request,
+  the command writes it itself.
 - **Trust.** The door changes no boundary: the runtime folder is the user's own and closed to
   everyone else (`places.folder_refusal`), `clients/` is made `0700`, and every pipe is `0600`, so
   the viewer serves whoever can make files in that folder: its owner, as the socket did. It
@@ -116,6 +122,8 @@ command waiting on a build that writes nothing for minutes is interrupted at onc
   memory ceiling (**The workers and the viewer**).
 - **An id's path.** `ids.jsonl` in the same folder lists each id with its file's path, a JSON line each,
   appended under `ids.lock` (`record.ids_append`); the last line for an id says its path (`record.ids_lookup`).
+  A file a person forgets (`cad delete`) has its id's lines taken out, under the same lock, the file landed whole
+  and every other line as it was (`record.ids_forget`): the id names no path until a build says it again.
 
 **Starting the viewer service.** Outside a sandbox a client starts the viewer as before and waits for its
 door. Inside one, a viewer could make its door but never bind its HTTP port: so it starts none. A build needs

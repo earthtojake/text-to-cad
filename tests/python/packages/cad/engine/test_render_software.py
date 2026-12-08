@@ -254,10 +254,11 @@ class SoftwareFormatsTest(unittest.TestCase):
 
 
 class SoftwareCapTest(unittest.TestCase):
-    """Clip's cap as the viewer draws it: unlit, flat, in the part's colour as a lit face's albedo (linear, squared),
-    hiding what is inside the cut part -- a small box held in a big one (`render_golden/cap.png`)."""
+    """Clip's cap as the viewer draws it: unlit, flat, in the one section colour unless part colours are asked for,
+    then in the part's colour as a lit face's albedo (linear, squared), hiding what is inside the cut part -- a small
+    box held in a big one (`render_golden/cap.png`)."""
 
-    def test_the_cap_is_flat_in_the_part_s_colour_and_hides_what_is_inside(self) -> None:
+    def test_the_cap_is_flat_in_the_section_colour_or_the_part_s_and_hides_what_is_inside(self) -> None:
         import build123d as bd
 
         from cad._engine.mesh import mesh_shape
@@ -283,7 +284,7 @@ class SoftwareCapTest(unittest.TestCase):
             found = pixels(scene.canvas.png())
             return found, found[y - 12:y + 13, x - 12:x + 13].reshape(-1, 3)
 
-        clip = {"enabled": True, "axis": "x"}
+        clip = {"enabled": True, "axis": "x", "partColors": True}
         found, patch = draw({"mode": "solid", "clip": clip})
         share = mismatch(found, golden("cap"))
         self.assertLessEqual(share, 0.015, f"cap: {share:.1%} of its pixels are not the golden's")
@@ -292,6 +293,8 @@ class SoftwareCapTest(unittest.TestCase):
         _found, plain = draw({"mode": "solid", "clip": {**clip, "partColors": False}})
         expected = np.rint(to_srgb(to_linear(hex_colour(CAP))) * 255)
         self.assertLessEqual(int(np.abs(plain - expected).max()), 3, "#e9a451 without part colours")
+        _found, default = draw({"mode": "solid", "clip": {"enabled": True, "axis": "x"}})
+        self.assertLessEqual(int(np.abs(default - expected).max()), 3, "#e9a451 by default, as the viewer's")
         _found, uncut = draw({"mode": "solid"})
         self.assertGreater(int(np.abs(uncut - patch).max()), 16, "no clip: the box's lit side")
         self.assertEqual(scene.caps, [], "no cap without a clip")

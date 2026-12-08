@@ -15,7 +15,8 @@ watches it, in the folder every process of cad finds (``places.engine_dir``, thi
     ceiling.json           its memory ceiling passed: written by its watchdog before it ends it (``watchdog``)
     watch/<holder>.lease   a holder watching it, renewed by the file's time (``Lease``)
     stderr.log             what it printed; kept as ``workers/<key>.crash.log`` for a day when it dies
-  ids.jsonl                id -> path, one JSON line each, appended under ids.lock
+  ids.jsonl                id -> path, one JSON line each, appended under ids.lock; an id forgotten
+                           (``ids_forget``) has its lines taken out, under the same lock
 ```
 
 Every write is atomic (``write_json``: a temporary file beside the target, synced, renamed over it), and a reader
@@ -64,8 +65,8 @@ from cad._engine.file_lock import Busy, exclusive
 
 __all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "LOCK_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit",
            "Entry", "Held", "Lease", "Locked", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append",
-           "ids_lookup", "ids_said", "keep_output", "lives", "read_json", "reader_cap", "refusal", "sweep", "trim",
-           "worker_cap", "write_json"]
+           "ids_forget", "ids_lookup", "ids_said", "keep_output", "lives", "read_json", "reader_cap", "refusal",
+           "sweep", "trim", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"
@@ -705,3 +706,36 @@ def ids_append(ident: str, path: str, parts: int | None = None, version: str | N
                 if file.read(1) != b"\n":
                     line = b"\n" + line  # after a line a writer killed mid-append cut short
             file.write(line)
+
+
+def ids_forget(ident: str) -> bool:
+    """Every line said of ``ident`` taken out of ids.jsonl, under ids.lock, the file landed whole and every other
+    line kept as it is: the id names no path from then on, until a build says it again. Whether any was said; with
+    none, nothing is locked or written."""
+    if ident not in ids_said():
+        return False
+    path = places.engine_dir() / IDS
+    with _exclusive(places.engine_dir() / IDS_LOCK):
+        try:
+            lines = path.read_bytes().splitlines(keepends=True)
+        except OSError:
+            return False
+
+        def said(line: bytes) -> bool:
+            found = _parsed(line)
+            return isinstance(found, dict) and found.get("id") == ident
+
+        kept = [line for line in lines if not said(line)]
+        if len(kept) == len(lines):
+            return False
+        staged = path.with_name(f".{path.name}.{secrets.token_hex(4)}.tmp")
+        try:
+            with open(staged, "wb") as file:
+                file.write(b"".join(kept))
+                file.flush()
+                os.fsync(file.fileno())
+            replace_atomic(staged, path)
+        finally:
+            with contextlib.suppress(OSError):
+                staged.unlink(missing_ok=True)
+    return True

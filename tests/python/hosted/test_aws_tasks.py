@@ -55,7 +55,7 @@ auth = Auth(dynamodb=dynamodb, tables=tables, auth=AuthTables("i", "s", "c", "o"
             settings=lambda: Settings(), mailer=None, http=FakeHttp())
 alice = auth.accounts.sign_in(Identity("email", "alice@example.com", "alice@example.com", ""))
 secret = auth.tokens.make(alice, {"name": "test"})["token"]
-record = store.commit(alice, [("arm.xbf", store.put_blob(alice, b"an xbf"))])
+record = store.commit(alice, [("arm.xbf", store.put_blob(alice, b"an xbf"))], location="arm.xbf")
 app = HostedApp(store, auth, Facts("i", "d", "0"), auth=auth)
 asked = []
 app.tasks = Tasks(store, "k", Functions("build", "read"), lambda *invocation: asked.append(invocation[0]))
@@ -87,7 +87,7 @@ class StartTest(unittest.TestCase):
         self.alice = self.service.account("alice")
         self.token = self.service.token(self.alice)
         self.reader = self.service.token(self.alice, ["cad:read"])
-        self.document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        self.document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
 
     def test_a_build_is_queued_its_function_asked_and_its_code_kept(self) -> None:
         answered = self.service.post(self.token, BUILD)
@@ -125,7 +125,9 @@ class StartTest(unittest.TestCase):
         self.assertEqual(held["expires"], int(held["created"]) + tasks_module.TASK_SECONDS)
 
     def test_each_verb_is_a_task_of_the_read_function_with_the_catalogues_arguments(self) -> None:
-        self.assertEqual(set(KINDS) - {"build"}, set(catalog.VERBS))  # the command's verbs, and no list of ours
+        # The command's verbs that its catalogue offers hosted, and no list of ours.
+        self.assertEqual(set(KINDS) - {"build"}, set(verbs.VERBS))
+        self.assertEqual(set(verbs.VERBS), {entry["name"].removeprefix("cad_") for entry in catalog.listed("hosted")})
         asked = {"inspect": {"query": "summary"}, "snapshot": {"camera": "iso", "width": 640},
                  "export": {"format": "step"}, "dfm": {"process": "cnc"}}
         for verb, arguments in asked.items():
@@ -134,12 +136,12 @@ class StartTest(unittest.TestCase):
                 function, tenant, sent = self.service.invoked.pop()
                 self.assertEqual((function, tenant, sent["task"], sent["kind"], sent["request"]),
                                  ("f-read", self.alice, ident, verb, {"arguments": arguments}))
-                self.assertEqual([each["name"] for each in sent["files"]], ["parts/bracket.xbf"])  # the document's
+                self.assertEqual([each["name"] for each in sent["files"]], ["bracket.xbf"])  # the document's
                 self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], XBF)
                 held = self.service.tasks.table.get(account=self.alice, sk=f"task:{ident}")
                 self.assertEqual(json.loads(held["request"]),
-                                 {"kind": verb, "document": self.document["id"], "version": self.document["version"],
-                                  "arguments": arguments, "dst": None})
+                                 {"kind": verb, "document": self.document["id"], "account": self.alice,
+                                  "version": self.document["version"], "arguments": arguments, "dst": None})
                 self.assertEqual((held["scope"], held["function"]), ("cad:read", "read"))
                 self.service.left(self.alice, ident, "done", result={"json": {}})
 
@@ -153,14 +155,32 @@ class StartTest(unittest.TestCase):
                 self.service.left(self.alice, started, "done", result={"json": {}})
         self.service.invoked.clear()
         bob = self.service.account("bob")
-        theirs = self.service.document(bob, {"secret.xbf": XBF})
+        theirs = self.service.document(bob, {"secret.xbf": XBF}, location="secret.xbf")
         for source in (theirs["id"], f"{ORIGIN}/p/{theirs['id']}", "secret.xbf", "bracket.xbf",
-                       f"https://elsewhere.example/p/{ident}", "00000000-0000-4000-8000-00000000dead"):
+                       "00000000-0000-4000-8000-00000000dead"):
             with self.subTest(source=source):
                 answered = self.service.post(self.reader, {"kind": "inspect", "source": source})
                 self.assertEqual(answered["statusCode"], 404, answered["body"])
                 self.assertEqual(set(payload(answered)), {"error", "hint"})
+        answered = self.service.post(self.reader, {"kind": "inspect", "source": f"https://elsewhere.example/p/{ident}"})
+        self.assertEqual(answered["statusCode"], 400, answered["body"])  # no link of this service's
         self.assertEqual(self.service.invoked, [])
+
+    def test_a_share_is_read_by_its_link_and_another_accounts_bytes_are_what_its_task_is_given(self) -> None:
+        bob = self.service.account("bob")
+        theirs = self.service.document(bob, {"gear.xbf": XBF + b" of bob's"}, location="gear.xbf", shared=True)
+        link = f"{ORIGIN}/p/{theirs['id']}"
+        ident = self.service.started(self.reader, {"kind": "inspect", "source": link})
+        _function, tenant, sent = self.service.invoked.pop()
+        self.assertEqual(tenant, self.alice)  # the asker's task, in the asker's instance
+        self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], XBF + b" of bob's")
+        held = json.loads(self.service.tasks.table.get(account=self.alice, sk=f"task:{ident}")["request"])
+        self.assertEqual((held["document"], held["account"]), (theirs["id"], bob))
+        self.service.left(self.alice, ident, "done", result={"json": {}})
+        # Its name in the other account names nothing here, and a share that is no longer one is not read.
+        self.assertEqual(self.service.post(self.reader, {"kind": "inspect", "source": "gear.xbf"})["statusCode"], 404)
+        self.service.store.change(bob, theirs["id"], {"shared": False}, ["recents"])
+        self.assertEqual(self.service.post(self.reader, {"kind": "inspect", "source": link})["statusCode"], 404)
 
     def test_what_is_not_a_task_is_refused_in_words_before_anything_starts(self) -> None:
         refused = [
@@ -203,7 +223,7 @@ class StartTest(unittest.TestCase):
                          ["snapshot", "parts/b.xbf", "--job={}", "--out=.out/", "--json"])
         self.assertEqual(verbs.words("export", {"format": "step", "tolerance": 0.1}, "parts/b.xbf"),
                          ["export", "parts/b.xbf", ".out/b.step", "--as=step", "--tolerance=0.1", "--json"])
-        for verb in catalog.VERBS:  # each line is the catalogue's own, but for the file it writes
+        for verb in verbs.VERBS:  # each line is the catalogue's own, but for the file it writes
             arguments = {"format": "glb"} if verb == "export" else {}
             line = verbs.words(verb, arguments, "b.xbf")
             own = catalog.command_line(f"cad_{verb}", {**arguments, "source": "b.xbf"}, "hosted")
@@ -253,7 +273,7 @@ class LifeTest(unittest.TestCase):
         self.tasks = self.service.tasks
 
     def test_a_task_runs_and_ends_with_its_result_its_files_as_links(self) -> None:
-        document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
         ident = self.service.started(self.token, {"kind": "snapshot", "source": document["id"]})
         self.assertTrue(self.service.took(self.alice, ident))
         self.assertFalse(self.service.took(self.alice, ident))  # delivered twice: taken once
@@ -290,16 +310,24 @@ class LifeTest(unittest.TestCase):
         self.assertEqual(done["state"], "done", done)
         result = done["result"]
         document = result["document"]
-        self.assertEqual({key: document[key] for key in ("kind", "name", "new", "link")},
-                         {"kind": "xbf", "name": "robots/arm.xbf", "new": True, "link": f"{ORIGIN}/p/{document['id']}"})
+        self.assertEqual({key: document[key] for key in ("kind", "name", "location", "new", "link")},
+                         {"kind": "xbf", "name": "arm.xbf", "location": "robots/arm.xbf", "new": True,
+                          "link": f"{ORIGIN}/p/{document['id']}"})
         self.assertEqual({key: result[key] for key in ("report", "warm", "left_out", "stderr")},
                          {"report": {"ok": True, "parameters": "none"}, "warm": True, "stderr": "said",
                           "left_out": [{"name": "robots/arm.step", "bytes": 13}]})
-        # The document: the file as the bucket took it, by its SHA-256, and the module's code the API kept.
+        # The document, committed as POST /api/documents commits one: the account's name of it, its file as the
+        # bucket took it, by its SHA-256, and the module's code the API kept, its source.
         held = self.service.store.document(document["id"])
+        self.assertEqual(held["location"], "robots/arm.xbf")
+        self.assertEqual(self.service.store.claimed(self.alice, "robots/arm.xbf"), document["id"])
         self.assertEqual([(file["name"], file["version"]) for file in held["files"]],
-                         [("robots/arm.xbf", hashlib.sha256(XBF).hexdigest()),
-                          ("robots/arm.py", hashlib.sha256(CODE.encode()).hexdigest())])
+                         [("arm.xbf", hashlib.sha256(XBF).hexdigest())])
+        self.assertEqual([(file["name"], file["version"]) for file in held["source"]],
+                         [("arm.py", hashlib.sha256(CODE.encode()).hexdigest())])
+        # Its change is in the account's feed, which the event socket's publisher reads: a watcher hears it.
+        self.assertEqual([(change["document"], change["version"]) for change in self.service.store.changes(self.alice, 0)],
+                         [(document["id"], document["version"])])
         self.assertEqual(self.service.s3.objects[(BUCKET, blob_key(self.alice, held["files"][0]["version"]))]["Body"],
                          XBF)
         # The next build of the module is that document's next version, also where S3 kept no checksum for a
@@ -313,7 +341,7 @@ class LifeTest(unittest.TestCase):
         self.assertNotEqual(second["version"], document["version"])
 
     def test_what_a_function_left_is_checked_before_anything_is_kept(self) -> None:
-        document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
         before = self.service.store.documents(self.alice, 10)
         unread = [
             (BUILD, {"result": {"built": {"name": "../../other/blobs/x.xbf"}}}, {}),          # no name of a file
@@ -439,7 +467,7 @@ class LifeTest(unittest.TestCase):
         self.assertEqual(self.service.read(self.token, again)["error"]["reason"], "not_started")
 
     def test_an_account_runs_so_many_at_once(self) -> None:
-        document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
         inspect = {"kind": "inspect", "source": document["id"]}
         builds = [self.service.started(self.token, {**BUILD, "name": f"part{n}.py"}) for n in range(ACCOUNT_BUILDS)]
         answered = self.service.post(self.token, {**BUILD, "name": "one-more.py"})
@@ -540,6 +568,60 @@ class LifeTest(unittest.TestCase):
         self.assertEqual(self.service.post(self.token, BUILD)["statusCode"], 202)
 
 
+class ScriptTest(unittest.TestCase):
+    """A build asked again without its text, and what an account's deletion takes with it."""
+
+    def setUp(self) -> None:
+        self.service = TaskService()
+        self.alice = self.service.account("alice")
+        self.token = self.service.token(self.alice)
+
+    def test_a_build_without_its_code_runs_the_text_the_name_was_last_built_from(self) -> None:
+        never = self.service.post(self.token, {"kind": "build", "name": "robots/arm.py"})
+        self.assertEqual(never["statusCode"], 400)
+        self.assertIn("send it", json.dumps(payload(never)))
+        first = self.service.started(self.token, BUILD)
+        self.service.built(self.alice, first)
+        again = self.service.started(self.token, {"kind": "build", "name": "robots/arm.py", "model": "arm"})
+        sent = self.service.invoked[-1][2]
+        self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], CODE.encode())
+        self.assertEqual(sent["request"], {"name": "robots/arm.py", "model": "arm"})
+        self.service.built(self.alice, again)
+        # A name is one account's: another's has no text of it.
+        bob = self.service.token(self.service.account("bob"))
+        self.assertEqual(self.service.post(bob, {"kind": "build", "name": "robots/arm.py"})["statusCode"], 400)
+        # The text sent anew is the one the next such build runs.
+        newer = self.service.started(self.token, {**BUILD, "code": CODE + "# changed\n"})
+        self.service.built(self.alice, newer)
+        self.service.started(self.token, {"kind": "build", "name": "robots/arm.py"})
+        self.assertEqual(self.service.s3.fetch(self.service.invoked[-1][2]["files"][0]["url"])[0],
+                         (CODE + "# changed\n").encode())
+
+    def test_an_account_forgotten_leaves_no_task_and_stops_what_runs(self) -> None:
+        done = self.service.started(self.token, BUILD)
+        self.service.built(self.alice, done)
+        running = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        self.assertTrue(self.service.took(self.alice, running))
+        waiting = self.service.started(self.token, {"kind": "build", "name": "robots/hand.py", "code": CODE})
+        bob = self.service.account("bob")
+        other = self.service.started(self.service.token(bob), BUILD)
+        prefix = f"tmp/tasks/{self.alice}/"
+        self.assertTrue([key for _bucket, key in self.service.s3.objects if key.startswith(prefix)])
+        self.assertEqual(self.service.tasks.forget(self.alice), 2)
+        # Nothing of its tasks is in the table: not a task, a running count, a build's lock or a script's text.
+        self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if key[0] == self.alice], [])
+        # Under its prefix only the marks that stop what runs, which the functions read (and a day takes).
+        self.assertEqual(sorted(key for _bucket, key in self.service.s3.objects if key.startswith(prefix)),
+                         sorted(temporary_key(self.alice, each, tasks_module.CANCEL) for each in (running, waiting)))
+        self.assertTrue(self.service.stopping(self.alice, running))
+        self.assertFalse(self.service.took(self.alice, waiting))  # one that had not begun never does
+        # An invocation that ends afterwards settles nothing: there is no task to believe it by.
+        self.assertEqual(self.service.call("GET", f"/api/tasks/{done}", token=self.token)["statusCode"], 404)
+        # Another account's are as they were.
+        self.assertEqual(self.service.tasks.get(bob, other)["state"], "queued")
+        self.assertEqual(self.service.tasks.forget(self.alice), 0)
+
+
 class PackageTest(unittest.TestCase):
     def test_the_apis_package_starts_every_kind_of_task_with_nothing_beside_it(self) -> None:
         spec = importlib.util.spec_from_file_location("hosted_aws", SCRIPT)
@@ -598,10 +680,43 @@ class TemplateTest(unittest.TestCase):
                 self.assertNotIn("Environment", function)  # nothing of the stack's is named to it
 
     def test_a_cad_function_holds_nothing_of_the_services(self) -> None:
-        role = self.resource("WorkRole")
-        self.assertEqual(sorted(set(re.findall(r"\b(s3|dynamodb|ssm|ses|iam|kms):", role))), [])
-        self.assertEqual(re.findall(r"Action: (lambda:\w+)\s+Resource: (.+)", role),
+        # Its role is its own log's, and no more: neither function writes the other's.
+        for logical in ("Build", "Read"):
+            role = self.resource(f"{logical}Role")
+            self.assertEqual(re.findall(r"Action: (.+)\s+Resource: (.+)", role),
+                             [("[logs:CreateLogStream, logs:PutLogEvents]", f"!GetAtt {logical}Log.Arn")])
+            self.assertIn(f"Role: !GetAtt {logical}Role.Arn\n", self.resource(logical))
+            self.assertIn("DependsOn: [WorkPolicy,", self.resource(logical))
+        # What Lambda does with a function's role outside it: its interfaces, in this stack's subnets with its
+        # security group, and its invocations' ends. Nothing of an account's or the service's is in it, and the
+        # credentials a function holds are refused every part of it.
+        policy = self.resource("WorkPolicy")
+        self.assertIn("Roles: [!Ref BuildRole, !Ref ReadRole]", policy)
+        self.assertEqual(sorted(set(re.findall(r"\b(s3|dynamodb|ssm|ses|iam|kms|logs):", policy))), [])
+        statements = re.split(r"\n          - Effect: ", policy)[1:]
+        self.assertEqual([each.split()[0] for each in statements], ["Allow", "Allow", "Allow", "Deny", "Allow"])
+        created, changed, described, denied, ends = statements
+        self.assertIn("Action: ec2:CreateNetworkInterface\n", created)
+        self.assertEqual(re.findall(r":(network-interface|subnet|security-group)/(\S+)\"", created),
+                         [("network-interface", "*"), ("subnet", "${WorkSubnetA}"), ("subnet", "${WorkSubnetB}"),
+                          ("security-group", "${WorkGroup.GroupId}")])
+        self.assertEqual(re.findall(r"subnet/(\S+)\"", changed), ["${WorkSubnetA}", "${WorkSubnetB}"])
+        self.assertIn('"ec2:Subnet":', changed)
+        self.assertEqual(re.findall(r"Action: (.+)\s+Resource: (.+)", described),
+                         [("[ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets]", '"*"')])  # all EC2 describes by
+        self.assertIn('Action: ["ec2:*", "lambda:*"]', denied)
+        self.assertIn('"lambda:SourceFunctionArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:'
+                      '${AWS::AccountId}:function:cad-fun-${Stage}-*"', denied)
+        self.assertEqual(re.findall(r"Action: (lambda:\w+)\s+Resource: (.+)", ends),
                          [("lambda:InvokeFunction", "!GetAtt Finish.Arn")])
+        self.assertEqual(policy.count('Resource: "*"'), 2)  # the describes, and the refusal
+        # The API is told the functions only where the stack has them, and may clear a task's prefix.
+        api = self.resource("Api")
+        self.assertIn('BUILD_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-build", ""]', api)
+        self.assertIn('READ_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-read", ""]', api)
+        self.assertIn("TASKS_TABLE: !Ref Tasks", api)
+        self.assertIn('Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]\n            Resource: !Sub '
+                      '"${Bucket.Arn}/tmp/tasks/*"', self.resource("TasksPolicy"))
         # Its one way out carries a task's links: the accounts' bytes read, a task's prefix read and written.
         endpoint = self.resource("WorkBucketEndpoint")
         self.assertEqual(re.findall(r"Action: (\S+)\s+Resource: (.+)", endpoint), [

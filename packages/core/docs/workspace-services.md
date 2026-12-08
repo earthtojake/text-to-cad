@@ -2,7 +2,7 @@
 
 A page with an engine behind it holds two things of `@cad/core/client`, both made over the fetch every request of the
 page goes through (the web's own; the CAD app's tunnel) and both hearing the engine through the host's ONE events port
-(`CadEventsPort`: the web's stream, `createEventStream`; the CAD app's sync). Neither starts a request when it is made,
+(`CadEventsPort`: the web's socket, `createEventSocket`; the CAD app's sync). Neither starts a request when it is made,
 and neither asks anything on a timer.
 
 - **`CadService`** (`createCadClient`, `client/client.js`): the renderer's domain boundary. Its `documents`

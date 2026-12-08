@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
-import { createCadClient, createEventStream, openLocalDocument } from '@cad/core/client';
+import { createCadClient, createEventSocket, openLocalDocument } from '@cad/core/client';
 import { createKicadPlotter } from '@cad/core/lib/kicad/plotWorkerClient.js';
 import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
@@ -127,8 +127,8 @@ function workspace(id: string, store: TabStore) {
   const local = id === 'one' && localClient;
   const client = local ? localClient as unknown as ReturnType<typeof createCadClient>
     : createCadClient({ origin: `${location.origin}/${id}`, viewCore,
-      // The pane's documents are followed by the fixture server's stream, as the web's are by the engine's.
-      events: createEventStream({ origin: `${location.origin}/${id}`, EventSource }) });
+      // The pane's documents are followed by the fixture server's event socket, as the web's are by the engine's.
+      events: createEventSocket({ origin: `${location.origin}/${id}` }) });
   // Files in hand are plotted by the page's own reader (or one that spins, `reader=spin`); an engine's pane by the fixture's.
   const kicadPlotter = local ? spinningPlotter : fixturePlotter(`${location.origin}/${id}`);
   // The pane's files: the one it shows.

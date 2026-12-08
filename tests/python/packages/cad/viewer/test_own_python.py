@@ -95,8 +95,9 @@ class OwnPythonTest(unittest.TestCase):
                                  "env": dict(os.environ), "interpreter": forged})
         self.assertEqual(answer, {"failed": f"this cad ({contract.release()}) builds in the script's own process, and "
                                             f"reads a document in the command that asks; the cad that asked ('build') "
-                                            f"is an earlier release: update its cad pin to the requirement `cad "
-                                            f"requirement` prints, then run it again", "earlier": True})
+                                            f"is an earlier release, which builds in the viewer: update its cad to "
+                                            f"0.12 or later (`cad requirement` prints this cad's requirement), then "
+                                            f"run it again", "earlier": True})
         self.assertEqual(self.workers(), [], "no worker started")
         self.assertIsNone(re.search(r"\n", answer["failed"]))
 

@@ -1,13 +1,12 @@
-"""The event stream (``GET /api/events``) and the engine's one watcher behind it (``cad._viewer.watcher``), against
-a live server of this test's own.
+"""The engine's one watcher (``cad._viewer.watcher``), as a page's event socket (``GET /api/events``) and a caller
+without one read it, against a live server of this test's own.
 
-The stream's header set is pinned on the raw socket, as every other answer's is (``test_http_layer``): an event
-stream has no length, is closed at its end, is never stored and never compressed. Over an engine's server held in
-process (``serve.Server``, no daemon) the stream's first events are the current state of what it names, a file
-changed is a ``document`` event (a document's own, or one its read lists beside it: a board's project file, a robot's
-mesh), a build is no event of its own (its page hears the file it writes), an export job its ``export`` events
-where it is named, and the stream ends when the engine stops and lets go of what it named when its page leaves: nothing waits on a
-fixed time, each step awaits what it asserts.
+A request for the events that is no WebSocket's is told so (426). Over an engine's server held in process
+(``serve.Server``, no daemon) a socket's first events are the current state of what it names, a file changed is a
+``document`` event (a document's own, or one its read lists beside it: a board's project file, a robot's mesh), a
+build is no event of its own (its page hears the file it writes), and the socket ends when the engine stops and lets
+go of what it named when its page leaves: nothing waits on a fixed time, each step awaits what it asserts. The socket's
+own handshake, frames and batches are ``test_event_socket``'s.
 """
 
 from __future__ import annotations
@@ -27,13 +26,13 @@ from unittest import mock
 
 from cad._viewer import handler as handler_module
 from cad._viewer import watcher as watcher_module
-from cad._viewer.response import EventStream
-from tests.python.support.event_stream import PATIENCE, EngineFixture, Events
+from tests.python.support.event_socket import PATIENCE, EngineFixture, Socket
 from tests.python.support.router import router
 
 
-class TheStreamsHead(unittest.TestCase):
-    """The event stream's header set, on the raw socket, from an application of its own."""
+class TheEventsAddress(unittest.TestCase):
+    """What ``/api/events`` answers that is no event socket's, and the names a socket cannot watch, from an
+    application of its own."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -47,52 +46,44 @@ class TheStreamsHead(unittest.TestCase):
         cls.addClassCleanup(cls.http.shutdown)
         cls.addClassCleanup(cls.app.watcher.close)
 
-    def test_a_stream_has_no_length_is_closed_at_its_end_never_stored_and_never_compressed(self) -> None:
-        stream = Events(self.port, "/api/events")
-        self.addCleanup(stream.close)
-        self.assertEqual(stream.status, "HTTP/1.1 200 OK")
-        self.assertEqual([name for name, _value in stream.headers], ["date", "content-type", "cache-control", "connection"])
-        self.assertEqual(dict(stream.headers)["content-type"], "text/event-stream; charset=utf-8")
-        self.assertEqual((dict(stream.headers)["cache-control"], dict(stream.headers)["connection"]), ("no-store", "close"))
-        self.assertEqual(stream.next()[0], "engine")
-
-    def test_a_head_is_the_headers_alone_and_the_connection_closed(self) -> None:
-        stream = Events(self.port, "/api/events", "HEAD")
-        self.addCleanup(stream.close)
-        self.assertEqual([name for name, _value in stream.headers], ["date", "content-type", "cache-control", "connection"])
-        self.assertTrue(stream.ended())
-        self.assertEqual(stream.buffer, b"")
-
-    def test_a_name_it_cannot_watch_is_refused_alone_and_only_an_address_naming_something_else_is_a_400(self) -> None:
-        ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
-        cases = {"doc=nothing": ("document", "nothing"), "home=elsewhere": ("place", "elsewhere"),
-                 "home=project/": ("place", "project/"), f"doc={ident}~anything": ("document", f"{ident}~anything"),
-                 f"doc={ident}~preview-short": ("document", f"{ident}~preview-short"), "export=no-such-job": ("export", "no-such-job")}
-        for query, (kind, name) in cases.items():
-            with self.subTest(query=query):
-                stream = Events(self.port, f"/api/events?{query}&home=recents")
-                self.addCleanup(stream.close)
-                self.assertEqual(stream.status, "HTTP/1.1 200 OK", "the stream opens for what it can watch")
-                said = [stream.next() for _ in range(3)]
-                refused = [data for event, data in said if event == "refused"]
-                self.assertEqual([(item["kind"], item["name"]) for item in refused], [(kind, name)])
-                self.assertTrue(refused[0]["error"])
-                self.assertIn(("home", "recents"), [(event, data.get("place")) for event, data in said if event == "home"],
-                              "the rest stand")
-                stream.close()
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
-        connection.request("GET", "/api/events?doc=x&page=1")
-        response = connection.getresponse()
-        self.assertEqual((response.status, response.getheader("content-type")), (400, "application/json; charset=utf-8"))
-        self.assertEqual(set(json.loads(response.read())), {"error", "hint"})
-        connection.close()
+    def test_a_request_that_is_no_websockets_is_told_to_upgrade_and_a_change_is_refused(self) -> None:
+        for method, target in (("GET", "/api/events"), ("GET", "/api/events?doc=x&home=recents"), ("HEAD", "/api/events")):
+            with self.subTest(method=method, target=target):
+                connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
+                connection.request(method, target)
+                response = connection.getresponse()
+                self.assertEqual((response.status, response.getheader("upgrade")), (426, "websocket"))
+                if method == "GET":
+                    self.assertEqual(set(json.loads(response.read())), {"error", "hint"})
+                connection.close()
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
         connection.request("POST", "/api/events", body=b"{}", headers={"x-cad-viewer": "1"})
         self.assertEqual(connection.getresponse().status, 405)
         connection.close()
 
+    def test_a_name_it_cannot_watch_is_refused_alone_and_the_rest_stand(self) -> None:
+        ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
+        cases = {"a document that is none": ([], ["nothing"], ("document", "nothing")),
+                 "a place that is none": (["elsewhere"], [], ("place", "elsewhere")),
+                 "a project with no id": (["project/"], [], ("place", "project/")),
+                 "an id with another's mark": ([], [f"{ident}~anything"], ("document", f"{ident}~anything")),
+                 "a preview's id of no token": ([], [f"{ident}~preview-short"], ("document", f"{ident}~preview-short"))}
+        for case, (homes, docs, (kind, name)) in cases.items():
+            with self.subTest(case=case):
+                events = Socket(self.port)
+                self.addCleanup(events.close)
+                self.assertTrue(events.accepted, "the socket opens for what it can watch")
+                events.watch(docs, ["recents", *homes])
+                said = [events.next() for _ in range(3)]
+                refused = [data for event, data in said if event == "refused"]
+                self.assertEqual([(item["kind"], item["name"]) for item in refused], [(kind, name)])
+                self.assertTrue(refused[0]["error"])
+                self.assertIn(("home", "recents"), [(event, data.get("place")) for event, data in said if event == "home"],
+                              "the rest stand")
+                events.close()
 
-class AStream(unittest.TestCase):
+
+class ASocket(unittest.TestCase):
     def setUp(self) -> None:
         self.fixture = EngineFixture()
         self.addCleanup(self.fixture.close)
@@ -104,9 +95,9 @@ class AStream(unittest.TestCase):
 
         path, read = self.fixture.document("part.xbf", b"XBF")
         ident = read["id"]
-        stream = self.fixture.events(docs=[ident])
-        self.addCleanup(stream.close)
-        stream.until(lambda name, data: name == "settings")
+        events = self.fixture.events(docs=[ident])
+        self.addCleanup(events.close)
+        events.until(lambda name, data: name == "settings")
         # A worker's entry, held by this process as a worker holds its own: alive while its lock is held.
         held = record.claim("worker-test")
         self.addCleanup(held.let_go)
@@ -124,29 +115,29 @@ class AStream(unittest.TestCase):
         # The file the next build writes is the one event its page hears; nothing about the build came before it.
         path.write_bytes(b"XBF, again")
         said = []
-        stream.until(lambda name, data: said.append(name) or name == "document")
+        events.until(lambda name, data: said.append(name) or name == "document")
         self.assertNotIn("build", said)
 
     def test_its_first_events_are_the_current_state_and_a_file_changed_is_a_document_event(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")
-        stream = self.fixture.events(docs=[read["id"]], homes=["recents"])
-        self.addCleanup(stream.close)
-        first = [stream.next() for _ in range(4)]
+        events = self.fixture.events(docs=[read["id"]], homes=["recents"])
+        self.addCleanup(events.close)
+        first = [events.next() for _ in range(4)]
         self.assertEqual([name for name, _data in first], ["engine", "document", "home", "settings"])
         engine = first[0][1]
         self.assertEqual(set(engine), {"instance", "identityToken", "release", "update", "notices"})
         self.assertEqual(first[1][1], {"id": read["id"], "version": read["version"], "files": read["files"]})
         self.assertEqual(first[2][1]["place"], "recents")
         path.write_bytes(b"ISO-10303-21; saved again")
-        _name, moved = stream.until(lambda name, data: name == "document")
+        _name, moved = events.until(lambda name, data: name == "document")
         status, again = self.fixture.request("GET", f"/api/documents/{read['id']}")
         self.assertEqual((moved["version"], moved["files"]), (again["version"], again["files"]))
         self.assertNotEqual(moved["version"], read["version"])
         path.unlink()
-        self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+        self.assertEqual(events.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
 
     def sibling_moves(self, document: Path, sibling: Path) -> None:
-        """A stream naming ``document`` says it again, as a ``document`` event at a new version listing the
+        """A socket naming ``document`` says it again, as a ``document`` event at a new version listing the
         sibling's, when ``sibling`` -- one of the files its read lists beside its own -- is written again."""
         from urllib.parse import quote
 
@@ -154,11 +145,11 @@ class AStream(unittest.TestCase):
         self.assertEqual(status, 200, read)
         name = sibling.relative_to(document.parent).as_posix()
         self.assertIn(name, [entry["name"] for entry in read["files"]], read)
-        stream = self.fixture.events(docs=[read["id"]])
-        self.addCleanup(stream.close)
-        self.assertEqual(stream.until(lambda event, data: event == "document")[1]["version"], read["version"])
+        events = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(events.close)
+        self.assertEqual(events.until(lambda event, data: event == "document")[1]["version"], read["version"])
         sibling.write_bytes(sibling.read_bytes() + b"\n")  # saved again, by another program: its size moves
-        _event, moved = stream.until(lambda event, data: event == "document")
+        _event, moved = events.until(lambda event, data: event == "document")
         status, again = self.fixture.request("GET", f"/api/documents/{read['id']}")
         self.assertEqual((moved["version"], moved["files"]), (again["version"], again["files"]))
         self.assertNotEqual(moved["version"], read["version"])
@@ -189,41 +180,41 @@ class AStream(unittest.TestCase):
 </robot>
 """)
         self.sibling_moves(urdf, mesh)
-    def test_a_settings_change_is_a_settings_event_on_every_stream(self) -> None:
-        stream = self.fixture.events()
-        self.addCleanup(stream.close)
-        _name, before = stream.until(lambda name, data: name == "settings")
+    def test_a_settings_change_is_a_settings_event_on_every_socket(self) -> None:
+        events = self.fixture.events()
+        self.addCleanup(events.close)
+        _name, before = events.until(lambda name, data: name == "settings")
         status, after = self.fixture.request("PUT", "/api/settings", {"language": {"locale": "ja"}})
         self.assertEqual(status, 200, after)
-        _name, said = stream.until(lambda name, data: name == "settings")
+        _name, said = events.until(lambda name, data: name == "settings")
         self.assertEqual((said, said["language"]["locale"]), (after, "ja"))
         self.assertNotEqual(said, before)
 
-    def test_a_notice_dismissed_through_the_settings_is_said_on_every_other_stream(self) -> None:
-        streams = [self.fixture.events(), self.fixture.events()]
-        for stream in streams:
-            self.addCleanup(stream.close)
-            _name, before = stream.until(lambda name, data: name == "settings")
+    def test_a_notice_dismissed_through_the_settings_is_said_on_every_other_socket(self) -> None:
+        pages = [self.fixture.events(), self.fixture.events()]
+        for events in pages:
+            self.addCleanup(events.close)
+            _name, before = events.until(lambda name, data: name == "settings")
             self.assertEqual(before["notices"], {"dismissed": []})
         status, read = self.fixture.request("GET", "/api/settings")
         self.assertEqual((status, read["notices"]), (200, {"dismissed": []}))
         status, after = self.fixture.request("PUT", "/api/settings", {"notices": {"dismissed": ["old-windows"]}})
         self.assertEqual((status, after["notices"]), (200, {"dismissed": ["old-windows"]}), after)
-        for stream in streams:
-            _name, said = stream.until(lambda name, data: name == "settings")
+        for events in pages:
+            _name, said = events.until(lambda name, data: name == "settings")
             self.assertEqual(said, after)
         self.assertEqual(self.fixture.request("GET", "/api/settings"), (200, after))
 
     def test_it_ends_when_the_engine_stops(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
-        stream = self.fixture.events(docs=[read["id"]])
-        self.addCleanup(stream.close)
-        stream.next()
+        events = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(events.close)
+        events.next()
         self.fixture.engine.stop()
-        self.assertTrue(stream.ended())
+        self.assertTrue(events.ended())
 
     def test_it_ends_once_the_token_it_was_opened_with_is_replaced_and_says_nothing_after(self) -> None:
-        """A stream a credential opened ends as the page token is replaced (``cad server --rotate-token``), before it
+        """A socket a credential opened closes as the page token is replaced (``cad server --rotate-token``), before it
         says what changed after: whoever held the link the one before signed hears no more, and is refused again."""
         from cad._viewer import app as engine_app
 
@@ -236,23 +227,24 @@ class AStream(unittest.TestCase):
         self.addCleanup(http.shutdown)
         port, old = http.server_address[1], gate.token
         path, read = self.fixture.document("part.stl", b"solid a\nendsolid a\n")
-        target = f"/api/events?doc={read['id']}"
-        stream = Events(port, target, headers={"Authorization": f"Bearer {old}"})
-        self.addCleanup(stream.close)
-        self.assertEqual(stream.status, "HTTP/1.1 200 OK")
-        stream.until(lambda name, _data: name == "settings")  # its first events said
+        events = Socket(port, headers={"Authorization": f"Bearer {old}"})
+        self.addCleanup(events.close)
+        self.assertTrue(events.accepted, events.status)
+        events.watch([read["id"]])
+        events.until(lambda name, _data: name == "settings")  # its first events said
         gate.retoken("r" * 43)
         path.write_bytes(b"solid a\nendsolid a\n\n")  # changed once the token was replaced
-        with self.assertRaises(EOFError, msg="the stream ended, saying nothing of the change"):
-            stream.until(lambda name, _data: name == "document")
-        for token, status in ((old, "HTTP/1.1 403 Forbidden"), ("r" * 43, "HTTP/1.1 200 OK")):
-            again = Events(port, target, headers={"Authorization": f"Bearer {token}"})
+        with self.assertRaises(EOFError, msg="the socket closed, saying nothing of the change"):
+            events.until(lambda name, _data: name == "document")
+        self.assertEqual(events.closed[0], 1008)
+        for token, status in ((old, "HTTP/1.1 403 Forbidden"), ("r" * 43, "HTTP/1.1 101 Switching Protocols")):
+            again = Socket(port, headers={"Authorization": f"Bearer {token}"})
             self.addCleanup(again.close)
             self.assertEqual(again.status, status)
 
     def test_the_printed_links_token_in_its_address_opens_it_as_on_every_route(self) -> None:
-        """A stream asked for the way a printed link asks every route (``?token=``) opens, as one with the token in a
-        header does; any other name it does not take is still a 400, and a token that is none is refused."""
+        """A socket asked for the way a printed link asks every route (``?token=``) opens, as one with the token in a
+        header does; any other name in its address is a 400, and a token that is none is refused."""
         from cad._viewer import app as engine_app
 
         with mock.patch("cad._telemetry.recorder.Recorder"):
@@ -265,42 +257,43 @@ class AStream(unittest.TestCase):
         port = http.server_address[1]
         _path, read = self.fixture.document("part.stl", b"solid a\nendsolid a\n")
         link = engine_app.link_of(gate.token)  # what a launch prints, signed by the token
-        for target, status in ((f"/api/events?doc={read['id']}&token={link}", "HTTP/1.1 200 OK"),
-                               (f"/api/events?doc={read['id']}&token={gate.token}", "HTTP/1.1 200 OK"),
-                               (f"/api/events?doc={read['id']}&token={gate.token}&docs=x", "HTTP/1.1 400 Bad Request"),
-                               (f"/api/events?doc={read['id']}&token={'x' * 43}", "HTTP/1.1 403 Forbidden")):
+        for target, status in ((f"/api/events?token={link}", "HTTP/1.1 101 Switching Protocols"),
+                               (f"/api/events?token={gate.token}", "HTTP/1.1 101 Switching Protocols"),
+                               (f"/api/events?token={gate.token}&doc=x", "HTTP/1.1 400 Bad Request"),
+                               (f"/api/events?token={'x' * 43}", "HTTP/1.1 403 Forbidden")):
             with self.subTest(target=target.replace(gate.token, "<token>")):
-                stream = Events(port, target)
-                self.addCleanup(stream.close)
-                self.assertEqual(stream.status, status)
-                if status.endswith("200 OK"):
-                    stream.until(lambda name, data: name == "document" and data.get("id") == read["id"])
+                events = Socket(port, target)
+                self.addCleanup(events.close)
+                self.assertEqual(events.status, status)
+                if events.accepted:
+                    events.watch([read["id"]])
+                    events.until(lambda name, data: name == "document" and data.get("id") == read["id"])
 
-    def test_a_page_that_leaves_frees_its_stream_and_what_it_named(self) -> None:
+    def test_a_page_that_leaves_frees_its_socket_and_what_it_named(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         ident, watcher = read["id"], self.fixture.app.watcher
         before = {thread.ident for thread in threading.enumerate()}
-        stream = self.fixture.events(docs=[ident], homes=["recents"])
-        stream.next()
+        events = self.fixture.events(docs=[ident], homes=["recents"])
+        events.next()
         self.assertIn(ident, self.fixture.engine.watchers)
-        stream.close()
+        events.close()
         self.fixture.settled(lambda: not watcher.documents and not watcher.places)
         self.assertNotIn(ident, self.fixture.engine.watchers)
-        streaming = [thread for thread in threading.enumerate() if thread.ident not in before
+        serving = [thread for thread in threading.enumerate() if thread.ident not in before
                      and thread.name != "cad-viewer-watcher"]
-        for thread in streaming:
+        for thread in serving:
             thread.join(PATIENCE)
-        self.assertFalse(any(thread.is_alive() for thread in streaming), "the stream's thread outlived its page")
+        self.assertFalse(any(thread.is_alive() for thread in serving), "the socket's thread outlived its page")
 
 
 class TheWatcher(unittest.TestCase):
-    """The watcher as a caller with no stream reads it (``Watcher.since``), and a place of the home's revision."""
+    """The watcher as a caller with no socket reads it (``Watcher.since``), and a place of the home's revision."""
 
     def setUp(self) -> None:
         self.fixture = EngineFixture()
         self.addCleanup(self.fixture.close)
 
-    def test_a_caller_without_a_stream_reads_the_current_state_then_what_changed_since(self) -> None:
+    def test_a_caller_without_a_socket_reads_the_current_state_then_what_changed_since(self) -> None:
         path, read = self.fixture.document("part.dxf", b"0\nEOF\n")
         app, watcher = self.fixture.app, self.fixture.app.watcher
         named = [(read["id"], str(path), "dxf")]
@@ -314,7 +307,7 @@ class TheWatcher(unittest.TestCase):
         self.assertEqual([name for name, _data in changed], ["document"])
         self.assertIn(read["id"], self.fixture.engine.watched(), "a caller's read keeps its documents watched")
 
-    def test_the_application_says_the_same_events_to_a_caller_without_a_stream(self) -> None:
+    def test_the_application_says_the_same_events_to_a_caller_without_a_socket(self) -> None:
         path, read = self.fixture.document("part.stl", b"solid part\nendsolid part\n")
         app = self.fixture.app
         first = app.events_since([read["id"]], ["projects"], [], None)
@@ -347,12 +340,8 @@ class TheWatcher(unittest.TestCase):
         del read
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TheWatchersCursor(unittest.TestCase):
-    """A caller without a stream reads by an opaque cursor: one it was not given for what it names now reads as none."""
+    """A caller without a socket reads by an opaque cursor: one it was not given for what it names now reads as none."""
 
     def setUp(self) -> None:
         self.fixture = EngineFixture()
@@ -380,8 +369,8 @@ class TheWatchersCursor(unittest.TestCase):
                                                      "files": second["files"]}}, both)
 
 
-class AStreamsFirstState(unittest.TestCase):
-    """A stream's first events are a look of their own, its document looked for while its file is gone, and its
+class ASocketsFirstState(unittest.TestCase):
+    """A socket's first events are a look of their own, its document looked for while its file is gone, and its
     watcher's thread woken at once by what it is told."""
 
     def setUp(self) -> None:
@@ -392,35 +381,35 @@ class AStreamsFirstState(unittest.TestCase):
         slow.start()
         self.addCleanup(slow.stop)
 
-    def test_a_stream_opened_while_its_file_is_gone_says_when_it_is_back(self) -> None:
+    def test_a_socket_opened_while_its_file_is_gone_says_when_it_is_back(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         path.unlink()
-        stream = self.fixture.events(docs=[read["id"]])
-        self.addCleanup(stream.close)
-        self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+        events = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(events.close)
+        self.assertEqual(events.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
         with mock.patch.object(watcher_module, "LOOK", 0.5):
             path.write_bytes(b"ISO-10303-21; back")
             self.fixture.app.watcher.poke()
-            back = stream.until(lambda name, data: name == "document")[1]
+            back = events.until(lambda name, data: name == "document")[1]
         self.assertEqual(back, {key: value for key, value in self.fixture.request("GET", f"/api/documents/{read['id']}")[1].items()
                                 if key in ("id", "version", "files")})
 
-    def test_a_streams_first_state_is_looked_at_as_it_opens(self) -> None:
+    def test_a_sockets_first_state_is_looked_at_as_it_opens(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         watching = self.fixture.events(docs=[read["id"]])
         self.addCleanup(watching.close)
         watching.until(lambda name, data: name == "settings")
         path.unlink()  # the watcher's next look is half a minute away
-        stream = self.fixture.events(docs=[read["id"]])
-        self.addCleanup(stream.close)
-        self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+        events = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(events.close)
+        self.assertEqual(events.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
 
     def test_a_slow_look_holds_up_no_other_page_and_no_settings_change(self) -> None:
         slowpath, slow = self.fixture.document("slow.step", b"ISO-10303-21;")
         _path, other = self.fixture.document("part.step", b"ISO-10303-21;")
-        stream = self.fixture.events(docs=[slow["id"]])
-        self.addCleanup(stream.close)
-        stream.until(lambda name, data: name == "settings")
+        events = self.fixture.events(docs=[slow["id"]])
+        self.addCleanup(events.close)
+        events.until(lambda name, data: name == "settings")
         looking, go = threading.Event(), threading.Event()
         self.addCleanup(go.set)
         real = watcher_module.look
@@ -459,12 +448,12 @@ class TheWatchersPlace(unittest.TestCase):
 
 
 @unittest.skipUnless(os.name == "posix", "a descriptor's number past select's set is POSIX's")
-class AStreamOnAHighDescriptor(unittest.TestCase):
-    def test_a_stream_whose_socket_is_numbered_past_1023_still_asks_whether_its_page_left(self) -> None:
+class ASocketOnAHighDescriptor(unittest.TestCase):
+    def test_a_socket_numbered_past_1023_still_asks_whether_its_page_said_something_or_left(self) -> None:
         import fcntl
         import resource
 
-        from cad._viewer.response import Response
+        from cad._viewer.websocket import Closed, WebSocket
 
         soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
         if max(soft, hard if hard != resource.RLIM_INFINITY else 4096) < 1200:
@@ -478,11 +467,12 @@ class AStreamOnAHighDescriptor(unittest.TestCase):
         ours.close()
         self.addCleanup(high.close)
         self.assertGreaterEqual(high.fileno(), 1024)
-
-        class Handler:  # what a response writes to
-            connection, close_connection = high, False
-
-        stream = EventStream(Response(Handler()))
-        self.assertFalse(stream.left(), "a page still there has not left")
+        page = WebSocket(high)
+        self.assertIsNone(page.receive(0.0), "a page still there that said nothing")
         theirs.close()
-        self.assertTrue(stream.left())
+        with self.assertRaises(Closed):
+            page.receive(0.0)
+
+
+if __name__ == "__main__":
+    unittest.main()

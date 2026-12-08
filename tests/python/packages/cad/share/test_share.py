@@ -1,4 +1,4 @@
-"""``cad push``, ``cad run --share`` and ``cad clone``, the client's half of publishing to the remote, run against the
+"""``cad push`` and ``cad clone``, the client's half of publishing to the remote, run against the
 stand-in remote (``remote_stub``), which speaks the account's routes as the remote answers them -- a pack named by the
 SHA-256 of its body, a ``cad-file/1`` manifest of its name's kind, a commit's ``409`` naming the packs the account
 lacks, a commit another won meanwhile refused, a share made or moved, and a share's and a document's
@@ -12,8 +12,7 @@ of its files lives; the first share is refused, naming ``--yes`` and what goes, 
 agreement; the share setting off refuses every share, ``--yes`` or not, and ``cad status`` says it; a push needs a
 sign-in and names ``cad login``, before anything is uploaded; a model's script, a folder, a robot description and a
 KiCad file are refused; a STEP's and a DXF's file itself goes; a model's source goes by default and ``--no-source``
-leaves it out, of the file and of its share; ``cad run --share`` pushes and shares each ``.xbf`` a run that exits 0
-made, a line each, a failing run nothing, and refuses what names no script; a clone of the account's own share or
+leaves it out, of the file and of its share; a clone of the account's own share or
 document pushes to that document, any other is a file of its own; a connection refused, or refused by something that
 is not the remote, said in one line; the remote's refusal said with its hint; the old spellings answered with the new
 commands. Assets only, never code among a document's files: a model is its ``.xbf`` alone, though its closure names
@@ -648,49 +647,6 @@ class PushTest(unittest.TestCase):
         self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
         self.assertIn(f"the remote refused a pack of {project / 'plate.xbf'} (413)", failed.stderr)
         self.assertIn(f"Its source, from {project}: ", failed.stdout)
-
-    def test_run_share_pushes_each_xbf_a_run_made_and_a_failing_run_nothing(self) -> None:
-        _workspace, project = self.project("runs")
-        _write(project, {"failing.py": "from plate import plate\n\nplate()\nraise SystemExit(3)\n"})
-        # Asked before anything runs: the first share's yes, and a sign-in.
-        refused = self.run_model(project, "--share")
-        self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
-        self.assertIn("cad run --share --yes plate.py", refused.stderr)
-        self.assertIn("each model's .xbf the run makes, and the source that made it", " ".join(refused.stderr.split()))
-        unsigned = self.run_model(project, "--share", "--yes", CAD_TOKEN="")
-        self.assertEqual(unsigned.returncode, 2, unsigned.stdout + unsigned.stderr)
-        self.assertIn("cad login", unsigned.stderr)
-        self.assertFalse((project / "plate.xbf").exists(), "nothing ran")
-        self.assertEqual(self.storage(), [])
-
-        done = self.run_model(project, "--share", "--yes")
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        (share,) = self.remote.shares.values()
-        self.assertEqual(done.stdout.splitlines()[-1], f"Shared {project / 'plate.xbf'} as plate/plate.xbf (revision 1): "
-                                                       f"{self.remote.url}/p/{share['id']}   (anyone with the link)")
-        self.assertIn("plate.py", self.remote.manifest("plate/plate.xbf")["source"])
-        # Run again: the model kept whole (nothing to build), its .xbf the run's still, and shared at its next revision.
-        again = self.run_model(project, "--share", "--no-source")
-        self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
-        self.assertEqual(again.stdout.splitlines()[-1], f"Shared {project / 'plate.xbf'} as plate/plate.xbf (revision 2): "
-                                                        f"{self.remote.url}/p/{share['id']}   (anyone with the link)")
-        self.assertNotIn("source", self.remote.manifest("plate/plate.xbf"))
-        # A run that fails, though its model was built: nothing shared, its exit code the command's.
-        commits = len(self.remote.puts("commit"))
-        failed = self.run_model(project, "--share", script="failing.py")
-        self.assertEqual(failed.returncode, 3, failed.stdout + failed.stderr)
-        self.assertIn("cad run: the run exited 3, so nothing was shared", failed.stderr)
-        self.assertEqual((len(self.remote.puts("commit")), self.remote.files["plate/plate.xbf"]["revision"]),
-                         (commits, 2))
-        # Only a script names a model to keep, and --no-source and --yes go with --share.
-        for args, said in ((("--share", "-c", "print(1)"), "--share takes a script"),
-                           (("--share", "-m", "json.tool"), "--share takes a script"),
-                           (("--no-source", "plate.py"), "--no-source and --yes go with --share")):
-            with self.subTest(args=args):
-                usage = viewer_service.run([sys.executable, "-m", "cad._cli", "run", *args], env=self.env(), cwd=project)
-                self.assertEqual(usage.returncode, 2, usage.stdout + usage.stderr)
-                self.assertIn(said, usage.stderr)
-                self.assertIn("usage: cad run [--share [--no-source] [--yes]]", usage.stderr)
 
     def test_a_clone_of_your_own_pushes_to_it_and_any_other_is_a_file_of_its_own(self) -> None:
         found = self.shared()

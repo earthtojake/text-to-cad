@@ -27,8 +27,10 @@ def inside(relative: str) -> bool:
 
 # What the viewer's folder holds beside its HTTP application, which the commands and the server reach: the viewer
 # service's process and what it reads of live workers, the composition root, opening a file in another program,
-# where its built pages are, a document's page's address (which a command reads a page's link by), and what's new.
-BESIDE = {"service", "live", "host", "open_in", "open_in_blender", "picker", "assets", "pages", "whats_new"}
+# where its built pages are, a document's page's address (which a command reads a page's link by), what's new, and
+# the home's read of a place and its forgetting (``home``: the library's, the notes' and the folders' alone, with no
+# application, which ``cad list`` and ``cad delete`` run as the page's routes do).
+BESIDE = {"service", "live", "host", "open_in", "open_in_blender", "picker", "assets", "pages", "whats_new", "home"}
 
 
 def leaf(name: str) -> bool:

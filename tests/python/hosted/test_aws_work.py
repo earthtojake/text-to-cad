@@ -19,14 +19,15 @@ from pathlib import Path
 from unittest import mock
 
 from tests.python.hosted.aws_service import BUCKET, ORIGIN, payload
-from tests.python.hosted.aws_tasks import GUARD, PNG, STEP, TaskService, starts, stub_python
-from tests.python.support.paths import SOURCE_PATH
+from tests.python.hosted.aws_tasks import GUARD, PNG, STEP, Context, TaskService, starts, stub_python
+from tests.python.support.paths import REPO_ROOT, SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
 from cad import _libcad
 from cad_fun.work import build as building
 from cad_fun.work import read as reading
-from cad_fun.work.function import RESERVE
+from cad_fun.work import warm as warming
+from cad_fun.work.function import RESERVE, handle
 from cad_fun.work.runs import MARK, Scratch
 
 LINUX = sys.platform.startswith("linux")
@@ -43,6 +44,14 @@ def bracket():
     body.label = "bracket"
     return body
 """
+
+
+def script():
+    """The deploy script, as a module."""
+    spec = importlib.util.spec_from_file_location("hosted_aws", REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
 def gone(pid: int, seconds: float = 5.0) -> bool:
@@ -95,8 +104,8 @@ class BuildTest(Stubbed):
         self.assertEqual(task["state"], "done", task)
         result = task["result"]
         document = result["document"]
-        self.assertEqual({key: document[key] for key in ("kind", "name", "new")},
-                         {"kind": "xbf", "name": "robots/arm.xbf", "new": True})
+        self.assertEqual({key: document[key] for key in ("kind", "name", "location", "new")},
+                         {"kind": "xbf", "name": "arm.xbf", "location": "robots/arm.xbf", "new": True})
         self.assertEqual(document["link"], f"{ORIGIN}/p/{document['id']}")
         # The report is the command's own, its files by their names in the account, never this machine's paths.
         report = result["report"]
@@ -108,12 +117,13 @@ class BuildTest(Stubbed):
         # A file the model derives beside its document is named, and not kept; what is no document is neither.
         self.assertEqual(result["left_out"], [{"name": "robots/arm.step", "bytes": 13}])
         self.assertEqual(set(task["timings"]), {"queued", "cold", "prepare", "run", "keep", "work", "settle"})
-        # The document opens: the .xbf its own file, the module beside it, its parameters the report's.
+        # The document opens: the .xbf its own file, the module its source, its parameters the report's.
         opened = self.service.call("GET", f"/api/documents/{document['id']}", token=self.token)
         self.assertEqual(opened["statusCode"], 200)
         read = payload(opened)
         self.assertEqual((read["kind"], read["name"], read["version"]), ("xbf", "arm.xbf", document["version"]))
-        self.assertEqual([file["name"] for file in read["files"]], ["robots/arm.xbf", "robots/arm.py"])
+        self.assertEqual(([file["name"] for file in read["files"]], [file["name"] for file in read["source"]],
+                          read["location"]), (["arm.xbf"], ["arm.py"], "robots/arm.xbf"))
         held = self.service.store.document(document["id"])
         self.assertEqual(held["parameters"], [{"name": "width", "value": 40, "kind": "float", "min": 10, "max": 80,
                                                "step": None, "unit": "mm"}])
@@ -145,7 +155,7 @@ class BuildTest(Stubbed):
         rows, _more = self.service.store.documents(self.alice, 10)
         self.assertEqual([row["id"] for row in rows], [first["id"]])
         other = self.build(MODULE, name="robots/leg.py", model=None)["result"]["document"]  # another module's is its own
-        self.assertEqual((other["name"], other["new"]), ("robots/leg.xbf", True))
+        self.assertEqual((other["location"], other["new"]), ("robots/leg.xbf", True))
         # Each run starts in an empty folder: what the last one placed and wrote is gone.
         self.assertEqual([start["found"] for start in starts(self.log)],
                          [["robots/arm.py"], ["robots/arm.py"], ["robots/leg.py"]])
@@ -235,16 +245,17 @@ class BuildTest(Stubbed):
 class ReadTest(Stubbed):
     def setUp(self) -> None:
         super().setUp()
-        self.document = self.service.document(self.alice, {"parts/bracket.xbf": b"an xbf", "parts/bracket.py": b"code"})
+        self.document = self.service.document(self.alice, {"bracket.xbf": b"an xbf", "meshes/skin.stl": b"a mesh"},
+                                              location="parts/bracket.xbf")
 
     def test_a_verb_runs_the_command_on_the_documents_files_and_answers_its_json(self) -> None:
         task = self.verb({"kind": "inspect", "source": "parts/bracket.xbf", "query": "summary", "ref": "#f1"})
         self.assertEqual(task["state"], "done", task)
         said = task["result"]["json"]
-        self.assertEqual(said["argv"], ["inspect", "parts/bracket.xbf", "#f1", "--query=summary", "--json"])
+        self.assertEqual(said["argv"], ["inspect", "bracket.xbf", "#f1", "--query=summary", "--json"])
         # The document's files are placed at their names; the answer names them so, never by this machine's paths.
         self.assertEqual((said["file"], said["bytes"], said["files"]),
-                         ("parts/bracket.xbf", 6, ["parts/bracket.py", "parts/bracket.xbf"]))
+                         ("bracket.xbf", 6, ["bracket.xbf", "meshes/skin.stl"]))
         self.assertEqual(task["result"]["files"], [])
         self.assertEqual(set(task["timings"]), {"queued", "cold", "prepare", "run", "keep", "work", "settle"})
         [start] = starts(self.log)
@@ -272,10 +283,11 @@ class ReadTest(Stubbed):
         kept = self.verb({"kind": "export", "source": self.document["id"], "format": "step",
                           "dst": "exports/bracket.step"})
         document = kept["result"]["document"]
-        self.assertEqual((kept["result"]["files"], document["name"], document["kind"], document["new"]),
-                         ([], "exports/bracket.step", "step", True))
+        self.assertEqual((kept["result"]["files"], document["name"], document["location"], document["kind"],
+                          document["new"]), ([], "bracket.step", "exports/bracket.step", "step", True))
         opened = payload(self.service.call("GET", f"/api/documents/{document['id']}", token=self.token))
-        self.assertEqual([file["name"] for file in opened["files"]], ["exports/bracket.step"])
+        self.assertEqual(([file["name"] for file in opened["files"]], opened["location"]),
+                         (["bracket.step"], "exports/bracket.step"))
         again = self.verb({"kind": "export", "source": self.document["id"], "format": "step",
                            "dst": "exports/bracket.step"})["result"]["document"]
         self.assertEqual((again["id"], again["new"]), (document["id"], False))
@@ -342,6 +354,31 @@ class InvocationTest(Stubbed):
         self.assertIn("RuntimeError", task["error"]["message"])
         self.assertIn("arn:aws:iam", logged.getvalue())  # the function's own log says what it was
 
+    def test_a_warm_up_is_no_accounts_and_runs_under_its_own_tenant_alone(self) -> None:
+        """The deploy's warm-up (``work/warm.py``): the image's own model built by the command's program, with no
+        task, no link and nothing of an account's."""
+        self.service.carry = None  # it reads and writes nothing of the bucket's
+        asked = {"warm": True}
+        self.assertEqual(handle("build", asked, Context(self.alice), scratch=self.scratch, carry=None, tenants=True,
+                                python=self.python), {"ran": False, "why": "a warm-up is no account's"})
+        self.assertEqual(starts(self.log), [])
+        answered = handle("build", asked, Context(warming.TENANT), scratch=self.scratch, carry=None, tenants=True,
+                          python=self.python, cold={"cold": True, "init": 1.5})
+        self.assertEqual({key: answered[key] for key in ("warm", "built", "cold", "init")},
+                         {"warm": True, "built": True, "cold": True, "init": 1.5})
+        self.assertNotIn("read", answered)
+        [start] = starts(self.log)
+        self.assertEqual((start["module"], start["argv"], start["found"]),
+                         ("cad._internal.program", ["--build", "--json", "warm.py"], ["warm.py"]))
+        # The read function reads the model back too, so the command's own start is paid here as well.
+        answered = handle("read", asked, Context(warming.TENANT, 300), scratch=self.scratch, carry=None, tenants=True,
+                          python=self.python)
+        self.assertEqual((answered["built"], answered["read"], answered["cold"]), (True, True, False))
+        self.assertEqual(starts(self.log)[-1]["argv"], ["inspect", "warm.xbf", "--json"])
+        # Nothing stays, and the deploy script asks as the tenant the function expects.
+        self.assertEqual([path for path in self.scratch.root.rglob("*") if path.is_file()], [])
+        self.assertEqual(script().WARM_TENANT, warming.TENANT)
+
     def test_a_task_sent_to_the_other_function_is_not_run(self) -> None:
         ident = self.service.started(self.token, {"kind": "build", "name": "arm.py", "code": MODULE})
         [(function, account, sent)] = self.service.invoked
@@ -376,7 +413,8 @@ class RealTest(unittest.TestCase):
         self.assertIn("wall", report)
         document = task["result"]["document"]
         opened = payload(service.call("GET", f"/api/documents/{document['id']}", token=token))
-        self.assertEqual([file["name"] for file in opened["files"]], ["parts/bracket.xbf", "parts/bracket.py"])
+        self.assertEqual(([file["name"] for file in opened["files"]], [file["name"] for file in opened["source"]],
+                          opened["location"]), (["bracket.xbf"], ["bracket.py"], "parts/bracket.xbf"))
         self.assertGreater(opened["files"][0]["size"], 1000)
         # The worker that built it is the scratch's, marked, and is killed with it.
         self.assertEqual(report["fresh"], True)
@@ -396,6 +434,39 @@ class RealTest(unittest.TestCase):
         self.assertEqual((failed["state"], failed["error"]["reason"]), ("failed", "failed"), failed)
         self.assertIn("Error", failed["error"]["message"])
         self.assertIn("parts/bad.py", failed["error"]["error"])
+
+    def test_a_warm_up_builds_and_reads_the_model_the_image_carries(self) -> None:
+        folder = temporary_directory(prefix="work-")
+        self.addCleanup(folder.cleanup)
+        scratch = Scratch(Path(folder.name), extra={"PYTHONPATH": SOURCE_PATH})
+        self.addCleanup(scratch.kill)
+        answered = handle("read", {"warm": True}, Context(warming.TENANT, 300), scratch=scratch, carry=None,
+                          tenants=True)
+        self.assertEqual((answered["warm"], answered["built"], answered["read"], answered["cold"]),
+                         (True, True, True, False), answered)
+        self.assertNotIn("stderr", answered)
+        self.assertEqual(scratch.marked(), [])  # nothing of it stays: the next account's task starts clean
+        self.assertEqual([path for path in scratch.root.rglob("*") if path.is_file()], [])
+
+    def test_the_process_that_asks_for_a_build_loads_no_kernel(self) -> None:
+        """The command's own program (``cad._internal.program --build``) imports the module and hands the build to
+        its worker: a module that says ``import build123d as bd`` costs that process no kernel, so a warm build is
+        the worker's time alone."""
+        folder = temporary_directory(prefix="work-")
+        self.addCleanup(folder.cleanup)
+        scratch = Scratch(Path(folder.name), extra={"PYTHONPATH": SOURCE_PATH})
+        self.addCleanup(scratch.kill)
+        work = scratch.fresh()
+        (work / "bracket.py").write_text(BRACKET, encoding="utf-8")
+        self.assertEqual(building.program("python", "bracket.py", "bracket")[1:],
+                         ["-P", "-m", "cad._internal.program", "--build", "--json", "bracket.py", "bracket"])
+        asked = ("import sys\nfrom cad._internal import program\ncode = program.build(['--json', 'bracket.py'])\n"
+                 "print('kernel:', sorted(name for name in ('OCP', 'build123d.topology', 'numpy') if name in "
+                 "sys.modules), file=sys.stderr)\nraise SystemExit(code)\n")
+        ran = scratch.run([sys.executable, "-P", "-c", asked], seconds=300)
+        self.assertEqual(ran.exit, 0, ran.stderr)
+        self.assertIn("kernel: []", ran.stderr)
+        self.assertIn('"ok": true', ran.stdout)
 
 
 if __name__ == "__main__":

@@ -7,10 +7,11 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { acceptEventSocket } from '../renderers/harness/eventSocket.mjs';
 
 // The viewer a host composes (`CadViewer`, `harness/index.tsx`) over the engine's API as this server answers it: a
 // project of one folder of STL files, each a document a page opens by its path or its id, what a page records of it (the
-// time it was opened, which the home's default order, Last activity, reads), and the one stream of events that says
+// time it was opened, which the home's default order, Last activity, reads), and the one socket of events that says
 // when a file goes or comes back and when the home changed.
 const ROOT = '/work/proj';
 const PROJECT = { id: 'p1', name: 'proj', root: ROOT, created: 1, opened: 1, missing: false };
@@ -30,7 +31,7 @@ let steps = 0;
 let folderRead = 0;
 // The folder's files, by name: when each was last opened (null: never) and last changed, in seconds.
 let files;
-// The home's revision, a step at each open the page records; and the page's streams of events, each with what it names
+// The home's revision, a step at each open the page records; and the page's sockets of events, each with what it names
 // and what it was last told of each.
 let revision = 1;
 const streams = new Set();
@@ -52,19 +53,23 @@ const named = path => [...files.keys()].find(name => pathOf(name) === path) ?? n
 // A file's document as the engine reads it (`GET /api/documents`): its one file, by its name, and where it is.
 const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `f-${name}` }],
   exports: [], local: { path: pathOf(name), project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' } } });
-// What a stream is told now: each document it names, by its version or as gone, and the home's places by their revision.
+// What a socket is told now: each document it names, by its version or as gone, and the home's places by their
+// revision, in one batch where any is news to it.
+let cursors = 0;
 function tell(stream) {
+  const events = [];
   const say = (event, key, data) => {
     const said = JSON.stringify(data);
     if (stream.told.get(key) === said) return;
     stream.told.set(key, said);
-    stream.response.write(`event: ${event}\ndata: ${said}\n\n`);
+    events.push({ event, data });
   };
   for (const id of stream.documents) {
     const name = nameOf(id);
     say('document', `document:${id}`, name && files.has(name) ? { id, version: `v-${name}`, files: documentRead(name).files, gone: false } : { id, gone: true });
   }
   for (const place of stream.places) say('home', `home:${place}`, { place, revision: `r${revision}` });
+  if (events.length) stream.socket.send({ events, cursor: `c${++cursors}` });
 }
 let telling = null;
 
@@ -76,7 +81,7 @@ before(async () => {
   bundle = await readFile(join(temporary, 'harness.js'));
   css = Buffer.concat([await readFile(fileURLToPath(new URL('../../dist/styles.css', import.meta.url))),
     await readFile(join(temporary, 'harness.css')).catch(() => Buffer.alloc(0))]);
-  // A file deleted or put back by a test is told to every stream naming it, as the engine's watch of the disk tells it.
+  // A file deleted or put back by a test is told to every socket naming it, as the engine's watch of the disk tells it.
   telling = setInterval(() => { for (const stream of streams) tell(stream); }, 50);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
@@ -107,16 +112,6 @@ before(async () => {
       response.end(files.get(name).bytes);
       return;
     }
-    // The engine's one stream of events: what it names, told now and at each change.
-    if (route === '/api/events') {
-      response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
-      response.write(': open\n\n');
-      const stream = { response, documents: url.searchParams.getAll('doc'), places: url.searchParams.getAll('home'), told: new Map() };
-      streams.add(stream);
-      request.on('close', () => streams.delete(stream));
-      tell(stream);
-      return;
-    }
     // The home: the project's one folder, its files by their last activity; Recents, the files opened.
     if (route === '/api/home' && request.method === 'GET') {
       const place = url.searchParams.get('place');
@@ -143,12 +138,29 @@ before(async () => {
     }
     json({ error: 'not found' }, 404);
   });
+  // The engine's one socket of events: what the page says it watches, told now (an empty batch where it is no news)
+  // and at each change.
+  server.on('upgrade', (request, socket, head) => {
+    const stream = { socket: null, documents: [], places: [], told: new Map() };
+    stream.socket = acceptEventSocket(request, socket, head, (message) => {
+      if (message?.watch) {
+        stream.documents = [...(message.watch.documents ?? [])];
+        stream.places = [...(message.watch.places ?? [])];
+      }
+      const before = cursors;
+      tell(stream);
+      if (cursors === before) stream.socket.send({ events: [], cursor: `c${cursors}` });
+    });
+    if (!stream.socket) { socket.destroy(); return; }
+    streams.add(stream);
+    stream.socket.onClose(() => streams.delete(stream));
+  });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 });
 after(async () => {
   clearInterval(telling);
-  for (const stream of streams) stream.response.end();
+  for (const stream of streams) stream.socket.close();
   await browser?.close();
   if (server) await new Promise(resolve => server.close(resolve));
   if (temporary) await rm(temporary, { recursive: true, force: true });

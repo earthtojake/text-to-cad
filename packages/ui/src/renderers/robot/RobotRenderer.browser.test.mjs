@@ -60,6 +60,7 @@ before(async () => {
       else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
     }
   });
+  server.on('upgrade', routes.upgrade);
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true, args: (process.platform === 'darwin' && process.env.CAD_TEST_SWIFTSHADER !== '1') ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 });
@@ -138,17 +139,9 @@ async function open(t, file, { panel = true } = {}) {
       if (await pill.count()) await pill.click();
       // One tab is a title, not a tab: nothing to press.
       await pane.locator('[data-flat-panel] [role=tab], [data-flat-panel] [data-flat-panel-heading]').first().waitFor();
-      // A tab's name says ", changed" while its state is off its default (Joints, posed); one that does not fit the head
-      // is ⋯'s item.
+      // A tab's name says ", changed" while its state is off its default (Joints, posed); one tab is the head's title.
       const tab = pane.locator('[data-flat-panel]').getByRole('tab', { name: new RegExp(`^${name}(, changed)?$`) });
       if (!await tab.count()) {
-        const more = pane.locator('[data-flat-panel] [data-flat-panel-more]');
-        if (await more.count()) {
-          await more.click();
-          const item = pane.page().locator('[data-flat-panel-more-menu] [data-flat-panel-more-tab]').filter({ hasText: name });
-          if (await item.count()) { await item.click(); await tab.waitFor(); return; }
-          await pane.page().keyboard.press('Escape');
-        }
         await pane.locator('[data-flat-panel] [data-flat-panel-heading]').filter({ hasText: name }).waitFor();
         return;
       }

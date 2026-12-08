@@ -18,6 +18,9 @@ invocation whose tenant is not its task's account is refused. An account's code 
 the account's own task's: no credential of the service's is used here (the function's role writes its log, and no
 more), and everything comes and goes by the task's own links (``carry``). What this process answers is, for the
 same reason, read by the service as the account's own word: it is checked there, and commits nothing itself.
+
+One invocation is no account's: the warm-up (``{"warm": true}``, under the tenant ``warm.TENANT``), which a deploy
+asks of each function so that its image is read before an account's first task waits for it (``warm``).
 """
 
 from __future__ import annotations
@@ -32,6 +35,7 @@ from typing import Any
 
 from . import build as building
 from . import read as reading
+from . import warm as warming
 from .carry import CANCEL, RESULT, STARTED, Carry, Grant
 from .runs import Scratch
 
@@ -58,6 +62,11 @@ def handle(which: str, event: dict[str, Any], context: Any, *, scratch: Scratch,
            python: str = sys.executable, clock: Any = time.time) -> dict[str, Any]:
     """One invocation of the function ``which`` (the module). ``tenants``: refuse an invocation whose tenant is not
     the task's account; ``sweep``: a run that is stopped leaves no process of this user's at all (``runs``)."""
+    if event.get("warm") is True:
+        if tenants and getattr(context, "tenant_id", None) != warming.TENANT:
+            return {"ran": False, "why": "a warm-up is no account's"}
+        seconds = max(1.0, context.get_remaining_time_in_millis() / 1000 - RESERVE[which])
+        return {**warming.run(which, scratch, seconds=seconds, python=python, sweep=sweep), **(cold or {"cold": False})}
     account, ident, kind, request = event.get("account"), event.get("task"), event.get("kind"), event.get("request")
     if not (isinstance(account, str) and isinstance(ident, str) and isinstance(kind, str)
             and isinstance(request, dict)):

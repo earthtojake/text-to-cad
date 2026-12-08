@@ -50,7 +50,7 @@ const ONE = '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', TWO = '6f1c2a4e-1b2c-5d3e-8f
 /** What the engine says of itself (`GET /api/server`), with `more`. */
 const serverRead = (more = {}) => ({ instance: 'first', identityToken: 't1', release: '0.9.0', update: null, notices: [], platform: 'linux',
   capabilities: { pick: true, pickAny: false, reveal: false, link: true, activity: true }, ...more });
-/** The tab's one stream of the engine's events, as the page's port hears it: what a test says (`say`) is heard. */
+/** The tab's one socket of the engine's events, as the page's port hears it: what a test says (`say`) is heard. */
 function eventsPort() {
   const hearing = new Set();
   return {
@@ -180,7 +180,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
     await act(() => viewer().shell.whatsNew.onDismiss());
     assert.equal(viewer().shell.whatsNew.entry, null);
     assert.deepEqual(calls.filter(([url]) => url === '/api/settings').at(-1), ['/api/settings', 'PUT', { whats_new: { seen: ['0.11'] } }, '1']);
-    // Settings changed elsewhere: the stream says so, and the page reads them once; never on the page's focus.
+    // Settings changed elsewhere: the socket says so, and the page reads them once; never on the page's focus.
     elsewhere = { language: { locale: null }, telemetry: { share: true, reason: 'choice', policy: 'p' }, whats_new: { seen: ['0.11'], release: '0.11' } };
     events.say('settings', elsewhere);
     await until(() => viewer().shell.appSettings[0].checked === true);
@@ -222,7 +222,7 @@ test('Open in new tab opens the target\'s own address, carrying the page\'s link
   }
 });
 
-test('a page whose engine is gone keeps its view and is not live until the stream is back; a refused link is said over it, in its language', async () => {
+test('a page whose engine is gone keeps its view and is not live until the socket is back; a refused link is said over it, in its language', async () => {
   const { dom, window } = pageAt(`http://cad.local/p/${ONE}`);
   const { fetch, calls } = engineFetch(url => (url === '/api/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : undefined));
   const events = eventsPort();
@@ -236,14 +236,14 @@ test('a page whose engine is gone keeps its view and is not live until the strea
       tabStore: createTabStore(sessionTabRecord(window.sessionStorage)), settings })));
     assert.deepEqual([alert(), snapshot().connected], [null, true], 'live, and nothing said, while the engine answers');
     assert.equal(calls.filter(([url]) => url === '/api/settings').length, 1, 'the settings handed on are not read again');
-    // The tab's stream lost its engine: nothing over the page, which stays in reach; the viewer is told it is not live.
+    // The tab's socket lost its engine: nothing over the page, which stays in reach; the viewer is told it is not live.
     const viewer = snapshot();
     await act(() => events.say('connection', { connected: false }));
     assert.deepEqual([alert(), window.document.querySelector('[inert]'), snapshot().connected], [null, null, false]);
     assert.deepEqual([snapshot().client, snapshot().workspace], [viewer.client, viewer.workspace], 'the same view, as it was');
     assert.equal(snapshot().shell, viewer.shell, 'nothing of the shell is taken away');
     await act(() => events.say('connection', { connected: true }));
-    assert.equal(snapshot().connected, true, 'live again with the stream back');
+    assert.equal(snapshot().connected, true, 'live again with the socket back');
     // An engine that answers and refuses the page's token: the page's link was replaced (`cad server --rotate-token`),
     // said over the page, in the person's language, never in the engine's words.
     await act(() => events.say('connection', { connected: false }));
@@ -258,7 +258,7 @@ test('a page whose engine is gone keeps its view and is not live until the strea
     // Out of sight too: a stacking context of its own under the notice, so no layer of the view is drawn over it.
     assert.equal(under?.classList.contains('isolate'), true);
     assert.equal(snapshot() !== undefined, true, 'the page stays under it');
-    // The new link opened beside it leaves the tab its cookie: the stream is back, and so is the page.
+    // The new link opened beside it leaves the tab its cookie: the socket is back, and so is the page.
     await act(() => events.say('connection', { connected: true }));
     assert.deepEqual([alert(), window.document.querySelector('[inert]'), snapshot().connected], [null, null, true]);
   } finally {

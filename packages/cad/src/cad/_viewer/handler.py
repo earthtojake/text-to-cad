@@ -76,7 +76,7 @@ class _Reads(io.RawIOBase):
     def readinto(self, buffer) -> int:
         connection = self._connection
         wait = connection.gettimeout()  # each read's own wait, and each write's: put back as it was
-        if self._deadline is not None:
+        if self._deadline is not None and wait != 0.0:  # a read that does not wait (a WebSocket's take-over) has no time
             left = self._deadline - time.monotonic()
             if self._timed_out or left <= 0:
                 self._timed_out = True

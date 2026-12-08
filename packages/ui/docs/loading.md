@@ -53,7 +53,7 @@ extracted ahead.
 
 ## 2. Following the file a build writes
 
-Once a version is on screen the page follows the document's changes (`watch`: the web's one event stream, the CAD
+Once a version is on screen the page follows the document's changes (`watch`: the web's one event socket, the CAD
 app's sync; a document with no `watch` is read once): a build that rewrites the document, or a STEP written again,
 is said at once, and the document is opened again at its new version. The new version is read with the old one as `previous`: a
 part is meshed once per geometry key, so only the parts the edit changed are meshed, and

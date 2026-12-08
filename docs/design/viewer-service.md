@@ -31,8 +31,9 @@ cad/
                          #   routes (http_app: /api, unnumbered, and the one hand-over an earlier
                          #   release's page reads), the kinds of documents and what each exports (kinds),
                          #   a document's files for every type (document_files), the one watcher behind
-                         #   the pages' event streams (watcher), the home's one read of a place, its one
-                         #   row and its revision (home), the one folder walker (walker), files by
+                         #   the pages' event sockets (watcher, websocket), the home's one read of a place, its one
+                         #   row and its revision, and a file or a project forgotten (home: with no application
+                         #   too, which cad list and cad delete run it by), the one folder walker (walker), files by
                          #   absolute path (backend), what a file is to a page by its name (scanner), the
                          #   folders a person opened as projects (projects), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a robot's
@@ -209,7 +210,7 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   changed. It needs a sign-in (`cad login`). `--share` makes its public link, which the hosted viewer opens, reading
   those files themselves as the viewer does, or moves it to the revision pushed; the first share on a computer is
   refused without `--yes`, the person's yes, in lines that say what goes, where and who can open it.
-  **`cad run --share SCRIPT.py`**: the same, of each `.xbf` the run's models made, once it exits 0. Sharing is on
+  Sharing is on
   unless the viewer's share setting turned it off, which refuses every share; `cad status` says which. The
   agreement, the setting, a push in its file's entry of the library and the cache's folders are written by the
   viewer service that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).
@@ -330,7 +331,7 @@ was. In order:
    that leaves the release uv built out (`cad<0.12`; `holds_back`), which `uv tool upgrade cad` keeps to: nothing
    stopped or upgraded, outcome `current`, cause `held`, and so where the upgrade below leaves the release before
    though uv built a newer one (a range it could not read, or the environment's Python). Unless a person asked, it waits, however long, until no
-   page of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open on it, which a page
+   page of the viewer is in view (its `status`'s `visible`: the browser pages' event sockets open on it, which a page
    closes while hidden; a dropped connection counts as closed; a viewer of a release that does not say counts as
    none). Then it takes, exclusively, the lock every `cad` command holds shared while it runs (`_update/in_use.py`,
    `commands.lock` in the record folder), however long that takes, and holds it until the switch ends: a command that
@@ -516,3 +517,35 @@ and custom-header gates as other mutation routes, limits images to 20 MiB, and d
 to `_viewer/clipboard.py`. It never reads the clipboard. Where this computer has no clipboard it can put a picture
 on (Windows; a Linux with neither `wl-copy` nor `xclip`, or with no display for them) it answers 501 in words, and
 the page copies the picture with the browser's own clipboard instead.
+
+A page hears what changes on one WebSocket, its event socket (`GET /api/events` upgraded, **Wire format**), written on
+the standard library (`_viewer/websocket.py`): the handshake, text frames whole or in parts, a ping answered and one
+sent after 15 seconds of silence, a close answered with its own, a client's frames held to the RFC's mask and to the
+socket's limits (a message of 1 MiB at most, a frame whole within ten seconds), each with the close code that says why.
+It runs on the thread its connection was handed (`handler.py`'s, one of at most 256), as every request does, and holds
+no lock another connection waits on: what it watches is its own subscription of the one watcher, and a page stuck
+half-way through a frame holds up no other. It ends with the service (1001), and with the token it was opened under
+(1008).
+
+### Behind a reverse proxy
+
+A page reaches the viewer on this computer. Where someone puts a reverse proxy in front of it, the proxy must pass the
+event socket's upgrade on, or every page says the viewer is away. With nginx:
+
+```nginx
+location / {
+    proxy_pass http://127.0.0.1:<port>;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_set_header X-Forwarded-Host $host;
+    proxy_read_timeout 1h;
+}
+```
+
+The request keeps the `Host` the proxy asks with (nginx's default: the address it passes to), which a viewer bound to
+loopback holds to a local name (the DNS-rebinding defense, `host_is_allowed`); `X-Forwarded-Host` is the name the page
+asked for, which the socket's own check of a browser's `Origin` (**Wire format**) takes in its place (the first of the
+list). A proxy closes a connection idle past its read timeout (nginx's is 60 s): the viewer's ping each 15 seconds and
+the page's keepalive every four minutes keep it from looking idle, and a page whose socket is closed all the same
+connects again with its cursor, so nothing is missed. No page polls while it waits.

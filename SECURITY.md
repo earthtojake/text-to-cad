@@ -82,7 +82,7 @@ sessions: links and cookies outlive a restart, a reboot, a port that moved and
 an upgrade. `cad server --rotate-token` replaces the token once you say yes (it
 asks; `--yes` where it cannot), and with it every link and every session made
 before: it writes the new token, and the running viewer service takes it at once,
-ending every event stream a page opened with one of them. A server
+closing every event socket a page opened with one of them. A server
 of 0.11.11 or earlier reads its token only as it starts, so it takes the new one
 when it restarts. Behind the credentials:
 
@@ -95,6 +95,11 @@ when it restarts. Behind the credentials:
   fetch cannot make one.
 - No route answers with CORS headers, so another site can make the browser
   send a request but never read the answer.
+- A WebSocket is not held to that rule, so the page's event socket
+  (`/api/events`) holds to one of its own: a browser's handshake must come from
+  the viewer's own origin (its `Origin`, which no page can set, is the address
+  the request was made to), besides the Host check and the credential every
+  route takes. It is never a way to change anything: it says what changed.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a
@@ -150,7 +155,7 @@ and parameters) rides in the result's UI-only metadata beside the capability, ne
 session's requests reach the viewer service's one router, the
 browser page's, with the same checks; what is a session's own (its usage counts, its agent's folder) goes
 with its requests, and what the router shares runs as no session (its watcher, its reads every request joins). One
-viewer service's export jobs are every page's and view's: a stream or a sync hears of a job only where it names its id. The
+viewer service's export jobs are every page's and view's: a socket or a sync hears of a job only where it names its id. The
 page answers only messages from its host's window. What it keeps of a
 document's files (by the document's id, the file's name and its version, in the frame's own store, under one
 bound) is what the viewer service sent it, nothing more.

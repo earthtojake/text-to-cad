@@ -46,7 +46,7 @@ Models use ordinary Python imports. A run puts the script's folder on the module
 path, last, after everything installed: flat scripts import their siblings and `lib/` by
 name, and a sibling named like an installed module is not the one imported. Without an
 `__init__.py`, a script in a subfolder reaches the project's modules through `PYTHONPATH`
-(`PYTHONPATH=src cad run src/chassis/frame.py`), a relative entry read from the folder
+(`PYTHONPATH=src cad build src/chassis/frame.py::frame`), a relative entry read from the folder
 the command runs in.
 
 A script inside a package (`src/chassis/` holds an `__init__.py`) runs as that package's
@@ -54,7 +54,7 @@ module, from the folder above the package: its relative imports work, and that f
 on the path, so `chassis/frame.py` imports `lib.holes` as well:
 
 ```bash
-cad run -m chassis.frame           # in src/
+cad build src/chassis/frame.py::frame
 ```
 
 Run by its path instead (`cad run src/chassis/frame.py`), such a script's relative

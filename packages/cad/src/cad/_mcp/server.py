@@ -20,8 +20,9 @@ CAD view is verified. Every other app is offered none, and shows a model the way
 - *Tabs* (the Codex app). The host presents CAD as a sidebar page, a tab per thread and a file handler. The
   agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one ``cad mcp`` and MCP
   session per thread, so a call that names no view reaches the thread's own tab. Beside them the agent has the verb
-  tools (``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``: ``catalog.py``), each its ``cad`` command
-  run with ``--json`` in a process of its own (``_verb``), which needs no view.
+  tools (``cad_build``, ``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``, ``cad_list``, ``cad_delete``:
+  ``catalog.py``), each its ``cad`` command run with ``--json`` in a process of its own (``_verb``), which needs no
+  view.
 - *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
   Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
   with the link ``cad viewer`` prints.
@@ -65,7 +66,7 @@ from . import host
 from .catalog import listed
 from .protocol import INVALID_PARAMS, METHOD_NOT_FOUND, RequestContext, RpcError
 from .ui import MIME, RESOURCE_META, AppPage
-from .views import ViewRegistry
+from .views import POLL_SECONDS, ViewRegistry
 
 LOG = logging.getLogger("cad._mcp")
 
@@ -104,14 +105,15 @@ COMMANDS = ("To export a model, inspect it or snapshot it for yourself, run `cad
             "`cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any "
             "CAD file's path (`cad inspect part.step`).")
 # The verb tools (``catalog.py``), each its command run with --json.
-VERBS = ("To read a model, draw it into a PNG, write it in another format or check that it can be made, call "
+VERBS = ("To build a model, call cad_build with its script's absolute path and ::MODEL (/work/arm.py::arm). "
+         "To read a model, draw it into a PNG, write it in another format or check that it can be made, call "
          "cad_inspect, cad_snapshot, cad_export or cad_dfm with the absolute path of its .xbf or of any CAD file: each "
          "runs the `cad` command of its name with --json and answers that command's JSON, so `cad <verb> --help` "
          "says what each takes.")
 
 INSTRUCTIONS = (
     f"CAD shows local CAD models ({FORMATS}) in a viewer tab beside the chat. "
-    "To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD "
+    "To show a model, call cad_show with the absolute path of its .xbf (building it writes it) or of any CAD "
     "file: it switches an open viewer and never opens a tab. "
     "Only when cad_show reports no open viewer, call cad_open, once. "
     "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + VERBS
@@ -269,7 +271,7 @@ def _object(properties: dict[str, Any] | None = None, required: list[str] | None
 def _source_said() -> str:
     from cad._cli.engine_verbs import _LINKED
 
-    return f"A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file{_LINKED}."
+    return f"A CAD file's absolute path: a model's .xbf, which building it writes, or any CAD file{_LINKED}."
 
 
 _SOURCE = {"type": "string", "description": _source_said()}
@@ -671,7 +673,7 @@ class Server:
             app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, and what is "
                 "waiting for it and what changed since its cursor.",
                 _object({"view": {"type": "string"}, "surface": {"type": "string"}, "model": {"type": ["string", "null"]},
-                         "focused": {"type": "boolean"}, "watch": _WATCH,
+                         "focused": {"type": "boolean"}, "seen": {"type": "boolean"}, "watch": _WATCH,
                          "cursor": {"type": "string"}, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA},
                         ["view", "surface", _APP_TOKEN_ARGUMENT])),
             # Its library, settings, Reveal and Open in's Browser among them, and the person's telemetry answer,
@@ -789,7 +791,7 @@ class Server:
         optional = [key for key in schema["properties"] if key not in required]
         takes = (f"{name} takes {' and '.join(required) or 'nothing'}"
                  + (f", optionally {' and '.join(optional)}" if optional else "")
-                 + ("; source is a CAD file's absolute path (a model's .xbf, which running its script writes) or a link"
+                 + ("; source is a CAD file's absolute path (a model's .xbf, which building it writes) or a link"
                     if "source" in schema["properties"] else "") + ".")
         said = _refusal(name, missing, unknown, takes)
         if "source" in missing:
@@ -984,11 +986,13 @@ class Server:
     # the agent's tools ----------------------------------------------------------
 
     def _target(self, context: RequestContext, view_id: Any) -> Any:
-        """The view the agent means, of its thread's: the one it names, else the one a person touched last, a file
-        handler's only where it is named."""
+        """The view the agent means, of its thread's: the one it names, seen or not, else the one a person touched last
+        of those in sight, and only where none is, of those no one sees (``seen: false``, which may be a frame closed
+        unseen: ``views.HIDDEN_SECONDS``); a file handler's only where it is named."""
         own = self.views.live(context.meta.get("threadId"))
         if not view_id:
-            return next((view for view in own if view.surface != "file"), None)
+            tabs = [view for view in own if view.surface != "file"]
+            return next((view for view in tabs if not view.hidden), next(iter(tabs), None))
         return next((view for view in own if view.id == view_id), None)
 
     def _not_open(self, view_id: Any, context: RequestContext, opening: bool) -> str:
@@ -1001,7 +1005,7 @@ class Server:
                     "to show the model there.")
         if tabs:
             return (f"{said}; its open CAD views are {', '.join(tabs)}. Call cad_show with one of them, or without a "
-                    "view to show the model in the one the person used last.")
+                    "view to show the model in the one in sight the person used last.")
         if opening:
             return (f"{said}. The CAD tab cad_open opened is still opening: call cad_show without a view, and the tab "
                     "shows the model once it opens.")
@@ -1050,6 +1054,10 @@ class Server:
                              "wrong_view")
         launch = self._shown(model)
         self.views.post([view.id], {"type": "show", "launch": launch})
+        if view.hidden:
+            # The view said no one sees it: the show waits for its next sync, when someone looks at it.
+            return _text(f"Sent {model} to the CAD view, which is not in sight now: it shows the model when someone "
+                         "looks at it.", {"delivered": 1, "view": view.id, "seen": False})
         return _text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
 
     def _browser_url(self, model: str | None = None) -> str:
@@ -1150,6 +1158,9 @@ class Server:
 
     # the verb tools -------------------------------------------------------------
 
+    def _tool_cad_build(self, arguments, context):
+        return self._verb("cad_build", arguments, context)
+
     def _tool_cad_inspect(self, arguments, context):
         return self._verb("cad_inspect", arguments, context)
 
@@ -1161,6 +1172,12 @@ class Server:
 
     def _tool_cad_dfm(self, arguments, context):
         return self._verb("cad_dfm", arguments, context)
+
+    def _tool_cad_list(self, arguments, context):
+        return self._verb("cad_list", arguments, context)
+
+    def _tool_cad_delete(self, arguments, context):
+        return self._verb("cad_delete", arguments, context)
 
     def _verb(self, name: str, arguments: dict[str, Any], context: RequestContext | None = None) -> dict[str, Any]:
         """A verb tool's call (``catalog.py``): its ``cad`` command run with ``--json``, as the agent's shell would run
@@ -1267,7 +1284,8 @@ class Server:
         first = view_id not in self.views
         if first:
             LOG.info("view %s (%s) syncs here, thread %s, process %d", view_id, surface, thread_id or "none", os.getpid())
-        self.views.register(view_id, surface=surface, thread_id=thread_id, model=arguments.get("model"))
+        self.views.register(view_id, surface=surface, thread_id=thread_id, model=arguments.get("model"),
+                            hidden=arguments.get("seen") is False)
         if first and surface == "agent" and self._pending is not None:
             # What cad_show sent the tab cad_open launched while it was still opening; past the time a tab takes to
             # open, that tab is taken never to come, and the show is no later tab's.
@@ -1279,15 +1297,17 @@ class Server:
     def _tool_cad_sync(self, arguments, context):
         """A view's one call each second: it reports, the server answers with what waits and what changed.
 
-        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to), and what it watches
-        (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last answer gave.
-        Down: the agent's requests for it (``requests``: ``show``), and the engine's events since that cursor
-        (``events``, the ones a browser page's event stream carries, ``{"event", "data"}`` each) with the next
-        ``cursor``: a cursor of another engine, or given for other things watched, reads as none, and the events are
-        then what each is now. What it watches stays watched while it syncs (``watcher.LEASE``; law 18: a model's
-        worker stays warm). A name the engine refuses (an id that is no document's, a place that is none, a job it
-        does not hold) is said in ``watchError``, one entry each (``_changes``), the rest watched, and the agent's
-        requests still go.
+        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to, of those in sight), ``seen: false`` on
+        its last call before no one sees it (it asks again only when someone does: ``views.HIDDEN_SECONDS``), and what
+        it watches (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last
+        answer gave. Down: the agent's requests for it (``requests``: ``show``), the engine's events since that cursor
+        (``events``, the ones a browser page's event socket carries, ``{"event", "data"}`` each) with the next
+        ``cursor`` -- a cursor of another engine, or given for other things watched, reads as none, and the events are
+        then what each is now -- and how long the view waits before it asks again (``nextSyncMs``, milliseconds:
+        ``views.POLL_SECONDS``), unless this answer brought requests (it asks again at once). What it watches stays
+        watched while it syncs (``watcher.LEASE``; law 18: a model's worker stays warm). A name the engine refuses (an
+        id that is no document's, a place that is none, a job it does not hold) is said in ``watchError``, one entry
+        each (``_changes``), the rest watched, and the agent's requests still go.
         """
         view_id = self._register(arguments, context)
         focused = arguments.get("focused") is True
@@ -1302,6 +1322,7 @@ class Server:
         watch = arguments.get("watch")
         if isinstance(watch, dict):
             answer.update(self._changes(watch, arguments.get("cursor")))
+        answer["nextSyncMs"] = round(POLL_SECONDS * 1000)
         # Last, so a sync that failed before this point has taken nothing from the queue.
         answer["requests"] = self.views.poll(view_id)
         return _data(answer)
@@ -1324,7 +1345,7 @@ class Server:
             return {"watchError": [{"kind": "watch", "error": str(error) or type(error).__name__}]}
         refused = answer.pop("refused", None)
         # The viewer's facts with no update button: the CAD app's release is the agent app's plugin's (the router's
-        # ``engine_facts``, whose event every page's stream shares).
+        # ``engine_facts``, whose event every page's socket shares).
         if isinstance(answer.get("events"), list):
             answer["events"] = [{**event, "data": {**event["data"], "update": None}}
                                 if event.get("event") == "engine" and isinstance(event.get("data"), dict) else event

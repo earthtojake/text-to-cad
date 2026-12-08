@@ -560,7 +560,7 @@ uv pip install --python .cad-env cad     # the newest release; pin another with 
 export CAD_RUNTIME_DIR=$PWD/.cad/runtime CAD_STATE_DIR=$PWD/.cad/state CAD_CACHE_DIR=$PWD/.cad/cache
 export CAD_UPDATE_CHECK=0
 .cad-env/bin/cad doctor                # this cad, its folders, its kernel and the viewer
-.cad-env/bin/cad run model.py          # builds in a worker of this environment's cad
+.cad-env/bin/cad build model.py::part  # builds in a worker of this environment's cad
 .cad-env/bin/cad viewer --no-open      # starts this environment's viewer, prints its page
 .cad-env/bin/cad stop                  # stops its viewer and workers when you are done
 ```

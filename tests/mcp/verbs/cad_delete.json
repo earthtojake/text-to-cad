@@ -1,0 +1,64 @@
+{
+ "about": "cad_delete runs `cad delete SOURCE --json`: what was forgotten, or its refusal. (What it answers once it forgot is held by the test beside this data: a call that forgets answers another thing the second time.)",
+ "files": {
+  "notes.txt": "no document\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}/notes.txt"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}/gone.step"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "{work}"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_delete",
+    "arguments": {
+     "source": "https://cad.example/p/abcdefghijklmnopqrstuv"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "invalid_argument"
+   }
+  }
+ ]
+}

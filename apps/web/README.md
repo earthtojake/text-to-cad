@@ -19,7 +19,7 @@ persistence, the file menu's reveal route, and the links Settings and the panel'
 `src/App.tsx` composes an explicit `ViewerHost` and hands it to the shared
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
-workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event stream
+workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event socket
 (`src/host/cadClient.js`). The engine serves CAD artifacts only. The page writes its exports itself.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
@@ -164,7 +164,7 @@ link past its expiry (one an earlier release printed, good for a day) says it ha
 cookie from before `cad server --rotate-token`) that this browser can't open CAD yet, and both
 say to ask your agent to open the model again and use the new link. A
 loaded page whose engine stops under it keeps what it shows: the file on screen stays, and everything the page does
-itself (orbit, picks, measuring, sections, Display) keeps working; the navbar says "Not live" until the stream is
+itself (orbit, picks, measuring, sections, Display) keeps working; the navbar says "Not live" until the socket is
 back, and only what needs the engine (another document opened, Reveal or Open in, Copy link, an export, a setting
 kept) says so, in one line beside the control used, when it is tried. One whose viewer service runs and refuses its token
 (after `cad server --rotate-token`) says over the page, in the person's language, that its link no longer works, and
@@ -174,7 +174,7 @@ heals once that link, opened beside it, has left the new cookie.
 A page closing never stops the viewer service, and no timer does: it runs until `cad stop`, or
 until cad's own update restarts it on a newer release: at a person's ask (the update button, `cad update`), or by
 itself once no page of it is in view and no `cad` command runs, never by how busy or idle it is. A page holds its
-event stream while it is shown and closes it while hidden, and the viewer service counts the streams open as the pages in
+event socket while it is shown and closes it while hidden, and the viewer service counts the sockets open as the pages in
 view (`visible`): a page in view holds the restart off, a hidden, closed or dropped one does not.
 Code changes in a checkout require
 restarting an engine you own, then rerunning the launcher. Vite handles client HMR.
@@ -405,7 +405,7 @@ FileViewer width (a phone) the chrome is touch-sized (the phone's scale) and the
 Preview is the navbar's button right of Display: it takes the whole page,
 hiding the navbar, the tool strip and Quick Edit, opens still (Orbit, in its settings, is
 off at every entry), draws the model in Render — the one place it is drawn — and draws its
-own bar in the navbar's place, over the view's top edge on the frosted surface: the file's name at
+own bar in the navbar's place, transparent over the view's top edge (the picture runs under it): the file's name at
 its left, Preview settings (Orbit, then Render's settings, a panel sliding in from the right
 edge) and Exit preview at its right, fading with the playbar while the pointer rests. Routines play
 from the panel's Animation tab in the tools view (a mechanism's motion from the top of its Joints tab; no
@@ -433,11 +433,11 @@ compiler output, whose Retry reloads only that file and whose Report Issue opens
 new issue titled "Issue: ", labelled `bug`, filled in from the card. A failed update the
 model survives can be dismissed, leaving the previous version to inspect.
 
-The page hears its engine on its one event stream and asks it nothing on a timer (`host/useEngine.ts`): the stream
-lost leaves the page as it is, marked not live in the navbar (`CadViewer`'s `connected`); the stream back says
-everything the page watches again, so it catches up on what changed meanwhile (a document's new version is read, a
+The page hears its engine on its one event socket and asks it nothing on a timer (`host/useEngine.ts`): the socket
+lost leaves the page as it is, marked not live in the navbar (`CadViewer`'s `connected`); the socket back is answered
+with what changed since its cursor (or everything the page watches, by another start of the engine), so it catches up on what changed meanwhile (a document's new version is read, a
 place on the home read again), and the mark goes. An engine that answers and refuses the page's token (one whose link
-was replaced) says the link no longer works, over the page (`LinkReplaced.tsx`); the stream back with another start
+was replaced) says the link no longer works, over the page (`LinkReplaced.tsx`); the socket back with another start
 of the same engine (`instance`) reloads the page into the same address once nothing on it is unsaved. Under Vite it
 reloads when the served client changes (`identityToken`). A page the engine serves never reloads into another
 identity on its port: every engine has a new token, so a later engine refuses the page, and another identity
@@ -570,7 +570,7 @@ The home reads each place once as it is shown (`GET /api/home?place=`: Recents, 
 `opened` (when a page last opened it), which the home orders by the person's Sort (by default the later of the two,
 newest first), `parts`, how many part occurrences its document holds where the engine knows it (null where it does
 not), which names an `.xbf`'s card Part or Assembly, `starred`, `gone` (a file listed that is not there, said
-unavailable) and `picture` -- and reads it again only when its event stream says that place's revision moved: nothing
+unavailable) and `picture` -- and reads it again only when its event socket says that place's revision moved: nothing
 is asked while nothing changes. A read listed only in part (`truncated`) says so under its last row. It stars and
 unstars a file over `POST /api/home` (`star`, `unstar`), and shows each card's picture from
 `GET /api/documents/<id>/thumbnail?v=<picture>` where its row names one; the home draws none. The document on screen
@@ -644,7 +644,7 @@ issues open) and Discord its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_U
 links open in a new tab. Outermost at the navbar's right end, over a file and on the home, is the update button
 (`@cad/ui/update`) while a global install of cad is behind a newer release of its own major (`GET /api/server`'s
 `update`, read with the engine's description in `main.tsx`, so it draws with the page, then as the engine says it
-changed on the event stream), always the
+changed on the event socket), always the
 navbar's rightmost control, the home's too. A click is a person's update (`POST /api/local/update`), at once: a
 ring that fills while cad updates in place, the server's going
 for it no notice of the page's, then a spinner, and the page reloads into the
@@ -697,4 +697,4 @@ the engine restarts, its page shows its `.xbf`, read as a file is (no parameters
 that file is gone its id names nothing, and its page says the model is no longer held. The page shows the engine's last
 build and says nothing of the script it came from: an edit not yet built, a build running and a build that failed are
 no state of the page's, which follows the `.xbf` alone and says only its own loading. Rebuilding the model updates the
-same view through the document version stream, the model on screen kept until the new file is read.
+same view through the document versions its event socket says, the model on screen kept until the new file is read.

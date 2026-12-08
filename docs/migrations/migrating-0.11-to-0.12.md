@@ -47,8 +47,11 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 - **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its path.
   `cad viewer FILE` starts the viewer where none runs and opens that model's page. A model's
   handle has no page either: its `url` is `None`.
-- **`cad delete` is removed.** It is answered as any unknown command is: it has no replacement to name. cad has
-  no copy of a document to delete: to be rid of one, delete its file.
+- **`cad delete` deletes nothing.** 0.11's `cad delete <id>` deleted cad's own copy of a document. cad has no copy
+  of a document now, so there is none to delete: to be rid of a document, delete its file. `cad delete PATH` forgets
+  what this computer keeps of a file -- its place in Recents and Starred, and what the cache kept of it -- or of a
+  project, by its folder, and leaves every file as it is. It takes a path, never an id, and asks nothing: `--yes` and
+  `--dry-run` are gone with what they guarded.
 - **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote
   the file last. 0.11 built again when the file was not the one the server had written.
 - **A script moved to another folder is a new document**, its `.xbf` there, with that file's page. Moved
@@ -95,20 +98,21 @@ own process: it asks the running viewer to build, and joins whichever one answer
 than start its own. So once a 0.12 viewer runs on the computer, every run of the script stops at its first model:
 
 ```
-cad: this cad (0.12.0) builds in the script's own process, and reads a document in the command that asks; the cad that asked ('build') is an earlier release: update its cad pin to the requirement `cad requirement` prints, then run it again
+cad: this cad (0.12.0) builds in the script's own process, and reads a document in the command that asks; the cad that asked ('build') is an earlier release, which builds in the viewer: update its cad to 0.12 or later (`cad requirement` prints this cad's requirement), then run it again
 ```
 
 With no viewer running it stops too, with 0.11's ``cad: the cad server is not running: run `cad server start` ``,
-and the viewer that command starts now is 0.12's. Raise the pin to the release the computer runs:
+and the viewer that command starts now is 0.12's. Raise the pin to 0.12 or later, which builds in the script's own
+process whatever release the computer runs; `cad requirement` prints the computer's:
 
 ```bash
 cad requirement build123d    # cad[build123d]==0.12.0; plain `cad requirement` prints cad==0.12.0
 ```
 
 Put that requirement where the project names cad (its `pyproject.toml`, a requirements file, a script's header),
-then sync the environment (`uv sync`, or `pip install -r requirements.txt`). Pin it with `==`, as printed: `cad run`
-runs a project whose lock or header pins cad to the computer's release, and refuses any other pin of cad in one
-line naming that release.
+then sync the environment (`uv sync`, or `pip install -r requirements.txt`). To build it with `cad build` or `cad
+run` too, pin it with `==`, as printed: they make the environment of a project whose lock or header pins cad to the
+computer's release, and refuse any other pin of cad in one line naming that release.
 
 ## A document's reader (tier 1)
 
@@ -139,7 +143,8 @@ line naming that release.
 Every command is a verb, then a file, and the file's suffix says its type: `cad export SRC DST`, `cad inspect
 FILE`, `cad snapshot FILE OUT.png`, `cad dfm FILE`, `cad fea FILE`. A verb a type lacks is refused in one line
 naming the types that have it. A tool's own checks are its integration's: `cad kicad drc BOARD`, `cad kicad erc
-SCHEMATIC`, `cad mujoco check MODEL.xml`. A model is given by its `.xbf`, which its run writes and prints. Wherever a
+SCHEMATIC`, `cad mujoco check MODEL.xml`. A model builds by `cad build MODEL.py::model`, and is given by its `.xbf`,
+which its build writes and prints. Wherever a
 command takes a document it takes a file or a link (a page of the viewer, a cad.fun page), never a bare id, and no
 text asks for one.
 
@@ -148,6 +153,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 
 | 0.11 | 0.12 |
 | --- | --- |
+| `cad run MODEL.py` | `cad build MODEL.py::model`: one model a call, in the environment `cad run` makes, the script imported as a module (its `__main__` block does not run); `cad build MODEL.py` builds a script's one model, and of a script with several prints each one's address and builds nothing. `cad run MODEL.py` still works, and runs the program as before |
 | `cad xbf export arm.xbf arm.step arm.stl`, `cad step export ...`, any `cad <type> export` | `cad export arm.xbf arm.step`, then `cad export arm.xbf arm.stl`: one destination a command, its format by its suffix |
 | `cad <type> snapshot FILE OUT.png` | `cad snapshot FILE OUT.png` |
 | `cad <type> inspect FILE [REF]` | `cad inspect FILE [REF]` |
@@ -165,6 +171,8 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
+| `cad delete <id> [--yes] [--dry-run]`: cad's own copy of a document deleted, asked first | `cad delete PATH`: what this computer keeps of the file (or of the project whose folder it is) forgotten, no file touched and nothing asked. An id is no path, and is refused as a path this computer keeps nothing of; `--yes` and `--dry-run` are unrecognized arguments |
+| none: the home's lists were the page's alone | `cad list [recents\|starred\|projects\|FOLDER] [-q WORDS] [--json]`: what the viewer's home lists, read with no viewer running |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step`: a bare id is refused as any word that is no file is |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
@@ -323,10 +331,10 @@ kicad-cli`, and read through KiPy inside their edit; the viewer shows them as be
 
 ## The CAD app's tools (tier 1)
 
-The CAD app (the CAD tabs in Codex) offers the agent `cad_open` and `cad_show`, and the verb tools again: `cad_inspect`,
-`cad_snapshot`, `cad_export` and `cad_dfm`, each its `cad` command run with `--json`, answering at once with that
-command's JSON (its arguments are the command's positionals and options, `--min-volume` as `min_volume`). It has no
-build tool and never signs in. `cad_view` and `cad_screenshot` are gone.
+The CAD app (the CAD tabs in Codex) offers the agent `cad_open` and `cad_show`, and the verb tools again: `cad_build`,
+`cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`, `cad_list` and `cad_delete`, each its `cad` command run with `--json`, answering at once
+with that command's JSON (its arguments are the command's positionals and options, `--min-volume` as `min_volume`).
+It never signs in. `cad_view` and `cad_screenshot` are gone.
 
 | 0.11 | 0.12 |
 | --- | --- |
@@ -334,7 +342,10 @@ build tool and never signs in. `cad_view` and `cad_screenshot` are gone.
 | `cad_inspect {"source", "ref"?, "query"?}`, its answer `{"inspection": ...}` with the summary's `text` | The same three, and every other option of `cad inspect` (`interference`, `pose`, `sweep`, `fit`, `min_volume`, `ranges`, `step`, `clearance`, `joint`, `verbose`, `strict`, `packages`, `urdf`); its answer is `cad inspect --json`'s object, no `text` |
 | `cad_snapshot {"source", "output"}` or `{"packet"}` (an object or its path), with `display`, `camera` and `pose` an object or a string, `annotation` and `measurements` an object, a list or a path | `{"source", "dst"}` (`output` is `dst`) or `{"job"}` (`packet` is `job`, its JSON or its path; `out` the folder its outputs go to), with `cad snapshot`'s options, each a string as the command takes it (an object as its JSON); `preview` is new |
 | `cad_export {"source", "destinations": [...]}`, up to 32 at once | `{"source", "dst"}`: one destination a call, as `cad export`; `as`, `tolerance`, `angle` and `zero` as its options |
+| No build tool | `cad_build {"source": "/abs/arm.py::arm"}`, which is `cad build` |
 | No manufacturing check | `cad_dfm {"source"}` with `cad dfm`'s options (`process`, `material`, `strict` and each process's) |
+| No tool listed what the home shows | `cad_list {"place"?, "search"?}`, which is `cad list`: Recents, Starred, the projects or a project's folder, as the home reads it |
+| No tool forgot a file | `cad_delete {"source"}`, which is `cad delete`: what this computer keeps of the file or the project forgotten; it deletes no file, and says so in its annotations (`destructiveHint` false) |
 | `cad_view`: the models open in the thread's CAD views, what the person had selected and the camera | What the person means comes with their message: the references they copy from the view or send with Quick Edit, each read with `cad_inspect` or `cad inspect FILE '<ref>'` |
 | `cad_screenshot`: a PNG of what a CAD view showed | `cad_snapshot` or `cad snapshot FILE OUT.png`, of a model (its `.xbf`) or any CAD file, and `cad snapshot --job '<packet>'`, each view of a Quick Edit's snapshot packet with what the person drew on it |
 
@@ -481,15 +492,15 @@ release and reloads into its page. A program that read the viewer service's rout
 
 | 0.11 | 0.12 |
 | --- | --- |
-| `GET /api/v1/server` | `GET /api/server`: `instance`, `identityToken`, `release`, `update` (0.11's `cadUpdate`), `notices` (0.11's `cadNotices`), `platform` and `capabilities` (`pick`, `pickAny`, `reveal`, `link`, `activity`). No `app`, `user`, `port`, `pid` or `kinds`: what a document exports is its read's `exports`. The engine's facts are said again on the event stream (`engine`) as they change |
-| `GET /api/v1/documents` (Recents), `GET /api/v1/projects`, `GET /api/v1/projects/<id>?path=&q=` | `GET /api/home?place=recents`, `starred`, `projects`, `project/<id>[/<path>]` (`&q=` a search): one read of a place, its rows, the projects and its `revision`, which the event stream's `home` event says again as it moves. A row is starred (0.11's `pinned`), and a file that is gone is listed `gone` |
+| `GET /api/v1/server` | `GET /api/server`: `instance`, `identityToken`, `release`, `update` (0.11's `cadUpdate`), `notices` (0.11's `cadNotices`), `platform` and `capabilities` (`pick`, `pickAny`, `reveal`, `link`, `activity`). No `app`, `user`, `port`, `pid` or `kinds`: what a document exports is its read's `exports`. The engine's facts are said again on the event socket (`engine`) as they change |
+| `GET /api/v1/documents` (Recents), `GET /api/v1/projects`, `GET /api/v1/projects/<id>?path=&q=` | `GET /api/home?place=recents`, `starred`, `projects`, `project/<id>[/<path>]` (`&q=` a search): one read of a place, its rows, the projects and its `revision`, which the event socket's `home` event says again as it moves. A row is starred (0.11's `pinned`), and a file that is gone is listed `gone` |
 | `PATCH /api/v1/documents` | `POST /api/home` with `{"action", "id"}`: `star`, `unstar` (0.11's `pin`, `unpin`), `opened`, `picture` (0.11's `thumbnail`, with the `version` it was read at) and `count`. `remove` is gone: nothing a page asks forgets a file that is there |
 | `POST /api/v1/documents`, `GET /api/v1/documents?path=`, `GET /api/v1/documents/<id>` | `GET /api/documents?path=<absolute path>`, `GET /api/documents/<id>`: a document's one read for every type -- its files, each with its size and version, its build, a model's parameters with whether a preview may set them, its `exports` and what this computer knows of it -- in place of the envelope. A 404 is `{"error", "hint", "path"?}` |
 | `/api/v1/documents/<kind>/<id>/source`, `.../project`, `.../source?name=`, a DXF's `drawing` | `GET /api/documents/<id>/file?name=`: each file its read lists, by that name, its version in `x-cad-version`. A KiCad board's files are the board and the `.kicad_pro` beside it, a schematic's every sheet and its root's project file, read and plotted by the page itself |
-| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events?doc=<id>`: the document's `document` events as they change, beside the home's places, the viewer service's facts and the settings, on one stream a page |
+| `GET /api/v1/documents/<id>/version?after=` | `GET /api/events`, upgraded to a WebSocket: the page says what it watches and its cursor (`{"watch": {"documents": [<id>], "places": [...]}, "cursor"}`) and is answered with the document's `document` events as they change, beside the home's places, the viewer service's facts and the settings, in batches (`{"events", "cursor"}`), on one socket a page. A proxy in front of the viewer must pass the upgrade on |
 | `GET /api/v1/documents/<id>/thumbnail` | `GET /api/documents/<id>/thumbnail` |
 | `POST /api/v1/documents/xbf/<id>/preview` | `POST /api/documents/<id>/preview`, answered with the preview's read; the preview's file is read by `file?name=` under its own id. 0.11's `POST /api/v1/documents/model/<id>/parameters` is gone with the Params tab's Save: no route writes a model's code |
-| `POST /api/v1/documents/<id>/exports`, `GET /api/v1/exports[/<job>[/file]]` | Gone: the page writes its exports itself, and the viewer runs no export job. An `export` the event stream is asked to watch is refused, by a `refused` event |
+| `POST /api/v1/documents/<id>/exports`, `GET /api/v1/exports[/<job>[/file]]` | Gone: the page writes its exports itself, and the viewer runs no export job, and the event socket watches none |
 | `POST /api/v1/projects`, `DELETE /api/v1/projects/<id>` | `POST /api/projects`, `DELETE /api/projects/<id>` |
 | `GET\|PUT /api/v1/settings` | `GET\|PUT /api/settings`, which gains `notices`, `{"dismissed": [<notice id>, ...]}`: the notices the person dismissed, added to by `PUT` and never taken from |
 | `/api/v1/local/reveal`, `clipboard`, `pick`, `activity`, `link`, `open-in`, `open` | The same under `/api/local`. Open in offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed; `POST /api/local/open` refuses what is not offered, and an app that cannot be started, with 400 (it was 500). `folder` and `files` are gone |

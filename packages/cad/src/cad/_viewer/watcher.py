@@ -1,9 +1,10 @@
-"""The engine's one watcher: what open event streams name, looked at for them, and their events.
+"""The engine's one watcher: what open event sockets name, looked at for them, and their events.
 
-A page holds one event stream (``GET /api/events?doc=<id>&home=<place>``, ``http_app``), which names what
-it shows: documents by id and places of the home. A stream is its own subscription (``Watcher.subscribe``): what it names is
-watched while it is open, and nothing is kept of it after (law 19: no page sessions). One thread, this one, looks for
-a change on behalf of every stream: it holds the state (``look``) of every path what they name depends on -- each
+A page holds one event socket (``GET /api/events`` upgraded to a WebSocket, ``http_app``), on which it says what it
+shows: documents by id and places of the home. What a socket says it watches is its own subscription
+(``Watcher.subscribe``), replaced whole when it says another: what it names is watched while it is open, and nothing
+is kept of it after (law 19: no page sessions). One thread, this one, looks for
+a change on behalf of every socket: it holds the state (``look``) of every path what they name depends on -- each
 document's files and the paths its listing looked for (``document_files.listing``), the records a place of the home is
 read from (``home.Read``) -- and states them again twice a second (``LOOK``); it also wakes on the engine's own condition (``serve.Server.changed``). A place is read again (``home.read``, which digests it into the revision its ``home`` event
 says) only when what its read depends on moved (``home.Read``): at every look, its records by their state (the
@@ -13,30 +14,31 @@ for ``RACY_NS`` after its time) and each project's folder by whether it is there
 the cache's notes say something new (``library.notes_written``, counted in this process, which alone writes them);
 or at once after a change this engine made to what a place shows (``refresh_home``). A read that fails says nothing
 new, keeps what the place is looked at by, and is made again at the next look. The engine's facts and the person's
-settings, records with no notice of their own, are read again every ``FACTS`` seconds while a stream is open, and at
-once after a change this engine made (``refresh``). The thread starts with the first stream and stops with the last;
-it ends when the engine stops.
+settings, records with no notice of their own, are read again every ``FACTS`` seconds while a socket is open, and at
+once after a change this engine made (``refresh``). The thread starts with the first subscription and stops with the
+last; it ends when the engine stops.
 
 What it finds is kept as the latest state of each subject -- a document's listing, a place's revision,
-the engine's facts, the settings -- each with the sequence number of its last change. A stream's
-first events are the current state of what it names, looked at afresh as it opens (never the last look's), and each
-later read the subjects it names that changed since the number it last read, each once, as it is now: what a page
-reconnecting reads is the current state again, never a backlog. A caller that cannot hold a stream (the CAD app's
-sync, one call a second) reads the same events the same way (``Watcher.since``), by an opaque cursor this watcher
-alone reads: one of another engine, one ahead of it, or one given for other documents or places reads as
-none, the current state of all it names. What it names stays watched for ``LEASE`` seconds after each read.
+the engine's facts, the settings -- each with the sequence number of its last change. Every read is by an opaque
+cursor this watcher alone reads (``Subscription.read``, ``Watcher.since``): one of another engine, one ahead of it, or
+one given for other documents or places reads as none, and is answered with the current state of what it names,
+looked at afresh (never the last look's); one it gave for the same is answered with the subjects that changed since,
+each once, as it is now. So a page that connects again with its cursor misses nothing, and one without reads the
+current state again, never a backlog. A socket's later reads are the subjects it names that changed since the number
+it last read. A caller that holds no socket (the CAD app's sync, one call a second) reads the same events the same
+way (``Watcher.since``); what it names stays watched for ``LEASE`` seconds after each read.
 
 The thread, and every look, runs in an empty context (``threads.start_shared``): what it finds is every
 subscriber's, never computed as the caller whose request happened to ask first (``http_app.Caller``).
 
-No file is read or stated under the watcher's lock, which every stream's read takes: what to look at is taken under
+No file is read or stated under the watcher's lock, which every socket's read takes: what to look at is taken under
 it, looked at with no lock held, and what was found published under it again, the newest look of each subject
 winning (``_Looked``). A change it is told of (``poke``, ``refresh``, ``refresh_home``) wakes its thread at once.
 
-A stream marks its documents watched while it is open, for every kind (``serve.Server.watch``: law 18, a watched
-model keeps its worker; a browser page's stream shows its documents there, ``in_page``). The browser pages' streams
-open now are counted (``pages``): a page holds its stream while it is shown alone, so the count is the pages in view,
-which cad's own update waits on before it restarts the viewer (the viewer service's ``status``, ``visible``).
+A subscription marks its documents watched while it is open, for every kind (``serve.Server.watch``: law 18, a
+watched model keeps its worker; a browser page's socket shows its documents there, ``in_page``). The browser pages'
+sockets open now are counted (``pages``): a page holds its socket while it is shown alone, so the count is the pages in
+view, which cad's own update waits on before it restarts the viewer (the viewer service's ``status``, ``visible``).
 """
 from __future__ import annotations
 
@@ -57,14 +59,14 @@ from .threads import start_shared
 
 __all__ = ["FACTS", "HOME_LOOKS", "LEASE", "LOOK", "Subscription", "Watcher"]
 
-# How often what streams name is looked at, in seconds (twice a second).
+# How often what sockets name is looked at, in seconds (twice a second).
 LOOK = 0.5
 # The most of a place's rows' files stated at one look (``home.Read.rows``), in turn: a folder of thousands of files
 # costs this many stats a look, and each of its files is stated again within ``LOOK`` times its count over this.
 HOME_LOOKS = 256
-# How often the engine's facts and the person's settings are read again while a stream is open.
+# How often the engine's facts and the person's settings are read again while a socket is open.
 FACTS = 2.0
-# How long what a caller without a stream names stays watched after its read (``Watcher.since``).
+# How long what a caller without a socket names stays watched after its read (``Watcher.since``).
 LEASE = 10.0
 
 # How long after a folder's time it is read again at every look all the same, in nanoseconds: a system keeps a
@@ -91,7 +93,7 @@ def _digest(value: Any) -> str:
 
 class _Document:
     """A document watched: its id, its file and kind (its path kept while it is gone, so it is looked for again), how
-    many streams name it, until when a caller without a stream keeps it, the paths its listing depends on, what its
+    many sockets name it, until when a caller without a socket keeps it, the paths its listing depends on, what its
     last ``document`` event said and when the look that said it began."""
 
     __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "said", "seen")
@@ -139,7 +141,7 @@ class _Place:
 
 
 class _App:
-    """An application streams are served by: its engine's facts and settings as last said, when they were last read
+    """An application sockets are served by: its engine's facts and settings as last said, when they were last read
     (``at``) and when the look that said them began (``seen``)."""
 
     __slots__ = ("app", "refs", "until", "engine", "settings", "at", "seen")
@@ -197,7 +199,7 @@ class Watcher:
         self.written = notes_written()
         self.closed = False
         self.thread: threading.Thread | None = None
-        # The browser pages' streams open now (``Subscription``): the pages in view (see the module).
+        # The browser pages' sockets open now (``Subscription``): the pages in view (see the module).
         self.pages = 0
 
     @classmethod
@@ -214,13 +216,13 @@ class Watcher:
     # --- what is named --------------------------------------------------------------------------
 
     def subscribe(self, app: Any, documents, places, *, page: bool = False) -> "Subscription":
-        """A stream's subscription to ``documents`` (``(id, path, kind)`` each, the path None for an id that names
+        """A socket's subscription to ``documents`` (``(id, path, kind)`` each, the path None for an id that names
         no file this engine knows) and ``places`` of the home, served by ``app``; ``page``: a browser page's. Watched
         until it closes."""
         return Subscription(self, app, list(documents), list(places), page)
 
     def since(self, app: Any, documents, places, cursor: str | None) -> tuple[list[tuple[str, dict]], str]:
-        """The events a caller without a stream reads (the module): what ``documents`` and ``places``
+        """The events a caller without a socket reads (the module): what ``documents`` and ``places``
         are now (``cursor`` None, or one this watcher did not give for them), else what changed of them since
         ``cursor``; and the cursor to read from next, opaque. What they name stays watched for ``LEASE`` seconds."""
         documents = list(documents)
@@ -254,13 +256,13 @@ class Watcher:
 
     def refresh(self) -> None:
         """Read the engine's facts and the settings again at once: this engine changed one (a settings change, an
-        update asked for). Takes no lock a stream's read waits on."""
+        update asked for). Takes no lock a socket's read waits on."""
         self.refreshing = True
         self.poke()
 
     def refresh_home(self) -> None:
         """Read every place of the home watched again at once: this engine changed what one shows (a star, an open, a
-        picture, a project opened or forgotten). Takes no lock a stream's read waits on."""
+        picture, a project opened or forgotten). Takes no lock a socket's read waits on."""
         self.homing = True
         self.poke()
 
@@ -271,7 +273,7 @@ class Watcher:
             self.wake.notify_all()
 
     def close(self) -> None:
-        """The watcher ended (its engine stopping): every stream ends."""
+        """The watcher ended (its engine stopping): every socket ends."""
         with self.published:
             self.closed = True
             self.published.notify_all()
@@ -525,12 +527,14 @@ def _listed(ident: str, path: str | None, kind: str | None) -> tuple[dict, tuple
 
 
 class Subscription:
-    """One stream's subscription (``Watcher.subscribe``), a context: what it names is watched from its start to its
+    """One socket's subscription (``Watcher.subscribe``), a context: what it names is watched from its start to its
     end, and the engine counts each document watched (``serve.Server.watch``). Its first state is a look of its own."""
 
     def __init__(self, watcher: Watcher, app: Any, documents: list, places: list, page: bool) -> None:
         self.watcher, self.app, self.documents, self.places, self.page = watcher, app, documents, places, page
         self.idents = [ident for ident, _path, _kind in documents]
+        # What it names, as a cursor names it (``Watcher.since``).
+        self.named = _digest([sorted(self.idents), sorted(places)])
 
     def __enter__(self) -> "Subscription":
         watcher = self.watcher
@@ -563,6 +567,19 @@ class Subscription:
         watcher = self.watcher
         with watcher.lock:
             return watcher._events(self.app, self.idents, self.places, cursor), watcher.seq
+
+    def read(self, cursor: Any) -> tuple[list[tuple[str, dict]], int, bool]:
+        """Its events since an opaque cursor this watcher gave for what it names (``Watcher.since``'s), else -- one of
+        another watcher, one ahead, one for other subjects, or none -- what each is now; the sequence number to read
+        from next; and whether the events are what each is now (the cursor read as none)."""
+        watcher = self.watcher
+        with watcher.lock:
+            after = watcher._read(cursor, self.named)
+            return watcher._events(self.app, self.idents, self.places, after), watcher.seq, after is None
+
+    def cursor(self, seq: int) -> str:
+        """The opaque cursor of sequence number ``seq`` for what this subscription names, as ``Watcher.since`` gives."""
+        return f"{self.watcher.instance}.{seq}.{self.named}"
 
     def wait(self, cursor: int, timeout: float) -> bool:
         """Wait up to ``timeout`` seconds for an event after ``cursor``; False once the watcher has ended."""

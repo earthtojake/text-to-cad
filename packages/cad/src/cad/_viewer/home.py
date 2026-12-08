@@ -1,7 +1,7 @@
 """The home: one read for each place, one row for every list in it, and each place's revision.
 
 A page's home shows one place at a time beside the projects (``GET /api/home?place=<place>[&q=<words>]``,
-``http_app``), and its event stream names the place it shows (``home=<place>``, ``watcher.py``). The places, each
+``http_app``), and its event socket names the place it shows (its watch's ``places``, ``watcher.py``). The places, each
 with one name:
 
 * ``recents``: the library's files (``cad._state.library``: a CAD file a page opened or a person starred, a
@@ -40,6 +40,21 @@ rather than stating them (``library.notes_written``).
 A folder's read is bounded as its listing is (``walker.SCAN_SECONDS`` to list it, and as long again to state its
 files): what it had by then is listed, and ``truncated`` says so.
 
+**With no application.** Everything a read answers is in files -- the library's (the state folder), the cache's notes
+and the record's ids (``live.know_built``) -- so a process that serves no page reads a place by the same function,
+over the same three (``State``): ``cad list`` (``cad._cli.list_``), which starts nothing and answers what a running
+viewer's ``GET /api/home`` does. A folder's path names its place (``place_of``).
+
+**Forgetting** (``forget``, ``cad delete``: ``cad._cli.delete``). A file the library knows is forgotten whole: the
+ids a build said of it (``record.ids_forget``, so no read lists it again until a run writes it again), its entry
+(``Library.forget``: off Recents, Starred and its project's ``recent``, with its star and what it is on a remote) and
+the cache's folder of it (``Notes.forget``). A project is forgotten as the home's Remove from CAD forgets it
+(``projects.Projects.remove``, ``DELETE /api/projects/<id>``): its entry alone, its documents standalone again. No
+file and no folder of the person's is touched, and a file a project's folder holds is listed there still, as the disk
+is. The viewer that runs does it for the command (``answer``: ``{"op": "forget"}``), as it does every write a command
+asks of the library, and says every place again at once; with none, the command does it, and a viewer started later
+reads the library as it then is.
+
 Paths go out with ``/`` separators on every platform.
 """
 from __future__ import annotations
@@ -51,7 +66,7 @@ import stat
 import time
 from typing import Any, NamedTuple
 
-from cad._engine.ids import file_id, is_id, stamp
+from cad._engine.ids import canonical, file_id, is_id, stamp
 from cad._state.library import LIBRARY, reaching
 
 from . import walker
@@ -59,7 +74,8 @@ from .document_files import state
 from .kinds import file_kind
 from .projects import below, public
 
-__all__ = ["LIMIT", "PLACES", "Read", "listed_projects", "parse_place", "picture_png", "present", "read", "row", "row_of"]
+__all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "listed_projects", "parse_place", "picture_png",
+           "place_of", "present", "read", "row", "row_of"]
 
 # The most rows Recents and Starred list.
 LIMIT = 200
@@ -82,6 +98,21 @@ class Read(NamedTuple):
     rows: tuple[tuple[str, str | None], ...]
 
 
+class State:
+    """What the home is read from and changed in, held by a process that serves no page (the module's **With no
+    application**): the library, the cache's notes and the projects, as an application holds them (``http_app.CadApp``).
+    They are this computer's (``places.state_dir``, ``places.cache_dir``) unless given."""
+
+    def __init__(self, library: Any = None, notes: Any = None) -> None:
+        from cad._state.library import Library, Notes
+
+        from .projects import Projects
+
+        self.library = library if library is not None else Library()
+        self.notes = notes if notes is not None else Notes()
+        self.projects = Projects(self.library)
+
+
 def parse_place(place: object) -> tuple[str, str | None, list[str]]:
     """A place of the home: ``recents``, ``starred``, ``projects``, or ``project/<id>`` and ``project/<id>/<path below
     its root>`` (``projects.below``), as ``(what, project, the folder's names below its root)``; ``ValueError`` for
@@ -94,6 +125,21 @@ def parse_place(place: object) -> tuple[str, str | None, list[str]]:
         raise ValueError(f"{place!r} is no place of the home: name recents, starred, projects or "
                          "project/<id>[/<path below its root>]")
     return what, project, below(path or None)
+
+
+def place_of(app, folder: str | os.PathLike) -> str | None:
+    """The place the folder ``folder`` is: ``project/<id>`` for a project's own, ``project/<id>/<path below its
+    root>`` for one below it, by the path it is named by where that is in a project (a linked folder inside one) and
+    else by where it is (``projects.Projects.holding``); None for a folder in no project. Nothing is read of the
+    folder: one that is gone names its place all the same, which a read then says of."""
+    named = os.path.normpath(os.path.abspath(os.fspath(folder)))
+    found = canonical(named)
+    record = app.projects.holding(named, found)
+    if record is None:
+        return None
+    at = named if app.projects.of(named, [record]) else found
+    inside = _within(at, record["root"], os.path)
+    return f"project/{record['id']}" + (f"/{inside}" if inside else "")
 
 
 def row(path: str, ident: str, found: os.stat_result | None, *, entry: dict[str, Any] | None = None,
@@ -301,3 +347,51 @@ def _folder(app, record: dict[str, Any], folder: str, words: str):
                         note=app.notes.read(ident, said) if document else None, project=record))
         looked.append((path, said))
     return rows, looked, truncated
+
+
+def forget(app, path: str | os.PathLike) -> dict[str, Any] | None:
+    """What this computer keeps of ``path``, forgotten (the module's **Forgetting**), from ``app``'s library, notes and
+    projects; None where ``path`` names nothing it knows. Of a project's own folder, the project: ``{"forgot":
+    "project", "project": <projects.public's record of it>}``. Of a file the library knows, there or gone:
+    ``{"forgot": "file", "row": <its row as the home listed it>, "cache": <whether the cache kept a folder of it>}``,
+    with the entry's ``remote`` and ``origin`` as the library kept them where it had them, which went with it. No file
+    or folder is touched. ``OSError`` where the state folder or the record cannot be written, nothing forgotten."""
+    from cad._engine import record
+    from cad._viewer.live import know_built
+
+    from .projects import _key
+
+    know_built(app.library, app.notes)  # what a read would list of the runs since, known first
+    found = canonical(os.path.normpath(os.path.abspath(os.fspath(path))))
+    project = next((each for each in app.projects.list() if _key(each["root"]) == _key(found)), None)
+    if project is not None:
+        said = public(project)
+        app.projects.remove(project["id"])
+        return {"forgot": "project", "project": said}
+    ident = file_id(found)
+    entry = app.library.read()["files"].get(ident)
+    if entry is None:
+        return None
+    listed = row_of(app, ident, entry["path"], entry=entry, reached=reaching(entry.get("reached"), entry["path"]))[0]
+    record.ids_forget(ident)  # first: a read between the two would know it again from what its build said
+    app.library.forget(entry["path"])
+    cached = app.notes.forget(ident)
+    return {"forgot": "file", "row": listed, "cache": cached,
+            **{key: entry[key] for key in ("remote", "origin") if isinstance(entry.get(key), dict)}}
+
+
+def answer(request: dict[str, Any], watcher: Any = None) -> dict[str, Any]:
+    """The viewer service's answer to ``{"op": "forget", "path": <an absolute path>}``: ``forget`` made for a command
+    (``cad delete``), so a shell whose sandbox may not write cad's folders forgets with no permission asked, and what
+    this process holds of the file goes with it; then every place a socket watches is read again at once
+    (``watcher``). ``{"ok": true, "forgotten": <forget's answer, or null>}``, or ``{"failed"}`` in one line."""
+    path = request.get("path")
+    if not isinstance(path, str) or not os.path.isabs(path):
+        return {"failed": "what is forgotten is named by its absolute path"}
+    try:
+        forgotten = forget(State(), path)
+    except OSError as error:
+        return {"failed": f"could not forget it: {error.strerror or error}"}
+    if forgotten is not None and watcher is not None:
+        watcher.refresh_home()
+    return {"ok": True, "forgotten": forgotten}

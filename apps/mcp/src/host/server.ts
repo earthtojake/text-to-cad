@@ -6,7 +6,8 @@ import { refusalOf } from './unreachable.js';
  * The launch/view protocol this page speaks with `cad-mcp` (its `PROTOCOL`): a launch names a
  * model by its absolute path (`page: viewer`, with its document's read) or the home (`page: home`, with the home's
  * read of Recents), and carries what the page needs to start on it alone (the engine's description); a view makes one
- * call a second (`cad_sync`: the agent's shows and the engine's events since its cursor) and reaches the engine's
+ * call a second while it is seen, the pace each answer sets (`cad_sync`: the agent's shows and the engine's events
+ * since its cursor) and reaches the engine's
  * routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
  * `dev.texttocad/httpToken`: `host/capability.ts`): `cad_http` as a header, `cad_sync` as `app`.
  */
@@ -60,7 +61,7 @@ export interface Launch {
 }
 /** What the agent asks of a view, which its sync hands it: a model to show. */
 export interface ViewRequest { seq: number; type: 'show'; launch: Launch }
-/** One of the engine's events, as a page's event stream carries it (`engine`, `document`, `build`, `home`, `export`, `settings`). */
+/** One of the engine's events, as a page's event socket carries it (`engine`, `document`, `build`, `home`, `export`, `settings`). */
 export interface EngineEvent { event: string; data: Record<string, unknown> }
 export interface HttpReply { status: number; headers: Record<string, string>; body: string }
 /** A view's sync (`cad_sync`): what it says, and what comes back. */
@@ -68,6 +69,11 @@ export interface SyncRequest {
   view: string; surface: string; model: string | null;
   /** A person just touched the view, or it shows something new: the agent's shows go to it. */
   focused?: boolean;
+  /**
+   * No one sees the view (its page hidden, its frame out of sight): its last sync until someone does, which the
+   * server keeps it for (the agent's shows wait for it) far longer than it waits for a view in sight.
+   */
+  seen?: false;
   /** What the view watches: documents by id and places of the home; the engine's events of them come back. */
   watch?: { documents: string[]; places: string[] };
   /** The cursor the last answer gave, for the same `watch`. */
@@ -84,6 +90,8 @@ export interface SyncReply {
    * and answered; `kind` `watch` where it refused what the view watches as a whole. The agent's requests come regardless.
    */
   watchError?: { kind: string; name?: string; error: string }[];
+  /** How long the view waits before it syncs again, in milliseconds (the server's `views.POLL_SECONDS`): `host/sync.ts`. */
+  nextSyncMs?: number;
 }
 
 /** Why CAD's server refused one of this page's own calls for its capability (`host/unreachable.js`'s `refusalOf`). */

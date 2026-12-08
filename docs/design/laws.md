@@ -52,7 +52,8 @@ its operations and what writes it.
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
 launcher for the viewer’s one page, every document at `/p/<id>`, every file read by its absolute path, a folder opened
-as a project); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
+as a project; `cad list`: what its home lists of this computer, read with no viewer; `cad delete PATH`: what this
+computer keeps of a file or of a project forgotten, no file touched); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
 the file with the assets its viewing reads, uploaded to the remote as a revision of the account's file, and with
 `--share` its link, which the hosted viewer reads as the viewer does, and of a model, unless `--no-source`, the source
 its build record names, which no page reads; `cad clone`: a link's files and source written into a folder, nothing
@@ -80,10 +81,11 @@ imports use (worked out without running it, from the library's table of integrat
 `cad._internal.integrations`; a script's header that names `cad[...]` chooses them), and the packages
 the program names itself -- its script's inline metadata (a `# /// script` block's `dependencies`),
 `cad run --with`, or its uv project's. A header or project never pins the library to another release:
-the device decides it. A person who runs models with a Python of their own gives it the library at the
-installation's release (`cad requirement build123d` prints it: `cad[build123d]==<release>`): a script run
-with that Python is built by a worker of that Python, the environment's own packages importable
-there. The library's layer over that kernel -- the
+the device decides it. A person who runs models with a Python of their own installs the library there,
+of any release from 0.12 (`cad requirement build123d` prints the installation's: `cad[build123d]==<release>`):
+a script run with that Python is built by a worker of that Python and of that library's release, the
+environment's own packages importable there, and the installation's commands and viewer read what it writes,
+list its worker and stop it, with no comparison of the two releases (**Running a model**, *A Python of its own*). The library's layer over that kernel -- the
 model API and the engine's `kernel/` (the memo and element naming) -- is the
 build123d integration: a
 third-party technology and the application layer over it are an integration, named for the
@@ -137,7 +139,9 @@ renumbers the list and every citation in the same change.
    as it is, where each file of a pushed file's last push lives on the remote (`stored.json`, a file of any
    kind) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
-   folder (each worker's and each reader's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
+   folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file is
+   forgotten when a person says so (`cad delete PATH`: its entry of the library, the ids its builds said, its folder
+   of the cache), and forgetting deletes, moves and writes no file of theirs. The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the viewer service's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the commands' side or the CAD app's, so a model runs where
@@ -195,9 +199,11 @@ renumbers the list and every citation in the same change.
     `cad.export(shape, "crate.step")`, each path relative to the script too.
 11. **A model script is Python, and decoration only declares.** *Models.* Decorated functions declare
     models, explicit calls build them, and `python script.py` or `cad run script.py` runs the program.
+    `cad build script.py::model` makes one explicit call, the one named: it imports the script as a
+    module (its `__main__` block does not run) and calls that model, as a program's own call does.
     Importing the library or defining a decorated function builds nothing, writes nothing and starts
-    nothing. Python decides which calls run and in what order; no command imports, builds or watches a
-    script, and the library consumes no script arguments.
+    nothing. Python decides which calls run and in what order; no command builds a model it was not named,
+    none watches a script, and the library consumes no script arguments.
 12. **The document's kinematics are AP242's.** *Models.* Every entity and attribute of the mechanism
     subtree is ISO 10303-105's as Part 21 writes it, and the library stores no kinematic fact the
     standard cannot name: what it cannot say is dropped or refused by name, never patched with an
@@ -272,7 +278,7 @@ renumbers the list and every citation in the same change.
 19. **A worker per script, one viewer per computer; a tab selects a document at `/p/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
-    `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's
+    `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run or build (`cad run` and `cad build` are headless); a newer release's
     start replaces an older viewer, forward only. Kernel work runs in a worker, in a document's reader's kernel
     process (the one process in the kernel's environment that reader starts, keeps warm while it is asked and holds
     to the limits its caller sends), or in the command that asked, never in the viewer and never in a reader's own
@@ -286,7 +292,9 @@ renumbers the list and every citation in the same change.
     *Every document.* What is done to a file is a verb of the command (`cad export`, `cad inspect`, `cad
     snapshot`, `cad dfm`, `cad fea`; a tool's check, its integration's: `cad kicad drc`), with no function of the
     library (**Operation**); a name the library had for one answers in one line that names the command. Serving,
-    what runs (`cad status`) and stopping it (`cad stop`) are commands only too. Every successful build reports
+    what runs (`cad status`) and stopping it (`cad stop`) are commands only too. What the viewer's home lists is
+    read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers), and what it
+    keeps of a file is forgotten by the command alone (`cad delete`), which deletes nothing. Every successful build reports
     its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and

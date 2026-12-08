@@ -133,7 +133,7 @@ releases' relays) and loads no kernel; `cad mcp` serves the CAD app in a process
 models the same way. It knows the live models from the record alone (`cad._viewer.live`, by `cad._engine.documents`): a document a live worker lists is
 that worker's while its `.xbf` is the file that worker's build wrote (the state the worker recorded of it), its page
 reads its `.xbf` as it reads any file, and a page that shows it holds a lease on the worker while it does; it hears
-nothing of a build, only the file a build writes (**The page's stream**). Once
+nothing of a build, only the file a build writes (**The page's events**). Once
 another process rewrites that `.xbf` (git, a sync folder, a copy), the document is that file, for every verb and the
 page alike, until its script's next run writes it again. What a page asks of a
 model beyond its file -- its parameters, a preview at other values, what made an element -- goes to the worker that

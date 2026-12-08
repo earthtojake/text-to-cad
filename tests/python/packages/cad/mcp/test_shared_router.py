@@ -126,17 +126,18 @@ class SharedRouterTest(unittest.TestCase):
         self.assertEqual({name: set(files) for name, files in counted.items()},
                          {"agent-one": {"one.stl"}, "agent-two": {"two.stl"}, "page": {"page.stl"}})
         self.assertEqual([len(files) for files in counted.values()], [ROUNDS] * 3)
-        # A session's read of a document is no browser page's; the page's stream is.
+        # A session's read of a document is no browser page's; the page's event socket is.
         step = str(folders["page"] / "part.step")
         status, opened = self.through(one, "GET", f"/api/documents?path={quote(step, safe='')}")
         self.assertEqual(status, 200, opened)
         self.assertEqual(self.through(one, "GET", f"/api/documents/{opened['id']}")[0], 200)
         self.assertFalse(self.server.in_page(opened["id"]))
-        from tests.python.support.event_stream import Events
+        from tests.python.support.event_socket import Socket
 
-        stream = Events(self.server.port, f"/api/events?doc={opened['id']}", headers={"Authorization": f"Bearer {self.app.token}"})
-        self.addCleanup(stream.close)
-        stream.until(lambda name, data: name == "document")
+        events = Socket(self.server.port, headers={"Authorization": f"Bearer {self.app.token}"})
+        self.addCleanup(events.close)
+        events.watch([opened["id"]])
+        events.until(lambda name, data: name == "document")
         self.assertTrue(self.server.in_page(opened["id"]))
         self.assertTrue(router.page, "the router is the page's: only a session's requests are not")
 

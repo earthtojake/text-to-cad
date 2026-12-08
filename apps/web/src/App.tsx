@@ -37,7 +37,7 @@ export function useSystemScheme(): 'light' | 'dark' {
  * The viewer's page: one document at a time, by the id its URL's path names (`/p/<id>`), or the home (`/`) at the place
  * its query names (`fileParam.js`: Recents, `?view=pinned` Starred, `?project=<id>&path=<folder>`), over the engine that
  * served it: its documents (`client`) and its workspace (the home, the person's settings, the engine itself), both
- * heard on the tab's one event stream. The browser's own history is the way back (`history`: the page's address), and
+ * heard on the tab's one event socket. The browser's own history is the way back (`history`: the page's address), and
  * every document and place has an address of its own, for a link and for Open in new tab. What both apps do alike is
  * the shared shell's (`@cad/ui/shell`); the page's own is its address, its downloads, its clipboard and its engine's
  * comings and goings: gone, the page keeps everything it shows, marked not live until the engine is back.
@@ -59,7 +59,7 @@ export default function App({ client, workspace, history, tabStore, settings = n
     settings, clipboard: browserClipboard, origin: () => window.location.origin,
     update: { followed: FOLLOWED, onRestarted: () => { noteFollowedUpdate(startedOn); reload(); } } });
   const { locale, updater } = shell;
-  // The engine under the page, as its stream says it: gone, refused, back, restarted, replaced by another process.
+  // The engine under the page, as its socket says it: gone, refused, back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
   const downloads = useMemo(() => createBrowserDownloads(), []);
   // What the clipboard port says to the person, in the view's language as it is when it speaks.
@@ -107,7 +107,7 @@ export default function App({ client, workspace, history, tabStore, settings = n
     environment: { colorScheme: shell.scheme, locale, platform: keyboardPlatform() },
   }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale]);
   // The engine gone under the page: the page keeps all it shows and does by itself, and the navbar says it is not live
-  // until the stream is back (an update's restart is the button's to say). An engine that answers and is not the
+  // until the socket is back (an update's restart is the button's to say). An engine that answers and is not the
   // page's (its token refused, another process) is said over the page, which stays as it was under it.
   const updating = updater.phase.phase !== 'idle';
   const replaced = (engine.refused && !updating) || engine.foreign;

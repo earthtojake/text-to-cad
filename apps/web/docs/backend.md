@@ -101,13 +101,13 @@ its target, or two case spellings, are one document; its `kind`, `name`, `versio
 computer knows it, `local`: its path and the project it is in with the folder below the project's root), and `GET /api/documents/<id>` the read of the document of that id; a file
 that is not a CAD file, is gone, or has a hidden name is a 404 in the engine's words, with the `path` of the file an
 id was where the engine knows it. A script is never a document. The reads, a document's files and its next versions on
-the event stream are the [wire format](../../../docs/design/wire-format.md)'s.
+the event socket are the [wire format](../../../docs/design/wire-format.md)'s.
 
 The home is the engine's too (`cad._viewer.home`): ONE read of a place (`GET /api/home?place=`: `recents`,
 `starred`, `projects`, `project/<id>[/<path>]`; with `&q=` a search), each row the engine's (`{id, kind, name, path,
 project, folder, gone, version, size, updated, opened, starred, picture, parts}`), with the projects, a project's
 leading files (`recent`), whether it was listed only in part (`truncated`) and the place's `revision`, which the event
-stream says again as it moves; and a change to what it shows (`POST /api/home`: star, unstar, opened, a
+socket says again as it moves; and a change to what it shows (`POST /api/home`: star, unstar, opened, a
 picture kept, a model's part count). A page reads a place again only when its revision moves.
 
 A file's version is its state on disk (its time and size), and a document's files each have one: a page reads a
@@ -150,17 +150,18 @@ whether it is named by its id or its path. The engine reads a file once and hold
 exports, snapshots, `cad inspect`, a preview at other values). XBF and STEP reads run in child processes; their kernel
 objects never enter the HTTP process.
 
-The page hears a document's changes on one event stream a tab (`GET /api/events?doc=<id>&home=<place>&export=<job>`),
-which it closes while the tab is hidden and opens again, a resync, when it is shown; the CAD app hears the same events
-on its once-a-second sync. A model's preview (`POST /api/documents/<id>/preview`) is a document of its own id, read by
+The page hears a document's changes on one event socket a tab (`GET /api/events`, upgraded to a WebSocket: it says
+what it watches, `{"watch": {"documents", "places"}, "cursor"}`, and is answered in batches), which it closes while the
+tab is hidden and opens again with the cursor of its last answer when it is shown, so it misses nothing; the CAD app
+hears the same events on its sync, once a second while the view is seen. A model's preview (`POST /api/documents/<id>/preview`) is a document of its own id, read by
 the same two routes. The same router handles reads tunneled through `cad_http`, in process. Document buffers
 and routes retain the raw-file response headers and engine authentication.
 The wire format is the engine's **Wire format** page
 (`docs/design/wire-format.md`).
 
-The browser host constructs a `CadClient` from `@cad/core/client` with its event stream (`createEventStream`) and
+The browser host constructs a `CadClient` from `@cad/core/client` with its event socket (`createEventSocket`) and
 injects it into the viewer renderers; nothing is asked on a timer. The client's
-`documents` open a document (`CadDocument`): its read, its files' bytes at their versions and, through the stream, its
+`documents` open a document (`CadDocument`): its read, its files' bytes at their versions and, through the socket, its
 changes, each made on the client's origin with the client's fetch (the CAD app's goes over its tunnel).
 
 ## HTTP routes
@@ -175,7 +176,7 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `GET /api/documents?path=`, `GET /api/documents/<id>`, `GET /api/documents/<id>/file?name=` | A document's read, by its file's path or its id, and its files' bytes at their version (`x-cad-version`). |
 | `POST /api/documents/<id>/preview` | A model at other values of its parameters, for this page. |
 | `GET /api/documents/<id>/thumbnail?v=` | Its picture, of the file as it now is, or a 404 (`v` the row's `picture`, which keeps an older one out of a cache). |
-| `GET /api/events?doc=&home=&export=` | The page's one stream of the engine's events: its documents' versions and builds, the home's places' revisions, the engine's facts and the settings, each as it changes; a name it does not watch said among its first events (`refused`). |
+| `GET /api/events` (a WebSocket) | The page's one socket of the engine's events: what it watches said in its messages, and its documents' versions, the home's places' revisions, the engine's facts and the settings answered, each as it changes, in batches with a cursor; a name it does not watch said in its first answer (`refused`). |
 | `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
 | `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
@@ -216,7 +217,7 @@ A 2D drawing is read in the PAGE, as a kernel document is: the server derives no
 (`GET /api/documents?path=`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
 file, is 400, and a missing file 404), reads its bytes
 (`GET /api/documents/<id>/file?name=`, the version they are in `x-cad-version` and their `etag`, as a kernel
-document's), and follows its next version on the event stream; the view core in the page draws them
+document's), and follows its next version on the event socket; the view core in the page draws them
 (libcad's `cad_open_dxf` and `cad_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
 drawing's shape is libcad's to define (its `include/libcad.h`): coordinates in modelspace, y up; `color: null`
 the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
@@ -231,7 +232,7 @@ schematic's sheet, its project file and every other sheet its hierarchy names (`
 each by its path from the document's folder; it reads each (`GET /api/documents/<id>/file?name=`, its version in
 `x-cad-version`), a file it read before at its version from the page's memory, and the page's KiCad reader plots them
 (`@cad/core`'s `lib/kicad/kicadDocument.js`; the payload is its `docs/plot-payload.md`). A save of any of them is the
-document's next version on the event stream, which the page plots again. It has no Export in the page: `cad export`
+document's next version on the event socket, which the page plots again. It has no Export in the page: `cad export`
 writes KiCad's files of it.
 
 `cad snapshot` draws a drawing in software in the engine (`_engine/render/drawing.py`), as the pane draws it: from above,

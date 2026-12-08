@@ -859,7 +859,7 @@ a GLB Explode, its routine and Clip; a robot Position and Clip; an STL or a 3MF 
 ## Host integration
 
 ```tsx
-import { createCadClient, createEventStream } from '@cad/core/client';
+import { createCadClient, createEventSocket } from '@cad/core/client';
 import { FileViewer } from '@cad/ui/file-viewer';
 import { createXbfRenderer } from '@cad/ui/renderers/xbf';
 import { createCadPreferences } from '@cad/ui/renderers/workspace';
@@ -867,7 +867,7 @@ import '@cad/ui/styles.css';
 
 const client = createCadClient({
   origin: backendOrigin,
-  events: createEventStream({ origin: backendOrigin })
+  events: createEventSocket({ origin: backendOrigin })
 });
 const preferences = createCadPreferences({
   initial: restoredPreferences,
@@ -1030,8 +1030,9 @@ for the signatures every renderer shares; each renderer adds or declines its own
 ## Lifetimes
 
 The injected `CadService` owns its documents' request controllers and asks nothing on a timer: a document on screen
-hears its versions on the host's events port (the web's stream, closed while its page is hidden and opened again, a
-resync, as it is shown; the CAD app's sync), so a tab in the background is current when it is shown without a DOM
+hears its versions on the host's events port (the web's socket, closed while its page is hidden and opened again
+with its cursor as it is shown; the CAD app's sync, which asks nothing while its view is unseen and at once when it is
+seen), so a tab in the background is current when it is shown without a DOM
 dependency in core. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
 supersedes them, and disposing the client aborts its requests. A kernel document's meshes are the view core's, in the page, by the engine's rule and
 tessellation; the browser keeps them by geometry key (`@cad/core`'s `lib/xbf/xbfCache.js`) and never writes a file.
@@ -1053,7 +1054,7 @@ client while another pane still needs it.
 
 CAD helper suites retain format, state, geometry, reference, selection,
 settings and loading behavior. Core tests cover independent client origins,
-cancelled and late responses, the event stream's ownership, cache/worker lifetime, and
+cancelled and late responses, the event socket's ownership, cache/worker lifetime, and
 session cancellation and client-owned writes. The browser integration harness exercises actual WebGL
 rendering with two viewers, PNG captures, host title ownership
 and state round trips through unmount/remount.
@@ -1687,7 +1688,7 @@ renderer gate reads the same state: picks, hover, highlights, Measure, Draw, joi
 handles and Select are off, and Explode and Clip suspended, without discarding their values.
 The navbar goes too, in every host: the shell says Preview is up (`view.onPreviewChange`) and
 FileViewer hides it until it closes. In its place `PreviewChrome` draws Preview's bar over the
-view's top edge, on the frosted surface in its backdrop's scheme, as the navbar's row: the file's name at its left as words, and at its right Preview
+view's top edge, on no surface (the picture runs under it), its ink its backdrop's scheme's, as the navbar's row: the file's name at its left as words, and at its right Preview
 settings, a toggle pressed while its card is open (the Settings card, Display's family, docked under the bar's
 right end and sliding in from the view's right edge as the peek does, `SettingsCard.jsx`'s `SettingsCardDock`:
 `kit/shell/PreviewSettings.jsx`, Orbit, off at every entry, and its speed, then Preview's own

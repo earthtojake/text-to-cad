@@ -337,7 +337,7 @@ _TYPES = (
     DocumentTypeEntry(
         "xbf", "XBF", "the engine's own document, an XCAF document as BinXCAF with its build closure, saved as a "
                       "file, its .xbf: every model built from code writes one, and holds it in the engine's memory "
-                      "too, addressed by that .xbf (cad run SCRIPT.py prints it) or the handle its call returns",
+                      "too, addressed by that .xbf (cad build SCRIPT.py::MODEL prints it) or the handle its call returns",
         (".xbf",), "application/octet-stream", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True,
         # ``xbf.read``: the reader of the .xbf a model is saved as.

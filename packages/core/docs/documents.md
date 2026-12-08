@@ -146,15 +146,18 @@ backend would not watch is said as `refused` (`{ kind: 'document' | 'place' | 'e
 (`refused`, the load's failure), an export's `follow` falls back to its job's status route. Every host's port also
 says `connection` (`{ connected }`) to every subscriber when its engine goes away and when it is back, and then the
 state of what is watched again: a read that failed meanwhile is read again by itself. A host merges every
-subscription into one feed. The web's is ONE stream per tab (`createEventStream`, `client/eventStream.js`, over
-`EventSource` on `GET /api/events?doc=&home=&export=`): opened again
-when what is watched changes, closed while the page is hidden and opened again when it is shown (a resync: its first
-events are the state now), tried again after the engine went, longer each time. A name the engine does not watch
-(a job of an engine before a restart) it says on the stream itself (`refused`, by name): that is told to the
-subscribers naming it, a later one at once, and the name is left out of the stream's next address; only an address the
-engine refuses whole (a 400, which an EventSource cannot read, so it is asked once more as a plain request to hear why,
-and any other answer to that let go) is said `refused` (`watch`) to all, and not opened again until what is watched
-changes. An export in flight holds ONE subscription for its job's whole run. The CAD app's is its once-a-second sync.
+subscription into one feed, and ONE piece of code applies every answer of the engine's events to it, whichever carried
+it (`createEventFeed`, `client/eventFeed.js`): each event handed once to the subscribers that watch what it is of, what
+is heard again unchanged not at all, each refused name told once to who names it (a later one at once) and no longer
+asked for, a watch refused whole told once to all, and the cursor of the last answer kept for the watch it was given
+for. The web's carrier is ONE WebSocket per tab (`createEventSocket`, `client/eventSocket.js`, on `GET /api/events`):
+it says the whole watch and its cursor as it opens and whenever what is watched changes, and a keepalive every four
+minutes (`KEEPALIVE_MS`); it is closed while the page is hidden or nothing is watched, and opened again with its cursor
+when it is shown, so nothing is missed; tried again after the engine went, longer each time (`SOCKET_RETRY_MS`). A
+WebSocket refused at its handshake cannot say why, so it is asked once more as a plain request: an engine that refuses
+the page's credential is said `refused` with `connection` (`{ connected: false, refused: true }`). An export in flight
+holds ONE subscription for its job's whole run. The CAD app's carrier is its sync, once a second while the view is
+seen.
 
 ## A type's reader
 

@@ -113,7 +113,9 @@ class TaskService(Service):
     (``(function, account, payload)``), none of which runs until a test runs it (``run``)."""
 
     def __init__(self, **options: Any) -> None:
-        super().__init__(**options)
+        super().__init__(work=lambda store: Tasks(store, TASKS, Functions("f-build", "f-read"), self._invoke,
+                                                  clock=self.clock, sleep=self._sleep, new_id=self._id), **options)
+        self.tasks = self.app.tasks
         _with_forms(self.s3)
         self.carry = FakeCarry(self.s3)
         self.dynamodb.schemas[TASKS] = {"key": ("account", "sk")}
@@ -123,8 +125,6 @@ class TaskService(Service):
         self.refusing: Exception | None = None  # what an invocation is refused with, where a test sets one
         self.count = 0
         self.logged: list[str] = []  # what each invocation run here logged
-        self.tasks = self.app.tasks = Tasks(self.store, TASKS, Functions("f-build", "f-read"), self._invoke,
-                                            clock=self.clock, sleep=self._sleep, new_id=self._id)
 
     def _id(self) -> str:
         self.count += 1
@@ -229,7 +229,8 @@ def say(found):
     print(json.dumps(found), flush=True)
 
 if module == "cad._internal.program":
-    words = [word for word in rest if word not in ("--build", "--json") and not word.endswith("build_program.py")]
+    assert rest[:2] == ["--build", "--json"], rest
+    words = rest[2:]
     name = words[0]
     model = words[1] if len(words) > 1 else Path(name).stem
     code = (here / name).read_text(encoding="utf-8")

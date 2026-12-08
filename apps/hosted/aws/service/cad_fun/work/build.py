@@ -10,9 +10,10 @@ it started. Then:
   task's prefix (``carry``), and the answer is ``{"built", "report", "left_out", "warm", "stderr"}``: ``built`` names
   that file (``{"name", "bytes"}``), which the service commits with the module's code in one change, as the next
   version of the account's document of that name or as a new one (``tasks.Tasks.settle``: the task's result then
-  says ``document`` in its place); ``report`` is what ``cad build --json`` printed for the model, its paths by
-  their names in the account; ``left_out`` names what else the build wrote (a file the model derives beside its
-  ``.xbf``, a child model's document), which this build does not keep;
+  says ``document`` in its place); ``report`` is what ``cad build --json`` printed for the model, each path of the
+  run's folder by its name in the account (``runs``: a run's words name no place of the machine); ``left_out``
+  names what else the build wrote (a file the model derives beside its ``.xbf``, a child model's document), which
+  this build does not keep;
 * **failed**: the task's error is ``{"reason", "message", "error", "exit", "stdout", "stderr"}``: ``message`` is
   Python's own last line (``ValueError: Box width must be positive``), ``error`` the build's own words in full (the
   model's frames), ``stdout`` and ``stderr`` the end of what the run wrote. ``reason`` is ``failed``, or
@@ -120,14 +121,10 @@ def wanted(code: str, name: str) -> list[str]:
 
 
 def program(python: str, name: str, model: str | None) -> list[str]:
-    """The command that builds ``model`` of the script ``name`` as ``cad build --json`` does: the package's own
-    where it has one, else the program that stands in for it (``build_program``)."""
-    import cad._internal.program as runner
-
-    words = [name, *([model] if model else [])]
-    if hasattr(runner, "build"):
-        return [python, "-P", "-m", "cad._internal.program", "--build", "--json", *words]
-    return [python, "-P", "-m", "cad._internal.program", str(Path(__file__).with_name("build_program.py")), *words]
+    """The command that builds ``model`` of the script ``name``: ``cad build --json``'s own program
+    (``cad._internal.program --build``), run by the image's Python, which is the environment a build has (``cad
+    build`` itself would make one with uv, and a build installs nothing)."""
+    return [python, "-P", "-m", "cad._internal.program", "--build", "--json", name, *([model] if model else [])]
 
 
 def _objects(text: str) -> list[dict[str, Any]]:

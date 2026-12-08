@@ -9,7 +9,7 @@ from cad._engine.serve import Server
 
 
 class BrowserPageTest(unittest.TestCase):
-    """The engine knows a browser page shows a document by that page's watch of it (its event stream's), which an MCP
+    """The engine knows a browser page shows a document by that page's watch of it (its event socket's), which an MCP
     view's sync does not make, or by a browser opened on it a moment ago."""
 
     def test_only_a_browser_pages_watch_says_a_page_shows_the_document(self):

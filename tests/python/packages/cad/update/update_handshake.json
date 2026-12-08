@@ -51,7 +51,7 @@
   },
   "events": {
    "route": "/api/events",
-   "type": "text/event-stream; charset=utf-8",
+   "upgrade": "websocket",
    "first": "engine",
    "keys": [
     "identityToken",

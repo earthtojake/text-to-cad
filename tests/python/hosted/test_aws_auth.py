@@ -6,13 +6,15 @@ account, each answer held to the Worker's wire."""
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
+import io
 import json
 import re
 import unittest
 from urllib.parse import parse_qs, urlencode, urlsplit
 
-from tests.python.hosted.aws_service import ORIGIN, Service, cookies, payload
+from tests.python.hosted.aws_service import ORIGIN, VOUCH, Service, cookies, payload
 
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 SAME = {**FORM, "origin": ORIGIN}
@@ -160,7 +162,13 @@ class MetadataTest(unittest.TestCase):
                                  f'Bearer realm="OAuth", resource_metadata="{ORIGIN}/.well-known/oauth-protected-'
                                  f'resource/mcp"{error}, scope="cad:read cad:build"')
         token = service.token(service.account("alice"))
-        self.assertEqual(service.call("POST", "/mcp", token=token)["statusCode"], 501)
+        self.assertEqual(payload(pinged(service, token)), {"jsonrpc": "2.0", "id": 1, "result": {}})
+
+
+def pinged(service: Service, token: str) -> dict:
+    """The MCP server's answer to a ping, called with ``token``."""
+    return service.call("POST", "/mcp", token=token, headers={"content-type": "application/json"},
+                        body=b'{"jsonrpc":"2.0","id":1,"method":"ping"}')
 
 
 class AuthorizationTest(unittest.TestCase):
@@ -254,7 +262,7 @@ class AuthorizationTest(unittest.TestCase):
         pair = payload(self.token(grant_type="authorization_code", code=code, client_id=client,
                                   redirect_uri="https://app.example/callback", code_verifier=self.verifier))
         self.assertEqual(self.service.call("GET", "/v1/account", token=pair["access_token"])["statusCode"], 401)
-        self.assertEqual(self.service.call("POST", "/mcp", token=pair["access_token"])["statusCode"], 501)
+        self.assertEqual(payload(pinged(self.service, pair["access_token"])), {"jsonrpc": "2.0", "id": 1, "result": {}})
 
     def test_revocation(self) -> None:
         client = payload(self.register())["client_id"]
@@ -564,6 +572,86 @@ class AdapterTest(unittest.TestCase):
         request = request_of({"rawPath": "/", "headers": {"x-cad-source-ip": "1.2.3.4"},
                               "requestContext": {"http": {"method": "GET", "sourceIp": "198.51.100.1"}}})
         self.assertEqual(request.header("x-cad-source-ip"), "198.51.100.1")
+
+    def test_the_viewers_address_only_with_the_origin_secret(self) -> None:
+        from cad_fun.function import request_of
+
+        def asked(headers, secret=lambda: VOUCH):
+            return request_of({"rawPath": "/", "headers": headers,
+                               "requestContext": {"http": {"method": "GET", "sourceIp": "198.51.100.1"}}}, secret)
+
+        vouched = asked({"x-viewer-address": "203.0.113.7", "x-cad-origin-secret": VOUCH})
+        self.assertEqual(vouched.header("x-viewer-address"), "203.0.113.7")
+        self.assertNotIn("x-cad-origin-secret", vouched.headers)  # the secret goes no further
+        for headers in ({"x-viewer-address": "203.0.113.7"},
+                        {"x-viewer-address": "203.0.113.7", "x-cad-origin-secret": "guessed"}):
+            with self.subTest(headers=headers):
+                self.assertNotIn("x-viewer-address", asked(headers).headers)
+        self.assertNotIn("x-viewer-address", asked({"x-viewer-address": "203.0.113.7", "x-cad-origin-secret": VOUCH},
+                                                   None).headers)
+
+        def unreadable():
+            raise OSError("SSM did not answer")
+
+        with contextlib.redirect_stderr(io.StringIO()):
+            failed = asked({"x-viewer-address": "203.0.113.7", "x-cad-origin-secret": VOUCH}, unreadable)
+        self.assertNotIn("x-viewer-address", failed.headers)
+
+    def test_a_direct_caller_names_no_viewer(self) -> None:
+        service = Service()
+        alice = service.account("alice")
+        session = service.session(alice)
+        through = payload(service.call("POST", "/oauth/device", headers=FORM,
+                                       body=form(client_id="cad-cli", scope="cad:read")))
+        page = service.call("GET", "/device", query={"code": through["user_code"]}, cookies=[session])
+        self.assertIn("203.0.113.7", page["body"])  # CloudFront's, vouched for
+        direct = payload(service.call("POST", "/oauth/device", headers=FORM, direct=True, viewer="192.0.2.99",
+                                      body=form(client_id="cad-cli", scope="cad:read")))
+        page = service.call("GET", "/device", query={"code": direct["user_code"]}, cookies=[session])
+        self.assertNotIn("192.0.2.99", page["body"])  # the forged one
+        self.assertIn("198.51.100.1", page["body"])  # the HTTP API's own
+        # A direct caller's limit is its own address's, whatever viewer it names.
+        for each in range(9):
+            service.call("POST", "/oauth/device", headers=FORM, direct=True, viewer=f"192.0.2.{each}",
+                         body=form(client_id="cad-cli", scope="cad:read"))
+        limited = service.call("POST", "/oauth/device", headers=FORM, direct=True, viewer="192.0.2.200",
+                               body=form(client_id="cad-cli", scope="cad:read"))
+        self.assertEqual(limited["statusCode"], 429)
+
+
+class UnreadableSecretsTest(unittest.TestCase):
+    """SSM does not answer: only what needs a secret fails; the origins are the environment's."""
+
+    class Down:
+        def get_parameters_by_path(self, **_asked):
+            raise OSError("SSM did not answer")
+
+    def setUp(self) -> None:
+        self.service = Service(ssm=self.Down(), origin="https://cad.example")
+        self.alice = self.service.account("alice")
+        self.quiet = contextlib.redirect_stderr(io.StringIO())
+        self.quiet.__enter__()
+        self.addCleanup(self.quiet.__exit__, None, None, None)
+
+    def test_the_metadata_and_token_checks_answer(self) -> None:
+        found = self.service.call("GET", "/.well-known/oauth-authorization-server")
+        self.assertEqual((found["statusCode"], payload(found)["issuer"]), (200, "https://cad.example"))
+        self.assertEqual(self.service.call("GET", "/.well-known/oauth-protected-resource/mcp")["statusCode"], 200)
+        self.assertEqual(self.service.call("GET", "/v1/account", token=self.service.token(self.alice))["statusCode"],
+                         200)
+        self.assertEqual(self.service.call("GET", "/v1/account", cookies=[self.service.session(self.alice)])[
+            "statusCode"], 200)
+        self.assertEqual(self.service.call("GET", "/v1/account", token="a:b:c")["statusCode"], 401)
+        self.assertEqual(self.service.call("POST", "/mcp")["statusCode"], 401)
+        self.assertEqual(self.service.call("GET", "/signin")["statusCode"], 200)  # offering no provider
+        started = self.service.call("POST", "/oauth/device", headers=FORM, body=form(client_id="cad-cli", scope="cad:read"))
+        self.assertEqual(started["statusCode"], 200)
+
+    def test_what_needs_a_secret_fails(self) -> None:
+        self.assertEqual(self.service.call("GET", "/signin/github")["statusCode"], 500)
+        mailed = self.service.call("POST", "/signin/email", headers={**FORM, "origin": "https://cad.example"},
+                                   body=form(email="bob@example.com"), host="cad.example")
+        self.assertEqual(mailed["statusCode"], 500)
 
 
 if __name__ == "__main__":

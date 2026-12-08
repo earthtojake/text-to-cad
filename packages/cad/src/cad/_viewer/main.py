@@ -49,8 +49,9 @@ def unopened(name, start):
 
     script = name.partition('::')[0]
     if script.lower().endswith('.py'):
-        return 'wrong_type', (f"{name} is a model's script, not a CAD file: `cad run {shlex.quote(script)}` builds "
-                              "its models and prints each one's .xbf, and `cad viewer FILE.xbf` opens one")
+        model = name if '::' in name else f'{script}::MODEL'
+        return 'wrong_type', (f"{name} is a model's script, not a CAD file: `cad build {shlex.quote(model)}` builds "
+                              "the model and prints its .xbf, and `cad viewer FILE.xbf` opens it")
     path = os.path.join(start, os.path.expanduser(name))
     if not os.path.exists(path):
         return 'not_found', f'no such file: {name}'

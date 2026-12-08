@@ -8,8 +8,7 @@ and download from, with no sign-in. A push is of one file, named by its canonica
 the file itself and the assets its viewing reads (**A share's files**), which the hosted viewer reads as the viewer
 does, nothing made of them. A model is pushed by its `.xbf`, its document (**Document lifetime**), and with it, unless
 `--no-source` says not to, its source: the files its build used, as its build record names them, inside its project
-(**A model's source**). `cad run --share SCRIPT.py` pushes and shares each `.xbf` its run's models made, once the run
-exits 0. `cad clone` writes a link's files and its source into a folder, a model's `.xbf` there at once with nothing
+(**A model's source**). `cad clone` writes a link's files and its source into a folder, a model's `.xbf` there at once with nothing
 run or built; the link then names that copy wherever cad takes a document.
 
 ```bash
@@ -17,15 +16,13 @@ cad push arm.xbf                     # the next revision of the account's arm/XB
 cad push arm.xbf --share --yes       # and its link; the first share on a computer: the person's yes, kept
 cad push arm.xbf --share --no-source # its .xbf alone, none of the code that made it
 cad push bracket.step --name parts/bracket.step
-cad run --share arm.py               # the run, then each .xbf it made pushed and shared, a line each with its link
 cad clone https://cad.fun/p/<id> arm # its files and source written into ./arm, its file the library's; it runs nothing
 cad clone https://cad.fun/p/<id>     # of a document of the signed-in account's: a push of it commits to it again
 ```
 
 FILE is turned into the file's canonical path (`ids.canonical`) before anything else: a path read from the folder
 the command runs in, a link this computer's copy of it (**A link names this
-computer's copy**). A model's script is refused in one line that names `cad run --share SCRIPT.py`, which runs it and
-pushes the `.xbf` it writes (`wrong_type`, exit 2); so are a folder, a file of no kind the remote keeps, and a robot
+computer's copy**). A model's script is refused in one line (`wrong_type`, exit 2); so are a folder, a file of no kind the remote keeps, and a robot
 description or a KiCad file, which stay on this computer (`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an
 STL, a 3MF, a GLB and a DXF (`sharing.KINDS`).
 
@@ -70,7 +67,6 @@ out (`--no-source` pushes its files alone), or, where none goes, what its `.xbf`
 .xbf says**), where, who can open it, for how long, how to delete it), naming the same command with `--yes`
 (`confirmation_required`, exit 2, with `next`), before anything is uploaded. `--yes` keeps the agreement, and later
 shares need none: each push still lists its source, file by file, before anything is uploaded (**A model's source**).
-`cad run --share` asks the same before the script runs, naming itself with `--yes`.
 
 ## A share's files
 
@@ -267,15 +263,8 @@ date is a constant (`document.WRITTEN_DATE`). The agreement of a first share wit
    library is, and as `cad update auto` has its switch written, since a sandboxed shell may write neither the state
    folder nor the cache; with none answering, the command writes them itself.
 
-`cad run --share` runs the script as `cad run` does, with `CAD_RUN_MODELS` naming a file each model the run builds
-appends its `.xbf` to; once the run exits 0 it pushes and shares each, as `cad push FILE --share` does, in one line
-each (`Shared /work/arm/XBF/arm.xbf as arm/XBF/arm.xbf (revision 3): <link>   (anyone with the link)`). A run that exits otherwise shares nothing
-and says so, its exit status the command's; one that made no model says that. `--share` takes a script: `-c`, `-m`,
-`-` and a command are refused (`usage`, exit 2), as are `--no-source` and `--yes` without it.
-
 Its requests, and `cad clone`'s, are ones a person asks for by name (law 17): nothing else in cad reaches the remote,
-and nothing pushes again on its own: a build changes no file of the account's until `cad push` or `cad run --share`
-runs again.
+and nothing pushes again on its own: a build changes no file of the account's until `cad push` runs again.
 
 ## Cloning
 

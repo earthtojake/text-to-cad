@@ -111,6 +111,11 @@ ADAPTERS: dict[str, frozenset[str]] = {
        for document_type in ("xbf", "step", "glb")},
     # The server's commands (start, stop, status), and the page token replaced, asking first.
     "server": frozenset({"command", "start", "stop", "status", "port", "rotate_token", "yes"}),
+    # The viewer's home with no viewer: a place of it read as the home reads it (its name or a project's folder, a
+    # search of it), and a file or a project of it forgotten by its path. The home's read and its forgetting are the
+    # viewer's own (``cad._viewer.home``), no function a signature mirrors.
+    "list": frozenset({"place", "search", "json"}),
+    "delete": frozenset({"source", "json"}),
     # What runs, read and never started, and stopping it: the viewer's and the workers' lines, no function's.
     "status": frozenset({"json"}),
     "stop": frozenset({"workers", "json"}),
@@ -118,6 +123,10 @@ ADAPTERS: dict[str, frozenset[str]] = {
     "setup": frozenset({"engine_update"}),
     # cad's cache: where it is, what this release cannot use removed, all of it removed.
     "cache": frozenset({"command", "dir", "prune", "clean"}),
+    # One model of a script built, in the environment `cad run` makes for it: the script and the model, --json, and
+    # the options of uv run's that make the environment, which mirror no function.
+    "build": frozenset({"target", "json", "with_", "with_editable", "with_requirements", "python", "project",
+                        "no_project", "extra", "all_extras", "locked", "frozen", "env_file"}),
     # The exact cad requirement for a Python of a program's own: its integrations, and --json.
     "requirement": frozenset({"integrations", "json"}),
     # One read-only report of this cad.
@@ -219,15 +228,16 @@ class Manifest(unittest.TestCase):
 
     def test_the_retired_commands_are_gone(self):
         # A retired command has no entry and no module: it gets the answer of any unknown command, or, for a spelling
-        # the skills of 0.11 used, the one line naming the spelling it has now (``test_cli``).
-        for command in ("build", "step build", "step compile", "stl build", "3mf build", "3mf snapshot", "glb build",
+        # the skills of 0.11 used, the one line naming the spelling it has now (``test_cli``). `cad build` is a
+        # command again (``cad._cli.build``): one model of a script built.
+        for command in ("step build", "step compile", "stl build", "3mf build", "3mf snapshot", "glb build",
                         "store", "daemon", "daemon status", "where", "install", "serve",
                         "urdf check", "sdf check", "srdf check", "stl check", "xbf check", "kicad_pcb check",
                         "kicad_sch check", "pcb drc", "mjcf validate", "mjcf snapshot", "mjcf", "uninstall",
                         "sdf", "sdf validate", "sdf snapshot", "xbf export", "step export", "urdf validate",
                         "kicad_pcb drc", "kicad_sch erc", "model export", "orcaslicer presets"):
             self.assertNotIn(command, _commands())
-        for module in ("cad._cli.build", "cad._engine.shape_input", "cad._cli.step_build", "cad._cli.step_snapshot", "cad._cli.stl_build",
+        for module in ("cad._engine.shape_input", "cad._cli.step_build", "cad._cli.step_snapshot", "cad._cli.stl_build",
                        "cad._cli.where", "cad._cli.store", "cad._cli.daemon", "cad._cli.daemon_status", "cadgen.store", "cadgen.daemon",
                        "cad._cli.install", "cad._cli.mcp", "cad._cli.inspect", "cad._cli.urdf_validate",
                        "cad._cli.sdf_validate", "cad._cli.srdf_validate", "cad_server.kicad.schematic",
@@ -289,9 +299,9 @@ class Manifest(unittest.TestCase):
         self.assertEqual((2, ""), (code, out))
         self.assertEqual("cad: unknown command 'frobnicate'; 'cad --help' lists the commands\n", err)
         # A command a release took away is one more unknown word, with no note about history.
-        code, out, err = self._dispatch("delete", "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab", "--yes")
+        code, out, err = self._dispatch("serve", "model.xbf")
         self.assertEqual((2, ""), (code, out))
-        self.assertTrue(err.startswith("cad: unknown command 'delete'"), err)
+        self.assertEqual("cad: unknown command 'serve'; 'cad --help' lists the commands\n", err)
         code, out, err = self._dispatch("expotr")
         self.assertEqual(2, code)
         self.assertEqual("cad: unknown command 'expotr' (did you mean 'export'?); 'cad --help' lists the commands\n",

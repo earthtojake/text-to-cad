@@ -26,6 +26,7 @@ from cad._mcp.stdio.transport import initialize_params
 from cad._mcp.protocol import RequestContext, RpcError
 from cad._mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad._mcp.tunnel import MAX_REPLY_BYTES
+from cad._mcp import views
 from cad._viewer.http_app import Caller
 from cad._mcp.ui import AppPage
 from tests.python.support.mcp_session import session
@@ -205,7 +206,7 @@ class TabServerTest(_Session):
                     refused = self.server.handle("tools/call", {"name": name, "arguments": sent}, context)
                     self.assertTrue(refused["isError"])
         self.assertNotIn("v9", self.server.views)
-        self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"requests": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
         self.assertIn("v9", self.server.views)
 
     def test_the_catalog_names_every_surface_and_keeps_page_tools_from_the_agent(self) -> None:
@@ -215,14 +216,17 @@ class TabServerTest(_Session):
                        if "entrypoints" in value.get("openai/ui", {})}
         self.assertEqual(entrypoints, {"cad_home": "global", "cad_tab": "thread", "cad_file": "file"})
         agent = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") != ["app"]}
-        self.assertEqual(agent, {"cad_open", "cad_show", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"})
+        self.assertEqual(agent, {"cad_open", "cad_show", "cad_build", "cad_inspect", "cad_snapshot", "cad_export",
+                                 "cad_dfm", "cad_list", "cad_delete"})
         # The page's own: its sync, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
         self.assertEqual(page, {"cad_sync", "cad_http"})
-        # All but the verb tools that write a file (a snapshot's PNG, an export) and the page's requests (its library,
-        # settings and telemetry answer among them) read.
+        # All but the verb tools that write a file (a build's files, a snapshot's PNG, an export), the one that forgets
+        # a file of the home (and destroys nothing) and the page's requests (its library, settings and telemetry answer
+        # among them) read.
         self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]],
-                         ["cad_snapshot", "cad_export", "cad_http"])
+                         ["cad_build", "cad_snapshot", "cad_export", "cad_delete", "cad_http"])
+        self.assertFalse(tools["cad_delete"]["annotations"]["destructiveHint"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
         self.assertRegex(uri, r"^ui://cad/[0-9a-f]{16}/app\.html$")
         self.assertEqual(tools["cad_open"]["_meta"]["ui"]["resourceUri"], uri)
@@ -332,11 +336,55 @@ class TabServerTest(_Session):
     def test_cad_show_reaches_the_polling_view_without_opening_one(self) -> None:
         self.assertEqual(self.call("cad_show", {"source": self.bracket})["structuredContent"], {"delivered": 0})
         # A sync answers at once: the first registers the view, the next carries what was sent since.
-        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
         shown = self.call("cad_show", {"source": self.bracket})
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
+
+    def test_a_view_no_one_sees_keeps_what_was_shown_it_for_when_it_is_seen_and_asks_again(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        # Its last sync before it stops: no one sees it (its tab in the background, its frame scrolled away).
+        self.call("cad_sync", {"view": "v1", "surface": "tab", "seen": False})
+        now[0] += views.LIVE_SECONDS * 4
+        # The show is kept for it, and its answer says the view is not in sight.
+        shown = self.call("cad_show", {"source": self.bracket})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1", "seen": False})
+        self.assertEqual(shown["content"][0]["text"], f"Sent {self.bracket} to the CAD view, which is not in sight now: it "
+                                                      "shows the model when someone looks at it.")
+        # Seen again, it syncs at once and is shown it; from then on it is held to the pace of a view in sight.
+        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
+        self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
+        now[0] += views.LIVE_SECONDS + 1
+        self.assertNotIn("v1", [view.id for view in self.server.views.live()])
+
+    def test_a_show_goes_to_a_view_in_sight_before_one_no_one_sees_and_to_a_named_one_seen_or_not(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        # v1 is in sight; v2, touched since, is not (its frame scrolled away, or closed while unseen).
+        self.call("cad_sync", {"view": "v1", "surface": "tab"})
+        now[0] += 1
+        self.call("cad_sync", {"view": "v2", "surface": "tab", "focused": True})
+        now[0] += 1
+        self.call("cad_sync", {"view": "v2", "surface": "tab", "seen": False})
+        self.assertEqual([view.id for view in self.server.views.live()], ["v2", "v1"], "v2 was touched last")
+        shown = self.call("cad_show", {"source": self.bracket})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
+        self.assertEqual(shown["content"][0]["text"], f"Showing {self.bracket} in CAD.")
+        # Named, the view no one sees takes the show, and the answer says it is not in sight.
+        shown = self.call("cad_show", {"source": self.loose, "view": "v2"})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v2", "seen": False})
+        self.assertIn("not in sight now", shown["content"][0]["text"])
+        self.assertNotIn("cad_open", shown["content"][0]["text"])
+        # Where no view is in sight, the one touched last of those no one sees takes it.
+        now[0] += views.LIVE_SECONDS + 1
+        self.assertEqual([view.id for view in self.server.views.live()], ["v2"])
+        shown = self.call("cad_show", {"source": self.bracket})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v2", "seen": False})
+        # Seen again, it is the one a show goes to, and its answer is a seen view's.
+        self.call("cad_sync", {"view": "v2", "surface": "tab"})
+        self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 1, "view": "v2"})
 
     def test_a_show_naming_a_view_that_is_not_open_says_which_are_and_goes_to_none(self) -> None:
         now = [1000.0]
@@ -349,7 +397,7 @@ class TabServerTest(_Session):
         cases = (
             # A view that never was, while the tab cad_open opened is open (inside the time a tab takes to open).
             ("v1-typo", "View v1-typo is not open in this thread; its open CAD views are v2, v1. Call cad_show with "
-                        "one of them, or without a view to show the model in the one the person used last."),
+                        "one of them, or without a view to show the model in the one in sight the person used last."),
             # The closed one, once it has stopped syncing: the open one is named.
             ("v2", "View v2 is not open in this thread; its open CAD view is v1. Call cad_show with view v1, or "
                    "without a view, to show the model there."),
@@ -524,7 +572,7 @@ class TabServerTest(_Session):
         def sync(**extra) -> dict:
             return self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch, **extra})["structuredContent"]
 
-        # The first answer is what each thing watched is now, as a page's event stream says first: the engine, the
+        # The first answer is what each thing watched is now, as a page's event socket says first: the engine, the
         # document's files (the listing its read carries), the place's revision, the settings.
         first = sync()
         said = {event["event"]: event["data"] for event in first["events"]}
@@ -562,7 +610,7 @@ class TabServerTest(_Session):
         malformed = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"documents": "x"}})["structuredContent"]
         self.assertEqual([entry["kind"] for entry in malformed["watchError"]], ["watch"])
         # A view that watches nothing is told nothing of the engine.
-        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
 
     def test_a_view_reads_the_home_through_its_tunnel_and_hears_each_change_on_its_sync(self) -> None:
         from cad._engine.ids import file_id
@@ -820,7 +868,7 @@ class HeadlessCodexTest(_Session):
         self.assertTrue(refused["isError"])
         self.assertEqual(refused["content"][0]["text"], "cad_show: missing source; unknown id. cad_show takes source, "
                                                         "optionally view; source is a CAD file's absolute path (a "
-                                                        "model's .xbf, which running its script writes) or a link.")
+                                                        "model's .xbf, which building it writes) or a link.")
 
     def test_a_model_a_read_refuses_opens_no_page(self) -> None:
         cut = self.workspace / "parts" / "cut.xbf"
@@ -1183,7 +1231,7 @@ class ToolArgumentsTest(unittest.TestCase):
         self.assertTrue(shown["isError"])
         self.assertEqual(shown["content"][0]["text"], "cad_show: missing source; unknown path. cad_show takes source, optionally "
                                                       "view; source is a CAD file's absolute path (a model's .xbf, which "
-                                                      "running its script writes) or a link.")
+                                                      "building it writes) or a link.")
 
     def test_every_host_is_told_what_exports_inspects_and_snapshots(self) -> None:
         # The Codex app's agent is told the verb tools, each its command; an app offered no tools, the commands it
@@ -1191,7 +1239,7 @@ class ToolArgumentsTest(unittest.TestCase):
         told = {catalog: greet(session(self.tmp / "state", page=AppPage(self.tmp)), client,
                                presentation=presentation)["instructions"]
                 for catalog, (client, presentation) in CATALOGS.items()}
-        for tool in ("cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"):
+        for tool in ("cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"):
             self.assertIn(tool, told["tabs"])
         self.assertIn("`cad <verb> --help`", told["tabs"])
         for command in ("`cad export model.xbf model.step`", "`cad inspect model.xbf`",

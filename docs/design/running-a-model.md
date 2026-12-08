@@ -76,6 +76,23 @@ verbosity) key nothing. What it adds is two things:
   `CAD_KICAD_CLI` names. The environment of the build123d integration
   alone, with nothing else, is the base.
 
+**`cad build FILE.py::MODEL` builds one model** (`cad._cli.build`) in the environment `cad run` makes for the
+script, made by the same code (`run.environment`), from the options of `uv run`'s that say what it holds
+(`--with`, `--with-editable`, `--with-requirements`, `--python`, `--project`, `--no-project`, `--extra`,
+`--all-extras`, `--locked`, `--frozen`, `--env-file`; uv's settings and configuration as for a run). Its
+Python then imports the script as a module, never as `__main__` (`build.import_script`: named as a build's
+load names it, no kernel loaded), so a block under `if __name__ == "__main__":` does not run, and calls the
+model named as the program's own call is (`cad._internal.program --build`, `Model._called`): built in the
+script's worker, which stays as after a run, its report said as a run says it, or under `--json` as one
+object, the report with its `wall` and `fresh`, a failed one's `reason` `failed`. `::MODEL` is the function's
+name, and may be left out where the script declares one model; where it declares several, each one's
+address (`FILE.py::name`, relative to the working folder) is printed a line each and nothing is built (exit
+2, `usage`; `--json`: their list, `models`), and a name that is none of them is refused in one line naming
+them (`invalid_argument`). One model a call. The program is a child of the command, never in its place, so
+the command's exit status is the build's (0, 1 for a failed build, 2 for the command line, 130 interrupted)
+and a caller that ends the command's process group ends the build with it. `cad run` stays, unlisted, for a
+program and a command: a script run so builds what its program calls.
+
 **What an environment holds** (`extras.Spec`): the pin, and beside it the packages the program names.
 A script with a header runs in an environment of its header's `dependencies`, and any project around
 it is not read, as `uv run` reads none. Without one, inside a uv project -- a `pyproject.toml` with a
@@ -291,8 +308,26 @@ none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `
 A script's builds are its own worker's, of its own release: a worker is keyed by the script, its Python, that
 Python's environment and the library's release (`workers.key`), so another release meets another worker and no
 build meets another release (**A script's worker**). An earlier release's library that asks the viewer service to
-build is refused in one line naming this release and `cad requirement`, which prints the pin to update to
-(`service.EARLIER`). What is left of
+build (0.11 and before) is refused in one line saying to update it to 0.12 or later (`service.EARLIER`).
+
+**A Python of its own, any release.** A script run with a Python of its own builds with the library installed
+there, whatever release that is and whatever release the device's `cad` runs: nothing compares the two, and
+nothing tells a person to match them. The two meet in three places, each keyed by what decides it, never by
+the release. The `.xbf` its build writes is read by the device's commands, viewer and readers by its format
+alone (`xbf/10`, `previous.FORMAT`; `xbf/9` read too, an older one refused in one line, a newer one refused saying
+to update cad: `document.unsupported`, libcad's `refuse_other_format`). Its worker and the readers its build hands
+on to are entries of the one record every release finds (`places.engine_dir`, `record.json`'s `cad worker/1`,
+its `release` among the rest), so `cad status` lists them with their release, `cad stop` ends them by the process
+each records, and the viewer asks a worker of either release for its parameter rows and a preview over the same
+door (`live.LiveModels.ask`: the `parameters` and `preview` requests), a request it does not know answered
+`failed`, which the page takes as none. The parts it meshes are kept on disk under a folder named only by what
+decides a mesh's bytes (`mesh_format.meshed_by`: the mesher, the mesh's format, the mesher's number, OCCT's
+release, the tessellation) and the structures likewise (`structured_by`), never cad's release, so either side
+reads what the other kept wherever those agree. What is not checked: that a worker of another release answers
+those two requests in the shape this release reads (no protocol number is recorded beside its release), so a
+release that changes their answers changes what a page of an earlier viewer shows.
+
+What is left of
 **the worker contract** (`cad._engine.contract`) is the measuring side a kept check is served by
 (`contract.measuring`, `contract.measures_for`, **The kept results**); its order-time refusal and notice
 (`contract.refusal`, `contract.notice`, `contract.interpreter`) have no caller in cad. A script in the base names no

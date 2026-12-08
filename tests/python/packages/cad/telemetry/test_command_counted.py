@@ -276,7 +276,7 @@ class TheCommandsOwnParseTest(_State):
         # No command of cad's: an unknown word (the person's own, maybe a file's name), a spelling the command had, help
         # of all of them, the version. And what writes nothing: a command's help, a report.
         for argv in (["bracket-secret-7f3a.step"], ["xbf", "export"], ["kicad_pcb", "drc"], [], ["--help"],
-                     ["--version"], ["delete"], ["export", "--help"], ["help", "cache"], ["cache", "prune", "-h"],
+                     ["--version"], ["serve"], ["export", "--help"], ["help", "cache"], ["cache", "prune", "-h"],
                      ["doctor"], ["doctor", "--json"]):
             with self.subTest(argv=argv), mock.patch.object(cli, "_run_module", return_value=0):
                 self.cad(*argv)

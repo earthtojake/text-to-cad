@@ -1,0 +1,104 @@
+{
+ "about": "cad_list runs `cad list [PLACE] --json`: the home's read of the place (what the viewer's GET /api/home answers), or its refusal.",
+ "files": {
+  "notes.txt": "no document\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {}
+   },
+   "isError": false,
+   "structuredContent": {
+    "place": "recents",
+    "q": null,
+    "rows": "<array>",
+    "recent": [],
+    "projects": [],
+    "truncated": false,
+    "revision": "<string>"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "place": "starred",
+     "search": "no such name"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "place": "starred",
+    "q": "no such name",
+    "rows": [],
+    "recent": [],
+    "projects": [],
+    "truncated": false,
+    "revision": null
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "place": "projects"
+    }
+   },
+   "isError": false,
+   "structuredContent": {
+    "place": "projects",
+    "q": null,
+    "rows": [],
+    "recent": [],
+    "projects": [],
+    "truncated": false,
+    "revision": "<string>"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "place": "{work}"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "place": "nowhere"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "place": "projects",
+     "search": "arm"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "invalid_argument"
+   }
+  }
+ ]
+}

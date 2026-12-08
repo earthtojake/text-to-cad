@@ -114,11 +114,13 @@ OLD_OPS = frozenset({"build", "export", "result", "shape", "read", "document", "
 
 
 def EARLIER(op: Any) -> dict[str, Any]:
-    """The answer to an op of ``OLD_OPS``: one line naming this release and what to do: pin the script's cad to the
-    requirement ``cad requirement`` prints, which ``cad run`` takes too (it refuses any other pin of cad)."""
+    """The answer to an op of ``OLD_OPS``: one line naming this release and what to do: update the script's cad to a
+    release that builds in the script's own process, 0.12 or later, any of which builds there whatever release this
+    cad is (**Running a model**, *A Python of its own*); ``cad requirement`` prints this one's."""
     return {"failed": f"this cad ({version()}) builds in the script's own process, and reads a document in the "
-                      f"command that asks; the cad that asked ({op!r}) is an earlier release: update its cad pin to "
-                      "the requirement `cad requirement` prints, then run it again", "earlier": True}
+                      f"command that asks; the cad that asked ({op!r}) is an earlier release, which builds in the "
+                      "viewer: update its cad to 0.12 or later (`cad requirement` prints this cad's requirement), then "
+                      "run it again", "earlier": True}
 
 
 TEND_SECONDS = 30.0
@@ -533,11 +535,12 @@ def switch_plugin(request: dict[str, Any]) -> dict[str, Any]:
 SERVING = frozenset({"serve", "viewer", "http", "warm"})
 # The requests that are no command's, which the last command's time (``Service.worked``) never counts
 # (``Service.ended``): who answers, a page token read again, an app's hold, cad's own update or the plugin's switched,
-# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad push``, or
-# whether a page shows a document (``cad mcp``'s ask). Besides these, any request marked
-# ``internal`` (what one server asks another) and an ``http`` that names a port (an updater handing the pages' port on,
-# 0.11.10's among them) are not counted either.
-UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share", "page"})
+# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad push``,
+# a file or a project forgotten for ``cad delete``, or whether a page shows a document (``cad mcp``'s ask). Besides
+# these, any request marked ``internal`` (what one server asks another) and an ``http`` that names a port (an updater
+# handing the pages' port on, 0.11.10's among them) are not counted either.
+UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share", "forget",
+                       "page"})
 
 
 # --- the viewer service ----------------------------------------------------------------------------------------
@@ -849,6 +852,12 @@ class Service:
             from cad._share import sharing
 
             send(sharing.answer(request))
+        elif op == "forget":
+            # What ``cad delete`` forgets -- a file's entry of the library with what the cache keeps of it, or a
+            # project -- forgotten for it, as a push is kept for ``cad push``, and said to every page at once.
+            from .home import answer as forgotten
+
+            send(forgotten(request, getattr(self.server, "watcher", None)))
         elif op == "update":
             send(self.update(request))
         elif op == "stop":
@@ -1101,10 +1110,10 @@ def _exposure(server: Any) -> str:
 
 
 def _visible(server: Any) -> int:
-    """How many pages the service serves are in view now: the browser pages' event streams open on it
-    (``watcher.Watcher.pages``). A page holds its stream while it is shown alone, and closes it as it is hidden
-    (``@cad/core``'s ``createEventStream``), so an open stream is a page that says it is in view; one closed, hidden
-    or dropped -- a tab closed, a browser gone, a computer asleep -- is seen by the service itself, as its stream ends.
+    """How many pages the service serves are in view now: the browser pages' event sockets open on it
+    (``watcher.Watcher.pages``). A page holds its socket while it is shown alone, and closes it as it is hidden
+    (``@cad/core``'s ``createEventSocket``), so an open socket is a page that says it is in view; one closed, hidden
+    or dropped -- a tab closed, a browser gone, a computer asleep -- is seen by the service itself, as its socket ends.
     What cad's own update waits on before it restarts the service (``auto_update_helper.quiet``)."""
     watcher = getattr(server, "watcher", None) if server is not None else None
     return int(getattr(watcher, "pages", 0) or 0)

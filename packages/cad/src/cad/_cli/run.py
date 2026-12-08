@@ -1,6 +1,5 @@
-"""``cad run [--share [--no-source] [--yes]] [uv run's options] SCRIPT.py [ARGS] | -m MODULE [ARGS] | -c CODE |
-COMMAND [ARGS]`` -- ``uv run``, with cad pinned at the device's release and the environment this command makes for
-it.
+"""``cad run [uv run's options] SCRIPT.py [ARGS] | -m MODULE [ARGS] | -c CODE | COMMAND [ARGS]`` -- ``uv run``,
+with cad pinned at the device's release and the environment this command makes for it.
 
 It takes ``uv run``'s options and behaves as ``uv run`` does: a script's PEP 723 header (``# /// script``,
 its ``dependencies`` and ``requires-python``), ``--with`` (repeated, or a comma-separated list),
@@ -42,14 +41,10 @@ of cad's in the cache folder unless the caller set them (``_homes``): every run 
 one run writes there (an extension it installs, preferences it saves) is there for the next, and a person's own
 preferences and add-ons never load into a run.
 
-``--share`` (cad's own, before SCRIPT: no uv option is spelled so) publishes what the run made: after a run that
-exits 0, each ``.xbf`` its models' calls made, or kept whole, this run (``cad._engine.model.RUN_MODELS``, a file the
-program's process writes) is pushed and shared as ``cad push X.xbf --share`` pushes it (``cad._cli.push.publish``),
-with its source unless ``--no-source``, one line each naming its link. Sharing on, the person's yes (``--yes``, the
-first share on a computer) and a sign-in are asked before anything runs (``push.ready``); a run that fails shares
-nothing, its exit code the command's. With ``--share`` the program runs as this process's child, never in its place.
-Only a script names a model to keep: ``-c``, ``-m``, ``-`` and a COMMAND with ``--share`` are the command line's
-mistake (exit 2).
+A run whose environment has the blender integration is counted, once, as a feature used
+(``cad._telemetry.recorder``'s ``FEATURES``: ``blender``), handed over as its environment is ready and before the
+program starts (``environment``, so a ``cad build`` of such a script is counted the same): only that it ran, never
+what.
 """
 
 from __future__ import annotations
@@ -60,14 +55,13 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Callable
 
 PROG = "cad run"
 # The library's runner of a program: ``python ARGS``, the program's folder last on its module search path.
 PROGRAM = "cad._internal.program"
-USAGE = ("usage: cad run [--share [--no-source] [--yes]] [uv run's options] SCRIPT.py [ARGS...] | -m MODULE "
-         "[ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]\n")
-# cad's own options of a run, read before uv's (``Plan.share``, ``with_source``, ``yes``).
-SHARING = frozenset({"--share", "--no-source", "--yes"})
+USAGE = ("usage: cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...]"
+         " | COMMAND [ARGS...]\n")
 # uv run's options that take a value (uv 0.13's ``uv run --help``): the rest are flags. One uv adds later that
 # takes one is given as ``--option=value``.
 VALUED = frozenset({
@@ -131,9 +125,6 @@ class Plan:
     lock_mode: list[str] = field(default_factory=list)  # ``--locked``, ``--frozen``
     project_options: list[tuple[str, str | None]] = field(default_factory=list)  # its groups and the rest
     env_file: list[str] = field(default_factory=list)
-    share: bool = False  # ``--share``: what the run made pushed and shared once it exits 0
-    with_source: bool = True  # not ``--no-source``
-    yes: bool = False  # ``--yes``: the person's yes to sharing
 
 
 def parse(argv: list[str]) -> Plan:
@@ -162,11 +153,6 @@ def parse(argv: list[str]) -> Plan:
             return plan
         if head in ("-s", "--script", "--gui-script"):
             script_flag = True
-            continue
-        if head in SHARING:
-            plan.share = plan.share or head == "--share"
-            plan.with_source = plan.with_source and head != "--no-source"
-            plan.yes = plan.yes or head == "--yes"
             continue
         name, has, value = head.partition("=")
         if not has and name.startswith("-") and not name.startswith("--") and len(name) > 2 and name[:2] in VALUED:
@@ -536,10 +522,57 @@ def description() -> str:
             "are worked out from its imports (a header naming `cad[...]` decides them); a "
             "command an integration declares (`kicad-cli`) gets that integration and runs "
             f"headless.{lines} The environment is made once, by this command, and "
-            "used again. uv run's options are taken as uv takes them. --share, before the script: once the run "
-            "exits 0, each .xbf its models made is pushed to your cad.fun account and shared, with its source "
-            "unless --no-source, one line each naming its link; the first share on a computer needs the person's "
-            "yes (--yes). A run that fails shares nothing.")
+            "used again. uv run's options are taken as uv takes them.")
+
+
+class Unparsed(Exception):
+    """A script Python cannot compile (``_unparsed``): its ``SyntaxError`` (``error``), said before anything is made."""
+
+    def __init__(self, error: SyntaxError) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
+def environment(plan: Plan, said: Callable[[str], None]) -> Any:
+    """The environment ``plan`` runs in (``extras.ensure``: a ``base.Environment``), made where it is not, each line
+    of its making said (``said``), once the folder ``--directory`` names is entered, ``--env-file``'s variables set and
+    the plan checked: a script its scan could not read raises ``Unparsed`` where this process's Python can judge it,
+    with nothing made; a header's ``requires-python`` the environment's Python does not meet, or one whose
+    integration runs on another Python line, ``base.Refused``. The private settings folders of the tools of its
+    integrations are set in this process's environment, which the program and its script's worker start with
+    (``_homes``), and a program that uses Blender is counted (the module's last paragraph). ``cad run`` and
+    ``cad build`` alike (``cad._cli.build``)."""
+    from cad._envs import base, extras
+    from cad._update.launch import PYTHON
+
+    if plan.directory:
+        os.chdir(plan.directory)
+    _env_file(plan.env_file)
+    installation = base.Installation.here()
+    prepared = prepare(plan, installation.release, PYTHON)
+    spec = prepared.spec
+    assert isinstance(spec, extras.Spec)
+    stopped = _unparsed(plan, spec.python or base.kernel_python(installation)[2]) if prepared.unparsed else None
+    if stopped is not None:
+        raise Unparsed(stopped)
+    env = extras.ensure(installation, spec, told=said)
+    # Its Python's version as the environment's marker says it (this process's own, where its own environment is the
+    # base), checked against the script's ``requires-python`` and the line an integration is built for.
+    version = str(extras.marker(env).get("python_version") or platform.python_version())
+    script = Path(plan.target).name if plan.kind == "script" else "the program"
+    line = prepared.line
+    whose = ("cad's" if spec.python is None else f"the environment's (--python {spec.python})"
+             if plan.python or line is None else f"cad's {line[1]} integration's")
+    _admitted(prepared.wanted, version, script, whose)
+    if line is not None and not extras.admits(f"=={line[0]}.*", version):
+        raise base.Refused(f"{script} uses cad's {line[1]} integration, which runs on Python {line[0]} "
+                           f"alone, and {whose} is {version}")
+    os.environ.update(_homes(spec.integrations, dict(os.environ)))
+    if "blender" in spec.integrations:
+        from cad._telemetry import recorder
+
+        recorder.hand_over({"features": ["blender"]})  # never raises, never waits on the network
+    return env
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -547,7 +580,7 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] in (["-h"], ["--help"]):
         sys.stdout.write(USAGE + "\n" + description() + "\n")
         return 0
-    from cad._envs import base, extras
+    from cad._envs import base
 
     def said(line: str) -> None:
         print(f"{PROG}: {line}", file=sys.stderr, flush=True)
@@ -560,54 +593,19 @@ def main(argv: list[str] | None = None) -> int:
     except base.Refused as refused:
         said(str(refused))
         return 1
-    if plan.share or not plan.with_source or plan.yes:
-        if not plan.share:
-            sys.stderr.write(f"{PROG}: --no-source and --yes go with --share\n{USAGE}")
-            return 2
-        if plan.kind != "script":
-            sys.stderr.write(f"{PROG}: --share takes a script: only a script names a model to keep, never -c, -m, - "
-                             f"or a command\n{USAGE}")
-            return 2
     missing = _missing(plan)
     if missing is not None:
         # The command line's mistake (``cad._cli.errors``: exit 2, ``not_found``), said before
         # any environment is made, as uv run says it: never a traceback from the program's runner.
         said(missing)
         return 2
-    command_line = _yes(args)
-    if plan.share:
-        refused = _ready(plan, command_line)
-        if refused is not None:
-            return refused
     try:
-        if plan.directory:
-            os.chdir(plan.directory)
-        _env_file(plan.env_file)
-        from cad._update.launch import PYTHON
-
-        installation = base.Installation.here()
-        prepared = prepare(plan, installation.release, PYTHON)
-        spec = prepared.spec
-        assert isinstance(spec, extras.Spec)
-        stopped = _unparsed(plan, spec.python or base.kernel_python(installation)[2]) if prepared.unparsed else None
-        if stopped is not None:
-            # A script its scan could not read, said in Python's own words before anything is made for a program
-            # that cannot start: no environment of none of its imports, and no worker.
-            sys.__excepthook__(SyntaxError, stopped, None)
-            return 1
-        env = extras.ensure(installation, spec, told=said)
-        # Its Python's version as the environment's marker says it (this process's own, where its own environment
-        # is the base), checked against the script's ``requires-python`` and the line an integration is built for.
-        version = str(extras.marker(env).get("python_version") or platform.python_version())
-        script = Path(plan.target).name if plan.kind == "script" else "the program"
-        line = prepared.line
-        whose = ("cad's" if spec.python is None else f"the environment's (--python {spec.python})"
-                 if plan.python or line is None else f"cad's {line[1]} integration's")
-        _admitted(prepared.wanted, version, script, whose)
-        if line is not None and not extras.admits(f"=={line[0]}.*", version):
-            raise base.Refused(f"{script} uses cad's {line[1]} integration, which runs on Python {line[0]} "
-                               f"alone, and {whose} is {version}")
-        os.environ.update(_homes(spec.integrations, dict(os.environ)))
+        env = environment(plan, said)
+    except Unparsed as stopped:
+        # A script its scan could not read, said in Python's own words before anything is made for a program
+        # that cannot start: no environment of none of its imports, and no worker.
+        sys.__excepthook__(SyntaxError, stopped.error, None)
+        return 1
     except (base.Refused, OSError) as refused:
         said(str(refused) if isinstance(refused, base.Refused) else f"{refused.strerror or refused}")
         return 1
@@ -623,91 +621,7 @@ def main(argv: list[str] | None = None) -> int:
         workers.prestart(plan.target, env.python, dict(os.environ), env.prefix)
     if sys.stdout is not None:  # None: started with its standard output closed, as some schedulers start a command
         sys.stdout.flush()
-    if plan.share:
-        return _shared(plan, command, command_line)
     return _start(command)
-
-
-def _yes(args: list[str]) -> str:
-    """The command line that was run, with ``--yes`` after its ``--share``: what a person runs to go on (cad's options
-    come before the script, so ``--yes`` goes among them)."""
-    import shlex
-
-    at = args.index("--share") + 1 if "--share" in args else len(args)
-    return shlex.join(["cad", "run", *args[:at], "--yes", *args[at:]])
-
-
-def _ready(plan: Plan, command: str) -> int | None:
-    """What ``--share`` needs before the run (``cad._cli.push.ready``): sharing on, the person's yes, a sign-in; the
-    failure contract's exit code where any is missing, said as every command says it, else None."""
-    from cad._cli import push
-    from cad._cli.errors import Failure, classify, write
-    from cad._state.services import remote_url
-
-    origin = remote_url()
-    goes = ("each model's .xbf the run makes" + (", and the source that made it (its script, its modules, the files "
-                                                 "its build read, its dependency files) inside its project, each file "
-                                                 "listed as it goes" if plan.with_source else "")
-            + ", which anyone with its link can open in the hosted viewer and download")
-    try:
-        push.ready(share=True, yes=plan.yes, origin=origin, command=command,
-                   lines=push.agreement_lines(origin, command, goes))
-    except Failure as failure:
-        return write(classify(failure), prog=PROG, as_json=False)
-    return None
-
-
-def _shared(plan: Plan, command: list[str], command_line: str) -> int:
-    """The program run as this process's child, each model call adding its ``.xbf`` to a file of the run's
-    (``RUN_MODELS``); once it exits 0, each ``.xbf`` there pushed and shared (``push.publish``), a line each. A run
-    that fails, or does not start, shares nothing: its exit code is the command's."""
-    import subprocess
-    import tempfile
-
-    from cad._cli import push
-    from cad._cli.errors import Failure, classify, write
-    from cad._engine.ids import canonical
-    from cad._engine.model import RUN_MODELS
-
-    with tempfile.TemporaryDirectory(prefix="cad-run-") as folder:
-        sink = os.path.join(folder, "models.jsonl")
-        try:
-            code = subprocess.call(command, env={**os.environ, RUN_MODELS: sink})
-        except OSError as error:
-            print(f"{PROG}: cannot run {command[0]}: {error.strerror or error}", file=sys.stderr, flush=True)
-            return 1
-        except KeyboardInterrupt:
-            code = 130
-        if code != 0:
-            print(f"{PROG}: the run exited {code}, so nothing was shared", file=sys.stderr, flush=True)
-            return code
-        made: list[str] = []
-        try:
-            with open(sink, encoding="utf-8") as handle:
-                lines = handle.read().splitlines()
-        except OSError:
-            lines = []
-    import json
-
-    for line in lines:
-        try:
-            path = json.loads(line).get("xbf")
-        except (ValueError, AttributeError):
-            continue
-        if isinstance(path, str) and os.path.isfile(path) and canonical(path) not in made:
-            made.append(canonical(path))
-    if not made:
-        print(f"{PROG}: the run made no model's .xbf, so nothing was shared: a model is shared by the .xbf its @xbf "
-              "writes", file=sys.stderr, flush=True)
-        return 0
-    from cad._cli.engine_verbs import found_here
-
-    found_here()
-    try:
-        return push.publish([(path, "xbf") for path in made], share=True, with_source=plan.with_source, yes=True,
-                            as_json=False, prog=PROG, command=command_line, brief=True)
-    except (Failure, ConnectionError) as failure:
-        return write(classify(failure), prog=PROG, as_json=False)
 
 
 def _start(command: list[str]) -> int:

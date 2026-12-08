@@ -27,6 +27,10 @@ if __name__ == "__main__":
     arm()
 ```
 
+`cad build arm.py::arm` builds the one model without the program: the script imported as a module, its
+`__main__` block not run, and `arm` called as that block's call is (**Running a model**). `python arm.py`
+and `cad run arm.py` run the program, building what it calls.
+
 A call returns the document's handle, never a bare shape: `arm()` builds it through the engine and
 returns a `Document` (`api.Document`) -- `.id`, `.name`, `.shape` (the built
 result, transferred into the caller and the kernel loaded on first access, never before), `.files`, `.ok` and

@@ -512,7 +512,7 @@ PAGES_SECONDS = 2.0
 
 def visible():
     """How many pages the viewer that answers says are in view now (its ``status``'s ``visible``: the browser pages'
-    event streams open on it, which a page holds while it is shown alone). 0 where none answers, or one of a release
+    event sockets open on it, which a page holds while it is shown alone). 0 where none answers, or one of a release
     that does not say: its pages are not waited for."""
     try:
         connection = client._connect()  # noqa: SLF001 - any release

@@ -43,6 +43,8 @@ The page reads the model's `.xbf`, so it shows the model as last built whatever 
 
 The bare address is the home: your projects, each with its models and files, then the models and files you have opened that are in no project, starred ones first and then by latest activity, as tiles or a list. You can filter, search and star them. **Import** picks a file from your computer, or a folder to open as a project, where the system has a chooser.
 
+`cad list` prints the same lists in a terminal, with or without the viewer running: `cad list` for Recents, `cad list starred`, `cad list projects`, or `cad list <folder>` for a project's folder. `cad delete <file>` takes a file off Recents and Starred and drops what cad cached of it. It deletes nothing: the file stays where it is, and opening it again lists it again. `cad delete <folder>`, of a project's own folder, is that project's **Remove from CAD**.
+
 A project is a folder you opened as one: **Import › Folder…** on the home, **Import its folder as a project…** in a file's **⋯** menu, or `cad viewer <folder>`. Nothing is written to the folder, and **Remove from CAD** in a project's menu forgets it without touching your files. A document in a project shows the project's name before its own, which leads back to the project on the home, and the project's models and files in the **Project** tab beside the model, one click from each other.
 
 ## Exporting from the viewer

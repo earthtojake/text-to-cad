@@ -9,34 +9,49 @@ several.
 
 The caller's address is the HTTP API's (``requestContext.http.sourceIp``), given as ``x-cad-source-ip`` in place of
 any header of that name the request carried; through CloudFront it is CloudFront's, and CloudFront's function gives
-the viewer's as ``x-viewer-address`` (``auth.basics.client_address``). A session that was due its renewal is renewed
+the viewer's as ``x-viewer-address`` (``auth.basics.client_address``). That one is taken only from a request that
+carries the stage's origin secret (``x-cad-origin-secret``, which CloudFront adds to every request it forwards):
+anyone may call the HTTP API's own address and name any viewer. The secret is read with sign-in's (SSM); where it
+cannot be, no viewer's address is taken. The secret itself goes no further than this check. A session that was due its renewal is renewed
 with the answer, its cookie added to the answer's (``HostedApp.renewal``).
 
 The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
 ``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``,
-``OAUTH_TABLE``, ``ORIGIN`` and ``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets
-are under, read once an instance at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``,
-the SHA-256 of this function's package, which the service's facts name it by. Its clients and route table are made
-once an instance, as it starts (``app_of_environment``).
+``OAUTH_TABLE``; the MCP server's ``VIEWS_TABLE`` (``mcp.py``: without it, ``/mcp`` answers 501); ``ORIGIN`` and
+``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets are under, read once an instance
+at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's
+package, which the service's facts name it by. Its clients and route table are made once an instance, as it starts
+(``app_of_environment``). The task mechanism (``tasks.of_environment``: ``TASKS_TABLE``, ``BUILD_FUNCTION`` and
+``READ_FUNCTION``, which the stack sets where it has the CAD functions) is given where it is: without it
+``/api/tasks`` answers 501 and the MCP server lists no CAD tool.
 """
 
 from __future__ import annotations
 
 import base64
+import hmac
 import os
+import sys
+import traceback
+from collections.abc import Callable
 from typing import Any
 
 from cad import __version__
 from cad._viewer.response import Captured, Request, Response
 from cad._viewer.url_norm import request_pathname, request_query
 
+from . import tasks
 from .app import Facts, HostedApp
 from .auth.routes import Auth
-from .auth.settings import Fetcher, Settings, SesMailer, secrets_of, settings_of
+from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secrets_of, settings_of
 from .auth.store import AuthTables
 from .storage import Store, Tables
+from .views import Views
 
-__all__ = ["answer", "app_of_environment", "handler", "request_of"]
+__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "handler", "request_of"]
+
+# The header CloudFront adds to every request it forwards, the stage's origin secret its value.
+ORIGIN_SECRET = "x-cad-origin-secret"
 
 # Answers sent as text: the rest are bytes, sent as base64.
 _TEXT = ("application/json", "text/")
@@ -56,8 +71,21 @@ class _Held(Captured):
             super().send_header(name, value)
 
 
-def request_of(event: dict[str, Any]) -> Request:
-    """An HTTP API's request (payload 2.0) as the local service's ``Request``."""
+def _vouched(presented: str | None, secret: Callable[[], str | None] | None) -> bool:
+    """Whether ``presented`` is the origin secret: never where there is none, or it cannot be read."""
+    if not presented or secret is None:
+        return False
+    try:
+        held = secret()
+    except Exception:  # noqa: BLE001 -- logged whole; no viewer's address is taken
+        traceback.print_exc(file=sys.stderr)
+        return False
+    return bool(held) and hmac.compare_digest(presented.encode(), held.encode())
+
+
+def request_of(event: dict[str, Any], origin_secret: Callable[[], str | None] | None = None) -> Request:
+    """An HTTP API's request (payload 2.0) as the local service's ``Request``: its ``x-viewer-address`` kept only
+    where it carries the origin secret (``origin_secret()``, the stage's), which is taken off it either way."""
     target = event.get("rawPath") or "/"
     if event.get("rawQueryString"):
         target += "?" + event["rawQueryString"]
@@ -67,6 +95,9 @@ def request_of(event: dict[str, Any]) -> Request:
     body = event.get("body") or ""
     data = base64.b64decode(body) if event.get("isBase64Encoded") else body.encode("utf-8")
     http = (event.get("requestContext") or {}).get("http") or {}
+    presented = headers.pop(ORIGIN_SECRET, None)
+    if "x-viewer-address" in headers and not _vouched(presented, origin_secret):
+        del headers["x-viewer-address"]
     headers.pop("x-cad-source-ip", None)
     if http.get("sourceIp"):
         headers["x-cad-source-ip"] = str(http["sourceIp"])
@@ -77,7 +108,7 @@ def request_of(event: dict[str, Any]) -> Request:
 
 def answer(app: HostedApp, event: dict[str, Any]) -> dict[str, Any]:
     """The route table's answer to ``event``, as the function's."""
-    request = request_of(event)
+    request = request_of(event, app.auth.origin_secret if app.auth is not None else None)
     captured = _Held()
     app.handle(request, Response(captured, head_only=request.is_head))
     body = captured.wfile.getvalue()
@@ -111,9 +142,11 @@ def app_of_environment(environ=os.environ) -> HostedApp:
                                 environ["OAUTH_TABLE"]),
                 settings=_settings(environ, lambda: boto3.client("ssm", region_name=region)),
                 mailer=SesMailer(boto3.client("sesv2", region_name=region), sender) if sender else None,
-                http=Fetcher())
+                http=Fetcher(), origins=origins_of(environ))
     digest = environ.get("CODE_DIGEST") or "0" * 64
-    return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth)
+    views = Views(dynamodb, environ["VIEWS_TABLE"]) if environ.get("VIEWS_TABLE") else None
+    return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
+                     views=views, work=tasks.of_environment(store, environ))
 
 
 def _settings(environ, ssm_of):
@@ -124,7 +157,7 @@ def _settings(environ, ssm_of):
     def settings() -> Settings:
         if not held:
             path = environ.get("SECRETS_PATH", "")
-            held.append(settings_of(environ, secrets_of(ssm_of(), path) if path else {}))
+            held.append(settings_of(secrets_of(ssm_of(), path) if path else {}))
         return held[0]
 
     return settings

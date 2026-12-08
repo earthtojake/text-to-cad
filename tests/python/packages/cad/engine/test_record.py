@@ -444,6 +444,25 @@ class Ids(RecordCase):
         self.assertEqual(record.ids_lookup("abc"), "/elsewhere/arm.xbf")
         self.assertEqual(record.ids_lookup("def"), "/models/base.xbf")
 
+    def test_an_id_forgotten_names_no_path_until_it_is_said_again_and_every_other_line_is_as_it_was(self) -> None:
+        self.assertFalse(record.ids_forget("abc"), "none said yet: nothing to forget, and nothing written")
+        self.assertFalse((self.root / record.IDS).exists() or (self.root / record.IDS_LOCK).exists())
+        record.ids_append("abc", "/models/arm.xbf")
+        record.ids_append("def", "/models/base.xbf", 3, "v1")
+        with open(self.root / record.IDS, "ab") as file:
+            file.write(b'{"id": "abc", "pa\n')  # a line a writer cut short, kept as it is
+        record.ids_append("abc", "/elsewhere/arm.xbf")
+        before = (self.root / record.IDS).read_bytes().splitlines(keepends=True)
+        self.assertTrue(record.ids_forget("abc"))
+        self.assertIsNone(record.ids_lookup("abc"))
+        self.assertEqual(record.ids_said(), {"def": {"id": "def", "path": "/models/base.xbf", "parts": 3,
+                                                     "version": "v1"}})
+        self.assertEqual((self.root / record.IDS).read_bytes().splitlines(keepends=True), [before[1], before[2]])
+        self.assertEqual(sorted(os.listdir(self.root)), sorted([record.IDS, record.IDS_LOCK]), "nothing left beside it")
+        self.assertFalse(record.ids_forget("abc"), "forgotten already")
+        record.ids_append("abc", "/models/arm.xbf")
+        self.assertEqual(record.ids_lookup("abc"), "/models/arm.xbf", "said again by the next build")
+
 
 if __name__ == "__main__":
     unittest.main()

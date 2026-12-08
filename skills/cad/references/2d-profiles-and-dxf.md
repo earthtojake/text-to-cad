@@ -38,7 +38,7 @@ if __name__ == "__main__":
 ```
 
 ```bash
-cad run src/gasket.py                              # saves src/gasket.xbf
+cad build src/gasket.py                            # saves src/gasket.xbf
 cad export src/gasket.xbf DXF/gasket.dxf     # runs the drawing checks, then writes
 ```
 

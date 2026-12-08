@@ -130,6 +130,41 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(third["seq"], 3)
         self.assertEqual([each["seq"] for each in service.store.changes("alice", 0)], [1, 2, 3])
 
+    def test_two_first_commits_of_one_name_make_one_document(self) -> None:
+        service = Service()
+        held = service.store.put_blob("alice", STEP)
+        made = []
+
+        def meanwhile(_items) -> None:  # another commit of the name, which claims it first
+            made.append(service.store.commit("alice", [("a.step", held)], location="parts/a.step"))
+
+        service.dynamodb.before_transaction = meanwhile
+        second = service.document("alice", {"a.step": STEP + b"2"}, location="parts/a.step")
+        self.assertEqual(second["id"], made[0]["id"])
+        self.assertEqual(second["location"], "parts/a.step")
+        self.assertEqual(service.store.claimed("alice", "parts/a.step"), second["id"])
+        self.assertIsNone(service.store.claimed("bob", "parts/a.step"))
+        found, _more = service.store.documents("alice", 10)
+        self.assertEqual([each["id"] for each in found], [second["id"]])  # the name's claim is never listed
+
+    def test_a_change_and_a_delete_are_numbered_and_a_deleted_documents_name_is_free(self) -> None:
+        service = Service()
+        record = service.document("alice", {"a.step": STEP}, location="a.step")
+        changed = service.store.change("alice", record["id"], {"shared": True}, ["recents"])
+        self.assertEqual((changed["shared"], changed["version"], changed["seq"]), (True, record["version"], 2))
+        with self.assertRaises(LookupError):
+            service.store.change("bob", record["id"], {"shared": False}, ["recents"])
+        service.store.delete("alice", record["id"])
+        self.assertIsNone(service.store.document(record["id"]))
+        self.assertIsNone(service.store.claimed("alice", "a.step"))
+        gone = service.store.changes("alice", 0)[-1]
+        self.assertEqual((gone["seq"], gone["document"], gone.get("version")), (3, record["id"], None))
+        with self.assertRaises(LookupError):
+            service.store.delete("alice", record["id"])
+        service.document("alice", {"b.step": STEP}, location="b.step")
+        service.store.forget("alice")
+        self.assertEqual(service.dynamodb.items[TABLES.documents], {})
+
     def test_a_starred_document_moves_both_places(self) -> None:
         service = Service()
         record = service.document("alice", {"a.step": STEP})

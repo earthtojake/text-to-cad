@@ -7,10 +7,10 @@ root -- `/` the home, `/p/<id>` a document's page (`/<id>`, its address in a rel
 the CAD app's module a card's shell imports. The API has no
 version number: the page, the CAD app and the viewer service ship together in one release, and the API is that release's
 own: it changes with them, and nothing outside the release reads it. A document is read, its files sent and its
-changes streamed by the routes of **The document routes and the event stream**, and the home read a place at a time by
+changes streamed by the routes of **The document routes and the event socket**, and the home read a place at a time by
 those of **The home**, below. The one route outside `/api/...` the viewer service keeps is the hand-over to a page of an
 earlier release (**The hand-over**, below). Every answer is JSON but a file's bytes, a read of derived pieces and
-the event stream; every refusal is `{"error", "hint"}` -- what is wrong and what to do -- with its status: 400
+the event socket; every refusal is `{"error", "hint"}` -- what is wrong and what to do -- with its status: 400
 for a body or query the route cannot read, 403 for a file the viewer service may not read (`code`
 `unreadable`: another program holds it, or this account may not read it), 404
 for an unknown route or id (a document's names the `path` of the file it was, where the viewer service knows it), 405
@@ -27,21 +27,21 @@ AWS**): a document's read has no `local`, a file's bytes are a `307` to a short-
 `x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and its `capabilities`
 (the local keys) false, and a family it does not offer yet is answered 501.
 
-**The document routes and the event stream.** One read for every type of document, one route for its files'
-bytes, and one event stream per page for everything that changes (`_viewer/document_files.py`, `_viewer/watcher.py`):
+**The document routes and the event socket.** One read for every type of document, one route for its files'
+bytes, and one event socket per page for everything that changes (`_viewer/document_files.py`, `_viewer/watcher.py`):
 
 | Route | What it answers |
 | --- | --- |
 | `GET /api/documents/<id>`, `GET /api/documents?path=<absolute path>` | the document (the read, below), known by its id from then on: a file named by its path is registered as a page's open registers it, and a model built from code is its `.xbf`, read the same whether it is named by its id or its path. 404 `{"error", "hint", "path"?}` for an id that names nothing now (`path` the file it was, where the viewer service knows it), 400 for a path that is no CAD file (a hidden name, another extension) and for no path at all, 404 for one that is not there |
 | `GET /api/documents/<id>/file?name=<name>` | one of the document's files, by the name its read lists: its bytes, sent as data (`nosniff`, a sandbox), `x-cad-version` the file's version and `etag` that version quoted, a `Range` answered with `206` through the CAD app's tunnel alone (below: a file's bytes), the whole file over HTTP, as RFC 9110 allows; a name the read does not list now is a 404 (no path a request names is opened), and a file this account may not read a 403 (`code` `unreadable`). 400 without `name` |
 | `GET /api/documents/<id>/thumbnail` | its picture, the PNG a page kept (`POST /api/home`'s `picture`), as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
-| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a stream's changes |
-| `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); a name it cannot watch -- a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, an `export`, which names no job: the page writes its exports itself -- is refused alone, by a `refused` event, and the rest stand; 400 for an address naming anything but `doc`, `home`, `export` and the `token` every route takes |
+| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a socket's changes |
+| `GET /api/events`, upgraded to a WebSocket | the page's event socket (below); a name it cannot watch -- a document that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none -- is refused alone, in its answer's `refused`, and the rest stand; 426 (`upgrade: websocket`) for a request that asks no upgrade, 426 for a WebSocket version other than 13 (`sec-websocket-version: 13`), 400 for a handshake the RFC does not allow and for an address naming anything but the `token` every route takes, 403 for a browser's page of another origin |
 | `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...`, `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>` | what pages derived of kernel documents, read from and kept in the disk cache (**What a page derived**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this viewer service is and what it does for who asks (**The home**) |
-| `GET\|PUT /api/settings` | `{"background": {"mode"}, "grid": {"show"}, "language": {"locale"}, "navigation": {"gizmo"}, "theme": {"mode"}, "telemetry": {"share", "reason", "policy"}, "auto_update": {"on"}, "share": {"on"}, "whats_new": {"seen", "release"}, "notices": {"dismissed"}}` (`telemetry` null where the viewer service keeps none, `saved` beside it after a change; `theme` the views' theme, `"system"`, `"light"` or `"dark"`, null until chosen; `auto_update` whether cad updates itself, null where it cannot, and for the CAD app; `share` whether sharing is on; `whats_new` the releases whose What's new the person has seen; `notices` the project's notices the person dismissed, by their slugs; `background` the model area's Background, `"system"` (the default: the app's theme), `"light"` or `"dark"`; `navigation` the control a 3D view's corner draws, `"axes"` (the default) or `"cube"`; `grid` whether its 3D views show the floor grid, on by default), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored; `seen` and `dismissed` added to what is kept, never taken from), and answers the whole (a change with any part refused changes none of it), and every page's event stream says it (a `settings` event) |
+| `GET\|PUT /api/settings` | `{"background": {"mode"}, "grid": {"show"}, "language": {"locale"}, "navigation": {"gizmo"}, "theme": {"mode"}, "telemetry": {"share", "reason", "policy"}, "auto_update": {"on"}, "share": {"on"}, "whats_new": {"seen", "release"}, "notices": {"dismissed"}}` (`telemetry` null where the viewer service keeps none, `saved` beside it after a change; `theme` the views' theme, `"system"`, `"light"` or `"dark"`, null until chosen; `auto_update` whether cad updates itself, null where it cannot, and for the CAD app; `share` whether sharing is on; `whats_new` the releases whose What's new the person has seen; `notices` the project's notices the person dismissed, by their slugs; `background` the model area's Background, `"system"` (the default: the app's theme), `"light"` or `"dark"`; `navigation` the control a 3D view's corner draws, `"axes"` (the default) or `"cube"`; `grid` whether its 3D views show the floor grid, on by default), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored; `seen` and `dismissed` added to what is kept, never taken from), and answers the whole (a change with any part refused changes none of it), and every page's event socket says it (a `settings` event) |
 | `GET /api/look/environment` | the Radiance image of the regular modes' look (below) |
 | `POST /api/local/reveal`, `/clipboard`, `/pick`, `/activity`; `GET /api/local/link`, `/open-in`; `POST /api/local/open`, `/update` | what a local viewer service does on this computer (**This computer's routes**, below) |
 
@@ -64,7 +64,7 @@ that keeps its time and size is the same version there, as before; a rename is s
 and versions, which moves when any of them does. No file is hashed for either. `facts` is what a page needs beside
 the files to resolve a type's names, where the type has any: a robot's `urdf`, `packages`, `references` and
 `unsent` (**A robot's files**); a KiCad document has none. A read says nothing of a build: a page follows the
-file a build writes (**The page's stream**). `parameters`
+file a build writes (**The page's events**). `parameters`
 is there while a live worker holds the build of a model's `.xbf`: each parameter its script declares,
 `{"name", "value", "kind", "min", "max", "step", "unit", "writable", "reason", "source"}`, at the values that build
 ran with, which a preview builds from (`[]` for none): `writable` whether a preview may set it at another value,
@@ -73,20 +73,47 @@ file once its worker is gone, has neither. Its exports are the page's own (**Exp
 is what this computer knows of it: its `path` (`/`-separated) and the `project` it is in (`{"id", "name", "root",
 "folder"}` or null).
 
-The event stream is `text/event-stream`: no length, `cache-control: no-store`, `connection: close`, each event
-written whole as it comes and never compressed, a comment line (`: `) after `15` seconds with none, which a reader
-ignores. Each event is `event: <name>` and `data: <one line of JSON>`. The stream names what its page shows -- each
-`doc` an id (a preview's among them), each `home` a place (**The home**: `recents`, `starred`, `projects`,
-`project/<id>` or `project/<id>/<path below its root>`) -- and is its own
-subscription: no session is kept of it, and what it names is watched while it is open, every document as a page's
-(**The workers and the viewer**: a watched model keeps its worker; a
-browser page's stream shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
-opens, in this order; then each change as it comes, each subject once at its latest state, never a backlog. A `doc`
-whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A name
-the stream cannot watch is left out and said once among its first events (`refused`), as the CAD app's sync says
-it: an `export`, which an earlier release's page names, is always refused. A page that connects again reads the
-current state again. It ends when its page leaves (the viewer service looks at the connection twice a second), when the
-viewer service stops, and when the page token is replaced (`cad server --rotate-token`), before it says anything more.
+The event socket is `GET /api/events` upgraded to a WebSocket (RFC 6455, version 13, no extension and no
+subprotocol: `cad/_viewer/websocket.py`, on the standard library). Its handshake passes every route's gates -- the Host
+check, and the credential (a page's session cookie, held to `Sec-Fetch-Site` as every route holds it; the
+`Authorization` bearer; the printed link's `?token=`) -- and one of its own: as a browser holds no WebSocket to the
+same-origin policy, a handshake that carries an `Origin` (every browser's does, and no page can set it) is refused
+(403) unless that origin's host and port are the request's own `Host`, or the first `X-Forwarded-Host` a reverse proxy
+says it was asked as. Every message is JSON text, one frame or several; a binary message is refused (closed 1003), one
+over 1 MiB (1009), one not UTF-8 (1007), a frame not masked or with bits no extension agreed (1002), and a frame that
+does not come whole within ten seconds (1008). The page says what it watches and where it is:
+
+```json
+{"watch": {"documents": ["<id>"], "places": ["recents | starred | projects | project/<id>[/<path>]"]},
+ "cursor": "<the last answer's cursor, or null>"}
+```
+
+as it connects and again, whole, whenever what it watches changes; and `{"keepalive": true}` now and then (every
+four minutes, `@cad/core`'s `KEEPALIVE_MS`), so a proxy or a managed WebSocket service in front of the viewer does
+not take the connection for idle. Each is answered with a batch, the shape `events_since` answers (below):
+
+```json
+{"events": [{"event": "document", "data": {"id": "<id>", "version": "...", "files": []}}],
+ "cursor": "<opaque>",
+ "refused": [{"kind": "document | place | watch", "name": "<what it named>", "error": "<why>"}]}
+```
+
+A watch is answered with the current state of what it names, in the order below, where its cursor is none or one
+this viewer did not give for the same names (another start of it, another watch), else with what changed since the
+cursor; then, as each change comes, a batch of it, each subject once at its latest state, never a backlog. A
+keepalive is answered with an empty batch, and a message the socket cannot read with `refused`'s `{"kind": "watch",
+"error"}`, which changes nothing. `refused` is there only where something was: a name the socket cannot watch is left
+out and said once, the rest stand, as the CAD app's sync says it. The watch is its own subscription: no session is
+kept of it, and what it names is watched while the socket is open, every document as a page's (**The workers and the
+viewer**: a watched model keeps its worker; a browser page's socket shows its documents in a page). A `document` whose
+file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A page that
+connects again with its cursor misses nothing. The viewer pings a socket that has heard nothing for 15 seconds
+(a browser answers by itself), well inside the minute a reverse proxy commonly lets a connection idle. It closes the
+socket when the viewer service stops (1001) and when the page token is replaced (`cad server --rotate-token`; 1008),
+before it says anything more; a page's close is answered with its own. A reverse proxy in front of the viewer passes
+the upgrade on (nginx: `proxy_http_version 1.1`, `proxy_set_header Upgrade $http_upgrade`, `proxy_set_header
+Connection "upgrade"`, and `X-Forwarded-Host` where it asks as another host): **The viewer service**'s
+reverse-proxy note in [viewer-service.md](viewer-service.md#behind-a-reverse-proxy).
 
 | Event | Data | When |
 | --- | --- | --- |
@@ -94,18 +121,17 @@ viewer service stops, and when the page token is replaced (`cad server --rotate-
 | `document` | `{"id", "version", "files", "facts"?}`, the read's; `{"id", "gone": true}` once its file is not there (and the listing again when it is back) | at the start for each `doc`, then when any of its files changes, is added or goes |
 | `home` | `{"place", "revision"}`: the `revision` the home's read of the place answers now (**The home**), null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
 | `settings` | `GET /api/settings`'s answer | at the start (last), then when they change: another page's change, a command's |
-| `refused` | `{"kind": "document" \| "place" \| "export", "name", "error"}`: a name the stream does not watch, and why | at the start, after `engine`, once for each |
 
-One thread of the viewer service looks for every change on behalf of every stream (`_viewer/watcher.py`): it holds the state
-of each path what the streams name depends on -- each document's files and the paths its listing looked for and did
+One thread of the viewer service looks for every change on behalf of every socket (`_viewer/watcher.py`): it holds the state
+of each path what the sockets name depends on -- each document's files and the paths its listing looked for and did
 not find; a place's records and its rows' files (**The home**) -- and states them again twice a second, reading each
 document's build from the workers' record at each look; the viewer service's facts and the settings, which no
-record announces, are read again every two seconds while a stream is open, and at once after a change made through
-the viewer service. It reads and states no file while it holds what the streams
-read: a file that is slow to answer (a share that hangs) holds up no stream, no settings change and no new page. It
-starts with the first stream and stops with the last. A caller that cannot hold a stream reads the same events
+record announces, are read again every two seconds while a socket is open, and at once after a change made through
+the viewer service. It reads and states no file while it holds what the sockets
+read: a file that is slow to answer (a share that hangs) holds up no socket, no settings change and no new page. It
+starts with the first socket and stops with the last. A caller that cannot hold a socket reads the same events
 (`CadApp.events_since(documents, places, exports, cursor)`, over `Watcher.since`): `{"events": [{"event", "data"}],
-"cursor"}`, what it names now when it gives no cursor (the stream's first events), else what changed of it since the
+"cursor"}`, what it names now when it gives no cursor (a socket's first answer), else what changed of it since the
 cursor it gave, and the cursor to give next; a name that is none (an id that is no document's, a place that is none,
 any export job) is left out, the rest answered, and said in `refused`, `[{"kind": "document" |
 "place" | "export", "name", "error"}]`. A cursor is opaque and this viewer service's own: one of another viewer service or of an
@@ -209,11 +235,11 @@ activity first: when it was opened as one, or a file in it was opened. `truncate
 lists: more rows, or more of `recent`, than their most; a folder of more than 20,000 entries, of which the listing
 reads no more; or a folder that took longer than 1.5 seconds to list, or as long again to state its files (a share
 slow to answer), of which what was read by then is listed. `revision` is a digest of the rest, the one the place's
-`home` event carries (**The document routes and the event stream**): a page reads the place again only when that
+`home` event carries (**The document routes and the event socket**): a page reads the place again only when that
 event says another. A project whose folder is gone answers its place with no rows; a place that names nothing is
 404 (`{"error", "hint"}`: a project forgotten, a folder not in it) and 400, naming the places there are, one that is
 none (no `place`, a project that is no id, a path absolute, ending in `/` or with an empty, `.` or `..` part); the
-event stream and the CAD app's sync refuse the same names. A search is a place's with `&q=<words>`: of `recents` or
+event socket and the CAD app's sync refuse the same names. A search is a place's with `&q=<words>`: of `recents` or
 `starred`, its rows whose name or path holds every word; of a project's folder, the files anywhere below it whose path
 below it holds every word, flat, by a walk of at most 1,000 files, 24 folders down and 1.5 seconds that enters no
 hidden and no build or dependency folder (`truncated` where it stopped early); whatever the case of either. It answers
@@ -239,7 +265,18 @@ shows a file. A file that is gone is unstarred all the same, and any other chang
 the file it was, where the viewer service knows it); a body with another action, or a key its action does not take, is a 400. `POST /api/projects` (`{"path"}`, a folder
 opened as a project: `201 {"project", "made": true}`, or `200` with the project it is or is inside) and `DELETE
 /api/projects/<id>` (the project forgotten, nothing in its folder changed: `{"projects"}`) are the home's too. Each
-change made through the viewer service moves the revision of every place it changes at once, on every stream.
+change made through the viewer service moves the revision of every place it changes at once, on every socket.
+
+Everything the read answers is in files -- the library, the cache's notes, the ids the builds said -- so a command
+reads a place with no viewer: `cad list [PLACE] [-q WORDS]` calls the same read over the same files (`home.State`) and
+prints it, with `--json` the object above unchanged; a project's folder is named there by its path (`home.place_of`)
+or as the place is. It asks no viewer and starts none, and a viewer that runs answers the same ([cli.md](cli.md)'s
+**The home's commands**). A file or a project forgotten is no route of the page's: `cad delete PATH` forgets it
+(`home.forget`: a file's entry of the library with the ids its builds said and the cache's folder of it; a project
+as `DELETE /api/projects/<id>` does), through the viewer service's door where one runs (`{"op": "forget", "path":
+<an absolute path>}`: `{"ok": true, "forgotten": {"forgot": "file", "row", "cache"} | {"forgot": "project",
+"project"} | null}`, null where the path names nothing it knows), which then says every place again at once, and
+else in the command's own process, which a viewer hears at its next look at the library's file.
 
 What a place's revision is looked at by (`_viewer/watcher.py`): it is the place's read again, made only when what the
 read depends on moved. On every look (twice a second), one `stat` each: the library's file; each project's folder,
@@ -277,14 +314,15 @@ home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a 
 (`reveal`), the page's link (`link`, `GET /api/local/link`) and usage counted (`activity`, `POST
 /api/local/activity`).
 
-**The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
-second, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view. Its arguments, each
-but `view`, `surface` and `app` left out where there is nothing to say (`focused`: a person just touched the view,
-or it shows something new, so the agent's next show goes to it):
+**The CAD app's sync.** The CAD app's page holds no socket: it reads the same events on the one call it makes each
+second while anyone can see it, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view.
+Its arguments, each but `view`, `surface` and `app` left out where there is nothing to say (`focused`: a person just
+touched the view, or it shows something new, so the agent's next show goes to it; `seen: false`: no one sees the view
+-- its page hidden, its frame out of sight -- and it asks nothing more until someone does, when it asks at once):
 
 ```json
 {"view": "<the view's id>", "surface": "sidebar | tab | agent | file", "model": "<what it shows: a path, an id> | null",
- "focused": true,
+ "focused": true, "seen": false,
  "watch": {"documents": ["<id>"], "places": ["recents | starred | projects | project/<id>[/<path>]"], "exports": ["<job id>"]},
  "cursor": "<the last answer's cursor, given for the same watch>",
  "app": "<the view's capability>"}
@@ -296,10 +334,20 @@ Its answer:
 {"requests": [{"seq": 1, "type": "show", "launch": {}}],
  "events": [{"event": "document", "data": {"id": "<id>", "version": "...", "files": []}}],
  "cursor": "<opaque>",
- "watchError": [{"kind": "document | place | export", "name": "<what it named>", "error": "<why>"}]}
+ "watchError": [{"kind": "document | place | export", "name": "<what it named>", "error": "<why>"}],
+ "nextSyncMs": 1000}
 ```
 
-`events` and `cursor` are those of `events_since` for what `watch` names (the stream's first events where it gives
+`nextSyncMs` is how long the view waits, in milliseconds, before it syncs again (`views.POLL_SECONDS`: 1000); a view
+keeps to it between 250 and 60000, waits 1000 where an answer does not say, and asks again at once after an answer
+that brought `requests`. A view that said `seen: false` stays known to the server for `views.HIDDEN_SECONDS` (30
+minutes) without syncing, the agent's shows kept for it; one in sight that stops syncing is gone after
+`views.LIVE_SECONDS` (75 s). A `cad_show` that names no view goes to the view in sight a person touched last, and to
+one no one sees (which may be a frame closed while unseen) only where none is in sight; a view it names takes it, seen
+or not. Its answer is `{"delivered": 1, "view": "<id>"}`, and where that view is not in sight it says so in its words
+and in `"seen": false` beside them: the view shows the model when someone looks at it.
+
+`events` and `cursor` are those of `events_since` for what `watch` names (the socket's first events where it gives
 no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`. A name
 the viewer service refuses (an id that is no document's, a place that is none, any export, which names no job) is said in
 `watchError`, one entry each, and the others are watched and answered; a `watch` it cannot read at all is one entry
@@ -350,7 +398,7 @@ the document's folder (`../common/power.kicad_sch`), as the page's KiCad parser 
 Any other file a sheet names (a key, a link to one, a file of another kind) is not listed, and the parser says the
 sheet is not there. `GET /api/documents/<id>/file?name=<name>` sends one of them by that name, its version in
 `x-cad-version`; a name the listing does not hold now is a 404, and no path a request names is opened. The page's
-reader finds the root sheet and the project file from the files alone, and the page's event stream says the document
+reader finds the root sheet and the project file from the files alone, and the page's event socket says the document
 again when any of them changes, so a page plots a sibling's save as it does its own file's. What the listing found is
 kept by the files' stamps and found again when one changes.
 
@@ -381,7 +429,7 @@ A file's bytes (`GET /api/documents/<id>/file?name=`) are what the page reads it
 file, a preview's (`<id>~preview-<token>`) document as an `.xbf`'s bytes, as the worker that built it serialised it.
 The viewer service reads nothing for it, and reading the document (`GET /api/documents/<id>`) reads none of its files either.
 Its `x-cad-version` header is the version its bytes are, unquoted, as the read lists it, so a page that was told of
-a version by its stream and reads other bytes reads again once the version moves. Its `etag` names the bytes
+a version by its socket and reads other bytes reads again once the version moves. Its `etag` names the bytes
 themselves: a file's is its state (its version, `response.file_etag`), a preview's its token, quoted. A file replaced
 or rewritten with its time and size kept (`cp -p`, `rsync -t`) is another state, and another `etag`; a page reads the
 version from `x-cad-version` alone and never parses the `etag`. A file this account may not read is `403` with
