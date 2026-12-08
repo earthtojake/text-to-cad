@@ -33,6 +33,10 @@ const field = (overrides = {}) => ({
   textures: [], bodies: [{ name: 'ball', index: 1 }], region: [-20, -20, -20, 20, 20, 20], ...overrides
 });
 
+// What gsl itself writes of a ball whose radius is a slider (`__fixtures__/ball.gsl`), as the route answers it: its
+// library marches the field, so this is the page drawing real gsl output (the Python suite holds it current).
+const GSL_BALL = JSON.parse(await readFile(new URL('./__fixtures__/ball.gsl.field.json', import.meta.url), 'utf8'));
+
 // What the routes answer now, and what was asked of them: each request, and the body of each Save.
 let served = { status: 200, body: field() };
 const saves = [];
@@ -202,7 +206,27 @@ test('a ranged name is a slider of the Params tab: it moves the field at once, R
   await waitFor(() => requests.filter(request => request.endsWith('/field')).length === 2, 'the field of the new revision is read');
   assert.equal(await slider.getAttribute('aria-valuenow'), '18');
   assert.equal(await pane.locator('[data-parameters-save]').isDisabled(), true, 'nothing left to save');
-  assert.ok((await radius()) > at * 2, 'drawn at the saved radius');
+  // The host's capture waits for the field of the new revision: it refuses while that loads, and is asked again.
+  await waitFor(async () => {
+    try { return (await radius()) > at * 2; } catch (error) { if (/finish loading/.test(error.message)) return false; throw error; }
+  }, 'drawn at the saved radius');
+  assert.deepEqual(errors, []);
+});
+
+test('gsl\'s own field of a ball is drawn by its march, and its slider (2 to 15, at 8) moves it', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  const radius = async () => drawnBox(await capture(page)).radius;
+  const image = await capture(page);
+  const share = covered(image);
+  assert.ok(share > 0.004 && share < 0.5, `the ball covers a part of the view: ${share}`);
+  const at = await radius();
+  const slider = await openParameters(pane);
+  assert.deepEqual(await slider.evaluate(node => ['aria-valuemin', 'aria-valuemax', 'aria-valuenow'].map(name => node.getAttribute(name))), ['2', '15', '8']);
+  await slider.focus();
+  await slider.press('Home');
+  await waitFor(async () => (await radius()) < at * 0.4, 'the ball shrinks to a radius of 2');
   assert.deepEqual(errors, []);
 });
 

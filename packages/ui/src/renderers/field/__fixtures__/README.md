@@ -1,0 +1,15 @@
+# Field renderer fixtures
+
+The GSL models the field renderer's browser test opens: `ball.gsl`, a ball about the
+origin whose radius is a `@range` slider.
+
+Beside each is what the engine answers for it: `<name>.field.json` is the payload a GSL
+document's `field` (`GET /api/v1/documents/gsl/<id>/field`) answers, as gsl writes it,
+keyed by the model's name. So the browser test (`FieldRenderer.browser.test.mjs`) draws
+real gsl output and needs no Python, and the Python suite holds these files current
+(`tests/python/packages/cad_server/viewer/test_field_fixtures.py`).
+
+Regenerate after changing a model, the payload's shape or the pinned omega-core, from the
+repository root:
+
+    .venv/bin/python packages/ui/src/renderers/field/__fixtures__/make_fixtures.py

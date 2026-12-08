@@ -245,9 +245,12 @@ RULES: tuple[Rule, ...] = (
          select(flags=["docs"])),
 
     # A fixture one language writes and another asserts is current: the robot renderer's browser
-    # fixtures are the payloads the server resolves, the board renderer's the test board's plot.
+    # fixtures are the payloads the server resolves, the board renderer's the test board's plot, the field
+    # renderer's the shaders gsl writes.
     Rule(("packages/ui/src/renderers/robot/__fixtures__/**",),
          select(packages=[f"{PACKAGES_SUITE}/cad_server/test_robot_payload.py"])),
+    Rule(("packages/ui/src/renderers/field/__fixtures__/**",),
+         select(packages=[f"{PACKAGES_SUITE}/cad_server/viewer/test_field_fixtures.py"])),
     Rule(("packages/ui/src/renderers/board/__fixtures__/**",),
          select(packages=[f"{PACKAGES_SUITE}/cad/test_pcb_plot.py"])),
 

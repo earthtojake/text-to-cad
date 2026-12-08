@@ -583,6 +583,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         # A fixture one language writes and another asserts is current runs that one test beside its own jobs.
         robot = route("packages/ui/src/renderers/robot/__fixtures__/anything.json")
         self.assertEqual(robot["packages_tests"], f"{PACKAGES}/cad_server/test_robot_payload.py")
+        field = route("packages/ui/src/renderers/field/__fixtures__/ball.gsl")
+        self.assertEqual(field["packages_tests"], f"{PACKAGES}/cad_server/viewer/test_field_fixtures.py")
         # The site's copies of the references run the tests that hold each to its generator.
         for copy, test in (("cli-reference", "cad_server/test_cli_reference.py"),
                            ("library-reference", "cad/test_library_reference.py")):
