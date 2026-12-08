@@ -994,10 +994,11 @@ _OCCT = {"step": "step", "stl": "stl", "threemf": "3mf", "glb": "glb"}
 
 
 def _writer() -> str:
-    """This release, as an ``.xbf`` written of a STEP names its writer (``Document.xbf``)."""
-    from cad import __version__
+    """This release, as an ``.xbf`` written of a STEP names its writer (``Document.xbf``): the one declared beside
+    this code (``previous.version``, as ``cad.__version__`` says it), read by the engine itself."""
+    from cad._engine.previous import version
 
-    return __version__
+    return version()
 
 
 def _here_or_kernel(order: dict[str, Any], shown: Callable[[str], None],
