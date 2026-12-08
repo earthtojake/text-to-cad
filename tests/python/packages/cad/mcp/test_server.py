@@ -988,6 +988,10 @@ class NoToolsTest(_Session):
         self.assertEqual(self.initialized["instructions"], NO_TOOLS_INSTRUCTIONS)
         for said in ("`cad` command", "`cad viewer`"):
             self.assertIn(said, NO_TOOLS_INSTRUCTIONS)
+        # This server is no install of the `cad` command (an agent app most often runs it from uv's cache): where none
+        # is installed, the agent is told what installs it.
+        self.assertIn("this server is no install of it, so where `cad --version` finds none, `uv tool install cad` "
+                      "installs it", NO_TOOLS_INSTRUCTIONS)
         for unsaid in ("skill", "cad setup"):  # nothing sends the agent to set a CAD server up
             self.assertNotIn(unsaid, NO_TOOLS_INSTRUCTIONS)
         self.assertEqual(self.server.handle("tools/list", {}, None), {"tools": []})

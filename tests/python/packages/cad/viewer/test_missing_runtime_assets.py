@@ -45,6 +45,21 @@ class MissingRuntimeNamesTheBundler(unittest.TestCase):
         self.assertIn("Install cad again: run `uv tool install --force cad`, or point the matching CAD_*_DIR", hint)
 
 
+    def test_the_cad_app_is_told_to_start_again_not_to_install_a_cad_command(self) -> None:
+        # The CAD app an agent app started runs from uv's cache (`uvx ... cad@<release> mcp`), where no `cad` command
+        # need be installed: its package is put back by starting it again, uv's copy of it cleared where that is not
+        # enough.
+        from cad._update import launch
+
+        with mock.patch.object(assets, "_in_source_checkout", return_value=False), \
+                mock.patch.object(launch, "APP", True):
+            hint = assets.runtime_build_hint(Path("_static") / "mcp" / "shell.html")
+        self.assertIn("This installation of cad is incomplete: ", hint)
+        self.assertIn("To put it back, start a new chat, which starts the CAD app again; where it says this again, "
+                      "clear uv's copy of cad (`uv cache clean cad`) and start one again", hint)
+        self.assertNotIn("uv tool install", hint)
+
+
 class ExplicitRuntimeAssets(unittest.TestCase):
     def test_an_installed_package_uses_bundled_assets(self):
         with tempfile.TemporaryDirectory() as tmp:

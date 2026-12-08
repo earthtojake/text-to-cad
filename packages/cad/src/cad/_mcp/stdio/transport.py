@@ -11,7 +11,7 @@ starts one per conversation) share what must be shared through files: the record
 It starts no viewer service, installs nothing and runs no other ``cad``: the viewer is the person's own, started by
 ``cad viewer``, and nothing here asks it anything, so whether one runs, and of which release, changes nothing here. As
 it starts, and never waited for, it makes the base, the environment the CAD kernel runs in, where it is not
-(``make_base``).
+(``make_base``), and a making cut short as it leaves stops its uv (``halt``).
 
 What only this process can see is said to its sessions with the app's ``initialize`` (``initialize_params``): which
 program launched it (``host.launcher``), the folder its agent works in and the development switch
@@ -79,6 +79,14 @@ def start_base() -> threading.Thread:
     thread = threading.Thread(target=make_base, name="cad-mcp-base", daemon=True)
     thread.start()
     return thread
+
+
+def halt() -> None:
+    """The uv commands this process runs to make the base stopped (``base.halt``), as it leaves: its making is cut short
+    and made again by the next that needs it, and no uv goes on writing the base with nobody to finish it."""
+    from cad._envs import base
+
+    base.halt()
 
 
 # --- the router this process serves the CAD app with ---------------------------------------------------------------
@@ -204,10 +212,13 @@ def _declared(params: Any, launched: Any) -> None:
 
 def serve() -> int:
     """Serve the host on standard input and output until it closes them, or ends this process: the base made first, on a
-    thread of its own and never waited for (``start_base``)."""
+    thread of its own and never waited for (``start_base``), and its making stopped as this process leaves (``halt``).
+    What it says to do next names no `cad` command (``launch.APP``)."""
     from cad._mcp.core import Core
+    from cad._update import launch
 
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="cad mcp: %(message)s")
+    launch.APP = True  # what it says to do next names no `cad` command, which need not be installed
     output = claim_stdout()
     requests = claim_stdin()
     # Which host started this process, read from its parents while the host starts to greet it.
@@ -237,7 +248,10 @@ def serve() -> int:
         try:
             core.close()  # a verb tool's command still running stopped: nobody is left to read its answer
         finally:
-            app.close()
+            try:
+                app.close()
+            finally:
+                halt()  # a making of the base cut short: its uv stopped, never left running alone
     if leave.number is not None:
         raise SystemExit(128 + leave.number)  # the input ended, and a signal came while it left
     return 0

@@ -241,6 +241,14 @@ class ViewerAnalyticsTest(unittest.TestCase):
             status, answer = self.request("GET", tunnel._APP_ROUTE)
         self.assertEqual((status, answer), (404, {"error": "this install has no CAD app build",
                                                   "hint": f"install cad again: `{reinstall_command()}`"}))
+        # The CAD app (``cad mcp``) runs from uv's cache, where no `cad` command need be installed: it is started again.
+        from cad._update import launch
+
+        with mock.patch("cad._viewer.assets.cad_app_code", return_value=None), mock.patch.object(launch, "APP", True):
+            status, answer = self.request("GET", tunnel._APP_ROUTE)
+            self.assertEqual((status, answer["hint"]), (404, launch.repair()))
+        self.assertIn("start a new chat", answer["hint"])
+        self.assertNotIn("uv tool install", answer["hint"])
 
     def test_an_app_with_no_recorder_serves_no_analytics(self) -> None:
         # The viewer process and the CAD app's server each attach theirs; an app given none counts nothing.

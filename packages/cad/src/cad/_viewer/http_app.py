@@ -769,10 +769,9 @@ class CadApp:
 
             code = cad_app_code()
             if code is None:
-                from cad._update.launch import reinstall_command
+                from cad._update.launch import repair
 
-                send_json(response, 404, {"error": "this install has no CAD app build",
-                                          "hint": f"install cad again: `{reinstall_command()}`"})
+                send_json(response, 404, {"error": "this install has no CAD app build", "hint": repair()})
             else:
                 response.send_bytes(200, code, "text/javascript; charset=utf-8")
             return

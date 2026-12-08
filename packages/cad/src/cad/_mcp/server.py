@@ -94,7 +94,9 @@ FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
 # after the show.
 _OPENED_WITHIN = 60.0
 
-# What a session offered no tools runs instead: the `cad` command, which every host's agent runs in its shell.
+# What a session offered no tools runs instead: the `cad` command, which every host's agent runs in its shell where it
+# is installed. This server is no install of it (an agent app's server line most often runs it from uv's cache), so
+# what it says holds whether or not one is.
 COMMANDS = ("To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, "
             "`cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any "
             "CAD file's path (`cad inspect part.step`).")
@@ -115,7 +117,9 @@ INSTRUCTIONS = (
 
 # A session offered no tools (``text``: see the module): what it is told instead.
 NO_TOOLS_INSTRUCTIONS = (
-    "This CAD server offers no tools here: this app shows no CAD views. Use the `cad` command. " + COMMANDS
+    "This CAD server offers no tools here: this app shows no CAD views. Use the `cad` command in a shell instead: "
+    "this server is no install of it, so where `cad --version` finds none, `uv tool install cad` installs it. "
+    + COMMANDS
     + " To show a model, give the user the link `cad viewer` prints, which opens in the app's browser pane or their "
     "browser."
 )
@@ -209,7 +213,10 @@ _LEASHED = ("import json, os, signal, sys, threading\n"
             "        os.killpg(0, signal.SIGKILL)\n"
             "    os._exit(1)\n"
             "threading.Thread(target=leash, name='cad-leash', daemon=True).start()\n")
-_COMMAND = _LEASHED + "from cad._cli import main\nsys.exit(main(words))\n"
+# The command is run as the CAD app's (``cad._cli.main``'s ``app``): no check for a newer release, its waits on other
+# processes bounded within the minute an agent app gives a tool call, and its words of what to do naming no `cad`
+# command, which need not be installed.
+_COMMAND = _LEASHED + "from cad._cli import main\nsys.exit(main(words, app=True))\n"
 
 
 class _Call:

@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -340,6 +341,75 @@ class BaseTest(unittest.TestCase):
             self.assertEqual(self.refused().cause, "network")
             self.assertEqual(fake.asked(), ["venv", "pip --offline", "pip"] * 2, "made again once the pause is over")
 
+    def test_the_cad_app_s_engine_names_its_build_tool_and_no_cad_command(self) -> None:
+        # The CAD app (`cad mcp`, ``launch.APP``) runs no viewer, and its agent may have no `cad` command at all (an
+        # agent app runs it with uvx): what to do next names the tool that makes the base again at once, a build.
+        from cad._update import launch
+
+        offline = "error: Failed to fetch: `https://pypi.org/simple/build123d/`\n  Caused by: dns error: failed to lookup address"
+        now = [0.0]
+        with mock.patch.object(launch, "APP", True), self.kernel(base.Making(clock=lambda: now[0]), Fake(*[(2, offline)] * 2)):
+            first = self.refused()
+            now[0] = 60.0
+            later = self.refused()
+        self.assertTrue(str(first).endswith(". CAD tries again on a request 5 min from now; once this computer is "
+                                            "online, calling cad_build again tries now."), str(first))
+        self.assertTrue(str(later).endswith("(its try 60 s ago; nothing made since). CAD tries again on a request 4 min "
+                                            "from now; once this computer is online, calling cad_build again tries now."),
+                        str(later))
+
+        def uv(step: list[str], folder: Path, settings=None) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(step, 2, "", "error: Failed to inspect Python interpreter")
+
+        with mock.patch.object(launch, "APP", True), self.kernel(base.Making(), uv):
+            stays = self.refused()
+        self.assertTrue(str(stays).endswith(". CAD does not try again by itself until it starts again (a new chat starts "
+                                            "it); calling cad_build again tries now."), str(stays))
+        for said in (first, later, stays):
+            self.assertNotIn("cad run", str(said))
+            self.assertNotIn("viewer", str(said))
+
+    def test_a_maker_that_waits_past_its_bound_says_the_base_is_being_made(self) -> None:
+        # A verb tool's command the CAD app runs waits for another process making the base ``base.WAIT`` at most,
+        # then answers so (the agent calls again later), rather than past the minute its app gives a tool call.
+        from cad._state.file_lock import exclusive
+
+        env = base.where(self.installation)
+        env.parent.mkdir(parents=True)
+        holding, done = threading.Event(), threading.Event()
+
+        def another() -> None:
+            with exclusive(env.parent / f"{env.name}.lock"):
+                holding.set()
+                done.wait(60)
+
+        threading.Thread(target=another, daemon=True).start()
+        self.assertTrue(holding.wait(60))
+        found: list[BaseException] = []
+
+        def ensured() -> None:
+            try:
+                base.ensure(self.installation, told=self.said.append)
+            except BaseException as error:  # noqa: BLE001 - what the test reads
+                found.append(error)
+
+        fake = Fake()
+        try:
+            with self.made(fake), mock.patch.object(base, "WAIT", 0.2):
+                waiter = threading.Thread(target=ensured, daemon=True)
+                waiter.start()
+                waiter.join(30)
+                self.assertFalse(waiter.is_alive(), "it waited for the other maker as long as that took")
+        finally:
+            done.set()
+        self.assertEqual(len(found), 1, found)
+        self.assertIsInstance(found[0], base.Refused)
+        self.assertEqual(str(found[0]), "another process is making the CAD kernel environment (about 240 MB, once), and "
+                                        "it was not made within 1 s: try again in a minute")
+        self.assertEqual(found[0].cause, "files", "a file another process holds: one that clears by itself")
+        self.assertEqual(self.said, ["waiting for another process that is making the CAD kernel environment"])
+        self.assertEqual(fake.steps, [], "nothing made: the other process makes it")
+
     def test_each_failure_names_its_cause_where_it_is_classified(self) -> None:
         recipe = base.recipe(self.installation)
         install = ["uv", "pip", "install", "--python", "py", f"cad[build123d]=={RELEASE}"]
@@ -405,6 +475,21 @@ class RunTest(unittest.TestCase):
             self.assertEqual(run.main([str(Path(folder) / "model.py")]), 1)
         execv.assert_not_called()
         self.assertEqual(err.getvalue(), "cad run: the CAD kernel environment needs the network once: dns error\n")
+
+    def test_an_engine_verb_says_a_base_that_cannot_be_made_as_its_failure(self) -> None:
+        # An export only the kernel writes, or a check (`cad export`, `cad dfm`), asks for the base as it needs it
+        # (``api.KERNEL``): one that cannot be made, or that another process is still making, is the work's failure in
+        # the line that says what to do (``failed``), never a mistake of cad's reported as a crash.
+        from cad._cli import engine_verbs
+        from cad._engine import api
+
+        words = "another process is making the CAD kernel environment, and it was not made within 30 s: try again"
+        with mock.patch.multiple(api, LOCATE=None, LIVE=None, KERNEL=None, WROTE=None), \
+                mock.patch.object(base, "ensure", side_effect=base.Refused(words, "files")):
+            engine_verbs.found_here()
+            with self.assertRaises(engine_verbs.Failed) as failed:
+                api.KERNEL()
+        self.assertEqual((str(failed.exception), failed.exception.reason), (words, "failed"))
 
 
 if __name__ == "__main__":

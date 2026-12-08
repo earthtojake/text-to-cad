@@ -230,6 +230,12 @@ def _arguments(verb: str) -> list[dict[str, Any]]:
     return positionals + options
 
 
+# How the account a tool needs is signed in to, as its description says it: by the person, in a terminal, for no tool
+# signs in. The CAD app runs no `cad` command a person types, and where none is installed `uvx` runs one: a sign-in
+# is kept for the user, so either command's is every cad's of theirs.
+SIGN_IN = "which the person makes in a terminal: `cad login`, or `uvx cad login` where no cad command is installed"
+
+
 def _description(verb: str) -> str:
     if verb == "build":
         return ("Build one model of a script, in the environment `cad run` makes for it: the script is imported as a "
@@ -238,7 +244,7 @@ def _description(verb: str) -> str:
                 "(its files, among them the .xbf to show or read). Its forms: cad build FILE.py::MODEL; cad build "
                 "FILE.py, for a script with one model (with several, nothing is built and the answer lists each "
                 "one's address in models). With remote true the script is built on cad.fun instead, as the "
-                "signed-in account (`cad login`, which a person runs): its text is sent and built there, the answer "
+                "signed-in account (" + SIGN_IN + "): its text is sent and built there, the answer "
                 "is the same report with the document the build committed to the account (document: its id, its "
                 "name there, its version, whether it is new, its link) and the task that built it; name is the "
                 "module's name in the account (parts/arm.py). It keeps the document named as the script, or as "
@@ -258,7 +264,7 @@ def _description(verb: str) -> str:
                 "was opened, whether it is starred, its picture and its count of parts), what a project's top folder "
                 "leads with (recent), the projects, and whether the place held more than it lists (truncated). It "
                 "reads this computer's files and starts no viewer. With remote true it lists your cad.fun account's "
-                "documents instead (place recents, starred or projects there; it needs a sign-in, `cad login`): the "
+                "documents instead (place recents, starred or projects there; it needs a sign-in, " + SIGN_IN + "): the "
                 "same read, each row's path its link (which cad_clone, cad_delete and every tool's source take), "
                 "with its name in the account (location) and whether anyone with the link reads it (shared). Its "
                 "form: cad list [--remote] [PLACE] [-q WORDS]; --search is search.")
@@ -289,7 +295,7 @@ def _description(verb: str) -> str:
                 "in, unless the document is shared. share true makes it readable by anyone with its link, with no "
                 "sign-in, as it is now and as each later push leaves it: the first share on a computer is refused "
                 "(confirmation_required) with what would go, for you to ask the person, and yes true says they "
-                "agreed. It needs a sign-in (`cad login`, which a person runs). Its form: cad push FILE [--name "
+                "agreed. It needs a sign-in (" + SIGN_IN + "). Its form: cad push FILE [--name "
                 "NAME] [--share] [--no-source] [--yes]; one file a call.")
     if verb == "clone":
         return ("Write the files of a cad.fun document into a new folder of this computer's: the signed-in "

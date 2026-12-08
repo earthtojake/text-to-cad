@@ -16,6 +16,10 @@ program (``execv``): the file the lock is held on is closed by the exec, as ever
 program, which runs from an environment of its own, holds nothing of the installed cad's, so the switch does not wait
 for it.
 
+A verb tool's command the CAD app runs (``cad._cli.main``'s ``app``) waits for a switch ``APP_WAIT_SECONDS`` at most
+(``hold``'s ``seconds``), then answers that cad is switching (``Switching``): its answer is a tool's result, which its
+agent's app waits for a minute at most.
+
 Not held by the commands a switch must never wait on (``cad._cli``: ``mcp``, which agent apps start from an
 environment of their own and which runs as long as the app does; ``update``, which waits on the update itself;
 ``server``, whose ``start --foreground`` serves for as long as it runs and whose ``start`` the update runs to check
@@ -34,6 +38,14 @@ FILE = "commands.lock"  # in the record folder
 WINDOWS = os.name == "nt"
 # The commands that never hold it (see the module).
 UNHELD = frozenset({"mcp", "update", "server", "setup"})
+# How long a verb tool's command the CAD app runs waits for a switch to end, in seconds (see the module): a switch
+# replaces cad's files, which takes seconds, and the wait for the base after it (``cad._envs.base.APP_WAIT_SECONDS``)
+# must fit in the minute an agent app gives a tool call too.
+APP_WAIT_SECONDS = 15.0
+
+
+class Switching(TimeoutError):
+    """The update's switch held the lock past the seconds a command waits for it (``hold``'s ``seconds``)."""
 
 
 def path() -> Path:
@@ -131,12 +143,15 @@ class Held:
                 os.close(fd)  # closing the file lets the lock go, on every system
 
 
-def hold(*, waiting: Callable[[], None] | None = None) -> Held | None:
+def hold(*, waiting: Callable[[], None] | None = None, seconds: float | None = None) -> Held | None:
     """The lock taken shared for this command (see the module): at once where the update's switch does not hold it,
-    else once the switch ends (``waiting`` is called first, once). None where nothing is held: the file cannot be
-    opened, or the lock cannot be taken (a sandbox that refuses either); never raises, and never says anything. The
-    file is opened as every file Python opens is, never inherited: a program ``cad run`` execs, and every process a
-    command starts, holds nothing of it."""
+    else once the switch ends (``waiting`` is called first, once) -- or, given ``seconds``, where it ends within them:
+    ``Switching`` past them, nothing held. None where nothing is held: the file cannot be opened, or the lock cannot be
+    taken (a sandbox that refuses either); never raises but ``Switching``, and never says anything. The file is opened
+    as every file Python opens is, never inherited: a program ``cad run`` execs, and every process a command starts,
+    holds nothing of it."""
+    import time
+
     try:
         lock = path()
         fd = _open(lock, make=not lock.exists())
@@ -147,7 +162,20 @@ def hold(*, waiting: Callable[[], None] | None = None) -> Held | None:
             if waiting is not None:
                 with contextlib.suppress(Exception):
                     waiting()
-            _take(fd, exclusive=False, wait=True)
+            if seconds is None:
+                _take(fd, exclusive=False, wait=True)
+            else:
+                deadline, pause = time.monotonic() + seconds, 0.01
+                while not _take(fd, exclusive=False, wait=False):
+                    left = deadline - time.monotonic()
+                    if left <= 0:
+                        raise Switching(f"{lock} is held by cad's update")
+                    time.sleep(min(pause, left))
+                    pause = min(pause * 2, 0.2)
+    except Switching:
+        with contextlib.suppress(OSError):
+            os.close(fd)
+        raise
     except Exception:  # noqa: BLE001 - see above
         with contextlib.suppress(OSError):
             os.close(fd)

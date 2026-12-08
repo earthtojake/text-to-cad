@@ -214,6 +214,17 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         for words in ("It runs nothing and builds nothing", "the source is its author's code"):
             self.assertIn(words, clone["description"])
 
+    def test_a_tool_that_needs_a_sign_in_says_how_one_is_made_with_or_without_a_cad_command(self) -> None:
+        # The CAD app runs from uvx, where no `cad` command need be installed: a sign-in is the person's, made in a
+        # terminal, by the installed command or by uvx's, and kept for every cad of theirs.
+        tools = {tool["name"]: tool for tool in catalog.listed("local")}
+        for name in ("cad_build", "cad_list", "cad_push"):
+            with self.subTest(tool=name):
+                said = tools[name]["description"]
+                self.assertIn("which the person makes in a terminal: `cad login`, or `uvx cad login` where no cad "
+                              "command is installed", said)
+                self.assertNotIn("which a person runs", said)
+
     def test_a_tool_says_what_a_call_does_where_its_commands_help_does_not(self) -> None:
         # A call has no standard input, so no tool offers -; a job's picture that names no path goes into out locally,
         # and hosted, where there is no out, each is answered as an image.

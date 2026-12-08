@@ -353,5 +353,7 @@ of an index lags a release by minutes) (`base.PASSING`) -- is made again on the 
 minutes after it (`RETRY_SECONDS`); any other -- a denial, a Python uv cannot use, a base whose Python does
 not run, no uv -- until something that could change it does: a
 `cad run` that makes the base itself (the failure names `cad run -c "import build123d"` for it), a base another
-process made, or the viewer's restart (an update among them). Its crash is reported once per making that failed, with its cause, however many calls it
+process made, or the viewer's restart (an update among them). The CAD app's engine (`cad mcp`), whose agent may have no
+`cad` command, names its own instead: a call of `cad_build`, which makes the base in the process it runs, and its next
+start, a new chat. Its crash is reported once per making that failed, with its cause, however many calls it
 answers (`base.Making.claim`, `mcp.server._first_report`).
