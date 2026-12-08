@@ -54,12 +54,12 @@ from cad._update import in_use
 
 hold = in_use.hold
 
-def said(*, waiting=None):
+def said(*, waiting=None, seconds=None):
     def told():
         print("waiting", flush=True)
         if waiting is not None:
             waiting()
-    return hold(waiting=told)
+    return hold(waiting=told, seconds=seconds)
 
 in_use.hold = said
 
@@ -237,7 +237,7 @@ class LockTest(unittest.TestCase):
 
         held = mock.Mock()
 
-        def hold(*, waiting=None):
+        def hold(*, waiting=None, seconds=None):
             if waiting is not None:
                 waiting()  # the switch held the lock: this command waited for it
             return held
@@ -246,6 +246,42 @@ class LockTest(unittest.TestCase):
                 mock.patch.object(cli.os, "execv", side_effect=OSError("no exec here")) as execv:
             self.assertIs(cli._in_use("status", whole=True), held)
         execv.assert_called_once()
+
+    def test_a_command_the_cad_app_runs_waits_for_the_switch_a_bounded_time_then_says_so(self) -> None:
+        """A verb tool's command the CAD app runs (``cad._cli.main``'s ``app``) answers its agent within the minute
+        an agent app gives a tool call: where the switch holds the lock past ``in_use.APP_WAIT_SECONDS``, it answers
+        that cad is switching, a failure the agent acts on, and holds nothing."""
+        import cad._cli as cli
+        from cad._envs import base
+        from cad._update import launch
+
+        answered: list[tuple[int, str]] = []
+
+        def command() -> None:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = cli.main(["status", "--json"], app=True)
+            answered.append((code, out.getvalue()))
+
+        with mock.patch.object(in_use, "APP_WAIT_SECONDS", 0.3), mock.patch.object(launch, "APP", False), \
+                mock.patch.object(base, "WAIT", None), mock.patch.object(cli, "_command", return_value=0) as ran:
+            with in_use.held_off():
+                thread = threading.Thread(target=command, daemon=True)
+                thread.start()
+                thread.join(PATIENCE)
+                self.assertFalse(thread.is_alive(), "it waited for the switch as long as that took")
+            thread.join(PATIENCE)
+        ran.assert_not_called()
+        code, out = answered[0]
+        self.assertEqual((code, json.loads(out)), (1, {
+            "ok": False, "reason": "failed",
+            "error": "cad's own update is switching this computer's cad to another release, and cad status waited "
+                     "1 s for it to end: try again in a minute"}))
+        # Once the switch has ended it runs, as any command does.
+        with mock.patch.object(launch, "APP", False), mock.patch.object(base, "WAIT", None), \
+                mock.patch.object(cli, "_command", return_value=0) as ran:
+            self.assertEqual(cli.main(["status", "--json"], app=True), 0)
+        ran.assert_called_once()
 
     @unittest.skipIf(os.name == "nt", "Windows has no exec: `cad run` holds it while its program runs")
     def test_a_program_cad_run_execs_holds_nothing_of_it(self) -> None:
@@ -347,6 +383,23 @@ with mock.patch("cad._engine.client._sandboxed", return_value=False):
                     mock.patch.object(update_check, "begin", return_value=True) as begin:
                 self.assertEqual(cli.main(argv), 0)
             self.assertEqual(begin.call_count, wanted)
+
+    def test_a_command_the_cad_app_runs_starts_none(self) -> None:
+        """A verb tool's command the CAD app runs (``cad._cli.main``'s ``app``) asks no feed and claims no hour: the
+        app's release is the one its agent app's server line pins. It waits on another process making the base a
+        bounded time (``base.WAIT``), and says what to do in the app's words (``launch.APP``)."""
+        from cad import _cli as cli
+        from cad._envs import base
+        from cad._update import launch
+
+        self.checked(None)
+        with mock.patch.object(cli, "_command", return_value=0), mock.patch.object(cli, "_in_use", return_value=None), \
+                mock.patch.object(update_check, "begin", return_value=True) as begin, \
+                mock.patch.object(launch, "APP", False), mock.patch.object(base, "WAIT", None):
+            self.assertEqual(cli.main(["build", "/work/arm.py::arm", "--json"]), 0)
+            self.assertEqual((begin.call_count, launch.APP, base.WAIT), (1, False, None), "a person's command")
+            self.assertEqual(cli.main(["build", "/work/arm.py::arm", "--json"], app=True), 0)
+            self.assertEqual((begin.call_count, launch.APP, base.WAIT), (1, True, base.APP_WAIT_SECONDS))
 
     def test_the_check_reads_the_feed_and_begins_the_update_where_one_is_due(self) -> None:
         found = {"release": "0.2.0"}

@@ -25,7 +25,8 @@ hand the engine as ``cad._state.places.KERNEL``).
 - **The marker**, ``cad-env.json``, written last, makes it complete: a later use reads the marker
   and resolves nothing. It names the installation that made it (``home``), and records the base's own import
   path, which the engine's spawned kernel processes start with, and its Python's version.
-- **One maker**: a lock beside it, so a process that finds another making it waits for it.
+- **One maker**: a lock beside it, so a process that finds another making it waits for it -- a verb tool's command the
+  CAD app runs ``WAIT`` at most, then says the base is being made: its agent's app gives a tool call a minute.
 - **The network** waits on nothing it need not: uv is asked ``--offline`` first, from its cache, and
   online only for what the cache does not hold, said in a line before it starts.
 - **A cooldown keeps nothing of cad's own out**: where a cutoff of the person's uv settings (``exclude-newer``) leaves
@@ -65,8 +66,8 @@ from typing import Any, Callable
 from cad._state import places
 
 __all__ = ["BASE", "EXTRA", "FIND_LINKS_ENV", "MAKING", "PASSING", "RETRY", "RETRY_SECONDS", "Environment",
-           "Installation", "MARKER", "Making", "Recipe", "Refused", "Remembered", "SCHEMA", "TOLD", "complete", "ensure",
-           "failure", "find_uv", "folder", "halt", "interpreter", "kernel", "kernel_python", "make", "marked", "others",
+           "Installation", "MARKER", "Making", "Recipe", "Refused", "Remembered", "SCHEMA", "TOLD", "WAIT", "busy",
+           "complete", "ensure", "failure", "find_uv", "folder", "halt", "interpreter", "kernel", "kernel_python", "make", "marked", "others",
            "release_of", "tidy", "unused", "where"]
 
 # The bases' folder in the cache folder, and the marker that makes one complete, written last: the one a
@@ -136,6 +137,16 @@ RETRY = 'cad run -c "import build123d"'
 # The tool that makes it again at once where the engine is the CAD app's (``cad mcp``: ``launch.APP``), whose agent may
 # have no `cad` command at all: its build makes the base in the process it runs, as ``cad build`` does (``ensure``).
 RETRY_TOOL = "cad_build"
+# How long a maker waits for another process that makes the same environment (``make``'s lock), in seconds: None, as
+# long as that takes, each line of it said (``waiting``), as a person's command waits. A verb tool's command the CAD app
+# runs (``cad._cli.main``'s ``app``) waits ``APP_WAIT_SECONDS`` at most, then answers that the environment is being
+# made: its answer is a tool's result, which an agent app waits a minute for by default (the MCP client of the app
+# the CAD app's tools are offered to gives a tool call 60 s), and the work the wait was for needs the rest of that
+# minute. A wait past it is a call the app has given up on,
+# with nothing said; an answer within it is one the agent acts on (it calls again a minute later). Half the minute:
+# the commands' lock is waited for first (``cad._update.in_use.APP_WAIT_SECONDS``), and the two fit in it with room.
+WAIT: float | None = None
+APP_WAIT_SECONDS = 30.0
 
 
 # --- the installation ------------------------------------------------------------------------------
@@ -643,6 +654,9 @@ class Recipe:
     # Asked once the virtual environment is made, before uv installs into it: more of what it installs (a
     # project's lock, exported: ``-r`` and the file), or ``Refused`` in one line.
     before: Callable[[Path], tuple[str, ...]] | None = field(default=None, compare=False)
+    # How much it downloads, in words (``about 240 MB``), said where a maker stops waiting for another process that
+    # makes it (``WAIT``); None: nothing said of it.
+    size: str | None = None
 
 
 def commands(uv: str, env: Path, recipe: Recipe) -> list[list[str]]:
@@ -687,7 +701,7 @@ def recipe(installation: Installation) -> Recipe:
                   release=installation.release, source=installation.source,
                   making=f"making {WHAT}, once: {LIBRARY}[{EXTRA}] {installation.release} on Python {said}",
                   downloading=f"downloading the CAD kernel (about {_kernel_download_mb()} MB) and what it needs, once",
-                  venv_options=options)
+                  venv_options=options, size=f"about {_kernel_download_mb()} MB")
 
 
 def _say(line: str) -> None:
@@ -714,12 +728,13 @@ def make(env: Path, recipe: Recipe, told: Callable[[str], None], *,
     environment made, the recipe installed -- from uv's cache first, ``--offline``, and from the network
     only for what it does not hold, said in a line first -- and its marker (``finish``'s, written to
     ``marker`` in it) written last, so ``done`` reads it complete. One process makes it while another
-    waits (a lock beside it), and one that finds it made meanwhile takes that one. Its marker;
-    ``Refused`` in one line when uv cannot make it (``failure``), or a file of it cannot be removed or
-    written (``_cannot``). The base (``ensure``) and a release's folder (``cad._compat.bridge.releases``)
-    are both made by it."""
+    waits (a lock beside it), ``WAIT`` seconds at most where that is set, and one that finds it made meanwhile takes
+    that one. Its marker; ``Refused`` in one line when uv cannot make it (``failure``), a file of it cannot be removed
+    or written (``_cannot``), or another process was still making it when the wait ended (``busy``). The base
+    (``ensure``) and a release's folder (``cad._compat.bridge.releases``) are both made by it."""
     import contextlib
 
+    from cad._engine.file_lock import Busy
     from cad._state.file_lock import exclusive
 
     def waiting() -> None:
@@ -728,7 +743,9 @@ def make(env: Path, recipe: Recipe, told: Callable[[str], None], *,
     with contextlib.ExitStack() as held:
         try:
             env.parent.mkdir(parents=True, exist_ok=True)
-            held.enter_context(exclusive(env.parent / f"{env.name}.lock", waiting=waiting))
+            held.enter_context(exclusive(env.parent / f"{env.name}.lock", waiting=waiting, seconds=WAIT))
+        except Busy:
+            raise Refused(busy(recipe, WAIT or 0.0), "files") from None
         except OSError as error:
             raise Refused(_cannot(f"the folder {env.parent}", error, recipe.what), _file_cause(error)) from None
         found = done(env)
@@ -769,6 +786,14 @@ def make(env: Path, recipe: Recipe, told: Callable[[str], None], *,
         except OSError as error:
             raise Refused(_cannot(str(env / marker), error, recipe.what), _file_cause(error)) from None
     return written
+
+
+def busy(recipe: Recipe, seconds: float) -> str:
+    """That another process was still making the recipe's environment once a maker had waited ``seconds`` for it
+    (``WAIT``), in one line that says what to do: try again in a minute, when it may be made."""
+    size = f" ({recipe.size}, once)" if recipe.size else ""
+    return (f"another process is making {recipe.what}{size}, and it was not made within {_span(seconds)}: try again in "
+            "a minute")
 
 
 def _install(install: list[str], folder: Path, recipe: Recipe,

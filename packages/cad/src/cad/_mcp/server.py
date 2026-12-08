@@ -213,7 +213,10 @@ _LEASHED = ("import json, os, signal, sys, threading\n"
             "        os.killpg(0, signal.SIGKILL)\n"
             "    os._exit(1)\n"
             "threading.Thread(target=leash, name='cad-leash', daemon=True).start()\n")
-_COMMAND = _LEASHED + "from cad._cli import main\nsys.exit(main(words))\n"
+# The command is run as the CAD app's (``cad._cli.main``'s ``app``): no check for a newer release, its waits on other
+# processes bounded within the minute an agent app gives a tool call, and its words of what to do naming no `cad`
+# command, which need not be installed.
+_COMMAND = _LEASHED + "from cad._cli import main\nsys.exit(main(words, app=True))\n"
 
 
 class _Call:

@@ -23,10 +23,11 @@ LAUNCHER = ("uvx", "--no-config", "--managed-python", "--python", PYTHON, "--fro
 COMMAND = "cad"
 
 
-# Whether this process serves the CAD app to the agent app that started it (``cad mcp``), which runs from wherever that app's server line ran it -- a ``uvx`` line, from uv's
+# Whether this process serves the CAD app to the agent app that started it (``cad mcp``, and each verb tool's command it
+# runs: ``cad._cli.main``'s ``app``), which runs from wherever that app's server line ran it -- a ``uvx`` line, from uv's
 # cache, where no `cad` command need be installed at all. Its words of what to do next then name what that app's
 # person and agent can do (``repair``, ``cad._envs.base._next``), never a `cad` command they may not have. Set as such a
-# process starts (``cad._mcp.stdio.transport.serve``).
+# process starts (``cad._mcp.stdio.transport.serve``, ``cad._cli._for_app``).
 APP = False
 
 

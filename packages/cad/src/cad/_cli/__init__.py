@@ -25,7 +25,8 @@ command's client launches no server while cad's own update switches away from it
 Every command holds the lock cad's own update switches under, shared, while it runs (``_in_use``,
 ``cad._update.in_use``), so the update replaces cad's files only once no command runs; and, but help, a
 report and the commands that never do (``_UNCHECKED``), starts the hourly check for a newer release where it is due,
-detached and never waited on (``cad._update.check``).
+detached and never waited on (``cad._update.check``). A verb tool's command the CAD app runs (``main``'s ``app``)
+starts none, and waits on another process a bounded time alone (``_for_app``).
 
 A command whose words a person reads says, once, what CAD sends by default (``_tell``), and, after its own output and
 at most once a day, that this cad has stayed behind a release though it updates itself (``_behind``), and
@@ -320,11 +321,13 @@ def _standard_streams() -> None:
             pass
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, app: bool = False) -> int:
+    """``cad`` with ``argv`` (None: this process's command line). ``app``: the command is a verb tool's the CAD app runs
+    (``cad._mcp.server``'s ``_COMMAND``), its answer that tool's result (``_for_app``)."""
     whole = argv is None  # this process's own command line: one it may run again (``_in_use``)
     argv = list(sys.argv[1:] if argv is None else argv)
     try:
-        code = _main(argv, whole=whole)
+        code = _main(argv, whole=whole, app=app)
         if sys.stdout is not None:
             sys.stdout.flush()  # here, not as Python exits, where a closed pipe could only be complained about
         return code
@@ -378,7 +381,7 @@ def _output_failed(error: OSError, stream: object, prog: str) -> int:
     return 128 + signal.SIGPIPE if closed and hasattr(signal, "SIGPIPE") else 1
 
 
-def _main(argv: list[str], *, whole: bool = False) -> int:
+def _main(argv: list[str], *, whole: bool = False, app: bool = False) -> int:
     _standard_streams()
 
     if not argv or argv[0] in {"-h", "--help"}:
@@ -405,9 +408,18 @@ def _main(argv: list[str], *, whole: bool = False) -> int:
 
     # Help does no work: it writes nothing and says nothing but the help. Nor does a report (`cad doctor`).
     helping = _asks_help(command, rest) or command in _READ_ONLY
-    held = _in_use(command, whole)
+    if app:
+        _for_app()
+    from cad._update.in_use import Switching
+
     try:
-        if not helping and command not in _UNCHECKED:
+        held = _in_use(command, whole, app)
+    except Switching:
+        from cad._cli.errors import Failure, wants_json, write
+
+        return write(Failure(_switching(command), "failed"), prog=f"cad {command}", as_json=wants_json(rest))
+    try:
+        if not helping and command not in _UNCHECKED and not app:
             from cad._update import check as update_check
 
             update_check.begin()
@@ -508,20 +520,21 @@ def _said_and_run(command: str, entry: tuple[str, str], rest: list[str], helping
     return code
 
 
-def _in_use(command: str, whole: bool):
+def _in_use(command: str, whole: bool, app: bool = False):
     """This command's hold on the lock cad's own update switches under (``in_use.hold``), but for the commands that
     never hold it (``in_use.UNHELD``) and those the update's worker runs (``auto_update.WORKER_ENV``): None where
     nothing is held. One that waited for the update's switch to end runs again from its start on macOS and Linux
     (``whole``: this process's own command line), so all of it runs on the release the switch installed and none of
     it on files of two releases; on Windows the switch stops every process of cad's environment, a command waiting
-    among them."""
+    among them. A verb tool's command the CAD app runs (``app``) waits ``in_use.APP_WAIT_SECONDS`` at most:
+    ``in_use.Switching`` past them (``_switching`` says it)."""
     from cad._update import in_use
     from cad._update.auto import WORKER_ENV
 
     if command in in_use.UNHELD or os.environ.get(WORKER_ENV) is not None:
         return None
     waited: list[bool] = []
-    held = in_use.hold(waiting=lambda: waited.append(True))
+    held = in_use.hold(waiting=lambda: waited.append(True), seconds=in_use.APP_WAIT_SECONDS if app else None)
     if waited and held is not None and whole and os.name != "nt":
         held.release()
         try:
@@ -532,6 +545,29 @@ def _in_use(command: str, whole: bool):
         except OSError:
             return in_use.hold()
     return held
+
+
+def _switching(command: str) -> str:
+    """What a verb tool's command the CAD app runs answers where cad's own update held its switch past the command's
+    wait (``_in_use``): the switch is under way, in one line that says what to do."""
+    from cad._update.in_use import APP_WAIT_SECONDS
+
+    return (f"cad's own update is switching this computer's cad to another release, and cad {command} waited "
+            f"{max(1, round(APP_WAIT_SECONDS))} s for it to end: try again in a minute")
+
+
+def _for_app() -> None:
+    """This process runs a verb tool's command for the CAD app (``main``'s ``app``): its answer is the tool's result,
+    which an agent reads and its app waits a minute for at most, and the app may run where no `cad` command is
+    installed. So it waits for another process making the base ``base.APP_WAIT_SECONDS`` at most (``base.WAIT``), its
+    words of what to do name nothing of a `cad` command (``launch.APP``), and it starts no check for a newer release:
+    the app's release is the one its agent app's server line pins. The commands' lock is waited for a bounded time too
+    (``_in_use``)."""
+    from cad._envs import base
+    from cad._update import launch
+
+    launch.APP = True
+    base.WAIT = base.APP_WAIT_SECONDS
 
 
 def _stand_by(client) -> None:

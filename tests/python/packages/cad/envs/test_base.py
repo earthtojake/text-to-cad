@@ -15,6 +15,7 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -367,6 +368,47 @@ class BaseTest(unittest.TestCase):
         for said in (first, later, stays):
             self.assertNotIn("cad run", str(said))
             self.assertNotIn("viewer", str(said))
+
+    def test_a_maker_that_waits_past_its_bound_says_the_base_is_being_made(self) -> None:
+        # A verb tool's command the CAD app runs waits for another process making the base ``base.WAIT`` at most,
+        # then answers so (the agent calls again later), rather than past the minute its app gives a tool call.
+        from cad._state.file_lock import exclusive
+
+        env = base.where(self.installation)
+        env.parent.mkdir(parents=True)
+        holding, done = threading.Event(), threading.Event()
+
+        def another() -> None:
+            with exclusive(env.parent / f"{env.name}.lock"):
+                holding.set()
+                done.wait(60)
+
+        threading.Thread(target=another, daemon=True).start()
+        self.assertTrue(holding.wait(60))
+        found: list[BaseException] = []
+
+        def ensured() -> None:
+            try:
+                base.ensure(self.installation, told=self.said.append)
+            except BaseException as error:  # noqa: BLE001 - what the test reads
+                found.append(error)
+
+        fake = Fake()
+        try:
+            with self.made(fake), mock.patch.object(base, "WAIT", 0.2):
+                waiter = threading.Thread(target=ensured, daemon=True)
+                waiter.start()
+                waiter.join(30)
+                self.assertFalse(waiter.is_alive(), "it waited for the other maker as long as that took")
+        finally:
+            done.set()
+        self.assertEqual(len(found), 1, found)
+        self.assertIsInstance(found[0], base.Refused)
+        self.assertEqual(str(found[0]), "another process is making the CAD kernel environment (about 240 MB, once), and "
+                                        "it was not made within 1 s: try again in a minute")
+        self.assertEqual(found[0].cause, "files", "a file another process holds: one that clears by itself")
+        self.assertEqual(self.said, ["waiting for another process that is making the CAD kernel environment"])
+        self.assertEqual(fake.steps, [], "nothing made: the other process makes it")
 
     def test_each_failure_names_its_cause_where_it_is_classified(self) -> None:
         recipe = base.recipe(self.installation)
