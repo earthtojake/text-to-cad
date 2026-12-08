@@ -2,12 +2,12 @@
 """Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
-    scripts/deploy/hosted_aws.py deploy --stage staging|production [--origin URL] [--mail-from ADDRESS]
+    scripts/deploy/hosted_aws.py deploy --stage S [--origin URL] [--mail-from ADDRESS]
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
-    scripts/deploy/hosted_aws.py session --stage staging --email EMAIL --out FILE
-    scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT FILE...
-    scripts/deploy/hosted_aws.py delete --stage staging
+    scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
+    scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
+    scripts/deploy/hosted_aws.py delete --stage S
 
 ``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
@@ -20,8 +20,9 @@ deployed once more with it, as CloudFront's address is known only once it is mad
 sign-in codes are mailed from (kept as it was where not given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
-a file, never a command's argument. ``delete`` empties the stack's bucket and deletes the
-stack (staging only: production's tables refuse it).
+a file, never a command's argument. ``delete`` empties the stack's bucket and deletes the stack (never
+production's: its tables refuse it). A stage is ``staging``, ``production``, or a trial's own name, a stack of its own
+that is deleted when the trial is done.
 
 ``secrets``, ``token``, ``session`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project
 --with boto3 scripts/deploy/...``). ``secrets`` puts sign-in's secrets, SecureString parameters under
@@ -30,10 +31,11 @@ stack (staging only: production's tables refuse it).
 (``--new-code-key`` makes the last, where the stage has none); it prints their names, never a value. A function instance
 reads them as it first needs them: one already running keeps what it read. ``token`` makes a personal token
 (``cad_pat_...``) of the account an email address signs in to (made where there is none), with both scopes or
-``cad:read`` alone, and writes it to ``--out``, never to the terminal. ``session`` (staging only) signs the address in
+``cad:read`` alone, and writes it to ``--out``, never to the terminal. ``session`` (any stage but production) signs the address in
 as a browser would and writes the session's cookie (``cad_session=...``) to ``--out``: a test's way in where no
 provider is set up. ``seed`` commits files as one document of an account through the service's storage (the first
-file the document's own) and prints its id and link.
+file the document's own), a new one or, with ``--document``, the next version of the account's document of that id,
+and prints its id and link.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name.
@@ -45,6 +47,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -61,7 +64,8 @@ CAD = ROOT / "packages" / "cad" / "src"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
-ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes")
+ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
+           "cad_fun.event_socket", "cad_fun.publisher")
 # Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
 SECRETS = {"github-client-id": "CAD_GITHUB_CLIENT_ID", "github-client-secret": "CAD_GITHUB_CLIENT_SECRET",
            "google-client-id": "CAD_GOOGLE_CLIENT_ID", "google-client-secret": "CAD_GOOGLE_CLIENT_SECRET",
@@ -314,8 +318,8 @@ def token(stage: str, email: str, out: Path, read_only: bool) -> None:
 
 
 def session(stage: str, email: str, out: Path) -> None:
-    if stage != "staging":
-        raise SystemExit("a session is made this way on staging alone")
+    if stage == "production":
+        raise SystemExit("a session is made this way on any stage but production")
     account, dynamodb, found = _signed_in(stage, email)
     from cad_fun.auth.accounts import Accounts
     from cad_fun.auth.sessions import COOKIE, Sessions
@@ -326,14 +330,21 @@ def session(stage: str, email: str, out: Path) -> None:
     print(json.dumps({"account": account, "written": str(out)}, indent=2))
 
 
-def seed(stage: str, account: str, paths: list[str]) -> None:
+def seed(stage: str, account: str, paths: list[str], document: str | None = None) -> None:
     store, found = _store(stage)
     files = []
     for path in paths:
         files.append((Path(path).name, store.put_blob(account, Path(path).read_bytes())))
-    record = store.commit(account, files)
+    record = store.commit(account, files, document=document)
     print(json.dumps({"id": record["id"], "version": record["version"],
                       "link": f"{found.get('Address', '')}/p/{record['id']}"}, indent=2))
+
+
+def _stage(name: str) -> str:
+    """A stage's name: staging, production, or a trial's own (the template's ``Stage``)."""
+    if not re.fullmatch(r"[a-z][a-z0-9]{0,15}", name):
+        raise argparse.ArgumentTypeError(f"{name!r} is no stage's name: a lower-case letter, then up to 15 letters and digits")
+    return name
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -346,10 +357,10 @@ def main(argv: list[str] | None = None) -> int:
                        ("delete", "empty the stage's bucket and delete its stack (not production)"),
                        ("secrets", "put sign-in's secrets from the environment (never printed)"),
                        ("token", "make a personal token of an email's account, written to a file"),
-                       ("session", "sign an email in as a browser, its cookie written to a file (staging)"),
-                       ("seed", "commit files as one document of an account")):
+                       ("session", "sign an email in as a browser, its cookie written to a file (not production)"),
+                       ("seed", "commit files as one document of an account, or as its next version")):
         command = commands.add_parser(name, help=text)
-        command.add_argument("--stage", required=True, choices=("staging", "production"))
+        command.add_argument("--stage", required=True, type=_stage, metavar="STAGE")
         if name == "deploy":
             command.add_argument("--origin", help="the service's origin; CloudFront's address by default")
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
@@ -362,6 +373,7 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--read-only", action="store_true", help="cad:read alone")
         if name == "seed":
             command.add_argument("--account", required=True)
+            command.add_argument("--document", help="the account's document these files are the next version of")
             command.add_argument("files", nargs="+")
     arguments = parser.parse_args(argv)
     if arguments.command == "package":
@@ -378,7 +390,7 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "session":
         session(arguments.stage, arguments.email, arguments.out)
     else:
-        seed(arguments.stage, arguments.account, arguments.files)
+        seed(arguments.stage, arguments.account, arguments.files, arguments.document)
     return 0
 
 

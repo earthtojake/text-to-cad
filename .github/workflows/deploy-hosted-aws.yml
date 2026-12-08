@@ -70,12 +70,12 @@ jobs:
         timeout-minutes: 5
         uses: astral-sh/setup-uv@v10.4.0
 
-      # The service's own tests: its storage, routes and package, with the standard library and cad's source alone.
+      # The service's own tests: its storage, routes, event socket and package, with the standard library and cad's source alone.
       - name: Test the service
         timeout-minutes: 10
         env:
           PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/packages/cad/src
-        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_package
+        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_events tests.python.hosted.test_aws_package
 
       - name: Take the deploy's role
         timeout-minutes: 5

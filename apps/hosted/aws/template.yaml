@@ -3,14 +3,16 @@
 # What it holds, by section: the bucket (the accounts' bytes, the static site, the function's packages, a temporary
 # prefix); the tables (accounts and their feed's number, documents, the change feed, personal tokens); the API
 # function, its role, its log and the HTTP API in front of it; sign-in (its tables and what the function may do with
-# them); and CloudFront in front, the one address a person and a program reach: /api/*, the documents' pages /p/*
-# and sign-in's paths go to the function, the rest to the static site. Nothing here costs anything while nothing
-# asks it: storage, on-demand tables and requests are paid as they are used.
+# them); the event socket (a WebSocket API, its function, the connections it holds, and the publisher the change
+# feed's stream calls); and CloudFront in front, the one address a person and a program reach: /api/events upgraded
+# goes to the WebSocket API, /api/*, the documents' pages /p/* and sign-in's paths to the API function, the rest to the
+# static site. Nothing here costs anything while nothing asks it: storage, on-demand tables, requests and the minutes
+# a socket is open are paid as they are used.
 #
 # A stack is made in two steps, because the function's package is kept in the stack's own bucket: with no CodeKey,
 # the bucket and the tables alone; then, the package uploaded to deploy/, everything. Later stages add their own
 # sections beside these, each behind its own parameter where it is optional: the network the CAD functions run in,
-# those functions, the event stream's WebSocket API, and a custom domain (CloudFront's aliases and certificate).
+# those functions, and a custom domain (CloudFront's aliases and certificate).
 # docs/design/hosted.md says what each is for.
 
 AWSTemplateFormatVersion: "2010-09-09"
@@ -19,8 +21,8 @@ Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
 Parameters:
   Stage:
     Type: String
-    AllowedValues: [staging, production]
-    Description: Which stage this stack is; names its function and its log.
+    AllowedPattern: "[a-z][a-z0-9]{0,15}"
+    Description: Which stage this stack is (staging, production, or a trial's own name); names its functions and logs.
   CodeKey:
     Type: String
     Default: ""
@@ -151,6 +153,7 @@ Resources:
     Properties:
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !If [IsProduction, true, false]
+      StreamSpecification: {StreamViewType: NEW_IMAGE}  # each change, read by the event socket's publisher
       AttributeDefinitions:
         - {AttributeName: account, AttributeType: S}
         - {AttributeName: seq, AttributeType: N}
@@ -384,6 +387,316 @@ Resources:
               Condition: {StringEquals: {"ses:FromAddress": !Ref MailFrom}}
             - !Ref AWS::NoValue
 
+  # --- the event socket ----------------------------------------------------------------------------------------------
+  # /api/events as a WebSocket (cad_fun/event_socket.py): API Gateway holds each connection and calls the events
+  # function for its handshake, each message it sends and its end; the connections table says whose each is and
+  # what it watches; the feed table's stream calls the publisher (cad_fun/publisher.py) with each change, which
+  # says it to the account's connections that watch it. A connection costs its minutes and messages, and nothing runs
+  # between them.
+  Connections:  # connection -> account, via, origin, connected, expires, and its watch: documents, places, named, cursor
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: connection, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+      KeySchema: [{AttributeName: connection, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account  # an account's connections
+          KeySchema: [{AttributeName: account, KeyType: HASH}]
+          Projection: {ProjectionType: ALL}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  EventsApi:
+    Type: AWS::ApiGatewayV2::Api
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-events
+      Description: cad-fun's event socket, /api/events
+      ProtocolType: WEBSOCKET
+      # Every message is the default route's: the socket's messages name no action.
+      RouteSelectionExpression: $request.body.action
+
+  EventsIntegration:
+    Type: AWS::ApiGatewayV2::Integration
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${Events.Arn}/invocations"
+
+  EventsConnect:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteKey: $connect
+      AuthorizationType: NONE  # the function asks who is asking, as every route of the service does
+      Target: !Sub integrations/${EventsIntegration}
+
+  EventsDisconnect:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteKey: $disconnect
+      Target: !Sub integrations/${EventsIntegration}
+
+  EventsDefault:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteKey: $default
+      RouteResponseSelectionExpression: $default  # the function's answer is said back on the connection
+      Target: !Sub integrations/${EventsIntegration}
+
+  EventsDefaultResponse:
+    Type: AWS::ApiGatewayV2::RouteResponse
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref EventsApi
+      RouteId: !Ref EventsDefault
+      RouteResponseKey: $default
+
+  # The API's one stage, whose name is its path: CloudFront asks /events for /api/events (EventsRequest).
+  EventsStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: HasCode
+    DependsOn: [EventsConnect, EventsDisconnect, EventsDefault, EventsDefaultResponse]
+    Properties:
+      ApiId: !Ref EventsApi
+      StageName: events
+      AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: 100
+        ThrottlingBurstLimit: 200
+
+  EventsInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Events
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/*"
+
+  EventsLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-events
+      RetentionInDays: 14
+
+  # What a handshake and a watch read (who is asking: a personal token, whose last use it notes, an access token, a
+  # session, an account's suspension; the account's documents and its feed), the connections it keeps, and a message
+  # said to a connection of this API's. No secret: a handshake needs none.
+  EventsRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: events
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${EventsLog.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Accounts.Arn
+                  - !GetAtt Documents.Arn
+                  - !Sub "${Documents.Arn}/index/account-updated"
+                  - !GetAtt Feed.Arn
+                  - !GetAtt Tokens.Arn
+                  - !GetAtt Sessions.Arn
+                  - !GetAtt OAuth.Arn
+              - Effect: Allow
+                Action: dynamodb:UpdateItem  # a personal token's last use
+                Resource: !GetAtt Tokens.Arn
+              - Effect: Allow
+                Action: dynamodb:BatchGetItem  # the documents a watch names, read together
+                Resource: !GetAtt Documents.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Connections.Arn
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
+
+  Events:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-events
+      Description: cad-fun's event socket, the WebSocket API's handshakes and messages
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.event_socket.handler
+      MemorySize: 1024
+      Timeout: 29  # as long as API Gateway waits for it
+      Role: !GetAtt EventsRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref EventsLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          CONNECTIONS_TABLE: !Ref Connections
+          EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+          CODE_DIGEST: !Ref CodeDigest
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          CODES_TABLE: !Ref Codes
+          OAUTH_TABLE: !Ref OAuth
+          ORIGIN: !Ref Origin
+          MCP_ORIGIN: !Ref Origin
+
+  PublisherLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-publisher
+      RetentionInDays: 14
+
+  # What the publisher reads (the feed's stream, an account's connections, its documents and its feed's epoch), the
+  # row of a connection that is gone, which it deletes, and a message said to a connection of this API's.
+  PublisherRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: publisher
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${PublisherLog.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
+                Resource: !GetAtt Feed.StreamArn
+              - Effect: Allow
+                Action: dynamodb:ListStreams
+                Resource: "*"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Accounts.Arn
+                  - !GetAtt Documents.Arn
+                  - !Sub "${Documents.Arn}/index/account-updated"
+              - Effect: Allow
+                Action: [dynamodb:Query, dynamodb:DeleteItem]
+                Resource:
+                  - !GetAtt Connections.Arn
+                  - !Sub "${Connections.Arn}/index/account"
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
+
+  Publisher:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-publisher
+      Description: cad-fun's event publisher, each change of the feed said to the sockets that watch it
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.publisher.handler
+      MemorySize: 1024
+      Timeout: 30
+      Role: !GetAtt PublisherRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref PublisherLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          CONNECTIONS_TABLE: !Ref Connections
+          EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+          CODE_DIGEST: !Ref CodeDigest
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          CODES_TABLE: !Ref Codes
+          OAUTH_TABLE: !Ref OAuth
+          ORIGIN: !Ref Origin
+          MCP_ORIGIN: !Ref Origin
+
+  # The feed's stream, read as soon as a change is written (no waiting for a batch to fill): each change written (a
+  # row the table's TTL takes is none), an account's in order; a batch that fails is tried twice more, then dropped (a
+  # page reads what it missed when it next connects with its cursor).
+  PublisherSource:
+    Type: AWS::Lambda::EventSourceMapping
+    Condition: HasCode
+    Properties:
+      EventSourceArn: !GetAtt Feed.StreamArn
+      FunctionName: !Ref Publisher
+      StartingPosition: LATEST
+      BatchSize: 100
+      MaximumBatchingWindowInSeconds: 0
+      MaximumRetryAttempts: 2
+      MaximumRecordAgeInSeconds: 300
+      BisectBatchOnFunctionError: true
+      FilterCriteria:
+        Filters:
+          - Pattern: '{"eventName": ["INSERT"]}'
+
+  # What CloudFront asks its origins for /api/events: a WebSocket's handshake goes to the WebSocket API, at its stage's
+  # path (the API answers no other), and anything else to the API function, which answers that the events are a
+  # WebSocket; each with the host the viewer asked for, which a browser's Origin is held to. A handshake is known by
+  # its Sec-WebSocket-Key: a function is not shown the Upgrade and Connection headers. The API function is also given
+  # the viewer's address, as ForwardedHost gives it (its origin adds the secret that vouches for it); a handshake is
+  # given none: the socket counts no limit by address, and the WebSocket API's origin carries no secret.
+  EventsRequest:
+    Type: AWS::CloudFront::Function
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-events-request
+      AutoPublish: true
+      FunctionConfig:
+        Comment: /api/events upgraded goes to the WebSocket API's stage, else to the API function
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        import cf from 'cloudfront';
+        function handler(event) {
+          var request = event.request;
+          request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+          if (request.headers['sec-websocket-key']) {
+            delete request.headers['x-viewer-address'];
+            request.uri = '/events';
+          } else {
+            request.headers['x-viewer-address'] = {value: event.viewer.ip};
+            cf.selectRequestOriginById('api');
+          }
+          return request;
+        }
+
   # --- CloudFront ----------------------------------------------------------------------------------------------------
   # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host),
   # and the address the viewer asked from, which sign-in's limits count by (the HTTP API sees CloudFront's); the
@@ -442,6 +755,11 @@ Resources:
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
+          - Id: events  # the event socket's WebSocket API
+            DomainName: !Sub "${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
         # The static site: the page's files, cached as CloudFront's managed CachingOptimized policy says.
         DefaultCacheBehavior:
           TargetOriginId: site
@@ -451,6 +769,15 @@ Resources:
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
         # The API and the documents' pages: never cached, every header but Host sent on (Authorization among them).
         CacheBehaviors:
+          # The event socket, before the API's other paths: the upgrade passed to the WebSocket API (EventsRequest).
+          - PathPattern: /api/events
+            TargetOriginId: events
+            ViewerProtocolPolicy: redirect-to-https
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt EventsRequest.FunctionMetadata.FunctionARN}
           - PathPattern: /api/*
             TargetOriginId: api
             ViewerProtocolPolicy: redirect-to-https
@@ -562,6 +889,12 @@ Outputs:
     Value: !Ref Codes
   OAuthTable:
     Value: !Ref OAuth
+  ConnectionsTable:
+    Value: !Ref Connections
+  EventsEndpoint:
+    Condition: HasCode
+    Description: The event socket's own address (CloudFront's /api/events is the one a page opens)
+    Value: !Sub "wss://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
   Function:
     Condition: HasCode
     Value: !Ref Api

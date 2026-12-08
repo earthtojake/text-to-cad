@@ -41,7 +41,7 @@ class ServerTest(unittest.TestCase):
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()
         token = service.token("alice")
-        for path in ("/api/events", "/api/derived", "/api/settings", "/api/projects", "/api/local/link",
+        for path in ("/api/derived", "/api/settings", "/api/projects", "/api/local/link",
                      "/api/look/environment"):
             with self.subTest(path=path):
                 answered = service.call("GET", path, token=token)

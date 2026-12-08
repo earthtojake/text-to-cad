@@ -103,10 +103,13 @@ Resources:
                   - dynamodb:DescribeTimeToLive
                   - dynamodb:UpdateContinuousBackups
                   - dynamodb:DescribeContinuousBackups
+                  - dynamodb:DescribeStream
                   - dynamodb:TagResource
                   - dynamodb:UntagResource
                   - dynamodb:ListTagsOfResource
-                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*"
+                  - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*/stream/*"
               - Sid: TheFunction
                 Effect: Allow
                 Action:
@@ -123,6 +126,22 @@ Resources:
                   - lambda:UntagResource
                   - lambda:ListTags
                 Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+              # The feed's stream as the publisher's source: a mapping is named by an id Lambda gives, so it cannot be
+              # named here before it is made; the function it may call is the stage's.
+              - Sid: TheStreamsReader
+                Effect: Allow
+                Action:
+                  - lambda:CreateEventSourceMapping
+                  - lambda:UpdateEventSourceMapping
+                  - lambda:DeleteEventSourceMapping
+                  - lambda:GetEventSourceMapping
+                  - lambda:ListEventSourceMappings
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                Resource: "*"
+                Condition:
+                  StringLikeIfExists:
+                    "lambda:FunctionArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
               - Sid: TheFunctionsRole
                 Effect: Allow
                 Action:
@@ -134,11 +153,17 @@ Resources:
                   - iam:GetRolePolicy
                   - iam:TagRole
                   - iam:UntagRole
-                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
               - Sid: PassTheFunctionsRole
                 Effect: Allow
                 Action: iam:PassRole
-                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
                 Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
               - Sid: TheLog
                 Effect: Allow
@@ -151,7 +176,9 @@ Resources:
                   - logs:UntagResource
                   - logs:ListTagsForResource
                 Resource: "*"
-              - Sid: TheHttpApi  # API Gateway names an API by an id of its own, which no policy can know beforehand
+              # The HTTP API and the event socket's WebSocket API, their routes and stages: API Gateway names an API by
+              # an id of its own, which no policy can know beforehand.
+              - Sid: TheApis
                 Effect: Allow
                 Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE,
                          apigateway:TagResource, apigateway:UntagResource]

@@ -1,6 +1,6 @@
 """The hosted service's function package (scripts/deploy/hosted_aws.py's ``package``) and its stack's template
-(apps/hosted/aws/template.yaml): the package answers every route with nothing beside it, and the template's tables
-are the ones the service's storage and sign-in read."""
+(apps/hosted/aws/template.yaml): the package answers every route, and its event socket a watch and a change, with
+nothing beside it, and the template's tables are the ones the service's storage, sign-in and event socket read."""
 
 from __future__ import annotations
 
@@ -25,16 +25,18 @@ FAKES = Path(__file__).resolve().parent
 SERVE = """
 import json, sys, sysconfig
 sys.path[:0] = sys.argv[1:3]
-from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3
+from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSockets
 from cad_fun.app import Facts, HostedApp
 from cad_fun.auth.routes import Auth
 from cad_fun.auth.settings import Settings
 from cad_fun.auth.store import AuthTables
+from cad_fun.event_socket import Connections, EventSocket
 from cad_fun.function import answer
+from cad_fun.publisher import Publisher
 from cad_fun.storage import Store, Tables
 tables = Tables("a", "d", "f", "t")
 dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t", "identities": "i",
-                         "sessions": "s", "codes": "c", "oauth": "o"})
+                         "sessions": "s", "codes": "c", "oauth": "o", "connections": "n"})
 s3 = FakeS3()
 store = Store(s3, dynamodb, "b", tables)
 auth = Auth(dynamodb=dynamodb, tables=tables, auth=AuthTables("i", "s", "c", "o"), store=store,
@@ -59,10 +61,24 @@ statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"
             call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}"),
             call("GET", "/.well-known/oauth-authorization-server"), call("GET", "/signin"),
             call("POST", "/oauth/device", body="client_id=cad-cli&scope=cad%3Aread"), call("GET", "/v1/account")]
+# The event socket: a handshake, a watch, and the document's next version said by the publisher.
+sockets = FakeSockets()
+connections = Connections(dynamodb, "n")
+socket = EventSocket(app, connections, sockets)
+def route(key, **more):
+    return socket.route({"requestContext": {"routeKey": key, "connectionId": "one"}, **more})
+statuses.append(route("$connect", headers={"Authorization": f"Bearer {secret}", "Host": "h"})["statusCode"])
+sockets.open.add("one")
+watched = json.loads(route("$default", body=json.dumps({"watch": {"documents": [ident], "places": ["recents"]}}))["body"])
+dynamodb.stream("f")
+store.commit(alice, [("arm.step", store.put_blob(alice, b"ISO-10303-21; 2"))], document=ident)
+Publisher(app, connections, sockets).publish(dynamodb.stream("f"))
+said = [[each["event"] for each in batch["events"]] for batch in (watched, *map(json.loads, sockets.sent["one"]))]
 stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
 outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
                  and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
-print(json.dumps({"statuses": statuses, "release": __version__, "outside": outside, "numpy": "numpy" in sys.modules}))
+print(json.dumps({"statuses": statuses, "said": said, "release": __version__, "outside": outside,
+                  "numpy": "numpy" in sys.modules}))
 """
 
 
@@ -90,7 +106,8 @@ class PackageTest(unittest.TestCase):
 
     def test_the_package_is_the_service_and_the_cad_it_imports_alone(self) -> None:
         names = set(zipfile.ZipFile(self.zip).namelist())
-        self.assertLessEqual({"cad_fun/function.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
+        self.assertLessEqual({"cad_fun/function.py", "cad_fun/event_socket.py", "cad_fun/events.py",
+                              "cad_fun/publisher.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py"}, names)
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
@@ -103,7 +120,8 @@ class PackageTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(served.returncode, 0, served.stderr)
         answered = json.loads(served.stdout)
-        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 501, 200, 200, 200, 200, 200])
+        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 426, 200, 200, 200, 200, 200, 200])
+        self.assertEqual(answered["said"], [["engine", "document", "home"], ["document", "home"]])
         self.assertEqual(answered["outside"], [])
         self.assertFalse(answered["numpy"])
         self.assertEqual(answered["release"], self.script._version())
@@ -114,7 +132,7 @@ class TemplateTest(unittest.TestCase):
         template = TEMPLATE.read_text(encoding="utf-8")
         for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
                               ("tokens", "Tokens"), ("identities", "Identities"), ("sessions", "Sessions"),
-                              ("codes", "Codes"), ("oauth", "OAuth")):
+                              ("codes", "Codes"), ("oauth", "OAuth"), ("connections", "Connections")):
             with self.subTest(table=name):
                 section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
                 hash_key, range_key = TABLES[name]["key"]
@@ -123,13 +141,23 @@ class TemplateTest(unittest.TestCase):
                     self.assertIn(f"{{AttributeName: {range_key}, KeyType: RANGE}}", section.split("GlobalSecondary")[0])
                 for index, (index_hash, index_range) in TABLES[name].get("indexes", {}).items():
                     self.assertIn(f"IndexName: {index}", section)
-                    self.assertIn(f"{{AttributeName: {index_hash}, KeyType: HASH}}", section.split(index)[1])
-                    self.assertIn(f"{{AttributeName: {index_range}, KeyType: RANGE}}", section.split(index)[1])
+                    self.assertIn(f"{{AttributeName: {index_hash}, KeyType: HASH}}", section.split(f"IndexName: {index}")[1])
+                    if index_range:
+                        self.assertIn(f"{{AttributeName: {index_range}, KeyType: RANGE}}",
+                                      section.split(f"IndexName: {index}")[1])
+                if TABLES[name].get("stream"):  # the stream its publisher reads
+                    self.assertIn(f"StreamSpecification: {{StreamViewType: {TABLES[name]['stream']}}}", section)
         self.assertIn(f"Runtime: python{self.runtime()}", template)
-        self.assertIn("Handler: cad_fun.function.handler", template)
+        for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler"):
+            self.assertIn(f"Handler: {entry}", template)
+            self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
 
     def runtime(self) -> str:
-        return _script().RUNTIME
+        return self.script().RUNTIME
+
+    @staticmethod
+    def script():
+        return _script()
 
 
 if __name__ == "__main__":

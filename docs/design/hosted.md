@@ -1004,7 +1004,7 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 | compute | cad's workers | Lambda functions running the native `cad`, an account's own (not built yet) |
 | the artifact store | the disk cache (`/api/derived`) | S3 (not built yet) |
 | who is asking | one person's token | an account's credential: a personal token, an access token, a session (`cad_fun/who.py`, `cad_fun/auth`) |
-| events | the file watcher | the account's change feed, read by a WebSocket API (the feed is built; its reader is not) |
+| events | the file watcher | the account's change feed, read by the event socket, a WebSocket API (`cad_fun/events.py`, `event_socket.py`, `publisher.py`) |
 
 **What is cad's.** The service imports the local service's code wherever the two do the same thing, from `cad`
 (`packages/cad/src`, a package: no app imports another): the request and its answer, written through the local
@@ -1032,22 +1032,24 @@ written) and `tmp/` (deleted a day after it is written).
 | --- | --- | --- |
 | accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names |
 | documents | `id` | `account`, `kind`, `name` (its own file's), `version`, `files`, `facts`, `parameters` (what the document records), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first |
-| feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL) |
+| feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
 | identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
 | sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires` |
 | codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window: both until they expire |
 | oauth | `pk`, `sk` | the authorization server's records, each JSON in `data` until it expires: clients (`client:<id>`), an account's grants and access tokens (`account:<account>`: `grant:<id>`, `token:<grant>:<digest>`), consents, device flows, sign-in round trips and the refresh tokens used once |
+| connections | `connection` | an open event socket, by API Gateway's id of it: its `account`, the credential that admitted it (`via`: `bearer` or `cookie`), the address it asked (`origin`), `connected`, `expires` (the table's TTL, 2 hours and 10 minutes on), and what it watches: `documents`, `places`, their digest (`named`) and the feed's `cursor` when it said so; the index `account` lists an account's |
 
 **A commit** (`Store.commit`), which a push and a build will call: every file's bytes held already (`Missing` names
 those that are not), then one transaction: the account's `seq` moved on by one (conditional on the number read), the
 document written (a new one conditional on no document of its id; a changed one on the version it was read at, and
 refused, `Conflict`, where the caller expected another) and the change written at that number. Two commits of one
 account at once take turns: the one whose number was taken reads it again. It changes the account's item only where
-it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every change to a document or to what
-an account's home lists has its number in the account's feed, in order, and the event stream will read the feed as
-the local stream reads the watcher: what changed after a cursor, each subject once at its latest state; a cursor
-older than the feed keeps, or of another epoch, reads the current state, as a local cursor of another watcher does.
+it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every
+change to a document or to what an account's home lists has its number in the account's feed, in order, and the event
+socket reads the feed as the local one reads the watcher (**The event socket**, below): what changed after a cursor,
+each subject once at its latest state; a cursor older than the feed keeps, or of another epoch, reads the current
+state, as a local cursor of another watcher does.
 
 **The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through an API Gateway HTTP
 API, which CloudFront forwards `/api/*` and `/p/*` to. It reads the HTTP API's request (payload 2.0) as the local
@@ -1061,14 +1063,15 @@ rest for the next read. No route holds a request open on work. Routes:
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false: none names the event socket, which a page finds as it finds the local one |
 | `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `path` the document's link, `project` null; `projects` none; a project's place 404 |
 | `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker` |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
 | `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
+| `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
 
-`/api/events`, `/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
+`/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
@@ -1144,44 +1147,153 @@ the metadata, a token's check and the rest answer as before. The service's origi
 server's issuer, and `MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`, which the
 deploy script sets to CloudFront's address (a domain's, once there is one).
 
+**The event socket** is `/api/events` as a WebSocket, speaking the local socket's messages
+([wire-format.md](wire-format.md): the event socket): a page says `{"watch": {"documents": [<id>], "places":
+[<place>]}, "cursor": <the last answer's, or null>}` as it connects and whenever what it watches changes, and
+`{"keepalive": true}` every four minutes; each is answered with a batch, `{"events": [{"event", "data"}], "cursor",
+"refused"?}`, and a batch of the same shape comes by itself as each change is committed. Nothing holds a connection
+here: an API Gateway WebSocket API does, and calls a function for each thing that happens on one.
+
+| Piece | What it does |
+| --- | --- |
+| `cad_fun/events.py` | `since(app, account, origin, names, cursor)`, the local `events_since`: what the documents and places named are now, or what changed of them since the cursor, read from the account's feed. The socket answers a watch with it; a caller that holds no socket (the CAD app's sync) calls it again with the cursor it was given |
+| `cad_fun/event_socket.py`, the events function | the WebSocket API's three routes. `$connect`: the handshake, held to the gates below, and a row of the connections table for one admitted. `$default`: a message, answered as the route's response; a watch is kept in the connection's row. `$disconnect`: the row deleted |
+| `cad_fun/publisher.py`, the publisher function | called by the feed table's stream with each change written (an account's in order, read as soon as it is written). It reads the account's connections (the index `account`), and says to each one that named the change's document or a place it moved a batch of what the changes it was given touched: each subject once, as it is now, with the cursor of the last change for what that connection names. A connection API Gateway says is gone has its row deleted. An account with no socket open costs one read of the index |
+
+*The handshake* passes every route's gates and the socket's own, in the local order: who is asking, the route
+table's own gate (`HostedApp._asker`, over `who.Credentials`: an `Authorization` bearer, a personal token or an access
+token for the API; or, since a browser cannot set a header on a WebSocket, the same token as `?token=`, as the local
+socket takes its own; or the page's session, whose cookie a browser sends with a WebSocket's handshake to the page's
+own origin), with `cad:read`: 401 for no one, 403 for a suspended account (whose session signs in no one) or a
+credential without `cad:read`; then an address that names nothing but `token` (400); then a browser's `Origin`, which
+must be the service's own by the local rule (403: its host and port are the `Host` asked, or the first
+`X-Forwarded-Host`, which CloudFront's function sets), which is what holds a cookie to the service's own pages. The
+handshake renews no session (the page's other requests do). It reads no viewer's address and no origin secret: the
+socket counts no limit by address, so CloudFront sends neither to the WebSocket API, and the function drops both
+should a caller send them. A caller of the WebSocket API's own address is held to the same gates; a browser's page
+there sends no cookie of the service's and cannot name the service's host. With no credential the hosted handshake
+is refused 401, where the local one is refused 403 ("engine token required"): the page's client reads both as
+refused. A refused handshake is answered with the gate's status and its
+`{"error", "hint"}` (its headers are API Gateway's: a 401's `WWW-Authenticate` does not reach the caller), and never
+becomes a connection. What API Gateway answers before the function is asked is its own: 426 with
+`Sec-WebSocket-Version: 13` and no body for a version other than 13, and a `Sec-WebSocket-Key` that is not 16 bytes is
+taken as it is (the local service answers 400). `GET /api/events` with no handshake goes to the API function, which
+answers the local 426.
+
+*The events* are the local ones: `engine`, the service's facts as `GET /api/server` says them (a deployment's, so it
+changes with the code alone); `document`, `{"id", "version", "files", "facts"?}`, the read's, or `{"id", "gone":
+true}`; `home`, `{"place", "revision"}`, the revision the home's read of the place answers at the address the socket
+was asked at (a row names its document by its link), null for a place that names nothing. A first answer says the
+service's facts, then each document, each place. There is no `settings` event: the service keeps no settings. A
+name is refused as locally, alone, in `refused`: an id that is no document id, a place that is none; and a document
+that is not there or is another account's, in the same words for both (a preview's id among them). One reader
+names at most 200 documents (every one is read for each answer, since whose it is must be known), and one more is
+refused the same way.
+
+*A cursor* is `<feed>.<number>.<names>`, opaque: a digest of the account's feed (`epoch`) and the service's code
+(`instance`), the feed's number read up to, and a digest of what was named, as a local cursor names its watcher, its
+number and its names. It reads as none, and is answered with the current state, where it is of another account or
+deployment (a deployment's new code says its facts again), given for other names, ahead of the feed, more than 1,000
+changes behind it (the state is then fewer reads), or where the feed no longer keeps every change since (30 days).
+Else it is answered with the subjects that changed since, each once as it is now, in the order they last changed.
+The number is read before the state, and a watch is kept in the connection's row before the state it is answered
+with is read: a change committed after that read finds the row and is said by the publisher, one before it is in the
+answer, and one in between is said twice (a page hears a state it has as nothing new). A keepalive is answered with
+the cursor the connection's watch was answered with.
+
+*Where it differs from the local socket*, beside the above: the connection is not this service's, so it cannot ping a
+quiet page (the page's keepalive is what keeps it), close with a status of its choice (a failure of the function's
+ends the connection, which the page sees closed normally, 1000, and it connects again), or end a socket when its
+credential ends (a token that expires is held until the connection does, two hours at most). A change is said by the
+publisher within its few tries (three); past them it is dropped, and the page reads it when it next says a watch or
+connects. A deployment's new facts are said to a page when it next connects, not to the sockets open then. The index
+of an account's connections follows its table by a moment (it is eventually consistent), so a change committed within
+that moment of a connection's watch may go unsaid to it until the next.
+
+*Limits.* API Gateway carries text alone (a binary message closes the connection, 1003, as locally) of at most
+128 KiB a message (1009 past it; the local socket takes 1 MiB), in frames it documents as 32 KiB at most (a page's
+message of 130 KB in one frame was taken all the same). It drops a connection that said and heard nothing for 10
+minutes, with no close frame, and ends any connection after 2 hours; the page connects again with its cursor and is
+told what changed while it was away. A batch over 120,000 bytes is said in several, each a batch of its own, the
+cursor on the last alone (the others say `null`, so a page that leaves in between asks again from the cursor it had);
+a document whose own event is over that (about a thousand files) cannot be said and is refused by its name. The
+stage lets through 100 messages a second, 200 at once (`DefaultRouteSettings`). The events function has API
+Gateway's 29 seconds to answer a message.
+
+*How long it takes* (measured on a trial stage, through CloudFront, from us-east): a connection opens in about
+0.12 s (0.6 s where the function starts anew) and a watch is answered in about 0.06 s. A change reaches a socket
+0.05 to 0.5 s after its commit returns while changes follow one another within seconds, and 0.3 to 1.4 s after one
+that comes alone: Lambda reads a quiet stream less often. The publisher's first call after a deployment adds about
+half a second.
+
+*Through CloudFront*, a page opens `wss://<address>/api/events`. A WebSocket API answers at its stage's path alone
+(`/events`; anything below it is 403), so the behaviour for `/api/events` runs a CloudFront function that sends a
+handshake (a request with a `Sec-WebSocket-Key`: a function is not shown `Upgrade` or `Connection`) to the WebSocket
+API as `/events`, and anything else to the HTTP API (with the viewer's address, as on `/api/*`, and its origin's
+secret), each with the host the viewer asked for as `X-Forwarded-Host`. Every header but `Host` and the query are passed on, so the bearer token, the cookie, the origin
+and `token` reach the function.
+
+*What it costs* (us-east-2's list prices): a WebSocket API is $0.25 a million connection-minutes and $1.00 a million
+messages, each way, counted in 32 KiB; a function $0.20 a million calls and $0.0000133 a GB-second (arm64, 1 GiB
+here); a table $0.125 a million read units and $0.625 a million write units; CloudFront $1.00 a million requests and
+$0.085 a GB. Lambda's reads of a table's stream are not charged. So an open socket with nothing changing is about
+$0.00005 an hour: its 60 minutes ($0.000015), its fifteen keepalives and their answers ($0.00003), and the fifteen
+calls that answer them, about 9 ms each with one read of the connection's row ($0.000007). Connecting adds about
+$0.00001: CloudFront's request, three calls, the row written, changed and deleted, the first watch and its reads. A
+page open all month is about 4 cents. A million events, each one change said to one socket, are about $2.30: the
+messages ($1.00), the publisher's calls ($0.20) and their time (about 40 ms each, $0.55), its reads (the account's
+connections, its feed's epoch, the document, and the place's revision, which reads the home's rows: about $0.50 for an
+account of a few dozen documents, more for a longer home), and CloudFront's bytes (a few cents). Each further socket
+that hears the same change adds its message. Nothing is paid while no socket is open and nothing changes.
+
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
-bytes depend on its contents alone (about 430 KB): no numpy, no kernel, no page. It is imported with nothing beside
-it before it is used.
+bytes depend on its contents alone (about 470 KB): no numpy, no kernel, no page. It is imported with nothing beside
+it before it is used. The three functions run the one package, each from its own entry.
 
 **The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
-`cad-fun-production`): the bucket (private, TLS only, its lifecycle rules, CORS for reads), the four tables (deletion
-protection and point-in-time recovery in production), the function, its log (two weeks), its role (it reads the
-accounts' bytes and the site and the tables, and nothing else) and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address
-answers as CloudFront's does, every route asking who calls), and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
-and `/p/*` from the HTTP API, never cached, every header but `Host` sent on, and a CloudFront function that sends
-the host a viewer asked for as `x-forwarded-host`, which the links name, and the viewer's address as
-`x-viewer-address`, beside the origin secret, which vouches for it. Its sign-in section, marked apart, holds sign-in's four tables, what the function may do beside
-its reads (write sign-in's tables and the tokens table, delete an account's documents, feed and bytes, read its
-secrets' path, and mail from `MailFrom` alone) and its paths in CloudFront (`/signin*`, `/signout`, `/device*`,
-`/account`, `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`, each as `/api/*`). The stack is made in two steps (its bucket
-and tables first, since the function's package is kept in that bucket). Nothing in it costs anything while it is not
-used, but what its bucket and tables keep. Later stages add sections beside these without moving them: the VPC with no
-internet the CAD functions run in, those functions (container images of the native `cad`, an account's own), the
-WebSocket API the event stream is, and a custom domain (CloudFront's aliases and certificate), each behind a parameter
-where it is optional.
+`cad-fun-production`, or a trial's own name, deleted when the trial is done): the bucket (private, TLS only, its
+lifecycle rules, CORS for reads), the tables (deletion protection and point-in-time recovery in production), the API
+function, its log (two weeks), its role (it reads the accounts' bytes and the site and the tables, and nothing else)
+and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address answers as
+CloudFront's does, every route asking who calls); the sign-in section, marked apart: sign-in's four tables, what the
+API function may do beside its reads (write sign-in's tables and the tokens table, delete an account's documents,
+feed and bytes, read its secrets' path, and mail from `MailFrom` alone); the event socket's section: the WebSocket
+API, its three routes and its stage, the events function, the connections table, the feed table's stream and the
+publisher it calls, each function with a log and a role of its own (the events function's reads who is asking as the
+API function does, and holds no secret); and CloudFront: the static site from `site/` through an origin access
+control, the default; `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
+anything else to the HTTP API; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
+`/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) from the HTTP API, never cached, every header but `Host` sent on, and a
+CloudFront function that sends the host a viewer asked for as `x-forwarded-host`, which the links name, and the
+viewer's address as `x-viewer-address`, beside the origin secret, the HTTP API's origin's own header, which vouches for
+it. The stack is made in two steps (its bucket and tables first, since the function's package is kept in that
+bucket). Nothing in it costs anything while it is not used, but what its bucket and tables keep. Later stages add
+sections beside these without moving them: the VPC with no internet the CAD functions run in, those functions
+(container images of the native `cad`, an account's own), and a custom domain (CloudFront's aliases and certificate),
+each behind a parameter where it is optional.
 
-**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (and `delete` for staging, and the operator's
-`secrets`, `token`, `seed` and, on staging, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
+**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (and `delete` for any stage but production, and
+the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, and, on any stage but
+production, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)`
+(`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/README.md` says how.
 
 **Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
 function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
-device flow, email codes, GitHub, sessions, tokens and the account), and the package, over stand-ins for S3, DynamoDB,
-SSM, SES and the providers written for them (`aws_fakes.py`: the calls the service makes, as boto3's low-level clients
-take them, with the conditions, updates and transactions it writes), the standard library and cad's source alone; the package answers every route in a process with nothing but itself and
-the stand-ins on its path. No test reaches AWS.
+device flow, email codes, GitHub, sessions, tokens and the account), the event socket called as API Gateway and the
+feed's stream call its functions (`test_aws_events.py`), and the package, over stand-ins for S3, DynamoDB, SSM, SES,
+the providers and the WebSocket API's management client written for them (`aws_fakes.py`: the calls the service
+makes, as boto3's low-level clients take them, with the conditions, updates and transactions it writes, a table's
+stream and what each connection was told), the standard library and cad's source alone; the package answers every
+route, a watch and a change in a process with nothing but itself and the stand-ins on its path. No test reaches AWS.
 
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
 and country of a device flow's address on its page; the push and clone
 routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD functions;
-the event stream; the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
+the CAD app's sync over `events.since`, and the page's client opening the event socket;
+the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
 the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes no
 document names.

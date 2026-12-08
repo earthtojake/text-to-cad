@@ -12,6 +12,10 @@ table's key or an index's, in either order, a page at a time, ``begins_with`` am
 ``attribute_not_exists``, a comparison with a value or another attribute, joined by ``AND`` and ``OR``); SSM's
 ``get_parameters_by_path``; SES's ``send_email``, kept (``FakeSes.sent``); and an ``Http`` whose answers a test
 gives (``FakeHttp``). The standard library alone: the function's package is run with it in a process of its own.
+
+For the event socket: a table's stream (``FakeDynamoDB.stream``: the records a function the stream calls is given,
+each write's new image), DynamoDB's ``batch_get_item``, and ``FakeSockets``, the WebSocket API's management client
+(``post_to_connection``, ``delete_connection``), which keeps what each open connection was told.
 """
 
 from __future__ import annotations
@@ -24,19 +28,26 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
-__all__ = ["ClientError", "FakeDynamoDB", "FakeHttp", "FakeS3", "FakeSes", "FakeSsm", "TABLES"]
+__all__ = ["ClientError", "FakeDynamoDB", "FakeHttp", "FakeS3", "FakeSes", "FakeSockets", "FakeSsm",
+           "MESSAGE_BYTES", "TABLES"]
 
 # The stack's tables (apps/hosted/aws/template.yaml): each one's key, and its indexes' keys.
 TABLES = {
     "accounts": {"key": ("id", None)},
     "documents": {"key": ("id", None), "indexes": {"account-updated": ("account", "updated")}},
-    "feed": {"key": ("account", "seq")},
+    "feed": {"key": ("account", "seq"), "stream": "NEW_IMAGE"},
     "tokens": {"key": ("digest", None), "indexes": {"account-created": ("account", "created")}},
     "identities": {"key": ("id", None)},
     "sessions": {"key": ("digest", None)},
     "codes": {"key": ("id", None)},
     "oauth": {"key": ("pk", "sk")},
+    "connections": {"key": ("connection", None), "indexes": {"account": ("account", None)}},
 }
+# How many items this stand-in reads in one ``batch_get_item``: fewer than it is asked for at once, so the rest come
+# back to be asked again, as DynamoDB gives back what did not fit its answer.
+BATCH_READ = 40
+# The most a message of an API Gateway WebSocket API holds, either way.
+MESSAGE_BYTES = 128 * 1024
 
 
 class ClientError(Exception):
@@ -160,6 +171,40 @@ class FakeDynamoDB:
         self.items: dict[str, dict[tuple, dict[str, Any]]] = {name: {} for name in self.schemas}
         # Called before each transaction is checked, with its items: a test's other commit, made in between.
         self.before_transaction = None
+        # Each table's stream, where it has one: the records not yet read (``stream``).
+        self.streams: dict[str, list[dict[str, Any]]] = {name: [] for name, schema in self.schemas.items()
+                                                         if schema.get("stream")}
+        self._written = 0
+
+    def table(self, role: str, name: str) -> None:
+        """One more of the stack's tables (``TABLES``'s ``role``), called ``name``."""
+        self.schemas[name] = TABLES[role]
+        self.items[name] = {}
+        if TABLES[role].get("stream"):
+            self.streams[name] = []
+
+    def _write(self, table: str, key: tuple, item: dict[str, Any] | None) -> None:
+        """Write ``item`` at ``key`` (None: delete it), and say so in the table's stream where it has one."""
+        before = self.items[table].get(key)
+        if item is None:
+            self.items[table].pop(key, None)
+        else:
+            self.items[table][key] = dict(item)
+        if table in self.streams and (item is not None or before is not None):
+            self._written += 1
+            names = [name for name in self.schemas[table]["key"] if name]
+            record: dict[str, Any] = {"Keys": {name: (item or before)[name] for name in names},
+                                      "SequenceNumber": str(self._written), "StreamViewType": "NEW_IMAGE"}
+            if item is not None:
+                record["NewImage"] = dict(item)
+            self.streams[table].append({"eventID": str(self._written), "eventSource": "aws:dynamodb",
+                                        "eventName": "REMOVE" if item is None else "MODIFY" if before else "INSERT",
+                                        "dynamodb": record})
+
+    def stream(self, table: str) -> list[dict[str, Any]]:
+        """The records of ``table``'s stream since it was last read, in order: what its function is called with."""
+        records, self.streams[table] = self.streams[table], []
+        return records
 
     def _key(self, table: str, values: dict[str, Any]) -> tuple:
         hash_key, range_key = self.schemas[table]["key"]
@@ -241,6 +286,18 @@ class FakeDynamoDB:
         found = self.items[TableName].get(self._key(TableName, Key))
         return {"Item": dict(found)} if found is not None else {}
 
+    def batch_get_item(self, *, RequestItems: dict[str, dict[str, Any]]) -> dict[str, Any]:
+        """Up to ``BATCH_READ`` of the keys asked for, any order; the rest are ``UnprocessedKeys``, to ask again."""
+        (table, asked), = RequestItems.items()
+        keys = asked["Keys"]
+        assert 0 < len(keys) <= 100 and len({self._key(table, key) for key in keys}) == len(keys), len(keys)
+        found = [dict(self.items[table][self._key(table, key)]) for key in keys[:BATCH_READ]
+                 if self._key(table, key) in self.items[table]]
+        answer: dict[str, Any] = {"Responses": {table: found[::-1]}, "UnprocessedKeys": {}}
+        if len(keys) > BATCH_READ:
+            answer["UnprocessedKeys"] = {table: {"Keys": keys[BATCH_READ:], "ConsistentRead": asked.get("ConsistentRead", False)}}
+        return answer
+
     def put_item(self, *, TableName: str, Item: dict[str, Any], ConditionExpression: str | None = None,
                  ExpressionAttributeNames: dict[str, str] | None = None,
                  ExpressionAttributeValues: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -248,7 +305,7 @@ class FakeDynamoDB:
         if not self._holds(self.items[TableName].get(key), ConditionExpression, ExpressionAttributeNames or {},
                            ExpressionAttributeValues or {}):
             raise ClientError("ConditionalCheckFailedException", "The conditional request failed")
-        self.items[TableName][key] = dict(Item)
+        self._write(TableName, key, Item)
         return {}
 
     def update_item(self, *, TableName: str, Key: dict[str, Any], UpdateExpression: str,
@@ -261,7 +318,7 @@ class FakeDynamoDB:
         if not self._holds(held, ConditionExpression, names, values):
             raise ClientError("ConditionalCheckFailedException", "The conditional request failed")
         new = self._updated(held, Key, UpdateExpression, names, values)
-        self.items[TableName][key] = new
+        self._write(TableName, key, new)
         assert ReturnValues in ("NONE", "ALL_NEW"), ReturnValues
         return {"Attributes": dict(new)} if ReturnValues == "ALL_NEW" else {}
 
@@ -273,7 +330,7 @@ class FakeDynamoDB:
         held = self.items[TableName].get(key)
         if not self._holds(held, ConditionExpression, ExpressionAttributeNames or {}, ExpressionAttributeValues or {}):
             raise ClientError("ConditionalCheckFailedException", "The conditional request failed")
-        self.items[TableName].pop(key, None)
+        self._write(TableName, key, None)
         return {"Attributes": dict(held)} if ReturnValues == "ALL_OLD" and held is not None else {}
 
     def transact_write_items(self, *, TransactItems: list[dict[str, Any]]) -> dict[str, Any]:
@@ -296,7 +353,7 @@ class FakeDynamoDB:
         if any(reason["Code"] != "None" for reason in reasons):
             raise ClientError("TransactionCanceledException", "Transaction cancelled", CancellationReasons=reasons)
         for table, key, item in writes:
-            self.items[table][key] = dict(item)
+            self._write(table, key, item)
         return {}
 
     def query(self, *, TableName: str, KeyConditionExpression: str, ExpressionAttributeNames: dict[str, str],
@@ -376,3 +433,34 @@ class FakeHttp:
             raise OSError(f"no answer for {method} {url}")
         status, answered, data = found(body) if callable(found) else found
         return status, dict(answered), None if data is not None and len(data) > limit else data
+
+
+class FakeSockets:
+    """A WebSocket API's management client: the connections open now (``open``, which a test's handshake adds to) and
+    what each was told, in order (``sent``), as text."""
+
+    def __init__(self) -> None:
+        self.open: set[str] = set()
+        self.sent: dict[str, list[str]] = {}
+        self.closed: list[str] = []
+        # Called before each message is said, with the connection and the message: a test's refusal, raised.
+        self.before_post = None
+
+    def _held(self, connection: str) -> None:
+        if connection not in self.open:
+            raise ClientError("GoneException", f"the connection {connection} is gone")
+
+    def post_to_connection(self, *, ConnectionId: str, Data: bytes) -> dict[str, Any]:
+        if len(Data) > MESSAGE_BYTES:
+            raise ClientError("PayloadTooLargeException", "the message is over 128 KB")
+        self._held(ConnectionId)
+        if self.before_post is not None:
+            self.before_post(ConnectionId, Data)
+        self.sent.setdefault(ConnectionId, []).append(Data.decode("utf-8"))
+        return {}
+
+    def delete_connection(self, *, ConnectionId: str) -> dict[str, Any]:
+        self._held(ConnectionId)
+        self.open.discard(ConnectionId)
+        self.closed.append(ConnectionId)
+        return {}

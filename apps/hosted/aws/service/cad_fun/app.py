@@ -13,6 +13,8 @@ code, imported, and only what the backend is differs. The routes built:
   function's answer is at most about 6 MB, and its bytes are named by their digest, so the link names the version;
 * ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
   a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
+* ``GET /api/events``: the local 426, to someone it knows: the event socket is a WebSocket API's
+  (``event_socket.py``), and this function upgrades nothing;
 * ``GET /p/<id>``: the page, the viewer's ``index.html`` from the static site with ``<base href="/">``, as the local
   service serves it.
 
@@ -39,14 +41,16 @@ from cad._viewer.http_app import (_DOCTYPE, _HEAD, _PAGE_BASE, CHANGING_METHODS,
 from cad._viewer.pages import PAGE_PREFIX, document_page
 from cad._viewer.response import VERSION_HEADER
 
+from . import event_socket
+from .auth.basics import origin_of
 from .storage import LINK_SECONDS, Store
 from .who import Asker, Who
 
 __all__ = ["ABSENT", "Facts", "HostedApp", "ROUTES"]
 
 # The API's families this service answers, and the local service's it does not offer (yet).
-ROUTES = ("/api/documents", "/api/home", "/api/server")
-ABSENT = ("/api/derived", "/api/events", "/api/projects", "/api/settings", "/api/local", "/api/look/environment")
+ROUTES = ("/api/documents", "/api/events", "/api/home", "/api/server")
+ABSENT = ("/api/derived", "/api/projects", "/api/settings", "/api/local", "/api/look/environment")
 _ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {ROUTES[-1]}"
 _ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
@@ -104,9 +108,11 @@ class HostedApp:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.server_read())})
         if head == "home" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.home_read(
-                self._asker(request), request.query.get("place"), request.query.get("q") or "", self._origin(request)))})
+                self._asker(request), request.query.get("place"), request.query.get("q") or "", origin_of(request)))})
         if head == "documents":
             return self._document_routes(request, response, rest)
+        if head == "events" and not rest:  # the event socket is the WebSocket API's (event_socket.py): no upgrade here
+            return self._methods(request, {"GET": lambda: event_socket.not_upgraded(self._asker(request))})
         family = f"/api/{head}" if head != "look" else "/api/look/environment"
         if family in ABSENT:
             raise ApiError(501, f"{family} is not offered by the hosted service", _ABSENT_HINT)
@@ -138,12 +144,6 @@ class HostedApp:
     def renewal(self, request, headers: dict[str, str], cookies: list[str]) -> str | None:
         """The cookie that renews the browser's session with this answer, where it was due (``auth``)."""
         return self.auth.renewal(request, headers, cookies) if self.auth is not None else None
-
-    @staticmethod
-    def _origin(request) -> str:
-        """This service's address as the request reached it: the host CloudFront was asked for, else the request's."""
-        host = request.header("x-forwarded-host") or request.header("host")
-        return f"https://{host}"
 
     # --- who this service is -----------------------------------------------------------------------------------
 
