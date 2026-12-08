@@ -157,11 +157,12 @@ class PackageTest(unittest.TestCase):
         self.assertFalse(answered["numpy"])
         self.assertEqual(answered["release"], self.script._version())
         self.assertEqual(answered["tools"], ["cad_open", "cad_show", "cad_list", "cad_push", "cad_clone", "cad_delete",
-                                             "cad_sync", "cad_http"])
+                                             "cad_resume", "cad_sync", "cad_http"])
         self.assertEqual(answered["pushed"], "m.step")
         self.assertEqual(answered["verbs"], ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
         self.assertEqual(answered["worked"], ["cad_open", "cad_show", "cad_build", *answered["verbs"], "cad_wait",
-                                              "cad_list", "cad_push", "cad_clone", "cad_delete", "cad_sync", "cad_http"])
+                                              "cad_list", "cad_push", "cad_clone", "cad_delete", "cad_resume", "cad_sync",
+                                              "cad_http"])
 
 
 class TemplateTest(unittest.TestCase):
