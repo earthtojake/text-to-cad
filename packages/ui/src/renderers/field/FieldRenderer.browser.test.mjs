@@ -42,6 +42,9 @@ const GSL_PULSE = JSON.parse(await readFile(new URL('./__fixtures__/pulse.gsl.fi
 // And of a ball and a cube it returns as two bodies, `left` (radius 6, at x = -9) and `right` (half-size 6, a count, at 9)
 // (`__fixtures__/pair.gsl`): its union asks gsl's hook which bodies are shown.
 const GSL_PAIR = JSON.parse(await readFile(new URL('./__fixtures__/pair.gsl.field.json', import.meta.url), 'utf8'));
+// And of two that wear their own look (`__fixtures__/tinted.gsl`): `warm`, a ball whose colour is [r / 8, 0.25, 0.1]
+// (r from 2 to 8, at 6) in a material of its own, and `cool`, a teal cube with none.
+const GSL_TINTED = JSON.parse(await readFile(new URL('./__fixtures__/tinted.gsl.field.json', import.meta.url), 'utf8'));
 
 // What the routes answer now, and what was asked of them: each request.
 let served = { status: 200, body: field() };
@@ -560,6 +563,73 @@ test('a field of one body offers no Parts, and its outline is Solid\'s', async (
   const solid = await drawnIn(page, 'solid');
   const shaded = await drawnIn(page, 'shaded', solid);
   assert.ok(inkedOver(solid, shaded) > 100, `Solid draws the outline: ${inkedOver(solid, shaded)} pixels`);
+  assert.deepEqual(errors, []);
+});
+
+// The pixels of a picture in each body's own colour: `warm`'s red, well over its green and blue, and `cool`'s teal.
+function tints(image) {
+  let warm = 0, teal = 0;
+  for (let at = 0; at < image.data.length; at += 4) {
+    const [r, g, b] = image.data.subarray(at, at + 3);
+    if (r > g + 60 && r > b + 60) warm += 1;
+    if (g > r + 40 && b > r + 40) teal += 1;
+  }
+  return { warm, teal };
+}
+
+test('each body wears the colour its file gives it, asked where the ray meets it: warm\'s red follows its slider, cool is teal', async (t) => {
+  served = { status: 200, body: GSL_TINTED };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  const shaded = await drawnIn(page, 'shaded');
+  const at = tints(shaded);
+  assert.ok(at.warm > 300 && at.teal > 300, `warm is red and cool teal: ${JSON.stringify(at)}`);
+  // r at its low end: [0.25, 0.25, 0.1], no red over its green; at its high end red again, as the ball grows.
+  const slider = await openParameters(pane);
+  await slider.focus();
+  await slider.press('Home');
+  await waitFor(async () => tints(await capture(page)).warm < 20, 'warm loses its red with r');
+  assert.ok(tints(await capture(page)).teal > 300, 'cool keeps its teal');
+  await slider.press('End');
+  await waitFor(async () => tints(await capture(page)).warm > at.warm, 'warm is red again, the larger');
+  // Parts paints every body its fill, as it does a mesh's parts: no colour of the file's.
+  const parts = await drawnIn(page, 'parts', shaded);
+  assert.deepEqual(tints(parts).teal, 0, 'Parts wears its own fills');
+  await drawnIn(page, 'shaded', parts);
+  // Preview, in Render's studio, keeps the file's colours too.
+  await togglePreview(page, pane, true);
+  await page.waitForFunction(() => window.__cadStage()?.studioGround);
+  await waitFor(async () => { const now = tints(await capture(page)); return now.warm > 300 && now.teal > 300; }, 'Preview wears the file\'s colours');
+  await togglePreview(page, pane, false);
+  assert.deepEqual(errors, []);
+});
+
+test('Display\'s Detail, and Preview\'s, is how much each ray asks of the march: Full, Balanced, Fast; Reset puts Full back', async (t) => {
+  served = { status: 200, body: GSL_TINTED };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  const full = await drawnIn(page, 'shaded');
+  await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
+  const card = page.locator('[data-display-settings-card]');
+  await card.waitFor();
+  await card.locator('[data-settings-select="detail"]').click();
+  const options = page.getByRole('menu').locator('[data-display-detail]');
+  await options.first().waitFor();
+  assert.deepEqual(await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-detail'))), ['full', 'balanced', 'fast']);
+  await options.nth(2).click();
+  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'fast');
+  // At the rungs and fewer steps, the same model: both bodies, as large.
+  let last = await capture(page);
+  await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, 'Fast is still');
+  assert.ok(Math.abs(covered(last) - covered(full)) < 0.01, `Fast draws the same model: ${covered(last)} and ${covered(full)}`);
+  await card.getByRole('button', { name: /^Reset/ }).click();
+  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'full');
+  await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
+  // Preview's Settings has the same row.
+  await togglePreview(page, pane, true);
+  await pane.locator('[data-preview-settings]').click();
+  await page.locator('[data-preview-settings-panel] [data-settings-select="detail"]').waitFor();
+  await togglePreview(page, pane, false);
   assert.deepEqual(errors, []);
 });
 

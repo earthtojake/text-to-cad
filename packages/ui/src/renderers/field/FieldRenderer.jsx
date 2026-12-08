@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MousePointer2 } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
+import { FIELD_DETAIL_DEFAULT, FIELD_DETAILS } from "@cad/core/lib/render/fieldScene.js";
 import { useI18n } from "@cad/ui/i18n";
 import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
+import { readFileView } from "../kit/shell/fileView.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
@@ -28,6 +30,8 @@ import { useFieldScene } from "./useFieldScene.js";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
+// What a kept Detail is written against: its words (`FIELD_DETAILS`).
+const DETAIL_SIGNATURE = "full,balanced,fast";
 
 function FieldSurface({ view, data }) {
   const { t } = useI18n();
@@ -68,6 +72,16 @@ function FieldSurface({ view, data }) {
   const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.revision, requestRender: requestVisibilityRender });
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
+  // Its Detail, a group of Display's card and of Preview's Settings (`fieldScene.js`'s `FIELD_DETAILS`): Full, every
+  // ray asking for the whole model, until the person lets go what a pixel cannot show. Kept with the file's view.
+  const [detail, setDetail] = useState(() => {
+    const kept = readFileView(stored, { detail: DETAIL_SIGNATURE }).renderer.detail;
+    return Object.hasOwn(FIELD_DETAILS, kept) ? kept : FIELD_DETAIL_DEFAULT;
+  });
+  const rendererState = useMemo(() => (visibility.rendererState ? {
+    signatures: { ...visibility.rendererState.signatures, detail: DETAIL_SIGNATURE },
+    read: () => ({ ...visibility.rendererState.read(), detail })
+  } : null), [visibility.rendererState, detail]);
   const live = useMemo(() => ({
     declined: FIELD_DECLINED_LIVE_COMMANDS,
     commands: { clearSelection: () => selectionRef.current.clear() },
@@ -91,7 +105,7 @@ function FieldSurface({ view, data }) {
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
     features, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
-    animation, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState
+    animation, live, escape, deleteSelection: measure.removeSelected, rendererState
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
@@ -110,6 +124,15 @@ function FieldSurface({ view, data }) {
     shell.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, edgesKey]);
+
+  useEffect(() => {
+    for (const each of [scene, previewScene]) each?.setDetail?.(detail);
+    shell.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, previewScene, detail]);
+  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), value: detail, data: "data-display-detail", reset: FIELD_DETAIL_DEFAULT,
+    options: Object.keys(FIELD_DETAILS).map(value => ({ value, label: t(`gsl.detail.${value}`) })),
+    onChange: next => { setDetail(next); shellRef.current?.scheduleStateSave(); } }], [detail, t]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,
   // never saved; Quick Edit tells the agent of each (`promptNotes`). Read from the payload, the tab is there before the
@@ -159,6 +182,7 @@ function FieldSurface({ view, data }) {
     onUndo={visibility.undoable ? () => { usage.used("hidden_undo"); visibility.undoHide(); } : null}
     isolatedCount={visibility.isolated.length} onExitIsolate={() => { usage.used("hidden_exit_isolate"); visibility.exitIsolate(); }} /> : null;
   return <RendererShell shell={shell} tools={strip} sidebar={sidebar} fileSections={fileSections} promptNotes={parameters.notes} previewView={previewView}
+    displayGroups={displayGroups}
     contextMenuItems={contextMenuItems} inspect={inspect} subToolbar={sceneTools.subToolbar ?? visibilityRow}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameBody}
     onClearReferences={() => { selection.clear(); measure.select([]); }}

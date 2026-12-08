@@ -238,6 +238,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   | File | The file's rows | The person's rows |
   |---|---|---|
   | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style | Background, Navigation, Show grid |
+  | GSL model | Projection, Style, Detail | Background, Navigation, Show grid |
   | KiCad board | Side, Mode, Projection (in 3D), Style | Background |
   | Drawing (DXF), schematic | none | Background, with no hairline and no Reset |
 
@@ -250,11 +251,16 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. A GSL model has Solid, Shaded and X-ray, plus Parts
   where it returns several bodies: its edges are found on the field, not read from a file, and Hidden line and
   Wireframe, drawn of lines it has not, are left out as a mesh file's are. Render is Preview's, never a Style.
+- A GSL model's Detail: how much of the model each ray asks gsl's march for. Full (the default) asks for all of it;
+  Balanced lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
+  than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
+  one smaller than 4 left out); Fast lets go twice as much and takes fewer steps a ray. Preview's Settings has the same
+  row.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
   ([Icons](design-system.md#icons)). Background offers System (the default), Light and Dark.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
+  Orthographic, Solid, and a GSL model's Detail Full; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
   file and every viewer. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the axis balls' Home (the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.
@@ -332,7 +338,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
-| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid, Shaded, X-ray; Parts where it returns several bodies), Background, Show grid | Axis balls or cube | Yes |
+| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid, Shaded, X-ray; Parts where it returns several bodies), Detail, Background, Show grid | Axis balls or cube | Yes |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -355,6 +361,12 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   normal and body in place of a triangle's (`fieldScene.js`; the replacements are written against three r187's
   `meshphysical` chunks, refused by name and held to the three installed by its tests), so the stage's lights, its
   environment and the Display card's look reach it, and Preview draws it in Render's studio, at the values on screen.
+  Each body wears the colour and the material its file gives it (`.color`, `.material`), asked where the ray meets
+  it, so a colour can vary over a body; a body with none wears the field's own, the first a neutral grey and the
+  rest told apart. They are its source colours, as a mesh part's are: Part colours' Original keeps them, shaped by
+  the look as a mesh's are and as written in Preview, and Parts or a single colour fills every body instead. A
+  material's roughness, metalness and glow are drawn where a mesh's own finish is kept (not under X-ray's opacity,
+  Parts or a single colour); its index of refraction, transmission, absorption and displacement are not drawn.
   It casts and takes no shadow. Solid, Parts and X-ray draw its edges in the mode's ink: its outline, where a surface
   turns from the view, and its folds (a cube's edges, where two bodies meet), found pixel by pixel on the surface the
   march met, by asking the field under the neighbouring pixels' rays whether it holds to that surface's tangent plane.
@@ -730,7 +742,7 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   or another file) discards it, and the working view is as it was. The tools' and the board's keys do nothing in it.
 - **The Settings card** is the Display card's component, titled "Settings", docked under Preview's bar at the right
   and closed on every entry. Its sections, parted by hairlines: Orbit (a switch on its heading, off on every entry,
-  with Speed while on); Part colours (Source, then a colour or the palette; none on a board); Lighting (Quality,
+  with Speed while on); a GSL model's Detail; Part colours (Source, then a colour or the palette; none on a board); Lighting (Quality,
   Exposure, Rotation, Softbox, Fill); Background (Colour, Opacity); Floor (a switch on its heading, on by default at
   the model's lowest point, with Colour, Opacity, Placement, Finish). Its Reset takes back only Preview's own changes.
 - **The playbar**, for a file with routines, is one row under the model on the strip's surface, as Quick Edit's bar

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
-import { buildFieldScene, FIELD_CLIP_PLANES, fieldClipUniforms, writeFieldClip } from "./fieldScene.js";
+import { buildFieldScene, FIELD_CLIP_PLANES, FIELD_DETAILS, fieldClipUniforms, writeFieldClip } from "./fieldScene.js";
 
 // A field as the engine answers one, with nothing to march: enough to build its scene.
 const payload = (extra = {}) => ({
@@ -238,7 +238,10 @@ test("a field is three's physical material over the marched surface: every repla
   assert.ok(shader.fragmentShader.startsWith("precision highp sampler3D;\n#define FIELD_CAPS\n// the library"));
   assert.match(shader.fragmentShader, /fieldSurface\(fieldPoint, fieldNormal, fieldDirection, fieldShape\);/);
   assert.match(shader.fragmentShader, /vec3 normal = fieldNormal;/);
-  assert.match(shader.fragmentShader, /vec4 diffuseColor = vec4\( fieldCut && uCapSection > 0\.5 \? uCapColor : uSurface\[fieldShape % 32\], opacity \);/);
+  assert.match(shader.fragmentShader, /vec3 fieldColor = fieldSection \? uCapColor : uSurface\[fieldShape % 32\];/);
+  assert.match(shader.fragmentShader, /vec4 diffuseColor = vec4\( fieldColor, opacity \);/);
+  // A library with no colours or materials of its own is drawn without them.
+  assert.doesNotMatch(shader.fragmentShader, /#define FIELD_OWN_(COLOR|MATERIAL)/);
   assert.doesNotMatch(shader.fragmentShader, /#include <(clipping_planes_fragment|normal_fragment_begin)>/);
   assert.doesNotMatch(shader.fragmentShader, /varying vec3 vViewPosition;/);
   assert.match(shader.vertexShader, /gl_Position = vec4\( position\.xy, 0\.0, 1\.0 \);/);
@@ -286,8 +289,14 @@ test("a field wears the host's look: its fill, its finish, Flat, X-ray's opacity
   assert.deepEqual([material.roughness, material.metalness, material.specularIntensity, material.transparent, material.depthWrite],
     [0.4, 0.1, 0.5, false, true]);
   assert.equal(material.uniforms.uLift.value, 0.05);
+  // Its own colours (Source: Original), shaped by the look as a mesh part's are: the first neutral, the rest told apart.
+  assert.notDeepEqual(colours()[0], colours()[1], "under a look that leaves colours alone, the bodies keep their own");
+  assert.deepEqual(material.uniforms.uOwnColors.value, 1);
+  // A single colour: every body wears the one fill, as a mesh file's bodies do.
+  scene.setSurfaceLook({ ...look, materialSettings: { ...look.materialSettings, overrideSourceColors: true } });
   const [first, second] = colours();
-  assert.deepEqual(first, second, "under a look every body wears the one fill, as a mesh file's bodies do");
+  assert.deepEqual(first, second);
+  assert.deepEqual([material.uniforms.uOwnColors.value, material.uniforms.uOwnFinish.value], [0, 0]);
   // Parts: each its own of the palette.
   scene.setSurfaceLook({ ...look, materialSettings: { ...look.materialSettings, overrideSourceColors: true, cycleColors: true, fillColors: ["#d08040", "#4080d0"] } });
   assert.notDeepEqual(colours()[0], colours()[1]);
@@ -299,4 +308,66 @@ test("a field wears the host's look: its fill, its finish, Flat, X-ray's opacity
   assert.notEqual(material.customProgramCacheKey(), plain);
   scene.setSurfaceLook(null);
   assert.deepEqual([material.opacity, material.transparent, colours()], [1, false, told]);
+});
+
+test("a body wears its own colour and material where the library writes them, asked at the point it is drawn", () => {
+  const entry = { march: "gsl_march", field: "gsl_field", color: "cad_bodyColor", material: "cad_bodyMaterial" };
+  const scene = buildFieldScene(THREE, payload({ code: "// the library", entry, bodies: [{ index: 1, name: "warm" }, { index: 2, name: "cool" }] }));
+  const material = drawn(scene).material;
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  material.onBeforeCompile(shader, null);
+  assert.ok(shader.fragmentShader.startsWith("precision highp sampler3D;\n#define FIELD_CAPS\n#define FIELD_OWN_COLOR\n#define FIELD_OWN_MATERIAL\n// the library"));
+  // The colour at the hit, in sRGB with alpha 0 for none, decoded to linear; shaped and pulled toward a selection.
+  assert.match(shader.fragmentShader, /vec4 fieldOwn = cad_bodyColor\(fieldPoint, uint\(fieldShape\)\);\n\s+if \(fieldOwn\.a > 0\.0\) \{\n\s+vec3 fieldWorn = fieldLinear\(fieldOwn\.rgb\);/);
+  assert.match(shader.fragmentShader, /fieldColor = mix\(fieldWorn, fieldLit\.rgb, fieldLit\.a\);/);
+  // The finish where authored (present), worn into three's own roughness, metalness and glow.
+  assert.match(shader.fragmentShader, /gsl_material fieldMaterial = cad_bodyMaterial\(fieldPoint, uint\(fieldShape\)\);\n\s+fieldFinish = !fieldSection && uOwnFinish > 0\.5 && fieldMaterial\.present > 0\.5;/);
+  assert.match(shader.fragmentShader, /#include <roughnessmap_fragment>\n#ifdef FIELD_OWN_MATERIAL\n\tif \( fieldFinish \) roughnessFactor = clamp\( fieldMaterial\.surface\.x, 0\.045, 1\.0 \);/);
+  assert.match(shader.fragmentShader, /#include <metalnessmap_fragment>\n#ifdef FIELD_OWN_MATERIAL\n\tif \( fieldFinish \) metalnessFactor = clamp\( fieldMaterial\.surface\.y, 0\.0, 1\.0 \);/);
+  assert.match(shader.fragmentShader, /totalEmissiveRadiance \+= fieldLinear\( fieldMaterial\.emissive\.rgb \) \* fieldMaterial\.emissive\.w;/);
+  // What the library writes is its own program: the same code without them compiles another.
+  const plain = buildFieldScene(THREE, payload({ code: "// the library" }));
+  assert.notEqual(drawn(plain).material.customProgramCacheKey(), material.customProgramCacheKey());
+  const { uniforms } = material;
+  const own = () => [uniforms.uOwnColors.value, uniforms.uOwnRaw.value, uniforms.uOwnFinish.value];
+  // As built and in an authored look (Preview): as written. Under the viewer's look: shaped by it, its finish kept.
+  assert.deepEqual(own(), [1, 1, 1]);
+  const look = { materialSettings: { saturation: 1.2, contrast: 1.1, brightness: 1.05, tintStrength: 0.25, defaultColor: "#ff0000", tintMode: "blend" },
+    surface: { style: "shaded", opacity: 1 }, colorPower: 1.1 };
+  scene.setSurfaceLook({ ...look, authored: true });
+  assert.deepEqual(own(), [1, 1, 1]);
+  scene.setSurfaceLook(look);
+  assert.deepEqual(own(), [1, 0, 1]);
+  assert.deepEqual(uniforms.uGrade.value.toArray(), [1.2, 1.1, 1.05, 1.1]);
+  assert.deepEqual([uniforms.uTint.value.toArray(), uniforms.uTintBlend.value], [[1, 0, 0, 0.25], 1]);
+  // X-ray's opacity keeps no finish but the look's, as a mesh's; Parts (and a single colour) fill every body.
+  scene.setSurfaceLook({ ...look, surface: { style: "shaded", opacity: 0.22 } });
+  assert.deepEqual(own(), [1, 0, 0]);
+  scene.setSurfaceLook({ ...look, materialSettings: { ...look.materialSettings, overrideSourceColors: true, cycleColors: true } });
+  assert.deepEqual(own(), [0, 0, 0]);
+  // A selected body's own colour takes the selection's pull, as its fill does.
+  scene.setSurfaceLook(null);
+  scene.setHighlight({ selected: ["warm"] });
+  const [pull, still] = uniforms.uBodyLit.value.slice(1, 3);
+  assert.ok(pull.w > 0 && still.w === 0);
+});
+
+test("a field's Detail is what each ray asks of gsl's march: everything, or what a pixel can show, at fewer steps", () => {
+  const scene = buildFieldScene(THREE, payload({ code: "// the library" }));
+  const { uniforms } = drawn(scene).material;
+  const asked = () => [scene.detail(), uniforms.uDetail.value.toArray(), uniforms.uDetailSteps.value];
+  // Full until told: gsl's vec4(0), nothing let go.
+  assert.deepEqual(asked(), ["full", [0, 0, 0, 0], 1]);
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  drawn(scene).material.onBeforeCompile(shader, null);
+  assert.match(shader.fragmentShader, /gsl_march\(origin, direction, tEntry, tExit, pixelScale, uOrthographic, stepScale \* uDetailSteps, uDetail\);/);
+  // Balanced: gsl's own viewer's rungs (displacement, textures, the `.simple` stand-in, vanishing), in pixels.
+  scene.setDetail("balanced");
+  assert.deepEqual(asked(), ["balanced", [128, 16, 32, 4], 1]);
+  scene.setDetail("fast");
+  assert.deepEqual(asked(), ["fast", [...FIELD_DETAILS.fast.rungs], 0.75]);
+  // Preview's sibling asks as its editor does; a word it does not know is Full.
+  assert.equal(scene.createSibling().detail(), "fast");
+  scene.setDetail("most");
+  assert.deepEqual(asked(), ["full", [0, 0, 0, 0], 1]);
 });

@@ -20,11 +20,13 @@
 // Flat, X-ray's opacity, a surface model) reach it as they reach a mesh, and Preview's studio too.
 // The edges a display mode draws are found on the field itself (`fieldEdge`, `setEdgeLook`).
 
+import { resolveColorGrading } from "../../common/colorGrading.js";
 import { PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_HIGHLIGHT_BLEND } from "../viewer/partHighlight.js";
 import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
 import { SECTION_CAP_COLOR } from "../viewer/sectionCaps.js";
 import { SURFACE_BRDFS } from "../viewer/surfaceBrdf.js";
-import { resolveMaterialFillBaseColor } from "../viewer/surfaceMaterials.js";
+import { createSafeColor } from "../viewer/stageTheme.js";
+import { resolveMaterialFillBaseColor, shapeSourceColor } from "../viewer/surfaceMaterials.js";
 import { selectionColorsFor } from "../viewportTheme.js";
 import { createFieldQuality } from "./fieldQuality.js";
 
@@ -52,6 +54,21 @@ const VERTEX = "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }";
 export const FIELD_CLIP_PLANES = 4;
 // How many bodies have a colour of their own, by their index: one past it shares the colour of the one 32 before it.
 export const FIELD_SURFACE_SLOTS = 32;
+
+/**
+ * A field's **Detail** (the Display card's, and Preview's): how much of the model each ray asks for. `rungs`, in pixels on
+ * screen, are where gsl's march lets a feature go (`gsl_march`'s `detail`): a displacement narrower than x, a texture
+ * finer than y, a body smaller than z (drawn as its `.simple` stand-in, where it has one) and a body smaller than w (left
+ * out); 0 keeps it. `steps` scales the march's step budget, under the draft's own (`fieldQuality.js`). Full asks for
+ * everything; Balanced lets go what a pixel cannot show, at the rungs gsl's own viewer uses; Fast lets go twice as much
+ * and takes fewer steps.
+ */
+export const FIELD_DETAILS = Object.freeze({
+  full: Object.freeze({ rungs: Object.freeze([0, 0, 0, 0]), steps: 1 }),
+  balanced: Object.freeze({ rungs: Object.freeze([128, 16, 32, 4]), steps: 1 }),
+  fast: Object.freeze({ rungs: Object.freeze([256, 32, 64, 8]), steps: 0.75 })
+});
+export const FIELD_DETAIL_DEFAULT = "full";
 export const FIELD_CLIP_GLSL = `
 uniform vec4 uClip[${FIELD_CLIP_PLANES}];
 uniform int uClipCount;
@@ -92,6 +109,8 @@ const CAST = `
 uniform vec3 uBoxMin;
 uniform vec3 uBoxMax;
 uniform float uOrthographic;
+uniform vec4 uDetail;
+uniform float uDetailSteps;
 bool fieldCut = false;
 
 bool fieldCast(vec3 origin, vec3 direction, float pixelScale, float stepScale, out float t, out vec3 normal, out int shape) {
@@ -113,7 +132,7 @@ bool fieldCast(vec3 origin, vec3 direction, float pixelScale, float stepScale, o
     if (cut.distance_ < 0.0) { t = tEntry; normal = -cap; shape = int(cut.shapeIndex); fieldCut = true; return true; }
   }
 #endif
-  gsl_hit hit = gsl_march(origin, direction, tEntry, tExit, pixelScale, uOrthographic, stepScale, vec4(0.0));
+  gsl_hit hit = gsl_march(origin, direction, tEntry, tExit, pixelScale, uOrthographic, stepScale * uDetailSteps, uDetail);
   if (!hit.hit) { return false; }
   t = hit.t;
   normal = normalize(hit.gradient);
@@ -224,6 +243,32 @@ float fieldEdge(vec3 point, vec3 normal) {
 }
 `;
 
+// A body's own colour and material, where gsl wrote them (`entry.color`, `entry.material`: `cad_bodyColor`,
+// `cad_bodyMaterial`, asked at the point, so a colour may vary over a body). A colour is sRGB (alpha 0: none of its
+// own), worn as a mesh part's source colour is (`viewer/surfaceLook.js`): as written in an authored look (Preview),
+// else tinted and graded by the look's settings as `shapeSourceColor` does (tint, then saturation in HSL, contrast and
+// brightness), raised to the look's colour power unless its finish is worn, the look's fill in its place when the look
+// paints every part (`uOwnColors` 0), and pulled toward the selection's colour as its body is (`uBodyLit`: the colour
+// and blend). A material's finish (roughness, metalness, glow) is worn where a mesh's authored finish is kept
+// (`uOwnFinish`); its ior, transmission, absorption and displacement are not drawn.
+const OWN = `
+vec3 fieldLinear(vec3 srgb) {
+  vec3 c = clamp(srgb, 0.0, 1.0);
+  return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+}
+vec3 fieldGraded(vec3 color) {
+  vec3 c = uTintBlend > 0.5 ? mix(color, uTint.rgb, uTint.w) : mix(color, color * uTint.rgb, uTint.w);
+  // HSL's saturation scaled at its hue and lightness: each channel's distance from the lightness, scaled.
+  float high = max(max(c.r, c.g), c.b), low = min(min(c.r, c.g), c.b);
+  float light = (high + low) * 0.5, span = 1.0 - abs(2.0 * light - 1.0);
+  if (high > low && span > 0.0) {
+    float saturation = (high - low) / span;
+    c = vec3(light) + (c - vec3(light)) * (min(saturation * uGrade.x, 1.0) / saturation);
+  }
+  return clamp(((c - 0.5) * uGrade.y + 0.5) * uGrade.z, 0.0, 1.0);
+}
+`;
+
 // The field lit as a mesh is: three's physical program, its triangle's position, normal and colour
 // replaced by the marched surface's. Each pair is one replacement of three's own text, written against
 // three r187's `meshphysical` chunks: a three whose program has not the text a replacement names is
@@ -237,7 +282,14 @@ uniform float uEdges;
 uniform vec3 uEdgeColor;
 uniform float uCapSection;
 uniform vec3 uCapColor;
-${EDGE}`;
+uniform float uOwnColors;
+uniform float uOwnRaw;
+uniform float uOwnFinish;
+uniform vec4 uGrade;
+uniform vec4 uTint;
+uniform float uTintBlend;
+uniform vec4 uBodyLit[${FIELD_SURFACE_SLOTS}];
+${EDGE}${OWN}`;
 export const FIELD_LIT_FRAGMENT = Object.freeze([
   // The view position is the marched point's, not a varying of the triangle that covers the view.
   ["varying vec3 vViewPosition;", "vec3 vViewPosition;"],
@@ -248,15 +300,40 @@ export const FIELD_LIT_FRAGMENT = Object.freeze([
   int fieldShape;
   fieldSurface(fieldPoint, fieldNormal, fieldDirection, fieldShape);
   float fieldInk = uEdges > 0.5 ? fieldEdge(fieldPoint, fieldNormal) : 0.0;
+  bool fieldSection = fieldCut && uCapSection > 0.5;
+  vec3 fieldColor = fieldSection ? uCapColor : uSurface[fieldShape % ${FIELD_SURFACE_SLOTS}];
+  bool fieldFinish = false;
+#ifdef FIELD_OWN_MATERIAL
+  gsl_material fieldMaterial = cad_bodyMaterial(fieldPoint, uint(fieldShape));
+  fieldFinish = !fieldSection && uOwnFinish > 0.5 && fieldMaterial.present > 0.5;
+#endif
+#ifdef FIELD_OWN_COLOR
+  if (!fieldSection && uOwnColors > 0.5) {
+    vec4 fieldOwn = cad_bodyColor(fieldPoint, uint(fieldShape));
+    if (fieldOwn.a > 0.0) {
+      vec3 fieldWorn = fieldLinear(fieldOwn.rgb);
+      if (uOwnRaw < 0.5) fieldWorn = fieldGraded(fieldWorn);
+      if (!fieldFinish) fieldWorn = pow(fieldWorn, vec3(uGrade.w));
+      vec4 fieldLit = uBodyLit[fieldShape % ${FIELD_SURFACE_SLOTS}];
+      fieldColor = mix(fieldWorn, fieldLit.rgb, fieldLit.a);
+    }
+  }
+#endif
   vViewPosition = -(uSceneToView * vec4(fieldPoint, 1.0)).xyz;
   fieldNormal = normalize(mat3(uSceneToView) * fieldNormal);`],
-  // A cut (Clip's cap) in the one section colour, unless Part colours are on: then in its body's, as every surface is.
-  ["vec4 diffuseColor = vec4( diffuse, opacity );",
-    `vec4 diffuseColor = vec4( fieldCut && uCapSection > 0.5 ? uCapColor : uSurface[fieldShape % ${FIELD_SURFACE_SLOTS}], opacity );`],
+  // Each body's colour (`fieldColor`: its fill, or its own; a cut, Clip's cap, in the one section colour unless Part
+  // colours are on: then in its body's, as every surface is).
+  ["vec4 diffuseColor = vec4( diffuse, opacity );", "vec4 diffuseColor = vec4( fieldColor, opacity );"],
+  // A body's own finish, where it is worn.
+  ["#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n#ifdef FIELD_OWN_MATERIAL\n\tif ( fieldFinish ) roughnessFactor = clamp( fieldMaterial.surface.x, 0.045, 1.0 );\n#endif"],
+  ["#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n#ifdef FIELD_OWN_MATERIAL\n\tif ( fieldFinish ) metalnessFactor = clamp( fieldMaterial.surface.y, 0.0, 1.0 );\n#endif"],
   // A section cuts the field along its ray (`fieldClipped`), never the triangle.
   ["#include <clipping_planes_fragment>", ""],
   // The look's lift: a trace of the surface's own colour (`surfaceLook.js`).
-  ["vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = diffuseColor.rgb * uLift;"],
+  ["vec3 totalEmissiveRadiance = emissive;", `vec3 totalEmissiveRadiance = diffuseColor.rgb * uLift;
+#ifdef FIELD_OWN_MATERIAL
+	if ( fieldFinish ) totalEmissiveRadiance += fieldLinear( fieldMaterial.emissive.rgb ) * fieldMaterial.emissive.w;
+#endif`],
   ["#include <normal_fragment_begin>", "float faceDirection = 1.0;\n\tvec3 normal = fieldNormal;\n\tvec3 nonPerturbedNormal = normal;"],
   // "Flat": colour without shading. An edge the mode draws (`fieldEdge`) in its ink, opaque through X-ray's surface.
   ["#include <opaque_fragment>", `if ( uFlat > 0.5 ) { outgoingLight = diffuseColor.rgb; }
@@ -432,6 +509,8 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uBoxMax: { value: new THREE.Vector3(x1, y1, z1) },
     uOrthographic: { value: 0 },
     uStepScale: { value: 1 },
+    uDetail: { value: new THREE.Vector4(...FIELD_DETAILS[FIELD_DETAIL_DEFAULT].rungs) },
+    uDetailSteps: { value: FIELD_DETAILS[FIELD_DETAIL_DEFAULT].steps },
     uSceneToView: { value: new THREE.Matrix4() },
     uRayOrigin: { value: new THREE.Vector3() },
     uRayDirection: { value: new THREE.Vector3(0, 0, -1) },
@@ -442,6 +521,13 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uEdgeColor: { value: new THREE.Color(EDGE_INK) },
     uCapSection: { value: 1 },
     uCapColor: { value: new THREE.Color(SECTION_CAP_COLOR) },
+    uOwnColors: { value: 1 },
+    uOwnRaw: { value: 1 },
+    uOwnFinish: { value: 1 },
+    uGrade: { value: new THREE.Vector4(1, 1, 1, 1) },
+    uTint: { value: new THREE.Vector4(1, 1, 1, 0) },
+    uTintBlend: { value: 1 },
+    uBodyLit: { value: Array.from({ length: FIELD_SURFACE_SLOTS }, () => new THREE.Vector4()) },
     uSurface: { value: SURFACES.map((rgb) => new THREE.Vector3(...rgb)) },
     uFieldHidden: { value: 0 },
     ...fieldClipUniforms(THREE)
@@ -462,7 +548,10 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   // leave out the whole field.
   const hideable = VISIBLE_HOOK.test(payload.code);
   const code = hideable ? payload.code.replace(VISIBLE_HOOK, VISIBLE_BY_MASK) : payload.code;
-  const library = `precision highp sampler3D;\n${payload.entry?.field === "gsl_field" ? "#define FIELD_CAPS\n" : ""}${code}\n${FIELD_CLIP_GLSL}`;
+  // What the library offers beyond the march: the field itself (a cut is capped by it), a body's own colour and material.
+  const defines = [payload.entry?.field === "gsl_field" ? "FIELD_CAPS" : "", payload.entry?.color === "cad_bodyColor" ? "FIELD_OWN_COLOR" : "",
+    payload.entry?.material === "cad_bodyMaterial" ? "FIELD_OWN_MATERIAL" : ""].filter(Boolean).map(name => `#define ${name}\n`).join("");
+  const library = `precision highp sampler3D;\n${defines}${code}\n${FIELD_CLIP_GLSL}`;
   const dressed = litMaterial(THREE, uniforms, group, `${library}\n${CAST}\n${SURFACE}`);
   const material = dressed.material;
   // The same field drawn as its depth along the view, and one ray of it cast for a pick: the same
@@ -600,6 +689,7 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   const base = SURFACES.map(rgb => new THREE.Color(...rgb));
   let scheme = "light";
   let ink = { hovered: [], selected: [] };
+  let detail = FIELD_DETAIL_DEFAULT;
   const paint = () => {
     const colors = selectionColorsFor(scheme);
     const hover = new THREE.Color(colors.hover), picked = new THREE.Color(colors.meshFill);
@@ -610,6 +700,9 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       const body = [...pulled.keys()].map(id => byId.get(id)).find(candidate => candidate.index % FIELD_SURFACE_SLOTS === slot);
       const worn = body ? colour.clone().lerp(...pulled.get(body.id)) : colour;
       uniforms.uSurface.value[slot].set(worn.r, worn.g, worn.b);
+      // A body in its own colour takes the same highlight in the shader (`uBodyLit`).
+      const [lit, blend] = body ? pulled.get(body.id) : [colour, 0];
+      uniforms.uBodyLit.value[slot].set(lit.r, lit.g, lit.b, blend);
     });
   };
   const object3D = new THREE.Group();
@@ -708,12 +801,27 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       scheme = look?.scheme === "dark" ? "dark" : "light";
       const settings = look?.materialSettings || {};
       const power = Number(look?.colorPower) > 0 ? Number(look.colorPower) : 1;
+      // As a mesh part's colours are (`viewer/surfaceLook.js`): a look that paints every part (Parts, a single colour)
+      // fills each body; any other leaves a body its own colour (the shader's, where gsl wrote one) or else the
+      // field's own (`SURFACES`), as written in an authored look (Preview) and shaped by the look's settings in any other.
+      const authoredLook = !look || look.authored === true;
+      const forceFill = Boolean(look) && settings.overrideSourceColors === true;
       base.forEach((colour, slot) => {
-        if (!look) { colour.setRGB(...SURFACES[slot]); return; }
-        const found = resolveMaterialFillBaseColor(THREE, settings, settings.cycleColors === true ? Math.max(slot - 1, 0) : 0);
+        colour.setRGB(...SURFACES[slot]);
+        if (!look) return;
+        const found = forceFill ? resolveMaterialFillBaseColor(THREE, settings, settings.cycleColors === true ? Math.max(slot - 1, 0) : 0)
+          : authoredLook ? colour : shapeSourceColor(THREE, colour, settings);
         colour.setRGB(found.r ** power, found.g ** power, found.b ** power);
       });
       const number = (value, fallback) => (value != null && Number.isFinite(Number(value)) ? Number(value) : fallback);
+      const grading = resolveColorGrading(look && !authoredLook ? settings : {});
+      const tinted = look && !authoredLook;
+      uniforms.uOwnColors.value = forceFill ? 0 : 1;
+      uniforms.uOwnRaw.value = tinted ? 0 : 1;
+      uniforms.uGrade.value.set(grading.saturation, grading.contrast, grading.brightness, power);
+      const tint = createSafeColor(THREE, settings.defaultColor, "#ffffff");
+      uniforms.uTint.value.set(tint.r, tint.g, tint.b, tinted ? clamp01(Number(settings.tintStrength) || 0) : 0);
+      uniforms.uTintBlend.value = settings.tintMode === "blend" ? 1 : 0;
       material.roughness = look ? clamp01(settings.roughness) : 1;
       material.metalness = look ? clamp01(settings.metalness) : 0;
       material.clearcoat = look ? clamp01(settings.clearcoat) : 0;
@@ -727,6 +835,7 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       if (material.transparent !== seeThrough) { material.transparent = seeThrough; material.needsUpdate = true; }
       material.opacity = opacity;
       material.depthWrite = !seeThrough;
+      uniforms.uOwnFinish.value = authoredLook || (look.finishes !== false && !forceFill && !seeThrough) ? 1 : 0;
       const model = look?.brdf ? SURFACE_BRDFS[look.brdf] || null : null;
       model?.prepare(THREE);
       dressed.setModel(model);
@@ -756,8 +865,16 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       const sibling = buildFieldScene(THREE, payload, textures, { now });
       for (const [name, member] of sliders) sibling.setParameter(name, Number(member.uniform.value));
       if (clock) sibling.setTime(Number(clock.uniform.value));
+      sibling.setDetail(detail);
       return sibling;
     },
+    /** The view's Detail (`FIELD_DETAILS`: "full", "balanced", "fast"); another word is Full. */
+    setDetail(next) {
+      detail = Object.hasOwn(FIELD_DETAILS, next) ? next : FIELD_DETAIL_DEFAULT;
+      uniforms.uDetail.value.set(...FIELD_DETAILS[detail].rungs);
+      uniforms.uDetailSteps.value = FIELD_DETAILS[detail].steps;
+    },
+    detail: () => detail,
     /** How much of the GPU a frame takes (`fieldQuality.js`): its draft's pixel ratio cap, read by the view. */
     quality,
     /**
