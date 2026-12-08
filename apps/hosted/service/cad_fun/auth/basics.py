@@ -25,7 +25,7 @@ from urllib.parse import parse_qsl, quote
 
 __all__ = ["REFUSALS", "base64url", "challenge", "client_address", "client_key", "cookie", "escape", "fields",
            "form_pairs", "json_answer", "new_id", "next_path", "origin_of", "page", "random_string", "redirect",
-           "refuse", "said_length", "same", "same_origin", "secret", "send", "sha256", "stamp", "url_encode"]
+           "refuse", "said_length", "same", "same_origin", "secret", "send", "sha256", "signing_in", "stamp", "url_encode"]
 
 # --- random values and digests -------------------------------------------------------------------------------------
 
@@ -107,6 +107,16 @@ def client_address(request: Any) -> str:
 def origin_of(request: Any) -> str:
     """The request's own origin: the host CloudFront was asked for (``x-forwarded-host``), else the request's."""
     return f"https://{request.header('x-forwarded-host') or request.header('host')}"
+
+
+# The origin a bare ``cad login`` signs in to: the command's own remote, where it is told no other.
+CAD_FUN = "https://cad.fun"
+
+
+def signing_in(origin: str) -> tuple[str, str]:
+    """What a client is told to sign in to the service at ``origin`` with: the service's name (cad.fun's, else its
+    origin) and the command (``cad login``, naming the origin where it is not cad.fun's: a bare one signs in there)."""
+    return ("cad.fun", "cad login") if origin == CAD_FUN else (origin, f"cad login {origin}")
 
 
 def same_origin(request: Any) -> bool:

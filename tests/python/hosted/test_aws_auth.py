@@ -106,8 +106,11 @@ class RouterTest(unittest.TestCase):
         answered = self.service.call("GET", "/v1/account")
         self.assertEqual(answered["statusCode"], 401)
         self.assertEqual(answered["headers"]["www-authenticate"], "Bearer")
-        self.assertEqual(payload(answered), {"error": "unauthorized",
-                                             "hint": "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN."})
+        # A stage names its own origin, and cad login told it: a bare one signs in to cad.fun.
+        self.assertEqual(payload(answered), {"error": "unauthorized", "hint": f"Sign in to {ORIGIN} first: cad login "
+                                                                              f"{ORIGIN}, or a token in CAD_TOKEN."})
+        self.assertEqual(payload(self.service.call("GET", "/v1/account", host="cad.fun"))["hint"],
+                         "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.")
         read = self.service.call("GET", "/v1/account", token=self.service.token(self.alice))
         self.assertEqual(payload(read), {"id": self.alice, "email": "alice@example.com", "name": "alice",
                                          "identities": ["github"]})
@@ -118,6 +121,9 @@ class RouterTest(unittest.TestCase):
         answered = self.service.call("GET", "/v1/tokens", token=self.service.token(self.alice))
         self.assertEqual(answered["statusCode"], 403)
         self.assertEqual(payload(answered)["hint"],
+                         f"/v1/tokens answers only the browser signed in to {ORIGIN}, at /account.")
+        self.assertEqual(payload(self.service.call("GET", "/v1/tokens", token=self.service.token(self.alice),
+                                                   host="cad.fun"))["hint"],
                          "/v1/tokens answers only the browser signed in to cad.fun, at /account.")
 
     def test_other_paths_are_the_route_tables(self) -> None:
@@ -166,6 +172,8 @@ class MetadataTest(unittest.TestCase):
                 self.assertEqual(answered["headers"]["www-authenticate"],
                                  f'Bearer realm="OAuth", resource_metadata="{ORIGIN}/.well-known/oauth-protected-'
                                  f'resource/mcp"{error}, scope="cad:read cad:build"')
+                self.assertTrue(payload(answered)["hint"].startswith(f"Sign in to {ORIGIN}: "))
+        self.assertTrue(payload(service.call("POST", "/mcp", host="cad.fun"))["hint"].startswith("Sign in to cad.fun: "))
         token = service.token(service.account("alice"))
         self.assertEqual(payload(pinged(service, token)), {"jsonrpc": "2.0", "id": 1, "result": {}})
 
