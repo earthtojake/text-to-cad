@@ -511,25 +511,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         if (disposed) throw abortError();
       }
     },
-    async setFieldParameters(file, values, { expected, signal } = {}) {
-      // A GSL model's sliders saved (`POST <document>/parameters`): the SERVER writes each value into the
-      // number of its slider's assignment in the file, where the file's bytes are still `expected` (the
-      // sha256 the page knows it by: its row's `hash`), and answers `{ revision, written }`. The catalog is
-      // read again before it answers, so the page's revision of the file is the new one and the field the
-      // page draws is read again. The request names sliders and numbers alone, and the bytes it was read at.
-      // A refusal carries the server's `code` (`file_changed`, `unknown_parameter`, `not_a_number`,
-      // `out_of_range`, `not_writable`) on the error raised, with its `hint`; its message is the server's own.
-      if (!file) throw new Error('Missing file');
-      const named = values && typeof values === 'object' && !Array.isArray(values) ? Object.entries(values) : [];
-      if (!named.length || !named.every(([, value]) => typeof value === 'number' && Number.isFinite(value))) {
-        throw new TypeError('A parameter takes a finite number.');
-      }
-      if (typeof expected !== 'string' || !expected) throw new TypeError('A save names the revision of the file it was read at.');
-      const api = await documentApi(file, { signal, operation: 'parameters' });
-      const answer = await parameterRequest(`${api}/parameters`, { values: Object.fromEntries(named), expected }, signal, 'parameters');
-      try { await refresh({ file, signal, markRefreshing: false }); } catch { /* the next poll reads it; the save stands */ }
-      return answer;
-    },
     async fieldTexture(file, name, { signal } = {}) {
       // One texture a field reads (`GET <document>/field/textures/<name>`), as its raw texels.
       if (!file) throw new Error('Missing file');

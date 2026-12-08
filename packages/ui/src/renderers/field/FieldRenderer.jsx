@@ -112,10 +112,9 @@ function FieldSurface({ view, data }) {
   }, [scene, edgesKey]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,
-  // and Save writes the values into the file the field drawn was read from (`loaded.revision`).
-  // Read from the payload, the tab is there before the field's program has compiled.
-  const parameters = useFieldParameters({ client: document.client, file: view.file.path, sliders: loaded.payload?.sliders || null, scene,
-    revision: loaded.revision, onChange: requestFrame });
+  // never saved; Quick Edit tells the agent of each (`promptNotes`). Read from the payload, the tab is there before the
+  // field's program has compiled.
+  const parameters = useFieldParameters({ file: view.file.path, sliders: loaded.payload?.sliders || null, scene, onChange: requestFrame });
   const fileSections = parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
   const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: selection.clear });

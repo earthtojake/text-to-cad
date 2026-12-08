@@ -715,7 +715,6 @@ export default {
   "parameters.error.not_a_number": "올바른 숫자가 아닌 값이 있습니다.",
   "parameters.error.out_of_range": "범위를 벗어난 값이 있습니다.",
   "parameters.error.script_changed": "스크립트가 바뀌었습니다. 다시 실행하세요.",
-  "parameters.error.file_changed": "파일이 바뀌었습니다. 다시 저장하세요.",
   "parameters.error.busy": "빌드 중입니다. 잠시 후 다시 시도하세요.",
   "parameters.error.build_failed": "이 값으로는 빌드되지 않습니다.",
   "parameters.error.preview_build_failed": "이 값으로는 빌드되지 않습니다.",

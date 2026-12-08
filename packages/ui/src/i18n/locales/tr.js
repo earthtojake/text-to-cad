@@ -742,7 +742,6 @@ export default {
   "parameters.error.not_a_number": "Bir değer geçerli bir sayı değil.",
   "parameters.error.out_of_range": "Bir değer aralığın dışında.",
   "parameters.error.script_changed": "Betik değişmiş. Yeniden çalıştırın.",
-  "parameters.error.file_changed": "Dosya değişmiş. Yeniden kaydedin.",
   "parameters.error.busy": "Oluşturma sürüyor. Kısa süre sonra yeniden deneyin.",
   "parameters.error.build_failed": "Bu değerlerle oluşturma yapılamıyor.",
   "parameters.error.preview_build_failed": "Bu değerlerle oluşturma yapılamıyor.",

@@ -43,9 +43,8 @@ const GSL_PULSE = JSON.parse(await readFile(new URL('./__fixtures__/pulse.gsl.fi
 // (`__fixtures__/pair.gsl`): its union asks gsl's hook which bodies are shown.
 const GSL_PAIR = JSON.parse(await readFile(new URL('./__fixtures__/pair.gsl.field.json', import.meta.url), 'utf8'));
 
-// What the routes answer now, and what was asked of them: each request, and the body of each Save.
+// What the routes answer now, and what was asked of them: each request.
 let served = { status: 200, body: field() };
-const saves = [];
 // A texture's answer waits for this, where it is set: the scene waits for its textures, the panel does not.
 let textureGate = null;
 const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500px !important; }</style>';
@@ -66,18 +65,8 @@ before(async () => {
       // One half-float texel, the one texture a test's field names.
       Promise.resolve(textureGate).then(() => { response.setHeader('Content-Type', 'application/octet-stream'); response.end(Buffer.alloc(2)); });
     }
-    else if (url.pathname.endsWith('/api/v1/documents/gsl/ball/parameters') && request.method === 'POST') {
-      // A Save: the file written at its values, and its next revision a field of them, as the server's route answers.
-      const chunks = [];
-      request.on('data', chunk => chunks.push(chunk));
-      request.on('end', () => {
-        const asked = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-        saves.push({ guard: request.headers['x-cad-viewer'] || '', ...asked });
-        const before = served.body.sliders[0].value;
-        served = { status: 200, body: field({ key: `k${saves.length + 1}`, sliders: [{ ...served.body.sliders[0], value: asked.values.r }] }) };
-        json(200, { revision: `ball-${served.body.key}`, written: [{ name: 'r', from: before, to: asked.values.r, file: 'ball.gsl' }] });
-      });
-    }
+    // A Quick Edit's files, answered inline: what Copy hands the clipboard waits for them.
+    else if (url.pathname.endsWith('/api/v1/local/prompt-files') && request.method === 'POST') json(200, { ok: true, inline: '{}' });
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       const entry = { kind: 'gsl', file: '/models/ball.gsl', url: '/ball.gsl', hash: `ball-${served.body.key || 'none'}`, bytes: 80 };
       json(200, { documents: [{ entry, revision: entry.hash }] });
@@ -102,6 +91,7 @@ async function open(t) {
   page.on('console', message => { if (message.type() === 'error' && /shader|WebGL|GLSL/i.test(message.text())) errors.push(message.text()); });
   await page.addInitScript(() => {
     window.Worker = undefined;
+    window.__cadPromptDestination = 'clipboard';
     for (const name of ['localStorage', 'sessionStorage']) {
       Object.defineProperty(window, name, { get() { throw new Error(`Renderer accessed ${name}`); } });
     }
@@ -277,15 +267,25 @@ test('the panel is there from the first frame, and the Params tab as soon as the
   assert.deepEqual(errors, []);
 });
 
-test('a ranged name is a slider of the Params tab: it moves the field at once, Reset puts it back, and Save writes the file', async (t) => {
+// Quick Edit's text as Copy hands it to the clipboard (the harness keeps what it was given).
+async function copiedPrompt(page, pane) {
+  const before = await page.evaluate(() => window.cadHarness.promptMessages.length);
+  // Pressed as a person presses it, with no pointer resting on it (the last press's tooltip would cover the next).
+  await pane.locator('[data-quick-edit-action="copy"]:not([disabled])').evaluate(button => button.click());
+  await page.waitForFunction(count => window.cadHarness.promptMessages.length > count, before);
+  return page.evaluate(() => window.cadHarness.promptMessages.at(-1));
+}
+
+test('a ranged name is a slider of the Params tab: it moves the field at once, Reset puts it back, there is no Save, and Quick Edit names the drafts', async (t) => {
   served = { status: 200, body: field() };
-  saves.length = 0;
   const { page, errors, pane } = await open(t);
   await ready(pane);
   const radius = async () => drawnBox(await capture(page)).radius;
   const at = await radius();
   const slider = await openParameters(pane);
   assert.equal(await slider.getAttribute('aria-valuenow'), '6');
+  // The foot is Reset alone: a .gsl file is changed by the agent.
+  assert.deepEqual([await pane.locator('[data-parameters-reset]').count(), await pane.locator('[data-parameters-save]').count()], [1, 0]);
   // To its far end: the ball is drawn at the new radius with no request, the field's uniform written.
   const asked = requests.length;
   await slider.focus();
@@ -293,29 +293,21 @@ test('a ranged name is a slider of the Params tab: it moves the field at once, R
   await page.waitForFunction(() => document.querySelector('[data-parameter="r"] [role="slider"]')?.getAttribute('aria-valuenow') === '18');
   await waitFor(async () => (await radius()) > at * 2, 'the ball grows to the slider\'s radius');
   assert.deepEqual(requests.slice(asked), [], 'a slider moved asks nothing of the server');
-  // Reset: the file's value, on the control and in the picture.
+  // Every Quick Edit message sent while it differs names the draft and the file's value.
+  const line = 'Set in the viewer\'s Params tab, not in ball.gsl: r = 18.0 (was 6.0); write them into the file if the message asks for them';
+  assert.ok((await copiedPrompt(page, pane)).includes(line), 'the first message names the draft');
+  assert.ok((await copiedPrompt(page, pane)).includes(line), 'and the next, while it differs');
+  // Reset: the file's value, on the control and in the picture, and nothing for the agent.
   await pane.locator('[data-parameters-reset]').click();
   await page.waitForFunction(() => document.querySelector('[data-parameter="r"] [role="slider"]')?.getAttribute('aria-valuenow') === '6');
   await waitFor(async () => Math.abs((await radius()) - at) <= 2, 'the ball is back at the file\'s radius');
-  // Save: one guarded request of the name, the number and the bytes the field was read from; the field of the file's
-  // next revision is read and drawn at it, and the tab says Saved.
-  await slider.press('End');
-  await pane.locator('[data-parameters-save]:not([disabled])').click();
-  await pane.locator('[data-parameters-status]', { hasText: 'Saved' }).waitFor();
-  assert.deepEqual(saves, [{ guard: '1', values: { r: 18 }, expected: 'ball-k1' }]);
-  await waitFor(() => requests.filter(request => request.endsWith('/field')).length === 2, 'the field of the new revision is read');
-  assert.equal(await slider.getAttribute('aria-valuenow'), '18');
-  assert.equal(await pane.locator('[data-parameters-save]').isDisabled(), true, 'nothing left to save');
-  // The host's capture waits for the field of the new revision: it refuses while that loads, and is asked again.
-  await waitFor(async () => {
-    try { return (await radius()) > at * 2; } catch (error) { if (/finish loading/.test(error.message)) return false; throw error; }
-  }, 'drawn at the saved radius');
+  assert.ok(!(await copiedPrompt(page, pane)).includes('Params tab'), 'no draft, no line');
+  assert.ok(!requests.some(request => request.endsWith('/parameters')), 'nothing is ever written');
   assert.deepEqual(errors, []);
 });
 
-test('a slider the file writes as whole numbers (a count) shows no decimal, steps by 1 and is saved as a whole number', async (t) => {
+test('a slider the file writes as whole numbers (a count) shows no decimal, steps by 1, and is named to the agent as a whole number', async (t) => {
   served = { status: 200, body: field({ sliders: [{ name: 'r', uniform: 'r', type: 'f32', offset: 4, value: 6, min: 2, max: 18, integer: true }] }) };
-  saves.length = 0;
   const { page, errors, pane } = await open(t);
   await ready(pane);
   const slider = await openParameters(pane);
@@ -325,9 +317,7 @@ test('a slider the file writes as whole numbers (a count) shows no decimal, step
   await slider.press('ArrowRight');
   await page.waitForFunction(() => document.querySelector('[data-parameter="r"] [role="slider"]')?.getAttribute('aria-valuenow') === '7');
   assert.equal(await text.inputValue(), '7');
-  await pane.locator('[data-parameters-save]:not([disabled])').click();
-  await pane.locator('[data-parameters-status]', { hasText: 'Saved' }).waitFor();
-  assert.deepEqual(saves.map(save => save.values), [{ r: 7 }]);
+  assert.ok((await copiedPrompt(page, pane)).includes('r = 7 (was 6)'));
   // A slider of the same range the file writes with points (no `integer`) is a float: its value shows its decimal.
   await page.close();
   served = { status: 200, body: field() };

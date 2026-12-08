@@ -716,7 +716,6 @@ export default {
   "parameters.error.not_a_number": "有值不是有效数字。",
   "parameters.error.out_of_range": "有值超出范围。",
   "parameters.error.script_changed": "脚本已更改。请重新运行。",
-  "parameters.error.file_changed": "文件已更改。请再次保存。",
   "parameters.error.busy": "正在构建。请稍后重试。",
   "parameters.error.build_failed": "这些值无法构建。",
   "parameters.error.preview_build_failed": "这些值无法构建。",

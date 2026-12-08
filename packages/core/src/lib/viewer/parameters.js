@@ -4,17 +4,14 @@
 // them, and saves the changed ones in one request; these are the rules every page holds them by (a
 // value as a parameter takes it, its step, its text, what a save sends, what an agent is told). An
 // engine document's are read from its structure (`lib/xbf/xbfParameters.js`), a GSL model's from its
-// field's sliders. Nothing here draws or fetches.
+// field's sliders, which are drawn at their drafts and never saved (`draftedParametersNote`). Nothing
+// here draws or fetches.
 
 /** Why a parameter cannot be written, the engine's closed set (any other reads as read-only, unexplained). */
 export const PARAMETER_REASONS = Object.freeze(["file", "no_worker", "shared", "expression"]);
-/**
- * Why a save was refused, the engine's closed set of `code`s; `file_changed` is a GSL model's alone (its sliders
- * are written into the file the page read, and a file since changed is refused).
- */
+/** Why a save was refused, the engine's closed set of `code`s. */
 export const PARAMETER_REFUSALS = Object.freeze([
-  "no_worker", "unknown_parameter", "not_writable", "not_a_number", "out_of_range", "script_changed", "busy", "build_failed",
-  "file_changed"
+  "no_worker", "unknown_parameter", "not_writable", "not_a_number", "out_of_range", "script_changed", "busy", "build_failed"
 ]);
 // A float is written with at most this many decimals (the engine's own rounding of what it writes).
 const FLOAT_DECIMALS = 6;
@@ -150,14 +147,11 @@ const baseName = file => String(file || "").replace(/\\/g, "/").split("/").pop()
  * agent does with them ("Saved from the viewer since your last edit: wall 2 -> 2.5 (bracket.py); the
  * script holds these values and is built at them: read it again before you edit it, and keep them"),
  * so the line alone says what it means. Saves of one parameter that follow on from each other read as
- * one change, and a value saved back to where it began is left out. "" for nothing to say. `file`: the
- * values are a model file's own, drawn as it is with no build (a GSL model's sliders): "the file holds these
- * values" is said in place of the script.
+ * one change, and a value saved back to where it began is left out. "" for nothing to say.
  * @param {readonly { name: string, from: number, to: number, file?: string }[]} saved  In the order saved.
- * @param {{ file?: boolean }} [options]
  * @returns {string}
  */
-export function savedParametersNote(saved, { file: inFile = false } = {}) {
+export function savedParametersNote(saved) {
   const changes = [];
   for (const entry of saved || []) {
     if (typeof entry?.name !== "string" || !entry.name) continue;
@@ -168,8 +162,7 @@ export function savedParametersNote(saved, { file: inFile = false } = {}) {
   }
   const said = changes.filter(change => change.from !== change.to)
     .map(change => `${change.name} ${change.from} -> ${change.to}${change.file ? ` (${change.file})` : ""}`);
-  const holds = inFile ? "the file holds these values" : "the script holds these values and is built at them";
-  return said.length ? `Saved from the viewer since your last edit: ${said.join(", ")}; ${holds}: read it again before you edit it, and keep them` : "";
+  return said.length ? `Saved from the viewer since your last edit: ${said.join(", ")}; the script holds these values and is built at them: read it again before you edit it, and keep them` : "";
 }
 
 /**
@@ -178,13 +171,29 @@ export function savedParametersNote(saved, { file: inFile = false } = {}) {
  * parameter's value in the code and on screen, and the file that declares it ("Shown in the viewer, not
  * saved: wall 2 -> 3.5 (bracket.py); the script still holds the first values; write the new ones only if
  * asked"), so the line alone tells an agent what to do with them. Said with every message while it is so:
- * it is the view's state, not a change. "" for none. `file`: as `savedParametersNote`'s.
+ * it is the view's state, not a change. "" for none.
  * @param {readonly Parameter[]} parameters @param {Record<string, number>} changed  `changedParameters`'s.
- * @param {{ file?: boolean }} [options]
  * @returns {string}
  */
-export function unsavedParametersNote(parameters, changed, { file: inFile = false } = {}) {
+export function unsavedParametersNote(parameters, changed) {
   const said = (parameters || []).filter(parameter => Object.hasOwn(changed || {}, parameter.name))
     .map(parameter => `${parameter.name} ${parameter.value} -> ${changed[parameter.name]}${parameter.source ? ` (${baseName(parameter.source)})` : ""}`);
-  return said.length ? `Shown in the viewer, not saved: ${said.join(", ")}; the ${inFile ? "file" : "script"} still holds the first values; write the new ones only if asked` : "";
+  return said.length ? `Shown in the viewer, not saved: ${said.join(", ")}; the script still holds the first values; write the new ones only if asked` : "";
+}
+
+/**
+ * What a page tells an agent of the values a model FILE's own parameters are drawn at and the file does not hold (a GSL
+ * model's sliders, which the viewer draws at once and never saves: the agent writes them), as one line of plain text
+ * for each message sent while they differ: each by name, the value on screen as its control shows it, and the file's
+ * ("Set in the viewer's Params tab, not in model.gsl: r = 10.5 (was 8.0), teeth = 21 (was 20); write them into the
+ * file if the message asks for them"). "" for none.
+ * @param {readonly Parameter[]} parameters @param {Record<string, number>} changed  `changedParameters`'s.
+ * @param {string} [file]  The file's path or name; its name is said.
+ * @returns {string}
+ */
+export function draftedParametersNote(parameters, changed, file = "") {
+  const said = (parameters || []).filter(parameter => Object.hasOwn(changed || {}, parameter.name))
+    .map(parameter => `${parameter.name} = ${formatParameterValue(parameter, changed[parameter.name])} (was ${formatParameterValue(parameter, parameter.value)})`);
+  const name = baseName(file);
+  return said.length ? `Set in the viewer's Params tab, not in ${name || "the file"}: ${said.join(", ")}; write them into the file if the message asks for them` : "";
 }

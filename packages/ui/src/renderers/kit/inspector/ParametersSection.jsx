@@ -75,6 +75,8 @@ function Explained({ reason, description = "", children, className = "", ...prop
  * @property {{ code: string } | null} locked  A refusal that holds the tab off.
  * @property {boolean} ofModel  The parameters are a model's, not a file's that cannot be written.
  * @property {boolean} savable  This view can save.
+ * @property {boolean} [saves]  False: the view's drafts are only drawn, never saved (a GSL model's): no Save, and Reset alone
+ *   in the foot; its controls are on whatever `savable` says.
  * @property {(name: string, value: number) => void} setDraft
  * @property {(name: string, value: number) => void} commit  A value the person means (a slider let go, a value typed).
  * @property {() => void} reset
@@ -91,7 +93,8 @@ export default function ParametersSection({ parameters: model }) {
   const shown = parameters;
   // Why a parameter is not set here: the engine's reason; a document that is no model's (a file,
   // whatever it says); or this view's own (a host that cannot save).
-  const reasonOf = parameter => (!parameter.writable ? parameter.reason || "unknown" : !model.ofModel ? "file" : savable ? "" : "unavailable");
+  const saves = model.saves !== false;
+  const reasonOf = parameter => (!parameter.writable ? parameter.reason || "unknown" : !model.ofModel ? "file" : savable || !saves ? "" : "unavailable");
   const reasons = parameters.map(reasonOf);
   // A reason that is the document's own (a file, a model whose script no worker holds, a view that cannot
   // save), or a refusal that says the same (the script changed or ran out since it ran): every control is
@@ -168,7 +171,7 @@ export default function ParametersSection({ parameters: model }) {
       {/* The tab's dot: on exactly while Reset is. */}
       <FlatPanelChanged on={!(saving || !model.dirty)} />
     </Explained>
-    <Explained reason={saveReason || blocked} className="shrink-0" data-parameters-save-reason={saveReason ? (documentReason || failure?.code || "unknown") : undefined}>
+    {saves ? <Explained reason={saveReason || blocked} className="shrink-0" data-parameters-save-reason={saveReason ? (documentReason || failure?.code || "unknown") : undefined}>
       {/* Save is the one filled button while it can save; off, it is drawn as Reset is off (the neutral button's
           disabled look), so it never reads as a button to press. */}
       <Button type="button" variant={saving || (model.dirty && !(saveReason || blocked)) ? "default" : "ghost"} size="xs" className={PANEL_ACTION_CLASS} disabled={saving || !model.dirty || Boolean(saveReason || blocked)}
@@ -176,7 +179,7 @@ export default function ParametersSection({ parameters: model }) {
         {saving ? <Spinner className="size-3" role="presentation" aria-hidden="true" aria-label={undefined} /> : null}
         {t(saving ? "parameters.saving" : "parameters.save")}
       </Button>
-    </Explained>
+    </Explained> : null}
     </div>
   </PanelActions> : null;
 

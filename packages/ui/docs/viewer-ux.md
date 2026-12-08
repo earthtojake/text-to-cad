@@ -427,8 +427,9 @@ mounting its rows as they scroll into view (`VirtualRows`).
 ### Parameters
 
 The Params tab (`kit/inspector/ParametersSection.jsx`) of an engine document, and of a GSL model (`.gsl`), after Model
-and before Joints, on a phone too, wherever the model declares parameters. It is the one control in the viewer that
-changes a design; everything else in the viewer only looks.
+and before Joints, on a phone too, wherever the model declares parameters. An engine document's is the one control in
+the viewer that changes a design; everything else in the viewer only looks (a GSL model's previews values and has no
+Save: see its bullet below).
 
 - **Edits are drafts until Save.** While a draft differs, the view shows the model built at the drafts; nothing is
   written until Save.
@@ -455,12 +456,11 @@ changes a design; everything else in the viewer only looks.
 - **A GSL model's sliders** are the names it ranges (`@range(2, 15)` over `r = 8.0;`), each a slider, read with the
   field: the tab is there before the field's program has compiled (seconds, the first time), and a value set then is
   the one it is first drawn at; the panel itself, its Model tab first, is there from the view's first frame. A draft is drawn
-  at once: the field's own number moves, with no build and no request. Save writes the values into the `.gsl` file,
-  rewriting only those numbers, and the field is read again. A count, a slider whose range's ends and value the file
-  writes as whole numbers (`@range(6, 40)` over `teeth = 20;`), shows as one (20, not 20.0), steps by one, and is saved
-  as one (`teeth = 21;`); every other value is saved with its point (`r = 9.0;`). The server refuses a file changed since the page read it
-  ("File changed. Save again.": the drafts stay, on the file as it is now), a name that is no slider, and a value
-  outside its range. The agent is told as for an engine document, of the file rather than a script.
+  at once: the field's own number moves, with no build and no request. A count, a slider whose range's ends and value
+  the file writes as whole numbers (`@range(6, 40)` over `teeth = 20;`), shows as one (20, not 20.0) and steps by one.
+  **The tab has no Save**: a GSL model is changed by the agent, in its file. Its foot is Reset alone, which drops the
+  drafts. Every Quick Edit message sent while drafts differ names each one, its value and the file's
+  (`r = 10.5 (was 8.0)`), so the agent can write them into the file when the message asks for it.
 
 ### Joints
 

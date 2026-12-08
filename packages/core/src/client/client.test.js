@@ -708,34 +708,6 @@ test("a model's parameters are saved by one guarded POST of names and numbers, a
   assert.equal(calls.length, sent);
 });
 
-test("a GSL model's sliders are saved by one guarded POST of names, numbers and the bytes read, then its row is read again", async (t) => {
-  const calls = [];
-  let hash = 'h1';
-  let refusal = null;
-  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (url, options = {}) => {
-    const parsed = new URL(url);
-    calls.push([parsed.pathname, options.method || 'GET', options.headers?.['x-cad-viewer'] ?? null, options.body ? JSON.parse(options.body) : null]);
-    if (parsed.pathname === '/api/v1/documents' && options.method === 'POST') return opened('gsl');
-    if (parsed.pathname === '/api/v1/documents') return docs([{ id: 'd1', file: '/m/ball.gsl', hash }]);
-    if (refusal) return { ok: false, status: 409, statusText: 'Conflict', json: async () => refusal };
-    hash = 'h2';
-    return json({ revision: 'h2', written: [{ name: 'r', from: 8, to: 10.5, file: 'ball.gsl' }] });
-  } });
-  t.after(() => client.dispose());
-  const saved = await client.setFieldParameters('/m/ball.gsl', { r: 10.5 }, { expected: 'h1' });
-  assert.deepEqual(saved, { revision: 'h2', written: [{ name: 'r', from: 8, to: 10.5, file: 'ball.gsl' }] });
-  assert.deepEqual(calls.slice(1, 2), [['/api/v1/documents/gsl/d1/parameters', 'POST', '1', { values: { r: 10.5 }, expected: 'h1' }]]);
-  // The row is read again before it answers: the page's revision is the file's new bytes'.
-  assert.equal(client.entryOf('/m/ball.gsl').hash, 'h2');
-  refusal = { error: 'ball.gsl changed since the page read it', hint: 'save again', code: 'file_changed' };
-  const changed = await client.setFieldParameters('/m/ball.gsl', { r: 9 }, { expected: 'h1' }).catch(error => error);
-  assert.deepEqual([changed.message, changed.code, changed.hint], ['ball.gsl changed since the page read it', 'file_changed', 'save again']);
-  const sent = calls.length;
-  for (const values of [{ r: '3' }, { r: NaN }, {}, null]) await assert.rejects(client.setFieldParameters('/m/ball.gsl', values, { expected: 'h1' }), /finite number/);
-  await assert.rejects(client.setFieldParameters('/m/ball.gsl', { r: 3 }, {}), /revision/);
-  assert.equal(calls.length, sent);
-});
-
 test("a model's preview is one guarded POST of names, numbers and the page's token, answered with where its geometry is read", async (t) => {
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
   const held = `${id}~preview-0123456789abcdef`;
