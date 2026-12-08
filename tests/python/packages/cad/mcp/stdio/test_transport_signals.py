@@ -163,6 +163,22 @@ class CallsInFlightTest(Stubbed, unittest.TestCase):
                     serve.serve()
                 self.assertEqual(order, ["calls", "app"])
 
+    def test_leaving_stops_the_making_of_the_base_last(self) -> None:
+        # The base made as it started, by a uv of this process's (``start_base``): however it leaves, that uv is
+        # stopped (``base.halt``), never left writing the base with nobody to finish it, after its app has closed.
+        for first_signal in (None, signal.SIGTERM):
+            with self.subTest(signal=first_signal):
+                order: list[str] = []
+                app = mock.Mock()
+                app.close.side_effect = lambda: order.append("app")
+                connection = self.stubbed(app)
+                if first_signal is not None:
+                    connection.return_value.serve.side_effect = lambda: signal.getsignal(first_signal)(first_signal, None)
+                with mock.patch("cad._envs.base.halt", side_effect=lambda: order.append("halt")), \
+                        contextlib.suppress(SystemExit):
+                    serve.serve()
+                self.assertEqual(order, ["app", "halt"])
+
     def test_the_connection_reads_a_batch_when_the_core_says_its_session_takes_one(self) -> None:
         from cad._mcp import core
 
