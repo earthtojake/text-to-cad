@@ -26,7 +26,7 @@
 # with a request. docs/design/hosted.md says what each part is for.
 
 AWSTemplateFormatVersion: "2010-09-09"
-Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
+Description: cad-fun, the hosted service, on AWS (apps/hosted)
 
 Parameters:
   Stage:
@@ -471,7 +471,7 @@ Resources:
 
   # --- sign-in -------------------------------------------------------------------------------------------------------
   # Accounts and how they sign in (GitHub, Google, an email code), the browser's sessions, the device flow cad login
-  # uses, personal tokens and the OAuth authorization server agent apps connect through (apps/hosted/aws/service/
+  # uses, personal tokens and the OAuth authorization server agent apps connect through (apps/hosted/service/
   # cad_fun/auth). Its tables, each on demand, each item kept until it expires (the table's TTL; every read checks it
   # too). Its secrets (the providers' client ids and secrets, the email codes' key) are SecureString parameters under
   # /cad-fun/<stage>/, put by scripts/deploy/hosted_aws.py secrets: nothing secret is in this template.
@@ -1661,7 +1661,7 @@ Resources:
 
   # The viewer's built files (its scripts, its workers, its styles), named by their content: its workers are scripts
   # whose answer's policy is theirs, so it is the page's own (``cad_fun/page.py``) but for its inline scripts, which a
-  # worker has none of: its own origin, WebAssembly, and the bucket's links to a document's bytes.
+  # worker has none of: its own origin, WebAssembly (its mesh decoder), and the bucket's links to a document's bytes.
   ViewerAssetsHeaders:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Condition: HasCode
@@ -1751,16 +1751,6 @@ Resources:
         CacheBehaviors:
           # The viewer's built files, under their own policy (ViewerAssetsHeaders).
           - PathPattern: /assets/*
-            TargetOriginId: site
-            ViewerProtocolPolicy: redirect-to-https
-            Compress: true
-            AllowedMethods: [GET, HEAD]
-            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
-            ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
-            FunctionAssociations:  # the one address (SiteRequest's canonical; its / alone is the landing page's)
-              - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
-          # The view core, where the viewer's build carries it: its worker and its WebAssembly, under the same policy.
-          - PathPattern: /libcad/*
             TargetOriginId: site
             ViewerProtocolPolicy: redirect-to-https
             Compress: true

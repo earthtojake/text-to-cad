@@ -62,19 +62,10 @@ import traceback
 from dataclasses import dataclass
 from typing import Any
 
-from cad._engine.ids import is_id
-from cad._engine.parameters import served
-from cad._viewer.content_types import content_type_for_path
-from cad._viewer.home import LIMIT, _holds, _revision, parse_place
-from cad._viewer.http_app import (_DOCTYPE, _HEAD, _PAGE_BASE, CHANGING_METHODS, PARAMETER_STATUS, POST_GUARD_HEADER,
-                                  ApiError, send_json)
-from cad._viewer.pages import PAGE_PREFIX, document_page
-from cad._viewer.response import VERSION_HEADER
-
-from cad._viewer.home import picture_png
-from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
-from cad._viewer.kinds import file_kind
-from cad._viewer.pictures import PAGE_DRAWN
+from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_BODY_LIMIT, HOME_LIMIT, PAGE_PREFIX, PARAMETER_STATUS,
+                        POST_GUARD_HEADER, VERSION_HEADER, ApiError, content_type_for_path, document_page, file_kind,
+                        holds_words, is_id, parameters_served, parse_place, picture_png, pictures, place_revision,
+                        send_json, with_page_base)
 
 from . import documents, event_socket, page, pieces, tasks
 from .auth.basics import origin_of
@@ -289,47 +280,47 @@ class HostedApp:
         rows: list[dict[str, Any]] = []
         truncated = False
         if what in ("recents", "starred"):
-            found, truncated = self.store.documents(asker.account, LIMIT)
+            found, truncated = self.store.documents(asker.account, HOME_LIMIT)
             needles = words.casefold().split()
             for record in found:
                 listed = row(record, origin)
-                if (what == "recents" or listed["starred"]) and _holds(needles, listed["name"], listed["path"],
-                                                                       listed["location"] or ""):
+                if (what == "recents" or listed["starred"]) and holds_words(needles, listed["name"], listed["path"],
+                                                                            listed["location"] or ""):
                     rows.append(listed)
             rows.sort(key=lambda listed: (what == "recents" and not listed["starred"], -listed["updated"]))
         answer = {"place": place, "q": words or None, "rows": rows, "recent": [], "projects": [],
                   "truncated": truncated}
-        answer["revision"] = None if words else _revision(answer)
+        answer["revision"] = None if words else place_revision(answer)
         return answer
 
     # --- a document --------------------------------------------------------------------------------------------
 
     def home_change(self, request) -> dict[str, Any]:
         """``POST /api/home``: a change to what the home shows, of a document by its id, the local wire
-        (``_HOME_ACTIONS``), answered ``{"row"}``: ``star`` and ``unstar`` kept (a change in the account's feed, which
+        (``HOME_ACTIONS``), answered ``{"row"}``: ``star`` and ``unstar`` kept (a change in the account's feed, which
         the home's places hear); ``opened``, a page shows the document: its picture started where none is kept or
         being drawn, and its row brought up to what is kept (``pieces.shown``; when it was opened is kept nowhere);
         and ``picture`` (``png``, of a kind the page's own reader draws: a 400 of any other, as the local service
         answers), which no document here takes: the service keeps no kind a page pictures (a board, a schematic), so
         every one's picture is the service's own."""
         asker = self._asker(request)
-        payload = documents.body(request, _LIBRARY_BODY_LIMIT)
-        if type(payload) is not dict or payload.get("action") not in _HOME_ACTIONS:
-            raise ValueError(f"a change to the home is {{\"action\": {' | '.join(_HOME_ACTIONS)}, \"id\"}}")
+        payload = documents.body(request, HOME_BODY_LIMIT)
+        if type(payload) is not dict or payload.get("action") not in HOME_ACTIONS:
+            raise ValueError(f"a change to the home is {{\"action\": {' | '.join(HOME_ACTIONS)}, \"id\"}}")
         action, ident = payload["action"], payload.get("id")
-        takes = ("action", "id", *_HOME_ACTIONS[action])
+        takes = ("action", "id", *HOME_ACTIONS[action])
         if not set(payload) <= set(takes):
             raise ValueError(f"{action} takes {', '.join(takes[1:])}")
         if not is_id(ident):
             raise ValueError(f"{ident!r} is not a document id")
         record = self._mine(asker, ident)
-        if "version" in _HOME_ACTIONS[action]:
+        if "version" in HOME_ACTIONS[action]:
             version = payload.get("version")
             if not isinstance(version, str) or not version:
                 raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
         if action == "picture":
             kind = file_kind(record["name"])
-            if kind not in PAGE_DRAWN:
+            if kind not in pictures.PAGE_DRAWN:
                 raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
                                "send the picture of a board or a schematic alone: the page's own reader draws those")
             picture_png(payload.get("png"))
@@ -519,9 +510,7 @@ class HostedApp:
         built = self.store.site_file("index.html")
         if built is None:
             return response.send_plain(404, "Not found: the viewer's page is not deployed here")
-        head = _HEAD.search(built) or _DOCTYPE.match(built)
-        at = head.end() if head is not None else 0
-        served = built[:at] + _PAGE_BASE + built[at:]
+        served = with_page_base(built)
         response.send_bytes(200, served, "text/html; charset=utf-8",
                             page.headers(served, origin_of(request), self.store.bucket_origin()))
 
@@ -552,7 +541,7 @@ def read(record: dict[str, Any]) -> dict[str, Any]:
     if record.get("facts"):
         answer["facts"] = record["facts"]
     if isinstance(record.get("parameters"), list):
-        answer["parameters"] = served(record["parameters"], live=None)
+        answer["parameters"] = parameters_served(record["parameters"], live=None)
     return answer
 
 

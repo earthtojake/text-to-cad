@@ -41,9 +41,7 @@ import hashlib
 import re
 from typing import Any
 
-from cad._viewer import url_norm
-from cad._viewer.content_types import content_type_for_path
-from cad._viewer.response import Captured, Request, Response
+from cad.hosted import Captured, Request, Response, content_type_for_path, request_pathname, request_query
 
 from .storage import SITE, Store, blob_key
 
@@ -155,7 +153,7 @@ class Tunnel:
     def serve(self, outer: Any, asker: Any, *, method: str, url: str, headers: dict[str, str],
               body: bytes) -> dict[str, Any]:
         method = method.upper()
-        path = url_norm.request_pathname(url)
+        path = request_pathname(url)
         if method not in _ALLOWED_METHODS:
             return reply(405, {"allow": ", ".join(sorted(_ALLOWED_METHODS)), "content-length": "0"}, b"")
         if path == _APP_ROUTE and method not in ("GET", "HEAD"):
@@ -170,7 +168,7 @@ class Tunnel:
         if body:
             lowered["content-length"] = str(len(body))
         byte_range = lowered.get("range") if method == "GET" else None
-        request = Request(raw_method=method, path=path, query=url_norm.request_query(url), headers=lowered,
+        request = Request(raw_method=method, path=path, query=request_query(url), headers=lowered,
                           read_body=lambda: body)
         handler = Captured()
         response = Response(handler, head_only=request.is_head, byte_range=byte_range)

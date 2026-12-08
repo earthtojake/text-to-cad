@@ -1,4 +1,4 @@
-/** The service's own pages: plain HTML the site's build writes (../../aws/site.mjs), every value escaped where it is
+/** The service's own pages: plain HTML the site's build writes (../../site.mjs), every value escaped where it is
  * written, and no script but the front pages' one file (`PageOptions.script`). */
 
 import { cadFunMark } from "./logo";

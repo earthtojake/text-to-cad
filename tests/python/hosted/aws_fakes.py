@@ -41,7 +41,7 @@ from urllib.parse import parse_qs, quote, urlparse
 __all__ = ["ClientError", "FakeDynamoDB", "FakeHttp", "FakeLambda", "FakeS3", "FakeSes", "FakeSns", "FakeSockets",
            "FakeSsm", "MESSAGE_BYTES", "TABLES"]
 
-# The stack's tables (apps/hosted/aws/template.yaml): each one's key, and its indexes' keys.
+# The stack's tables (apps/hosted/template.yaml): each one's key, and its indexes' keys.
 TABLES = {
     "accounts": {"key": ("id", None), "indexes": {"sweep-due": ("sweep_queue", "sweep_due")}},
     "documents": {"key": ("id", None), "indexes": {"account-updated": ("account", "updated")}},

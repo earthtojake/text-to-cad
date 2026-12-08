@@ -1,4 +1,4 @@
-"""The hosted service's tasks (apps/hosted/aws/service/cad_fun/tasks.py) as its URL offers them: what starts one,
+"""The hosted service's tasks (apps/hosted/service/cad_fun/tasks.py) as its URL offers them: what starts one,
 who may, what it reads as while it waits, runs and ends, and each refusal. No function runs a task here: a test
 leaves under the task's prefix what its function would (``TaskService.took``, ``left``), and the service settles it."""
 
@@ -30,7 +30,7 @@ from cad_fun.tasks import (ACCOUNT_BUILDS, ACCOUNT_TASKS, HOUR_SECONDS, KINDS, M
                            kept_file_key, kept_result_key, temporary_key)
 
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
-TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "template.yaml"
 FAKES = Path(__file__).resolve().parent
 
 # The API's package alone (no site-packages: -S) starts a task of each kind: the command's catalogue is in it.

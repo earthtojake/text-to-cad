@@ -11,11 +11,14 @@ this repo, so their markdown must not refer to anything outside the package -- a
 distribution's not even to another distribution's files, which its wheel does not carry, and
 a skill's links not out of its skill.
 The private apps are workspace consumers; their READMEs describe that workspace.
+The hosted service imports cad through the one module the package keeps for it, cad.hosted, and none of its
+private packages.
 The web app ships as compiled assets inside the server's wheel, not as a source mirror.
 """
 
 from __future__ import annotations
 
+import ast
 import re
 import unittest
 from pathlib import Path
@@ -42,6 +45,32 @@ class PackagesNeverImportApps(unittest.TestCase):
             "packages never reach into apps/ (dependency-direction law): the "
             "distribution must build and run with the apps deleted.",
         )
+
+
+class HostedImportsCadsOwnSurface(unittest.TestCase):
+    """The hosted service imports cad through ``cad.hosted``, the surface the package keeps for it, and reaches
+    into none of cad's private packages (``cad._viewer``, ``cad._engine``, ...)."""
+
+    def test_the_service_imports_no_private_module_of_cad(self) -> None:
+        offenders: list[str] = []
+        sources = sorted(repo_path("apps/hosted").rglob("*.py"))
+        self.assertTrue(sources, "the hosted service's Python is where this test looks")
+        for path in sources:
+            if "node_modules" in path.parts or "__pycache__" in path.parts:
+                continue
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"), str(path))):
+                if isinstance(node, ast.Import):
+                    named = [alias.name for alias in node.names]
+                elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+                    named = [node.module] + ([f"cad.{alias.name}" for alias in node.names]
+                                             if node.module == "cad" else [])
+                else:
+                    continue
+                private = [name for name in named if name.split(".")[0] == "cad"
+                           and any(part.startswith("_") and part != "__version__" for part in name.split(".")[1:])]
+                offenders += [f"{path.relative_to(REPO_ROOT)}:{node.lineno}: {name}" for name in private]
+        self.assertEqual(offenders, [], "the hosted service imports what it uses of cad from cad.hosted, which names "
+                                        "it: add the name there rather than import a private module")
 
 
 # The ships-alone law. Two surfaces leave this repo whole:

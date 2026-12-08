@@ -5,7 +5,6 @@
 // table has a lock of its own and each document another, so calls on different documents run at once and calls on
 // one document one after another; a read and a STEP written take the one exchange lock besides, since OCCT's
 // translator parameters (Interface_Static), its STEP controller and the reads' kept failures are the process's.
-// A module has no threads, and the locks cost it nothing.
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -100,9 +99,9 @@ cad::Part& part(cad::Document& d, int32_t index) {
   return *d.parts[index];
 }
 
-// A failed allocation's refusal. Past the instance's budget (cad_set_memory_budget, narrowed by the read) it starts
-// "out of budget:", a fixed first word the host tests to say the document is too large for the device; otherwise
-// (the module's own 4 GiB) "out of memory".
+// A failed allocation's refusal: "out of memory". Past the instance's budget (cad_set_memory_budget, narrowed by the
+// read), which only a build that defines CAD_ALLOCATION_LIMIT holds (allocation.cpp; the native library has none), it
+// starts "out of budget:" instead, a fixed first word the host tests to say the document is too large for it.
 std::string out_of_memory() {
   const size_t budget = cad::memory_budget();
   if (budget && cad::budget_refused())
@@ -238,8 +237,10 @@ uint8_t* cad_memory(uint32_t* out_len) {
 namespace {
 // What a read may hold live, by its input's size: a floor every small honest document stays far under (the 27
 // measured peak at 13 MB or less, every part meshed, tabled, grouped, measured and exported), and a multiple of the
-// size past the largest honest reads measured, about 1.8 and 2.2 times theirs (README.md, "Memory": the robot's .xbf
-// peaks at 13.2 times its size, its STEP at 7.4 times). The instance's budget is the smaller of this and the host's.
+// size past the largest honest reads measured, about 1.8 and 2.2 times theirs (the robot's .xbf peaked at 13.2 times
+// its size, its STEP at 7.4 times). The instance's budget is the smaller of this and the host's.
+// This and each open's bound on one allocation (cad::AllocationLimit) hold only in a build that defines
+// CAD_ALLOCATION_LIMIT (allocation.cpp); in the native library, which none does, both do nothing.
 constexpr uint64_t READ_FLOOR = uint64_t(256) << 20;
 constexpr uint64_t XBF_TIMES = 24, STEP_TIMES = 16, DXF_TIMES = 32, MESH_TIMES = 64;
 size_t read_budget(uint32_t size, uint64_t times) {
@@ -267,11 +268,11 @@ int32_t cad_open_step(const uint8_t* data, uint32_t size, const char* stem, uint
   return guarded<int32_t>(0, [&] {
     if (!data || !size) throw std::invalid_argument("no data");
     // A STEP's read takes about five times its size (its entities parsed, then its shapes): past this one it would
-    // run the module out of its 4 GiB, so it is refused before it is read.
+    // hold more than 3 GiB at once, so it is refused before it is read.
     constexpr uint32_t MAX_STEP = 640u << 20;
     if (size > MAX_STEP)
-      throw std::length_error("the STEP is " + std::to_string(size >> 20) + " MB: more than the view core reads (" +
-                              std::to_string(MAX_STEP >> 20) + " MB at most) without running out of memory");
+      throw std::length_error("the STEP is " + std::to_string(size >> 20) + " MB: more than libcad reads (" +
+                              std::to_string(MAX_STEP >> 20) + " MB at most)");
     cad::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 8, uint64_t(1) << 30))));
     cad::allow_read(read_budget(size, STEP_TIMES));
     std::unique_lock<std::mutex> reading(exchange);

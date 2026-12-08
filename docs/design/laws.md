@@ -495,6 +495,9 @@ src/cad/
                          #   (--json: as data); no library function returns one
   eng_drawing.py         # @eng_drawing: Sheets and Views over a part, one PDF (open: a future
                          #   pdf document type)
+  hosted.py              # what the hosted service imports of cad, named in one place: the local
+                         #   service's code it shares, kept in the server's packages; the server's,
+                         #   no library name
   _internal/             # the verbs (verbs: save and export of what a program holds, and the one lookup
                          #   of the function the command runs for a type or an integration, operation),
                          #   DocumentType (document_type), a B-rep type's interference check: its

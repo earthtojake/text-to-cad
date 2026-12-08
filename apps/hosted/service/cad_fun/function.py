@@ -51,8 +51,7 @@ from collections.abc import Callable
 from typing import Any
 
 from cad import __version__
-from cad._viewer.response import Captured, Request, Response
-from cad._viewer.url_norm import request_pathname, request_query
+from cad.hosted import Captured, Request, Response, request_pathname, request_query
 
 from . import tasks
 from .app import Facts, HostedApp

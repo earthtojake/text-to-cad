@@ -61,9 +61,7 @@ from collections import deque
 from typing import Any, Callable
 from urllib.parse import urlsplit
 
-from cad._viewer.http_app import ApiError
-from cad._viewer.response import Captured, Request, Response
-from cad._viewer.url_norm import Query
+from cad.hosted import ApiError, Captured, Query, Request, Response
 
 from . import events
 from .auth.basics import origin_of

@@ -1,4 +1,4 @@
-"""What public sharing is held to on AWS (apps/hosted/aws/service/cad_fun/moderation.py, reports.py, limits.py): a
+"""What public sharing is held to on AWS (apps/hosted/service/cad_fun/moderation.py, reports.py, limits.py): a
 report from the form, told to the operator and bounded; a takedown and its restore, as visitors, the owner and other
 accounts see them; a suspension; the operator's record; and each caller's limits. Over the stand-ins for S3,
 DynamoDB and SNS."""
@@ -375,7 +375,7 @@ class Limits(unittest.TestCase):
         # The stage's throttle is everyone's together: the cost ceiling. A lower one on a route would be no caller's
         # limit but a lever, one caller at its rate taking the route from everyone; callers are counted in the
         # function instead (by account, or by address where no credential comes).
-        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        template = (REPO_ROOT / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
         stage = re.search(r"\n  HttpApiStage:.*?\n  (?=\S)", template, re.S).group(0)
         self.assertIn("ThrottlingRateLimit: !Ref ThrottleRate", stage)
         self.assertNotIn("RouteSettings:", stage.replace("DefaultRouteSettings:", ""))
@@ -505,7 +505,7 @@ class EveryStore(unittest.TestCase):
             self.assertIsNone(sweeper.sweeper_of_environment(bare).store.share_check)
 
     def test_the_finish_function_is_given_the_table_and_may_read_it(self) -> None:
-        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        template = (REPO_ROOT / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
         finish = re.search(r"\n  Finish:.*?\n  (?=\S)", template, re.S).group(0)
         self.assertIn("MODERATION_TABLE: !Ref Moderation", finish)
         self.assertIn("Role: !GetAtt ApiRole.Arn", finish)

@@ -1,4 +1,4 @@
-// core.hpp: the view core's insides, shared by its parts. Each part mirrors one of cad's Python modules:
+// core.hpp: libcad's insides, shared by its parts. Each part mirrors one of cad's Python modules:
 //   document.cpp  document.py (Loaded: prototypes, instances, names, colours, keys) and mesh.shape_bytes
 //   mesh.cpp      mesh.py's mesh_shape, _extract, _assemble and mesh_format.Mesh.to_bytes (XBM2)
 //   topology.cpp  mesh.py's Topology, measured, check, edge_class; kernel/bounds.py

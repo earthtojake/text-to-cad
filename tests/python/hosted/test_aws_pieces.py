@@ -1,4 +1,4 @@
-"""What a page draws of a document on the hosted service (apps/hosted/aws/service/cad_fun/pieces.py): ``GET
+"""What a page draws of a document on the hosted service (apps/hosted/service/cad_fun/pieces.py): ``GET
 /api/derived`` and a document's export answered as a computer's viewer answers them, from pieces a commit starts the
 making of, the ``read`` function makes and the bucket keeps. The command a run starts is a stand-in that leaves what
 the functions' own program leaves (``aws_tasks.stub_python``); where this checkout has the kernel, that program runs
@@ -1346,7 +1346,7 @@ class SameTest(unittest.TestCase):
 
 class TemplateTest(unittest.TestCase):
     def test_the_stack_lets_the_service_keep_and_read_what_it_draws_and_no_function_of_an_accounts_code(self) -> None:
-        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        template = (REPO_ROOT / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
 
         def resource(logical: str) -> str:
             return re.search(rf"\n  {logical}:.*?\n(?=  \S|\S)", template, re.S).group(0)

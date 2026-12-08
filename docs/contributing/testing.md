@@ -62,7 +62,7 @@ two it leaves out.
    | The bundled viewer through the real backend | end to end | `tests/browser/viewer-e2e.mjs`, the one file there | `viewer-e2e` |
    | The version feed, the telemetry receiver | Node test | `apps/api/src/*.test.mjs` | `static` |
    | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
-   | The hosted service's front pages and static site | Node test | `apps/hosted/site/*.test.mjs`, `apps/hosted/aws/*.test.mjs` | `hosted` |
+   | The hosted service's front pages and static site | Node test | `apps/hosted/site/*.test.mjs`, `apps/hosted/*.test.mjs` | `hosted` |
    | The hosted service on AWS | unit, over stand-ins for S3 and DynamoDB | `tests/python/hosted/test_aws_*.py` | `hosted` |
 
    `test_ci_workspace_selection.py` lists the names and extensions each runner collects, and fails a

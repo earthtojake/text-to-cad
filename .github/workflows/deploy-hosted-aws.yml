@@ -1,15 +1,15 @@
 name: Deploy Hosted (AWS)
 
-# Deploys the hosted service on AWS (apps/hosted/aws) as the stack cad-fun-<stage>: its function's package, the CAD
+# Deploys the hosted service on AWS (apps/hosted) as the stack cad-fun-<stage>: its function's package, the CAD
 # functions' image (around the native library linked here) and the viewer's pages built; the stack made or changed
-# from apps/hosted/aws/template.yaml with them (scripts/deploy/hosted_aws.py); the static site rendered for the
+# from apps/hosted/template.yaml with them (scripts/deploy/hosted_aws.py); the static site rendered for the
 # stage's origin and put; then its address asked what it is. A dispatch deploys the ref it runs on (from the default
 # branch's copy of this file); a push to deploy/hosted-aws-staging or deploy/hosted-aws-production deploys the commit
 # pushed. Nothing else starts it.
 #
 # No AWS key is stored: a job that deploys takes the role its GitHub environment (hosted-aws-staging,
 # hosted-aws-production) names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that
-# role trusts for that environment alone (apps/hosted/aws/deploy-role.yaml); the variable AWS_REGION names the
+# role trusts for that environment alone (apps/hosted/deploy-role.yaml); the variable AWS_REGION names the
 # region. Production's environment has a required reviewer, asked once for each of the two jobs that deploy.
 #
 # What builds holds no credential, and what holds a credential builds nothing. Building installs and runs code that
@@ -214,7 +214,7 @@ jobs:
             *) echo "The stack cad-fun-$TARGET names no origin." >&2; exit 1 ;;
           esac
 
-  # The static site (apps/hosted/aws/site.mjs), with no credential: the front pages, rendered from the docs site's
+  # The static site (apps/hosted/site.mjs), with no credential: the front pages, rendered from the docs site's
   # components and the service's own texts for the stage's origin, around the pages the build job made.
   site:
     name: Render the static site

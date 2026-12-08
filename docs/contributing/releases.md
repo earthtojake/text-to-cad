@@ -656,7 +656,7 @@ It follows no release.
 dispatch, to staging or production (`gh workflow run deploy-hosted-aws.yml --ref main -f environment=staging`), or on
 a push of any commit to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, each a GitHub environment of
 its own (`hosted-aws-staging`, `hosted-aws-production`, which asks its reviewer first). It follows no release; its
-one-time set-up is in its [README](../../apps/hosted/aws/README.md#deploy).
+one-time set-up is in its [README](../../apps/hosted/README.md#deploy).
 
 ## The core in cad's wheels
 
@@ -858,7 +858,7 @@ What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and n
   domains are their `wrangler.jsonc`'s, which each deploy attaches.
 - **The deploy to AWS** (`Deploy Hosted (AWS)`) stores no key: each environment's variables name the role it takes
   through GitHub's OpenID Connect token (`AWS_DEPLOY_ROLE`) and the region (`AWS_REGION`)
-  ([its set-up](../../apps/hosted/aws/README.md#deploy)). The API's PostHog settings are
+  ([its set-up](../../apps/hosted/README.md#deploy)). The API's PostHog settings are
   secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which

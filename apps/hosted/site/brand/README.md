@@ -72,7 +72,7 @@ The file cannot turn its animation off for a reader who prefers reduced motion. 
 
 ## Where they are served
 
-The site's build (`apps/hosted/aws/site.mjs`) copies every drawn file (`.svg`, `.png`, `.ico`) into the site at
+The site's build (`apps/hosted/site.mjs`) copies every drawn file (`.svg`, `.png`, `.ico`) into the site at
 `/brand/`, and `favicon.ico` to the root as well, which a browser asks for on any page, the viewer's among them (its
 client names no icon of its own). The service's pages name `favicon.svg`, `favicon.ico` and `apple-touch-icon.png` in
 their head (`../pages/page.ts`); their header shows `cadfun-mark.svg` (`../pages/logo.ts`), the viewer's navbar

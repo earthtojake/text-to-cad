@@ -3,12 +3,12 @@
 # so no AWS key is stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds. Made
 # once a stage by hand, by someone who may make IAM roles:
 #
-#   aws cloudformation deploy --stack-name cad-fun-<stage>-deploy-role --template-file apps/hosted/aws/deploy-role.yaml \
+#   aws cloudformation deploy --stack-name cad-fun-<stage>-deploy-role --template-file apps/hosted/deploy-role.yaml \
 #     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Stage=<stage> Repository=<owner>/<name> \
 #     [MailFrom=<the address the stage mails from>] [Provider=<arn>]
 #
 # An account holds one provider for GitHub: give its ARN (Provider) where one is there already, else this makes it.
-# Its output Role is the GitHub environment's variable AWS_DEPLOY_ROLE (apps/hosted/aws/README.md).
+# Its output Role is the GitHub environment's variable AWS_DEPLOY_ROLE (apps/hosted/README.md).
 #
 # What whoever deploys can come to hold. The role makes the stack's roles and replaces its functions' code, so
 # whoever may deploy a stage can run any code as any role of that stage. Those roles are therefore held within a

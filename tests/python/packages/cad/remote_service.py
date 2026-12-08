@@ -1,4 +1,4 @@
-"""The hosted service itself as a test's remote: its own code (``apps/hosted/aws/service``), in this process, on the
+"""The hosted service itself as a test's remote: its own code (``apps/hosted/service``), in this process, on the
 stand-ins for its clients (``tests.python.hosted.aws_service``, ``aws_fakes``), behind two small HTTP servers on this
 computer -- its API's, each request handed to the function as the HTTP API hands it one, and one standing in for the
 store its signed links name, at another origin (another port), as the real one is. So ``cad push``, ``cad clone``,

@@ -44,7 +44,7 @@ import tomllib
 from pathlib import Path
 from typing import Any, Callable
 
-from cad._viewer.kinds import file_kind
+from cad.hosted import file_kind
 
 from .carry import OUT, Grant
 from .runs import Ran, Scratch, tail

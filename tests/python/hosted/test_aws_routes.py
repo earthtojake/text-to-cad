@@ -1,4 +1,4 @@
-"""The hosted service's routes (apps/hosted/aws/service/cad_fun/app.py), called through its function's adapter
+"""The hosted service's routes (apps/hosted/service/cad_fun/app.py), called through its function's adapter
 (``function.answer``) as its URL calls it: each answer held to the local viewer service's shape."""
 
 from __future__ import annotations

@@ -1,4 +1,4 @@
-"""The hosted service's sweeper (apps/hosted/aws/service/cad_fun/sweeper.py) over the stand-ins: an account's deletion
+"""The hosted service's sweeper (apps/hosted/service/cad_fun/sweeper.py) over the stand-ins: an account's deletion
 in the background (every credential refused at once, every row and byte of it gone after, a deletion that stops taken
 up again, signing in again during and after it), the sweep of the bytes no document names after the grace and never
 a committed one, a commit racing a sweep, and the sweeper's role, which allows what it does and no more."""
@@ -27,7 +27,7 @@ from cad_fun.sweeper import DELETE_BY, LEASE_SECONDS, Names, Sweeper
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 JSON_SAME = {"content-type": "application/json", "origin": ORIGIN}
 VIEWER = {"content-type": "application/json", "x-cad-viewer": "1"}
-TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "template.yaml"
 
 
 def sha(data: bytes) -> str:

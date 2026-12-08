@@ -2,8 +2,10 @@
 
 Outside `cad/_viewer/`'s HTTP application, `cad/_mcp/` and what starts them (`cad/_cli/viewer.py`, and the CAD app's
 stdio side, `cad/_mcp/stdio/`, which the CLI registry names by string), no module of the server's imports either (the library imports nothing of the
-server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, and the name earlier
-releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it).
+server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, the name earlier
+releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it), and `cad/hosted.py`,
+the module the hosted service imports, which names the viewer's own code and the command's catalogue of verbs that
+the service shares with them.
 """
 from __future__ import annotations
 

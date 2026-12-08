@@ -118,13 +118,8 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from cad._engine.ids import is_id
-from cad._engine.parameters import record as parameters_record
-from cad._engine.parameters import recorded
-from cad._viewer.content_types import content_type_for_path
-from cad._viewer.http_app import ApiError, send_json
-from cad._viewer.kinds import file_kind
-from cad._viewer.pages import document_page
+from cad.hosted import (ApiError, content_type_for_path, document_page, file_kind, is_id, parameters_record,
+                        parameters_recorded, send_json)
 
 from . import documents
 from .auth.basics import origin_of
@@ -595,7 +590,7 @@ class Tasks:
         kept = self._kept(account, ident, name, MAX_DOCUMENT)
         report = said.get("report") if isinstance(said.get("report"), dict) else {}
         try:
-            parameters = recorded(parameters_record(report.get("parameters"))) or None
+            parameters = parameters_recorded(parameters_record(report.get("parameters"))) or None
         except Exception:  # noqa: BLE001 -- parameters that are none are not recorded
             parameters = None
         left = said.get("left_out") if isinstance(said.get("left_out"), list) else []

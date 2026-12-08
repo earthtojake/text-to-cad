@@ -100,7 +100,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
             r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
-            r"^apps/hosted/(site/render|aws/site)\.test\.mjs$",         # test-hosted.sh (apps/hosted npm test, node --test)
+            r"^apps/hosted/(site/render|site)\.test\.mjs$",             # test-hosted.sh (apps/hosted npm test, node --test)
             r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the service on AWS)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
@@ -654,7 +654,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/docs/src/lib/docs/library-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "tests/browser/viewer-e2e.mjs": jobs_on("web_viewer"),
             "apps/hosted/site/pages/page.ts": jobs_on("hosted"),
-            "apps/hosted/aws/site.mjs": jobs_on("hosted"),
+            "apps/hosted/site.mjs": jobs_on("hosted"),
             # The service's front pages are the docs site's components and the palette, rendered by its build.
             "apps/docs/src/cad-fun/landing.tsx": jobs_on("docs", "core_js", "hosted"),
             "apps/docs/public/agents/codex.svg": jobs_on("docs", "core_js", "hosted"),
