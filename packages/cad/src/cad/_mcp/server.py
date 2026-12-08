@@ -20,8 +20,8 @@ CAD view is verified. Every other app is offered none, and shows a model the way
 - *Tabs* (the Codex app). The host presents CAD as a sidebar page, a tab per thread and a file handler. The
   agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one ``cad mcp`` and MCP
   session per thread, so a call that names no view reaches the thread's own tab. Beside them the agent has the verb
-  tools (``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``: ``catalog.py``), each its ``cad`` command
-  run with ``--json`` in a process of its own (``_verb``), which needs no view.
+  tools (``cad_build``, ``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``: ``catalog.py``), each its
+  ``cad`` command run with ``--json`` in a process of its own (``_verb``), which needs no view.
 - *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
   Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
   with the link ``cad viewer`` prints.
@@ -104,14 +104,15 @@ COMMANDS = ("To export a model, inspect it or snapshot it for yourself, run `cad
             "`cad inspect model.xbf` or `cad snapshot model.xbf out.png` in a shell, with the model's .xbf or any "
             "CAD file's path (`cad inspect part.step`).")
 # The verb tools (``catalog.py``), each its command run with --json.
-VERBS = ("To read a model, draw it into a PNG, write it in another format or check that it can be made, call "
+VERBS = ("To build a model, call cad_build with its script's absolute path and ::MODEL (/work/arm.py::arm). "
+         "To read a model, draw it into a PNG, write it in another format or check that it can be made, call "
          "cad_inspect, cad_snapshot, cad_export or cad_dfm with the absolute path of its .xbf or of any CAD file: each "
          "runs the `cad` command of its name with --json and answers that command's JSON, so `cad <verb> --help` "
          "says what each takes.")
 
 INSTRUCTIONS = (
     f"CAD shows local CAD models ({FORMATS}) in a viewer tab beside the chat. "
-    "To show a model, call cad_show with the absolute path of its .xbf (running its script writes it) or of any CAD "
+    "To show a model, call cad_show with the absolute path of its .xbf (building it writes it) or of any CAD "
     "file: it switches an open viewer and never opens a tab. "
     "Only when cad_show reports no open viewer, call cad_open, once. "
     "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + VERBS
@@ -269,7 +270,7 @@ def _object(properties: dict[str, Any] | None = None, required: list[str] | None
 def _source_said() -> str:
     from cad._cli.engine_verbs import _LINKED
 
-    return f"A CAD file's absolute path: a model's .xbf, which running its script writes, or any CAD file{_LINKED}."
+    return f"A CAD file's absolute path: a model's .xbf, which building it writes, or any CAD file{_LINKED}."
 
 
 _SOURCE = {"type": "string", "description": _source_said()}
@@ -789,7 +790,7 @@ class Server:
         optional = [key for key in schema["properties"] if key not in required]
         takes = (f"{name} takes {' and '.join(required) or 'nothing'}"
                  + (f", optionally {' and '.join(optional)}" if optional else "")
-                 + ("; source is a CAD file's absolute path (a model's .xbf, which running its script writes) or a link"
+                 + ("; source is a CAD file's absolute path (a model's .xbf, which building it writes) or a link"
                     if "source" in schema["properties"] else "") + ".")
         said = _refusal(name, missing, unknown, takes)
         if "source" in missing:
@@ -1149,6 +1150,9 @@ class Server:
         return result
 
     # the verb tools -------------------------------------------------------------
+
+    def _tool_cad_build(self, arguments, context):
+        return self._verb("cad_build", arguments, context)
 
     def _tool_cad_inspect(self, arguments, context):
         return self._verb("cad_inspect", arguments, context)

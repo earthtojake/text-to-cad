@@ -14,7 +14,6 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from cad._cli.verbs import build_parser
 from cad._mcp import catalog
 from cad._mcp.catalog import Refused, command_line
 from cad._mcp.protocol import RequestContext
@@ -59,14 +58,18 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
             verb = entry["command"]
             with self.subTest(tool=entry["name"]):
                 self.assertEqual(entry["name"], f"cad_{verb}")
-                parser = build_parser(verb)
+                parser = catalog._parser(verb)  # noqa: SLF001 - the command's own parser
                 flags = {flag: action for action in parser._actions for flag in action.option_strings}  # noqa: SLF001
+                # Of options that exclude each other (``cad build``'s --locked and --frozen), a call gives the first.
+                excluded = {max(action.option_strings, key=len) for group in parser._mutually_exclusive_groups  # noqa: SLF001
+                            for action in group._group_actions[1:]}  # noqa: SLF001
                 options = {max(action.option_strings, key=len) for action in parser._actions  # noqa: SLF001
                            if action.option_strings and not {"-h", "--json"} & set(action.option_strings)}
                 self.assertEqual({argument["flag"] for argument in entry["arguments"] if "flag" in argument}, options)
                 positionals = [action for action in parser._actions if not action.option_strings]  # noqa: SLF001
-                for server in catalog.SERVERS:
-                    offered = [argument for argument in entry["arguments"] if server in argument["servers"]]
+                for server in entry["servers"]:
+                    offered = [argument for argument in entry["arguments"] if server in argument["servers"]
+                               and argument.get("flag") not in excluded]
                     places = sorted(argument["position"] for argument in offered if "position" in argument)
                     self.assertEqual(places, list(range(len(places))), server)
                     self.assertEqual(offered[0]["name"], "source")
@@ -105,8 +108,11 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
     def test_each_server_offers_what_it_can_mean(self) -> None:
         local = {tool["name"]: tool for tool in catalog.listed("local")}
         hosted = {tool["name"]: tool for tool in catalog.listed("hosted")}
-        self.assertEqual(list(local), ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
-        self.assertEqual(list(hosted), list(local))
+        self.assertEqual(list(local), ["cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
+        # cad_build builds a script of the computer's: the hosted service's build tool is its own, no command's.
+        self.assertEqual(list(hosted), [name for name in local if name != "cad_build"])
+        self.assertEqual(local["cad_build"]["inputSchema"]["required"], ["source"])
+        self.assertFalse(local["cad_build"]["annotations"]["readOnlyHint"])
         # Locally a tool writes a file of the computer's; hosted, nothing of the computer's is named.
         self.assertEqual(local["cad_export"]["inputSchema"]["required"], ["source", "dst"])
         self.assertEqual(hosted["cad_export"]["inputSchema"]["required"], ["source", "format"])
@@ -137,8 +143,8 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
     def test_cad_snapshot_alone_answers_its_pictures_as_images(self) -> None:
         # On either server: an agent that cannot open a file of the computer that drew the picture still sees it.
         images = {entry["name"]: entry["images"] for entry in catalog.catalog()}
-        self.assertEqual(images, {"cad_inspect": None, "cad_snapshot": catalog.IMAGES, "cad_export": None,
-                                  "cad_dfm": None})
+        self.assertEqual(images, {"cad_build": None, "cad_inspect": None, "cad_snapshot": catalog.IMAGES,
+                                  "cad_export": None, "cad_dfm": None})
         self.assertEqual(catalog.IMAGES, {"mimeType": "image/png", "maxCount": 8, "maxBytes": 3 * 2**20})
         for server in catalog.SERVERS:
             described = {tool["name"]: tool["description"] for tool in catalog.listed(server)}
@@ -180,7 +186,8 @@ class CadMcpListsTheCatalogue(unittest.TestCase):
             server = session(Path(folder) / "state")
             server.handle("initialize", initialize_params(CODEX), None)
             tools = server.handle("tools/list", {}, None)["tools"]
-        verbs = [tool for tool in tools if tool["name"] in {"cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"}]
+        verbs = [tool for tool in tools if tool["name"] in {"cad_build", "cad_inspect", "cad_snapshot", "cad_export",
+                                                            "cad_dfm"}]
         self.assertEqual(verbs, catalog.listed("local"))
         # The tools 0.11.10 removed are back, and answer as tools; the two 0.12 removed are still removed.
         self.assertEqual(sorted(_REMOVED_TOOLS), ["cad_screenshot", "cad_view"])

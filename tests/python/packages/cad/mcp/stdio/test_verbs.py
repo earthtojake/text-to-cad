@@ -106,7 +106,7 @@ class VerbTools(unittest.TestCase):
 
     def test_each_tool_answers_its_exchanges_as_its_command_prints_them(self) -> None:
         files = sorted(DATA.glob("*.json"))
-        self.assertEqual(sorted(path.stem for path in files), ["cad_dfm", "cad_export", "cad_inspect", "cad_snapshot"])
+        self.assertEqual(sorted(path.stem for path in files), ["cad_build", "cad_dfm", "cad_export", "cad_inspect", "cad_snapshot"])
         stdio = Stdio(self, self.env)
         stdio.result("initialize", CODEX)
         listed = {tool["name"] for tool in stdio.result("tools/list")["tools"]}

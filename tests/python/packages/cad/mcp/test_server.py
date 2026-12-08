@@ -216,14 +216,15 @@ class TabServerTest(_Session):
                        if "entrypoints" in value.get("openai/ui", {})}
         self.assertEqual(entrypoints, {"cad_home": "global", "cad_tab": "thread", "cad_file": "file"})
         agent = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") != ["app"]}
-        self.assertEqual(agent, {"cad_open", "cad_show", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"})
+        self.assertEqual(agent, {"cad_open", "cad_show", "cad_build", "cad_inspect", "cad_snapshot", "cad_export",
+                                 "cad_dfm"})
         # The page's own: its sync, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
         self.assertEqual(page, {"cad_sync", "cad_http"})
-        # All but the verb tools that write a file (a snapshot's PNG, an export) and the page's requests (its library,
-        # settings and telemetry answer among them) read.
+        # All but the verb tools that write a file (a build's files, a snapshot's PNG, an export) and the page's
+        # requests (its library, settings and telemetry answer among them) read.
         self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]],
-                         ["cad_snapshot", "cad_export", "cad_http"])
+                         ["cad_build", "cad_snapshot", "cad_export", "cad_http"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
         self.assertRegex(uri, r"^ui://cad/[0-9a-f]{16}/app\.html$")
         self.assertEqual(tools["cad_open"]["_meta"]["ui"]["resourceUri"], uri)
@@ -834,7 +835,7 @@ class HeadlessCodexTest(_Session):
         self.assertTrue(refused["isError"])
         self.assertEqual(refused["content"][0]["text"], "cad_show: missing source; unknown id. cad_show takes source, "
                                                         "optionally view; source is a CAD file's absolute path (a "
-                                                        "model's .xbf, which running its script writes) or a link.")
+                                                        "model's .xbf, which building it writes) or a link.")
 
     def test_a_model_a_read_refuses_opens_no_page(self) -> None:
         cut = self.workspace / "parts" / "cut.xbf"
@@ -1197,7 +1198,7 @@ class ToolArgumentsTest(unittest.TestCase):
         self.assertTrue(shown["isError"])
         self.assertEqual(shown["content"][0]["text"], "cad_show: missing source; unknown path. cad_show takes source, optionally "
                                                       "view; source is a CAD file's absolute path (a model's .xbf, which "
-                                                      "running its script writes) or a link.")
+                                                      "building it writes) or a link.")
 
     def test_every_host_is_told_what_exports_inspects_and_snapshots(self) -> None:
         # The Codex app's agent is told the verb tools, each its command; an app offered no tools, the commands it
@@ -1205,7 +1206,7 @@ class ToolArgumentsTest(unittest.TestCase):
         told = {catalog: greet(session(self.tmp / "state", page=AppPage(self.tmp)), client,
                                presentation=presentation)["instructions"]
                 for catalog, (client, presentation) in CATALOGS.items()}
-        for tool in ("cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"):
+        for tool in ("cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"):
             self.assertIn(tool, told["tabs"])
         self.assertIn("`cad <verb> --help`", told["tabs"])
         for command in ("`cad export model.xbf model.step`", "`cad inspect model.xbf`",
