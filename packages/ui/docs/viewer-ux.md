@@ -343,9 +343,10 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   bodies are: Select picks one on the model or its row, Quick Edit naming it (`model.gsl#gear1`), and a row's eye
   and Isolate leave bodies out of the field itself, so the march, a pick and a cut go through where they were. A
   point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
-  the picture is. Clip's cut is capped by the march itself. The view frames the model's own bounds (the box of the
-  bodies it returns, as the engine finds them), not its `@scene` box, which is only how far the march looks; a model
-  whose bounds the engine cannot give is framed by that box. While the view moves the field is drawn as a draft, fewer
+  the picture is. Clip's cut is capped by the march itself. The view frames the model by its own `.box`, declared
+  (`name.box = [lo, hi];`) or inferred by gsl, the boxes of the bodies it returns together; else by the box the
+  evaluator finds it fills; else by its `@scene` box (a gyroid that fills space), which is otherwise only how far the
+  march looks (a box with no extent at all frames nothing, and the next is taken). While the view moves the field is drawn as a draft, fewer
   pixels and fewer steps a ray at a level that follows how long the frames take, and each next still frame refines it
   until the picture is whole. It is lit as a mesh is: its material is three's physical one, the marched point,
   normal and body in place of a triangle's (`fieldScene.js`; the replacements are written against three r187's

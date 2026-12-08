@@ -296,11 +296,13 @@ function assertPayload(payload) {
   }
 }
 
-// `[x0, y0, z0, x1, y1, z1]` as a box (`{ min, max }`), or null for anything else.
+// `[x0, y0, z0, x1, y1, z1]` as a box (`{ min, max }`), or null for anything else: a box turned inside out, or a
+// point (no extent along any axis: nothing a view could frame; a flat plate has extent along two).
 function boxOf(numbers) {
   if (!Array.isArray(numbers) || numbers.length !== 6 || !numbers.every(Number.isFinite)) return null;
   const [x0, y0, z0, x1, y1, z1] = numbers;
-  return x1 >= x0 && y1 >= y0 && z1 >= z0 ? { min: [x0, y0, z0], max: [x1, y1, z1] } : null;
+  if (x1 < x0 || y1 < y0 || z1 < z0 || (x1 === x0 && y1 === y0 && z1 === z0)) return null;
+  return { min: [x0, y0, z0], max: [x1, y1, z1] };
 }
 
 function texture3d(THREE, described, bytes) {

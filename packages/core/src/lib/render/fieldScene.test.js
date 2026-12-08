@@ -176,7 +176,8 @@ test("a field is framed by the model's own bounds where the engine gives them, e
   assert.deepEqual([boxed.bounds, boxed.restBounds], [{ min: [-4, -3, -2], max: [4, 3, 2] }, { min: [-4, -3, -2], max: [4, 3, 2] }]);
   // The march still covers the whole box: a slider may grow the model past its bounds.
   assert.deepEqual(drawn(boxed).material.uniforms.uBoxMin.value.toArray(), [-10, -10, -10]);
-  for (const bounds of [null, undefined, [1, 2, 3], [0, 0, 0, -1, 1, 1], [0, 0, 0, 1, 1, Number.NaN]]) {
+  assert.deepEqual(buildFieldScene(THREE, payload({ bounds: [-4, -3, 0, 4, 3, 0] })).bounds, { min: [-4, -3, 0], max: [4, 3, 0] }, "a flat plate");
+  for (const bounds of [null, undefined, [1, 2, 3], [0, 0, 0, -1, 1, 1], [0, 0, 0, 1, 1, Number.NaN], [0, 0, 0, 0, 0, 0]]) {
     assert.deepEqual(buildFieldScene(THREE, payload({ bounds })).bounds, { min: [-10, -10, -10], max: [10, 10, 10] }, String(bounds));
   }
 });
