@@ -25,6 +25,11 @@ Written for `cad==0.11.22`. Before first use in a chat, run `cad --version`. If 
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
+If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
+https://github.com/earthtojake/text-to-cad
+A project written for an earlier version may need changes; the migration guides say what:
+https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
+
 ## Check each change
 
 `cad gsl validate part.gsl`.
