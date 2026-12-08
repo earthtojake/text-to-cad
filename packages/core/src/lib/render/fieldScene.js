@@ -199,9 +199,16 @@ function assertPayload(payload) {
   if (payload.target !== "glsl-es300" || typeof payload.code !== "string" || payload.entry?.march !== "gsl_march") {
     throw new Error("The field is not a GLSL ES 3.00 library that defines gsl_march.");
   }
-  if (!Array.isArray(payload.region) || payload.region.length !== 6 || !payload.region.every(Number.isFinite)) {
+  if (!boxOf(payload.region)) {
     throw new Error("The field names no box to march.");
   }
+}
+
+// `[x0, y0, z0, x1, y1, z1]` as a box (`{ min, max }`), or null for anything else.
+function boxOf(numbers) {
+  if (!Array.isArray(numbers) || numbers.length !== 6 || !numbers.every(Number.isFinite)) return null;
+  const [x0, y0, z0, x1, y1, z1] = numbers;
+  return x1 >= x0 && y1 >= y0 && z1 >= z0 ? { min: [x0, y0, z0], max: [x1, y1, z1] } : null;
 }
 
 function texture3d(THREE, described, bytes) {
@@ -417,9 +424,13 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   object3D.name = "field";
   object3D.add(mesh);
 
+  // What the view frames, stands the floor under and lights: the model itself (the engine's `bounds`, the box of the
+  // bodies it returns), else the box marched (`region`, the model's `@scene`), which may be far larger.
+  const framed = boxOf(payload.bounds) || { min: [x0, y0, z0], max: [x1, y1, z1] };
   return {
     object3D,
-    bounds: { min: [x0, y0, z0], max: [x1, y1, z1] },
+    bounds: framed,
+    restBounds: framed,
     bodyCount: (payload.bodies || []).length,
     // A GSL model is in millimetres.
     units: FIELD_SCENE_UNITS,

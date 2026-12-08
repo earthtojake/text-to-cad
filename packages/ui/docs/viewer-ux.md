@@ -340,7 +340,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   after the file.
 - A GSL model is a field, drawn by marching it on the GPU: no mesh, so no tree, and Select picks nothing (a Quick Edit
   names the whole file). A point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
-  the picture is. Clip's cut is capped by the march itself. While the view moves the field is drawn as a draft, fewer
+  the picture is. Clip's cut is capped by the march itself. The view frames the model's own bounds (the box of the
+  bodies it returns, as the engine finds them), not its `@scene` box, which is only how far the march looks; a model
+  whose bounds the engine cannot give is framed by that box. While the view moves the field is drawn as a draft, fewer
   pixels and fewer steps a ray at a level that follows how long the frames take, and each next still frame refines it
   until the picture is whole. It has no Preview: Render's studio lights meshes.
 

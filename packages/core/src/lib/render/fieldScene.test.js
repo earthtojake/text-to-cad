@@ -169,3 +169,13 @@ test("a field on screen is a draft while what it shows moves, refined a frame at
   assert.equal(scene.quality.pixelRatioCap(true), 1);
   assert.equal(scene.quality.pixelRatioCap(false), null);
 });
+
+test("a field is framed by the model's own bounds where the engine gives them, else by the box it marches", () => {
+  const boxed = buildFieldScene(THREE, payload({ bounds: [-4, -3, -2, 4, 3, 2] }));
+  assert.deepEqual([boxed.bounds, boxed.restBounds], [{ min: [-4, -3, -2], max: [4, 3, 2] }, { min: [-4, -3, -2], max: [4, 3, 2] }]);
+  // The march still covers the whole box: a slider may grow the model past its bounds.
+  assert.deepEqual(drawn(boxed).material.uniforms.uBoxMin.value.toArray(), [-10, -10, -10]);
+  for (const bounds of [null, undefined, [1, 2, 3], [0, 0, 0, -1, 1, 1], [0, 0, 0, 1, 1, Number.NaN]]) {
+    assert.deepEqual(buildFieldScene(THREE, payload({ bounds })).bounds, { min: [-10, -10, -10], max: [10, 10, 10] }, String(bounds));
+  }
+});

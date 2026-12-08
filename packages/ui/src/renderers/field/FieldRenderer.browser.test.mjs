@@ -170,6 +170,23 @@ test('a GSL model is drawn as its field, marched in the view, at the middle of t
   assert.equal(requests.filter(request => request.endsWith('/field')).length, 1, 'the field is read once');
 });
 
+test('the view frames the model\'s own bounds, not the whole box its scene marches', async (t) => {
+  const radiusIn = async body => {
+    served = { status: 200, body };
+    const { page, errors, pane } = await open(t);
+    await ready(pane);
+    await page.waitForFunction(() => window.__cadCamera?.()?.settling === false);
+    const radius = drawnBox(await capture(page)).radius;
+    assert.deepEqual(errors, []);
+    await page.close();
+    return radius;
+  };
+  // The ball (radius 6) in a box of 40: framed by the box, then by the ball's own 12.
+  const inBox = await radiusIn(field());
+  const inBounds = await radiusIn(field({ bounds: [-6, -6, -6, 6, 6, 6] }));
+  assert.ok(inBounds > inBox * 2, `framed by its bounds the ball fills the view: ${inBounds} against ${inBox}`);
+});
+
 // The view's panel, opened from its pill (the 800px view starts it collapsed), on its Params tab.
 async function openParameters(pane) {
   await pane.locator('[data-navbar-panel="left"]').first().waitFor();
