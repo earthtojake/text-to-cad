@@ -54,7 +54,7 @@ from .auth.store import AuthTables, Table
 from .limits import Limits
 from .moderation import Moderation
 from .reports import Reports
-from .storage import SWEEP_GRACE, Store, Tables
+from .storage import SWEEP_GRACE, Store, tables_of_environment
 from .views import Views
 
 __all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "deletion_of", "handler", "notifier", "request_of"]
@@ -143,7 +143,7 @@ def app_of_environment(environ=os.environ) -> HostedApp:
     s3 = boto3.client("s3", region_name=region,
                       config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
     dynamodb = boto3.client("dynamodb", region_name=region)
-    tables = Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"], environ["TOKENS_TABLE"])
+    tables = tables_of_environment(environ)
     store = Store(s3, dynamodb, environ["BUCKET"], tables,
                   grace=float(environ.get("SWEEP_GRACE_SECONDS") or SWEEP_GRACE))
     sender = environ.get("MAIL_FROM", "")
@@ -161,7 +161,6 @@ def app_of_environment(environ=os.environ) -> HostedApp:
     reports = None
     if environ.get("MODERATION_TABLE"):
         moderation = Moderation(dynamodb, environ["MODERATION_TABLE"], store)
-        store.share_check = moderation.check_share
         topic = environ.get("REPORTS_TOPIC")
         notify = notifier(boto3.client("sns", region_name=region), topic) if topic else None
         reports = Reports(moderation, store.site_file, limits, notify, environ.get("STAGE", ""))

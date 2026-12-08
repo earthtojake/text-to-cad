@@ -38,9 +38,11 @@ python3 scripts/deploy/hosted_aws.py unsuspend --stage $STAGE --account <account
 python3 scripts/deploy/hosted_aws.py actions --stage $STAGE [--most N]       # what operators did
 ```
 
-**Take a document down.** Its files are copied under the bucket's `held/<document>/` (kept a year from the takedown
-by the bucket's lifecycle, whatever happens to the account), its share ends, and it is marked taken down, in one change
-its page hears. From then:
+**Take a document down.** Its share ends and it is marked taken down, in one change its page hears. Only for `csam`
+and `illegal`, the reasons the law asks what was taken down to be preserved for, are its files first copied under the
+bucket's `held/<document>/` (kept a year from the takedown by the bucket's lifecycle, whatever happens to the account);
+for any other reason nothing is copied, and the takedown's record keeps only the files' digests, which are what block
+them. From then:
 
 - its link works for no one but its owner: a visitor or another account is answered as for a document that is not
   there;
@@ -48,10 +50,10 @@ its page hears. From then:
   contest it;
 - sharing it again is refused (`403`, `code` `taken_down`), and so is sharing any document, of any account, with any
   of the same files (by their SHA-256 digests), including a new version of it;
-- deleting it, or its account, removes nothing from the takedown's record or its held files.
+- deleting it, or its account, removes nothing from the takedown's record or its held files, where it has any.
 
-**Restore it**, when a takedown was wrong or a counter-notice holds: its files are free again, its held copies
-deleted, and, where it is still there, it is unmarked and shared again as it was.
+**Restore it**, when a takedown was wrong or a counter-notice holds: its files are free again, its held copies (where
+any) deleted, and, where it is still there, it is unmarked and shared again as it was.
 
 **Suspend an account**: every credential of it is refused (`403 suspended`, "This account is suspended: <reason>. To
 contest it, write to contact@cad.fun."; the MCP server, `401`), its browser sessions sign in no one, its event sockets
@@ -122,11 +124,12 @@ The stack makes a managed policy for it (`cad-fun-<stage>-OperatorPolicy-<suffix
 | A report (link, reason, words, the reporter's address where given) | the moderation table | a year |
 | An operator's act (what, to what, why, who, when) | the moderation table | a year |
 | A takedown (the document, its account, its files' digests, why, who, when) | the moderation table | while it is in force, then a year after it is restored |
-| A takedown's files | the bucket's `held/<document>/` | a year from the takedown, or until it is restored |
+| A takedown's files, for `csam` and `illegal` alone | the bucket's `held/<document>/` | a year from the takedown, or until it is restored |
 
-A takedown keeps the document's files however the account changes: neither deleting the document nor its account
-touches them. What must last longer (a legal hold, a CyberTipline report number) is copied out to the operator's own
-records.
+A takedown for `csam` or `illegal` keeps the document's files however the account changes: neither deleting the document
+nor its account touches them. A takedown for any other reason keeps no copy of them, only their digests: the terms
+promise that deleted content is gone but what the law asks to keep. What must last longer (a legal hold, a CyberTipline
+report number) is copied out to the operator's own records.
 
 ## Child sexual abuse material
 

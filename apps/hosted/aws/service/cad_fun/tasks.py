@@ -102,7 +102,8 @@ from cad._viewer.pages import document_page
 from . import documents
 from .auth.basics import origin_of
 from .auth.store import Table
-from .storage import LINK_SECONDS, Conflict, Missing, Store, Tables, TooLarge, _name, blob_key, error_code
+from .storage import (LINK_SECONDS, Conflict, Missing, Store, TooLarge, Withheld, _name, blob_key, error_code,
+                      tables_of_environment)
 
 __all__ = ["ACCOUNT_BUILDS", "ACCOUNT_TASKS", "BUILD", "CANCEL", "ENDED", "Functions", "KINDS", "MAX_DOCUMENT",
            "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "READS", "RESULT", "SECONDS", "STARTED",
@@ -420,9 +421,11 @@ class Tasks:
                     raise
                 copy()  # a sweep took the file between its copy and this commit: it is still under the task's prefix
                 committed = documents.commit(self.store, account, given)
-        except (ValueError, ApiError, Missing, Conflict, TooLarge) as refused:
+        except (ValueError, ApiError, Missing, Conflict, TooLarge, Withheld) as refused:
             words = str(refused) if not isinstance(refused, Missing) else "the account no longer holds its bytes"
-            raise _Refused({"reason": "too_large" if isinstance(refused, TooLarge) else "failed",
+            reason = "too_large" if isinstance(refused, TooLarge) else "taken_down" if isinstance(refused, Withheld) \
+                else "failed"
+            raise _Refused({"reason": reason,
                             "message": f"{location} was made, and could not be kept as a document: {words}"}) from None
         return {"id": committed["id"], "kind": committed["kind"], "name": committed["name"], "location": location,
                 "version": committed["version"], "new": new}
@@ -762,8 +765,7 @@ def finished(event: dict[str, Any], context: Any) -> dict[str, Any]:
         s3 = boto3.client("s3", region_name=region,
                           config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
         store = Store(s3, boto3.client("dynamodb", region_name=region), environ["BUCKET"],
-                      Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"],
-                             environ["TOKENS_TABLE"]))
+                      tables_of_environment(environ))
         _FINISHER = Tasks(store, environ["TASKS_TABLE"], Functions("", ""), _refuse_invoke)
     answered = settled(_FINISHER, event)
     print(json.dumps(answered), flush=True)

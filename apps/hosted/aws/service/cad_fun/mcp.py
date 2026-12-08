@@ -62,7 +62,7 @@ from cad._viewer.pages import PAGE_PREFIX
 from . import documents, events
 from .auth.basics import origin_of
 from .auth.provider import cors
-from .storage import Conflict, Missing, TooLarge, blob_key
+from .storage import Conflict, Missing, TooLarge, Withheld, blob_key
 from .tools import ENDED, RELATED_TASK, WAIT_SECONDS, Failed, Tools, checked, task_of
 from .tunnel import MIME, RESOURCE_META, Page, Tunnel
 from .views import POLL_SECONDS, Views
@@ -763,6 +763,8 @@ class McpServer:
             raise ToolFailed(str(conflict), "conflict") from None
         except TooLarge as large:
             raise ToolFailed(str(large), "too_large") from None
+        except Withheld as withheld:
+            raise ToolFailed(str(withheld), "taken_down") from None
 
     def _tool_cad_clone(self, arguments, asker, request, thread):
         """A share copied into the account: its files and source, each one's bytes copied among the account's where it

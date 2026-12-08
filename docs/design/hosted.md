@@ -51,8 +51,8 @@ written once (`If-None-Match: *`, S3 checking the SHA-256 as it takes them), nev
 accounts. A file's version is its SHA-256, so the bytes a key names are that version for good; bytes no document
 names are swept a day after they were written (**Deletion and the sweep**, below). The bucket also holds
 `site/` (the static site CloudFront serves), `deploy/` (the function's packages, deleted a month after they are
-written), `held/` (a document's files a takedown keeps, deleted a year after they are written: **Moderation**, below)
-and `tmp/` (deleted a day after it is written).
+written), `held/` (a document's files a takedown for `csam` or `illegal` keeps, deleted a year after they are written:
+**Moderation**, below) and `tmp/` (deleted a day after it is written).
 
 **Tables** (DynamoDB, on demand: nothing is paid while nothing is read or written):
 
@@ -568,19 +568,25 @@ stack's `ReportsTo` names (SNS asks it once to confirm): the first 50 reports of
 day's last, so the form cannot be used to flood that mailbox; a notice that fails is logged, its report kept. SES is
 not used: the topic needs nothing always on and its first thousand mails a month cost nothing.
 
-**A takedown** (`Moderation.takedown`) of one document: its files (its own and its assets) copied under `held/<id>/`
-(the bucket keeps them a year, whatever happens to the account), then in one change numbered in its account's feed
+**A takedown** (`Moderation.takedown`) of one document: where its reason is one the law asks what was taken down to be
+preserved for (`HOLDS`: `csam`, `illegal`), its files (its own, its assets and its source) copied under `held/<id>/`
+(the bucket keeps them a year, whatever happens to the account), and for any other reason none (the terms promise
+deleted content is gone but what the law asks to keep); then in one change numbered in its account's feed
 (`Store.change`) its share ended and `taken_down` set (`{"reason", "at"}`), so its page hears it; then its record
-(`takedown`, with its files' digests) and a `blocked` item for each digest. From then its link answers a visitor and
-any other account as a document that is not there; its owner still reads it, and their home's row and its read carry
-`takenDown`, which the viewer's page says (Taken down, and why, with where to contest it). A share of any document,
-of any account, is refused (403, `code` `taken_down`) where the document is taken down or any of its files' digests
-is blocked: the store asks (`Store.share_check`, `Moderation.check_share`, one BatchGetItem) whenever a commit or a
-share would leave a document shared. Deleting the document or its account deletes none of the moderation table's
-items or the held files. **A restore** undoes it: the digests unblocked (each only where this takedown blocked it),
-the held copies deleted, the document, where it is still there, shared again as it was and unmarked, and the record
-marked restored, kept a year more. **A suspension** is the account's `suspended` and `suspended_reason`, as before
-(**Who is asking**), now set and lifted by a command.
+(`takedown`, with its files' digests and those it `held`) and a `blocked` item for each digest. The digests are those of
+the document the change wrote, with the first read's: a commit that lands between the read and the change has its files
+held (for those reasons) and blocked too. From then its link answers a visitor and any other account as a document that
+is not there; its owner still reads it, and their home's row and its read carry `takenDown`, which the viewer's page
+says (Taken down, and why, with where to contest it). A share of any document, of any account, is refused (403, `code`
+`taken_down`) where the document is taken down or any of its files' digests is blocked: the store asks
+(`Store.share_check`, `Moderation.check_share`, one BatchGetItem) whenever a commit or a share would leave a document
+shared. Every store made from a function's environment holds itself to it (the API's, the event socket's, the finish
+function's, the sweeper's, and the operator's commands': `Tables.moderation`), so a task's commit is refused as a push's
+is (the task fails, `reason` `taken_down`; an MCP tool's refusal says the same). Deleting the document or its account
+deletes none of the moderation table's items or the held files. **A restore** undoes it: the digests unblocked (each
+only where this takedown blocked it), the held copies (where any) deleted, the document, where it is still there, shared
+again as it was and unmarked, and the record marked restored, kept a year more. **A suspension** is the account's
+`suspended` and `suspended_reason`, as before (**Who is asking**), now set and lifted by a command.
 
 **The operator's commands** are the deploy script's (`hosted_aws.py reports`, `reports --show`, `actions`, `takedown`,
 `restore`, `suspend`, `unsuspend`), run on AWS credentials: no route of the service reaches any of it, and there is no
@@ -746,8 +752,8 @@ name of it, `new` whether the account named no document so before, `link` its pa
 "bytes", "url"}`, `url` a link that reads it from the bucket's temporary prefix for five minutes (signed at each
 read of the task, for a day); an export with a `dst` answers its `document` instead. A failure's `error` is `{"reason", "message", ...}`: `message` is Python's own last line or the
 command's own refusal, `reason` the command's (`failed`, `usage`, `invalid_argument`, `wrong_type`, `not_found`) or
-the service's (`missing_package`, `timeout`, `too_large`, `canceled`, `not_started`, `lost`, `internal_error`), and a
-build's carries the build's own words in full (`error`, the model's frames) and the end of what it wrote (`stdout`,
+the service's (`missing_package`, `timeout`, `too_large`, `taken_down`, `canceled`, `not_started`, `lost`,
+`internal_error`), and a build's carries the build's own words in full (`error`, the model's frames) and the end of what it wrote (`stdout`,
 `stderr`). `timings` splits the task's time: `queued` (from the API's write to its function taking it: the
 invocation's wait, and an instance's start where none was warm), `cold` and `init` (whether an instance was started
 for it, and how long its process took to be ready), `prepare`, `run` and `keep` (placing the files, the command,

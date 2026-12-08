@@ -79,10 +79,11 @@ and prints its id and link.
 The moderation commands are the operator's (``apps/hosted/ABUSE.md``), with boto3 as the others, and need no more
 than the stack's ``OperatorPolicy`` allows. ``reports`` lists the newest reports, or ``--show`` one with the state of
 the document it names (whose it is, whether it is shared or taken down); ``actions`` lists what operators did.
-``takedown`` takes a document down (one of ``cad_fun.moderation.REASONS``, and the report it answers): its files
-held, its link dead for everyone but its owner, whose home says why, and its bytes refused a share from any account;
-``restore`` undoes it. ``suspend`` refuses every credential of an account with the one line it is told; ``unsuspend``
-lifts it. Each writes who ran it (the AWS identity of the credentials), what, to what and when, kept a year.
+``takedown`` takes a document down (one of ``cad_fun.moderation.REASONS``, and the report it answers): its files held
+where the reason is one the law asks them kept for (``csam``, ``illegal``), its link dead for everyone but its owner,
+whose home says why, and its bytes refused a share from any account; ``restore`` undoes it. ``suspend`` refuses every
+credential of an account with the one line it is told; ``unsuspend`` lifts it. Each writes who ran it (the AWS identity
+of the credentials), what, to what and when, kept a year.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name.
@@ -494,7 +495,9 @@ def _store(stage: str):
     found = outputs(stage)
     if found is None:
         raise SystemExit(f"there is no stack {stack(stage)}")
-    tables = Tables(found["AccountsTable"], found["DocumentsTable"], found["FeedTable"], found["TokensTable"])
+    # The moderation table too: what a takedown withholds is withheld from the operator's own changes.
+    tables = Tables(found["AccountsTable"], found["DocumentsTable"], found["FeedTable"], found["TokensTable"],
+                    found.get("ModerationTable", ""))
     return Store(boto3.client("s3"), boto3.client("dynamodb"), found["Bucket"], tables), found
 
 
@@ -632,7 +635,6 @@ def _moderation(stage: str):
     from cad_fun.moderation import Moderation
 
     moderation = Moderation(store.dynamodb, found["ModerationTable"], store)
-    store.share_check = moderation.check_share
     return moderation, found, _boto3().client("sts").get_caller_identity()["Arn"]
 
 

@@ -5,10 +5,17 @@ DynamoDB and SNS."""
 
 from __future__ import annotations
 
+import base64
 import contextlib
+import importlib.util
 import io
+import os
 import re
+import sys
+import types
 import unittest
+from typing import Any
+from unittest import mock
 from urllib.parse import urlencode
 
 from tests.python.hosted.aws_service import BUCKET, MODERATION, ORIGIN, Service, payload
@@ -20,6 +27,7 @@ from cad_fun.limits import (ACCOUNT_A_MINUTE, NOTICES_A_DAY, REGISTRATIONS_AN_HO
 from cad_fun.moderation import HELD, REASONS, held_key  # noqa: E402
 from cad_fun.reports import MARKS, document_of  # noqa: E402
 
+SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
 OPERATOR = "arn:aws:iam::000000000000:user/operator"
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 JSON_SAME = {"content-type": "application/json", "origin": ORIGIN}
@@ -131,9 +139,9 @@ class Takedown(unittest.TestCase):
         self.assertEqual((read["shared"], read["takenDown"]["reason"]), (False, "copyright"))
         row, = payload(self.alice.send("GET", "/api/home", query={"place": "recents"}))["rows"]
         self.assertEqual(row["takenDown"]["reason"], "copyright")
-        # Its files are held, apart from the account's.
-        for data in (XBF, MESH):
-            self.assertEqual(self.service.s3.objects[(BUCKET, held_key(self.ident, sha(data)))]["Body"], data)
+        # Nothing is held for a reason the law asks nothing kept for: the record's digests are what block.
+        self.assertEqual(taken["held"], [])
+        self.assertFalse([key for _bucket, key in self.service.s3.objects if key.startswith(HELD)])
         # Shared again by its owner, as a new version, or the same bytes by another account: refused.
         refused = self.alice.send("POST", f"/api/documents/{self.ident}/share", {"shared": True})
         self.assertEqual((refused["statusCode"], payload(refused)["code"]), (403, "taken_down"))
@@ -160,7 +168,11 @@ class Takedown(unittest.TestCase):
             moderation.restore(self.ident, OPERATOR)
 
     def test_deleting_the_document_and_its_account_keeps_the_takedown_and_its_held_files(self) -> None:
-        self.service.moderation.takedown(self.ident, "illegal", OPERATOR)
+        taken = self.service.moderation.takedown(self.ident, "illegal", OPERATOR)
+        # Held for a reason the law asks it kept for: its files copied, apart from the account's.
+        self.assertEqual(taken["held"], sorted([sha(XBF), sha(MESH)]))
+        for data in (XBF, MESH):
+            self.assertEqual(self.service.s3.objects[(BUCKET, held_key(self.ident, sha(data)))]["Body"], data)
         self.assertEqual(self.service.call("DELETE", "/v1/account", cookies=[self.service.session(self.alice.account)],
                                            headers=JSON_SAME, body=b'{"confirm": "alice@example.com"}')["statusCode"], 204)
         self.service.sweeps()
@@ -171,6 +183,26 @@ class Takedown(unittest.TestCase):
         # Restored with no document left: its bytes free again, and nothing else to undo.
         self.service.moderation.restore(self.ident, OPERATOR)
         self.assertEqual(payload(self.bob.commit("copy.xbf", {"copy.xbf": XBF}, shared=True))["shared"], True)
+        self.assertFalse([key for _bucket, key in self.service.s3.objects if key.startswith(HELD)])
+
+    def test_a_commit_between_the_takedowns_read_and_its_mark_is_held_and_blocked_too(self) -> None:
+        store, newer = self.service.store, b"newer bytes, committed as the takedown ran"
+        change = store.change
+
+        def committed_first(*args: Any, **kwargs: Any) -> dict:
+            store.change = change  # once: the owner's commit lands between the takedown's read and its mark
+            self.assertEqual(self.alice.commit("arm.xbf", {"arm.xbf": newer, "lib/part.xbf": MESH},
+                                               shared=True)["statusCode"], 200)
+            return change(*args, **kwargs)
+
+        store.change = committed_first
+        taken = self.service.moderation.takedown(self.ident, "illegal", OPERATOR)
+        self.assertEqual(taken["digests"], sorted([sha(XBF), sha(MESH), sha(newer)]))
+        self.assertEqual(taken["held"], sorted([sha(XBF), sha(MESH), sha(newer)]))
+        self.assertEqual(self.service.s3.objects[(BUCKET, held_key(self.ident, sha(newer)))]["Body"], newer)
+        self.assertEqual(self.bob.commit("copy.xbf", {"copy.xbf": newer}, shared=True)["statusCode"], 403)
+        read = payload(self.alice.send("GET", f"/api/documents/{self.ident}"))
+        self.assertEqual((read["shared"], read["takenDown"]["reason"]), (False, "illegal"))
 
     def test_a_suspension_and_its_lifting_are_the_operators_and_recorded(self) -> None:
         tables = self.service.store.tables
@@ -237,6 +269,96 @@ class Limits(unittest.TestCase):
         self.assertNotIn("dynamodb:Scan", operator)
         self.assertNotIn("dynamodb:DeleteItem]\n            Resource: [!GetAtt Accounts", operator)
 
+
+
+class EveryStore(unittest.TestCase):
+    """The takedowns are the store's: every place a store is made from a function's environment holds its shares to
+    them, and every path that commits says a refusal as its own."""
+
+    ENVIRON = {"AWS_REGION": "us-east-2", "BUCKET": "b", "ACCOUNTS_TABLE": "a", "DOCUMENTS_TABLE": "d",
+               "FEED_TABLE": "f", "TOKENS_TABLE": "t", "IDENTITIES_TABLE": "i", "SESSIONS_TABLE": "s",
+               "CODES_TABLE": "c", "OAUTH_TABLE": "o", "VIEWS_TABLE": "v", "CONNECTIONS_TABLE": "n",
+               "EVENTS_ENDPOINT": "https://events.example", "TASKS_TABLE": "k", "MODERATION_TABLE": "the-moderation"}
+
+    @staticmethod
+    def _boto3() -> dict[str, Any]:
+        """boto3 and botocore as the functions import them, each client a stand-in that is never called here."""
+        boto3, botocore, config = (types.ModuleType(name) for name in ("boto3", "botocore", "botocore.config"))
+        boto3.client = lambda *args, **kwargs: mock.MagicMock(name=str(args[:1]))
+        config.Config = lambda **kwargs: kwargs
+        botocore.config = config
+        return {"boto3": boto3, "botocore": botocore, "botocore.config": config}
+
+    def held(self, store: Any) -> None:
+        self.assertEqual(store.tables.moderation, "the-moderation")
+        self.assertIsNotNone(store.share_check)
+
+    def test_each_functions_store_and_the_operators_is_held_to_the_takedowns(self) -> None:
+        from cad_fun import event_socket, function, sweeper, tasks
+
+        with mock.patch.dict(sys.modules, self._boto3()):
+            self.held(function.app_of_environment(self.ENVIRON).store)
+            self.held(event_socket.socket_of_environment(self.ENVIRON).app.store)
+            self.held(sweeper.sweeper_of_environment(self.ENVIRON).store)
+            with mock.patch.dict(os.environ, self.ENVIRON), mock.patch.object(tasks, "_FINISHER", None), \
+                    mock.patch.object(tasks, "settled", lambda *_: {}), contextlib.redirect_stdout(io.StringIO()):
+                tasks.finished({}, None)
+                self.held(tasks._FINISHER.store)
+            spec = importlib.util.spec_from_file_location("hosted_aws_moderation", SCRIPT)
+            script = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(script)
+            found = {"AccountsTable": "a", "DocumentsTable": "d", "FeedTable": "f", "TokensTable": "t", "Bucket": "b",
+                     "ModerationTable": "the-moderation"}
+            with mock.patch.object(script, "outputs", lambda stage: found):
+                self.held(script._store("staging")[0])
+        # Without the table named, nothing is held: a stack from before moderation.
+        bare = {key: value for key, value in self.ENVIRON.items() if key != "MODERATION_TABLE"}
+        with mock.patch.dict(sys.modules, self._boto3()):
+            self.assertIsNone(sweeper.sweeper_of_environment(bare).store.share_check)
+
+    def test_the_finish_function_is_given_the_table_and_may_read_it(self) -> None:
+        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        finish = re.search(r"\n  Finish:.*?\n  (?=\S)", template, re.S).group(0)
+        self.assertIn("MODERATION_TABLE: !Ref Moderation", finish)
+        self.assertIn("Role: !GetAtt ApiRole.Arn", finish)
+        policy = re.search(r"\n  ModerationPolicy:.*?\n  (?=\S)", template, re.S).group(0)
+        self.assertIn("RoleName: !Ref ApiRole", policy)
+        self.assertIn("dynamodb:BatchGetItem", policy)
+
+    def test_a_builds_commit_of_bytes_taken_down_is_the_tasks_refusal(self) -> None:
+        from tests.python.hosted.aws_tasks import TaskService
+        from tests.python.hosted.test_aws_tasks import BUILD
+
+        service = TaskService()
+        alice, bob = service.account("alice"), service.account("bob")
+        taken = service.document(alice, {"arm.xbf": XBF}, location="arm.xbf", shared=True)
+        service.moderation.takedown(taken["id"], "copyright", OPERATOR)
+        # Bob's shared document of the build's name: the build's next version of it would share the same bytes.
+        service.document(bob, {"arm.xbf": b"before"}, location="robots/arm.xbf", shared=True)
+        token = service.token(bob)
+        ident = service.started(token, BUILD)
+        service.left(bob, ident, "done", files={"robots/arm.xbf": XBF}, result={"built": {"name": "robots/arm.xbf"}})
+        read = service.read(token, ident)
+        self.assertEqual((read["state"], read["error"]["reason"]), ("failed", "taken_down"), read)
+        # Built into a document that is not shared, the same bytes are kept: they are withheld from sharing alone.
+        service.store.change(bob, service.store.claimed(bob, "robots/arm.xbf"), {"shared": False}, ["recents"])
+        again = service.started(token, BUILD)
+        service.left(bob, again, "done", files={"robots/arm.xbf": XBF}, result={"built": {"name": "robots/arm.xbf"}})
+        self.assertEqual(service.read(token, again)["state"], "done")
+
+    def test_an_mcp_push_into_a_shared_document_of_bytes_taken_down_is_the_tools_refusal(self) -> None:
+        from tests.python.hosted.test_aws_mcp import Agent
+
+        service = Service()
+        alice, bob = service.account("alice"), service.account("bob")
+        taken = service.document(alice, {"arm.xbf": XBF}, location="arm.xbf", shared=True)
+        service.moderation.takedown(taken["id"], "copyright", OPERATOR)
+        service.document(bob, {"part.xbf": b"before"}, location="part.xbf", shared=True)
+        refused = Agent(service, bob).tool("cad_push", {"name": "part.xbf", "content": base64.b64encode(XBF).decode()})
+        self.assertTrue(refused.get("isError"), refused)
+        self.assertIn("taken down", refused["content"][0]["text"])
+        kept = Agent(service, bob).tool("cad_push", {"name": "other.xbf", "content": base64.b64encode(XBF).decode()})
+        self.assertFalse(kept.get("isError"), kept)  # a document of its own, not shared
 
 if __name__ == "__main__":
     unittest.main()
