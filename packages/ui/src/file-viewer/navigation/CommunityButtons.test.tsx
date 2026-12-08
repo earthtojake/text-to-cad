@@ -57,13 +57,10 @@ it('follows a link the host\'s way where the page cannot open one itself', async
   await waitFor(() => expect(opened).toEqual(['https://ko-fi.com/earthtojake']));
 });
 
-it('on a phone each is its glyph alone, the control square, named: Donate in the brand\'s fill', () => {
+it('omits both navbar links on a phone even when both preferences are enabled', () => {
   render(<ViewerMobileContext.Provider value={true}>
     <CommunityButtons links={viewerLinks({ version: '0.7.4' })} community={{ donate: { value: true, onChange() {} }, discord: { value: true, onChange() {} } }} />
   </ViewerMobileContext.Provider>);
-  const links = screen.getAllByRole('link');
-  expect(links.map(link => [link.getAttribute('aria-label'), link.textContent, link.className.includes('size-control')]))
-    .toEqual([['Donate', '', true], ['Discord', '', true]]);
-  expect(classes(links[0]).includes('bg-brand')).toBe(true);
-  expect(screen.queryAllByRole('button')).toEqual([]);
+  expect(document.querySelector('[data-navbar-community]')).toBeNull();
+  expect(screen.queryAllByRole('link')).toEqual([]);
 });

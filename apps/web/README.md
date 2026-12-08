@@ -500,8 +500,7 @@ and the web stay consistent without host-specific copies of those controls.
 The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
 left the logo (the C mark, on the home and over a file alike), Home, a link to `/`; then the panel's toggle, then the
-open file's name (plain text, no glyph), with its ⋯ (Export, over a file that writes formats). At the right, Donate (in the brand's blue), Discord (an icon in its own colour) and
-the Settings cog, which opens the person's settings (Theme and the model view's, Language — Automatic or a named language —, Telemetry,
+open file's name (plain text, no glyph), with its ⋯ (Export, over a file that writes formats). On desktop layouts, Donate and Discord sit before the Settings cog. At every width the cog opens the person's settings (Theme and the model view's, Language — Automatic or a named language —, Telemetry,
 which community buttons show, and in About the version, a link to its release notes, Send feedback (a new issue
 titled "Feedback: "), GitHub and "Made by @…"), as in the CAD app, over a file and on the
 home alike.

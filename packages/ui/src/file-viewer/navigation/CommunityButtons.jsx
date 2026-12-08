@@ -33,15 +33,13 @@ const DISCORD_CLASS = "grid size-control shrink-0 place-items-center rounded-md 
   + "hover:brightness-95 focus-visible:ring-2 focus-visible:ring-ring/45 [&_svg]:size-4";
 
 /**
- * The navbar's Donate and Discord, after the file's own actions and before Settings, over a file and over the home
+ * The navbar's Donate and Discord, on desktop layouts, after the file's own actions and before Settings, over a file and over the home
  * alike (`docs/viewer-ux.md`, "The navbar"). Each is there where the host links to it (`links.donate`, `links.discord`)
  * and the person has not hidden it in Settings' Community (`community`: `ViewerHost.community`, kept in their settings
  * for every view). A press opens its link the host's way (`useFollow`).
  *
- * - **Donate** is a button in the brand's fill, its glyph (a mug with a heart) and "Donate". On a phone it is its glyph
- *   alone, the control square, named (no room for words).
- * - **Discord** is an icon in Discord's colour, named and with the hint "Discord" (none on a phone), the same at every
- *   width.
+ * Donate shows the mug and "Donate" in the brand's fill. Discord shows its icon in its own colour.
+ * The phone layout leaves both out to make room for the file name and viewer controls.
  *
  * Neither has an X: Settings' Community hides them.
  *
@@ -54,20 +52,16 @@ export function CommunityButtons({ links = null, community = null }) {
   const follow = useFollow(links ?? undefined);
   const donate = links?.donate && community?.donate?.value !== false;
   const discord = links?.discord && community?.discord?.value !== false;
-  if (!donate && !discord) return null;
+  if (mobile || (!donate && !discord)) return null;
   const openDonate = event => { usage.used("donate"); follow?.(event); };
   const openDiscord = event => { usage.used("discord"); follow?.(event); };
-  const donateLabel = t("community.donate");
   // One of the row's controls each: the row's gap between them (`lib/navbarRow.js`), and no margin of the group's own.
   return <div className="flex shrink-0 items-center gap-2" data-navbar-community="">
     {donate ? <a href={links.donate} target="_blank" rel="noreferrer" onClick={openDonate} data-community="donate"
-      {...(mobile ? { "aria-label": donateLabel } : {})}
-      className={mobile
-        ? cn("grid size-control shrink-0 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45 [&_svg]:size-glyph", BRAND_CLASS)
-        : cn(DONATE_CLASS, BRAND_CLASS)}>
-      <DonateMark />{mobile ? null : donateLabel}
+      className={cn(DONATE_CLASS, BRAND_CLASS)}>
+      <DonateMark />{t("community.donate")}
     </a> : null}
-    {discord ? <TooltipHint content="Discord" side="bottom" disabled={mobile}>
+    {discord ? <TooltipHint content="Discord" side="bottom">
       <a href={links.discord} target="_blank" rel="noreferrer" aria-label="Discord" onClick={openDiscord} data-community="discord" className={DISCORD_CLASS}>
         <DiscordMark />
       </a>
