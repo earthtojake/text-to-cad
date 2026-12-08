@@ -853,7 +853,7 @@ what was opened. This home lists every document the account pushed, most of them
 the picture is started at the commit with the rest; and where the commit started none (the account's makings at
 once taken, its hour's seconds spent, a document committed before the service drew pictures), by the page that
 shows the document: its owner's `opened`, or a read of its structure or its drawing, a visitor's only where nothing
-ever tried, as above. A picture that cannot be drawn is a card without one, and no error of the
+ever tried, as above. It costs what drawing the file costs, so the commit's three makings cost half as much again as its two: measured on staging, a picture's work was 0.7 to 1.4 seconds of the function (a cold instance's half second of start beside it), what a page draws 0.6 to 1.1, for a 25 KB `.xbf` of three parts and a 600 KB STEP of sixteen, and a card showed its picture 1.7 to 4 seconds after the commit (11 on the first after a deploy). A picture that cannot be drawn is a card without one, and no error of the
 document's. The count is of part occurrences, read from the structure a page draws the document from once that is
 kept (a model's alone, and none of a structure of more than 32 MiB), by the code a computer's home counts with.
 Both are said by the document's record (`pictured`: the bytes it is of, its maker, when it was noted; `parts`: the
