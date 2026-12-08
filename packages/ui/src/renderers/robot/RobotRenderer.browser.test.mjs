@@ -139,17 +139,9 @@ async function open(t, file, { panel = true } = {}) {
       if (await pill.count()) await pill.click();
       // One tab is a title, not a tab: nothing to press.
       await pane.locator('[data-flat-panel] [role=tab], [data-flat-panel] [data-flat-panel-heading]').first().waitFor();
-      // A tab's name says ", changed" while its state is off its default (Joints, posed); one that does not fit the head
-      // is ⋯'s item.
+      // A tab's name says ", changed" while its state is off its default (Joints, posed); one tab is the head's title.
       const tab = pane.locator('[data-flat-panel]').getByRole('tab', { name: new RegExp(`^${name}(, changed)?$`) });
       if (!await tab.count()) {
-        const more = pane.locator('[data-flat-panel] [data-flat-panel-more]');
-        if (await more.count()) {
-          await more.click();
-          const item = pane.page().locator('[data-flat-panel-more-menu] [data-flat-panel-more-tab]').filter({ hasText: name });
-          if (await item.count()) { await item.click(); await tab.waitFor(); return; }
-          await pane.page().keyboard.press('Escape');
-        }
         await pane.locator('[data-flat-panel] [data-flat-panel-heading]').filter({ hasText: name }).waitFor();
         return;
       }

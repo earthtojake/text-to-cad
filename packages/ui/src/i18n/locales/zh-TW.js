@@ -1182,7 +1182,6 @@ export default {
   "web.prompt.partial": "文字與 PNG 已作為不同的剪貼簿格式複製。有些應用程式只會貼上其中一種；傳送前請貼上並檢查兩者。",
   "flatPanel.show": "顯示面板",
   "flatPanel.hide": "隱藏面板",
-  "flatPanel.moreTabs": "更多分頁",
   "flatPanel.closeSearch": "關閉搜尋",
   "flatPanel.tabChanged": "{name}，已變更",
   "flatPanel.resize": "調整面板大小",

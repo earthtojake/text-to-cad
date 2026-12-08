@@ -101,7 +101,8 @@ EXPLODED_KEYS = frozenset({"enabled", "amount"})
 # Explode's amount when a request names none: the viewer's own default.
 EXPLODED_AMOUNT = 0.5
 # ``display.clip``, as the viewer's display settings take it (``@cad/core``'s ``displaySettings.js``,
-# ``DISPLAY_CLIP_SETTINGS_KEYS``): ``partColors`` is the viewer's cap colour switch.
+# ``DISPLAY_CLIP_SETTINGS_KEYS``): ``partColors`` is the viewer's cap colour switch, off (the one section colour)
+# unless it is ``true``.
 CLIP_KEYS = frozenset({"enabled", "axis", "at", "invert", "partColors"})
 CLIP_AXES = ("x", "y", "z")
 CAMERA_PRESETS = frozenset({"front", "back", "right", "left", "top", "bottom", "iso"})
@@ -234,7 +235,8 @@ def _exploded(value: Any) -> dict[str, Any]:
 def _clip(value: Any) -> dict[str, Any]:
     """``display.clip``, checked as the viewer checks it (``@cad/core``'s ``displaySettings.js``): ``enabled``,
     ``axis`` (x, y or z), ``at`` (the plane's coordinate on its axis, in the file's unit) and ``invert``, and
-    the viewer's ``partColors``. A clip given cuts unless it says ``"enabled": false``."""
+    the viewer's ``partColors`` (the cut faces in each part's colour; the one section colour unless ``true``). A
+    clip given cuts unless it says ``"enabled": false``."""
     if not isinstance(value, dict):
         raise SnapshotRefused('display.clip is {"axis": "x", "y" or "z", "at": the plane\'s coordinate on it, '
                               '"invert": true or false}')

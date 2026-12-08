@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import FlatPanel, { FlatPanelChanged, fitTabs, useFlatPanel, useFlatPanelMatches } from './FlatPanel.jsx';
+import FlatPanel, { FlatPanelChanged, TAB_FADE_PX, revealTab, tabStripFades, useFlatPanel, useFlatPanelMatches } from './FlatPanel.jsx';
 import { DEFAULT_PANEL_WIDTH } from './sidebars.js';
 import { PanelActions } from '../inspector/PanelActions.jsx';
 import { AppMenuContext } from '../../../file-viewer/navbarSlots.js';
@@ -31,7 +31,7 @@ const tabNames = () => screen.getAllByRole('tab').map(tab => tab.textContent!.re
 
 // The tabs are pills, as Figma's right panel draws them: the open one on the accent's subtle fill, its name the
 // foreground's at medium weight, the others muted on no fill; the head one row, its rule under it: the tabs at its
-// left, the search's icon at its right end, and no ⋯ where every tab fits.
+// left, the search's icon at its right end, and no ⋯.
 it('draws its tabs as pills, the open one filled, foreground and medium, the others muted, the search an icon at the row\'s right end', () => {
   render(<Panel tabs={[{ id: 'parts', label: 'Parts', content: <p>Parts</p> }, { id: 'nets', label: 'Nets', content: <p>Nets</p> }]} first="nets" />);
   const tabs = screen.getAllByRole('tab');
@@ -47,7 +47,7 @@ it('draws its tabs as pills, the open one filled, foreground and medium, the oth
   const line = row().firstElementChild as HTMLElement;
   expect([...line.children].map(child => child.getAttribute('data-flat-panel-tab-row') !== null ? 'tabs' : child.getAttribute('aria-label'))).toEqual(['tabs', 'Search the board']);
   expect([document.querySelector('[data-flat-panel-more]'), box(), document.querySelector('[data-flat-panel-body] [data-flat-panel-search]')]).toEqual([null, null, null]);
-  expect(screen.getByRole('tablist').classList.contains('flex-1')).toBe(true);
+  expect(row().querySelector('[data-flat-panel-tab-row]')!.classList.contains('flex-1')).toBe(true);
   expect(document.querySelector('aside[data-flat-panel]')!.getAttribute('style')).toMatch(/width: 216px/);
 });
 
@@ -183,64 +183,85 @@ it('has no search icon where no tab is searchable', () => {
   expect([searchIcon(), document.querySelector('[data-flat-panel-search-open]')]).toEqual([null, null]);
 });
 
-// The tabs that do not fit go into ⋯, in order, the open tab always shown (in the last shown tab's place).
-it('fits the tabs it can and puts the rest in ⋯, the open tab always shown', () => {
-  const widths = new Map([['model', 50], ['params', 55], ['joints', 50], ['animation', 70]]);
-  const ids = [...widths.keys()];
-  expect(fitTabs({ ids, widths, room: 240, more: 28, gap: 2 })).toEqual({ visible: ids, hidden: [] });
-  expect(fitTabs({ ids, widths, room: 180, more: 28, gap: 2, active: 'model' })).toEqual({ visible: ['model', 'params'], hidden: ['joints', 'animation'] });
-  expect(fitTabs({ ids, widths, room: 180, more: 28, gap: 2, active: 'animation' })).toEqual({ visible: ['model', 'animation'], hidden: ['params', 'joints'] });
-  expect(fitTabs({ ids, widths, room: 60, more: 28, gap: 2, active: 'animation' })).toEqual({ visible: ['animation'], hidden: ['model', 'params', 'joints'] });
+// Where the tabs do not all fit, the row scrolls: an edge fades only while there are tabs past it, and a tab chosen is
+// scrolled whole into view, clear of the fades, moving as little as it can.
+it('fades an edge only while there are tabs past it, and scrolls a tab whole into view clear of the fades', () => {
+  expect(TAB_FADE_PX).toBe(24);
+  expect(tabStripFades({ scrollLeft: 0, scrollWidth: 200, clientWidth: 200 })).toEqual({ start: false, end: false });
+  expect(tabStripFades({ scrollLeft: 0, scrollWidth: 260, clientWidth: 160 })).toEqual({ start: false, end: true });
+  expect(tabStripFades({ scrollLeft: 50, scrollWidth: 260, clientWidth: 160 })).toEqual({ start: true, end: true });
+  expect(tabStripFades({ scrollLeft: 100, scrollWidth: 260, clientWidth: 160 })).toEqual({ start: true, end: false });
+  // A zoomed page's fractional scroll at an end is that end.
+  expect(tabStripFades({ scrollLeft: 99.6, scrollWidth: 260, clientWidth: 160 })).toEqual({ start: true, end: false });
+  const strip = { scrollWidth: 260, clientWidth: 160 };
+  // In view and clear of the fades: nothing moves.
+  expect(revealTab({ ...strip, left: 60, right: 100, scrollLeft: 20 })).toBe(20);
+  // Past the right edge: scrolled so its right end stands the fade's width in.
+  expect(revealTab({ ...strip, left: 180, right: 230, scrollLeft: 0 })).toBe(230 + 24 - 160);
+  // Past the left edge: its left end the fade's width in.
+  expect(revealTab({ ...strip, left: 60, right: 100, scrollLeft: 80 })).toBe(36);
+  // The first and last tabs go to the strip's ends, where there is no fade.
+  expect([revealTab({ ...strip, left: 2, right: 50, scrollLeft: 100 }), revealTab({ ...strip, left: 200, right: 258, scrollLeft: 0 })]).toEqual([0, 100]);
 });
 
-// Drawn: the row's tabs at its left, ⋯ at its right directly before the search's icon, the room left over between the
-// last tab and ⋯; ⋯ lists the hidden tabs with their icons; the open tab shows.
-it('draws the tabs that fit at the left and ⋯ at the right beside the search, listing the rest with their icons', async () => {
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.hasAttribute('data-tab-ruler') ? ({ tree: 45, parameters: 52, position: 50, animation: 73 } as Record<string, number>)[this.getAttribute('data-tab-ruler')!]
-      : this.hasAttribute('data-more-ruler') ? 28 : this.hasAttribute('data-flat-panel-tab-row') ? 160 : 0;
-  });
+// Every tab is in the row, in order, none in a menu; the row (a scroller with no bar) takes the room before the
+// search's icon. Scrolled, its edges say where there is more, and a mouse's wheel scrolls it sideways.
+it('keeps every tab in one row that scrolls sideways under a fade, with no ⋯, its wheel scrolling it', () => {
   const tabs = [['tree', 'Model'], ['parameters', 'Params'], ['position', 'Joints'], ['animation', 'Animation']]
     .map(([id, label]) => ({ id, label, search: id === 'tree', content: <p>{label}</p> }));
-  render(<Panel tabs={tabs} first="animation" />);
-  // Model (45) and Animation (73) fit beside ⋯ (28 and its 4px) in 160px; Animation, open, in Params' place.
-  expect(tabNames()).toEqual(['Model', 'Animation']);
-  const line = row().querySelector<HTMLElement>('[data-flat-panel-tab-row]')!.parentElement!;
-  const order = [...line.querySelectorAll('[role=tablist], [data-flat-panel-more], [data-flat-panel-search-open]')].map(node => node.getAttribute('role') ?? node.getAttribute('aria-label'));
-  expect(order).toEqual(['tablist', 'More tabs', 'Search the board']);
-  // The tablist takes the room (its tabs at its left), so ⋯ stands at the right, against the search's icon.
-  expect([screen.getByRole('tablist').classList.contains('flex-1'), line.classList.contains('gap-1'), row().querySelector('[data-flat-panel-tab-row]')!.classList.contains('gap-1')]).toEqual([true, true, true]);
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'More tabs' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-  const menu = await screen.findByRole('menu', { name: 'More tabs' });
-  expect(within(menu).getAllByRole('menuitem').map(item => [item.textContent, Boolean(item.querySelector('svg'))])).toEqual([['Params', true], ['Joints', true]]);
-  fireEvent.click(within(menu).getByRole('menuitem', { name: 'Params' }));
-  expect(screen.getByRole('tab', { name: 'Params' }).getAttribute('aria-selected')).toBe('true');
+  render(<Panel tabs={tabs} first="tree" />);
+  expect(tabNames()).toEqual(['Model', 'Params', 'Joints', 'Animation']);
+  expect([document.querySelector('[data-flat-panel-more]'), screen.queryByRole('button', { name: /more/i }), screen.queryByRole('menu')]).toEqual([null, null, null]);
+  const strip = row().querySelector<HTMLElement>('[data-flat-panel-tab-row]')!;
+  const line = strip.parentElement!;
+  expect([...line.children].map(child => (child === strip ? 'tabs' : child.getAttribute('aria-label')))).toEqual(['tabs', 'Search the board']);
+  expect(strip.getAttribute('data-slot')).toBe('scroll-area');
+  const viewport = strip.querySelector<HTMLElement>('[data-slot="scroll-area-viewport"]')!;
+  expect(viewport.contains(screen.getByRole('tablist'))).toBe(true);
+  // 260px of tabs in 160px: the scroller's measures as a browser gives them.
+  let left = 0;
+  Object.defineProperties(viewport, {
+    scrollWidth: { configurable: true, get: () => 260 }, clientWidth: { configurable: true, get: () => 160 },
+    scrollLeft: { configurable: true, get: () => left, set: value => { left = value; } },
+  });
+  const fades = () => [strip.hasAttribute('data-fade-start'), strip.hasAttribute('data-fade-end'), viewport.style.maskImage];
+  fireEvent.scroll(viewport);
+  expect(fades()).toEqual([false, true, 'linear-gradient(to right, rgb(0, 0, 0), rgb(0, 0, 0) calc(100% - 24px), transparent)']);
+  // A wheel's turn down scrolls it right, and is the strip's (the page does not scroll for it).
+  const wheel = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+  viewport.dispatchEvent(wheel);
+  expect([left, wheel.defaultPrevented]).toEqual([40, true]);
+  fireEvent.scroll(viewport);
+  expect(fades()).toEqual([true, true, 'linear-gradient(to right, transparent, rgb(0, 0, 0) 24px, rgb(0, 0, 0) calc(100% - 24px), transparent)']);
+  // Past the end it stops there; at the end a further turn is not the strip's.
+  viewport.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true, cancelable: true }));
+  const spent = new WheelEvent('wheel', { deltaY: 40, bubbles: true, cancelable: true });
+  viewport.dispatchEvent(spent);
+  expect([left, spent.defaultPrevented]).toEqual([100, false]);
+  fireEvent.scroll(viewport);
+  expect(fades()).toEqual([true, false, 'linear-gradient(to right, transparent, rgb(0, 0, 0) 24px, rgb(0, 0, 0))']);
+  // A sideways swipe (a trackpad's) is the browser's own.
+  const swipe = new WheelEvent('wheel', { deltaX: -30, deltaY: 2, bubbles: true, cancelable: true });
+  viewport.dispatchEvent(swipe);
+  expect([left, swipe.defaultPrevented]).toEqual([100, false]);
 });
 
 // A tab whose state is off its default carries a dot on its name, from the state its Reset is on by
-// (`FlatPanelChanged`), its name saying ", changed"; a hidden one's dot is on its ⋯ item, and on ⋯.
-it('marks a changed tab with a dot and ", changed", in the row and in ⋯, and ⋯ itself where a hidden tab is changed', async () => {
-  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
-    return this.hasAttribute('data-tab-ruler') ? 50 : this.hasAttribute('data-more-ruler') ? 28 : this.hasAttribute('data-flat-panel-tab-row') ? 140 : 0;
-  });
+// (`FlatPanelChanged`), its name saying ", changed": every tab is in the row, so every dot is.
+it('marks a changed tab with a dot and ", changed" on its name in the row', () => {
   function Changing({ on }: { on: boolean }) { return <><button type="button" disabled={!on}>Reset</button><FlatPanelChanged on={on} /></>; }
   const tabs = (params: boolean, motion: boolean) => [{ id: 'tree', label: 'Model', content: <p>tree</p> },
     { id: 'parameters', label: 'Params', search: false, content: <Changing on={params} /> }, { id: 'animation', label: 'Animation', search: false, content: <Changing on={motion} /> }];
   const view = (params: boolean, motion: boolean) => <FlatPanel mode="docked" open onClose={() => {}} label="Panel" searchLabel="Search the board" tabs={tabs(params, motion)}
     tab="tree" onTabChange={() => {}} width={DEFAULT_PANEL_WIDTH} maxWidth={400} onWidthChange={() => {}} focusSearch={0} />;
   const { rerender } = render(view(false, false));
-  // Model and Params shown (140px: two 50px tabs beside ⋯), Animation in ⋯.
-  expect([screen.getAllByRole('tab').map(tab => tab.getAttribute('data-flat-panel-tab')), document.querySelector('[data-tool-changed]')]).toEqual([['tree', 'parameters'], null]);
+  expect([screen.getAllByRole('tab').map(tab => tab.getAttribute('data-flat-panel-tab')), document.querySelector('[data-tool-changed]')]).toEqual([['tree', 'parameters', 'animation'], null]);
   rerender(view(true, false));
   const params = screen.getByRole('tab', { name: 'Params, changed' });
-  expect([params.hasAttribute('data-changed'), Boolean(params.querySelector('[data-tool-changed]')), document.querySelector('[data-flat-panel-more]')!.hasAttribute('data-changed')])
-    .toEqual([true, true, false]);
+  expect([params.hasAttribute('data-changed'), Boolean(params.querySelector('[data-tool-changed]'))]).toEqual([true, true]);
   rerender(view(false, true));
-  expect([screen.queryByRole('tab', { name: 'Params, changed' }), document.querySelector('[data-flat-panel-more]')!.hasAttribute('data-changed'),
-    Boolean(document.querySelector('[data-flat-panel-more] [data-tool-changed]'))]).toEqual([null, true, true]);
-  fireEvent.pointerDown(screen.getByRole('button', { name: 'More tabs' }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
-  const item = within(await screen.findByRole('menu', { name: 'More tabs' })).getByRole('menuitem', { name: 'Animation, changed' });
-  expect(Boolean(item.querySelector('[data-tool-changed]'))).toBe(true);
+  const motion = screen.getByRole('tab', { name: 'Animation, changed' });
+  expect([screen.queryByRole('tab', { name: 'Params, changed' }), Boolean(motion.querySelector('[data-tool-changed]'))]).toEqual([null, true]);
 });
 
 // The panel's foot (`file-viewer/PanelFoot.jsx`): the app's links and Settings, the one the home's sidebar ends in,

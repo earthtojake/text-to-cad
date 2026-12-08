@@ -5,15 +5,15 @@ and its cut capped, as core's ``lib/viewer/sectionCaps.js`` caps it.
 a person reads a length of the model in -- a document's millimetres, a robot's or a GLB's metres, a
 3MF's declared unit: core's ``lib/viewer/sceneUnits.js``, ``clipInWorld``; else the middle of the
 model at rest), keeping the lower side (``invert`` the upper). Each mesh is capped where it is cut
-by a stencil pass and an unlit plane (``MeshBasicMaterial``) in the mesh's own colour, or in
-#e9a451 when ``partColors`` is false: a flat fill, hiding whatever is behind the cut, lit by
+by a stencil pass and an unlit plane (``MeshBasicMaterial``) in #e9a451, the one section colour, or in
+the mesh's own colour where ``partColors`` is true: a flat fill, hiding whatever is behind the cut, lit by
 nothing. The grid is never cut.
 
 **Here.** ``cut`` is the plane, which the renderer cuts every part with (its scene's ``clip``), and
 each instance shown its ``cap`` item, drawn flat where the plane cuts the part. The cap's colour
-(``cap_colour``) is the instance's -- its colour or its part's, else the look's fill; the palette's
-colour in Parts -- linear and raised to ``LOOK.colour_power`` as a lit face's albedo is (power 1 in
-Preview's PBR); #e9a451 as it is (sRGB) when ``partColors`` is false. Wireframe draws no faces and so
+(``cap_colour``) is #e9a451 as it is (sRGB), unless ``partColors`` is true: then the instance's -- its
+colour or its part's, else the look's fill; the palette's colour in Parts -- linear and raised to
+``LOOK.colour_power`` as a lit face's albedo is (power 1 in Preview's PBR). Wireframe draws no faces and so
 no caps.
 """
 
@@ -56,7 +56,7 @@ def _linear(value: Any) -> np.ndarray:
 
 def cap_colour(scene: Any, index: int, clip: dict[str, Any]) -> tuple[float, float, float]:
     """Instance ``index``'s cap colour, linear, as the frame buffer is to hold it."""
-    if clip.get("partColors", True) is False:
+    if clip.get("partColors", False) is not True:
         return tuple(float(c) for c in _linear(CAP))  # type: ignore[return-value]
     from cad._engine.render.occt import PARTS
 

@@ -96,7 +96,7 @@ function measurePanel() {
   const shown = element => {
     for (let node = element; node && node !== panel; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.visibility === 'hidden' || style.display === 'none' || node.hidden || node.getAttribute('aria-hidden') === 'true' && style.visibility !== 'visible' && node.closest('[data-tab-ruler], [data-more-ruler]')) return false;
+      if (style.visibility === 'hidden' || style.display === 'none' || node.hidden) return false;
       if (node.classList.contains('invisible') || node.classList.contains('sr-only')) return false;
     }
     const rect = element.getBoundingClientRect();
@@ -160,23 +160,15 @@ const open = async (t, file, viewport = { width: 1280, height: 800 }) => {
   return { page, pane, errors };
 };
 
-/** Every tab's id, shown or in the row's ⋯; a single tab's panel answers one with no id. */
+/** Every tab's id; a single tab's panel answers one with no id. */
 async function tabIds(pane) {
   return pane.locator('[data-flat-panel] [data-flat-panel-section], [data-flat-panel] [role=tabpanel]').evaluateAll(nodes =>
     [...new Set(nodes.map(node => node.getAttribute('data-flat-panel-section') || node.id.replace(/^flat-panel-body-/, '')).filter(Boolean))]);
 }
 async function chooseTab(page, pane, id) {
-  // The row's fit settles after a choice (a tab from ⋯ takes the last shown one's place): read it once it has.
-  await settle(page);
+  // Every tab is in the head's row (scrolled into view as it is chosen).
   const tab = pane.locator(`[data-flat-panel] [data-flat-panel-tab="${id}"]`);
-  if (await tab.count()) { await tab.click(); return; }
-  const more = pane.locator('[data-flat-panel] [data-flat-panel-more]');
-  if (await more.count()) {
-    // A menu still closing from the last choice takes no press: open it once it has gone.
-    await page.locator('[data-flat-panel-more-menu]').waitFor({ state: 'detached' });
-    await more.click();
-    await page.locator(`[data-flat-panel-more-tab="${id}"]`).click();
-  }
+  if (await tab.count()) { await tab.click(); await settle(page); }
 }
 const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 

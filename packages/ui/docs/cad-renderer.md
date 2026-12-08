@@ -1688,7 +1688,7 @@ renderer gate reads the same state: picks, hover, highlights, Measure, Draw, joi
 handles and Select are off, and Explode and Clip suspended, without discarding their values.
 The navbar goes too, in every host: the shell says Preview is up (`view.onPreviewChange`) and
 FileViewer hides it until it closes. In its place `PreviewChrome` draws Preview's bar over the
-view's top edge, on the frosted surface in its backdrop's scheme, as the navbar's row: the file's name at its left as words, and at its right Preview
+view's top edge, on no surface (the picture runs under it), its ink its backdrop's scheme's, as the navbar's row: the file's name at its left as words, and at its right Preview
 settings, a toggle pressed while its card is open (the Settings card, Display's family, docked under the bar's
 right end and sliding in from the view's right edge as the peek does, `SettingsCard.jsx`'s `SettingsCardDock`:
 `kit/shell/PreviewSettings.jsx`, Orbit, off at every entry, and its speed, then Preview's own
