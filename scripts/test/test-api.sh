@@ -6,6 +6,6 @@ source "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/common.sh"
 
 cd "$REPO_ROOT"
 
-# api.texttocad.dev: no dependencies, so nothing to install first.
+# api.texttocad.dev's handler: Node alone, so nothing to install first (its Worker's entry: test-api-worker.sh).
 section "API"
 npm --prefix apps/api test

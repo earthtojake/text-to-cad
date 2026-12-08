@@ -125,7 +125,7 @@ class MaterialsTest(unittest.TestCase):
         self.assertEqual(face.pbr.values.clearcoat, 0.6)
         structure = loaded.structure()
         self.assertEqual(structure["prototypes"][0]["material"]["pbr"]["values"]["emissiveIntensity"], 2.5)
-        restored = reader.read_xbf(self.folder / "test.xbf").children[0]
+        restored = reader.read_xbf(self.folder / "test.xbf")
         self.assertIsInstance(restored.material, FinishedMaterial)
         self.assertAlmostEqual(restored.mass(), shape.mass())
 

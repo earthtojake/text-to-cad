@@ -192,19 +192,23 @@ class HolderTest(unittest.TestCase):
         self.assertEqual((len(starts), holds), (1, [holder.ident, holder.ident]))
         self.assertTrue(holder.thread.is_alive())
 
-    def test_a_start_that_fails_still_lets_every_request_be_answered(self) -> None:
+    def test_a_start_that_fails_lets_every_request_be_answered_with_why(self) -> None:
+        """The start's failure, which only the transport's log said, ends cad's line to every request that finds no
+        server: the app's views show that line alone."""
         holder = shim.Holder()
-        with mock.patch.object(shim, "start_server", side_effect=ConnectionError("the engine server did not start")), \
-                mock.patch.object(client, "hold", side_effect=client.NotRunning(client.NOT_RUNNING)), \
-                mock.patch.object(client, "request", side_effect=client.NotRunning(client.NOT_RUNNING)):
+        failed = "the engine server did not start: it exited with code 3221225781"
+        said = f"the cad server is not running: run `cad server start` ({failed})"
+        with mock.patch.object(client, "NOT_RUNNING", client.NOT_RUNNING), \
+                mock.patch.object(shim, "start_server", side_effect=ConnectionError(failed)), \
+                mock.patch.object(client, "_connect", return_value=None):  # none runs
             holder.start()
             self.assertTrue(holder.started.wait(10))
             proxy = shim.Proxy(holder=holder)
             with self.assertRaises(shim.RpcError) as refused:
                 proxy.handle("initialize", {"protocolVersion": "2025-06-18"}, RequestContext(1, {}))
-            self.assertEqual(refused.exception.message, client.NOT_RUNNING)
+            self.assertEqual(refused.exception.message, said)
             self.assertEqual(proxy.handle("tools/call", {"name": "cad_show"}, RequestContext(2, {})),
-                             {"content": [{"type": "text", "text": client.NOT_RUNNING}], "isError": True})
+                             {"content": [{"type": "text", "text": said}], "isError": True})
 
 
 if __name__ == "__main__":
