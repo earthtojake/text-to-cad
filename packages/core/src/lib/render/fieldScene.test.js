@@ -158,6 +158,11 @@ test("a field on screen is a draft while what it shows moves, refined a frame at
   const draw = () => { time += 16; mesh.onBeforeRender(renderer, null, camera); return mesh.material.uniforms.uStepScale.value; };
   assert.equal(draw(), 1, "the first frame is the whole picture");
   assert.equal(draw(), 1, "nothing moved");
+  // A camera at rest written again a rounding apart, frame after frame, has not moved: no draft, no frame owed.
+  for (const nudge of [1e-13, -1e-13, 1e-13]) {
+    camera.matrixWorld.elements[12] += nudge;
+    assert.equal(draw(), 1, "a rounding is no move");
+  }
   assert.deepEqual(owed, []);
   // The camera moves: a draft, a frame owed; still again, refined to the whole picture.
   camera.position.set(5, 0, 40);

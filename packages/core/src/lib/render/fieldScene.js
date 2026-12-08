@@ -664,15 +664,18 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   };
 
   // What a frame on screen shows, as numbers: the camera, the view's size, the block (time and the sliders) and the
-  // cut. The first frame is the whole picture: a view drawn once (a snapshot) is never a draft.
+  // cut. The first frame is the whole picture: a view drawn once (a snapshot) is never a draft. A number that differs
+  // only in its last bits has not moved: a camera at rest can be written again each frame a rounding apart (WebKit's
+  // does), and a draft that refines on it asks for the next frame for ever.
   const quality = createFieldQuality({ now });
   let owed = null;
   let shown = null;
+  const same = (a, b) => Math.abs(a - b) <= 1e-9 * Math.max(1, Math.abs(a), Math.abs(b));
   const viewMoved = (camera) => {
     const numbers = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements, viewport.x, viewport.y, viewport.z, viewport.w,
       ...members.flatMap(member => (typeof member.uniform.value === "number" ? [member.uniform.value] : member.uniform.value.toArray())),
       uniforms.uClipCount.value, ...uniforms.uClip.value.flatMap(plane => plane.toArray())];
-    const moved = shown !== null && (shown.length !== numbers.length || numbers.some((value, index) => value !== shown[index]));
+    const moved = shown !== null && (shown.length !== numbers.length || numbers.some((value, index) => !same(value, shown[index])));
     shown = numbers;
     return moved;
   };
