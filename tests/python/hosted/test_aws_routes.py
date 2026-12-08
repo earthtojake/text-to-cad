@@ -137,8 +137,9 @@ class HomeTest(unittest.TestCase):
         self.assertEqual([row["name"] for row in payload(bob)["rows"]], ["secret.step"])
 
     def test_a_token_past_its_time_admits_no_one(self) -> None:
-        self.service.tokens.issue("alice", "cad_old", expires=self.service.clock.now - 1)
-        answered = self.service.call("GET", "/api/home", token="cad_old", query={"place": "recents"})
+        old = self.service.auth.tokens.make("alice", {"name": "old", "days": 30})["token"]
+        self.service.clock.now += 31 * 86400
+        answered = self.service.call("GET", "/api/home", token=old, query={"place": "recents"})
         self.assertEqual(answered["statusCode"], 401)
 
 

@@ -1003,7 +1003,7 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 | files | the computer's folders | S3, each file's bytes by their SHA-256, and DynamoDB, each document's record (`cad_fun/storage.py`) |
 | compute | cad's workers | Lambda functions running the native `cad`, an account's own (not built yet) |
 | the artifact store | the disk cache (`/api/derived`) | S3 (not built yet) |
-| who is asking | one person's token | an account's credential (`cad_fun/who.py`) |
+| who is asking | one person's token | an account's credential: a personal token, an access token, a session (`cad_fun/who.py`, `cad_fun/auth`) |
 | events | the file watcher | the account's change feed, read by a WebSocket API (the feed is built; its reader is not) |
 
 **What is cad's.** The service imports the local service's code wherever the two do the same thing, from `cad`
@@ -1030,16 +1030,21 @@ written) and `tmp/` (deleted a day after it is written).
 
 | Table | Key | What it holds |
 | --- | --- | --- |
-| accounts | `id` | `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `created` |
+| accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names |
 | documents | `id` | `account`, `kind`, `name` (its own file's), `version`, `files`, `facts`, `parameters` (what the document records), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL) |
-| tokens | `digest` | a bearer token's SHA-256 (never the token): its `account`, `created`, `expires` (the table's TTL) |
+| tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
+| identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
+| sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires` |
+| codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window: both until they expire |
+| oauth | `pk`, `sk` | the authorization server's records, each JSON in `data` until it expires: clients (`client:<id>`), an account's grants and access tokens (`account:<account>`: `grant:<id>`, `token:<grant>:<digest>`), consents, device flows, sign-in round trips and the refresh tokens used once |
 
 **A commit** (`Store.commit`), which a push and a build will call: every file's bytes held already (`Missing` names
 those that are not), then one transaction: the account's `seq` moved on by one (conditional on the number read), the
 document written (a new one conditional on no document of its id; a changed one on the version it was read at, and
 refused, `Conflict`, where the caller expected another) and the change written at that number. Two commits of one
-account at once take turns: the one whose number was taken reads it again. So every change to a document or to what
+account at once take turns: the one whose number was taken reads it again. It changes the account's item only where
+it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every change to a document or to what
 an account's home lists has its number in the account's feed, in order, and the event stream will read the feed as
 the local stream reads the watcher: what changed after a cursor, each subject once at its latest state; a cursor
 older than the feed keeps, or of another epoch, reads the current state, as a local cursor of another watcher does.
@@ -1066,12 +1071,72 @@ rest for the next read. No route holds a request open on work. Routes:
 `/api/events`, `/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
-asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`, and
-another account's document is a 404, as one that is not there. The one answer built so far is `Tokens`: a bearer
-token looked up in the tokens table by its digest, until it expires. Sign-in, ported from the Worker, adds behind the
-same question a session's cookie for the page (the adapter joins the HTTP API's cookies into one `cookie` header
-again), the tokens `cad login` and agent apps are given, and a public share read by anyone with its link. The function
-is made once an instance as it starts, boto3's clients with it.
+asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
+a suspended account, and for a credential without the scope the request needs (`cad:read` to read, `cad:build` to
+change something); another account's document is a 404, as one that is not there. Sign-in's routes are answered
+first, behind one line of `HostedApp.handle` (`auth.answers(request, response)`). The function is made once an
+instance as it starts, boto3's clients with it.
+
+**Who is asking** (`cad_fun/who.py`'s `Credentials`, over sign-in's parts), one of three, as the Worker asks:
+
+* `Authorization: Bearer cad_pat_...`: a personal token, looked up in the tokens table by its digest, until it
+  expires, with the scopes it was made with;
+* `Authorization: Bearer <any other>`: an access token of the authorization server, which must be the API's (its
+  audience `<ORIGIN>/v1`), with the scopes its grant allowed;
+* no `Authorization`: the browser's session cookie (`cad_session`), with both scopes; a change is the session's only
+  where its `Origin` is the service's own (the adapter joins the HTTP API's cookies into one `cookie` header again).
+
+An `Authorization` this service does not take is no caller: it never falls back to the cookie. A suspended account's
+token is refused with its line; its session signs in no one.
+
+**Sign-in** (`cad_fun/auth`, ported from the Worker's `src/auth`, every path and wire as the Worker answers it):
+accounts (an identity seen before signs in to its account; a new one whose verified address is an account's joins it;
+otherwise a new account), the browser's session (`cad_session`: HttpOnly, Secure, SameSite=Lax, 30 days from its last
+use, renewed at most once an hour as an answer goes out), GitHub and Google (each a round trip bound to the browser by
+a cookie, with PKCE; Google's ID token checked for its issuer, audience, expiry and nonce), email codes (eight digits,
+kept as an HMAC under the `email-code-key` secret, ten minutes, five tries, bound to the browser that asked, mailed by
+SES from `MailFrom`; counted by the client's address, the address, and both), the device flow `cad login` uses, personal
+tokens, and the OAuth authorization server agent apps connect through: its metadata (RFC 8414, with the device grant),
+registration (RFC 7591) and client metadata documents, authorization with PKCE (S256 alone) and a consent page bound to
+the browser, the token endpoint (codes, refresh tokens rotated with the one before still good until the next, a
+refresh token that worked once and is refused now ending its grant, and the device grant) and revocation (RFC 7009).
+Its scopes are `cad:read` and `cad:build`; its resources `<ORIGIN>/v1` (the API) and `<ORIGIN>/mcp` (the MCP server).
+A client's address, which limits count by, is the viewer's as CloudFront gives it (`x-viewer-address`), else the HTTP
+API's (`x-cad-source-ip`, which the adapter sets, in place of any the request carried). The pages are plain HTML (their
+look is the site's to give), never framed or cached, their forms posting to the service alone.
+
+| Path | Methods | What |
+| --- | --- | --- |
+| `/signin` | GET | the ways to sign in, or on to `next` where the browser is signed in |
+| `/signin/github`, `/signin/google` | GET | on to the provider (404 where its secrets are not set) |
+| `/signin/github/callback`, `/signin/google/callback` | GET | the provider's answer, traded for a session |
+| `/signin/email`, `/signin/email/verify` | POST | a code mailed; the code traded for a session |
+| `/signout` | POST | the session ended (from the service's own page) |
+| `/device` | GET, POST | the device flow's question, behind the session, and the person's answer |
+| `/account` | GET, POST | the account page: tokens made and revoked, apps disconnected, the account deleted |
+| `/.well-known/oauth-authorization-server` | GET, OPTIONS | the authorization server's metadata |
+| `/.well-known/oauth-protected-resource`, `.../mcp` | GET, OPTIONS | the MCP server's resource metadata (RFC 9728) |
+| `/oauth/authorize` | GET, POST | an app's request, and the person's answer |
+| `/oauth/token` | POST, OPTIONS | the token endpoint |
+| `/oauth/revoke` | POST | revocation |
+| `/oauth/register` | POST, OPTIONS | registration |
+| `/oauth/device` | POST | a device flow started |
+| `/v1/account` | GET, DELETE | the account (`id`, `email`, `name`, `identities`), read by a token or the browser; deleted by the browser, with `{"confirm": "<its email>"}` |
+| `/v1/tokens` | GET, POST | personal tokens, listed and made by the browser |
+| `/v1/tokens/<id>` | DELETE | a personal token revoked by the browser |
+| `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); the server is not built here yet (501) |
+
+`/v1/account`, `/v1/tokens` and the API's resource `<ORIGIN>/v1` keep the Worker's versioned prefix, which `cad`
+and the page call today; the service's own API has none. Deleting an account ends its grants first, then deletes its
+tokens, documents, feed, bytes, identities and the account (its sessions sign in no one after, and go at their time).
+
+**Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
+`github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
+`scripts/deploy/hosted_aws.py secrets` from the environment and read by the function once an instance, at its first
+need of them; a provider without both of its secrets is not offered, and no code is mailed without the key. Nothing
+secret is in the stack, the package, a log or the repository. The service's origin (`ORIGIN`, the authorization
+server's issuer) is the stack's parameter `Origin`, which the deploy script sets to CloudFront's address (a domain's,
+once there is one).
 
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
@@ -1081,11 +1146,14 @@ it before it is used.
 **The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
 `cad-fun-production`): the bucket (private, TLS only, its lifecycle rules, CORS for reads), the four tables (deletion
 protection and point-in-time recovery in production), the function, its log (two weeks), its role (it reads the
-accounts' bytes and the site and the tables, and nothing else; a later stage's routes that change something add their
-writes) and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address
+accounts' bytes and the site and the tables, and nothing else) and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address
 answers as CloudFront's does, every route asking who calls), and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
 and `/p/*` from the HTTP API, never cached, every header but `Host` sent on, and a CloudFront function that sends
-the host a viewer asked for as `x-forwarded-host`, which the links name. The stack is made in two steps (its bucket
+the host a viewer asked for as `x-forwarded-host`, which the links name, and the viewer's address as
+`x-viewer-address`. Its sign-in section, marked apart, holds sign-in's four tables, what the function may do beside
+its reads (write sign-in's tables and the tokens table, delete an account's documents, feed and bytes, read its
+secrets' path, and mail from `MailFrom` alone) and its paths in CloudFront (`/signin*`, `/signout`, `/device*`,
+`/account`, `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`, each as `/api/*`). The stack is made in two steps (its bucket
 and tables first, since the function's package is kept in that bucket). Nothing in it costs anything while it is not
 used, but what its bucket and tables keep. Later stages add sections beside these without moving them: the VPC with no
 internet the CAD functions run in, those functions (container images of the native `cad`, an account's own), the
@@ -1093,17 +1161,20 @@ WebSocket API the event stream is, and a custom domain (CloudFront's aliases and
 where it is optional.
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (and `delete` for staging, and the operator's
-`token` and `seed`); from GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
+`secrets`, `token`, `seed` and, on staging, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/README.md` says how.
 
 **Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
-function's adapter, and the package, over stand-ins for S3 and DynamoDB written for them (`aws_fakes.py`: the calls
-the service makes, as boto3's low-level clients take them, with the conditions and transactions it writes), the
-standard library and cad's source alone; the package answers every route in a process with nothing but itself and
+function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
+device flow, email codes, GitHub, sessions, tokens and the account), and the package, over stand-ins for S3, DynamoDB,
+SSM, SES and the providers written for them (`aws_fakes.py`: the calls the service makes, as boto3's low-level clients
+take them, with the conditions, updates and transactions it writes), the standard library and cad's source alone; the package answers every route in a process with nothing but itself and
 the stand-ins on its path. No test reaches AWS.
 
-**Not built yet on AWS:** sign-in, sessions and the account's routes (ported from the Worker); the push and clone
+**Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
+are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
+and country of a device flow's address on its page; the push and clone
 routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD functions;
 the event stream; the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
 the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes no

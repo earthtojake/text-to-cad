@@ -1,9 +1,10 @@
 # cad-fun on AWS: one stack a stage (cad-fun-<stage>), made and changed by scripts/deploy/hosted_aws.py.
 #
 # What it holds, by section: the bucket (the accounts' bytes, the static site, the function's packages, a temporary
-# prefix); the tables (accounts and their feed's number, documents, the change feed, tokens); the API function, its
-# role, its log and the HTTP API in front of it; and CloudFront in front, the one address a person and a program reach: /api/* and the
-# documents' pages /p/* go to the function, the rest to the static site. Nothing here costs anything while nothing
+# prefix); the tables (accounts and their feed's number, documents, the change feed, personal tokens); the API
+# function, its role, its log and the HTTP API in front of it; sign-in (its tables and what the function may do with
+# them); and CloudFront in front, the one address a person and a program reach: /api/*, the documents' pages /p/*
+# and sign-in's paths go to the function, the rest to the static site. Nothing here costs anything while nothing
 # asks it: storage, on-demand tables and requests are paid as they are used.
 #
 # A stack is made in two steps, because the function's package is kept in the stack's own bucket: with no CodeKey,
@@ -28,10 +29,21 @@ Parameters:
     Type: String
     Default: ""
     Description: The SHA-256 of the function's package, which the service names its code by.
+  Origin:
+    Type: String
+    Default: ""
+    Description: >-
+      The service's origin (https://<host>, no slash): the authorization server's issuer and the API's base. Empty, the
+      origin each request names; the deploy script sets it to CloudFront's address once there is one.
+  MailFrom:
+    Type: String
+    Default: ""
+    Description: The address sign-in codes are mailed from (SES must have verified its domain); empty, none is mailed.
 
 Conditions:
   HasCode: !Not [!Equals [!Ref CodeKey, ""]]
   IsProduction: !Equals [!Ref Stage, production]
+  HasMail: !And [!Condition HasCode, !Not [!Equals [!Ref MailFrom, ""]]]
 
 Resources:
   # --- the bucket ----------------------------------------------------------------------------------------------------
@@ -139,13 +151,22 @@ Resources:
         - {AttributeName: seq, KeyType: RANGE}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 
-  Tokens:  # digest (the token's SHA-256) -> account, created, expires
+  Tokens:  # digest (a personal token's SHA-256) -> id, account, name, scopes, created, expires, used
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !If [IsProduction, true, false]
-      AttributeDefinitions: [{AttributeName: digest, AttributeType: S}]
+      AttributeDefinitions:
+        - {AttributeName: digest, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: created, AttributeType: S}
       KeySchema: [{AttributeName: digest, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account-created  # an account's tokens, as /account and GET /v1/tokens list them
+          KeySchema:
+            - {AttributeName: account, KeyType: HASH}
+            - {AttributeName: created, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 
   # --- the API function ----------------------------------------------------------------------------------------------
@@ -217,6 +238,14 @@ Resources:
           FEED_TABLE: !Ref Feed
           TOKENS_TABLE: !Ref Tokens
           CODE_DIGEST: !Ref CodeDigest
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          CODES_TABLE: !Ref Codes
+          OAUTH_TABLE: !Ref OAuth
+          ORIGIN: !Ref Origin
+          MCP_ORIGIN: !Ref Origin
+          SECRETS_PATH: !Sub /cad-fun/${Stage}/
+          MAIL_FROM: !Ref MailFrom
 
   # The function's HTTP API, which CloudFront forwards to: every request, as payload 2.0, to the function, and its
   # answer back as the function gave it (a function's URL renames WWW-Authenticate, which an HTTP API keeps). Its own
@@ -265,8 +294,91 @@ Resources:
       Principal: apigateway.amazonaws.com
       SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
 
+  # --- sign-in -------------------------------------------------------------------------------------------------------
+  # Accounts and how they sign in (GitHub, Google, an email code), the browser's sessions, the device flow cad login
+  # uses, personal tokens and the OAuth authorization server agent apps connect through (apps/hosted/aws/service/
+  # cad_fun/auth). Its tables, each on demand, each item kept until it expires (the table's TTL; every read checks it
+  # too). Its secrets (the providers' client ids and secrets, the email codes' key) are SecureString parameters under
+  # /cad-fun/<stage>/, put by scripts/deploy/hosted_aws.py secrets: nothing secret is in this template.
+  Identities:  # id: identity:<provider>:<subject> -> account; address:<email> -> account
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  Sessions:  # digest (a session's SHA-256) -> account, created, used; kept until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: digest, AttributeType: S}]
+      KeySchema: [{AttributeName: digest, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Codes:  # id: code:<id> -> an email code's HMAC and tries; count:<what>:<digest> -> a rate's count; until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  OAuth:  # (pk, sk) -> data (JSON): clients, grants, access tokens, consents, device flows; until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  # What sign-in may do beside the API's reads: its tables; an account's tokens; an account deleted whole (its
+  # documents, its feed and its bytes); its secrets read; and a code mailed from MailFrom alone.
+  SigninPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: HasCode
+    Properties:
+      RoleName: !Ref ApiRole
+      PolicyName: signin
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+            Resource:
+              - !GetAtt Identities.Arn
+              - !GetAtt Sessions.Arn
+              - !GetAtt Codes.Arn
+              - !GetAtt OAuth.Arn
+              - !GetAtt Accounts.Arn
+              - !GetAtt Tokens.Arn
+              - !Sub "${Tokens.Arn}/index/account-created"
+          - Effect: Allow
+            Action: [dynamodb:DeleteItem]
+            Resource: [!GetAtt Documents.Arn, !GetAtt Feed.Arn]
+          - Effect: Allow
+            Action: s3:DeleteObject
+            Resource: !Sub "${Bucket.Arn}/accounts/*"
+          - Effect: Allow
+            Action: ssm:GetParametersByPath
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}"
+          - !If
+            - HasMail
+            - Effect: Allow
+              Action: ses:SendEmail
+              Resource: "*"
+              Condition: {StringEquals: {"ses:FromAddress": !Ref MailFrom}}
+            - !Ref AWS::NoValue
+
   # --- CloudFront ----------------------------------------------------------------------------------------------------
-  # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host).
+  # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host),
+  # and the address the viewer asked from, which sign-in's limits count by (the HTTP API sees CloudFront's).
   ForwardedHost:
     Type: AWS::CloudFront::Function
     Condition: HasCode
@@ -274,12 +386,13 @@ Resources:
       Name: !Sub cad-fun-${Stage}-forwarded-host
       AutoPublish: true
       FunctionConfig:
-        Comment: The host a viewer asked for, as x-forwarded-host
+        Comment: The host a viewer asked for, as x-forwarded-host, and its address, as x-viewer-address
         Runtime: cloudfront-js-2.0
       FunctionCode: |
         function handler(event) {
           var request = event.request;
           request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+          request.headers['x-viewer-address'] = {value: event.viewer.ip};
           return request;
         }
 
@@ -342,6 +455,79 @@ Resources:
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
             FunctionAssociations:
               - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          # Sign-in's paths (the sign-in section), each as the API's.
+          - PathPattern: /signin*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /signout
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /device*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /account
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /oauth/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /.well-known/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /v1/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /mcp
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
 
 Outputs:
   Bucket:
@@ -354,6 +540,14 @@ Outputs:
     Value: !Ref Feed
   TokensTable:
     Value: !Ref Tokens
+  IdentitiesTable:
+    Value: !Ref Identities
+  SessionsTable:
+    Value: !Ref Sessions
+  CodesTable:
+    Value: !Ref Codes
+  OAuthTable:
+    Value: !Ref OAuth
   Function:
     Condition: HasCode
     Value: !Ref Api

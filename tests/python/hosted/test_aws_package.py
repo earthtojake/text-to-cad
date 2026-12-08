@@ -1,6 +1,6 @@
 """The hosted service's function package (scripts/deploy/hosted_aws.py's ``package``) and its stack's template
 (apps/hosted/aws/template.yaml): the package answers every route with nothing beside it, and the template's tables
-are the ones the service's storage reads."""
+are the ones the service's storage and sign-in read."""
 
 from __future__ import annotations
 
@@ -25,29 +25,40 @@ FAKES = Path(__file__).resolve().parent
 SERVE = """
 import json, sys, sysconfig
 sys.path[:0] = sys.argv[1:3]
-from aws_fakes import FakeDynamoDB, FakeS3
+from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3
 from cad_fun.app import Facts, HostedApp
+from cad_fun.auth.routes import Auth
+from cad_fun.auth.settings import Settings
+from cad_fun.auth.store import AuthTables
 from cad_fun.function import answer
 from cad_fun.storage import Store, Tables
-from cad_fun.who import Tokens
 tables = Tables("a", "d", "f", "t")
-dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t"})
+dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t", "identities": "i",
+                         "sessions": "s", "codes": "c", "oauth": "o"})
 s3 = FakeS3()
 store = Store(s3, dynamodb, "b", tables)
-Tokens(dynamodb, "t").issue("alice", "secret")
-record = store.commit("alice", [("arm.step", store.put_blob("alice", b"ISO-10303-21;"))],
+auth = Auth(dynamodb=dynamodb, tables=tables, auth=AuthTables("i", "s", "c", "o"), store=store,
+            settings=lambda: Settings(), mailer=None, http=FakeHttp())
+from cad_fun.auth.accounts import Identity
+alice = auth.accounts.sign_in(Identity("email", "alice@example.com", "alice@example.com", ""))
+secret = auth.tokens.make(alice, {"name": "test"})["token"]
+record = store.commit(alice, [("arm.step", store.put_blob(alice, b"ISO-10303-21;"))],
                       parameters=[{"name": "w", "value": 1, "kind": "int", "min": None, "max": None, "step": None,
                                    "unit": None}])
 s3.put_object(Bucket="b", Key="site/index.html", Body=b"<html><head></head></html>")
 from cad import __version__
-app = HostedApp(store, Tokens(dynamodb, "t"), Facts("i", "d", __version__))
-def call(method, path, query=""):
-    return answer(app, {"rawPath": path, "rawQueryString": query, "requestContext": {"http": {"method": method}},
-                        "headers": {"authorization": "Bearer secret", "x-cad-viewer": "1", "host": "h"}})["statusCode"]
+app = HostedApp(store, auth, Facts("i", "d", __version__), auth=auth)
+def call(method, path, query="", body=""):
+    return answer(app, {"rawPath": path, "rawQueryString": query, "body": body,
+                        "requestContext": {"http": {"method": method, "sourceIp": "192.0.2.1"}},
+                        "headers": {"authorization": f"Bearer {secret}", "x-cad-viewer": "1", "host": "h",
+                                    "content-type": "application/x-www-form-urlencoded"}})["statusCode"]
 ident = record["id"]
 statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"), call("GET", f"/api/documents/{ident}"),
             call("GET", f"/api/documents/{ident}/file", "name=arm.step"), call("GET", f"/api/documents/{ident}/thumbnail"),
-            call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}")]
+            call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}"),
+            call("GET", "/.well-known/oauth-authorization-server"), call("GET", "/signin"),
+            call("POST", "/oauth/device", body="client_id=cad-cli&scope=cad%3Aread"), call("GET", "/v1/account")]
 stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
 outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
                  and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
@@ -92,7 +103,7 @@ class PackageTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(served.returncode, 0, served.stderr)
         answered = json.loads(served.stdout)
-        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 501, 200])
+        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 501, 200, 200, 200, 200, 200])
         self.assertEqual(answered["outside"], [])
         self.assertFalse(answered["numpy"])
         self.assertEqual(answered["release"], self.script._version())
@@ -102,7 +113,8 @@ class TemplateTest(unittest.TestCase):
     def test_the_templates_tables_are_the_ones_the_storage_reads(self) -> None:
         template = TEMPLATE.read_text(encoding="utf-8")
         for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
-                              ("tokens", "Tokens")):
+                              ("tokens", "Tokens"), ("identities", "Identities"), ("sessions", "Sessions"),
+                              ("codes", "Codes"), ("oauth", "OAuth")):
             with self.subTest(table=name):
                 section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
                 hash_key, range_key = TABLES[name]["key"]

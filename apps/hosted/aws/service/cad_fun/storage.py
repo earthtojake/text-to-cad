@@ -23,7 +23,10 @@ again, as a local reader of a cursor it was not given does.
 **A commit** (``commit``) is one transaction: the account's number moved on by one (conditional on the number read),
 the document written (a new one conditional on no document of its id, a changed one on the version it was read at)
 and the change written at that number. Two commits of one account at once take turns: the one whose number was taken
-reads it again. Every file it names must be held already (``put_blob``): ``Missing`` names those that are not.
+reads it again. Every file it names must be held already (``put_blob``): ``Missing`` names those that are not. It
+changes the account's item only where it numbers the feed: who the account is is sign-in's.
+
+**Forgetting an account** (``forget``) deletes its documents, its feed and its bytes, one after another.
 
 The clients are boto3's low-level ``s3`` and ``dynamodb`` clients, given, so a test gives its own.
 """
@@ -268,11 +271,16 @@ class Store:
             change = {"account": account, "seq": seq, "document": ident, "version": version, "places": places,
                       "at": now, "expires": int(now) + FEED_DAYS * 86400}
             mine = {"#id": "id"}
-            if held is None:
-                account_put = {"ConditionExpression": "attribute_not_exists(#id)", "ExpressionAttributeNames": mine}
-            else:
-                account_put = {"ConditionExpression": "#seq = :seq", "ExpressionAttributeNames": {"#seq": "seq"},
-                               "ExpressionAttributeValues": item({":seq": seq - 1})}
+            # The account's number, moved on where it is still the one read (none, before its first change); the
+            # rest of the account (who it is, sign-in's) is left as it is.
+            account_update = {
+                "Key": item({"id": account}),
+                "UpdateExpression": "SET #seq = :seq, #epoch = if_not_exists(#epoch, :epoch), "
+                                    "#created = if_not_exists(#created, :now)",
+                "ConditionExpression": "attribute_not_exists(#seq) OR #seq = :prior",
+                "ExpressionAttributeNames": {"#seq": "seq", "#epoch": "epoch", "#created": "created"},
+                "ExpressionAttributeValues": item({":seq": seq, ":prior": seq - 1, ":epoch": secrets.token_hex(8),
+                                                   ":now": now})}
             if prior is None:
                 document_put = {"ConditionExpression": "attribute_not_exists(#id)", "ExpressionAttributeNames": mine}
             else:
@@ -281,10 +289,7 @@ class Store:
                                 "ExpressionAttributeValues": item({":account": account, ":version": prior["version"]})}
             try:
                 self.dynamodb.transact_write_items(TransactItems=[
-                    {"Put": {"TableName": self.tables.accounts, **account_put,
-                             "Item": item({"id": account, "seq": seq,
-                                           "epoch": (held or {}).get("epoch") or secrets.token_hex(8),
-                                           "created": (held or {}).get("created") or now})}},
+                    {"Update": {"TableName": self.tables.accounts, **account_update}},
                     {"Put": {"TableName": self.tables.documents, **document_put, "Item": item(record)}},
                     {"Put": {"TableName": self.tables.feed, "ConditionExpression": "attribute_not_exists(#seq)",
                              "ExpressionAttributeNames": {"#seq": "seq"}, "Item": item(change)}},
@@ -300,6 +305,25 @@ class Store:
                 continue  # the account's number was taken by another commit: read it again
             return plain(item(record)) or {}
         raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: commit it again")
+
+    def forget(self, account: str) -> None:
+        """Deletes what the account holds: its documents, its feed and its bytes (the account's own item is sign-in's
+        to delete)."""
+        found, _more = self.documents(account, 1 << 30)
+        for record in found:
+            self.dynamodb.delete_item(TableName=self.tables.documents, Key=item({"id": record["id"]}))
+        for change in self.changes(account, 0):
+            self.dynamodb.delete_item(TableName=self.tables.feed, Key=item({"account": account, "seq": change["seq"]}))
+        prefix, start = f"accounts/{account}/", None
+        while True:
+            more = {"ContinuationToken": start} if start else {}
+            page = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix, **more)
+            keys = [{"Key": each["Key"]} for each in page.get("Contents", [])]
+            if keys:
+                self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
+            start = page.get("NextContinuationToken")
+            if not start:
+                return
 
     # --- the change feed -----------------------------------------------------------------------------------------
 

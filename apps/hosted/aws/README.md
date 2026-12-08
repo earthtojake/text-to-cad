@@ -16,19 +16,20 @@ Python runtime carries. Nothing of any other app.
 service/cad_fun/            # the API function's code (the package the function runs, with the cad it imports)
   app.py                    # the route table: the local service's routes, answered from an account's documents
   storage.py                # an account's bytes (S3, by SHA-256), documents and change feed (DynamoDB); commits
-  who.py                    # who is asking: the interface, and bearer tokens looked up in the tokens table
+  who.py                    # who is asking: a personal token, an access token or the browser's session
+  auth/                     # sign-in and the account, the Worker's routes and wire kept (routes.py: all of them)
   function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
 template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the function, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
 
-Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3 and DynamoDB written for them
+Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES and the providers written for them
 (`tests/python/hosted/aws_fakes.py`: the calls the service makes, as boto3's low-level clients take them), with the
 standard library and cad's source alone; `scripts/test/test-hosted.sh` runs them (CI's `hosted` job), or alone:
 
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
-  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_package
+  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_package
 ```
 
 No test reaches AWS.
@@ -41,17 +42,35 @@ No test reaches AWS.
 scripts/deploy/hosted_aws.py package                     # tmp/hosted-aws/function.zip, and its SHA-256
 scripts/deploy/hosted_aws.py deploy --stage staging      # the stack cad-fun-staging, made or changed; its addresses
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
-$operator token --stage staging --account <account>             # a bearer token for the account, printed once
+CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
+$operator token --stage staging --email me@example.com --out tmp/token    # a personal token, written to the file
+$operator session --stage staging --email me@example.com --out tmp/cookie # a browser's session cookie (staging)
 $operator seed --stage staging --account <account> part.step    # a document of the account: its id and link
-curl -H "Authorization: Bearer <token>" "<Address>/api/home?place=recents"
+curl -H "Authorization: Bearer $(cat tmp/token)" "<Address>/api/home?place=recents"
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket emptied, the stack deleted
 ```
 
 A stack is made in two steps, since the function's package is kept in its own bucket: its bucket and tables first,
-then everything. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket
+then everything; a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
+CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the address codes are
+mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from the environment
+(its `--help` names the variables) and never printed; a function instance reads them once, so one already running
+keeps what it read until it is replaced. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket
 and its tables. Nothing in it costs anything while it is not used but what its bucket keeps.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
 (`hosted-aws-staging`, `hosted-aws-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
 role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored.
+
+## Signing in: what the consoles and DNS need
+
+Nothing of it is set up by the stack: each is made once a stage, by hand, and its secrets put by `secrets`.
+
+* **GitHub**: an OAuth app whose callback URL is `<Origin>/signin/github/callback` (it asks for `read:user user:email`);
+  its client id and secret are `CAD_GITHUB_CLIENT_ID` and `CAD_GITHUB_CLIENT_SECRET`.
+* **Google**: an OAuth client (a web application) whose redirect URI is `<Origin>/signin/google/callback` (it asks for
+  `openid email profile`); its id and secret are `CAD_GOOGLE_CLIENT_ID` and `CAD_GOOGLE_CLIENT_SECRET`.
+* **Email**: SES's identity for the domain of `--mail-from` (its DKIM records in the domain's DNS, and a custom MAIL
+  FROM domain if wanted), and SES's production access for the account (out of the sandbox, which mails verified
+  addresses alone); the codes' key is `CAD_EMAIL_CODE_KEY`, or made by `--new-code-key`.

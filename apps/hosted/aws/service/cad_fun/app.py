@@ -17,8 +17,10 @@ code, imported, and only what the backend is differs. The routes built:
   service serves it.
 
 The local families this service does not offer yet (``ABSENT``) answer 501, saying so; anything else is the local
-404. Every route but ``/api/server`` and the page asks who is asking (``who.Who``): 401 for no one, and a document
-of another account is a 404, as one that is not there.
+404. Every route but ``/api/server`` and the page asks who is asking (``who.Who``): 401 for no one, 403 for a
+suspended account or a credential without the scope the request needs (``cad:read`` to read, ``cad:build`` to change
+something), and a document of another account is a 404, as one that is not there. Sign-in's routes
+(``auth.routes.Auth``, given as ``auth``) are answered before any of these.
 """
 
 from __future__ import annotations
@@ -66,11 +68,13 @@ class Facts:
 class HostedApp:
     """The route table (the module) over an account's documents (``store``), asking ``who`` who is asking."""
 
-    def __init__(self, store: Store, who: Who, facts: Facts) -> None:
-        self.store, self.who, self.facts = store, who, facts
+    def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None) -> None:
+        self.store, self.who, self.facts, self.auth = store, who, facts, auth
 
     def handle(self, request, response) -> None:
-        """Answer one request, exactly once."""
+        """Answer one request, exactly once: sign-in's routes first (``auth.routes.Auth``), then the table's."""
+        if self.auth is not None and self.auth.answers(request, response):
+            return
         if request.method in CHANGING_METHODS and not request.header(POST_GUARD_HEADER):
             return send_json(response, 403, {"error": f"missing {POST_GUARD_HEADER} header (cross-site "
                                                       f"{request.method} blocked)",
@@ -116,11 +120,24 @@ class HostedApp:
         return answer()
 
     def _asker(self, request) -> Asker:
+        """Who asks, with the scope the request needs: ``cad:build`` to change something, else ``cad:read``. 401 for
+        no one; 403 for a suspended account, and for a credential without that scope."""
         asker = self.who.ask(request)
         if asker is None:
             raise ApiError(401, f"{request.path} is an account's: no credential came with the request",
-                           "send the account's token: Authorization: Bearer <token>", [("www-authenticate", "Bearer")])
+                           "sign in to cad.fun first: cad login, or a token in CAD_TOKEN (Authorization: Bearer "
+                           "<token>)", [("www-authenticate", "Bearer")])
+        if asker.suspended is not None:
+            raise ApiError(403, asker.suspended, "write to the address the line names")
+        scope = "cad:build" if request.method in CHANGING_METHODS else "cad:read"
+        if scope not in asker.scopes:
+            raise ApiError(403, f"this needs the {scope} scope, which this credential does not carry",
+                           f"sign in again asking for {scope}, or use a token made with it")
         return asker
+
+    def renewal(self, request, headers: dict[str, str], cookies: list[str]) -> str | None:
+        """The cookie that renews the browser's session with this answer, where it was due (``auth``)."""
+        return self.auth.renewal(request, headers, cookies) if self.auth is not None else None
 
     @staticmethod
     def _origin(request) -> str:

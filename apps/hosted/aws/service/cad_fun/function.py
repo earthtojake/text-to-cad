@@ -7,9 +7,17 @@ the route table wrote through the local ``Response`` into a ``Captured`` handler
 (text where it is JSON or HTML, else base64), and each cookie it sets apart (``cookies``), as payload 2.0 takes
 several.
 
+The caller's address is the HTTP API's (``requestContext.http.sourceIp``), given as ``x-cad-source-ip`` in place of
+any header of that name the request carried; through CloudFront it is CloudFront's, and CloudFront's function gives
+the viewer's as ``x-viewer-address`` (``auth.basics.client_address``). A session that was due its renewal is renewed
+with the answer, its cookie added to the answer's (``HostedApp.renewal``).
+
 The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
-``FEED_TABLE``, ``TOKENS_TABLE``; ``CODE_DIGEST``, the SHA-256 of this function's package, which the service's
-facts name it by. Its clients and route table are made once an instance, as it starts (``app_of_environment``).
+``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``,
+``OAUTH_TABLE``, ``ORIGIN`` and ``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets
+are under, read once an instance at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``,
+the SHA-256 of this function's package, which the service's facts name it by. Its clients and route table are made
+once an instance, as it starts (``app_of_environment``).
 """
 
 from __future__ import annotations
@@ -23,8 +31,10 @@ from cad._viewer.response import Captured, Request, Response
 from cad._viewer.url_norm import request_pathname, request_query
 
 from .app import Facts, HostedApp
+from .auth.routes import Auth
+from .auth.settings import Fetcher, Settings, SesMailer, secrets_of, settings_of
+from .auth.store import AuthTables
 from .storage import Store, Tables
-from .who import Tokens
 
 __all__ = ["answer", "app_of_environment", "handler", "request_of"]
 
@@ -56,7 +66,11 @@ def request_of(event: dict[str, Any]) -> Request:
         headers["cookie"] = "; ".join(event["cookies"])
     body = event.get("body") or ""
     data = base64.b64decode(body) if event.get("isBase64Encoded") else body.encode("utf-8")
-    method = ((event.get("requestContext") or {}).get("http") or {}).get("method") or "GET"
+    http = (event.get("requestContext") or {}).get("http") or {}
+    headers.pop("x-cad-source-ip", None)
+    if http.get("sourceIp"):
+        headers["x-cad-source-ip"] = str(http["sourceIp"])
+    method = http.get("method") or "GET"
     return Request(raw_method=method.upper(), path=request_pathname(target), query=request_query(target),
                    headers=headers, read_body=lambda: data)
 
@@ -69,6 +83,9 @@ def answer(app: HostedApp, event: dict[str, Any]) -> dict[str, Any]:
     body = captured.wfile.getvalue()
     headers = dict(captured.headers)
     headers.pop("date", None)  # the HTTP API's own
+    renewed = app.renewal(request, headers, captured.cookies)
+    if renewed:
+        captured.cookies.append(renewed)
     answered: dict[str, Any] = {"statusCode": captured.status, "headers": headers}
     if captured.cookies:
         answered["cookies"] = captured.cookies
@@ -87,9 +104,30 @@ def app_of_environment(environ=os.environ) -> HostedApp:
                       config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
     dynamodb = boto3.client("dynamodb", region_name=region)
     tables = Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"], environ["TOKENS_TABLE"])
+    store = Store(s3, dynamodb, environ["BUCKET"], tables)
+    sender = environ.get("MAIL_FROM", "")
+    auth = Auth(dynamodb=dynamodb, tables=tables, store=store,
+                auth=AuthTables(environ["IDENTITIES_TABLE"], environ["SESSIONS_TABLE"], environ["CODES_TABLE"],
+                                environ["OAUTH_TABLE"]),
+                settings=_settings(environ, lambda: boto3.client("ssm", region_name=region)),
+                mailer=SesMailer(boto3.client("sesv2", region_name=region), sender) if sender else None,
+                http=Fetcher())
     digest = environ.get("CODE_DIGEST") or "0" * 64
-    return HostedApp(Store(s3, dynamodb, environ["BUCKET"], tables), Tokens(dynamodb, tables.tokens),
-                     Facts(instance=digest[:16], identity=digest, release=__version__))
+    return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth)
+
+
+def _settings(environ, ssm_of):
+    """Sign-in's settings, its secrets read from SSM once, at their first need (none where ``SECRETS_PATH`` is not
+    set)."""
+    held: list[Settings] = []  # an instance answers one request at a time
+
+    def settings() -> Settings:
+        if not held:
+            path = environ.get("SECRETS_PATH", "")
+            held.append(settings_of(environ, secrets_of(ssm_of(), path) if path else {}))
+        return held[0]
+
+    return settings
 
 
 _APP: HostedApp | None = None

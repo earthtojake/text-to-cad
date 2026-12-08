@@ -2,8 +2,10 @@
 """Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
-    scripts/deploy/hosted_aws.py deploy --stage staging|production
-    scripts/deploy/hosted_aws.py token --stage S --account ACCOUNT
+    scripts/deploy/hosted_aws.py deploy --stage staging|production [--origin URL] [--mail-from ADDRESS]
+    scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
+    scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
+    scripts/deploy/hosted_aws.py session --stage staging --email EMAIL --out FILE
     scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT FILE...
     scripts/deploy/hosted_aws.py delete --stage staging
 
@@ -12,12 +14,23 @@ imports, found by importing it, compiled for the function's Python (``RUNTIME``,
 written as a zip whose bytes depend on its contents alone; it is then imported with nothing beside it, so a module it
 needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
 ``apps/hosted/aws/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
-bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. ``delete`` empties the stack's
-bucket and deletes the stack (staging only: production's tables refuse it).
+bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
+``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
+deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
+sign-in codes are mailed from (kept as it was where not given). ``delete`` empties the stack's bucket and deletes the
+stack (staging only: production's tables refuse it).
 
-``token`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project --with boto3 scripts/deploy/...``):
-``token`` keeps a new bearer token for an account and prints it, once; ``seed`` commits files as one document of an
-account through the service's storage (the first file the document's own) and prints its id and link.
+``secrets``, ``token``, ``session`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project
+--with boto3 scripts/deploy/...``). ``secrets`` puts sign-in's secrets, SecureString parameters under
+``/cad-fun/<stage>/``, from the environment: ``CAD_GITHUB_CLIENT_ID``, ``CAD_GITHUB_CLIENT_SECRET``,
+``CAD_GOOGLE_CLIENT_ID``, ``CAD_GOOGLE_CLIENT_SECRET`` and ``CAD_EMAIL_CODE_KEY``, each where it is set
+(``--new-code-key`` makes the last, where the stage has none); it prints their names, never a value. A function instance
+reads them as it first needs them: one already running keeps what it read. ``token`` makes a personal token
+(``cad_pat_...``) of the account an email address signs in to (made where there is none), with both scopes or
+``cad:read`` alone, and writes it to ``--out``, never to the terminal. ``session`` (staging only) signs the address in
+as a browser would and writes the session's cookie (``cad_session=...``) to ``--out``: a test's way in where no
+provider is set up. ``seed`` commits files as one document of an account through the service's storage (the first
+file the document's own) and prints its id and link.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name.
@@ -45,7 +58,11 @@ CAD = ROOT / "packages" / "cad" / "src"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
-ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who")
+ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes")
+# Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
+SECRETS = {"github-client-id": "CAD_GITHUB_CLIENT_ID", "github-client-secret": "CAD_GITHUB_CLIENT_SECRET",
+           "google-client-id": "CAD_GOOGLE_CLIENT_ID", "google-client-secret": "CAD_GOOGLE_CLIENT_SECRET",
+           "email-code-key": "CAD_EMAIL_CODE_KEY"}
 # A zip entry's time: fixed, so the package's bytes are its contents'.
 _EPOCH = (1980, 1, 1, 0, 0, 0)
 
@@ -134,37 +151,57 @@ def aws(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     return subprocess.run(["aws", *args], capture_output=True, text=True, check=check)
 
 
-def outputs(stage: str) -> dict[str, str] | None:
-    """The stack's outputs, or None where there is no stack."""
+def _described(stage: str) -> dict | None:
     found = aws("cloudformation", "describe-stacks", "--stack-name", stack(stage), "--output", "json", check=False)
     if found.returncode != 0:
         if "does not exist" in found.stderr:
             return None
         raise SystemExit(found.stderr)
-    described = json.loads(found.stdout)["Stacks"][0]
+    return json.loads(found.stdout)["Stacks"][0]
+
+
+def outputs(stage: str) -> dict[str, str] | None:
+    """The stack's outputs, or None where there is no stack."""
+    described = _described(stage)
+    if described is None:
+        return None
     return {each["OutputKey"]: each["OutputValue"] for each in described.get("Outputs", [])}
 
 
-def _deploy_stack(stage: str, key: str = "", digest: str = "") -> None:
+def parameter(stage: str, name: str) -> str:
+    """The value the stack's parameter ``name`` has now ("" where it has none)."""
+    described = _described(stage) or {}
+    return next((each.get("ParameterValue", "") for each in described.get("Parameters", [])
+                 if each["ParameterKey"] == name), "")
+
+
+def _deploy_stack(stage: str, key: str = "", digest: str = "", **more: str | None) -> None:
     print(f"deploying {stack(stage)}{' (its bucket and tables)' if not key else ''} ...", flush=True)
+    given = [f"{name}={value}" for name, value in more.items() if value is not None]
     made = subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", stack(stage),
                            "--template-file", str(TEMPLATE), "--capabilities", "CAPABILITY_IAM",
                            "--no-fail-on-empty-changeset", "--tags", "service=cad-fun", f"stage={stage}",
-                           "--parameter-overrides", f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}"])
+                           "--parameter-overrides", f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
+                           *given])
     if made.returncode != 0:
         raise SystemExit(f"the stack was not deployed: aws cloudformation describe-stack-events --stack-name {stack(stage)}")
 
 
-def deploy(stage: str) -> None:
+def deploy(stage: str, origin: str | None = None, mail_from: str | None = None) -> None:
     if outputs(stage) is None:
         _deploy_stack(stage)
-    bucket = (outputs(stage) or {})["Bucket"]
+    found = outputs(stage) or {}
+    bucket = found["Bucket"]
     with tempfile.TemporaryDirectory(prefix="cad-fun-deploy-") as folder:
         target, digest = package(Path(folder))
         key = f"deploy/function-{digest}.zip"
         print(f"the function's package: {target.stat().st_size} bytes, {digest}", flush=True)
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
-    _deploy_stack(stage, key, digest)
+    origin = origin or parameter(stage, "Origin") or found.get("Address", "")
+    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from)
+    address = (outputs(stage) or {}).get("Address")
+    if not origin and address:  # a stack made new: CloudFront's address, known now
+        _deploy_stack(stage, key, digest, Origin=address)
     print(json.dumps(outputs(stage), indent=2))
 
 
@@ -181,12 +218,17 @@ def delete(stage: str) -> None:
     print(f"deleted {stack(stage)}")
 
 
-def _store(stage: str):
-    """The service's storage over the stack's bucket and tables, as the operator."""
+def _boto3():
     try:
         import boto3
     except ImportError:
         raise SystemExit("this command needs boto3: uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...") from None
+    return boto3
+
+
+def _store(stage: str):
+    """The service's storage over the stack's bucket and tables, as the operator."""
+    boto3 = _boto3()
     sys.path[:0] = [str(SERVICE), str(CAD)]
     from cad_fun.storage import Store, Tables
 
@@ -197,13 +239,65 @@ def _store(stage: str):
     return Store(boto3.client("s3"), boto3.client("dynamodb"), found["Bucket"], tables), found
 
 
-def token(stage: str, account: str) -> None:
-    from_store, _found = _store(stage)
-    from cad_fun.who import Tokens
+def _signed_in(stage: str, email: str):
+    """The account ``email`` signs in to as an email code would sign it in (made where there is none), and the
+    stack's sign-in tables: ``(account, accounts, dynamodb, found)``."""
+    store, found = _store(stage)
+    from cad_fun.auth.accounts import Accounts, Identity, normal_email, plausible_email
 
-    made = f"cad_{secrets.token_urlsafe(32)}"
-    Tokens(from_store.dynamodb, from_store.tables.tokens).issue(account, made)
-    print(made)
+    address = normal_email(email)
+    if not plausible_email(address):
+        raise SystemExit(f"{email} is no email address")
+    accounts = Accounts(store.dynamodb, found["AccountsTable"], found["IdentitiesTable"])
+    return accounts.sign_in(Identity("email", address, address, "")), store.dynamodb, found
+
+
+def _write_secret(path: Path, text: str) -> None:
+    """``text`` written to ``path`` alone (read and written by its owner only), never shown."""
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        handle.write(text + "\n")
+    os.chmod(path, 0o600)
+
+
+def put_secrets(stage: str, new_code_key: bool) -> None:
+    ssm = _boto3().client("ssm")
+    path = f"/cad-fun/{stage}/"
+    held = {each["Name"][len(path):] for page in ssm.get_paginator("describe_parameters").paginate(
+        ParameterFilters=[{"Key": "Path", "Option": "OneLevel", "Values": [path.rstrip("/")]}])
+        for each in page["Parameters"]}
+    given = {name: os.environ.get(variable, "") for name, variable in SECRETS.items()}
+    if new_code_key and not given["email-code-key"] and "email-code-key" not in held:
+        given["email-code-key"] = secrets.token_urlsafe(32)
+    put = [name for name, value in given.items() if value]
+    for name in put:
+        ssm.put_parameter(Name=path + name, Value=given[name], Type="SecureString", Overwrite=True)
+    print(json.dumps({"put": put, "held": sorted(held | set(put)),
+                      "missing": sorted(set(SECRETS) - held - set(put))}, indent=2))
+
+
+def token(stage: str, email: str, out: Path, read_only: bool) -> None:
+    account, dynamodb, found = _signed_in(stage, email)
+    from cad_fun.auth.tokens import Tokens
+
+    made = Tokens(dynamodb, found["TokensTable"]).make(account, {
+        "name": "operator", "days": 30, "scopes": ["cad:read"] if read_only else ["cad:read", "cad:build"]})
+    _write_secret(out, made["token"])
+    print(json.dumps({"account": account, "token": made["id"], "scopes": made["scopes"], "expires": made["expires"],
+                      "written": str(out)}, indent=2))
+
+
+def session(stage: str, email: str, out: Path) -> None:
+    if stage != "staging":
+        raise SystemExit("a session is made this way on staging alone")
+    account, dynamodb, found = _signed_in(stage, email)
+    from cad_fun.auth.accounts import Accounts
+    from cad_fun.auth.sessions import COOKIE, Sessions
+
+    started = Sessions(dynamodb, found["SessionsTable"],
+                       Accounts(dynamodb, found["AccountsTable"], found["IdentitiesTable"])).start(account)
+    _write_secret(out, f"{COOKIE}={started}")
+    print(json.dumps({"account": account, "written": str(out)}, indent=2))
 
 
 def seed(stage: str, account: str, paths: list[str]) -> None:
@@ -224,24 +318,39 @@ def main(argv: list[str] | None = None) -> int:
     packaged.add_argument("--out", type=Path, default=ROOT / "tmp" / "hosted-aws")
     for name, text in (("deploy", "package, then make or change the stage's stack"),
                        ("delete", "empty the stage's bucket and delete its stack (not production)"),
-                       ("token", "keep a new bearer token for an account and print it once"),
+                       ("secrets", "put sign-in's secrets from the environment (never printed)"),
+                       ("token", "make a personal token of an email's account, written to a file"),
+                       ("session", "sign an email in as a browser, its cookie written to a file (staging)"),
                        ("seed", "commit files as one document of an account")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--stage", required=True, choices=("staging", "production"))
-        if name in ("token", "seed"):
-            command.add_argument("--account", required=True)
+        if name == "deploy":
+            command.add_argument("--origin", help="the service's origin; CloudFront's address by default")
+            command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
+        if name == "secrets":
+            command.add_argument("--new-code-key", action="store_true", help="make the email codes' key if none")
+        if name in ("token", "session"):
+            command.add_argument("--email", required=True)
+            command.add_argument("--out", type=Path, required=True)
+        if name == "token":
+            command.add_argument("--read-only", action="store_true", help="cad:read alone")
         if name == "seed":
+            command.add_argument("--account", required=True)
             command.add_argument("files", nargs="+")
     arguments = parser.parse_args(argv)
     if arguments.command == "package":
         target, digest = package(arguments.out)
         print(f"{target} {target.stat().st_size} bytes sha256 {digest}")
     elif arguments.command == "deploy":
-        deploy(arguments.stage)
+        deploy(arguments.stage, arguments.origin, arguments.mail_from)
     elif arguments.command == "delete":
         delete(arguments.stage)
+    elif arguments.command == "secrets":
+        put_secrets(arguments.stage, arguments.new_code_key)
     elif arguments.command == "token":
-        token(arguments.stage, arguments.account)
+        token(arguments.stage, arguments.email, arguments.out, arguments.read_only)
+    elif arguments.command == "session":
+        session(arguments.stage, arguments.email, arguments.out)
     else:
         seed(arguments.stage, arguments.account, arguments.files)
     return 0
