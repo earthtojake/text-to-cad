@@ -46,7 +46,8 @@ and exposure reuse the map. Superseded work terminates the worker; completed
 maps are reused by key. Workers terminate after transferring their pixels, so inactive tabs do not
 retain extra WebGL contexts. Disposal releases textures and any pending worker. Browsers
 without OffscreenCanvas/Worker use a synchronous compatibility path after the
-controls paint; the full responsiveness benefit requires worker WebGL.
+controls paint, as does a page whose worker could not prepare a map (no WebGL context in a
+worker, or one already lost), from then on; the full responsiveness benefit requires worker WebGL.
 
 `kit/view-settings/viewUpdateGate.js` preserves the previous canvas framebuffer while the
 scene is reconciled and Three's `compileAsync` prepares its programs. The

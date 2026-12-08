@@ -5,7 +5,9 @@ import {
   buildRuntimeInitializationAlert,
   isSoftwareWebGlRenderer,
   isWebGlContextCreationError,
-  runtimeErrorMessage
+  isWebGlContextLostError,
+  runtimeErrorMessage,
+  webGlContextLostError
 } from "./webglSupport.js";
 
 function rendererWithName(name, exposeDebugInfo = true) {
@@ -69,4 +71,20 @@ test("runtimeErrorMessage normalizes unknown thrown values", () => {
   assert.equal(runtimeErrorMessage(null), "");
   assert.equal(runtimeErrorMessage("plain failure"), "plain failure");
   assert.equal(runtimeErrorMessage(new Error("boom")), "boom");
+});
+
+// WebKit hands over a context already lost when its GPU process cannot make one, and three's renderer throws on it as
+// it reads the context's precision: no browser without WebGL, and no startup bug to report, but a GPU to wait out.
+test("buildRuntimeInitializationAlert says a context lost as it was made is the GPU's, with a retry", () => {
+  const cause = new TypeError("null is not an object (evaluating 'e.getShaderPrecisionFormat(e.VERTEX_SHADER,e.HIGH_FLOAT).precision')");
+  const error = webGlContextLostError(cause);
+  assert.equal(isWebGlContextLostError(error), true);
+  assert.equal(isWebGlContextLostError(cause), false);
+  assert.equal(isWebGlContextCreationError(error), false);
+  const alert = buildRuntimeInitializationAlert(error);
+  assert.equal(alert.blocking, true);
+  assert.equal(alert.summary, "WebGL context lost");
+  assert.equal(alert.reload, true);
+  assert.match(alert.message, /already lost/);
+  assert.match(alert.details, /getShaderPrecisionFormat/);
 });

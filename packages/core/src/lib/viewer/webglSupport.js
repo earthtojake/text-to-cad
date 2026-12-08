@@ -9,6 +9,22 @@ export function isWebGlContextCreationError(error) {
   return WEBGL_CONTEXT_ERROR_PATTERN.test(runtimeErrorMessage(error));
 }
 
+// A context the browser hands over already lost: WebKit's, when its GPU process cannot make one (short of memory,
+// or restarting), on which three's renderer fails as it reads the context's precision (`getShaderPrecisionFormat`
+// answers null). Not a browser without WebGL: the same page has one again once the GPU recovers.
+const CONTEXT_LOST_ERROR = "WebGlContextLostError";
+
+/** The error for a renderer that could not be made because its context was lost as it was made (`cause`: three's). */
+export function webGlContextLostError(cause) {
+  const error = new Error("The WebGL context was lost as the viewer created it.", { cause });
+  error.name = CONTEXT_LOST_ERROR;
+  return error;
+}
+
+export function isWebGlContextLostError(error) {
+  return error?.name === CONTEXT_LOST_ERROR;
+}
+
 export function isSoftwareWebGlRenderer(renderer) {
   const context = renderer?.getContext?.();
   if (!context) {
@@ -36,6 +52,19 @@ function runtimeDetails(message) {
 
 export function buildRuntimeInitializationAlert(error) {
   const message = runtimeErrorMessage(error).trim();
+
+  if (isWebGlContextLostError(error)) {
+    return {
+      severity: "error",
+      blocking: true,
+      summary: "WebGL context lost",
+      title: "The 3D view lost its graphics context",
+      message: "The browser gave the viewer a WebGL context it had already lost, and did not give it a working one when asked again: the graphics processor is out of memory or restarting.",
+      recovery: "Close other tabs and apps that show 3D views, then retry. If it keeps failing, quit and reopen the browser or app this view runs in.",
+      reload: true,
+      details: runtimeDetails([message, runtimeErrorMessage(error.cause)].filter(Boolean).join("\n"))
+    };
+  }
 
   if (isWebGlContextCreationError(error)) {
     return {

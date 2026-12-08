@@ -4,8 +4,10 @@ import { useI18n } from "@cad/ui/i18n";
 import { isEditableTarget, prefersCoarsePointer } from "./dom.js";
 import {
   isWebGlContextCreationError,
+  isWebGlContextLostError,
   isSoftwareWebGlRenderer,
-  runtimeErrorMessage
+  runtimeErrorMessage,
+  webGlContextLostError
 } from "@cad/core/lib/viewer/webglSupport.js";
 import {
   createCadWebGlRenderer
@@ -32,13 +34,40 @@ import { acquireGpuDevice } from "./gpuDevice.js";
 // A pan moves what it grabs 1.35x as far as the cursor, in either projection (`handlePanPress`).
 const PAN_SPEED = 1.35;
 
-function createWebGlRenderer(THREE, canvas = undefined) {
-  return createCadWebGlRenderer(THREE, {
-    allowFallback: true,
-    isRecoverableError: isWebGlContextCreationError,
-    logarithmicDepthBuffer: viewerLogarithmicDepthBuffer(),
-    canvas
-  });
+// How long the view waits, each time, before it asks again for a context it was handed lost.
+const CONTEXT_LOST_RETRY_MS = [1000, 2000, 4000];
+
+// The canvas three makes for a renderer it is given none for.
+function createRendererCanvas() {
+  const canvas = document.createElement("canvas");
+  canvas.style.display = "block";
+  return canvas;
+}
+
+// The renderer on `canvas`, guarded against a context lost where three assumes it is not: as it is made (WebKit
+// hands over a lost context when its GPU process cannot make one, and three's constructor throws reading its
+// precision: `webGlContextLostError`, which the view waits out as a loss), and again as it is restored (three makes
+// its state again from the context in its own `webglcontextrestored` listener, and throws there, uncaught: that is no
+// restoration, so three's listener and every one after it skip it; the next loss and restoration follow).
+function createWebGlRenderer(THREE, canvas = createRendererCanvas()) {
+  let context = null;
+  // Before three's own listener, which it adds as it is made.
+  canvas.addEventListener("webglcontextrestored", (event) => {
+    if (context?.isContextLost()) event.stopImmediatePropagation();
+  }, false);
+  try {
+    const renderer = createCadWebGlRenderer(THREE, {
+      allowFallback: true,
+      isRecoverableError: isWebGlContextCreationError,
+      logarithmicDepthBuffer: viewerLogarithmicDepthBuffer(),
+      canvas
+    });
+    context = renderer.getContext();
+    return renderer;
+  } catch (error) {
+    if (!isWebGlContextCreationError(error) && canvas.getContext("webgl2")?.isContextLost?.()) throw webGlContextLostError(error);
+    throw error;
+  }
 }
 
 // The viewport's renderer: a view of the page's GPU device (`gpuDevice.js`), drawn on a canvas
@@ -110,6 +139,8 @@ export function useViewerRuntime({
   runtimeResetToken = 0
 }) {
   const renderModeRef = useRef(renderMode);
+  // How many times in a row the view was handed a lost context (`CONTEXT_LOST_RETRY_MS`).
+  const contextLostRetriesRef = useRef(0);
   // The view's language, read when the context is lost (in a listener that does not rerun for it).
   const { t } = useI18n();
   const tRef = useRef(t);
@@ -1048,6 +1079,10 @@ export function useViewerRuntime({
       requestRender();
       updateGridHelper(runtimeRef.current, viewerTheme, defaultGridRadius, 0, sceneScaleMode, floorMode);
       setViewerReadyTick((value) => value + 1);
+      contextLostRetriesRef.current = 0;
+      // A view of a device whose context is lost just now (it was lost before this view was made) heard no loss: it
+      // says so, and is made again when the device's context is restored, as every view of it is.
+      if (renderer.getContext().isContextLost()) setError(tRef.current("viewer.contextLost"));
 
       cleanup = () => {
         const runtime = runtimeRef.current;
@@ -1122,15 +1157,28 @@ export function useViewerRuntime({
       };
     }
 
+    let retryTimer = 0;
     initializeViewer().catch((err) => {
-      if (!cancelled) {
-        setError(runtimeErrorMessage(err));
-        onInitializationError?.(err);
+      if (cancelled) return;
+      // A context handed over lost is a loss like any other: the view says so and asks again, a few times, a while
+      // apart (a fresh device, on a fresh canvas), before it says it could not start (`buildRuntimeInitializationAlert`).
+      if (isWebGlContextLostError(err) && contextLostRetriesRef.current < CONTEXT_LOST_RETRY_MS.length) {
+        setError(tRef.current("viewer.contextLost"));
+        retryTimer = window.setTimeout(() => {
+          contextLostRetriesRef.current += 1;
+          setError("");
+          onContextRestored?.();
+        }, CONTEXT_LOST_RETRY_MS[contextLostRetriesRef.current]);
+        return;
       }
+      contextLostRetriesRef.current = 0;
+      setError(runtimeErrorMessage(err));
+      onInitializationError?.(err);
     });
 
     return () => {
       cancelled = true;
+      window.clearTimeout(retryTimer);
       cleanup();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
