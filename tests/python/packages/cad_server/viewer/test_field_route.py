@@ -24,6 +24,8 @@ from cad_server.viewer.compressed import Coded
 from cad_server.viewer.fields import FieldAnswers
 from cad_server.viewer.http_app import create_cad_app
 
+#: The ``gsl`` a field is written by, as ``fields.version`` says it, stood in for.
+GSL = lambda: "gsl 0.2.0 /stand-in/gsl"  # noqa: E731
 BALL = "@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nball = length(p) - r;\nreturn ball;\n"
 NOISE = bytes(range(256)) * 16
 
@@ -70,7 +72,7 @@ class FieldRules(unittest.TestCase):
 
     def test_the_field_is_what_gsl_wrote_of_the_model_and_is_kept_by_its_bytes(self) -> None:
         shader = Shader()
-        answers = FieldAnswers(shader=shader, hold_seconds=30)
+        answers = FieldAnswers(version=GSL, shader=shader, hold_seconds=30)
         status, field, key = self.answered(answers)
         self.assertEqual(status, 200, field)
         self.assertRegex(key, r"^[0-9a-f]{64}$")
@@ -83,7 +85,7 @@ class FieldRules(unittest.TestCase):
                                               "name": "noiseTex.bin"}])
         # The same bytes are the same answer, gsl not asked again: in this engine, and in the next one.
         self.assertEqual(self.answered(answers)[2], key)
-        self.assertEqual(self.answered(FieldAnswers(shader=shader, hold_seconds=30))[1], field)
+        self.assertEqual(self.answered(FieldAnswers(version=GSL, shader=shader, hold_seconds=30))[1], field)
         self.assertEqual(shader.calls, 1)
         # An edit is another key and another answer.
         self.model.write_text(BALL.replace("8.0", "9.0"), encoding="utf-8")
@@ -92,8 +94,68 @@ class FieldRules(unittest.TestCase):
         self.assertNotEqual(other, key)
         self.assertEqual(shader.calls, 2)
 
+    def test_an_edit_at_the_same_size_within_one_tick_of_the_clock_is_another_key(self) -> None:
+        # A file written twice within one tick of its clock, at the same size, keeps its whole stat: a stat seen
+        # that young stands for nothing, and the bytes are read again.
+        shader = Shader()
+        answers = FieldAnswers(version=GSL, shader=shader, hold_seconds=30)
+        keys = []
+        for value in ("1.0", "2.0", "3.0", "4.0", "5.0"):
+            self.model.write_text(BALL.replace("8.0", value), encoding="utf-8")
+            status, _field, key = self.answered(answers)
+            self.assertEqual(status, 200)
+            keys.append(key)
+        self.assertEqual(len(set(keys)), 5)
+        self.assertEqual(shader.calls, 5)
+
+    def test_a_settled_model_is_answered_by_its_stat_and_read_again_once_it_changes(self) -> None:
+        from cad_server._internal import fields
+        from cad_server.viewer import fields as route
+
+        answers = FieldAnswers(version=GSL, shader=Shader(), hold_seconds=30)
+        with mock.patch.object(route, "SETTLED", 0.0), mock.patch.object(fields, "key", wraps=fields.key) as keyed:
+            _, _, key = self.answered(answers)
+            reads = keyed.call_count
+            self.assertEqual(self.answered(answers)[2], key)
+            self.assertEqual(keyed.call_count, reads, "a settled stat is not read again")
+            self.model.write_text(BALL.replace("8.0", "12.0"), encoding="utf-8")
+            self.assertNotEqual(self.answered(answers)[2], key)
+            self.assertGreater(keyed.call_count, reads)
+
+    def test_a_file_the_model_reads_and_the_gsl_that_writes_it_are_parts_of_its_key(self) -> None:
+        shader = Shader()
+        self.model.write_text('@scene(40)\nimportWarp(0, "solved.json");\nimportMesh 0 "scan.stl";\n'
+                              'return bvhSdf(0);\n', encoding="utf-8")
+        answers = FieldAnswers(version=GSL, shader=shader, hold_seconds=30)
+        keys = [self.answered(answers)[2]]
+        (self.folder / "scan.stl").write_bytes(b"one")
+        keys.append(self.answered(answers)[2])
+        (self.folder / "solved.json").write_bytes(b"{}")
+        keys.append(self.answered(answers)[2])
+        keys.append(self.answered(FieldAnswers(version=lambda: "gsl 0.2.1 /stand-in/gsl", shader=shader,
+                                               hold_seconds=30))[2])
+        self.assertEqual(len(set(keys)), 4)
+        self.assertEqual(shader.calls, 4)
+
+    def test_a_model_saved_while_gsl_writes_its_field_is_written_again_as_it_is_then(self) -> None:
+        inner = Shader()
+
+        def saved_meanwhile(model: Path, out_dir: Path) -> dict:
+            if inner.calls == 0:
+                model.write_text(BALL.replace("8.0", "11.0"), encoding="utf-8")
+            return inner(model, out_dir)
+
+        answers = FieldAnswers(version=GSL, shader=saved_meanwhile, hold_seconds=30)
+        status, field, key = self.answered(answers)
+        self.assertEqual(status, 200)
+        self.assertEqual(inner.calls, 2)
+        from cad_server._internal.fields import key as made_key
+
+        self.assertEqual(key, made_key(self.model, GSL())[0])
+        self.assertEqual(field["key"], key)
+
     def test_a_request_naming_the_key_it_has_is_answered_304(self) -> None:
-        answers = FieldAnswers(shader=Shader(), hold_seconds=30)
+        answers = FieldAnswers(version=GSL, shader=Shader(), hold_seconds=30)
         _, _, key = self.answered(answers)
         self.assertEqual(self.answered(answers, if_none_match=f'"{key}"')[0], 304)
         self.assertEqual(self.answered(answers, if_none_match='"another"')[0], 200)
@@ -106,19 +168,19 @@ class FieldRules(unittest.TestCase):
             release.wait(30)
             return inner(model, out_dir)
 
-        answers = FieldAnswers(shader=slow, hold_seconds=0.05, retry_ms=250)
-        status, body, key = self.answered(answers)
+        answers = FieldAnswers(version=GSL, shader=slow, hold_seconds=0.05, retry_ms=250)
+        status, body, _key = self.answered(answers)
         self.assertEqual((status, body), (202, {"state": "compiling", "retryMs": 250}))
         self.assertEqual(self.answered(answers)[0], 202)  # the same work, joined
         release.set()
         answers.hold_seconds = 30
-        status, field, again = self.answered(answers)
-        self.assertEqual((status, again), (200, key))
+        status, field, key = self.answered(answers)
+        self.assertEqual((status, field["key"]), (200, key))
         self.assertEqual(inner.calls, 1)
 
     def test_a_model_gsl_refuses_is_a_400_in_gsl_s_words_kept_until_the_model_changes(self) -> None:
         shader = Shader(refuses="3:8: undefined identifier: nothing_named_this")
-        answers = FieldAnswers(shader=shader, hold_seconds=30)
+        answers = FieldAnswers(version=GSL, shader=shader, hold_seconds=30)
         status, body, key = self.answered(answers)
         self.assertEqual(status, 400)
         self.assertIn("nothing_named_this", body["error"])
@@ -131,13 +193,13 @@ class FieldRules(unittest.TestCase):
         def broken(model: Path, out_dir: Path) -> dict:
             raise KeyError("region")
 
-        answers = FieldAnswers(shader=broken, hold_seconds=30, on_crash=crashes.append)
+        answers = FieldAnswers(version=GSL, shader=broken, hold_seconds=30, on_crash=crashes.append)
         self.assertEqual(self.answered(answers)[0], 400)
         self.assertEqual(self.answered(answers)[0], 400)
         self.assertEqual(len(crashes), 2)
 
     def test_a_texture_is_the_file_gsl_wrote_for_this_key_and_no_other_name_is_read(self) -> None:
-        answers = FieldAnswers(shader=Shader(), hold_seconds=30)
+        answers = FieldAnswers(version=GSL, shader=Shader(), hold_seconds=30)
         self.assertIsNone(answers.texture(str(self.model), "noiseTex.bin"), "nothing before the field is made")
         self.answered(answers)
         found = answers.texture(str(self.model), "noiseTex.bin")
@@ -147,7 +209,7 @@ class FieldRules(unittest.TestCase):
             self.assertIsNone(answers.texture(str(self.model), name), name)
 
     def test_a_file_that_is_no_gsl_and_one_that_is_gone_are_refused(self) -> None:
-        answers = FieldAnswers(shader=Shader(), hold_seconds=30)
+        answers = FieldAnswers(version=GSL, shader=Shader(), hold_seconds=30)
         other = self.folder / "part.stl"
         other.write_bytes(b"solid")
         with self.assertRaisesRegex(ValueError, "a .gsl's"):
@@ -167,7 +229,7 @@ class FieldRoute(unittest.TestCase):
         self.addCleanup(cache.stop)
         app = create_cad_app(host="127.0.0.1", port=0, dist_dir="")
         self.shader = Shader()
-        app.fields = FieldAnswers(shader=self.shader, hold_seconds=30)
+        app.fields = FieldAnswers(version=GSL, shader=self.shader, hold_seconds=30)
         server = handler_module.serve(app, "127.0.0.1", 0)
         self.port = server.server_address[1]
         app.port = self.port

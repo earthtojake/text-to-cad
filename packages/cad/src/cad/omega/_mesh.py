@@ -36,17 +36,21 @@ from typing import Any
 
 from cad.results import CheckResult
 
-__all__ = ["DEFAULT_DEPTH", "key", "mesh", "read_glb", "statements"]
+__all__ = ["DEFAULT_DEPTH", "digest", "key", "made_of", "mesh", "read_glb", "reads", "statements"]
 
 #: The octree depth ``gsl`` meshes at when none is named (its ``--subdivision``).
 DEFAULT_DEPTH = 9
 #: What a kept mesh is keyed with besides its inputs: raised when what is kept, or how it is judged, changes.
-_KEPT = 1
+_KEPT = 2
 
 _DEFINE = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\S+)\s*")
 _SCENE = re.compile(r"^\s*@scene\s*\(\s*([-+0-9.eE]+)", flags=re.M)
-#: The files a model reads beside itself: ``importMesh 0 "scan.stl";``, ``part = importStep "part.step";``.
-_IMPORTED = re.compile(r"\bimport(?:Mesh|Step)\b[^\"\n;]*\"([^\"\n]+)\"")
+#: The files a model reads beside itself, each of gsl 0.2.0's three assets: ``importMesh 0 "scan.stl";``,
+#: ``part = importStep("part.step");``, ``importWarp(0, "solved.json");``.
+_IMPORTED = re.compile(r"\bimport(?:Mesh|Step|Warp)\b[^\"\n;]*\"([^\"\n]+)\"")
+#: The packages a model imports by path (``import "lib/shapes";``, ``import s "lib/shapes";``): a folder under one of
+#: gsl's source roots, which cad gives as the model's own folder. A standard package is gsl's own, part of its release.
+_PACKAGES = re.compile(r'^\s*import\s+(?:[A-Za-z_.][A-Za-z0-9_]*\s+)?"([^"\n]+)"\s*;', flags=re.M)
 
 
 def statements(define: tuple[str, ...]) -> str:
@@ -66,19 +70,61 @@ def statements(define: tuple[str, ...]) -> str:
     return "".join(lines)
 
 
-def key(model: Path, defs: str, depth: int | None, gsl: str) -> str:
-    """What a mesh is kept under: a digest of the model's bytes, the bytes of each file it imports (or that it
-    is missing), the values, the depth and the ``gsl`` that meshes -- and not of where the model is."""
-    data = Path(model).read_bytes()
-    reads = []
-    for name in sorted(set(_IMPORTED.findall(data.decode("utf-8", errors="replace")))):
+def reads(model: Path, text: str) -> list[Path]:
+    """The files beside ``model`` that its field is made of, by the text it holds: each asset it imports, and each
+    ``.gsl`` of each package folder it imports from its own folder. A name it reads that is not there is kept too,
+    missing, so it is a part of the key until it is."""
+    folder = Path(model).parent
+    found = {folder / name for name in _IMPORTED.findall(text)}
+    for package in _PACKAGES.findall(text):
+        found.add(folder / package)
         try:
-            reads.append([name, hashlib.sha256((Path(model).parent / name).read_bytes()).hexdigest()])
+            found.update(path for path in (folder / package).glob("*.gsl") if path.is_file())
         except OSError:
-            reads.append([name, None])
-    made_of = {"kept": _KEPT, "model": hashlib.sha256(data).hexdigest(), "reads": reads, "defs": defs,
-               "depth": depth or DEFAULT_DEPTH, "gsl": gsl}
-    return hashlib.sha256(json.dumps(made_of, sort_keys=True).encode()).hexdigest()
+            pass
+    return sorted(found)
+
+
+def made_of(model: Path) -> tuple[dict[str, Any], tuple[tuple[Any, ...], ...]]:
+    """What a model's field is made of, read once (``key``): its bytes' digest and, for each file it reads
+    (``reads``), the name it has beside the model and its bytes' digest (None where it is missing, a folder's
+    names where it is a package's folder). With it, the stat of each file as it was before it was read --
+    ``(path, inode, size, mtime_ns, ctime_ns)``, or ``(path,)`` where there was none --, which says when to read
+    them again (``cad_server.viewer.fields``)."""
+    model = Path(model)
+    stamps = [_stamp(model)]
+    data = model.read_bytes()
+    found = []
+    for path in reads(model, data.decode("utf-8", errors="replace")):
+        stamps.append(_stamp(path))
+        name = path.relative_to(model.parent).as_posix()
+        try:
+            digest = (hashlib.sha256(path.read_bytes()).hexdigest() if not path.is_dir()
+                      else sorted(entry.name for entry in path.iterdir()))
+        except OSError:
+            digest = None
+        found.append([name, digest])
+    return {"model": hashlib.sha256(data).hexdigest(), "reads": found}, tuple(stamps)
+
+
+def _stamp(path: Path) -> tuple[Any, ...]:
+    try:
+        info = os.stat(path)
+    except OSError:
+        return (str(path),)
+    return (str(path), info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
+
+
+def key(model: Path, defs: str, depth: int | None, gsl: str) -> str:
+    """What a mesh is kept under: a digest of the model's bytes, the bytes of each file it reads (or that it is
+    missing: ``made_of``), the values, the depth and the ``gsl`` that meshes -- and not of where the model is."""
+    found, _stamps = made_of(model)
+    return digest({"kept": _KEPT, **found, "defs": defs, "depth": depth or DEFAULT_DEPTH, "gsl": gsl})
+
+
+def digest(made: dict[str, Any]) -> str:
+    """The key of what ``made`` says a thing is made of: a SHA-256 of it as sorted JSON."""
+    return hashlib.sha256(json.dumps(made, sort_keys=True).encode()).hexdigest()
 
 
 def read_glb(path: Path):

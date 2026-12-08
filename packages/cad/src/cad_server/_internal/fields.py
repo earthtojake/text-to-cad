@@ -1,11 +1,12 @@
-"""A GSL model's field, made for the page with omega's ``gsl`` and kept by the model's bytes: what the viewer's
+"""A GSL model's field, made for the page with omega's ``gsl`` and kept by what it is made of: what the viewer's
 ``field`` route answers (``cad_server.viewer.fields``).
 
 The shader library is written by ``cad.omega._shader``, run here where this environment holds omega-core (a
 checkout's), else with the Python of ``cad[omega]``'s environment, made on first need. What it wrote is kept on
 disk under cad's cache (``omega/fields/<key>/``: ``payload.json`` and each texture's file), so the engine's next
-start answers the same bytes without asking gsl again. ``key`` is the model's bytes and the bytes of the files it
-imports, and this code's; a refusal is kept in memory alone, by the route.
+start answers the same bytes without asking gsl again. ``key`` is the model's bytes, the bytes of the files it
+reads (``cad.omega._mesh.made_of``), the ``gsl`` that writes it (``version``) and this code's; a refusal is kept
+in memory alone, by the route.
 """
 
 from __future__ import annotations
@@ -17,18 +18,23 @@ from typing import Any
 
 from cad._internal.atomic_replace import replace_atomic
 
-__all__ = ["SCHEMA", "folder", "key", "made", "shader"]
+__all__ = ["SCHEMA", "folder", "keep", "kept", "key", "shader", "version"]
 
-#: The payload's version, part of its key: raised when what is asked of gsl, or what is kept, changes.
+#: The payload's version, which the page reads (``fieldScene.js``'s ``FIELD_SCHEMA_VERSION``).
 SCHEMA = 1
+#: What a kept field is keyed with besides its inputs: raised when what is asked of gsl, or what is kept, changes.
+_KEPT = 2
 _TIMEOUT = 300
 
 
-def key(model: Path | str) -> str:
-    """What a model's field is kept under: its bytes and those of the files it imports (``cad.omega._mesh.key``)."""
-    from cad.omega._mesh import key as made_of
+def key(model: Path | str, gsl: str) -> tuple[str, tuple[tuple[Any, ...], ...]]:
+    """What a model's field is kept under, and the stat of each file it was read from, as it was before it was read
+    (``cad.omega._mesh.made_of``): the model's bytes and those of the files it reads, the ``gsl`` that writes it
+    (``version``'s words) and this code's."""
+    from cad.omega._mesh import digest, made_of
 
-    return made_of(Path(model), "", None, f"field/{SCHEMA}")
+    found, stamps = made_of(Path(model))
+    return digest({"kept": f"field/{SCHEMA}/{_KEPT}", **found, "gsl": gsl}), stamps
 
 
 def folder(field_key: str) -> Path:
@@ -36,6 +42,28 @@ def folder(field_key: str) -> Path:
     from cad.engine.places import cache_dir
 
     return cache_dir() / "omega" / "fields" / field_key
+
+
+def version() -> str:
+    """Which ``gsl`` writes the field (``cad.omega._shader.version``), asked where omega-core is.
+    ``cad.omega._shader.ShaderRefused`` where it cannot say."""
+    from cad.omega._shader import ShaderRefused
+    from cad_server._internal import integration_env
+
+    if integration_env.carries("omega"):
+        from cad.omega._program import OmegaMissingError
+        from cad.omega._shader import version as asked
+
+        try:
+            return asked()
+        except OmegaMissingError as error:
+            raise ShaderRefused(str(error)) from None
+    python = integration_env.environment("omega", lambda _line: None, engine=False)
+    done = subprocess.run([python, "-P", "-m", "cad.omega._shader", "--version"], stdin=subprocess.DEVNULL,
+                          capture_output=True, text=True, timeout=60, check=False)
+    if done.returncode != 0:
+        raise ShaderRefused(done.stderr.strip() or f"gsl's version was not read (exit {done.returncode})")
+    return done.stdout.strip()
 
 
 def shader(model: Path, out_dir: Path) -> dict[str, Any]:
@@ -64,16 +92,18 @@ def shader(model: Path, out_dir: Path) -> dict[str, Any]:
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
-def made(model: Path, field_key: str, write=None) -> bytes:
-    """The field's payload as the route answers it (JSON, UTF-8): what is kept under ``field_key``, else made
-    now with ``write`` (``shader``, or a test's stand-in) and kept. Each texture is named by its file in
-    ``folder(field_key)``."""
-    kept = folder(field_key)
-    record = kept / "payload.json"
+def kept(field_key: str) -> bytes | None:
+    """The field's payload as the route answers it (JSON, UTF-8), as kept under ``field_key``; None where none is."""
     try:
-        return record.read_bytes()
+        return (folder(field_key) / "payload.json").read_bytes()
     except OSError:
-        pass
+        return None
+
+
+def keep(model: Path, field_key: str, write=None) -> bytes:
+    """The field made now with ``write`` (``shader``, or a test's stand-in) and kept under ``field_key``: its payload
+    as the route answers it. Each texture is named by its file in ``folder(field_key)``."""
+    kept = folder(field_key)
     kept.mkdir(parents=True, exist_ok=True)
     found = (write or shader)(Path(model), kept)
     textures = [{key: value for key, value in texture.items() if key != "file"} | {"name": texture["file"]}
@@ -83,5 +113,5 @@ def made(model: Path, field_key: str, write=None) -> bytes:
     # The record last: one that is there names textures that are.
     making = kept / "payload.json.making"
     making.write_bytes(body)
-    replace_atomic(making, record)
+    replace_atomic(making, kept / "payload.json")
     return body

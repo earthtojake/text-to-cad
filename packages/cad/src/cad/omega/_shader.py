@@ -8,9 +8,9 @@ time and the model's sliders, each with the byte it sits at, and the textures th
 written to a folder. ``payload`` asks for it and answers with it as plain data, each texture named by its file in
 that folder and never by a path.
 
-Run as ``python -P -m cad.omega._shader MODEL OUT_DIR`` in the environment of ``cad[omega]``, for a server whose own
-environment does not hold omega-core: the payload is one line of JSON on stdout, a refusal gsl's words on stderr
-with exit status 2.
+Run as ``python -P -m cad.omega._shader MODEL OUT_DIR`` in the environment of ``cad[omega]``: the payload is one
+line of JSON on stdout, a refusal gsl's words on stderr with exit status 2. ``--version`` in place of the two says
+which ``gsl`` writes it (``version``).
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-__all__ = ["TARGET", "ShaderRefused", "main", "payload"]
+__all__ = ["TARGET", "ShaderRefused", "main", "payload", "version"]
 
 #: The language the page's renderer is written in: WebGL2's.
 TARGET = "glsl-es300"
@@ -77,12 +77,29 @@ def _timed(model: Path) -> bool:
     return re.search(r"\btime\b", text) is not None
 
 
+def version() -> str:
+    """What the ``gsl`` that writes the field says it is (``gsl 0.2.0``, at its path): a part of a kept field's key,
+    so another ``gsl`` writes the field again. ``cad.omega._program.OmegaMissingError`` where there is none."""
+    from cad._internal import programs
+    from cad.omega._program import GSL, find_gsl
+
+    found = find_gsl()
+    return f"gsl {programs.version(GSL, found) or '?'} {found}"
+
+
 def main(argv: list[str] | None = None) -> int:
     from cad.omega._program import OmegaMissingError
 
     args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["--version"]:
+        try:
+            sys.stdout.write(version() + "\n")
+        except OmegaMissingError as error:
+            print(str(error), file=sys.stderr)
+            return 2
+        return 0
     if len(args) != 2:
-        print("usage: python -m cad.omega._shader MODEL OUT_DIR", file=sys.stderr)
+        print("usage: python -m cad.omega._shader MODEL OUT_DIR | --version", file=sys.stderr)
         return 64
     try:
         found = payload(Path(args[0]), Path(args[1]))

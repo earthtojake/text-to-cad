@@ -150,6 +150,21 @@ class Key(unittest.TestCase):
         self.model.write_text(self.model.read_text(encoding="utf-8") + "// a note\n", encoding="utf-8")
         self.assertEqual(4, len({before, with_file, edited_file, self.key()}))
 
+    def test_every_asset_and_each_file_of_a_package_beside_it_are_read(self) -> None:
+        from cad.omega._mesh import reads
+
+        text = ('import "lib/shapes";\nimport s2 "lib/more";\n@scene(40)\nimportMesh 0 "scan.stl";\n'
+                'b = importStep("body.step");\nimportWarp(0, "solved.json");\nreturn bvhSdf(0);\n')
+        (self.folder / "lib" / "shapes").mkdir(parents=True)
+        (self.folder / "lib" / "shapes" / "ball.gsl").write_text("fn ball(q) { return length(q) - 5; }\n")
+        found = {path.relative_to(self.folder).as_posix() for path in reads(self.model, text)}
+        self.assertEqual({"scan.stl", "body.step", "solved.json", "lib/shapes", "lib/shapes/ball.gsl", "lib/more"},
+                         found)
+        self.model.write_text(text, encoding="utf-8")
+        before = self.key()
+        (self.folder / "lib" / "shapes" / "ball.gsl").write_text("fn ball(q) { return length(q) - 6; }\n")
+        self.assertNotEqual(before, self.key())
+
     def test_where_the_model_is_does_not_change_it(self) -> None:
         other = self.folder / "elsewhere"
         other.mkdir()
