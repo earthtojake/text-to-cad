@@ -676,7 +676,7 @@ class Server:
                          "focused": {"type": "boolean"}, "seen": {"type": "boolean"}, "watch": _WATCH,
                          "cursor": {"type": "string"}, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA},
                         ["view", "surface", _APP_TOKEN_ARGUMENT])),
-            # Its library, settings, Reveal and Open in's Browser among them, and the person's telemetry answer,
+            # Its library, settings, Reveal and Open in among them, and the person's telemetry answer,
             # which reaches the receiver off this machine.
             app("cad_http", "CAD HTTP request", "This view's request of one of the CAD viewer's routes; the reply is its "
                 "HTTP status, headers and base64 body.",
