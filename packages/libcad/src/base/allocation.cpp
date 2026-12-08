@@ -1,13 +1,15 @@
-// allocation.cpp: the module's memory held to bounds, so a damaged file is refused rather than grown into. Two:
+// allocation.cpp: the core's memory held to bounds, so a damaged file is refused rather than grown into, in a build
+// that defines CAD_ALLOCATION_LIMIT. No build of the library does: it has the system's allocator and neither bound,
+// and every function below does nothing (cad_set_memory_budget among them) or answers zero (README.md, "Memory").
+// Where it is defined, two bounds:
 //   - one allocation's: OCCT reads a count from the file and allocates that many before it finds the file short;
 //   - the instance's whole budget: the bytes held live by every allocation at once, which a damaged file can also
 //     grow in many allocations each under the first bound. The host sets it (cad_set_memory_budget), and each read
-//     narrows it by the input's size (abi.cpp's read_budget), so a small file cannot take the device's whole.
+//     narrows it by the input's size (abi.cpp's read_budget), so a small file cannot take the machine's whole.
 // A refused allocation throws std::bad_alloc from the allocator itself (allow, below), which the ABI's boundary
-// refuses in one line; where it meets code that may not throw, the module traps, contained to the instance. The
-// WebAssembly build links malloc, calloc, realloc, the aligned allocations, free and the C++ exception's own
-// allocation through these (core.sh: --wrap), each block counted at its usable size; a native build has the
-// system's allocator and neither bound.
+// refuses in one line; where it meets code that may not throw, the process ends. Such a build links malloc, calloc,
+// realloc, the aligned allocations, free and the C++ exception's own allocation through these (the linker's --wrap
+// of each), each block counted at its usable size.
 #include <cerrno>
 #include <new>
 #include <cstddef>

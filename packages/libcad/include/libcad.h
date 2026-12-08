@@ -1,13 +1,11 @@
-/* libcad.h: the view core's C ABI, version 4 (CAD_ABI_VERSION; prototype). A host refuses a module of another.
+/* libcad.h: libcad's C ABI, version 4 (CAD_ABI_VERSION; prototype). A host refuses a library of another.
  *
- * The core that reads a model's .xbf, a STEP or a drawing (a DXF) and answers what the viewer reads of it, by cad's
- * own rules: built
- * into one WebAssembly module (wasm32, standalone: it imports WASI alone) and into one native
- * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, the reference:
- * packages/cad/src/cad/_engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
- * document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py (boxes), and, of what cad's
- * processes that read a kernel file now ask the native library, the Python it replaced, kept in bench/ (reference.py's
- * reads, facts.py's element facts and measures). It runs in a page (a Worker) and in those processes: a
+ * The core that reads a model's .xbf, a STEP or a drawing (a DXF) and answers what the viewer reads of it, by cad's own
+ * rules: built into one native shared library (scripts/library.sh) that exports these functions alone. The rules are
+ * cad's Python, the reference: packages/cad/src/cad/_engine/mesh.py (shape bytes, meshing, the XBM2 buffer),
+ * mesh_format.py (the buffer's layout), document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py
+ * (boxes), and, of what cad's processes that read a kernel file now ask the native library, the Python it replaced,
+ * kept in bench/ (reference.py's reads, facts.py's element facts and measures). It runs in those processes: a
  * document's reader, a command that reads a file itself.
  *
  * Memory. The host hands the core bytes in a buffer it takes with cad_alloc and gives back with cad_free. Every
@@ -56,18 +54,19 @@ CAD_API const char *cad_last_error(void);
 CAD_API void *cad_alloc(uint32_t size);
 CAD_API void cad_free(void *ptr);
 
-/* The instance's memory budget: the most heap, in bytes, that everything it holds may take at once (live bytes,
- * counted at each block's usable size, not one allocation), 0 for none (the default: the module's 4 GiB). The host
- * calls it once, after instantiating and before cad_alloc of a document's bytes, with what it lets one instance use;
- * calling it again replaces the number. Each open narrows it by the read's input (README.md, "Memory": 256 MiB plus
- * 24 times an .xbf's size, 16 times a STEP's), so the budget in effect is the smaller of the host's and the largest
- * read's so far, and a small file never has the host's whole. Past it, the call answers NULL or 0 and cad_last_error()
- * starts "out of budget:" (a fixed first word, unlike every other refusal's: the document is too large for this
- * budget), the instance usable after; where the refusal meets code that may not throw, the module traps instead,
- * contained to the instance. cad_alloc past it answers NULL, its error starting the same way. */
+/* The instance's memory budget. In the native library it does nothing, kept for the ABI: the library has the
+ * system's allocator and no budget, since it is counted and bounded only in a build that defines
+ * CAD_ALLOCATION_LIMIT (src/base/allocation.cpp), which none does (README.md, "Memory"). In such a build: the most
+ * heap, in bytes, that everything the library holds may take at once (live bytes, counted at each block's usable
+ * size, not one allocation), 0 for none (the default), set before cad_alloc of a document's bytes; calling it again
+ * replaces the number. Each open narrows it by the read's input (256 MiB plus 24 times an .xbf's size, 16 times a
+ * STEP's), so the budget in effect is the smaller of the host's and the largest read's so far. Past it, the call
+ * answers NULL or 0 and cad_last_error() starts "out of budget:" (a fixed first word, unlike every other refusal's:
+ * the document is too large for this budget); where the refusal meets code that may not throw, the process ends.
+ * cad_alloc past it answers NULL, its error starting the same way. */
 CAD_API void cad_set_memory_budget(uint64_t bytes);
 /* The instance's memory, JSON: {"budget": the bytes in effect (0 for none), "live": the heap bytes held now, "peak":
- * the most held at once since it started}. */
+ * the most held at once since it started}; zeros in the native library, which counts nothing. */
 CAD_API uint8_t *cad_memory(uint32_t *out_len);
 
 /* Read an .xbf (BinXCAF) from memory: a handle > 0, or 0. `stem` (UTF-8, `stem_len` bytes; NULL or empty for
