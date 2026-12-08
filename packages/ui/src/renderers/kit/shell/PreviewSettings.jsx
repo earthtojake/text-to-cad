@@ -14,7 +14,7 @@ function displayRow(group) {
  * Preview's **Settings**, a settings card (`SettingsCard.jsx`) docked under Preview's bar
  * at the view's right edge (closed as Preview opens; its settings button and this X put it away): **Orbit** — the
  * camera turning about the model, a switch heading its section (Preview's own, off each time it opens), and its
- * **Speed** under it while it turns (the file's) — then the renderer's own groups, its Display card's (`groups`: a GSL
+ * **Speed** under it while it turns (the file's) — then the renderer's own display-column choices (`groups`: a GSL
  * model's Detail), then Render's own settings (`render`, `PreviewRenderSettings.jsx`:
  * part colours, lighting, background, floor), and Reset, which puts Render's settings back.
  *

@@ -37,6 +37,8 @@ agent once, with the next Quick Edit, and values drawn but not saved with every 
 A GSL model's Params tab is its `@range` sliders: a draft is drawn at once through the field's own
 uniforms (nothing built, nothing asked), and there is no Save: nothing writes a `.gsl` file but the
 agent, and every Quick Edit message sent while drafts differ names each (`r = 10.5 (was 8.0)`).
+The model is shaded. Its mid-right column holds Detail (Full, Balanced or Fast), Projection and Clip.
+Detail defaults to Balanced and can also be changed in Preview's settings.
 
 ## Ownership and dependencies
 

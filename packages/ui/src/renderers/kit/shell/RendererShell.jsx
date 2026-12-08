@@ -137,9 +137,8 @@ const DOUBLE_PRESS_MS = 600;
  *   its publication readiness (`complete`, false while components are arriving),
  *   and Preview viewport's `runtimeLifecycle` and `onCameraSettled`. Preview is a view of its own
  *   (`PreviewView.jsx`) over the editor's, which nothing of it reaches.
- *   `displayGroups`: the renderer's own settings of how its picture is drawn, groups of Display's card
- *   (`DisplaySettings.jsx`'s shape) after its Style, and rows of Preview's Settings after Orbit: the file's own,
- *   so Display's Reset puts each with a `reset` back to it.
+ *   `displayGroups`: renderer-specific appearance menus in the display column before Projection (GSL's Detail).
+ *   Preview shows the same choices as settings rows after Orbit.
  */
 // The update status with nothing to say (`ViewUpdateStatus`'s).
 const NO_UPDATE = Object.freeze({ pending: false, error: null });
@@ -235,10 +234,10 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // The person's navigation, the host's (`ViewerHost.navigationGizmo`): the corner's axis balls, or the view cube.
   const navigation = useContext(ViewerHostContext)?.navigationGizmo ?? null;
   const gizmo = normalizeNavigationGizmo(navigation?.value);
-  // How the picture is drawn, the display column's groups (`DisplayColumn.jsx`): Style, then Projection.
+  // The picture's appearance comes first (Detail for a field, Style for a mesh), followed by Projection.
   const ownGroups = displayGroups || [];
-  const viewGroups = [...viewGroups3d({ mode: frame.displayMode, projection: frame.projection, t }),
-    ...ownGroups.map(group => ({ ...group, kind: "menu" }))];
+  const viewGroups = [...ownGroups.map(group => ({ ...group, kind: "menu" })),
+    ...viewGroups3d({ mode: frame.displayMode, projection: frame.projection, t })];
   // Preview's frame (`usePreviewFrame.jsx`): its cover, entering and leaving it, the host's navbar stepping aside, its
   // bar and settings panel, its view over the editor's (`PreviewView.jsx`) and its button. What moves its picture on
   // purpose is its Orbit, or its routine playing.

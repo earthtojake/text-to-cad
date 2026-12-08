@@ -168,10 +168,10 @@ test('a GSL model is drawn as its field, marched in the view, at the middle of t
   const top = pixel(image, ball.x, ball.y - ball.radius * 0.5), under = pixel(image, ball.x, ball.y + ball.radius * 0.7);
   assert.ok(top[0] > under[0] + 8, `the top is lit and the underside is not: ${top} against ${under}`);
   assert.deepEqual(errors, []);
-  // Select in hand, then Draw, Measure and Clip.
+  // The interaction strip holds Select, Draw and Measure. Clip lives in the display column.
   assert.deepEqual(await pane.getByRole('group', { name: 'Interaction tools' }).getByRole('button')
     .evaluateAll(buttons => buttons.filter(button => button.hasAttribute('aria-pressed') && !button.closest('[data-view-controls]')).map(button => `${button.getAttribute('aria-label')}:${button.getAttribute('aria-pressed')}`)),
-  ['Select:true', 'Draw:false', 'Measure:false', 'Clip:false']);
+  ['Select:true', 'Draw:false', 'Measure:false']);
   assert.equal(requests.filter(request => request.endsWith('/field')).length, 1, 'the field is read once');
 });
 
@@ -444,8 +444,15 @@ test('Clip cuts gsl\'s ball by one plane, and the field caps its own cut', async
   assert.notDeepEqual(pixel(cut, box.x, box.y), pixel(cut, 12, 12), 'the middle of what is left is the cap, not the stage');
   // The cap takes Clip's Part colours as a stencilled cap does, the setting the menu shows: on, its body's colour (the
   // neutral grey of a body with none); off, the one section colour, orange.
+  const strip = pane.getByRole('group', { name: 'Interaction tools' });
+  const draw = strip.getByRole('button', { name: 'Draw', exact: true });
+  await draw.click();
   await pane.getByRole('button', { name: 'Clip', exact: true }).click();
-  await pane.locator('[data-clip-axis]').click();
+  const controls = pane.locator('[data-view-column-row="clip"]');
+  await controls.waitFor();
+  assert.equal(await controls.getAttribute('data-side'), 'left');
+  assert.equal(await draw.getAttribute('aria-pressed'), 'true');
+  await controls.locator('[data-clip-axis]').click();
   const shown = await page.locator('[data-clip-part-colors]').getAttribute('aria-checked');
   await page.keyboard.press('Escape');
   const orange = image => { const [red, , blue] = pixel(image, box.x, box.y); return red > blue + 60; };
@@ -493,21 +500,6 @@ test('a model that reads its clock plays in the panel\'s Motion tab, its field d
   assert.deepEqual(errors, []);
 });
 
-// Preview: in by the navbar's Preview, out by Exit preview in Preview's bar, each once its cover is gone.
-// Display: the navbar's (`kit/shell/DisplaySettings.jsx`): the rows its card shows, by their selects, and its switches.
-async function displayRows(pane) {
-  const page = pane.page();
-  await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
-  const card = page.locator('[data-display-settings-card]');
-  await card.waitFor();
-  await card.locator('[data-settings-select="detail"]').waitFor();
-  const rows = { selects: await card.locator('[data-settings-select]').evaluateAll(items => items.map(item => item.getAttribute('data-settings-select'))),
-    grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
-    reset: await card.getByRole('button', { name: /^Reset/ }).count() > 0 };
-  await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
-  await card.waitFor({ state: 'detached' });
-  return rows;
-}
 const same = (a, b) => a.data.every((value, at) => Math.abs(value - b.data[at]) < 3);
 // The view once it is drawn and still.
 async function drawn(page) {
@@ -517,13 +509,28 @@ async function drawn(page) {
   return last;
 }
 
-test('a field is drawn one way: its Display has no Style, only its Detail, the grid and Reset', async (t) => {
+test('a field has Detail, Projection and Clip at mid-right, with Shaded as its only appearance', async (t) => {
   served = { status: 200, body: GSL_PAIR };
-  const { errors, pane } = await open(t);
+  const { page, errors, pane } = await open(t);
   await ready(pane);
-  const rows = await displayRows(pane);
-  assert.ok(!rows.selects.includes('display'), `no Style: ${rows.selects}`);
-  assert.ok(rows.selects.includes('detail') && rows.grid && rows.reset, JSON.stringify(rows));
+  const column = pane.locator('[data-view-column]');
+  assert.deepEqual(await column.getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-view-column-item'))),
+    ['detail', 'projection', 'clip']);
+  const checkPosition = async () => {
+    const stage = await pane.locator('[data-cad-canvas]').boundingBox();
+    const box = await column.boundingBox();
+    assert.equal(stage.x + stage.width - box.x - box.width, 8);
+    assert.ok(Math.abs(box.y + box.height / 2 - stage.y - stage.height / 2) <= 0.5);
+  };
+  await checkPosition();
+  const projection = column.locator('[data-view-column-item="projection"]');
+  assert.equal(await projection.getAttribute('data-view-projection'), 'orthographic');
+  await projection.click();
+  await pane.getByRole('button', { name: 'Perspective', exact: true }).waitFor();
+  await page.locator('#root > div').evaluate(element => element.style.setProperty('width', '375px', 'important'));
+  await pane.locator('[data-cad-tool-groups][data-mobile]').waitFor();
+  await checkPosition();
+  assert.equal(await pane.locator('[data-nav-gizmo], [data-view-cube]').count(), 0);
   assert.deepEqual(errors, []);
 });
 
@@ -560,33 +567,34 @@ test('each body wears the colour its file gives it, asked where the ray meets it
   assert.deepEqual(errors, []);
 });
 
-test('Display\'s Detail, and Preview\'s, is how much each ray asks of the march: Full, Balanced (the default), Fast; Reset puts Balanced back', async (t) => {
+test('Detail in the column and Preview controls the march: Full, Balanced (the default) or Fast', async (t) => {
   served = { status: 200, body: GSL_TINTED };
   const { page, errors, pane } = await open(t);
   await ready(pane);
-  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'balanced');
+  const detail = pane.locator('[data-view-column-item="detail"]');
+  await pane.locator('[data-view-detail="balanced"]').waitFor();
   const balanced = await drawn(page);
-  await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
-  const card = page.locator('[data-display-settings-card]');
-  await card.waitFor();
-  await card.locator('[data-settings-select="detail"]').click();
-  const options = page.getByRole('menu').locator('[data-display-detail]');
-  await options.first().waitFor();
+  await detail.click();
+  const menu = page.getByRole('menu', { name: 'Detail' });
+  assert.equal(await menu.getAttribute('data-side'), 'left');
+  const options = menu.getByRole('menuitemradio');
   assert.deepEqual(await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-detail'))), ['full', 'balanced', 'fast']);
   await options.nth(2).click();
-  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'fast');
+  await pane.locator('[data-view-detail="fast"]').waitFor();
   // At the rungs and fewer steps, the same model: both bodies, as large.
   let last = await capture(page);
   await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, 'Fast is still');
   assert.ok(Math.abs(covered(last) - covered(balanced)) < 0.01, `Fast draws the same model: ${covered(last)} and ${covered(balanced)}`);
-  await card.getByRole('button', { name: /^Reset/ }).click();
-  await page.waitForFunction(() => document.querySelector('[data-display-settings]')?.getAttribute('data-view-detail') === 'balanced');
-  await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
-  // Preview's Settings has the same row.
+  // Preview edits the same file setting. Selecting Balanced there also restores it in the editor.
   await togglePreview(page, pane, true);
   await pane.locator('[data-preview-settings]').click();
-  await page.locator('[data-preview-settings-panel] [data-settings-select="detail"]').waitFor();
+  const previewDetail = page.locator('[data-preview-settings-panel] [data-settings-select="detail"]');
+  await previewDetail.click();
+  const choices = page.getByRole('menu');
+  assert.equal(await choices.locator('[data-display-detail="fast"]').getAttribute('aria-checked'), 'true');
+  await choices.locator('[data-display-detail="balanced"]').click();
   await togglePreview(page, pane, false);
+  await pane.locator('[data-view-detail="balanced"]').waitFor();
   assert.deepEqual(errors, []);
 });
 
@@ -603,7 +611,7 @@ test('the field is lit by the stage as a mesh is, and Preview draws it in Render
   const { page, errors, pane } = await open(t);
   await ready(pane);
   assert.deepEqual(await pane.locator('[data-navbar-view-controls]').getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
-    ['Display', 'Preview'], 'the navbar\'s: Display, then Preview');
+    ['Preview'], 'the navbar holds Preview');
   // A draft on screen goes to Preview with it: the slider at its low end, the ball small.
   const at = drawnBox(await capture(page)).radius;
   const slider = await openParameters(pane);

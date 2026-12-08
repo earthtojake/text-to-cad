@@ -2,7 +2,7 @@ import { createToolModes } from "../kit/tools/toolModes.js";
 
 // A field's tools: Select, which picks the bodies the model returns (`model.gsl#gear1`, what Quick Edit names); Draw
 // (over the `pencil` and `shapes` modes), its ink on the marched surface; Measure, two points on that surface, in the
-// model's millimetres; and Clip, a tool of the strip as Draw is, its row under the strip
+// model's millimetres; and Clip, whose controls open beside the mid-right display column
 // (`kit/tools/model-effects/ModelTools.jsx`). A point on the field, and the body there, is where the pointer's ray
 // meets it, marched on the GPU (`fieldScene.js`'s `pick`).
 export const FIELD_TOOL = Object.freeze({ SELECT: "select", PENCIL: "pencil", SHAPES: "shapes", MEASURE: "measure" });

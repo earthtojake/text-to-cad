@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { MousePointer2 } from "lucide-react";
+import { Grid2X2, Grid3X3, MousePointer2, Square } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { FIELD_DETAIL_DEFAULT, FIELD_DETAILS } from "@cad/core/lib/render/fieldScene.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -31,10 +31,11 @@ import { useFieldScene } from "./useFieldScene.js";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
-// A field is drawn one way, so its Display has no Style; Clip cuts it (`viewFeaturesForKind`).
+// A field is always shaded; its march supports Clip (`viewFeaturesForKind`).
 const FEATURES = viewFeaturesForKind("gsl");
 // What a kept Detail is written against: its words (`FIELD_DETAILS`).
 const DETAIL_SIGNATURE = "full,balanced,fast";
+const DETAIL_ICONS = { full: Grid3X3, balanced: Grid2X2, fast: Square };
 
 // Its runtime's alerts once the device has failed: the card says why, and nothing the viewport says over it.
 const IGNORE_RUNTIME_ALERT = () => {};
@@ -74,7 +75,7 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.revision, requestRender: requestVisibilityRender });
   const visibilityRef = useRef(visibility);
   visibilityRef.current = visibility;
-  // Its Detail, a group of Display's card and of Preview's Settings (`fieldScene.js`'s `FIELD_DETAILS`): Balanced, each
+  // Detail, in the editor's display column and Preview's Settings (`fieldScene.js`'s `FIELD_DETAILS`): Balanced, each
   // ray letting go what a pixel cannot show, until the person asks for Full or Fast. Kept with the file's view.
   const [detail, setDetail] = useState(() => {
     const kept = readFileView(stored, { detail: DETAIL_SIGNATURE }).renderer.detail;
@@ -131,8 +132,8 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
     shell.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, previewScene, detail]);
-  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), value: detail, data: "data-display-detail", reset: FIELD_DETAIL_DEFAULT,
-    options: Object.keys(FIELD_DETAILS).map(value => ({ value, label: t(`gsl.detail.${value}`) })),
+  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), value: detail, data: "data-display-detail",
+    options: Object.keys(FIELD_DETAILS).map(value => ({ value, label: t(`gsl.detail.${value}`), Icon: DETAIL_ICONS[value] })),
     onChange: next => { setDetail(next); shellRef.current?.scheduleStateSave(); } }], [detail, t]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,

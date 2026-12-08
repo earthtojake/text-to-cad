@@ -267,7 +267,7 @@ no home).
 `DisplayColumn.jsx` draws one bare button per row. The whole group is vertically centred in the viewport, 8px from the right edge. Each button shows
 the current choice. A desktop tooltip opens to its left.
 
-- **3D models** show Style, Projection, Clip and Explode in that order, wherever supported. Style opens a menu on the
+- **Mesh and CAD models** show Style, Projection, Clip and Explode in that order, wherever supported. Style opens a menu on the
   left with the current mode checked. A STEP assembly offers Solid, Shaded, Parts, X-ray, Hidden line and Wireframe.
   Projection switches between Orthographic (the default) and Perspective with one press or the **5** key.
 - **Clip and Explode** open a popover to the left of their button. A second press, Escape, or a press outside closes it.
@@ -277,7 +277,8 @@ the current choice. A desktop tooltip opens to its left.
   Layers tab. In 3D, Projection follows Style.
 - **Drawings and schematics** have just the zoom control.
 - **Settings → Appearance → Model view** holds Background, Navigation and Show grid for all files.
-- A GSL model's Detail: how much of the model each ray asks gsl's march for. Full asks for all of it; Balanced (the
+- **GSL models** use shaded rendering. Their display column holds Detail, Projection and Clip, in that order.
+  Detail controls how much of the field each ray asks gsl's march for. Full asks for all of it; Balanced (the
   default) lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
   than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
   one smaller than 4 left out); Fast lets go twice as much and takes fewer steps a ray. Preview's Settings has the same
@@ -356,7 +357,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, 2D/3D, Style, Projection (in 3D) | Zoom | Yes |
 | KiCad schematic | Parts, Nets, Hierarchy for multiple sheets | Select ⌄, Draw, Measure | — | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | — | Zoom | No |
-| GSL (.gsl) | Model, Params and Motion where present | Select, Draw, Measure | Projection, Detail, Clip | Axis balls or cube | Yes |
+| GSL (.gsl) | Model, Params and Motion where present | Select, Draw, Measure | Detail, Projection, Clip | Axis balls or cube (desktop) | Yes |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)). A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
