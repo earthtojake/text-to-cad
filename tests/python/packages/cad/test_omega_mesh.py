@@ -283,6 +283,17 @@ class Mesh(unittest.TestCase):
             bad = mesh(self.model("ball", BALL), define=("r=wide",))
             self.assertEqual({"bad_define"}, self.codes(bad))
 
+    def test_a_value_for_a_name_the_model_does_not_declare_is_refused_with_the_names_it_does(self) -> None:
+        from cad.gsl import mesh
+        from cad.omega import _mesh
+
+        with mock.patch.object(_mesh, "_meshed", side_effect=AssertionError("gsl meshed")):
+            result = mesh(self.model("ball", BALL), define=("q=3",))
+        self.assertEqual({"unknown_define"}, self.codes(result))
+        message = " ".join(finding.message for finding in result.findings)
+        self.assertIn("declares no q", message)
+        self.assertIn("ball, r", message)
+
     def test_a_model_gsl_refuses_is_said_in_gsl_s_words(self) -> None:
         from cad.gsl import mesh
 

@@ -251,6 +251,7 @@ writing, and `--mesh part.stl` judges a mesh made another way.
 | `cut_off` | The part reaches the box: make `size` larger, or bound a field that never ends (a plane). |
 | `volume_mismatch`, `empty_mesh` | A wall is thinner than a cell: thicken it, or mesh finer (`cad gsl mesh --depth 10`). |
 | `open_edges`, `non_manifold`, `inside_out` | A mesher fault: mesh at another depth, or simplify the blend where it is. |
+| `unknown_define` | `--define` named no top-level name of the model: use one it declares (the finding lists them). |
 | `compile_failed` | gsl's own words: fix the GSL. A value given outside a name's `@range` is not refused: the mesh it makes is judged. |
 
 Look at the field too, from two or three sides (`cad run gsl render --views iso,front,top`): holes through,

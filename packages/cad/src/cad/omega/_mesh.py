@@ -9,7 +9,8 @@ slicer, a renderer, another program. So it is made when one is wanted, here, and
 Three things make the mesh one that can be trusted and is not paid for twice:
 
 - **The model's own values.** ``define`` gives its top-level names other values (``r=6.5``), as omega's
-  evaluator takes them (a request's ``defs``): the mesh and the volume it is held to are of that part.
+  evaluator takes them (a request's ``defs``): the mesh and the volume it is held to are of that part. A name the
+  model does not declare is refused, with the names it does (gsl's ``describe``): gsl itself would ignore it.
 - **The check.** ``gsl`` writes a mesh it got wrong as readily as a right one, so what it wrote is read back and
   judged exactly as ``check`` judges an STL (``_check``: empty, open, non-manifold, inside-out, cut off at the
   ``@scene`` box, a volume outside the bracket the evaluator proves for the field). A mesh that fails is not
@@ -160,6 +161,20 @@ def read_glb(path: Path):
     return np.concatenate(found) if found else np.zeros((0, 3, 3))
 
 
+def _named(define: tuple[str, ...]) -> list[str]:
+    """The names ``define`` gives values to, in its order (each already checked by ``statements``)."""
+    return [found.group(1) for given in define if (found := _DEFINE.fullmatch(given))]
+
+
+def _declared(gsl: Path, target: Path) -> set[str]:
+    """The model's top-level names, as gsl's ``describe`` says them. Raises ``omega_core.EvalError`` in gsl's
+    words."""
+    import omega_core
+
+    with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
+        return {name for name in session.document(target).describe().names if name != "return"}
+
+
 def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, out: Path) -> dict[str, Any]:
     """``gsl eval``'s ``mesh`` of ``target`` with ``defs`` over its ``@scene`` box, written to ``out``: its
     answer (the bodies and what their triangles say). Raises ``omega_core.EvalError`` in gsl's words."""
@@ -249,6 +264,20 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
         gsl = find_gsl()
     except OmegaMissingError as error:
         return failed(target, str(error), code="program_missing")
+    if define:
+        # A value for a name the model does not declare would be a statement gsl ignores: the part meshed would be
+        # the model's own, said to be another.
+        try:
+            declared = _declared(gsl, target)
+        except omega_core.EvalError as error:
+            findings.add("error", "compile_failed", f"gsl refused the model: {error}", path=where)
+            return refused()
+        unknown = [name for name in _named(define) if name not in declared]
+        if unknown:
+            findings.add("error", "unknown_define", f"the model declares no {', '.join(unknown)}: its top-level names "
+                         f"are {', '.join(sorted(declared)) or 'none'}", path=where,
+                         hint="give a value to one of the model's own top-level names (gsl eval's describe lists them)")
+            return refused()
     kept_under = key(target, defs, depth, programs.version(GSL, gsl) or "")
     kept = cache_dir() / "omega"
     glb, record = kept / f"{kept_under}.glb", kept / f"{kept_under}.json"
