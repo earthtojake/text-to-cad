@@ -538,8 +538,9 @@ class GridPaperTest(unittest.TestCase):
 
 
 class CapTest(unittest.TestCase):
-    """Clip's cap as the viewer draws it: unlit, flat, in the part's colour as a lit face's albedo
-    (linear, squared), hiding what is inside the cut part -- a small box held in a big one."""
+    """Clip's cap as the viewer draws it: unlit, flat, in the one section colour unless part colours are asked for,
+    then in the part's colour as a lit face's albedo (linear, squared), hiding what is inside the cut part -- a small
+    box held in a big one."""
 
     def setUp(self) -> None:
         gl()
@@ -568,12 +569,12 @@ class CapTest(unittest.TestCase):
         x, y = at
         return found[y - 12:y + 13, x - 12:x + 13].reshape(-1, 3)
 
-    def test_the_cap_is_flat_in_the_part_s_colour_and_hides_what_is_inside(self) -> None:
+    def test_the_cap_is_flat_in_the_section_colour_or_the_part_s_and_hides_what_is_inside(self) -> None:
         from cad.engine.render.clip import CAP
         from cad.engine.render.grid import hex_colour, to_linear, to_srgb
         from cad.engine.render.look import LOOK
 
-        clip = {"enabled": True, "axis": "x"}
+        clip = {"enabled": True, "axis": "x", "partColors": True}
         found, at = self.draw({"mode": "solid", "clip": clip})
         golden = GOLDEN / "cap.png"
         if WRITE:
@@ -587,6 +588,8 @@ class CapTest(unittest.TestCase):
         plain, _ = self.draw({"mode": "solid", "clip": {**clip, "partColors": False}})
         expected = np.rint(to_srgb(to_linear(hex_colour(CAP))) * 255)
         self.assertLessEqual(int(np.abs(self.cap(plain, at) - expected).max()), 3, "#e9a451 without part colours")
+        default, _ = self.draw({"mode": "solid", "clip": {"enabled": True, "axis": "x"}})
+        self.assertLessEqual(int(np.abs(self.cap(default, at) - expected).max()), 3, "#e9a451 by default, as the viewer's")
         uncut, _ = self.draw({"mode": "solid"})
         self.assertGreater(int(np.abs(self.cap(uncut, at) - patch).max()), 16, "no clip: the box's lit side")
         self.assertEqual(self.scene.caps, [], "no carrier shown without a clip")

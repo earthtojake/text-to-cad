@@ -103,7 +103,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   right and hides while the panel peeks.
 - Display and Preview are control-sized tiles (28px; 36px on a phone) 2px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
   muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
-  navbar is hidden, and Preview's own bar stands in its place.
+  navbar is hidden, and Preview's own bar, transparent over the picture, stands in its place.
 - **The app menu** (the logo's), over every file and the home, also while a file loads or after it failed: Back to
   home; Language, the host's switches (Telemetry) and Theme; Send feedback, GitHub, Discord; a muted footer with the
   version and "Made by". Its rows come from the host; settings rows keep it open. A file's view settings are never here.
@@ -165,17 +165,20 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 
 - One head row, on a desktop and a phone alike, the control plus 4 tall ([its measures](design-system.md#spacing-and-the-panel-inset)).
   Tabs are pills at its left, each as wide as its name, so choosing one moves nothing; ←/→ move between them.
-- **Budget three tabs.** A file seldom has four at once. Tabs that do not fit go, in order and with their icons, into a
-  ⋯ at the row's right end, just left of the search icon (there only where a tab can be searched); the open tab always
-  shows. Fit is measured, never a breakpoint.
+- **Budget three tabs.** A file seldom has four at once. Where they do not all fit, the row scrolls sideways, every tab
+  in it in order, up to the search icon (there only where a tab can be searched): a trackpad's or a finger's swipe, a
+  mouse's wheel, and the keyboard (the open tab, chosen by a press or by ←/→, scrolls whole into view). An edge with
+  more tabs past it fades out over 24px, and only while there are; there is no bar and no ⋯. Why: tabs behind a ⋯
+  were out of sight and its menu read as the file's actions; a row that runs on under a fade says there is more and
+  where. Fit is measured, never a breakpoint.
 - **One tab is a plain title**, not a pill, with no rule under it and no gap kept for one: with one tab there is
   nothing to separate. Tabs have a full-width rule under their row, level with the strip's bottom edge. A file whose
   tabs arrive after it has loaded (a STEP's Params or Joints) gains the rule once.
 - **Search replaces the head row.** Pressed (or "/"), the row becomes the search box at the same height and place: no
-  tabs, title or ⋯ while it is open. It keeps the head's rule (none over a lone title), so nothing below moves. Why:
+  tabs or title while it is open. It keeps the head's rule (none over a lone title), so nothing below moves. Why:
   there is no point in tabs while searching, and a second row would push the list down. What it finds: [Trees](#trees).
 - A tab with something to reset (Params, Joints, Animation) carries the changed dot on its name while its Reset is
-  enabled, and on the ⋯ while the tab is hidden there. Its actions stay in a sticky row at the panel's bottom, its one
+  enabled. Its actions stay in a sticky row at the panel's bottom, its one
   Reset (and Params' Save) at the right ([A tab's actions](design-system.md#a-tabs-actions)).
 
 ### The tool strip and the corner
@@ -618,6 +621,9 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - In hand, each hangs its row under the strip. Explode: its name, a slider, a whole percentage, Reset. Clip: an axis
     button (X, Y or Z, then Part colours and Reverse), a slider of the share cut away, a percentage, Reset. Values can
     be typed. There is no on/off switch: at 0 the effect is gone.
+  - Clip's cut faces are one flat orange (#e9a451), so the section reads as a section in every file and against every
+    part's colour, as a CAD program's section view draws it. Part colours, off by default, fills each part's cut in
+    the part's own colour instead; a person's choice is kept with the file's view. `cad` snapshots draw the same.
   - In hand, either stands over Select: a press picks as Select does, and the camera works as always. Put down, the
     effect stays, and the tile shows the changed dot while it is set. Reset sets the amount to 0 and keeps Clip's axis
     and settings.
@@ -681,8 +687,9 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   which lifts once the picture has settled: after at least 700ms, and by 6s at the latest.
 - **It hides** the navbar, the strip and its row, the corner, Quick Edit, the update line, the Display card and the
   panel (kept as it was, out of sight). Leaving brings them back as they were. **Its bar** stands in the navbar's place
-  at its height and with its rule, on the frosted surface the panel is (the model shows through it): the file's name
-  at the left, as the navbar's; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
+  at its height, transparent: no surface, blur or rule, so the picture runs under it to the view's top edge, as a
+  presentation does. Its ink is the backdrop's and its hover a wash of that ink, so it reads on any backdrop: the
+  file's name at the left, as the navbar's; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
   and Exit preview (X) at the right; tooltips below.
 - **The bar comes and goes** with the playbar: up on entry, hidden after 2s without pointer movement over the view
   (`PREVIEW_IDLE_MS`) or at once when the pointer leaves, back on a move, a tap or keyboard focus. It stays while
@@ -805,5 +812,9 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **A frosted navbar, strip and Quick Edit, the model running under the navbar.** Tried: thin glass over a busy model
   read as washed out, and the bars lost their edge. They keep their solid surfaces; only the panel, which covers the
   most model, is frosted, and as dense as the navbar beside it.
+- **Tabs that do not fit behind a ⋯.** The hidden tabs were out of sight, and the ⋯ with its dot read as the file's
+  menu. The row scrolls sideways under a fade instead.
+- **A surface under Preview's bar.** A frosted bar cut a band off the top of the picture Preview presents; the bar
+  is the backdrop's ink alone, and goes with the pointer.
 - **A Motion tab beside Joints, and a Reset on the transport.** One subject is one tab, with one Reset.
 - **Pencil and Shapes as two tools.** Draw is the one drawing tool, and its row holds them all.

@@ -1013,7 +1013,6 @@ export default {
   "web.prompt.partial": "Text and PNG copied as separate clipboard representations. Some apps paste only one; paste and check both before sending.",
   "flatPanel.show": "Show panel",
   "flatPanel.hide": "Hide panel",
-  "flatPanel.moreTabs": "More tabs",
   "flatPanel.closeSearch": "Close search",
   "flatPanel.tabChanged": "{name}, changed",
   "flatPanel.resize": "Resize panel",

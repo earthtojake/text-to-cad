@@ -983,7 +983,6 @@ export default {
   "web.prompt.partial": "텍스트와 PNG를 서로 다른 클립보드 형식으로 복사했습니다. 일부 앱은 하나만 붙여 넣으므로 보내기 전에 붙여 넣어 둘 다 확인하세요.",
   "flatPanel.show": "패널 표시",
   "flatPanel.hide": "패널 숨기기",
-  "flatPanel.moreTabs": "탭 더 보기",
   "flatPanel.closeSearch": "검색 닫기",
   "flatPanel.tabChanged": "{name}, 변경됨",
   "flatPanel.resize": "패널 크기 조정",
