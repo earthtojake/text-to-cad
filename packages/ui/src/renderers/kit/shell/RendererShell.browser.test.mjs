@@ -386,41 +386,70 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   assert.deepEqual(errors, []);
 });
 
-test('a phone\'s tools centre on the viewport as space runs out; its Preview is the navbar\'s, its navigation and display column stay clear of the strip', async (t) => {
+test('phone navigation stays anchored across widths and tools, and overlays the centred strip and Draw', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness`);
   const pane = page.getByTestId('one');
-  await pane.getByRole('group', { name: 'Interaction tools' }).waitFor();
-  await pane.locator('[data-nav-gizmo]').waitFor();
-  for (const width of [599, 393, 375, 320, 240, 600, 599]) {
-    await page.locator('#root > div').evaluate((element, width) => element.style.setProperty('width', `${width}px`, 'important'), width);
-    await page.waitForFunction(width => {
-      const pane = document.querySelector('[data-testid="one"]');
-      const viewport = pane.querySelector('[data-cad-canvas]');
-      const strip = pane.querySelector('[aria-label="Interaction tools"]');
-      const column = pane.querySelector('[data-cad-tool-groups]');
-      if (!viewport || !strip || !column) return false;
-      const view = viewport.getBoundingClientRect(), tools = strip.getBoundingClientRect();
-      const mobile = width < 600;
-      if (Math.abs(view.width - width) > 1 || column.hasAttribute('data-mobile') !== mobile) return false;
-      const expected = view.left + Math.max(8, (view.width - tools.width) / 2);
-      const navigation = pane.querySelector('[data-nav-gizmo]').getBoundingClientRect();
-      const clear = navigation.left >= tools.right || navigation.top >= tools.bottom;
-      return (!mobile || clear) && Math.abs(tools.left - expected) < 1 && tools.right <= view.right - 7;
-    }, width);
+  for (const navigation of ['axes', 'cube']) {
+    await page.evaluate(value => window.__cadNavigation(value), navigation);
+    const selector = navigation === 'axes' ? '[data-nav-gizmo]' : '[data-view-cube]';
+    await pane.locator(selector).waitFor();
+    let baseline;
+    let hasOverlap = false;
+    for (const width of [599, 393, 375, 360, 320, 240]) {
+      await page.locator('#root > div').evaluate((element, width) => element.style.setProperty('width', `${width}px`, 'important'), width);
+      await pane.locator('[data-cad-tool-groups][data-mobile]').waitFor();
+      for (const draw of [false, true]) {
+        // Keyboard selection also reaches a tool currently in More.
+        await pane.locator('[data-slot="cad-file-view"]').focus();
+        await page.keyboard.press(draw ? 'p' : 'Escape');
+        await pane.locator('[data-annotation-controls]').waitFor({ state: draw ? 'visible' : 'hidden' });
+        await settle(page);
+        const boxes = await pane.evaluate(async (element, selector) => {
+          const stage = element.querySelector('[data-cad-canvas]').getBoundingClientRect();
+          const nav = element.querySelector(selector);
+          const column = element.querySelector('[data-view-column]');
+          const bounds = [nav, column].map(node => node.getBoundingClientRect());
+          const rows = [...element.querySelector('[data-cad-top-controls]').children].filter(node => node.offsetHeight);
+          const geometry = () => [...rows, ...rows.flatMap(row => [...row.querySelectorAll('button')])]
+            .map(node => node.getBoundingClientRect().toJSON());
+          const shown = geometry();
+          for (const node of [nav, column]) node.style.display = 'none';
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const hidden = geometry();
+          for (const node of [nav, column]) node.style.removeProperty('display');
+          // Sample the overlap. A painted target wins, while empty overlay space passes through.
+          const tools = element.querySelector('[data-cad-top-controls]');
+          const hits = [];
+          for (const area of bounds) {
+            for (let x = area.left + 2; x < area.right; x += 6) {
+              for (let y = area.top + 2; y < area.bottom; y += 6) {
+                const stack = document.elementsFromPoint(x, y);
+                const tool = stack.findIndex(node => tools.contains(node));
+                if (tool < 0) continue;
+                const hit = stack.findIndex(node => nav.contains(node) || column.contains(node));
+                hits.push(hit < 0 ? 'through' : hit < tool ? 'overlay' : 'obscured');
+              }
+            }
+          }
+          return {
+            hits: [...new Set(hits)],
+            insets: bounds.flatMap(box => [box.top - stage.top, stage.right - box.right]),
+            centred: rows.every(row => Math.abs(row.getBoundingClientRect().left + row.offsetWidth / 2 - (stage.left + stage.width / 2)) < 1),
+            shown, hidden
+          };
+        }, selector);
+        baseline ??= boxes.insets;
+        assert.deepEqual(boxes.insets, baseline, `${navigation} at ${width}, Draw ${draw}: anchored to the viewport`);
+        assert.ok(!boxes.hits.includes('obscured'), `${navigation} at ${width}: overlapping navigation targets take the press`);
+        hasOverlap ||= boxes.hits.includes('overlay') && boxes.hits.includes('through');
+        assert.ok(boxes.centred, `${navigation} at ${width}, Draw ${draw}: rows are centred`);
+        assert.deepEqual(boxes.shown, boxes.hidden, 'the navigation overlay leaves all tool and button bounds unchanged');
+      }
+    }
+    assert.ok(hasOverlap, `${navigation}: a narrow phone has both active and transparent areas over the tools`);
   }
-  // With room beside the strip the corner returns to its usual inset. The column sits below the gizmo.
-  assert.equal(await pane.getByRole('button', { name: 'More tools', exact: true }).count(), 0);
-  assert.deepEqual(await pane.locator('[data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Preview']);
-  const placed = await pane.evaluate(element => {
-    const stage = element.querySelector('[data-cad-canvas]').getBoundingClientRect();
-    const nav = element.querySelector('[data-nav-gizmo]').getBoundingClientRect();
-    const column = element.querySelector('[data-view-column]').getBoundingClientRect();
-    return { below: column.top > nav.top + 65, atTop: nav.top < stage.top + 8,
-      right: Math.round(stage.right - column.right), sizes: [...element.querySelectorAll('[data-view-column] button')].map(button => button.offsetHeight) };
-  });
-  assert.deepEqual(placed, { below: true, atTop: true, right: 8, sizes: [36, 36] });
   assert.deepEqual(errors, []);
 });
 

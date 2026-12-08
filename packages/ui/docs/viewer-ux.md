@@ -260,8 +260,8 @@ no home).
     turns the view there. A drag across it orbits.
 - A flat view, including a board in 3D, has a zoom percentage aligned with the middle of the strip. Its menu offers
   Zoom in, Zoom out, Zoom to 100%, Zoom to fit and Zoom to selection. On a board in 3D these act on its camera.
-- The host's corner offsets move navigation and the display column together. On a phone the corner moves below any tool rows that would
-  overlap it. Preview, loading, failed and compact views hide the column.
+- The host's corner offsets move navigation and the display column together. On a phone navigation stays fixed at the upper right
+  and overlays the centred tool strip and Draw palette where they meet. Preview, loading, failed and compact views hide the column.
 
 ### The display column
 

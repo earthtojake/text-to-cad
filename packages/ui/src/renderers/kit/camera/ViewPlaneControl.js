@@ -325,7 +325,7 @@ function ViewPlaneControl({
           {viewPlaneHeader}
         </div>
       ) : null}
-      {showSelector ? <div
+      {showSelector ? <div data-view-cube-selector=""
         className={`pointer-events-auto relative touch-none select-none text-foreground ${compact ? "h-20 w-20" : ""} ${dragging ? "cursor-grabbing" : ""}`}
         style={sizeStyle}
         onPointerDown={(event) => { event.stopPropagation(); startDrag(event); }}

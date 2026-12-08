@@ -47,7 +47,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  *   it, so everything centred over the picture is centred on the same box whatever the panel does; only a fit knows
  *   where the panel stands (`lib/fitClearance.js`).
  * - **The strip's column** at the top centre of the WHOLE view, always: no panel moves it, and where it meets one it
- *   stands over it (a layer of its own over the panels, `data-view-top-layer`); on a phone, the same. In it the strip (`tools`),
+ *   stands over it (a layer of its own over the panels, `data-view-top-layer`). On a phone the corner overlays it. In it the strip (`tools`),
  *   the tool in hand's row (`toolRow`), the view catching up (`status`), and the tool stack
  *   (`toolStack`).
  * - **The update status** (`status`: what the view says while it catches up, `ViewUpdateStatus`'s
@@ -264,16 +264,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       frame.style.setProperty("--cad-tools-bottom", `${Math.round(VIEWPORT_INSET_PX * 2 + Math.max(top, ...rows.map(box => box.bottom)) - top)}px`);
       // The corner at the top-right (the cube or the zoom): the host's notice stands under it,
       // an inset away.
-      const cornerElements = [...stage.querySelectorAll(CORNER_CONTROLS)];
-      // Keep the phone's centred strip and its open tool row clear of the navigation hit area. A row can
-      // widen independently (Draw), so lower the corner only past rows that reach it horizontally.
-      if (mobile) {
-        const left = Math.min(...cornerElements.map(element => element.getBoundingClientRect().left));
-        const crossing = rows.filter(row => row.right + VIEWPORT_INSET_PX > left);
-        const clearance = Math.max(0, ...crossing.map(row => row.bottom - stageBox.top + VIEWPORT_INSET_PX));
-        stage.style.setProperty("--cad-phone-corner-clearance", `${Math.ceil(clearance)}px`);
-      }
-      const cornerBoxes = cornerElements.map(element => element.getBoundingClientRect()).filter(box => box.height > 0);
+      const cornerBoxes = [...stage.querySelectorAll(CORNER_CONTROLS)].map(element => element.getBoundingClientRect()).filter(box => box.height > 0);
       if (cornerBoxes.length) frame.style.setProperty("--cad-corner-below", `${Math.round(Math.max(...cornerBoxes.map(box => box.bottom)) - stageBox.top + VIEWPORT_INSET_PX)}px`);
       else frame.style.removeProperty("--cad-corner-below");
       if (mobile || !rows.length) {
@@ -315,14 +306,24 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
 
   // The stage's own variables: its colour, where it is the scene's.
   const stageVariables = {
-    // Resolve the host's offset on the frame, before combining it with this stage's measured clearance.
-    ...(mobile ? { "--cad-viewport-corner-top": "max(var(--cad-host-corner-top), var(--cad-phone-corner-clearance, 0px))" } : {}),
     ...(stageColor ? { backgroundColor: stageColor } : {})
   };
+  const sheetVisibility = mobile ? (sheetOpen ? { visibility: "hidden" } : { visibility: "visible", transition: "visibility 0s linear 80ms" }) : undefined;
+  const toolColumn = toolsHidden ? null : <div className="group/tool-stack pointer-events-none absolute z-20 flex flex-col items-center gap-2"
+    style={TOOLBAR_POSITION} data-mobile={mobile ? "" : undefined} data-cad-tool-groups="">
+    <StripTouchProvider value={mobile}>
+      <div ref={topControls} className="relative flex max-w-full shrink-0 flex-col items-center gap-2" data-cad-top-controls="">
+        <FloatingToolBar tools={tools} touch={mobile} />
+        {previewing ? null : toolRow}
+        {previewing ? null : statusNode}
+      </div>
+      {toolStack}
+    </StripTouchProvider>
+  </div>;
   return (
     <InspectContext.Provider value={inspect}>
     <div ref={root} className={cn("relative flex h-full min-h-0 flex-row overflow-hidden bg-canvas text-foreground", className)}
-      style={{ ...(viewport?.canvas ? { "--canvas": viewport.canvas } : {}), "--cad-host-corner-top": "var(--cad-viewport-corner-top, 0px)" }}
+      style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined}
       data-viewport-scheme={scheme ?? undefined} data-sidebar={mode} data-sidebar-peek={peek.peeking ? "" : undefined}
       data-slot="cad-file-view" data-cad-surface="" data-cad-selecting={selecting ? "" : undefined} {...surface} tabIndex={-1} {...rootHandlers}
       onPointerDownCapture={event => {
@@ -339,7 +340,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
           not. A layer of its own (`isolate`), under the panel: what stands on the picture (the loading cover,
           the corner, Preview's chrome) never covers the panel, whatever its own z (`docs/design-system.md`, "Layering"). */}
       <div ref={stageRef} className="@container/cad-viewport pointer-events-none relative isolate min-h-0 min-w-0 flex-1"
-        data-cad-canvas={stageColor ?? ""} style={stageVariables}>
+        data-cad-canvas={stageColor ?? ""} data-mobile={mobile ? "" : undefined} style={stageVariables}>
         <div ref={canvasBoxRef} className={cn("pointer-events-auto absolute inset-0", scheme)}
           style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined} aria-busy={busy === undefined ? undefined : busy ? "true" : "false"}
           data-cad-canvas-box="" {...hoverTip.handlers}>
@@ -347,6 +348,9 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
           <HoverTip tip={hoverTip.tip} />
         </div>
         {underlay}
+        {/* Phone navigation overlays the centred tools at narrow widths. The stage contains both layers. */}
+        {mobile ? <div className="pointer-events-none absolute inset-0 z-10" hidden={previewing} inert={previewing} style={sheetVisibility}
+          data-phone-tool-layer=""><ToolbarTooltipScope enabled={!previewing}>{toolColumn}</ToolbarTooltipScope></div> : null}
         <PreviewChrome active={false} {...preview}>
           {/* The corner's buttons stand bare on the picture: in the viewport's theme, so they and their halo read on it. */}
           {toolsHidden || previewing ? null : <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>}
@@ -373,19 +377,9 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
           their own); hidden and inert in Preview, as the rest of the chrome is (`PreviewChrome`). Under a phone's sheet,
           which they would show through, they are hidden while it is open, and back once it has slid away. */}
       <div className="pointer-events-none absolute inset-0 z-50" hidden={previewing} inert={previewing} data-view-top-layer=""
-        style={mobile ? (sheetOpen ? { visibility: "hidden" } : { visibility: "visible", transition: "visibility 0s linear 80ms" }) : undefined}>
+        style={sheetVisibility}>
         <ToolbarTooltipScope enabled={!previewing}>
-          {toolsHidden ? null : <div className="group/tool-stack pointer-events-none absolute z-20 flex flex-col items-center gap-2"
-            style={TOOLBAR_POSITION} data-mobile={mobile ? "" : undefined} data-cad-tool-groups="">
-            <StripTouchProvider value={mobile}>
-              <div ref={topControls} className="relative flex max-w-full shrink-0 flex-col items-center gap-2" data-cad-top-controls="">
-                <FloatingToolBar tools={tools} touch={mobile} />
-                {previewing ? null : toolRow}
-                {previewing ? null : statusNode}
-              </div>
-              {toolStack}
-            </StripTouchProvider>
-          </div>}
+          {mobile ? null : toolColumn}
           {/* Quick Edit's bar, at the bottom on the view's centre line: hidden, not unmounted, while the view
               loads, as a note being written outlives a reload. */}
           {compact || !quickEdit ? null : <div ref={quickEditRow} className="pointer-events-none absolute z-30 flex flex-col justify-end" data-quick-edit-row=""
@@ -399,7 +393,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
 
 // The strip and the tool stack under it share one column at the top centre of the WHOLE view, its height the room
 // down to Quick Edit's bar (its measured top, one row or two), so however many panels are up it never runs past the view. Where the view is narrow enough
-// for the strip to reach the corner's cube, the strip (a layer over the corner) stands over it. It spans the view within its
+// for the strip to reach the corner's cube, the corner overlays it on a phone. It spans the view within its
 // inset and centres what it holds: positioned from the centre (`left: 50%`) it would shrink to the half right of it,
 // and the strip would wrap at half the view. No panel moves it; it stands over them.
 const INSET = `${VIEWPORT_INSET_PX}px`;

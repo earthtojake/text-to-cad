@@ -419,8 +419,9 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
         onReload: view.reload, file: frame.modelKey || view.file?.path }}>
       {/* The canvas is clipped to the stage; the strip is not, so it reaches over the docked panel. Its
           box's background is the scene's edge colour (the stage's): the scene is resized on the next
-          frame, and one frame of another colour above a dark stage is a visible band. */}
-      <div className="pointer-events-auto absolute inset-0 z-0 overflow-hidden">
+          frame, and one frame of another colour above a dark stage is a visible band. On phones its
+          gizmo shares the stage’s stacking context so it draws above the tool strip. */}
+      <div className={`pointer-events-auto absolute inset-0 overflow-hidden ${mobile ? "" : "z-0"}`}>
         <div className="absolute inset-0">
           <ShellViewport
             ref={frame.viewerRef}

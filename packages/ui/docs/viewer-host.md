@@ -649,7 +649,7 @@ it over the model as a floating card, and only the toggle pins it), Quick Edit's
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
 top-right the navigation gizmo or a flat view's zoom menu. A model's display column sits below the gizmo and a board's
 below zoom. The renderer portals Preview into the navbar's view slot for a 3D view or a board
-(`NavbarViewSlotContext`, `NavbarViewControls.jsx`). On a phone the gizmo or zoom and the display column move below any tool rows that would overlap them,
+(`NavbarViewSlotContext`, `NavbarViewControls.jsx`). On a phone navigation and the display column overlay the centred tool rows where they meet,
 and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
 `ViewerElementContext`), so a host keeps the viewer's element round its view. A host's one notice goes through the shell
 too: `notice` is drawn at the top-right, under the corner (an inset under its lowest control), once the
