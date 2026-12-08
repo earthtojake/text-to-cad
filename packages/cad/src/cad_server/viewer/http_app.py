@@ -230,7 +230,7 @@ PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES + ", source", "drawing": "drawing, source",
                 "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, drc, source",
-                "field": "field, field/textures/<name>, source"}
+                "field": "field, field/textures/<name>, POST parameters, source"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -929,6 +929,8 @@ class CadApp:
             return self._methods(request, {"GET": lambda: self._handle_field(request, response, path)})
         if kind == "gsl" and len(rest) == 3 and rest[:2] == ["field", "textures"]:
             return self._methods(request, {"GET": lambda: self._handle_field_texture(response, path, rest[2])})
+        if kind == "gsl" and rest == ["parameters"]:
+            return self._methods(request, {"POST": lambda: self._handle_field_parameters(request, response, path)})
         if kind == "kicad_sch" and rest == ["plot"]:
             return self._methods(request, {"GET": lambda: self._handle_schematic(request, response, path)})
         if kind in ROBOT_KINDS and (rest == ["structure"] or (len(rest) == 2 and rest[0] == "parts")):
@@ -1542,6 +1544,28 @@ class CadApp:
         if found is None:
             raise ApiError(404, f"the field has no texture {name!r}", "read its names from the document's field")
         response.stream_file(found, os.stat(found), "application/octet-stream", RAW_FILE_HEADERS)
+
+    def _handle_field_parameters(self, request, response, path):
+        """``POST /api/v1/documents/gsl/<id>/parameters`` with ``{"values": {name: number, ...}, "expected": sha256}``:
+        the numbers of the model's sliders written into its file, where its bytes are still those the page read
+        (``field_parameters.py`` owns the rules), answered ``200 {"revision", "written"}``. A change refused is the
+        routes' answer (``{"error", "hint"}``) with its ``code``: 409 ``file_changed``, 400 ``unknown_parameter``,
+        ``not_a_number``, ``out_of_range`` or ``not_writable``. The request names sliders and numbers alone: never a path, never
+        text."""
+        from .field_parameters import FieldParameterRefused, write_parameters
+
+        self._limit(request, 65536)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or set(payload) != {"values", "expected"} or type(payload["values"]) is not dict \
+                or type(payload["expected"]) is not str or not payload["values"]:
+            raise ValueError('a change of sliders is {"values": {name: number, ...}, "expected": "<sha256 of the file read>"}')
+        if path is None or not os.path.isfile(path):
+            raise ApiError(404, "the model's file is gone", "open the file again")
+        try:
+            answer = write_parameters(path, payload["values"], payload["expected"])
+        except FieldParameterRefused as refused:
+            raise ApiError(refused.status, str(refused), refused.hint, code=refused.code) from None
+        send_json(response, 200, answer)
 
     def _handle_board_models(self, response, path):
         """``GET /api/v1/documents/kicad_pcb/<id>/models``: the board's 3D models table (``plots.BoardAnswers.models``):
