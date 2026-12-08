@@ -105,9 +105,11 @@ class CadHTTPServer(ThreadingHTTPServer):
     allow_reuse_address = not sys.platform.startswith("win")
 
     # NOT disable_nagle_algorithm. Measured: TCP_NODELAY made a 483-file fetch
-    # 30% SLOWER at concurrency 6 (112ms vs 86ms), because with two small
-    # writes per response Nagle coalesces headers and body into one segment.
-    # It only broke even at concurrency 12.
+    # 30% SLOWER at concurrency 6 (112ms vs 86ms). It only broke even at
+    # concurrency 12. A response of one body is written as ONE write instead,
+    # its headers and its body together (``Response``, ``end_headers_with``):
+    # with two, the body waited behind the headers until the client's delayed
+    # acknowledgement of them, about 40 ms per small answer on a kept connection.
 
     def __init__(self, address, handler_class, app):
         self.app = app
@@ -206,6 +208,13 @@ def make_handler_class(app):
                 self.request_version = "HTTP/1.0"
                 self.close_connection = True
             super().send_response_only(code, message)
+
+        def end_headers_with(self, body: bytes) -> None:
+            """The headers ended and ``body`` written after them, in one write (``CadHTTPServer``'s note on Nagle)."""
+            self._headers_buffer.append(b"\r\n")
+            data = b"".join(self._headers_buffer) + body
+            self._headers_buffer = []
+            self.wfile.write(data)
 
         def send_error(self, code, message=None, explain=None):  # noqa: ARG002
             """Status plus ``content-length: 0``, never HTML.

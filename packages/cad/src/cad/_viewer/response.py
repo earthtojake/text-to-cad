@@ -28,6 +28,10 @@ range is ignored, as RFC 9110 allows: the body is sent whole.
 ``send_bytes(etag=...)`` names a body whose own name is known (a preview's, its
 token) without hashing it.
 
+A body of at most ``STREAM_CHUNK_BYTES`` goes in the same write as its headers where the connection is a
+socket's (``handler``'s ``end_headers_with``): written apart, it waited behind them for the client's delayed
+acknowledgement, about 40 ms an answer on a kept connection.
+
 HEAD suppression lives in each writer rather than at method dispatch. Under
 HTTP/1.1 keep-alive a HEAD that ships a body does not merely waste bytes — it
 desynchronises the connection exactly like an undrained request body.
@@ -177,28 +181,38 @@ class Response:
         if content_type:
             headers.append(("content-type", content_type))
         headers.extend(extra)
-        self._begin(206, headers)
-        self._write(data[first:last + 1])
+        self._begin(206, headers, data[first:last + 1])
         return True
 
     # --- header plumbing ---------------------------------------------------
 
-    def _begin(self, status: int, headers: Iterable[tuple[str, Any]]) -> None:
+    def _begin(self, status: int, headers: Iterable[tuple[str, Any]], body: bytes | None = None) -> None:
+        """The status and ``headers`` written, and ``body`` after them where given: a body of at most
+        ``STREAM_CHUNK_BYTES`` in the same write where the connection takes one (``end_headers_with``), so a small
+        answer does not wait behind its headers for the client's acknowledgement of them."""
         # Written, even to a client that has gone: this response was the answer, and no
         # fallback may write another after it.
         self.written = True
         if self.gone:
             return
         handler = self._handler
+        together = (body is not None and not self._head_only and len(body) <= STREAM_CHUNK_BYTES
+                    and hasattr(handler, "end_headers_with"))
         try:
             handler.send_response_only(status)
             # Node sends Date on every response and no Server header at all.
             handler.send_header("date", handler.date_time_string())
             for name, value in (*headers, *self.also):
                 handler.send_header(name, str(value))
+            if together:
+                handler.end_headers_with(body)
+                return
             handler.end_headers()
         except ConnectionError:
             self._left()
+            return
+        if body is not None:
+            self._write(body)
 
     def _left(self) -> None:
         """The client hung up (the module docstring): close, and write nothing more. No traceback
@@ -229,8 +243,8 @@ class Response:
                 ("cache-control", "no-store"),
                 ("content-length", len(body)),
             ],
+            body,
         )
-        self._write(body)
 
     def send_bytes(self, status: int, data: bytes, content_type: str = "",
                    extra_headers: Iterable[tuple[str, Any]] = (), etag: str | None = None) -> None:
@@ -246,8 +260,7 @@ class Response:
         if content_type:
             headers.append(("content-type", content_type))
         headers.extend(extra_headers)
-        self._begin(status, headers)
-        self._write(data)
+        self._begin(status, headers, data)
 
     def send_plain(self, status: int, text: str) -> None:
         """``sendPlain``: a content-type ONLY for 404.
