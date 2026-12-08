@@ -170,8 +170,7 @@ def reader_folder(named: bytes) -> str:
 
 
 def structurer_folder() -> str:
-    """What names the structures a wheel's library and module make (``mesh_format.structured_by``): what a server that
-    keeps a page's structures names them by (``pieces_json``)."""
+    """What names the structures a wheel's library and module make (``mesh_format.structured_by``)."""
     from cad._engine.mesh_format import structured_by
 
     return reader_folder(json.dumps(structured_by()).encode("utf-8"))
@@ -179,23 +178,10 @@ def structurer_folder() -> str:
 
 def mesher_folder(mesher: str) -> str:
     """The folder the meshes ``mesher`` makes are kept in where only what decides their bytes names it
-    (``mesh_format.meshed_by``): every install whose ``mesher`` meshes the same bytes keeps them there, and a server
-    that keeps a page's meshes names them by it (``pieces_json``)."""
+    (``mesh_format.meshed_by``): every install whose ``mesher`` meshes the same bytes keeps them there."""
     from cad._engine.mesh_format import meshed_by
 
     return reader_folder(json.dumps(meshed_by(mesher)).encode("utf-8"))
-
-
-def pieces_json() -> str:
-    """What names the meshes a wheel's library makes (``mesher_folder("native")``) and its structures
-    (``structurer_folder``), as the hosted service's machine and its Worker both read them
-    (``apps/hosted/builder/pieces.generated.json``): a revision's meshes are answered to a page while the service's
-    library meshes the same bytes, and its structure while it makes the same structures, whatever module of the page
-    they were kept beside."""
-    from cad._engine.mesh_format import meshed_by, structured_by
-
-    return json.dumps({"meshed_by": meshed_by("native"), "mesher": mesher_folder("native"),
-                       "structured_by": structured_by(), "structurer": structurer_folder()}, indent=2) + "\n"
 
 
 class Shapes(Mapping):

@@ -659,7 +659,7 @@ class CadApp:
         index.html — EXCEPT under ``/assets/``, where a miss must be a 404 rather than HTML, or a stale
         hashed bundle reference turns into an ES-module parse error instead of a readable status, and at
         any other address below the root (``/a/b``, ``/p/<id>/``). The page reads its scripts at
-        ``./assets/`` (the build's base is relative, so the share service and the CAD app can serve it
+        ``./assets/`` (the build's base is relative, so the hosted service and the CAD app can serve it
         from roots of their own): a document's page, a folder deep, is given ``<base href="/">`` first in
         its head, so they resolve from the root (``_serve_page``). A document's page of a release before
         this address, ``/<id>`` -- a tab left open across an update reloads at it, and a link an agent or

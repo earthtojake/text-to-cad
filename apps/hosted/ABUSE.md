@@ -1,93 +1,78 @@
 # Abuse handling
 
 How an operator handles a report of something shared on cad.fun. The rules people are held to are the service's
-`/acceptable-use` page (`src/pages/rules.ts`); how it is built is [docs/design/hosted.md](../../docs/design/hosted.md),
-"Reports and takedowns".
+`/acceptable-use` page (`site/pages/rules.ts`); how the service is built is
+[docs/design/hosted.md](../../docs/design/hosted.md).
+
+What is built is mail to one address and the suspension of an account, set by hand. What the rules page promises
+beyond that is listed under **Not built yet**, below: until it is built, the operator does it by the steps here.
 
 ## Where reports come from
 
-- The report form, `/report`, linked from every share's page. Each report is a row of D1's `reports`: the share's
-  id, a reason (`illegal`, `copyright`, `malware`, `harassment`, `other`), the reporter's words, an address to
-  answer if they gave one, the time. Nothing of where it came from.
-- Mail to `contact@cad.fun`: copyright notices, contested removals, anything else. Receiving that mail is set up
-  outside the service.
+Mail to `contact@cad.fun` (`ABUSE_ADDRESS`, `site/pages/page.ts` and `cad_fun/auth/accounts.py`): reports, copyright
+notices, contested removals, anything else. Receiving that mail is set up outside the service. A document shared on
+the service is reached by its link, `https://cad.fun/p/<id>`: the id is the document's.
 
-## The operator's key
+## What an operator can do
 
-The routes below answer only `Authorization: Bearer <ADMIN_TOKEN>`, the Worker's secret (set by hand,
-[README.md](README.md), "Set-up, once"); to anything else, and on a Worker where it is unset, every one answers
-`404`, as does an address past 60 requests a minute. Keep the key out of shell history:
+The operator acts with the AWS CLI, with credentials for the stage's account and region, on the stage's accounts table:
 
 ```bash
-read -rs ADMIN_TOKEN && export ADMIN_TOKEN
-CAD=https://cad.fun                        # or https://staging.cad.fun
-admin() { curl -sS -H "Authorization: Bearer $ADMIN_TOKEN" -H "Content-Type: application/json" "$@"; }
+STAGE=production                           # or staging
+TABLE="$(aws cloudformation describe-stacks --stack-name "cad-fun-$STAGE" \
+  --query "Stacks[0].Outputs[?OutputKey=='AccountsTable'].OutputValue" --output text)"
+ACCOUNT='<account>'                        # the document's owner: its item in the documents table names it
 ```
 
-| Do | Command |
-|---|---|
-| List open reports (`?state=resolved` or `all`) | `admin "$CAD/v1/admin/reports"` |
-| See a report, its share and what was done | `admin "$CAD/v1/admin/reports/<report>"` |
-| See a share: owner, document, reports, actions | `admin "$CAD/v1/admin/shares/<share>"` |
-| Download a share's files (not for CSAM, below) | `admin -o share.zip "$CAD/v1/admin/shares/<share>/zip"` |
-| Take a share down | `admin -X POST "$CAD/v1/admin/shares/<share>/takedown" -d '{"report": "<report>", "note": "why"}'` |
-| Restore it | `admin -X POST "$CAD/v1/admin/shares/<share>/restore" -d '{"note": "why"}'` |
-| See an account | `admin "$CAD/v1/admin/accounts/<account>"` |
-| Suspend an account | `admin -X POST "$CAD/v1/admin/accounts/<account>/suspend" -d '{"reason": "one line it is told", "report": "<report>"}'` |
-| Lift a suspension | `admin -X POST "$CAD/v1/admin/accounts/<account>/unsuspend" -d '{"note": "why"}'` |
-| Resolve a report | `admin -X POST "$CAD/v1/admin/reports/<report>/resolve" -d '{"resolution": "what was done"}'` |
-
-`report` and `note` are optional on every change; give the report wherever there is one. Every change is recorded in
-D1's `actions` (what, when, the share or account, the report, the note), kept a year.
-
-What each does:
-
-- **Takedown**: the share's id answers `410 gone` on every read (its page, manifest, packs, zip, a clone, a read
-  on a machine, the MCP server's), saying only that it is no longer available, for good. Its owner cannot share the
-  document again, nor the same bytes under another file, and is told to write to the abuse address. The share's row
-  and pinned revision are kept, so a restore brings it back as it was.
-- **Suspension**: every share of the account answers `410`; its personal tokens, apps and computers are refused
-  (`403 suspended`, with the reason, or `401` on the MCP server), its browser sessions sign in nothing, and signing
-  in again shows the one-line reason and how to contest it. It cannot publish, upload or build. Nothing is deleted,
-  and its owner can no longer delete anything. Lifting it restores all of it; shares taken down stay down. Deleting
-  the account's data is a separate action: its owner's (`DELETE /v1/account`, which a suspension blocks), or the
-  operator's, by hand (below).
-
-**Deleting an account by hand** does what the owner's deletion does, in its order. First the account's grants, so
-no app or computer it signed in acts for it again: they are in KV, not D1, every key under `grant:<account>:` and
-`token:<account>:`, and deleting the row alone leaves them working until each lapses, 30 days after its last use.
-Then its row in D1, which takes every row of it with it; the sweep erases its files within a day. From
-`apps/hosted`, with Wrangler at the deploy's pin (`WRANGLER` in `.github/workflows/deploy-hosted.yml`):
+**Suspend an account.** Its `suspended` (when) and `suspended_reason` (the one line it is told, 200 characters at most):
 
 ```bash
-ACCOUNT='<account>'
-DB=cad-fun KV=cad-fun-oauth                # staging: DB=cad-fun-staging KV=cad-fun-staging-oauth
-wrangler() { npx --yes wrangler@4.167.0 "$@"; }
-KV_ID="$(wrangler kv namespace list | jq -r --arg title "$KV" '.[] | select(.title == $title) | .id')"
-for prefix in "token:$ACCOUNT:" "grant:$ACCOUNT:"; do
-  wrangler kv key list --namespace-id "$KV_ID" --remote --prefix "$prefix" > keys.json
-  wrangler kv bulk delete keys.json --namespace-id "$KV_ID" --remote --force
-done
-rm keys.json
-wrangler d1 execute "$DB" --remote --command "DELETE FROM accounts WHERE id = '$ACCOUNT'"
+aws dynamodb update-item --table-name "$TABLE" --key "{\"id\": {\"S\": \"$ACCOUNT\"}}" \
+  --condition-expression 'attribute_exists(email)' \
+  --update-expression 'SET suspended = :now, suspended_reason = :why' \
+  --expression-attribute-values "{\":now\": {\"N\": \"$(date +%s)\"}, \":why\": {\"S\": \"Breaks the acceptable use rules\"}}"
 ```
+
+From then, every credential of the account is refused: its personal tokens and the apps and computers signed in with
+it answer `403 suspended` with "This account is suspended: <reason>. To contest it, write to contact@cad.fun." (the
+MCP server, `401`), its browser sessions sign in no one, and its event sockets are refused; signing in again ends on a
+page that says the same, with no session. Every document it shared answers a visitor as one that is not there, its
+page and its reads alike. It cannot publish, upload, change or delete anything, nor
+delete itself (that is the browser's, which signs in no one). Nothing is deleted.
+
+**Lift it:** `--update-expression 'REMOVE suspended, suspended_reason'` (no values). Everything comes back as it was.
+
+**Delete an account by hand**, as its owner's deletion does: mark it, and the sweeper deletes everything of it, its
+credentials refused from the mark (**Deletion and the sweep** in the design). The hourly sweep takes it within the hour:
+
+```bash
+aws dynamodb update-item --table-name "$TABLE" --key "{\"id\": {\"S\": \"$ACCOUNT\"}}" \
+  --condition-expression 'attribute_exists(email) AND attribute_not_exists(deleting)' \
+  --update-expression 'SET deleting = :now, sweep_queue = :due, sweep_due = :now' \
+  --expression-attribute-values "{\":now\": {\"N\": \"$(date +%s)\"}, \":due\": {\"S\": \"due\"}}"
+```
+
+Never while preservation is due (below): a deletion cannot be undone.
 
 ## Triage
 
-1. Read the report and look at the share (`shares/<id>`): who owns it, what else they share, earlier reports.
-   Look only as far as needed to decide.
+1. Read the report and look at the document: who owns it, and what else they share. Look only as far as needed to
+   decide.
 2. Decide by the reason:
    - **CSAM**: the steps below, at once.
-   - **Malware or phishing**: take it down once confirmed; suspend where the account exists for it.
-   - **Copyright**: act on a notice that holds what `/acceptable-use` lists; take down what it names and tell the
-     owner (their account's email), who may send a counter-notice. Restore after a valid counter-notice unless the
-     sender says within 10 to 14 business days that they have sued. Suspend an account that infringes repeatedly.
-   - **Harassment or personal data, other illegal content**: take it down where it breaks the rules; suspend for
-     repeated or severe cases.
+   - **Malware or phishing**: suspend the account once confirmed.
+   - **Copyright**: act on a notice that holds what `/acceptable-use` lists; tell the owner (their account's email)
+     what it names, ask them to stop sharing it, and suspend where they do not; they may send a counter-notice.
+     Restore after a valid counter-notice unless the sender says within 10 to 14 business days that they have sued.
+     Suspend an account that infringes repeatedly.
+   - **Harassment or personal data, other illegal content**: as copyright: ask, then suspend; suspend at once for
+     severe cases.
    - **Nothing wrong**: no action.
-3. Resolve the report saying what was done. Answer the reporter if they gave an address and it helps; never tell
-   them who owns the share.
-4. A contested removal (mail to the abuse address): review it afresh; restore and lift what was wrong, and say so.
+3. Answer the reporter if they gave an address and it helps; never tell them who owns the document.
+4. A contested suspension (mail to the abuse address): review it afresh; lift what was wrong, and say so.
+
+Keep a record of each report and what was done (what was seen and decided, never the content itself) in the
+operator's own records: the service keeps none.
 
 ## Timelines to aim for
 
@@ -98,30 +83,32 @@ wrangler d1 execute "$DB" --remote --command "DELETE FROM accounts WHERE id = '$
 | Copyright notices | Within 2 business days |
 | Everything else, and contested removals | Within 7 days |
 
-The form takes 10 reports of one share and 1,000 in all a day; past that it sends people to the abuse address, so
-read that mail too.
-
 ## What to preserve
 
-- Keep the share and its account in place: a takedown keeps the share's revision, and a suspension keeps the owner
-  from deleting anything. Do not delete the account or the file while preservation is due.
-- Record in the action's note what was seen and decided, never the content itself.
-- A resolved report goes a year after it is resolved, and each action a year after it was made, whatever its report
-  (the daily sweep): an action on a report still open goes first. Copy out what must last longer (a legal hold, a
-  CyberTipline report number) before the earliest of these, to the operator's own records.
+- Keep the document and its account in place: a suspension keeps the owner from deleting anything. Do not delete the
+  account while preservation is due.
+- Copy out what must last (a legal hold, a CyberTipline report number) to the operator's own records.
 
 ## Child sexual abuse material
 
-1. **Do not view more than needed** to judge it apparent CSAM. Do not download it (no `zip` route), copy, forward or
-   screenshot it, and do not show it to anyone but those who must report it.
-2. **Preserve**: suspend the account (`suspend`, reason "Breaks the acceptable use rules"), which keeps the owner
-   from deleting it, and keep the file and the account as they are: US law requires the provider to preserve what
-   it reports (18 U.S.C. 2258A(h): a year from the report).
-3. **Report** to NCMEC's CyberTipline (report.cybertip.org) as soon as reasonably possible: the share's link and id,
-   the account's id and email, when it was shared, and how it came to light. Note the report's number.
-4. **Remove**: take the share down (`takedown`, with the report's id), and every other share of the account found to
-   hold such material.
-5. **Record**: resolve the report with "CSAM: reported to NCMEC, number <n>; taken down; suspended", and keep the
-   number in the operator's own records for as long as preservation lasts.
-6. After preservation ends, or as law enforcement directs, delete the account's data (above). Its takedowns stay, so
-   the same bytes are shared by no one again.
+1. **Do not view more than needed** to judge it apparent CSAM. Do not download, copy, forward or screenshot it, and do
+   not show it to anyone but those who must report it.
+2. **Preserve and remove**: suspend the account (reason "Breaks the acceptable use rules"), which takes every document
+   it shared from its visitors and keeps the owner from deleting it; keep the file and the account as they are: US law
+   requires the provider to preserve what it reports (18 U.S.C. 2258A(h): a year from the report).
+3. **Report** to NCMEC's CyberTipline (report.cybertip.org) as soon as reasonably possible: the document's link and
+   id, the account's id and email, when it was shared, and how it came to light. Note the report's number.
+4. **Record** what was done and the report's number in the operator's own records for as long as preservation lasts.
+5. After preservation ends, or as law enforcement directs, delete the account (above).
+
+## Not built yet
+
+What `/acceptable-use` and this procedure would have, which the service does not do yet:
+
+- **The report form and the Report link.** The rules page says anyone can report "by the Report link on its page, or
+  the report form" (`/report`): neither exists; mail is the one way.
+- **A takedown of one document.** The rules say a share that breaks them is taken down, its link stopping for good and
+  the same document not shared again. Today the operator can only suspend the whole account; a document taken out of
+  view alone, kept for preservation and refused if shared again (by its bytes too), is not built.
+- **The operator's routes and records.** Reports, takedowns and actions kept by the service (and their year's
+  retention) are not built; nor is a command to suspend, lift or delete: the AWS CLI does it, above.

@@ -1,17 +1,15 @@
 {
   "compilerOptions": {
     "target": "ES2024",
-    "lib": ["ES2024"],
+    "lib": ["ES2024", "DOM"],
     "module": "ESNext",
     "moduleResolution": "Bundler",
-    "types": ["@cloudflare/workers-types", "@cloudflare/vitest-plugin/types"],
+    "types": [],
     "strict": true,
     "noEmit": true,
     "isolatedModules": true,
     "skipLibCheck": true,
-    "noImplicitOverride": true,
-    "resolveJsonModule": true,
-    "allowJs": true
+    "noImplicitOverride": true
   },
-  "include": ["src", "test"]
+  "include": ["site"]
 }

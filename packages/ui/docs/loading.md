@@ -40,9 +40,8 @@ matrices; the tree; the mechanism; the parameters) and one XBM2 buffer per proto
 provides once; no engine is asked for it). An engine's document is read from its backend alone: the viewer's store
 (`/api/derived`), whose document's reader makes the structure and every part's mesh where the store holds none, the
 page asking again while they are made; the page derives none of it, and a part already held (by its geometry key
-and tessellation) is not asked for again. Any other (a hosted revision, a parameter preview, a share, a file in
-hand) is looked for in its own store where it has one (core's `lib/xbf/derivedStore.js`: a hosted revision's
-pieces), then derived by the view core in the page (`lib/xbf/libcad.js`, a WebAssembly module of OCCT in Workers),
+and tessellation) is not asked for again. Any other (a parameter preview, a file in
+hand) is looked for in its own store where it has one (core's `lib/xbf/derivedStore.js`), then derived by the view core in the page (`lib/xbf/libcad.js`, a WebAssembly module of OCCT in Workers),
 its parts spread over the core's Workers; the file is read and the core opened only for a piece none holds, so one
 whose every piece is held is shown without its file being read. The viewport reads "Reading model", then "Loading geometry" with
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).

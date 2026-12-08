@@ -346,17 +346,16 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(source.files, ())
         self.assertIn(str(project / "lib" / ".gitignore"), source.withheld)
 
-    def test_every_name_judged_as_one_table_says_the_service_and_the_page_judge_it(self) -> None:
+    def test_every_name_judged_as_the_table_of_names_says(self) -> None:
         from cad._share import sharing
-        from tests.python.support.paths import repo_path
 
-        table = json.loads(repo_path("apps/share/src/share-names.json").read_text(encoding="utf-8"))
+        table = json.loads((Path(__file__).parent / "share-names.json").read_text(encoding="utf-8"))
         self.assertGreater(len(table["names"]), 40)
         for path, taken, source in table["names"]:
             with self.subTest(path=path):
                 self.assertEqual((sharing.sharable(path), bool(sharing.sharable(path) and sharing.source_name(path))),
                                  (taken, source))
-        # One key two paths are one file by, the sender's, the clone's, the remote's and the page's alike.
+        # One key two paths are one file by, the sender's and the clone's alike.
         self.assertGreater(len(table["collisions"]), 10)
         for first, second, collide in table["collisions"]:
             with self.subTest(first=first, second=second):

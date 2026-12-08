@@ -2,7 +2,7 @@ import { revealFeatures } from "@/lib/reveal-features";
 
 /**
  * The script of cad.fun's front pages, which the hosted service's build compiles into one file of its own
- * (apps/hosted/site.mjs) and its pages load from the service (`script-src 'self'`). The pages work without it; it
+ * (apps/hosted/site/render.mjs) and its pages load from the service (`script-src 'self'`). The pages work without it; it
  * adds what markup cannot do: copying a command or a prompt, an app's steps as a popup over the page, Other's menu
  * placed under its tab and closed on a choice, the Features drawing themselves in, and the hero's logo leaning toward
  * the pointer and building itself again when pressed.
@@ -144,7 +144,7 @@ const EASE = 0.12;
 const numbers = (text: string | undefined) => (text ?? "").split(" ").map(Number);
 
 /**
- * The hero's logo (apps/hosted/brand/cadfun-word-animated.svg): a letter's upper and right faces are its edges pushed
+ * The hero's logo (apps/hosted/site/brand/cadfun-word-animated.svg): a letter's upper and right faces are its edges pushed
  * back along one vector, the depth, which the drawing itself leans to one side and the other once it is built. Under
  * the pointer the page takes the depth over: it leans toward the pointer, and eases back to the drawing's own lean
  * when the pointer leaves. Pressed, the drawing is put back as it came and builds itself again.

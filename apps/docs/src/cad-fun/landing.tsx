@@ -3,18 +3,18 @@ import { ConnectTabs } from "@/cad-fun/connect";
 import { FeaturesSection } from "@/components/features-section";
 
 /**
- * cad.fun's landing page, as the hosted service's build renders it to plain HTML (apps/hosted/site.mjs): the hero,
+ * cad.fun's landing page, as the hosted service's build renders it to plain HTML (apps/hosted/site/render.mjs): the hero,
  * which is the whole first screen -- the logo, alive, one line saying what cad.fun is, and the agent apps as tabs,
  * each with its one action (`ConnectTabs`) -- then the homepage's Features, every one, from the homepage's own
  * component. Nothing here is a route of this site: texttocad.dev never serves it. The service wraps it in its own
  * header and footer, gives the guide (`connect-guide.ts`'s, made from docs/install.md and the MCP server's address)
- * and the logo's drawing (apps/hosted/brand/), and loads the page's script (`client.ts`).
+ * and the logo's drawing (apps/hosted/site/brand/), and loads the page's script (`client.ts`).
  */
 
 // Where the features' pages are: the documentation of this site.
 const DOCUMENTATION = "https://www.texttocad.dev";
 
-/** The hero's logo: the word building itself and then moving (apps/hosted/brand/cadfun-word-animated.svg), the
+/** The hero's logo: the word building itself and then moving (apps/hosted/site/brand/cadfun-word-animated.svg), the
  * drawing itself, in the page, so its script can lean it and build it again. */
 export type HeroArt = string;
 

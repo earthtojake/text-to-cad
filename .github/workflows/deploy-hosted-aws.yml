@@ -43,8 +43,9 @@ jobs:
     name: Deploy Hosted on AWS (${{ inputs.environment || github.ref_name }})
     runs-on: ubuntu-latest
     environment: hosted-aws-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
-    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour.
-    timeout-minutes: 40
+    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour; the view core's module, built
+    # where the cache holds no OCCT for it, up to 70 minutes more.
+    timeout-minutes: 120
 
     steps:
       - name: Check the deploy's settings
@@ -98,12 +99,25 @@ jobs:
           playwright: "false"
           npm: packages/core packages/ui apps/web apps/mcp apps/docs apps/hosted
 
-      - name: Build the viewer and the CAD app's page
+      - name: Build the shared packages
+        timeout-minutes: 10
+        run: npm run build:packages
+
+      # The view core's module, which the viewer reads every model with: built here (a dispatch holds none of
+      # another run's), OCCT from the cache its pins key, or built when the cache has none.
+      - name: Build the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/libcad-wasm
+
+      - name: Build the viewer
         timeout-minutes: 15
-        run: |
-          npm run build:packages
-          npm run build -w @cad/web
-          npm run build -w @cad/mcp
+        env:
+          CAD_VIEWCORE: required
+        run: npm run build -w @cad/web
+
+      - name: Build the CAD app's page
+        timeout-minutes: 15
+        run: npm run build -w @cad/mcp
 
       - name: Put the static site
         timeout-minutes: 10

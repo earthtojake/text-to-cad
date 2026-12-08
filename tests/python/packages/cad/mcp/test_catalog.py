@@ -1,12 +1,12 @@
 """The verb tools are their commands: the catalogue (``cad._mcp.catalog``) is read off each command's parser, every
 argument it gives a tool is an option or a positional that parser reads, and every option it reads is an argument;
-``cad mcp`` lists the tools as the catalogue gives them, and the hosted service's Worker imports a copy that is it.
-A command that gains, loses or changes an option fails here until the copy is regenerated
-(``scripts/generated/regenerate.py``); what each tool answers is held by its exchanges (``stdio/test_verbs.py``)."""
+``cad mcp`` lists the tools as the catalogue gives them, and the hosted service's MCP server takes the ones it offers
+(``as_json``); what each tool answers is held by its exchanges (``stdio/test_verbs.py``)."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import tempfile
 import unittest
@@ -20,9 +20,6 @@ from cad._mcp.protocol import RequestContext
 from cad._mcp.server import _REMOVED_TOOLS
 from cad._mcp.stdio.transport import initialize_params
 from tests.python.support.mcp_session import session
-from tests.python.support.paths import repo_path
-
-COPY = repo_path("apps", "hosted", "src", "mcp", "tools.generated.json")
 CODEX = {"protocolVersion": "2025-06-18", "capabilities": {},
          "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"}}
 # A value of each kind, as a call gives it; a path where an argument names a file.
@@ -50,8 +47,12 @@ def parsed(action: argparse.Action, value: Any) -> Any:
 
 
 class TheCatalogueIsTheCommands(unittest.TestCase):
-    def test_the_workers_copy_is_the_catalogue(self) -> None:
-        self.assertEqual(catalog.as_json(), COPY.read_text(encoding="utf-8"), "regenerate: scripts/generated/regenerate.py")
+    def test_the_hosted_server_takes_the_tools_it_offers_and_none_the_local_server_offers_alone(self) -> None:
+        taken = json.loads(catalog.as_json())["tools"]
+        self.assertEqual([entry["name"] for entry in taken],
+                         [entry["name"] for entry in catalog.catalog() if entry["command"] not in catalog.LOCAL_ONLY])
+        self.assertEqual(taken, [entry for entry in catalog.catalog() if "hosted" in entry["servers"]])
+        self.assertTrue(taken)
 
     def test_every_argument_is_what_its_command_reads_and_every_option_an_argument(self) -> None:
         for entry in catalog.catalog():

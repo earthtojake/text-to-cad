@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentType, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowDownUp, ArrowLeft, Box, ChevronDown, Clock, Ellipsis, Folder, FolderOpen, LayoutGrid, List, Search, Star } from "lucide-react";
+import { ArrowDownUp, ArrowLeft, ChevronDown, Clock, Ellipsis, Folder, FolderOpen, LayoutGrid, List, Search, Star } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader,
   AlertDialogTitle } from "../primitives/alert-dialog.jsx";
 import { Badge } from "../primitives/badge.jsx";
@@ -338,15 +338,12 @@ export interface LibraryAction {
   perform(): void | Promise<void>;
 }
 /**
- * How a host's home differs from the engine's, by configuration (`CadViewer`'s `library`): `flat`, one place of every
- * document the workspace lists (its Recents' read), named Models, with no Starred, no projects and no star, for a host
- * whose documents are in no folders (a service's account); `actions`, a document's own items after the host's file
- * actions; `note`, a word a document's line adds (its state at the host: "Shared"); and `welcome`, what the home with
+ * How a host's home differs from the engine's, by configuration (`CadViewer`'s `library`): `actions`, a document's own
+ * items after the host's file actions; `note`, a word a document's line adds (its state at the host: "Shared"); and `welcome`, what the home with
  * nothing in it shows in place of its own welcome, and of its title and its search: the page is the welcome's, which
  * has the page's heading.
  */
 export interface LibraryOptions {
-  flat?: boolean;
   actions?(row: HomeRow): readonly LibraryAction[];
   note?(row: HomeRow): string | null;
   welcome?: ReactNode;
@@ -460,7 +457,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   panel?: LibraryPanel | null;
   /** The person opened or closed the sidebar, or dragged its width: the whole of what is kept. */
   onPanelChange?(panel: LibraryPanel): void;
-  /** How the host's home differs from the engine's (`LibraryOptions`): a flat one, its documents' own actions, its welcome. */
+  /** How the host's home differs from the engine's (`LibraryOptions`): its documents' own actions and notes, its welcome. */
   options?: LibraryOptions | null;
 }) {
   const [query, setQueryState] = useState("");
@@ -469,8 +466,6 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const setQuery = (next: string) => { if (!query.trim() && next.trim()) usage.used("home_search"); setQueryState(next); };
   const [error, setError] = useState("");
   const { t, locale } = useI18n();
-  // A flat home: one place, every document, no Starred, no projects, no star (`LibraryOptions`).
-  const flat = Boolean(options?.flat);
   // A host's action that asks first, and the document it is of, while its dialog is up.
   const [asking, setAsking] = useState<LibraryAction | null>(null);
   // The place on screen: the host's (`placed`), else the home's own.
@@ -608,7 +603,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   useEffect(() => { if (arriving && projects?.some(project => project.id === arriving)) setArriving(null); }, [arriving, projects]);
   // A project's page before its project is listed: one Import's Folder just opened, or the first read of the projects.
   const awaited = place.view === "project" && !shownProject && (projects === null ? !projectsFailed : arriving === place.project);
-  const placeName = place.view === "project" ? shownProject?.name ?? t("home.project") : flat ? t("home.place.models") : t(PLACE_NAMES[place.view]);
+  const placeName = place.view === "project" ? shownProject?.name ?? t("home.project") : t(PLACE_NAMES[place.view]);
   // The folder on screen's path, a part a level: the project's name first, each a way back up to its folder.
   const crumbs = place.view === "project" ? [{ name: placeName, path: "" }, ...folderPath.split("/").filter(Boolean)
     .map((name, index, parts) => ({ name, path: parts.slice(0, index + 1).join("/") }))] : [];
@@ -718,7 +713,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     const variant = at === "card" ? "outline" : "ghost";
     const starLabel = t(item.starred ? "home.unstar" : "home.star");
     return <div className={cn("absolute", ACTIONS_AT[at])} data-library-actions="">
-      {document && !flat ? <TooltipHint content={starLabel}>
+      {document ? <TooltipHint content={starLabel}>
         <Button variant={variant} size="icon-xs" className={cn(ACTION_CLASS, "text-muted-foreground aria-pressed:text-foreground")} aria-label={starLabel} aria-pressed={item.starred}
           data-library-star="" onClick={() => star(item)}><Star aria-hidden="true" fill={item.starred ? "currentColor" : "none"} /></Button>
       </TooltipHint> : null}
@@ -728,7 +723,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
           <DropdownMenuItem disabled={item.gone} onSelect={() => open(item)}>{t("home.menuOpen")}</DropdownMenuItem>
           {beside ? <DropdownMenuItem disabled={item.gone} onSelect={() => openBeside(targetOf(item), "home_open_new_tab")}>{besideLabel}</DropdownMenuItem> : null}
         </> : null}
-        tail={flat ? hostItems(item) : document ? <><DropdownMenuItem onSelect={() => star(item)}>{starLabel}</DropdownMenuItem>{hostItems(item)}</> : null} />
+        tail={document ? <><DropdownMenuItem onSelect={() => star(item)}>{starLabel}</DropdownMenuItem>{hostItems(item)}</> : null} />
     </div>;
   };
   // The ⋯ of a project's page: Open in new tab first, where the host opens a place beside this view; the folder on
@@ -897,8 +892,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // The places, as the sidebar's rows list them (`LibraryPlaces.jsx`): Recents, Starred, then each project.
   const fixed = (view: "recents" | "pinned", Icon: PlaceRow["Icon"]): PlaceRow => ({ place: { view }, key: view, label: t(PLACE_NAMES[view]), Icon });
   const places = {
-    lead: flat ? [{ ...fixed("recents", Box), label: t("home.place.models") }] : [fixed("recents", Clock), fixed("pinned", Star)],
-    projects: flat || !workspace.server.capabilities.projects ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
+    lead: [fixed("recents", Clock), fixed("pinned", Star)],
+    projects: !workspace.server.capabilities.projects ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
       key: placeKey({ view: "project", project: project.id }), label: project.name, Icon: Folder, missing: project.missing })),
     current: here, onVisit: visit, onAddProject: importFolder,
     loading: projects === null && !projectsFailed,
