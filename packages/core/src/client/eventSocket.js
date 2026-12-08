@@ -91,13 +91,18 @@ export function createEventSocket({ origin = '', WebSocket: Socket = globalThis.
     }, keepaliveMs);
   }
 
-  /** Why a socket never opened, where the engine answers: one that refuses this page's credential is no engine away. */
+  /**
+   * Why a socket never opened, where the engine answers: one that refuses this page's credential is no engine away.
+   * A computer's engine says it as a 403, `engine token required`; a service that asks who is asking, as a 401 (no
+   * credential, or a session that ended).
+   */
   function learnWhy() {
     void Promise.resolve().then(() => fetchImpl?.(asked || '/api/events', { cache: 'no-store' })).then(async (response) => {
-      if (response?.status !== 403) { void response?.body?.cancel?.().catch(() => {}); return; }
+      const status = response?.status;
       let said = '';
-      try { said = (await response.json())?.error || ''; } catch { /* not JSON */ }
-      if (!socket && said === 'engine token required') feed.say({ event: 'connection', data: { connected: false, refused: true } });
+      if (status === 403) { try { said = (await response.json())?.error || ''; } catch { /* not JSON */ } }
+      else void response?.body?.cancel?.().catch(() => {});
+      if (!socket && (status === 401 || said === 'engine token required')) feed.say({ event: 'connection', data: { connected: false, refused: true } });
     }).catch(() => {});
   }
 

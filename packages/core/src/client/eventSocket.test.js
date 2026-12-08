@@ -209,6 +209,24 @@ test("an engine that answers and refuses the page's credential is no engine of t
   port.dispose();
 });
 
+test("a service that asks who is asking refuses with a 401, read as refused; any other answer is an engine away", async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const [status, expected] of [[401, [{ connected: false }, { connected: false, refused: true }]], [426, [{ connected: false }]],
+    [403, [{ connected: false }]]]) {
+    const { FakeSocket, live } = fakeWebSocket();
+    const fetch = async () => Response.json({ error: 'no credential came with the request' }, { status });
+    const port = createEventSocket({ WebSocket: FakeSocket, base: BASE, fetch, retryMs: [1000] });
+    const heard = [];
+    port.subscribe({ places: ['recents'] }, event => heard.push(event));
+    await Promise.resolve();
+    await Promise.resolve();
+    live()[0].drop();  // never opened: asked as a plain request
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(heard.filter(({ event }) => event === 'connection').map(({ data }) => data), expected, `status ${status}`);
+    port.dispose();
+  }
+});
+
 test("the feed keeps a cursor for the watch it was given for, and forgets what no one watches", async () => {
   const feed = createEventFeed();
   const heard = [];
