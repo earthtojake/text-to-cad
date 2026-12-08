@@ -416,15 +416,8 @@ export function useRendererShell({
   // Draw is in hand, in its `pencil` or `shapes` mode: the drawing families, which share one annotation.
   const drawingFamily = toolMode === SHELL_TOOL.PENCIL || toolMode === SHELL_TOOL.SHAPES ? toolMode : null;
   const annotateToolActive = !previewing && drawingFamily !== null;
-  // A model effect in hand (`model-effects/ModelTools.jsx`): a tool of the strip, pressed, its row under
-  // the strip, over Select, which stays the mode underneath it, so a press on the model picks as Select's does. Any
-  // other tool taken up puts it down; what it set stays on the model. Never saved, as the tool in hand is not.
-  const [effectTool, setEffectTool] = useState(null);
-  const selectTool = useCallback((mode) => { setEffectTool(null); setToolMode(current => (toolModes ? toolModes.next(current, mode) : mode)); }, [toolModes, setToolMode]);
-  // A tool panel's X: back to the file's default tool (Select, where there is one), from any tool.
-  const selectDefaultTool = useCallback(() => { setEffectTool(null); setToolMode(toolModes ? toolModes.defaultMode : ""); }, [toolModes, setToolMode]);
-  const selectEffectTool = useCallback(id => { setToolMode(toolModes ? toolModes.defaultMode : ""); setEffectTool(id); }, [toolModes, setToolMode]);
-  const effectInHand = previewing ? null : effectTool;
+  const selectTool = useCallback(mode => setToolMode(current => toolModes ? toolModes.next(current, mode) : mode), [toolModes, setToolMode]);
+  const selectDefaultTool = useCallback(() => setToolMode(toolModes ? toolModes.defaultMode : ""), [toolModes, setToolMode]);
   // The annotation's undo history (`useViewerHistory.js`): ⌘Z and ⇧⌘Z, the keyboard's (there are no buttons).
   const history = useViewerHistory();
   const historyRef = useRef(history);
@@ -538,7 +531,7 @@ export function useRendererShell({
   // The view's Escape as the keyboard's ladder ends it (`onEscape`): the renderer's, told whether a tool is in hand, then
   // the tool going down. An empty Quick Edit passes its Escape on to this.
   const escapeTailRef = useRef(null);
-  escapeTailRef.current = { toolInHand: Boolean(effectInHand || (toolModes && toolMode !== toolModes.defaultMode)), selectDefaultTool };
+  escapeTailRef.current = { toolInHand: Boolean(toolModes && toolMode !== toolModes.defaultMode), selectDefaultTool };
   const escapeView = useCallback(() => {
     const { toolInHand, selectDefaultTool: putDown } = escapeTailRef.current;
     if (escapeRef.current?.({ toolInHand })) return true;
@@ -587,7 +580,7 @@ export function useRendererShell({
       fit: () => { controls.used("fit"); viewerRef.current?.resetZoom?.(); } })),
     // The zoom's keys (`pressZoomKey`): the strip's zoom (`zoomKeys`, RendererShell's); never in preview.
     zoom: () => (!previewing && !idle ? zoomKeysRef.current : null),
-    escapeActive: Boolean(escape.active || previewing || annotation.selected.length || effectInHand || (toolModes && toolMode !== toolModes.defaultMode)),
+    escapeActive: Boolean(escape.active || previewing || annotation.selected.length || (toolModes && toolMode !== toolModes.defaultMode)),
     onEscape(event) {
       // A popup opened in THIS viewer (a menu, a Select, a colour picker, Style's) owns Escape before
       // preview; another viewer's popup is not this one's business.
@@ -601,7 +594,7 @@ export function useRendererShell({
       }
       // One order in every view: what is under way (a measurement being drawn), then the tool in hand, then
       // what is picked. The renderer is told whether a tool is in hand, and leaves what is picked for a later press.
-      const toolInHand = Boolean(effectInHand || (toolModes && toolMode !== toolModes.defaultMode));
+      const toolInHand = Boolean(toolModes && toolMode !== toolModes.defaultMode);
       if (escapeRef.current?.({ toolInHand })) return;
       // A renderer that left it: the tool in hand goes down, back to the file's default (Select).
       if (toolInHand) selectDefaultTool();
@@ -711,7 +704,7 @@ export function useRendererShell({
   const projection = projectionControl(viewSettingsStore, desiredScene, value => controls.used(`projection_${value}`));
   projectionKeyRef.current = () => { projection.onChange(projection.value === "perspective" ? "orthographic" : "perspective"); return true; };
   const stripTool = ({ id, label, icon, ...rest }) => ({
-    id, label, icon, active: !previewing && !effectInHand && toolMode === id, disabled: idle, onSelect: () => selectTool(id), ...rest
+    id, label, icon, active: !previewing && toolMode === id, disabled: idle, onSelect: () => selectTool(id), ...rest
   });
   // Draw: the one strip tool that draws, over the two drawing modes (`pencil`'s freehand, `shapes`'), a plain button
   // with no menu (`annotation/toolbar.jsx`'s `drawStripTool`); the rows under the strip are its tools and the style of
@@ -726,7 +719,7 @@ export function useRendererShell({
 
   return {
     // Renderer-facing.
-    toolMode, selectTool, selectDefaultTool, effectTool: effectInHand, selectEffectTool, tools, idle, previewable, previewing, setPreviewing,
+    toolMode, selectTool, selectDefaultTool, tools, idle, previewable, previewing, setPreviewing,
     // The file's playback settings: Orbit's speed, and the routine's chosen Speed and Loop.
     playback, setPlayback,
     // Preview's Orbit, on or off: off each time preview opens.

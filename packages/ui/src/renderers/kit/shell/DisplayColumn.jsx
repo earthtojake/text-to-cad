@@ -1,3 +1,5 @@
+import { useRef, useState } from "react";
+import { Popover, PopoverContent, PopoverTrigger } from "@cad/ui/primitives/popover";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger
 } from "@cad/ui/primitives/dropdown-menu";
@@ -22,9 +24,7 @@ import { DISPLAY_COLUMN_RIGHT } from "./viewportLayout.js";
  *   kind, shortcut? }`: `kind` "menu", a button wearing the chosen option's glyph that opens its menu to its left, the
  *   chosen row's check at the row's right; or "cycle", a button wearing the option on screen (its glyph, or its word)
  *   whose press takes the next, its tooltip naming what is on screen (`hint`, else its label) and its key.
- * - **A tool** (`tools`, the strip's shape: `{ id, label, icon, active, changed, onSelect, row }`): pressed while in
- *   hand (the strip's pressed fill, its glyph the brand's), the changed dot while what it set stays and it is not; its
- *   row (`row`, while in hand) opens to the button's left, centred on it.
+ * - An effect opens a popover beside the button. Its dot reflects the model even when the popover is closed.
  *
  * Bare: no surface behind them; the muted ink of the navbar's glyphs, haloed in the picture's own tone, so they read over
  * a model; a faint foreground fill under the pointer, a little more while a menu is open. Tooltips open to the left.
@@ -113,20 +113,25 @@ function MenuButton({ group, disabled }) {
   </DropdownMenu>;
 }
 
-/** A tool of the column: pressed while in hand, its row to its left, centred on it; its dot while what it set stays. */
-function ToolButton({ tool, mobile }) {
-  const active = tool.active === true;
-  return <div className="relative flex items-center" data-view-column-tool={tool.id}>
-    <ToolbarButton label={tool.label} tooltipSide="left" active={active} disabled={tool.disabled} aria-pressed={active}
-      className={cn(DISPLAY_COLUMN_BUTTON_CLASS, tool.changed && "relative")} onClick={() => tool.onSelect()}
-      data-view-column-item={tool.id} data-changed={tool.changed ? "" : undefined}>
-      {tool.icon}
-      {tool.changed ? <ChangedDot /> : null}
-    </ToolbarButton>
-    {active && tool.row ? <div className={cn("pointer-events-auto absolute right-full top-1/2 mr-2 w-max -translate-y-1/2",
-      mobile ? "max-w-[calc(100cqw-60px)]" : "max-w-[calc(100cqw-52px)]")} data-view-column-row={tool.id}>
-      <StripTouchProvider value={mobile}>{tool.row}</StripTouchProvider>
-    </div> : null}
+function EffectButton({ tool, mobile, open, onOpenChange }) {
+  const container = useRef(null);
+  return <div ref={container} className="relative flex items-center" data-view-column-tool={tool.id}>
+    <Popover open={open} onOpenChange={onOpenChange}>
+      <PopoverTrigger asChild>
+        <ToolbarButton label={tool.label} tooltipSide="left" disabled={tool.disabled}
+          className={cn(DISPLAY_COLUMN_BUTTON_CLASS, "relative aria-expanded:bg-transparent dark:aria-expanded:bg-transparent aria-expanded:text-muted-foreground")}
+          data-view-column-item={tool.id} data-changed={tool.changed ? "" : undefined}>
+          {tool.icon}
+          {tool.changed ? <ChangedDot /> : null}
+        </ToolbarButton>
+      </PopoverTrigger>
+      <PopoverContent container={container.current} side="left" align="center" sideOffset={8} collisionPadding={8}
+        aria-label={tool.label} data-view-column-row={tool.id} data-escape-owner=""
+        className={cn("pointer-events-auto flex w-max border-0 bg-transparent p-0 shadow-none data-[state=open]:animate-none data-[state=closed]:animate-none",
+          mobile ? "max-w-[calc(100cqw-60px)]" : "max-w-[calc(100cqw-52px)]")}>
+        <StripTouchProvider value={mobile}>{tool.row}</StripTouchProvider>
+      </PopoverContent>
+    </Popover>
   </div>;
 }
 
@@ -137,6 +142,7 @@ function ToolButton({ tool, mobile }) {
  */
 export default function DisplayColumn({ groups = [], tools = [], top, mobile = false, disabled = false }) {
   const { t } = useI18n();
+  const [openEffect, setOpenEffect] = useState(null);
   const shown = groups.filter(group => group?.options?.length);
   if (!shown.length && !tools.length) return null;
   return <div role="toolbar" aria-orientation="vertical" aria-label={t("toolbar.view")}
@@ -145,6 +151,10 @@ export default function DisplayColumn({ groups = [], tools = [], top, mobile = f
     {shown.map(group => (group.kind === "menu"
       ? <MenuButton key={group.id} group={group} disabled={disabled} />
       : <CycleButton key={group.id} group={group} disabled={disabled} />))}
-    {tools.map(tool => <ToolButton key={tool.id} tool={tool} mobile={mobile} />)}
+    {tools.map(tool => <EffectButton key={tool.id} tool={tool} mobile={mobile} open={openEffect === tool.id}
+      onOpenChange={open => {
+        if (open) tool.onOpen();
+        setOpenEffect(current => open ? tool.id : current === tool.id ? null : current);
+      }} />)}
   </div>;
 }

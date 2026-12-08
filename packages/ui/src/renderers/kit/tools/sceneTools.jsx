@@ -47,7 +47,7 @@ export function useSceneTools({ shell, scene, features, state, measurable, clear
   // Clip's slider maps in the box the camera frames, in the file's unit, as `clip.at` is.
   const bounds = scene ? boundsInUnits(sceneFramingBounds(scene), scene.units) : null;
   // The model's effects: handed with the strip's tools, they stand in the display column (`RendererShell.jsx`).
-  const effects = useModelTools({ view, features, store, mesh: bounds ? { bounds } : null, disabled: shell.idle, shell });
+  const effects = useModelTools({ view, features, store, mesh: bounds ? { bounds } : null, disabled: shell.idle });
   const tools = [
     ...shell.tools.drawing.map(tool => ({ ...tool, disabled: shell.idle })),
     measurable ? shell.tools.own({ id: SCENE_MEASURE_TOOL, label: t("tool.measure"), shortcut: TOOL_SHORTCUTS.measure, icon: <MeasureIcon className="size-3.5" aria-hidden="true" />,

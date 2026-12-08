@@ -2,8 +2,8 @@ import { createToolModes } from "../kit/tools/toolModes.js";
 
 // An engine document's tools are a STEP's, in a STEP's order: Select (its filter on the chevron
 // after it), Draw (the strip's one drawing tool, over the `pencil` and `shapes` modes), Measure (its own filter after
-// it). The model's effects, Clip and Explode (where it places two or more parts), are tools as Draw is, in the display
-// column under Style and Projection: pressed, one is in hand, its row beside it, standing over Select
+// it). The model's effects, Clip and Explode (where it places two or more parts), open popovers in the display
+// column under Style and Projection
 // (`kit/tools/model-effects/ModelTools.jsx`).
 export const XBF_TOOL = Object.freeze({ SELECT: "select", PENCIL: "pencil", SHAPES: "shapes", MEASURE: "measure" });
 

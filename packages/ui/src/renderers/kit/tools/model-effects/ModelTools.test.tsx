@@ -1,4 +1,4 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { createViewSettingsStore } from '../../../../../dist/renderers/kit/view-settings/viewSettingsStore.js';
 import { resolveViewSettings } from '@cad/core/common/viewSettings.js';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
@@ -14,44 +14,42 @@ beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserv
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const neutral = () => resolveViewSettings({});
 
-// The strip as FloatingToolBar draws it (Select), the effects in the display column as the shell stands them there
-// (`RendererShell.jsx`), the effect in hand's row beside its button, as the shell keeps it (`useRendererShell`'s
-// `effectTool`: Select the mode underneath), and the model.
 function Strip({ store, settings = ['exploded', 'clip'] }: { store: ReturnType<typeof createViewSettingsStore>; settings?: string[] }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [inHand, setInHand] = useState<string | null>(null);
   const tools = useModelTools({ view: snapshot.scene.view, features: { settings }, store,
-    mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 10] } }, disabled: false, shell: { effectTool: inHand, selectEffectTool: setInHand } });
-  const select = { id: 'select', label: 'Select', icon: <span>S</span>, active: inHand === null, onSelect: () => setInHand(null) };
+    mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 10] } }, disabled: false });
+  const select = { id: 'select', label: 'Select', icon: <span>S</span>, active: true, onSelect: () => {} };
   return <><div data-testid="model">model</div><FloatingToolBar tools={[select]} /><DisplayColumn tools={tools} top="0px" /></>;
 }
 const pressed = (button: HTMLElement) => button.getAttribute('aria-pressed');
 
-it('Clip and Explode are tools of the display column, in that order: a press takes one up, pressed, its row to the button\'s left, centred on it, the drawing tools\' width', async () => {
+it('opens one effect dialog at a time and dismisses it by the trigger, Escape, or an outside press', async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0, skipHover: true });
-  const store = createViewSettingsStore();
-  render(<Strip store={store} />);
-  const explode = screen.getByRole('button', { name: 'Explode', exact: true });
-  const column = screen.getByRole('toolbar', { name: 'View controls' });
-  expect([...column.querySelectorAll('[data-view-column-item]')].map(node => node.getAttribute('aria-label'))).toEqual(['Clip', 'Explode']);
-  expect(column.contains(screen.getByRole('button', { name: 'Select' }))).toBe(false);
-  const row = () => screen.queryByRole('toolbar', { name: 'Explode controls' });
-  expect([row(), pressed(explode)]).toEqual([null, 'false']);
+  render(<Strip store={createViewSettingsStore()} />);
+  const clip = screen.getByRole('button', { name: 'Clip' });
+  const explode = screen.getByRole('button', { name: 'Explode' });
+  expect(explode.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(pressed(explode)).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   await user.click(explode);
-  // Its row: its name, the slider, the amount, Reset; no popover; the button pressed, Select not.
-  expect([...row()!.querySelectorAll('[data-slider-field-value], button[aria-label], [role=slider]')].map(node => (node as HTMLInputElement).value || node.getAttribute('aria-label')))
-    .toEqual(['Explode amount', '0', 'Reset explode']);
-  expect([row()!.closest('[data-radix-popper-content-wrapper]'), pressed(explode), pressed(screen.getByRole('button', { name: 'Select' }))]).toEqual([null, 'true', 'false']);
-  // One width with the drawing tools' row (`SUB_TOOLBAR_WIDTH_CLASS`), standing left of its button, centred on it.
-  expect(row()!.className.split(' ')).toContain(SUB_TOOLBAR_WIDTH_CLASS);
-  const place = row()!.closest('[data-view-column-row]')!;
-  expect([place.getAttribute('data-view-column-row'), place.parentElement!.contains(explode), ...['right-full', 'top-1/2', '-translate-y-1/2'].map(name => place.className.split(' ').includes(name))])
-    .toEqual(['exploded', true, true, true, true]);
-  // A press on the model leaves it in hand; Clip taken up puts Explode down, one row at a time.
+  expect(explode.getAttribute('aria-expanded')).toBe('true');
+  expect(pressed(screen.getByRole('button', { name: 'Select' }))).toBe('true');
+  const row = within(screen.getByRole('dialog', { name: 'Explode' })).getByRole('toolbar', { name: 'Explode controls' });
+  expect(row.className.split(' ')).toContain(SUB_TOOLBAR_WIDTH_CLASS);
+  expect(within(row).getByRole('slider', { name: 'Explode amount' })).toBeTruthy();
+  await user.click(clip);
+  expect(screen.queryByRole('dialog', { name: 'Explode' })).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Clip' })).toBeTruthy();
+  await user.click(clip);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(explode);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(explode);
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('dialog', { name: 'Explode' })).toBeTruthy();
   await user.click(screen.getByTestId('model'));
-  expect(row()).not.toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Clip', exact: true }));
-  expect([row(), screen.getByRole('toolbar', { name: 'Clip controls' }).className.split(' ').includes(SUB_TOOLBAR_WIDTH_CLASS), pressed(explode)]).toEqual([null, true, 'false']);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('what an effect sets stays on the model once another tool is taken up, its dot on the tile, until its Reset', async () => {
@@ -62,11 +60,11 @@ it('what an effect sets stays on the model once another tool is taken up, its do
   await user.click(explode());
   fireEvent.keyDown(screen.getByRole('slider', { name: 'Explode amount' }), { key: 'PageUp' });
   const amount = store.getSnapshot().scene.view.exploded.amount;
-  expect([store.getSnapshot().scene.view.exploded.enabled, amount > 0, explode().hasAttribute('data-changed')]).toEqual([true, true, false]);
+  expect([store.getSnapshot().scene.view.exploded.enabled, amount > 0, explode().hasAttribute('data-changed')]).toEqual([true, true, true]);
   await user.click(screen.getByRole('button', { name: 'Select' }));
   expect(screen.queryByRole('toolbar', { name: 'Explode controls' })).toBeNull();
   // Put down: still exploded, the tile's dot saying so, the button not pressed.
-  expect([store.getSnapshot().scene.view.exploded.amount, explode().hasAttribute('data-changed'), pressed(explode())]).toEqual([amount, true, 'false']);
+  expect([store.getSnapshot().scene.view.exploded.amount, explode().hasAttribute('data-changed'), pressed(explode())]).toEqual([amount, true, null]);
   // Taken up again, as it was; Reset takes it away, and the row stays up.
   await user.click(explode());
   expect(screen.getByRole('toolbar', { name: 'Explode controls' }).querySelector<HTMLInputElement>('[data-slider-field-value]')!.value).toBe(`${Math.round(amount * 100)}`);
@@ -82,7 +80,7 @@ it('each time an effect is taken up is one use of it, under its old name, and it
   await user.click(screen.getByRole('button', { name: 'Explode', exact: true }));
   fireEvent.keyDown(screen.getByRole('slider', { name: 'Explode amount' }), { key: 'PageUp' });
   await user.click(screen.getByRole('button', { name: 'Reset explode' }));
-  // A press on the tool in hand is no second use.
+  // Closing a popover counts no second use.
   await user.click(screen.getByRole('button', { name: 'Explode', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Select' }));
   await user.click(screen.getByRole('button', { name: 'Explode', exact: true }));

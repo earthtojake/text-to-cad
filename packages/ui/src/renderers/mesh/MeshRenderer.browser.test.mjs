@@ -145,7 +145,7 @@ async function exported(page, file) {
   assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
 }
 // A mesh file's strip: an STL's Select (in hand, picking its bodies) and Draw; a 3MF's Select (in hand), Draw and
-// Measure. Clip is a tool as Draw is, pressed while in hand, in the display column under the corner's control; Preview
+// Measure. Clip opens a popover in the display column under the corner's control; Preview
 // is the navbar's; the corner holds the camera's control alone.
 const STL_TOOLS = ['Select:true', 'Draw:false'];
 const THREE_MF_TOOLS = ['Select:true', 'Draw:false', 'Measure:false'];
@@ -372,28 +372,26 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   assert.deepEqual(errors, []);
 });
 
-// Clip in the display column (`DisplayColumn.jsx`): pressed, it is in hand, its glyph the brand's on the pressed fill,
-// and its row opens to the button's left, its middle on the button's; another press on Select puts it down, the dot on
-// its button saying the cut stays.
-test('Clip is the display column\'s: pressed, its row opens to the button\'s left, centred on it; put down, its dot says the cut stays', async (t) => {
+test('Clip opens a popover to its left and leaves Draw and the cut intact when Escape closes it', async (t) => {
   const { page, pane, errors } = await open(t, 'part.stl', { width: 1000 });
   await ready(pane);
   const clip = pane.locator('[data-view-column-item="clip"]');
-  assert.equal(await clip.getAttribute('aria-pressed'), 'false');
+  const draw = pane.getByRole('button', { name: 'Draw', exact: true });
+  await draw.click();
+  assert.equal(await clip.getAttribute('aria-pressed'), null);
   await clip.click();
   const row = pane.locator('[data-view-column-row="clip"]');
   await row.getByRole('slider', { name: 'Clip amount' }).waitFor();
   const [button, box] = [await clip.boundingBox(), await row.boundingBox()];
   assert.ok(box.x + box.width <= button.x - 4 && Math.abs((box.y + box.height / 2) - (button.y + button.height / 2)) < 1,
     `the row left of the button, centred on it: ${JSON.stringify({ button, box })}`);
-  const look = await clip.evaluate(node => ({ pressed: node.getAttribute('aria-pressed'), glyph: getComputedStyle(node.querySelector('svg')).color, fill: getComputedStyle(node).backgroundColor }));
-  assert.equal(look.pressed, 'true');
-  assert.notEqual(look.fill, 'rgba(0, 0, 0, 0)', `the pressed fill: ${JSON.stringify(look)}`);
+  assert.equal(await clip.getAttribute('aria-expanded'), 'true');
+  assert.equal(await draw.getAttribute('aria-pressed'), 'true');
   await row.getByRole('slider', { name: 'Clip amount' }).press('End');
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().display.clip.enabled === true);
-  await pane.getByRole('group', { name: 'Interaction tools' }).getByRole('button', { name: 'Select', exact: true }).click();
+  await page.keyboard.press('Escape');
   await row.waitFor({ state: 'detached' });
-  assert.deepEqual([await clip.getAttribute('aria-pressed'), await clip.getAttribute('data-changed'), await clip.locator('[data-tool-changed]').count()], ['false', '', 1]);
+  assert.deepEqual([await draw.getAttribute('aria-pressed'), await clip.getAttribute('aria-expanded'), await clip.locator('[data-tool-changed]').count()], ['true', 'false', 1]);
   assert.deepEqual(errors, []);
 });
 

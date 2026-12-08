@@ -108,7 +108,7 @@ async function exported(page, file) {
   assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
 }
 
-// A GLB of two nodes that draw has a GLB's every tool on its strip, Select in hand; Clip and Explode, tools as Draw is,
+// A GLB of two nodes that draw has a GLB's every tool on its strip, Select in hand; Clip and Explode
 // are the display column's, under its Style and Projection; Preview is the navbar's.
 const GLB_TOOLS = ['Select:true', 'Draw:false', 'Measure:false'];
 const GLB_COLUMN = ['display', 'projection', 'clip', 'exploded'];
@@ -465,12 +465,11 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   const chips = () => pane.locator('[data-quick-edit-refs] [data-quick-edit-ref] > button:first-child')
     .evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label')));
   // The native static export groups the rider first and the base second, both named pair.
-  // The base is n1: its 20 mm cube is x 0..20, y -20..0, z 0..20 in CAD millimetres. Picked with Clip in hand: a model
-  // effect's tool picks as Select does, and stays in hand.
+  // The outside press dismisses Clip and selects the base, which has a 20 mm cube at n1.
   await pane.getByRole('button', { name: 'Clip', exact: true }).click();
   await page.mouse.click(...at([10, -10, 20]));
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
-  assert.equal(await pane.getByRole('button', { name: 'Clip', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await pane.getByRole('button', { name: 'Clip', exact: true }).getAttribute('aria-expanded'), 'false');
   assert.deepEqual(await chips(), ['pair (n1)'], 'the shared authored name, disambiguated by its node: static.glb#n1');
 
   // Measure: two points on the base's top, 16 mm apart, each where it is pressed: a mesh's triangles are not snapped to.
@@ -488,14 +487,14 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   const width = (await page.evaluate(() => window.__cadStage().bounds)).max[0];
   await display(page, { exploded: { enabled: true, amount: 1 } });
   await page.waitForFunction(rest => window.__cadStage().bounds.max[0] > rest + 1, width);
-  // Clip taken up, pressed, its row left of its button in the display column, as wide as Draw's under the strip: its slider cuts the model, and Explode goes off
-  // (one motion at a time). A press on the model still picks, as Select's does.
+  // Clip's slider cuts the model and resets Explode. Draw keeps its controls and remains active.
   const drawWidth = await (async () => {
     await pane.getByRole('button', { name: 'Draw', exact: true }).click();
     return pane.locator('[data-annotation-controls]').evaluate(element => element.getBoundingClientRect().width);
   })();
   await pane.getByRole('button', { name: 'Clip', exact: true }).click();
-  assert.equal(await pane.getByRole('button', { name: 'Clip', exact: true }).getAttribute('aria-pressed'), 'true');
+  assert.equal(await pane.getByRole('button', { name: 'Clip', exact: true }).getAttribute('aria-expanded'), 'true');
+  assert.equal(await pane.getByRole('button', { name: 'Draw', exact: true }).getAttribute('aria-pressed'), 'true');
   const clipRow = pane.getByRole('toolbar', { name: 'Clip controls' });
   assert.equal(await clipRow.evaluate(element => element.getBoundingClientRect().width), drawWidth, 'Clip\'s row is as wide as Draw\'s');
   await page.getByRole('slider', { name: 'Clip amount' }).press('End');

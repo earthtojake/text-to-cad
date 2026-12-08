@@ -1088,11 +1088,8 @@ polyline read as Measure reads it (straight, or a flat circle about its centre);
 where its instance stands now, the pose and Explode included. A click acts at once. The first click of a
 double-click therefore selects whatever it hit, and that pick stands; the second is not a click of its own (the
 browser counts it, `xbf/clickActivation.js` holds it for the `dblclick` that owns the gesture), and the
-double-click isolates, leaves isolation or looks at what it is on. Two clicks wait the double-click window (220ms)
-instead, and a double-click drops them: one that would take the selection away (the thing selected pressed again,
-or a selected thing with Shift or a finger: `pickTakesAway`), so a double-click never shows the selection going and coming back; and one under a tool a pick
-would leave (Explode, Clip: a pick there takes up Select), so a double-click there isolates and stays in the tool.
-A lone one acts once the window has passed (under Explode or Clip, selecting and switching to Select). A press on
+double-click isolates, leaves isolation or looks at what it is on. A click that would remove a pick (the selected thing pressed again, or a selected thing with Shift or a finger:
+`pickTakesAway`) waits 220ms. A double-click cancels the pending removal. A press on
 empty space clears at once. A finger's double tap (within 300ms, its window) is a double-click and a long press the
 view's menu; a finger's tap adds to the selection, and on a selected thing takes it away.
 Every copied reference — a chip's click, ⌘C, both menus — carries the
@@ -1244,8 +1241,8 @@ renderer to the shared box and the box's element to one module.
 Clip and, for assemblies, Explode follow Projection in the display column. Each opens a row to its left
 (`kit/tools/model-effects/ModelTools.jsx`'s `useModelTools`). Explode has a slider, an amount and Reset. Clip also
 offers an axis menu with X, Y, Z, Part colours and Reverse. An edit applies the effect. Reset puts its amount back
-at zero and retains Clip's axis and settings. Escape or another tool closes the row. A dot on the button indicates
-an effect still applied. Clip's plane and slider range share the
+at zero and retains Clip's axis and settings. The trigger, Escape or an outside press closes the popover. The interaction tool stays active.
+A dot on the button indicates an applied effect. Clip's plane and slider range share the
 original bounds, unaffected by pose or Explode. The lifecycle is
 [the viewer's](viewer-ux.md#tools).
 

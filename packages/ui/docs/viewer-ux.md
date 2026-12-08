@@ -272,8 +272,8 @@ the current choice. A desktop tooltip opens to its left.
 - **3D models** show Style, Projection, Clip and Explode in that order, wherever supported. Style opens a menu on the
   left with the current mode checked. A STEP assembly offers Solid, Shaded, Parts, X-ray, Hidden line and Wireframe.
   Projection switches between Orthographic (the default) and Perspective with one press or the **5** key.
-- **Clip and Explode** open their slider rows to the left of the pressed button. Selecting another tool or pressing
-  Escape closes the row. A dot marks a closed effect with a nonzero amount. Each row has its own Reset.
+- **Clip and Explode** open a popover to the left of their button. A second press, Escape, or a press outside closes it.
+  The current tool stays active and a dot marks each applied effect. Each row has its own Reset.
 - **Boards** show Side (Top or Bottom, **Shift+F**), **2D/3D** (**3**) and Style under the zoom percentage. Style
   opens the Board, Copper, Assembly and Placement presets. Custom identifies a layer combination changed in the
   Layers tab. In 3D, Projection follows Style.
@@ -689,9 +689,8 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - Clip's cut faces are one flat orange (#e9a451), so the section reads as a section in every file and against every
     part's colour, as a CAD program's section view draws it. Part colours, off by default, fills each part's cut in
     the part's own colour instead; a person's choice is kept with the file's view. `cad` snapshots draw the same.
-  - In hand, either stands over Select: a press picks as Select does, and the camera works as always. Put down, the
-    effect stays, and the tile shows the changed dot while it is set. Reset sets the amount to 0 and keeps Clip's axis
-    and settings.
+  - Opening or closing these controls preserves Select, Draw or Measure and the applied effect. Reset sets the
+    amount to 0 and keeps Clip's axis and settings.
   - Explode is offered only where parts can separate: a STEP assembly, or a GLB with two or more rigid parts.
 - **One motion at a time.** Explode, the pose and a routine (and on a GLB or a robot, Clip) replace each other:
   setting one puts the others back at rest. None disables another's controls.
