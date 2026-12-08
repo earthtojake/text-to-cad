@@ -384,6 +384,7 @@ export default {
   "display.showGrid": "Izgarayı göster",
   "animation.tab": "Animasyon",
   "animation.motionTab": "Hareket",
+  "gsl.motionTab": "Hareket",
   "animation.clip": "Animasyon",
   "animation.sequence": "Sıra",
   "animation.time": "Zaman",

@@ -370,6 +370,7 @@ export default {
   "display.showGrid": "그리드 표시",
   "animation.tab": "애니메이션",
   "animation.motionTab": "모션",
+  "gsl.motionTab": "모션",
   "animation.clip": "애니메이션",
   "animation.sequence": "시퀀스",
   "animation.time": "시간",

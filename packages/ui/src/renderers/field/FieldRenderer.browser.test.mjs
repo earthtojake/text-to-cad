@@ -440,12 +440,12 @@ test('Clip cuts gsl\'s ball by one plane, and the field caps its own cut', async
   assert.deepEqual(errors, []);
 });
 
-test('a model that reads its clock plays in the panel\'s Animation tab, its field drawn at the time it runs to; a still one has no tab', async (t) => {
+test('a model that reads its clock plays in the panel\'s Motion tab, its field drawn at the time it runs to; a still one has no tab', async (t) => {
   served = { status: 200, body: GSL_BALL };
   const still = await open(t);
   await ready(still.pane);
   await openParameters(still.pane);
-  assert.equal(await still.pane.locator('[data-animation-section]').count(), 0, 'a still model has no Animation tab');
+  assert.equal(await still.pane.locator('[data-animation-section]').count(), 0, 'a still model has no Motion tab');
   assert.deepEqual(still.errors, []);
   await still.page.close();
 
@@ -457,11 +457,11 @@ test('a model that reads its clock plays in the panel\'s Animation tab, its fiel
   await pane.locator('[data-navbar-panel="left"]').first().waitFor();
   const shut = pane.locator('[data-navbar-panel="left"][aria-expanded="false"]');
   if (await shut.count()) await shut.click();
-  // Its tabs: Model (its one body) and Animation.
+  // Its tabs: Model (its one body) and Motion (the kit's Animation tab, named for a GSL model's clock).
   const tabs = pane.locator('[data-flat-panel]').getByRole('tab');
   await waitFor(async () => (await tabs.count()) === 2, 'the panel has its two tabs');
-  for (const name of ['Model', 'Animation']) assert.equal(await pane.locator('[data-flat-panel]').getByRole('tab', { name, exact: true }).count(), 1, name);
-  await pane.locator('[data-flat-panel]').getByRole('tab', { name: 'Animation' }).click();
+  for (const name of ['Model', 'Motion']) assert.equal(await pane.locator('[data-flat-panel]').getByRole('tab', { name, exact: true }).count(), 1, name);
+  await pane.locator('[data-flat-panel]').getByRole('tab', { name: 'Motion' }).click();
   const section = pane.locator('[data-animation-section]');
   await section.waitFor();
   assert.equal(await section.locator('[role="slider"][aria-label="Animation time"]').getAttribute('aria-valuemax'), '60');

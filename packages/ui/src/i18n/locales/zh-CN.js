@@ -371,6 +371,7 @@ export default {
   "display.showGrid": "显示网格",
   "animation.tab": "动画",
   "animation.motionTab": "运动",
+  "gsl.motionTab": "运动",
   "animation.clip": "动画",
   "animation.sequence": "序列",
   "animation.time": "时间",

@@ -5,8 +5,9 @@ import {
 import { createAnimationClock } from "../kit/tools/playbar/animationClock.js";
 import { playbackFrameTime, usePlaybackFrames } from "../kit/tools/playbar/usePlaybackFrames.js";
 
-// A GSL model that reads its clock (`time`, the payload's `timed`) is played as one routine of the panel's Animation
-// tab: its time, from 0 to FIELD_TIME_SPAN seconds and round again, written into the field's block
+// A GSL model that reads its clock (`time`, the payload's `timed`) is played as one routine of the panel's Motion
+// tab (the kit's Animation tab, named by the runtime's `tabTitle`): its time, from 0 to FIELD_TIME_SPAN seconds and
+// round again, written into the field's block
 // (`scene.setTime`) and drawn, nothing built. A model's time has no end of its own: the span is the playbar's.
 export const FIELD_TIME_SPAN = 60;
 const ROUTINE_ID = "field:time";
@@ -19,8 +20,9 @@ const REST = Object.freeze({ enabled: false, playing: false, elapsedSec: 0, spee
  * @param {{ setTime(seconds: number): boolean, timed: boolean } | null} scene
  * @param {string} label  The routine's name, as the tab lists it.
  * @param {() => void} requestFrame  Asks the viewport for a frame.
+ * @param {string} [tabTitle]  The tab's name.
  */
-export function useFieldClock(scene, label, requestFrame) {
+export function useFieldClock(scene, label, requestFrame, tabTitle = "") {
   const clock = useMemo(() => createAnimationClock(), []);
   const timed = Boolean(scene?.timed);
   const clips = useMemo(() => (timed ? [{ id: ROUTINE_ID, label, duration: FIELD_TIME_SPAN }] : []), [timed, label]);
@@ -116,11 +118,11 @@ export function useFieldClock(scene, label, requestFrame) {
   useEffect(() => { if (!state.playing) frameRef.current?.(state.enabled ? state.elapsedSec : 0); }, [state.elapsedSec, state.playing, state.enabled]);
 
   return useMemo(() => (clips.length ? {
-    clips, activeClipId: ROUTINE_ID, enabled: state.enabled, playing: state.playing,
+    clips, tabTitle, activeClipId: ROUTINE_ID, enabled: state.enabled, playing: state.playing,
     elapsedSec: state.elapsedSec, speed: state.speed, loopEnabled: state.loopEnabled,
     clock, showRestart: false,
     onClipSelect, onPlayToggle, onRestart, onScrub, onRelease, savePlayback, resetPlayback, restorePlayback,
     onSpeedChange: (speed) => update({ speed: clampAnimationSpeed(speed) }),
     onLoopToggle: (loopEnabled) => update({ loopEnabled: loopEnabled !== false })
-  } : null), [clips, state, clock, onPlayToggle, onRestart, onScrub, onRelease, savePlayback, resetPlayback, restorePlayback, update]);
+  } : null), [clips, tabTitle, state, clock, onPlayToggle, onRestart, onScrub, onRelease, savePlayback, resetPlayback, restorePlayback, update]);
 }

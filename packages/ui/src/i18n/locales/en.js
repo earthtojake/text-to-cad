@@ -387,6 +387,7 @@ export default {
   "display.showGrid": "Show grid",
   "animation.tab": "Animation",
   "animation.motionTab": "Motion",
+  "gsl.motionTab": "Motion",
   "animation.clip": "Animation",
   "animation.sequence": "Sequence",
   "animation.time": "Time",

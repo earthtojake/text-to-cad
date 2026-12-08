@@ -370,6 +370,7 @@ export default {
   "display.showGrid": "グリッドを表示",
   "animation.tab": "アニメーション",
   "animation.motionTab": "モーション",
+  "gsl.motionTab": "モーション",
   "animation.clip": "アニメーション",
   "animation.sequence": "シーケンス",
   "animation.time": "時間",

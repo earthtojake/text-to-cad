@@ -332,7 +332,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
-| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Animation (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid, Shaded, X-ray; Parts where it returns several bodies), Background, Show grid | Axis balls or cube | Yes |
+| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid, Shaded, X-ray; Parts where it returns several bodies), Background, Show grid | Axis balls or cube | Yes |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -484,8 +484,8 @@ A STEP with movable joints, and a robot with joints it can drive, have a Joints 
 ### Animation
 
 A GLB with animations, an engine document's motions without joints (the tab is then "Motion"), or a GSL model that
-reads its clock (`time`; its one routine is "Time", 0 to 60 seconds, the model drawn at the time it runs to) has this
-tab, last.
+reads its clock (`time`; the tab is then "Motion", its one routine "Time", 0 to 60 seconds, the model drawn at the time
+it runs to) has this tab, last.
 
 - Its rows: the routine (a dropdown, "Animation", or "Sequence" for a motion), where a choice plays from its start;
   the transport, a Play/Pause tile and a scrubber filling the row, with no time readout; Speed ("1×"); and Loop, a
