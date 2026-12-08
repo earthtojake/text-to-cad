@@ -2,6 +2,7 @@ import { useI18n } from "@cad/ui/i18n";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { cn } from "@cad/ui/utils";
 
+import { NAVBAR_CONTROLS_CLASS } from "../../lib/navbarRow.js";
 import { useViewerMobile } from "../responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
 import { DiscordMark } from "./brandMarks.jsx";
@@ -56,7 +57,7 @@ export function CommunityButtons({ links = null, community = null }) {
   const openDonate = event => { usage.used("donate"); follow?.(event); };
   const openDiscord = event => { usage.used("discord"); follow?.(event); };
   // One of the row's controls each: the row's gap between them (`lib/navbarRow.js`), and no margin of the group's own.
-  return <div className="flex shrink-0 items-center gap-2" data-navbar-community="">
+  return <div className={NAVBAR_CONTROLS_CLASS} data-navbar-community="">
     {donate ? <a href={links.donate} target="_blank" rel="noreferrer" onClick={openDonate} data-community="donate"
       className={cn(DONATE_CLASS, BRAND_CLASS)}>
       <DonateMark />{t("community.donate")}

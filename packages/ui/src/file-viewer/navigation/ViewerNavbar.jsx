@@ -57,7 +57,7 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
 /**
  * The left of the row: the logo, Back, Forward and the ⋯, one kind of control — transparent until
  * the pointer is on it or its menu is open, then the same accent — and none but the logo with a tooltip: each
- * other says what it is. They sit edge to edge, spaced by their own padding alone, on a desktop and a phone alike: the logo,
+ * other says what it is. They sit 4px apart, on a desktop and a phone alike: the logo,
  * Back, Forward and the ⋯ in the control's tiles (the tool strip's: 28px, a phone's 36px), the name's text a control's
  * padding less 4px in from its edges (4px, a phone's 6px). Their fill is `hover:` (only where the pointer hovers) or an open
  * menu's, their ring `focus-visible:`, so a tap leaves neither.
@@ -115,7 +115,7 @@ const HISTORY_CLASS = cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-fo
 function HistoryButtons({ viewHistory }) {
   const { t } = useI18n();
   const usage = useControlUsage();
-  return <span className="flex shrink-0 items-center" data-navbar-history="">
+  return <span className={NAVBAR_CONTROLS_CLASS} data-navbar-history="">
     <button type="button" aria-label={t("navbar.back")} disabled={!viewHistory.canGoBack} onClick={() => { usage.used("navbar_back"); viewHistory.back(); }} className={HISTORY_CLASS}>
       <ArrowLeft className="size-3.5" aria-hidden="true" />
     </button>
@@ -216,7 +216,7 @@ function FileName({ path, name: given }) {
 }
 
 /** Home's column, the grid's (`styles/globals.css`'s `.cad-library-content`): 1128px at most, 24px gutters. */
-const HOME_COLUMN_PX = 1128, HOME_GUTTER_PX = 24, HOME_CLEAR_PX = 8, HOME_MARK_PX = 16, HOME_ROW_PAD_PX = 8;
+const HOME_COLUMN_PX = 1128, HOME_GUTTER_PX = 24, HOME_CLEAR_PX = 4, HOME_MARK_PX = 16, HOME_ROW_PAD_PX = 8;
 // The home's row is a size container (`cad-navbar`), so its search folds to its icon on the row's width, not the window's.
 const HOME_ROW_STYLE = Object.freeze({ containerType: "inline-size", containerName: "cad-navbar" });
 
@@ -320,15 +320,15 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
   const homing = Boolean(homeSlots && !file);
   const homeInsets = useHomeColumn(header, trail, homing);
   // The row's controls at THE scale (`globals.css`), one rule on a desktop and a phone: the logo, the toggle, the name
-  // and its ⋯, edge to edge, each the control tall, every icon centred in its tile.
-  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
+  // and its ⋯, 4px apart, each the control tall, every icon centred in its tile.
+  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center gap-1 overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
     {/* The logo first, on every page, so the way home never moves; then the panel's toggle where the file has a panel
-        (the home has none), edge to edge with it as the row's other controls are. */}
+        (the home has none). */}
     {onHome || menu ? <Logo onHome={onHome} href={homeHref} menu={menu} /> : null}
     {file && panels?.left ? <span className="flex shrink-0 items-center"><PanelToggleButton toggle={panels.left} /></span> : null}
     {/* A phone's row has no room for them: Back and Forward are a desktop's alone. */}
     {history && !mobile ? <HistoryButtons viewHistory={history} /> : null}
-    {file ? <span className="flex min-w-0 items-center">
+    {file ? <span className="flex min-w-0 items-center gap-1">
       <FileName path={file} name={name} />
       {fileMenu ? <FileMenu {...fileMenu} /> : null}
     </span> : null}
@@ -343,10 +343,10 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
       style={homing ? { ...HOME_ROW_STYLE, ...(homeInsets ? { paddingLeft: HOME_ROW_PAD_PX + homeInsets.left } : null) } : undefined}>
       {leadNav}
       {/* Over the home: "Recent" and its count after the logo, the search and Open at the column's right. */}
-      {homing ? <div className="flex min-w-0 flex-1 items-center justify-between gap-2" data-navbar-home=""
+      {homing ? <div className="flex min-w-0 flex-1 items-center justify-between gap-1" data-navbar-home=""
         style={homeInsets?.right ? { marginRight: homeInsets.right } : undefined}>
-        <div ref={homeSlots.left} className="flex min-w-0 items-center" data-navbar-home-left="" />
-        <div ref={homeSlots.right} className="flex shrink-0 items-center gap-2" data-navbar-home-right="" />
+        <div ref={homeSlots.left} className="flex min-w-0 items-center gap-1" data-navbar-home-left="" />
+        <div ref={homeSlots.right} className={NAVBAR_CONTROLS_CLASS} data-navbar-home-right="" />
       </div> : null}
       <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
         {trailing}
@@ -354,7 +354,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
         {menu ? <SettingsButton menu={menu} /> : null}
         {/* The view's settings, the view's own (Display, then Preview where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
-        {file && viewSlot ? <div ref={viewSlot} className="flex shrink-0 items-center gap-2 empty:hidden" data-navbar-view="" /> : null}
+        {file && viewSlot ? <div ref={viewSlot} className={cn(NAVBAR_CONTROLS_CLASS, "empty:hidden")} data-navbar-view="" /> : null}
         {actions}
         {update}
       </div>

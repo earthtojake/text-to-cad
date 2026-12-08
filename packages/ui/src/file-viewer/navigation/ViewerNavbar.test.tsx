@@ -1,5 +1,7 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRef } from 'react';
+import { ViewerElementContext } from '../../../dist/host/context.js';
 import { ViewerNavbar } from '../../../dist/file-viewer/navigation/ViewerNavbar.js';
 import { ControlUsageProvider } from '../../../dist/usage/controls.js';
 
@@ -55,6 +57,67 @@ it("hints Home under the logo, and Settings where it opens Settings", () => {
     render(<ViewerNavbar file={FILE} menu={menu} />);
     expect(hint()).toBe('Settings');
   } finally { vi.useRealTimers(); }
+});
+
+it.each([
+  { platform: 'darwin', file: undefined, home: () => {}, modifier: 'metaKey', aria: 'Meta+,' },
+  { platform: 'linux', file: FILE, home: () => {}, modifier: 'ctrlKey', aria: 'Control+,' },
+  { platform: 'win32', file: FILE, home: undefined, modifier: 'ctrlKey', aria: 'Control+,' },
+])('opens Settings with the $platform shortcut and returns focus to the cog', async ({ platform, file, home, modifier, aria }) => {
+  render(<ViewerNavbar file={file} onHome={home} menu={{ ...menu, platform }} />);
+  const cog = document.querySelector<HTMLButtonElement>('[data-navbar-settings]')!;
+  expect(cog.getAttribute('aria-keyshortcuts')).toBe(aria);
+  const key = (target: Element, modifiers: object) => fireEvent.keyDown(target, { key: ',', ...modifiers });
+  const chord = { [modifier]: true };
+  expect(key(document.body, { [modifier === 'ctrlKey' ? 'metaKey' : 'ctrlKey']: true })).toBe(true);
+  expect(key(document.body, { ...chord, shiftKey: true })).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(key(document.body, chord)).toBe(false);
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+  expect(key(dialog, chord)).toBe(true);
+  expect(cog.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  await waitFor(() => expect(document.activeElement).toBe(cog));
+});
+
+it('routes the shortcut to the focused viewer and leaves editors and other panes alone', async () => {
+  const first = createRef<HTMLDivElement>(), second = createRef<HTMLDivElement>();
+  const pane = (ref: typeof first) => <ViewerElementContext.Provider value={ref}>
+    <div className="text-to-cad-file-viewer" ref={ref} tabIndex={-1}>
+      <ViewerNavbar menu={{ ...menu, platform: 'linux' }} /><input /><div contentEditable />
+    </div>
+  </ViewerElementContext.Provider>;
+  render(<>{pane(first)}{pane(second)}<button>Host action</button></>);
+  const press = (target: Element) => fireEvent.keyDown(target, { key: ',', ctrlKey: true });
+  for (const target of [document.body, screen.getByRole('button', { name: 'Host action' }), first.current!.querySelector('input')!, second.current!.querySelector('[contenteditable]')!]) {
+    expect(press(target)).toBe(true);
+  }
+  expect(screen.queryByRole('dialog')).toBeNull();
+  second.current!.focus();
+  expect(press(second.current!)).toBe(false);
+  await screen.findByRole('dialog', { name: 'Settings' });
+  expect([first, second].map(ref => ref.current!.querySelector('[data-navbar-settings]')!.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+});
+
+it('routes a framed viewer’s background chord only after a press inside it', () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const doc = frame.contentDocument!;
+  const root = createRef<HTMLDivElement>();
+  const mount = doc.body.appendChild(doc.createElement('div'));
+  const { unmount } = render(<ViewerElementContext.Provider value={root}>
+    <div ref={root} className="text-to-cad-file-viewer"><ViewerNavbar menu={{ ...menu, platform: 'linux' }} /><canvas /></div>
+  </ViewerElementContext.Provider>, { container: mount });
+  try {
+    const press = () => fireEvent.keyDown(doc.body, { key: ',', ctrlKey: true });
+    expect(press()).toBe(true);
+    fireEvent.pointerDown(root.current!.querySelector('canvas')!);
+    expect(press()).toBe(false);
+    expect(root.current!.querySelector('[data-navbar-settings]')!.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    unmount();
+    frame.remove();
+  }
 });
 
 it("opens Settings from the logo where the host has no home, and has no logo with neither a home nor Settings", async () => {

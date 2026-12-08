@@ -84,7 +84,7 @@ const mesh = 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvert
 // A phone's scale (`globals.css`, `docs/design-system.md`, "Two scales"): the primitives read the tokens, so at the phone
 // breakpoint every control is 36px and every text 2px over the desktop's, from the navbar to the strip (15/20), a menu
 // and the panel's tabs (14/20);
-// the navbar's left end edge to edge on the row's inset; a finger's tap leaves no fill or ring behind.
+// the navbar's left controls 4px apart inside the row's inset; a finger's tap leaves no fill or ring behind.
 test('a phone\'s scale: the primitives read the tokens (36px controls, each text 2px up), and a tap leaves no fill or ring', async (t) => {
   const origin = await serve(t);
   const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
@@ -103,8 +103,8 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
       gaps: boxes.slice(1).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1) };
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
-  // The logo first on the row's 8px, the toggle right after it, the name and its ⋯: edge to edge.
-  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [0, 0, 0], centred: true }, 'the left end, regular');
+  // The logo first on the row's 8px, the toggle right after it, the name and its ⋯, all 4px apart.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [4, 4, 4], centred: true }, 'the left end, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { ToolbarTooltipScope } from "@cad/ui/primitives/toolbar-button";
 import { cn } from "@cad/ui/utils";
-import { NAVBAR_ROW_CLASS } from "../../../lib/navbarRow.js";
+import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../../lib/navbarRow.js";
 import { SETTINGS_CARD_GAP_PX, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
 
 /** How long Preview's chrome stays up after the pointer last moved, as a video player's controls do:
@@ -192,8 +192,8 @@ function PreviewBar({ name, controls, idle, scheme }) {
     className={cn(NAVBAR_ROW_CLASS, "pointer-events-none absolute inset-x-0 top-0 z-30 justify-between border-transparent bg-transparent text-foreground", scheme, PREVIEW_FADE_CLASS,
       shown ? "opacity-100" : "opacity-0")}>
     <span data-preview-name="" className={cn("min-w-0 truncate px-1 text-sm text-foreground", reach)}>{name}</span>
-    {/* Its controls stand where the navbar's view buttons stood (`NavbarViewControls.jsx`): 2px apart, so Preview
+    {/* Its controls stand where the navbar's view buttons stood (`NavbarViewControls.jsx`): 4px apart, so Preview
         settings' cube is where Display's was. */}
-    {controls ? <div data-preview-controls="" className={cn("flex shrink-0 items-center gap-0.5", reach)}>{controls}</div> : null}
+    {controls ? <div data-preview-controls="" className={cn(NAVBAR_CONTROLS_CLASS, reach)}>{controls}</div> : null}
   </div>;
 }

@@ -72,7 +72,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   under it, the same over every file and the home (`ViewerNavbar.jsx`, `navbarRow.js`).
 - It is there from the first paint: the web page draws a static bar before its script runs, then `StartingView.tsx`
   draws the real frame, toggle, logo and name included. Why: nothing appears or moves as the app takes over.
-- **Left**, edge to edge: the logo (Home); the panel toggle (over a file that has a panel); Back and Forward where
+- **Left**, 4px apart: the logo (Home); the panel toggle (over a file that has a panel); Back and Forward where
   the host keeps the view's history (the CAD app; desktop only, disabled with nowhere to go); the file's name, plain
   text (no glyph, no menu); its ⋯. Over the home: the logo, then "Recent" and its count. Past the toggle they have no
   fill at rest, the accent fill on hover and while their menu is open, and no tooltip, since each says what it is.
@@ -84,7 +84,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   file says comes first, nearest the file's name; then what is always there and the same everywhere (the community's
   and the person's); then the view's; then the host's, at the edge. They are one row: each the control tall (28px;
   36px on a phone; Discord the icon buttons' square, Donate as tall with its words; the update button its own 24px), and
-  8px apart (the row's own gap and side padding), every pair alike, with no margin round a group (`lib/navbarRow.js`). The trailing controls keep the row's
+  4px apart, with 8px padding at the row's sides, every pair alike, with no margin round a group (`lib/navbarRow.js`). The trailing controls keep the row's
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
@@ -107,7 +107,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 - The panel toggle is a 28px tile with the sidebar glyph, the same neutral button open or shut (`aria-expanded` says
   which; the panel beside the model already shows it). Its tooltip, "Show panel" or "Hide panel" with ⌘\, opens to its
   right and hides while the panel peeks.
-- Display and Preview are control-sized tiles (28px; 36px on a phone) 8px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
+- Display and Preview are control-sized tiles (28px; 36px on a phone) 4px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
   muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
   navbar is hidden, and Preview's own bar, transparent over the picture, stands in its place.
 - **The Settings cog** (`navigation/SettingsButton.jsx`), over every file and the home, in both hosts, also while a
