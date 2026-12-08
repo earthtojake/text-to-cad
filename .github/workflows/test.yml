@@ -6,7 +6,7 @@
 #
 # The tiers:
 #   static     every change, nothing installed: the version and tree checks, the light contracts,
-#              the API's handler's and the share service's tests.
+#              the API's handler's tests.
 #   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills, hosted, api.
 #   platform   the packages' suites on Windows.
 #   integration  fea, kicad, blender, packaging, viewer-e2e: each with what it drives installed.
@@ -137,7 +137,7 @@ jobs:
   # a release, only a branch of this repository may carry one, and only to a version past the
   # target's and the latest tag: scripts/release/check-pr-version.sh); the tracked tree's rules;
   # the light contracts -- the policy tests and skill suites that read only the repository's
-  # text, where one that needs more fails; and the API's and the share service's tests, which install nothing.
+  # text, where one that needs more fails; and the API's tests, which install nothing.
   static:
     name: static
     runs-on: ubuntu-latest
@@ -193,9 +193,6 @@ jobs:
 
       - name: Run the API tests
         run: scripts/test/test-api.sh
-
-      - name: Run the share service's tests
-        run: scripts/test/test-share.sh
 
   # ---- unit and platform: the packages' suites ---------------------------------------------------
 

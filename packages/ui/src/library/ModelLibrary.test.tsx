@@ -1764,12 +1764,12 @@ it("lists a starred file that is gone as unavailable, which can be unstarred; an
   expect((await screen.findByText('Not every file is listed: only the most recent are shown.')).hasAttribute('data-library-truncated')).toBe(true);
 });
 
-it("is flat by the host's configuration: one place of every document, no star or project, the host's own actions asked first, and its welcome", async () => {
+it("takes the host's own actions after its own, a document's note, and the host's welcome", async () => {
   const performed: string[] = [];
   const action = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: id, perform: vi.fn(async () => { performed.push(id); }), ...extra });
   const remove = action('Delete…', { destructive: true, confirm: { title: 'Delete it?', description: 'It goes for good.', action: 'Delete' } });
   const copy = action('Copy share link');
-  const options = { flat: true, actions: (row: HomeRow) => (row.id === 'id-shared.stl' ? [copy, remove] : [remove]),
+  const options = { actions: (row: HomeRow) => (row.id === 'id-shared.stl' ? [copy, remove] : [remove]),
     note: (row: HomeRow) => (row.id === 'id-shared.stl' ? 'Shared' : null), welcome: <p data-host-welcome="">Connect an agent</p> };
   // A menu a render, as a second menu opened in one jsdom render stays shut (`menu`).
   const shown = async (name: string) => {
@@ -1779,21 +1779,16 @@ it("is flat by the host's configuration: one place of every document, no star or
     return menu(name);
   };
   let open = await shown('shared.stl');
-  // One place, Models, and no Starred or Projects.
-  const sidebar = screen.getByRole('navigation', { name: 'Places' });
-  expect([...sidebar.querySelectorAll('[data-place]')].map(row => [row.getAttribute('data-place'), row.textContent])).toEqual([['recents', 'Models']]);
-  expect(within(sidebar).queryByRole('heading', { level: 2 })).toBeNull();
-  expect(screen.getByRole('main').querySelector('h1')?.textContent).toBe('Models');
-  // No star, by the card or in its menu; the host's actions after Open, a destructive one after a separator.
-  expect(screen.queryByRole('button', { name: 'Star' })).toBeNull();
+  // The home's own places and items, the host's actions after them, a destructive one after a separator.
+  expect([...screen.getByRole('navigation', { name: 'Places' }).querySelectorAll('[data-place]')].map(row => row.textContent)).toEqual(['Recents', 'Starred']);
   expect(document.body.textContent).toContain('Shared');
-  expect(items(open)).toEqual(['Open', 'Copy share link', 'Delete…']);
+  expect(items(open)).toEqual(['Open', 'Star', 'Copy share link', 'Delete…']);
   expect(open.querySelectorAll('[role=separator]').length).toBe(1);
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Copy share link' })); });
   expect(performed).toEqual(['Copy share link']);
   // One that asks first does nothing until its dialog is answered: Cancel does nothing, its action does it.
   open = await shown('plain.step');
-  expect(items(open)).toEqual(['Open', 'Delete…']);
+  expect(items(open)).toEqual(['Open', 'Star', 'Delete…']);
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Delete…' })); });
   let dialog = await screen.findByRole('alertdialog');
   expect(within(dialog).getByText('It goes for good.')).toBeTruthy();
@@ -1811,7 +1806,7 @@ it("is flat by the host's configuration: one place of every document, no star or
   expect(await screen.findByText('Connect an agent')).toBeTruthy();
   expect(screen.queryByText('Nothing here yet')).toBeNull();
   // The page is the welcome's: no title of the place over it, and no search of a list with nothing in it.
-  expect([screen.queryByRole('heading', { name: 'Models' }), screen.queryByRole('searchbox'), document.querySelector('[data-library-head]')]).toEqual([null, null, null]);
+  expect([screen.queryByRole('heading', { name: 'Recents' }), screen.queryByRole('searchbox'), document.querySelector('[data-library-head]')]).toEqual([null, null, null]);
   cleanup();
   // The engine's home, with no options, keeps its star and its places.
   render(<ModelLibrary library={library([model('plain.step')])} />);

@@ -1,5 +1,5 @@
 {
- "about": "Paths, each with whether a share's manifest takes it among its files or its source (path) and among its source (source); and pairs of paths with whether they are one file where a system compares names without their case (collisions): the rules cad share, cad import, the service and the page each apply, held to this one table by a test of each.",
+ "about": "Paths, each with whether a share takes it among its files or its source (path) and among its source (source); and pairs of paths with whether they are one file where a system compares names without their case (collisions): the rules cad share and cad import apply, held to this table by test_share_source.py.",
  "names": [
   [
    "\u017fitecustomize.py",

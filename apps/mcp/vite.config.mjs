@@ -186,9 +186,8 @@ const { version } = JSON.parse(fs.readFileSync(new URL('package.json', import.me
 const licenses = thirdPartyLicenses();
 
 /**
- * The build of one page of the CAD app (`page`, its entry), folded into it and into `app.js` beside it in `outDir`:
- * the computer's app (index.html, into dist), and the hosted service's (hosted.html, into dist/hosted:
- * vite.hosted.config.mjs), which the hosted MCP server serves the same shell (shell.html) as its resource.
+ * The build of the CAD app's page (`page`, its entry, index.html), folded into it and into `app.js` beside it in
+ * `outDir` (dist), which the shell (shell.html) loads, the computer's `cad mcp` and the hosted MCP server alike.
  */
 export function cadAppConfig({ page = 'index.html', outDir = 'dist' } = {}) {
   return defineConfig({

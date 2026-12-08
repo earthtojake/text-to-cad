@@ -18,8 +18,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | `apps/web/` | The viewer's React client, which the viewer serves |
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
 | `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics and a failed install's one report) |
-| `apps/share/` | The earlier share service: a Cloudflare Worker that kept a shared document's files (the file and its assets, and a model's source), encrypted, for 7 days, and served the viewer that opens them and the files as a zip; `apps/hosted`'s tests hold its zips to this Worker's. `cad push` and `cad clone` speak `apps/hosted` |
-| `apps/hosted/` | `cad-fun`, the hosted service: the Cloudflare Worker for accounts, their files, builds and shares on `cad.fun` and the remote MCP server on `mcp.cad.fun`; built so far: its router, names, bindings and tables; signing in (GitHub, Google, an email code), sessions, the OAuth authorization server with the device flow `cad login` speaks, personal tokens, and the account, read and deleted; an account's files, uploads and shares, and the viewer's pages of a document and a share; its machine (the image, its runner, the queue and meter), builds, reads and export links; a share cloned; and the MCP server, its tools (the verb tools from the catalogue's copy), views and tasks for long builds; its Terms of Use and Privacy Policy; reports, its acceptable use page, and takedowns and suspensions by its operator; and its deploy, to staging or production, by `Deploy Hosted` ([docs/design/hosted.md](docs/design/hosted.md)); beside it, `apps/hosted/aws`, the service on AWS in Python that replaces it, the local viewer service's API over S3, DynamoDB and Lambda behind CloudFront, built so far: its storage, its API function's first routes, sign-in and the account, its event socket, its stack and its deploy ([apps/hosted/aws](apps/hosted/aws/README.md)) |
+| `apps/hosted/` | `cad.fun`, the hosted service: the local viewer service's API for accounts' documents, kept in S3 and DynamoDB and answered by Lambda behind CloudFront (`apps/hosted/aws`, in Python); built so far: its storage, documents and their sharing by link, signing in (GitHub, Google, an email code), sessions, the OAuth authorization server with the device flow `cad login` speaks, personal tokens, and the account, read and deleted; its event socket; the viewer's page of an account's home and a document; the MCP server's account tools; its front pages, Terms of Use, Privacy Policy and acceptable use rules (`apps/hosted/site`); suspensions by its operator; its stack and its deploy ([apps/hosted](apps/hosted/README.md), [docs/design/hosted.md](docs/design/hosted.md)) |
 | `models/` | Sample models, built by hand; no test reads what they build |
 | `scripts/` | Durable repo commands, by purpose: `test/`, `bundle/`, `release/`, `install/`, `bench/` |
 | `tests/` | Every test suite, grouped by what it tests; `tests/python/global/` holds the policy tests |
@@ -39,7 +38,6 @@ Read the one document for what you are changing, then the link it gives you. Not
 | The viewer or shared JS | [apps/web](apps/web/README.md), [packages/ui](packages/ui/README.md) (its [design system](packages/ui/docs/design-system.md) binds the tokens, the two scales, the components and touch; its [viewer layout](packages/ui/docs/viewer-ux.md), what goes where and why, and the patterns), [packages/core](packages/core/README.md) |
 | The CAD app | [apps/mcp](apps/mcp/README.md) |
 | The docs site or the API | [apps/docs](apps/docs/README.md), [apps/api](apps/api/README.md) |
-| The share service | [apps/share](apps/share/README.md) |
 | The hosted service | [apps/hosted](apps/hosted/README.md), then [its design page](docs/design/hosted.md) |
 | A test or a CI job | [Testing](docs/contributing/testing.md) |
 | Install, update or plugin distribution, an agent app's row | [Decisions](docs/contributing/decisions.md), [docs/install.md](docs/install.md); for an app, [Test In Agent Apps](CONTRIBUTING.md#test-in-agent-apps) |
@@ -139,9 +137,9 @@ Run the smallest check that covers the change, then the broader one before hand-
 | Python | `scripts/test/test-python.sh <test files>`; `--select packages\|viewer\|skills\|all` for a suite |
 | Shared JS or the viewer | `npm run build:packages`, then `scripts/test/test-js.sh --select core\|ui\|web\|mcp\|all` |
 | What the bundlers consume | `scripts/bundle/bundle.sh --check` |
-| The docs site, the API, the share service | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` and `run test:worker`, `npm --prefix apps/share test` |
+| The docs site, the API | `npm --prefix apps/docs run check`, `npm --prefix apps/api test` and `run test:worker` |
 | The hosted service | `scripts/test/test-hosted.sh` (after `npm ci`) |
 | A skill's behaviour | `scripts/bench/skill_ab.py` ([Writing a skill](docs/contributing/writing-a-skill.md#test-a-large-change-ab)) |
-| The JS, API, share, hosted, Python and policy suites in one run | `scripts/test/test.sh` (CI runs more: [Testing](docs/contributing/testing.md#ci)) |
+| The JS, API, hosted, Python and policy suites in one run | `scripts/test/test.sh` (CI runs more: [Testing](docs/contributing/testing.md#ci)) |
 
 CI runs one job per concern, only where a change reaches it; `main` requires the single check `CI`.

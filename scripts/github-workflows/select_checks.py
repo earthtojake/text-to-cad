@@ -10,7 +10,7 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed), the API's handler's and the share service's tests run on every
+LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's handler's tests run on every
 change, so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
@@ -216,7 +216,6 @@ RULES: tuple[Rule, ...] = (
     # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
     # tested in workerd.
     Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
-    Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
     # The hosted service: its front pages' tests and its site's build's, and its service on AWS's, the deploy script's
     # package among them.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "tests/python/hosted/**", "scripts/deploy/**"),
@@ -318,11 +317,11 @@ RULES: tuple[Rule, ...] = (
     # manifests, configs and root prose, the manual benchmarks, and the sample models, whose tracked
     # sources a light contract alone reads.
     Rule((
-        "scripts/test/test-api.sh", "scripts/test/test-share.sh", "scripts/test/test.sh",
+        "scripts/test/test-api.sh", "scripts/test/test.sh",
         "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
-        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
+        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",
         ".github/workflows/deploy-hosted-aws.yml",
         ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",

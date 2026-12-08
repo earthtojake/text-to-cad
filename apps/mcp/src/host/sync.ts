@@ -9,12 +9,6 @@ export const SYNC_MIN_MS = 250;
 export const SYNC_MAX_MS = 60_000;
 // Syncs failing in a row before a view says its server is gone (about seven seconds, with the backoff).
 export const LOST_AFTER = 4;
-/**
- * How often a view no one sees syncs where its server cannot be told it is unseen (the hosted service's, which forgets
- * a view it has not heard from in a minute): inside that minute, so the agent's shows still reach it. It exists only for
- * such a server: one that takes `seen: false` keeps an unseen view, and the view asks nothing until it is seen.
- */
-export const HIDDEN_SYNC_MS = 30_000;
 
 /** How long to wait after an answer that said `nextSyncMs`: what it said, within bounds; else `SYNC_MS`. */
 export function paceOf(nextSyncMs: unknown): number {
@@ -70,7 +64,7 @@ export function viewVisibility(page: Document = globalThis.document): ViewVisibi
 export interface Synced { again?: boolean; nextSyncMs?: unknown }
 
 /**
- * A view's ONE sync loop, which the computer's views and the hosted service's share: `call` makes one sync (`seen`,
+ * A view's ONE sync loop: `call` makes one sync (`seen`,
  * whether anyone can see the view) and says how it went; the loop asks again at the pace the answer set (`paceOf`),
  * at once where it brought the agent's shows, and after a failure a little later each time (`LOST_AFTER` in a row say
  * the server is gone, `connection(false, what it said)`; the next answer that it is back). While no one sees the view
@@ -216,40 +210,5 @@ export function createViewSync(server: Pick<Server, 'sync'>,
     subscribe: (watched, onEvent) => feed.subscribe(watched, onEvent as (event: unknown) => void),
     focus() { focused = true; loop.now(); },
     run(signal) { void loop.run(signal); },
-  };
-}
-
-/** What the hosted `cad_show` asked of the view: a document, by its id, name and page, and what that page is of. */
-export interface HostedShow { document: string; name: string; link: string; kind: 'document' | 'share' }
-export interface HostedSyncReply { show: HostedShow | null; revisions: Record<string, number>; nextSyncMs?: number }
-
-/**
- * A view's one call to the hosted MCP server (`cad_sync`), on the same loop as the computer's views: up go its id,
- * what it shows (a document's or share's id) and the documents it follows (`watch`); back come what `cad_show` asked
- * of it since (`show`, once) and the current revision of each document it follows (`revisions`), which tell the view a
- * rebuild moved its document on, so it asks for nothing on a timer of its own. Its server cannot be told no one sees
- * the view, and forgets one it has not heard from in a minute: unseen, it asks each `HIDDEN_SYNC_MS`.
- */
-export function createHostedSync(bridge: Pick<Bridge, 'callTool'>, view: string,
-  state: { document(): string | null; watch(): string[] },
-  on: { show(shown: HostedShow): void; revisions(revisions: Record<string, number>): void; connection(connected: boolean): void },
-  { visibility = null }: { visibility?: ViewVisibility | null } = {}) {
-  const loop = createSyncLoop(async signal => {
-    const document = state.document();
-    const watch = state.watch();
-    const result = await bridge.callTool('cad_sync', { view, ...(document ? { document } : {}), ...(watch.length ? { watch } : {}) },
-      { signal, timeoutMs: 15_000 });
-    if (result.isError) throw new Error('refused');
-    const reply = (result.structuredContent ?? {}) as Partial<HostedSyncReply>;
-    if (reply.revisions && typeof reply.revisions === 'object') on.revisions(reply.revisions);
-    const shown = Boolean(reply.show && typeof reply.show.link === 'string');
-    if (shown) on.show(reply.show!);
-    return { again: shown, nextSyncMs: reply.nextSyncMs };
-  }, { visibility, hiddenMs: HIDDEN_SYNC_MS, connection: connected => on.connection(connected) });
-  return {
-    /** Sync until `signal` aborts: at once, then at the server's pace; one that brought a show is followed by the next at once. */
-    run: (signal: AbortSignal) => loop.run(signal),
-    /** Sync now: the view shows something new. */
-    now: loop.now,
   };
 }
