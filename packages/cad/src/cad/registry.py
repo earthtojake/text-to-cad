@@ -480,7 +480,7 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
         # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.
         platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64"),
-        holds="omega's gsl compiler and mesher", download_mb=13),
+        holds="omega's gsl compiler and mesher", download_mb=44),
     "blender": Integration(
         "blender", "Blender as a Python module, bpy (the Blender Foundation's wheel): a script loads the GLB cad "
                    "exports into Blender's scene, every part where the file places it and each clip playable alone "

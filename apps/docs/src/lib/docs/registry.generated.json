@@ -941,7 +941,7 @@
         "gsl"
       ],
       "holds": "omega's gsl compiler and mesher",
-      "downloadMb": 13,
+      "downloadMb": 44,
       "alongside": [],
       "python": null,
       "platforms": [
