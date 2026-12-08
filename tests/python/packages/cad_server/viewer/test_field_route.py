@@ -476,6 +476,9 @@ class Shades(unittest.TestCase):
         # A field whose box gsl cannot bound: the evaluator finds where it is.
         self.assertEqual(("evaluated", [-8, -8, -8, 8, 8, 8]),
                          framed("@scene(40)\nreturn min(length(p) - 8.0, sin(p.x) + 2.5);\n"))
+        # A bare expression of a slider's value, whose box gsl infers as a point: the evaluator's.
+        self.assertEqual(("evaluated", [-8, -8, -8, 8, 8, 8]),
+                         framed("@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nreturn length(p) - r;\n"))
         # One that fills all space: its @scene box.
         self.assertEqual(("scene", None), framed("@scene(40)\nreturn sin(p.x) + sin(p.y) + sin(p.z);\n"))
 

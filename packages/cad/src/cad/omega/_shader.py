@@ -69,7 +69,9 @@ def _framed(session: Any, model: Path, returns: list[str], region: Any) -> tuple
         boxes = [[value[0] for value in group["values"]] for group in asked["groups"]]
     except (omega_core.EvalError, KeyError, IndexError, TypeError):
         boxes = []
-    if boxes and all(len(box) == 6 and all(abs(value) < UNBOUNDED for value in box) for box in boxes):
+    # A box with no extent on an axis is one gsl could not infer (a bare expression of a slider's value), not a part.
+    if boxes and all(len(box) == 6 and all(abs(value) < UNBOUNDED for value in box)
+                     and all(box[axis + 3] > box[axis] for axis in range(3)) for box in boxes):
         return [*(min(box[axis] for box in boxes) for axis in range(3)),
                 *(max(box[axis] for box in boxes) for axis in range(3, 6))], "box"
     try:
