@@ -10,7 +10,7 @@ import { feedbackUrl } from "./links.js";
 // name, a glyph and its rows, under sub-headings where a section has more than one kind of row. A row is a label, one
 // muted sentence that says what it does, and ONE control: a switch, a segmented control (two to four choices), a
 // dropdown or a link out. Only what is the person's goes here, the same in every file: a file's own settings stay in
-// its Display. A row is there only where the host keeps that setting (an absent one is no row), and a section with no
+// its view (the display column). A row is there only where the host keeps that setting (an absent one is no row), and a section with no
 // row is left out.
 //
 // Importing this module has no environmental effects.
@@ -33,10 +33,9 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 /**
  * Settings' sections, in their list's groups: what the person sees (Appearance, Language), what leaves the computer and
  * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
- * `colorScheme` (Theme, the tab's), `display` (the person's Background, Navigation and Show grid: `ViewerHost`'s, the
- * Display card's second section), `language`, `appSettings` (the host's switches: Telemetry), `community` (whether
- * the navbar shows Donate and Discord: `ViewerHost.community`, a row only where `links` has that link), `links` (About:
- * the version, Send feedback, GitHub and X, each only where the host links to it) and `platform` (Send feedback's).
+ * `colorScheme` (the tab's theme), `display` (the person's Background, Navigation and Show grid), `language`,
+ * `appSettings` (Telemetry), `community` (navbar visibility), `links` (the host's About and community links),
+ * and `platform` for Send feedback.
  * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`).
  * @returns {SettingSection[][]}
  */

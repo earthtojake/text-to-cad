@@ -1,5 +1,4 @@
 import { useContext, useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger
 } from "@cad/ui/primitives/dropdown-menu";
@@ -11,24 +10,23 @@ import { ViewerHostContext } from "../../../host/context.js";
 import { prefersCoarsePointer } from "../viewport/dom.js";
 import { ZOOM_FACTOR, zoomShortcuts } from "../tools/toolShortcuts.js";
 import { viewCornerLayout } from "./viewportLayout.js";
+import { DISPLAY_COLUMN_BUTTON_CLASS, DISPLAY_COLUMN_WORD_CLASS } from "./DisplayColumn.jsx";
 
 export { ZOOM_FACTOR };
 
-// The zoom: ONE control in the corner, its percentage and a small chevron on a faint resting surface (the foreground at
-// 6%, a step more under the pointer and while its menu is open), so it reads as a control over the drawing; 28px tall,
-// the digits tabular and as wide as their widest reading, so it never shifts as the zoom changes, haloed in the
-// theme's background as the cube's glyphs are.
+// The zoom: ONE control in the corner, its percentage alone, bare as the display column's buttons under it are
+// (`DisplayColumn.jsx`): no surface and no chevron, the navbar's muted ink haloed in the picture's own tone, a faint
+// foreground fill under the pointer and a little more while its menu is open; the control tall, the digits tabular and
+// as wide as their widest reading, so it never shifts as the zoom changes.
 const PILL_CLASS = "pointer-events-auto absolute z-20 inline-flex shrink-0 items-center";
-const ZOOM_BUTTON_CLASS = cn("h-control w-auto gap-0.5 rounded-md bg-foreground/6 px-2 text-tiny font-medium tabular-nums text-foreground/72 shadow-none",
-  "hover:bg-foreground/10 hover:text-foreground dark:hover:bg-foreground/10 aria-expanded:bg-foreground/14 aria-expanded:text-foreground",
-  "[text-shadow:0_0_1px_var(--background),0_0_2px_var(--background)] [&>svg]:size-3!");
+const ZOOM_BUTTON_CLASS = cn(DISPLAY_COLUMN_BUTTON_CLASS, DISPLAY_COLUMN_WORD_CLASS, "w-auto px-1.5");
 
 /**
- * A flat view's zoom, the one thing in the view's top-right corner (`viewportLayout.js`), as Figma keeps its: the zoom as a
- * percentage with a small chevron, no − or + of its own, pressed opening the zoom's menu — Zoom in, Zoom out, Zoom to
+ * A flat view's zoom, the camera's one control in the view's top-right corner (`viewportLayout.js`), as Figma keeps its:
+ * the zoom as a percentage, no − or + of its own, pressed opening the zoom's menu to its left — Zoom in, Zoom out, Zoom to
  * 100%, then Zoom to fit and Zoom to selection (off with nothing picked), each with its key (`zoomShortcuts`; the view's
  * keys, `pressZoomKey`; no key hints on a touch screen). The wheel, a pinch, a double-click and the keys zoom as before.
- * A 3D view shows no percentage: its corner is the cube's alone. A flat view that draws its picture in 3D (a board)
+ * A 3D view shows no percentage: its corner is the axis balls' or the cube's. A flat view that draws its picture in 3D (a board)
  * keeps it, and it zooms the 3D camera (`viewportZoom`); its way back is its own Zoom to fit.
  *
  * 100% is the picture as authored, framed whole (a flat view's fit; in 3D the 3D views' own ruler, the
@@ -36,8 +34,8 @@ const ZOOM_BUTTON_CLASS = cn("h-control w-auto gap-0.5 rounded-md bg-foreground/
  * moves. The number is the view's, read through `zoom.read()` and redrawn at most once a frame as the view
  * tells it moved (`zoom.subscribe(listener)`, which hands back its unsubscribe); nothing else re-renders.
  *
- * It stands in the corner, its outer edge the corner's inset (12px) in and its middle on the tool strip's
- * (`viewCornerLayout`'s `pill`), unless `style` places it.
+ * It stands in the corner, right-aligned on the chrome's inset (8px) as the display column under it is, its middle on
+ * the tool strip's (`viewCornerLayout`'s `pill`), unless `style` places it.
  *
  * @param {{ zoom: ViewZoom, style?: object }} props
  * @typedef {{ read(): number, subscribe(listener: () => void): () => void, zoomBy(factor: number): void, fit(): void,
@@ -50,12 +48,11 @@ export default function ZoomPill({ zoom, style = null }) {
   return <div className={PILL_CLASS} style={style ?? viewCornerLayout().pill} data-zoom-pill="">
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <ToolbarButton label={t("zoom.current", { percent: shown })} tooltip={t("zoom.label")} tooltipSide="bottom" className={ZOOM_BUTTON_CLASS} data-zoom-control="">
-          <span className="inline-block w-10 text-right">{shown}</span>
-          <ChevronDown className="opacity-60" aria-hidden="true" />
+        <ToolbarButton label={t("zoom.current", { percent: shown })} tooltip={t("zoom.label")} tooltipSide="left" className={ZOOM_BUTTON_CLASS} data-zoom-control="">
+          <span className="inline-block w-9 text-right">{shown}</span>
         </ToolbarButton>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" sideOffset={6} collisionPadding={8} aria-label={t("zoom.label")}
+      <DropdownMenuContent side="left" align="start" sideOffset={6} collisionPadding={8} aria-label={t("zoom.label")}
         className={cn(FLOATING_SURFACE_CLASS, "w-48 data-[state=closed]:animate-none!")}>
         <ZoomMenuItems zoom={zoom} />
       </DropdownMenuContent>

@@ -33,3 +33,23 @@ it('the corner\'s control is drawn in the editor, the axis balls unless the view
   rerender(<ShellViewport modelKey="part" scene={scene} viewCube={false} />);
   expect(shown()).toEqual([0, 0]);
 });
+
+// The axis balls and the view cube are two looks of one control, in one box: the cube is sized and placed so its drawing
+// (cube and triad) has the balls' height and their top and right insets (12px), no wider than they are.
+it('the view cube draws in the axis balls\' box', async () => {
+  const { AXIS_GIZMO_AREA } = await import('../../../../dist/renderers/kit/camera/AxisGizmo.js');
+  const { VIEW_CUBE_OPENING_EXTENT, viewCubePlacement } = await import('../../../../dist/renderers/kit/camera/ViewPlaneControl.js');
+  const area = AXIS_GIZMO_AREA;
+  expect(area.top).toBeCloseTo(12, 0);
+  expect(area.right).toBeCloseTo(12, 0);
+  const place = viewCubePlacement(area);
+  const scale = place.size / 100;
+  expect(place.top + VIEW_CUBE_OPENING_EXTENT.top * scale).toBeCloseTo(area.top, 5);
+  expect(place.right + VIEW_CUBE_OPENING_EXTENT.right * scale).toBeCloseTo(area.right, 5);
+  expect(VIEW_CUBE_OPENING_EXTENT.height * scale).toBeCloseTo(area.height, 5);
+  expect(VIEW_CUBE_OPENING_EXTENT.width * scale).toBeLessThanOrEqual(area.width);
+  render(<ShellViewport modelKey="part" scene={scene} navigationGizmo="cube" />);
+  const cube = document.querySelector('[data-view-cube]') as HTMLElement;
+  expect(cube.style.top).toContain(`${place.top}px`);
+  expect(cube.style.right).toContain(`${place.right - 2}px`);
+});

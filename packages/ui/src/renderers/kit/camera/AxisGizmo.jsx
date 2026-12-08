@@ -10,7 +10,7 @@ import {
 
 /**
  * The axis balls: the default way a 3D view's corner turns the camera (the other is the view cube,
- * `ViewPlaneControl.js`; the person picks one in Display, `NAVIGATION_GIZMOS`). With nothing behind them, a stem from the centre to each of the six
+ * `ViewPlaneControl.js`; the person picks one in Settings, `NAVIGATION_GIZMOS`). With nothing behind them, a stem from the centre to each of the six
  * axis ends, solid in the axis's colour: a positive end's a large ball of the colour with its letter, bold, in white; a
  * negative end's a smaller ring of the colour dimmed, on a thinner stem, that fills under the pointer.
  * They turn with the camera, drawn back to front, those turned away dimmer and a touch smaller. The first sphere's yellow
@@ -45,6 +45,19 @@ const fullReach = GIZMO_EXTENT * PX;
 export const AXIS_GIZMO_PLACEMENT = Object.freeze({
   top: Math.max(EDGE_PX + reachUp, fullReach) - SIZE_PX / 2,
   right: Math.max(EDGE_PX + reachRight, fullReach) - SIZE_PX / 2
+});
+const reachDown = Math.max(...OPENING_BALLS.map(ball => ball.y + ball.r - GIZMO_CENTER)) * PX;
+const reachLeft = Math.max(...OPENING_BALLS.map(ball => GIZMO_CENTER - ball.x + ball.r)) * PX;
+/**
+ * The corner's area: the opening view's balls as drawn, from the view's top and right edges (the host's corner variables
+ * aside). The view cube is fitted to it (`ViewPlaneControl.js`'s placement), so the display column under either
+ * (`DisplayColumn.jsx`) stands in one place.
+ */
+export const AXIS_GIZMO_AREA = Object.freeze({
+  top: AXIS_GIZMO_PLACEMENT.top + SIZE_PX / 2 - reachUp,
+  right: AXIS_GIZMO_PLACEMENT.right + SIZE_PX / 2 - reachRight,
+  width: reachLeft + reachRight,
+  height: reachUp + reachDown
 });
 // How far from a ball's centre a press still picks it: a finger's 22px (a 44px circle), a pointer's few.
 const TOUCH_REACH_PX = 22;

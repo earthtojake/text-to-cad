@@ -1,0 +1,150 @@
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger
+} from "@cad/ui/primitives/dropdown-menu";
+import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
+import { useI18n, english } from "@cad/ui/i18n";
+import { cn } from "@cad/ui/utils";
+import { FLOATING_SURFACE_CLASS } from "../../../lib/floatingSurface.js";
+import { OrthographicProjectionIcon, PerspectiveProjectionIcon } from "../camera/ProjectionModeIcons.js";
+import { ChangedDot } from "../tools/ChangedDot.jsx";
+import { StripTouchProvider } from "../tools/stripTouch.js";
+import { PROJECTION_SHORTCUT } from "../tools/toolShortcuts.js";
+import { DISPLAY_COLUMN_RIGHT } from "./viewportLayout.js";
+
+/**
+ * The view's **display column** (`docs/viewer-ux.md`, "The corner"): how the picture is drawn, at hand, in the
+ * top-right corner under the camera's own control (the axis balls or the cube; a flat view's zoom), right-aligned on the
+ * chrome's inset. One bare button a row, top to bottom in the order the view hands them (a 3D view's Style, then
+ * Projection; a flat view's Side, its 2D/3D, Style, then Projection while it is drawn in 3D), then the model's effects,
+ * the tools that change the model and stay changed, each only where the file offers it.
+ *
+ * - **A group** (`displayGroup`, `projectionGroup`, a renderer's own) is `{ id, label, value, options, onChange, data,
+ *   kind, shortcut? }`: `kind` "menu", a button wearing the chosen option's glyph that opens its menu to its left, the
+ *   chosen row's check at the row's right; or "cycle", a button wearing the option on screen (its glyph, or its word)
+ *   whose press takes the next, its tooltip naming what is on screen (`hint`, else its label) and its key.
+ * - **A tool** (`tools`, the strip's shape: `{ id, label, icon, active, changed, onSelect, row }`): pressed while in
+ *   hand (the strip's pressed fill, its glyph the brand's), the changed dot while what it set stays and it is not; its
+ *   row (`row`, while in hand) opens to the button's left, centred on it.
+ *
+ * Bare: no surface behind them; the muted ink of the navbar's glyphs, haloed in the picture's own tone, so they read over
+ * a model; a faint foreground fill under the pointer, a little more while a menu is open. Tooltips open to the left.
+ * `top`: where the column starts (CSS, under the corner's control: `viewportLayout.js`'s `displayColumnTop`).
+ */
+
+/** A bare button on the picture: no surface; the navbar's muted ink, haloed in the picture's own background tone. */
+export const DISPLAY_COLUMN_BUTTON_CLASS = cn("size-control rounded-control bg-transparent text-muted-foreground shadow-none",
+  "hover:bg-foreground/7 hover:text-foreground dark:hover:bg-foreground/7",
+  "aria-expanded:bg-foreground/10 aria-expanded:text-foreground dark:aria-expanded:bg-foreground/10",
+  "[&>svg]:size-glyph! [&>svg]:[filter:drop-shadow(0_0_1px_var(--background))_drop-shadow(0_0_2px_var(--background))]");
+/** A word on a bare button ("2D", "100%"): tiny, medium, tabular figures, haloed as a glyph is. */
+export const DISPLAY_COLUMN_WORD_CLASS = "w-auto min-w-control px-1.5 text-tiny font-medium tabular-nums [text-shadow:0_0_1px_var(--background),0_0_2px_var(--background)]";
+// The menus' place: left of their button, its top on the button's.
+const MENU_PLACE = Object.freeze({ side: "left", align: "start", sideOffset: 6, collisionPadding: 8 });
+
+/** A 3D view's (or a board's) display modes, as **Style**: a menu. `mode`: `{ value, options, onChange }`. */
+export function displayGroup(mode, t = english) {
+  if (!mode?.options?.length) return null;
+  return { id: "display", kind: "menu", label: t("display.style"), value: mode.value, data: "data-display-mode-option",
+    options: mode.options.map(({ value, label, Icon, disabled }) => ({ value, label: label ?? t(`mode.${value}`), Icon, disabled: disabled === true })),
+    onChange: value => { if (value !== mode.value) mode.onChange(value); } };
+}
+
+/** The camera's projection: one press switches Orthographic (the default) and Perspective. */
+export function projectionGroup(projection, t = english) {
+  if (!projection) return null;
+  const value = projection.value === "perspective" ? "perspective" : "orthographic";
+  return { id: "projection", kind: "cycle", label: t("projection.label"), value, data: "data-display-projection", shortcut: PROJECTION_SHORTCUT,
+    options: [{ value: "orthographic", label: t("projection.orthographic"), Icon: OrthographicProjectionIcon },
+      { value: "perspective", label: t("projection.perspective"), Icon: PerspectiveProjectionIcon }],
+    onChange: next => { if (next !== value) projection.onChange(next); } };
+}
+
+/** A 3D view's groups, in the column's order: Style, then Projection. */
+export function viewGroups3d({ mode = null, projection = null, t = english }) {
+  return [displayGroup(mode, t), projectionGroup(projection, t)].filter(Boolean);
+}
+
+/**
+ * Preview's settings toggle wears the cube (`usePreviewFrame.jsx`): how the picture is looked at, the orthographic cube,
+ * Projection's own glyph at rest.
+ */
+export const DisplayIcon = OrthographicProjectionIcon;
+
+/** The option on screen, and the one a press takes. */
+const chosen = group => group.options.find(option => option.value === group.value) ?? group.options[0];
+const following = group => {
+  const options = group.options.filter(option => !option.disabled);
+  const at = options.findIndex(option => option.value === group.value);
+  return options[(at + 1) % options.length] ?? null;
+};
+
+/** A cycle group: the option on screen, its glyph or its word; a press takes the next. */
+function CycleButton({ group, disabled }) {
+  const option = chosen(group);
+  const next = following(group);
+  const hint = option.hint ?? option.label;
+  return <ToolbarButton label={hint} tooltip={hint} tooltipSide="left" shortcut={group.shortcut} disabled={disabled}
+    className={cn(DISPLAY_COLUMN_BUTTON_CLASS, !option.Icon && DISPLAY_COLUMN_WORD_CLASS)} onClick={() => { if (next) group.onChange(next.value); }}
+    data-view-column-item={group.id} {...{ [`data-view-${group.id}`]: String(group.value), [group.data]: String(group.value) }}>
+    {option.Icon ? <option.Icon aria-hidden="true" /> : <span>{option.label}</span>}
+  </ToolbarButton>;
+}
+
+/** A menu group: the chosen option's glyph; pressed, its menu to the left, the chosen row's check at its right. */
+function MenuButton({ group, disabled }) {
+  const option = chosen(group);
+  return <DropdownMenu modal={false}>
+    <DropdownMenuTrigger asChild disabled={disabled}>
+      <ToolbarButton label={`${group.label}: ${option.label}`} tooltip={group.label} tooltipSide="left" disabled={disabled}
+        className={DISPLAY_COLUMN_BUTTON_CLASS} data-view-column-item={group.id} {...{ [`data-view-${group.id}`]: String(group.value) }}>
+        {option.Icon ? <option.Icon aria-hidden="true" /> : <span className={DISPLAY_COLUMN_WORD_CLASS}>{option.label}</span>}
+      </ToolbarButton>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent {...MENU_PLACE} aria-label={group.label} className={cn(FLOATING_SURFACE_CLASS, "w-44 data-[state=closed]:animate-none!")}
+      data-view-column-menu={group.id}>
+      <DropdownMenuRadioGroup value={String(group.value)} onValueChange={group.onChange}>
+        {group.options.map(item => <DropdownMenuRadioItem key={item.value} value={item.value} disabled={item.disabled}
+          {...{ [group.data]: item.value }}>
+          {item.Icon ? <item.Icon className="size-4 text-muted-foreground" aria-hidden="true" /> : null}
+          <span>{item.label}</span>
+        </DropdownMenuRadioItem>)}
+      </DropdownMenuRadioGroup>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
+/** A tool of the column: pressed while in hand, its row to its left, centred on it; its dot while what it set stays. */
+function ToolButton({ tool, mobile }) {
+  const active = tool.active === true;
+  return <div className="relative flex items-center" data-view-column-tool={tool.id}>
+    <ToolbarButton label={tool.label} tooltipSide="left" active={active} disabled={tool.disabled} aria-pressed={active}
+      className={cn(DISPLAY_COLUMN_BUTTON_CLASS, tool.changed && "relative")} onClick={() => tool.onSelect()}
+      data-view-column-item={tool.id} data-changed={tool.changed ? "" : undefined}>
+      {tool.icon}
+      {tool.changed ? <ChangedDot /> : null}
+    </ToolbarButton>
+    {active && tool.row ? <div className={cn("pointer-events-auto absolute right-full top-1/2 mr-2 w-max -translate-y-1/2",
+      mobile ? "max-w-[calc(100cqw-60px)]" : "max-w-[calc(100cqw-52px)]")} data-view-column-row={tool.id}>
+      <StripTouchProvider value={mobile}>{tool.row}</StripTouchProvider>
+    </div> : null}
+  </div>;
+}
+
+/**
+ * The column: `groups` (in order) then `tools`, at `top`, right-aligned on the chrome's inset (the host's corner
+ * variable moves it with the corner); nothing where there is nothing to hold.
+ * @param {{ groups?: object[], tools?: object[], top: string, mobile?: boolean, disabled?: boolean }} props
+ */
+export default function DisplayColumn({ groups = [], tools = [], top, mobile = false, disabled = false }) {
+  const { t } = useI18n();
+  const shown = groups.filter(group => group?.options?.length);
+  if (!shown.length && !tools.length) return null;
+  return <div role="toolbar" aria-orientation="vertical" aria-label={t("toolbar.view")}
+    className="pointer-events-none absolute z-30 flex flex-col items-end gap-0.5 [&_button]:pointer-events-auto"
+    style={{ top, right: DISPLAY_COLUMN_RIGHT }} data-view-column="">
+    {shown.map(group => (group.kind === "menu"
+      ? <MenuButton key={group.id} group={group} disabled={disabled} />
+      : <CycleButton key={group.id} group={group} disabled={disabled} />))}
+    {tools.map(tool => <ToolButton key={tool.id} tool={tool} mobile={mobile} />)}
+  </div>;
+}

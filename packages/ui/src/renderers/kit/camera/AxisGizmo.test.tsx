@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AxisGizmo from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
 import { useNavigationGizmo, useShowGrid } from '../../../../dist/renderers/kit/camera/useNavigationGizmo.js';
-import { displaySections, keptInSettings, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
+import { projectionGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplayColumn.js';
 import { ViewerMobileContext } from '../../../../dist/file-viewer/responsive.js';
 import { createViewPlaneOrientationStore } from './viewportCameraKit.js';
 
@@ -123,25 +123,19 @@ it('the setting: the axis balls until the person\'s settings say otherwise, a ch
   expect(renderHook(() => useNavigationGizmo(null)).result.current).toBeNull();
 });
 
-it('Display\'s Navigation: the camera\'s row after Projection, Axis balls then View cube, the person\'s and so never Reset\'s', () => {
+it('the display column\'s 3D groups: Style, a menu of the modes, then Projection, one press switching Orthographic and Perspective (key 5)', () => {
   const onChange = vi.fn();
-  const group = navigationGroup({ value: 'cube', onChange });
-  expect([group.label, group.value, group.options.map((option: { label: string }) => option.label), group.reset]).toEqual(['Navigation', 'cube', ['Axis balls', 'View cube'], undefined]);
-  group.onChange('cube');
-  group.onChange('axes');
-  expect(onChange.mock.calls).toEqual([['axes']]);
-  expect(navigationGroup(null)).toBeNull();
-  const ids = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, navigation: { value: 'axes', onChange }, grid: { value: false, onChange() {} } })
-    .map((entry: { id: string }) => entry.id);
-  expect(ids).toEqual(['projection', 'navigation', 'grid']);
-});
-
-it('Display\'s two sections: the file\'s own (Projection, Style) over the person\'s (Background, Navigation, Show grid)', () => {
-  const groups = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, mode: { value: 'solid', options: [{ value: 'solid' }], onChange() {} },
-    background: { value: 'light', onChange() {} }, navigation: { value: 'axes', onChange() {} }, grid: { value: true, onChange() {} } });
-  expect(displaySections(groups).map((section: { id: string }[]) => section.map(row => row.id))).toEqual([['projection', 'display'], ['background', 'navigation', 'grid']]);
-  // Navigation's choices carry their glyphs.
-  expect(navigationGroup({ value: 'axes', onChange() {} }).options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
+  const groups = viewGroups3d({ projection: { value: 'orthographic', onChange }, mode: { value: 'solid', options: [{ value: 'solid' }, { value: 'wireframe' }], onChange() {} } });
+  expect(groups.map((group: { id: string; kind: string }) => `${group.id}:${group.kind}`)).toEqual(['display:menu', 'projection:cycle']);
+  const projection = projectionGroup({ value: 'orthographic', onChange });
+  expect([projection.label, projection.shortcut, projection.options.map((option: { label: string }) => option.label)]).toEqual(['Projection', '5', ['Orthographic', 'Perspective']]);
+  expect(projection.options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
+  projection.onChange('orthographic');
+  projection.onChange('perspective');
+  expect(onChange.mock.calls).toEqual([['perspective']]);
+  expect(projectionGroup(null)).toBeNull();
+  // Neither the person's Navigation nor Show grid is the column's: they are the viewer's Settings.
+  expect(viewGroups3d({ projection: { value: 'perspective', onChange } }).map((group: { id: string }) => group.id)).toEqual(['projection']);
 });
 
 it('the grid: off until the person\'s settings say otherwise, a change shown at once and kept', () => {
@@ -160,11 +154,4 @@ it('the grid: off until the person\'s settings say otherwise, a change shown at 
   act(() => result.current!.onChange(false));
   expect([result.current?.value, grid.update.mock.calls.at(-1)]).toEqual([false, [false]]);
   expect(renderHook(() => useShowGrid(undefined)).result.current).toBeNull();
-});
-
-test('Display leaves to Settings the person\'s rows the host keeps', () => {
-  expect([...keptInSettings(null)]).toEqual([]);
-  expect([...keptInSettings({ background: { value: 'system' } })]).toEqual([]);
-  expect([...keptInSettings({ background: { value: 'system', update() {} }, navigationGizmo: { value: 'axes', onChange() {} },
-    showGrid: { value: true, onChange() {} } })]).toEqual(['background', 'navigation', 'grid']);
 });

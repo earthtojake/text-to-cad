@@ -17,8 +17,8 @@ import {
 } from "@cad/core/lib/viewer/stageTheme.js";
 import { buildRuntimeInitializationAlert } from "@cad/core/lib/viewer/webglSupport.js";
 import { THEME_FLOOR_MODES } from "@cad/core/lib/themeSettings.js";
-import ViewPlaneControl from "../camera/ViewPlaneControl.js";
-import AxisGizmo, { AXIS_GIZMO_PLACEMENT } from "../camera/AxisGizmo.jsx";
+import ViewPlaneControl, { viewCubePlacement } from "../camera/ViewPlaneControl.js";
+import AxisGizmo, { AXIS_GIZMO_AREA, AXIS_GIZMO_PLACEMENT } from "../camera/AxisGizmo.jsx";
 import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { CAD_DEFAULT_VERTICAL_FOV_DEGREES, explicitViewerFocalLength, perspectiveDistanceScale } from "../camera/cameraLens.js";
 import { PREVIEW_AUTO_ROTATE_SPEED } from "../camera/orbitControls.js";
@@ -64,7 +64,11 @@ import { renderThumbnail } from "../viewport/thumbnail.js";
 import { useViewerRuntime } from "../viewport/useViewerRuntime.js";
 import ViewportError from "../status/ViewportError.jsx";
 import { useI18n } from "@cad/ui/i18n";
-import { VIEWPORT_CUBE_SIZE, VIEWPORT_CUBE_TOP, VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
+import { VIEWPORT_CORNER_INSET_PX } from "./viewportLayout.js";
+
+// The cube fitted to the axis balls' area, so the corner's control is the same size and in the same place whichever the
+// person chose, and the display column stands under either in one place.
+const CUBE_PLACE = viewCubePlacement(AXIS_GIZMO_AREA);
 
 const STORED_CAMERA_COORDINATES = "cad-z-up-v1";
 // The theme's lights on the viewer runtime (`useViewerRuntime`): what Render and a scene's own rig hide.
@@ -80,7 +84,7 @@ function clearGroup(group) {
  * The viewport every file-family renderer mounts: the kit's WebGL runtime, camera,
  * look and Annotate overlay around ONE scene the renderer built (`kit/scene.js`). It
  * adopts `scene.object3D`, frames `restBounds`, lights and floors `bounds`, hands
- * the scene the surface look the Display panel resolved, and never reaches inside
+ * the scene the surface look the view's settings resolved, and never reaches inside
  * it. The scene stays its renderer's: this component detaches it, never disposes it.
  *
  * The imperative handle is what the shell drives: view settings preparation and
@@ -118,7 +122,7 @@ const ShellViewport = forwardRef(function ShellViewport({
   isLoading = false,
   viewCube = true,
   // The corner's control, while `viewCube` draws one: the axis balls (`camera/AxisGizmo.jsx`, the default) or the view
-  // cube (`camera/ViewPlaneControl.js`), the person's choice (Display's Navigation, `navigationGizmo.js`).
+  // cube (`camera/ViewPlaneControl.js`), the person's choice (Settings' Navigation, `navigationGizmo.js`).
   navigationGizmo = DEFAULT_NAVIGATION_GIZMO,
   viewUpdate = null,
   loadingPresentation = null,
@@ -1333,11 +1337,12 @@ const ShellViewport = forwardRef(function ShellViewport({
         showViewPlane
         isLoading={isLoading}
         meshData={scene}
-        // Close into the top-right corner (the bottom row is Quick Edit's), clear of the canvas's left edge: the cube's
-        // box is larger than the cube, whose labels overhang it.
+        // In the axis balls' area (`CUBE_PLACE`), measured from the host's corner inset (2px unset) and lowered by its
+        // corner top: the cube's box is larger than the cube, whose labels it holds.
         viewPlaneOffsetRight={VIEWPORT_CORNER_INSET_PX}
-        viewPlaneOffsetTop={VIEWPORT_CUBE_TOP}
-        viewPlaneSize={VIEWPORT_CUBE_SIZE}
+        viewPlaneInset={CUBE_PLACE.right - VIEWPORT_CORNER_INSET_PX}
+        viewPlaneOffsetTop={`calc(${CUBE_PLACE.top}px + var(--cad-viewport-corner-top, 0px))`}
+        viewPlaneSize={`${CUBE_PLACE.size}px`}
         compact={false}
         activeViewPlaneFace={activeViewPlaneFace}
         viewPlaneFaces={VIEW_PLANE_FACES}

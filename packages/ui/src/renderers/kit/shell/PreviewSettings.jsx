@@ -1,11 +1,17 @@
 import { useI18n } from "@cad/ui/i18n";
 import { SettingsCard } from "../view-settings/SettingsCard.jsx";
-import { displayRow } from "./DisplaySettings.jsx";
 import { previewRenderSections, previewRenderState } from "../view-settings/PreviewRenderSettings.jsx";
 import { ORBIT_SPEEDS } from "../tools/PlaybackMenu.jsx";
 
+/** A group as a settings card's row (`SettingsCard.jsx`'s): a switch, or a choice. */
+function displayRow(group) {
+  return group.toggle
+    ? { kind: "switch", id: group.id, label: group.label, value: group.value, onChange: group.onChange, controlProps: { [group.data]: "" } }
+    : { kind: "select", id: group.id, label: group.label, value: group.value, options: group.options, onChange: group.onChange, data: group.data };
+}
+
 /**
- * Preview's **Settings**, a settings card (`SettingsCard.jsx`, the Display card's sibling) docked under Preview's bar
+ * Preview's **Settings**, a settings card (`SettingsCard.jsx`) docked under Preview's bar
  * at the view's right edge (closed as Preview opens; its settings button and this X put it away): **Orbit** — the
  * camera turning about the model, a switch heading its section (Preview's own, off each time it opens), and its
  * **Speed** under it while it turns (the file's) — then the renderer's own groups, its Display card's (`groups`: a GSL

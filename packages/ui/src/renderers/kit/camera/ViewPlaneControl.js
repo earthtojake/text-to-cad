@@ -28,6 +28,19 @@ const CENTER = 50;
 // An axis label's centre, kept inside the 0–100 view box by more than half its 10-unit glyph.
 const inBox = value => Math.min(94, Math.max(6, value));
 
+// The cube and its axes' letters as the opening view draws them, in the 0–100 view box (measured on screen: what a
+// person sees of the control).
+export const VIEW_CUBE_OPENING_EXTENT = Object.freeze({ top: 15.6, right: 19.8, width: 65.6, height: 80.2 });
+
+/**
+ * The cube's box fitted to an area of the corner (`AxisGizmo.jsx`'s `AXIS_GIZMO_AREA`, from the view's top and right
+ * edges): the opening view's drawing as tall as the area, its top and right on the area's. `{ size, top, right }`, in px.
+ */
+export function viewCubePlacement(area) {
+  const scale = area.height / VIEW_CUBE_OPENING_EXTENT.height;
+  return { size: 100 * scale, top: area.top - VIEW_CUBE_OPENING_EXTENT.top * scale, right: area.right - VIEW_CUBE_OPENING_EXTENT.right * scale };
+}
+
 function normalizeCssLength(value, fallback = "") {
   if (typeof value === "number" && Number.isFinite(value) && value > 0) return `${value}px`;
   return typeof value === "string" && value.trim() ? value.trim() : fallback;
@@ -145,6 +158,9 @@ function ViewPlaneControl({
   isLoading,
   meshData,
   viewPlaneOffsetRight,
+  // How much further in from the corner's right inset (the host's `--cad-viewport-corner-right`, else
+  // `viewPlaneOffsetRight`) the box stands: negative, past it.
+  viewPlaneInset = 0,
   viewPlaneOffsetLeft,
   viewPlaneOffsetBottom = 16,
   viewPlaneOffsetTop,
@@ -300,7 +316,7 @@ function ViewPlaneControl({
     <div
       className="pointer-events-none absolute z-30 flex flex-col items-center gap-0" data-view-cube=""
       style={{ ...(viewPlaneOffsetLeft != null ? { left: `${viewPlaneOffsetLeft}px` } : {
-        right: `var(--cad-viewport-corner-right, ${viewPlaneOffsetRight}px)` }),
+        right: `calc(var(--cad-viewport-corner-right, ${viewPlaneOffsetRight}px) + ${viewPlaneInset}px)` }),
         ...(viewPlaneOffsetTop != null ? { top: viewPlaneOffsetTop } : { bottom }) }}
     >
       {viewPlaneHeader ? (

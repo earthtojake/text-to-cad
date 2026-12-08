@@ -62,9 +62,12 @@ export default {
   "board.text.mode": "Mode",
   "board.text.top": "Top",
   "board.text.bottom": "Bottom",
+  "board.text.top_side": "Top side",
+  "board.text.bottom_side": "Bottom side",
   "board.text.view_from_bottom": "View from bottom",
   "board.text.view_2d": "2D",
   "board.text.view_3d": "3D",
+  "board.text.view_in_2d": "2D view",
   "board.text.view_in_3d": "3D view",
   "board.text.number": "Number",
   "board.text.pin": "Pin",
@@ -391,8 +394,7 @@ export default {
   "progress.snapshot.write": "Writing the picture",
   "progress.inspect-measure.measure": "Measuring parts",
 
-  // Display: its tile and menu, the modes (`DisplayModeOptions.js`, by value) and the Grid switch.
-  "display.label": "Display",
+  // How the picture is drawn: the display column's Style menu, the modes (`DisplayModeOptions.js`, by value), and Settings' rows.
   "display.showGrid": "Show grid",
   "animation.tab": "Animation",
   "animation.motionTab": "Motion",
@@ -417,7 +419,6 @@ export default {
   "display.background.light": "Light",
   "display.background.dark": "Dark",
   "display.style": "Style",
-  "display.close": "Close display settings",
   "settings.reset": "Reset",
   "mode.solid": "Solid",
   "mode.shaded": "Shaded",
@@ -426,7 +427,7 @@ export default {
   "mode.hidden-line": "Hidden line",
   "mode.wireframe": "Wireframe",
 
-  // Projection, a menu of its own beside Display.
+  // Projection, the display column's toggle.
   "projection.label": "Projection",
   "projection.orthographic": "Orthographic",
   "projection.perspective": "Perspective",

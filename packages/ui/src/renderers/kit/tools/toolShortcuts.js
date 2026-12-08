@@ -12,6 +12,13 @@ import { toolFamily } from "../../../annotation/tools.js";
 /** A strip tool's key, by what it is. */
 export const TOOL_SHORTCUTS = Object.freeze({ select: "V", measure: "M", fit: "F" });
 
+/** The key that switches a 3D camera between Orthographic and Perspective (the display column's Projection), Blender's 5. */
+export const PROJECTION_SHORTCUT = "5";
+
+/** Whether a keydown is the projection's key: 5 alone (the row's or the keypad's), no Shift. */
+export const isProjectionKey = event => Boolean(event) && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey
+  && (event.key === PROJECTION_SHORTCUT || event.code === "Numpad5");
+
 /** Each drawing tool's key: Pencil's and Shapes' variants. */
 export const DRAWING_SHORTCUTS = Object.freeze({
   freedraw: "P", highlighter: "⇧P", eraser: "E",

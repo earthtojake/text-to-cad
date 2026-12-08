@@ -769,7 +769,8 @@ function XbfSurface({ view, data }) {
     shell.tools.own({ id: XBF_TOOL.MEASURE, label: t("tool.measure"), shortcut: TOOL_SHORTCUTS.measure, menu: measureFilterMenu,
       icon: <MeasureIcon mode={measureBadge(measureFilter)} className="size-3.5" aria-hidden="true" />,
       onSelect: () => { if (shell.toolMode !== XBF_TOOL.MEASURE) shell.selectTool(XBF_TOOL.MEASURE); } }),
-    ...effects.tools
+    // Clip and Explode: the shell stands them in the display column, under Style and Projection.
+    ...effects
   ];
   // Under Select a press on a measurement picks it before any part under it, while Select picks measurements.
   const runtimeOf = () => viewportRef.current?.runtimeRef.current;
@@ -840,7 +841,7 @@ function XbfSurface({ view, data }) {
   ] : null;
   const barBounds = () => scene?.selectionBounds(leavesOf(selectedNodeIds)) || null;
 
-  return <RendererShell shell={shell} tools={strip} subToolbar={effects.subToolbar ?? (measuring ? <MeasurementsBar measure={measure} /> : visibilityRow)} sidebar={sidebar} previewView={previewView}
+  return <RendererShell shell={shell} tools={strip} subToolbar={measuring ? <MeasurementsBar measure={measure} /> : visibilityRow} sidebar={sidebar} previewView={previewView}
     fileSections={fileSections} jointsHoldMotion={Boolean(fileSections) && sections.includes("position")}
     inspect={inspect} promptNotes={parameters.notes}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameReference}

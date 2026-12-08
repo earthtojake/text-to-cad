@@ -4,7 +4,7 @@ import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from "./navigation
 const noSubscription = () => () => {};
 
 /**
- * One of the person's own Display settings, as a host hands it to the viewer (`ViewerHost.navigationGizmo`,
+ * One of the person's own Model view settings (Settings'), as a host hands it to the viewer (`ViewerHost.navigationGizmo`,
  * `ViewerHost.showGrid`): kept in their settings for every CAD view by a CAD client's live store
  * (`@cad/core/client/personSetting.js` over `/api/v1/settings`, as it keeps the Background). The client reads it as the
  * view starts and whenever the person comes back to the page; a change shows at once and is kept. Until the first read
@@ -36,7 +36,7 @@ export function useNavigationGizmo(navigation) {
 }
 
 /**
- * Whether the person's 3D views show the floor grid (on by default): Display's Show grid.
+ * Whether the person's 3D views show the floor grid (on by default): Settings' Show grid.
  * @param {{ getSnapshot(): boolean, subscribe(listener: () => void): () => void, update(value: boolean): void } | null | undefined} grid
  * @returns {{ value: boolean, onChange: (value: boolean) => void } | null}  null with no store.
  */

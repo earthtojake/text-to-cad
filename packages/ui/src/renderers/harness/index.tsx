@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useState } from 'react';
+import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
 import { createCadClient, createHttpPromptFiles } from '@cad/core/client';
@@ -65,6 +65,19 @@ const background: NonNullable<ViewerHost['background']> = {
   update: next => colors.update({ viewportBackground: next }),
 };
 Object.assign(window, { __cadViewportBackground: background.update });
+// The person's Navigation and Show grid, as a host keeps them (Settings' Model view): `?navigation=cube` opens on the
+// view cube, and a spec changes either as Settings would (`window.__cadNavigation('cube')`, `window.__cadShowGrid(true)`).
+// Show grid is the host's only where the page asks for it (`?grid=on` or `?grid=off`); else each file keeps its own.
+function personSetting<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return { get: () => value, subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    set(next: T) { value = next; for (const listener of listeners) listener(); } };
+}
+const navigationSetting = personSetting<'axes' | 'cube'>(new URLSearchParams(location.search).get('navigation') === 'cube' ? 'cube' : 'axes');
+const askedGrid = new URLSearchParams(location.search).get('grid');
+const gridSetting = personSetting(askedGrid !== 'off');
+Object.assign(window, { __cadNavigation: navigationSetting.set, __cadShowGrid: gridSetting.set });
 // The second pane is another viewer, and so another tab: a tab keeps the view of the one file it
 // shows (`TAB_FILE_LIMIT`), so two viewers sharing one record would drop each other's.
 const otherTabStore = createTabStore(memoryTabRecord());
@@ -120,19 +133,27 @@ function workspace(id: string, store: TabStore) {
 const a = workspace('one', tabStore), b = workspace('two', otherTabStore);
 // Each client's catalog is read before a renderer mounts, as a host's first read of it is.
 await Promise.all([a.client.refresh(), b.client.refresh()]);
+// The host's settings as `ViewerHost` takes them, read live, so a change re-renders the panes.
+function usePersonHost(host: ViewerHost): ViewerHost {
+  const navigation = useSyncExternalStore(navigationSetting.subscribe, navigationSetting.get);
+  const grid = useSyncExternalStore(gridSetting.subscribe, gridSetting.get);
+  return useMemo(() => ({ ...host, navigationGizmo: { value: navigation, onChange: navigationSetting.set },
+    ...(askedGrid ? { showGrid: { value: grid, onChange: gridSetting.set } } : {}) }), [host, navigation, grid]);
+}
 function App() {
   // Two panes, two viewers, two tabs: each viewer keeps its own record, settings and file view.
   const { state, onStateChange } = useTabViewerState(tabStore);
   const { state: otherState, onStateChange: onOtherStateChange } = useTabViewerState(otherTabStore);
+  const hostA = usePersonHost(a.host), hostB = usePersonHost(b.host);
   const [second, setSecond] = useState(false);
   const [mounted, setMounted] = useState(true);
   Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, promptMessages, opened, exportViews, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted } });
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
     <section data-testid="one" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} /></ExportContext.Provider>}
+      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={hostA} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} /></ExportContext.Provider>}
     </section>
     {second && <section data-testid="two" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      <FileViewer file={file} host={b.host} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
+      <FileViewer file={file} host={hostB} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
     </section>}
   </div>;
 }

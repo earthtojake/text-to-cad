@@ -7,29 +7,34 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useModelTools } from '../../../../../dist/renderers/kit/tools/model-effects/ModelTools.js';
 import FloatingToolBar from '../../../../../dist/renderers/kit/tools/FloatingToolBar.js';
 import { SUB_TOOLBAR_WIDTH_CLASS } from '../../../../../dist/renderers/kit/tools/SubToolbar.js';
+import DisplayColumn from '../../../../../dist/renderers/kit/shell/DisplayColumn.js';
 import { ControlUsageProvider } from '../../../../../dist/usage/controls.js';
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const neutral = () => resolveViewSettings({});
 
-// The strip as FloatingToolBar draws it, Select beside the effects, the effect in hand's row under it, as the shell
-// keeps it (`useRendererShell`'s `effectTool`: Select the mode underneath), and the model.
+// The strip as FloatingToolBar draws it (Select), the effects in the display column as the shell stands them there
+// (`RendererShell.jsx`), the effect in hand's row beside its button, as the shell keeps it (`useRendererShell`'s
+// `effectTool`: Select the mode underneath), and the model.
 function Strip({ store, settings = ['exploded', 'clip'] }: { store: ReturnType<typeof createViewSettingsStore>; settings?: string[] }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [inHand, setInHand] = useState<string | null>(null);
   const tools = useModelTools({ view: snapshot.scene.view, features: { settings }, store,
     mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 10] } }, disabled: false, shell: { effectTool: inHand, selectEffectTool: setInHand } });
   const select = { id: 'select', label: 'Select', icon: <span>S</span>, active: inHand === null, onSelect: () => setInHand(null) };
-  return <><div data-testid="model">model</div><FloatingToolBar tools={[select, ...tools.tools]} />{tools.subToolbar}</>;
+  return <><div data-testid="model">model</div><FloatingToolBar tools={[select]} /><DisplayColumn tools={tools} top="0px" /></>;
 }
 const pressed = (button: HTMLElement) => button.getAttribute('aria-pressed');
 
-it('Explode and Clip are tools of the strip: a press takes one up, pressed, its row under the strip, the drawing tools\' width', async () => {
+it('Clip and Explode are tools of the display column, in that order: a press takes one up, pressed, its row to the button\'s left, centred on it, the drawing tools\' width', async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0, skipHover: true });
   const store = createViewSettingsStore();
   render(<Strip store={store} />);
   const explode = screen.getByRole('button', { name: 'Explode', exact: true });
+  const column = screen.getByRole('toolbar', { name: 'View controls' });
+  expect([...column.querySelectorAll('[data-view-column-item]')].map(node => node.getAttribute('aria-label'))).toEqual(['Clip', 'Explode']);
+  expect(column.contains(screen.getByRole('button', { name: 'Select' }))).toBe(false);
   const row = () => screen.queryByRole('toolbar', { name: 'Explode controls' });
   expect([row(), pressed(explode)]).toEqual([null, 'false']);
   await user.click(explode);
@@ -37,8 +42,11 @@ it('Explode and Clip are tools of the strip: a press takes one up, pressed, its 
   expect([...row()!.querySelectorAll('[data-slider-field-value], button[aria-label], [role=slider]')].map(node => (node as HTMLInputElement).value || node.getAttribute('aria-label')))
     .toEqual(['Explode amount', '0', 'Reset explode']);
   expect([row()!.closest('[data-radix-popper-content-wrapper]'), pressed(explode), pressed(screen.getByRole('button', { name: 'Select' }))]).toEqual([null, 'true', 'false']);
-  // One width with the drawing tools' row (`SUB_TOOLBAR_WIDTH_CLASS`).
+  // One width with the drawing tools' row (`SUB_TOOLBAR_WIDTH_CLASS`), standing left of its button, centred on it.
   expect(row()!.className.split(' ')).toContain(SUB_TOOLBAR_WIDTH_CLASS);
+  const place = row()!.closest('[data-view-column-row]')!;
+  expect([place.getAttribute('data-view-column-row'), place.parentElement!.contains(explode), ...['right-full', 'top-1/2', '-translate-y-1/2'].map(name => place.className.split(' ').includes(name))])
+    .toEqual(['exploded', true, true, true, true]);
   // A press on the model leaves it in hand; Clip taken up puts Explode down, one row at a time.
   await user.click(screen.getByTestId('model'));
   expect(row()).not.toBeNull();
@@ -89,13 +97,13 @@ it('offers Explode and Clip on every STEP, a single part too, and idles them whi
   const props = { view: neutral(), features: { settings: ['exploded', 'clip'] }, store: { patch: vi.fn() },
     mesh: null as null | object, disabled: true };
   const { result, rerender } = renderHook(options => useModelTools(options), { initialProps: props });
-  const offered = () => result.current.tools.map(tool => `${tool.id}:${tool.disabled}`);
+  const offered = () => result.current.map(tool => `${tool.id}:${tool.disabled}`);
   // Loading, idle; then every STEP has both, a single part too (its Explode separates nothing).
-  expect(offered()).toEqual(['exploded:true', 'clip:true']);
+  expect(offered()).toEqual(['clip:true', 'exploded:true']);
   rerender({ ...props, disabled: false, mesh: { parts: [part('a')] } });
-  expect(offered()).toEqual(['exploded:false', 'clip:false']);
+  expect(offered()).toEqual(['clip:false', 'exploded:false']);
   rerender({ ...props, disabled: false, mesh: { parts: [part('a'), part('b')] } });
-  expect(offered()).toEqual(['exploded:false', 'clip:false']);
+  expect(offered()).toEqual(['clip:false', 'exploded:false']);
 });
 
 it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items, a rule, then Part colours and Reverse; all kept as it is put down and by Reset, which only takes the cut away; both persist in the display', async () => {
