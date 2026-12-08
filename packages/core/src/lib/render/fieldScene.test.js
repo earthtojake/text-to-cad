@@ -54,3 +54,85 @@ test("a field takes a section and is capped only where its library can say what 
   const older = buildFieldScene(THREE, payload({ entry: { march: "gsl_march" } }));
   assert.doesNotMatch(drawn(older).material.fragmentShader, /#define FIELD_CAPS/);
 });
+
+// A renderer as a pick meets it: what it was asked to draw, and the two texels the pick shader would write
+// for the ray it was given (`march`: the ray in the field's frame, to its `[t, body, hit, 0, nx, ny, nz, 1]`).
+function pickingRenderer(march, { floats = true } = {}) {
+  const drawn = [];
+  let target = null;
+  return {
+    drawn,
+    capabilities: { isWebGL2: true },
+    extensions: { has: name => floats && name === "EXT_color_buffer_float" },
+    xr: { enabled: false },
+    getCurrentViewport: into => into.set(0, 0, 800, 500),
+    getRenderTarget: () => target,
+    setRenderTarget(next) { target = next; },
+    render(scene) {
+      const material = scene.children[0].material;
+      drawn.push({ material: material.name, origin: material.uniforms.uRayOrigin.value.toArray(), direction: material.uniforms.uRayDirection.value.toArray(),
+        pixelScale: material.uniforms.uRayPixelScale.value });
+    },
+    readRenderTargetPixels(_target, _x, _y, width, height, into) {
+      assert.deepEqual([width, height], [2, 1]);
+      const { origin, direction } = drawn.at(-1);
+      into.set(march(new THREE.Vector3(...origin), new THREE.Vector3(...direction)));
+    }
+  };
+}
+// The field of a ball of radius 4 about its own origin, as the march meets it.
+const ballMarch = (origin, direction) => {
+  const b = origin.dot(direction), d = b * b - (origin.lengthSq() - 16);
+  if (d < 0) return [0, 0, 0, 0, 0, 0, 0, 0];
+  const t = -b - Math.sqrt(d);
+  const normal = origin.clone().addScaledVector(direction, t).normalize();
+  return [t, 1, 1, 0, normal.x, normal.y, normal.z, 1];
+};
+
+test("a pick marches the pointer's ray on the GPU, in the field's frame, and answers the point in the scene's", () => {
+  const scene = buildFieldScene(THREE, payload());
+  // The field stands 10 along x in the scene.
+  scene.object3D.position.set(10, 0, 0);
+  scene.object3D.updateMatrixWorld(true);
+  const ray = new THREE.Ray(new THREE.Vector3(10, 0, 50), new THREE.Vector3(0, 0, -1));
+  assert.equal(scene.pick(ray), null, "nothing drawn yet: no renderer to march with");
+  const renderer = pickingRenderer(ballMarch);
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.1, 1000);
+  camera.updateMatrixWorld();
+  drawn(scene).onBeforeRender(renderer, null, camera);
+  const hit = scene.pick(ray);
+  assert.equal(hit.id, "field");
+  assert.deepEqual(hit.point.toArray().map(value => Math.round(value * 1e6) / 1e6), [10, 0, 4]);
+  const asked = renderer.drawn.at(-1);
+  assert.equal(asked.material, "field pick");
+  assert.deepEqual([asked.origin, asked.direction], [[0, 0, 50], [0, 0, -1]]);
+  // At the tolerance of a pixel of the view last drawn (500 pixels high).
+  assert.ok(Math.abs(asked.pixelScale - 2 * Math.tan(THREE.MathUtils.degToRad(25)) / 500) < 1e-9);
+  assert.equal(renderer.getRenderTarget(), null, "the screen is the target again");
+  assert.equal(scene.pick(new THREE.Ray(new THREE.Vector3(30, 0, 50), new THREE.Vector3(0, 0, -1))), null, "a ray that misses it");
+  // A ray caster meets it there, with the surface's normal in the field's frame.
+  const caster = new THREE.Raycaster(ray.origin, ray.direction);
+  const [met] = caster.intersectObject(scene.object3D, true);
+  assert.equal(met.object, drawn(scene));
+  assert.equal(Math.round(met.distance * 1e6) / 1e6, 46);
+  assert.deepEqual(met.face.normal.toArray().map(value => Math.round(value * 1e6) / 1e6), [0, 0, 1]);
+  assert.equal(met.object.userData.partId, "field");
+  // A renderer that cannot draw to floats picks nothing.
+  const plain = buildFieldScene(THREE, payload());
+  drawn(plain).onBeforeRender(pickingRenderer(ballMarch, { floats: false }), null, camera);
+  assert.equal(plain.pick(new THREE.Ray(new THREE.Vector3(0, 0, 50), new THREE.Vector3(0, 0, -1))), null);
+});
+
+test("a field is measured in millimetres, drawn as its depth for what reads the view's depth, and caps its own cut", () => {
+  const scene = buildFieldScene(THREE, payload());
+  assert.deepEqual(scene.units, { unit: "mm", perWorld: 1 });
+  const { depthMaterial, capsItself } = drawn(scene).userData;
+  assert.equal(capsItself, true);
+  assert.match(depthMaterial.fragmentShader, /gl_FragColor = vec4\(-\(uSceneToView \* vec4\(point, 1\.0\)\)\.z/);
+  assert.equal(depthMaterial.uniforms, drawn(scene).material.uniforms, "the same uniforms as the field drawn");
+  const camera = new THREE.PerspectiveCamera();
+  camera.position.set(0, 0, 30);
+  camera.updateMatrixWorld();
+  drawn(scene).onBeforeRender({ getCurrentViewport: target => target.set(0, 0, 10, 10) }, null, camera);
+  assert.equal(new THREE.Vector3(0, 0, 0).applyMatrix4(depthMaterial.uniforms.uSceneToView.value).z, -30);
+});

@@ -5,7 +5,7 @@ import { useI18n } from "@cad/ui/i18n";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { failureAlert } from "../kit/status/loadAlerts.js";
-import { useSceneToolState } from "../kit/tools/sceneTools.jsx";
+import { useSceneToolState, useSceneTools } from "../kit/tools/sceneTools.jsx";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
 import ParametersSection from "../kit/inspector/ParametersSection.jsx";
@@ -30,14 +30,29 @@ function FieldSurface({ view, data }) {
 
   const shellRef = useRef(null);
   const preview = usePreviewState();
+  // Select, Draw, Measure (two points on the surface, `fieldScene.js`'s `pick`) and Clip.
   const tools = useSceneToolState({ toolModes: FIELD_TOOL_MODES, previewing: preview.previewing, fileKey: document.modelKey,
-    revision: loaded.revision, measurable: false, resource: document.resource });
+    revision: loaded.revision, measurable: true, resource: document.resource });
+  const { measure } = tools;
+  const measureRef = useRef(measure);
+  measureRef.current = measure;
   const live = useMemo(() => ({ declined: FIELD_DECLINED_LIVE_COMMANDS, commands: { clearSelection: () => {} }, state: () => ({ selectedObjects: [] }) }), []);
+  const escape = useMemo(() => ({
+    active: measure.drafting || measure.selected.length > 0,
+    // Escape cancels a measurement in progress, then puts the tool in hand down, then lets go of the measurements picked.
+    handle: ({ toolInHand = false } = {}) => {
+      const now = measureRef.current;
+      if (now.drafting) { now.cancelDraft(); return true; }
+      if (toolInHand) return false;
+      if (now.selected.length) { now.select([]); return true; }
+      return false;
+    }
+  }), [measure.drafting, measure.selected.length]);
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
     features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: false, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
-    live
+    live, escape, deleteSelection: measure.removeSelected
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
@@ -48,9 +63,11 @@ function FieldSurface({ view, data }) {
   const parameters = useFieldParameters({ client: document.client, file: view.file.path, scene, revision: loaded.revision, onChange: requestFrame });
   const fileSections = scene && parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
-  const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON })];
+  const sceneTools = useSceneTools({ shell, scene, features: FEATURES, state: tools, measurable: true });
+  const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   return <RendererShell shell={shell} tools={strip} sidebar={null} fileSections={fileSections} promptNotes={parameters.notes}
-    references={NO_REFERENCES} referenceChips={NO_REFERENCES} />;
+    subToolbar={sceneTools.subToolbar} references={NO_REFERENCES} referenceChips={NO_REFERENCES} onClearReferences={() => measure.select([])}
+    onSelectPress={sceneTools.onSelectPress} onSelectHover={sceneTools.onSelectHover} viewportOverlay={sceneTools.overlay} />;
 }
 
 export default function FieldRenderer(props) {

@@ -161,10 +161,10 @@ test('a GSL model is drawn as its field, marched in the view, at the middle of t
   const top = pixel(image, ball.x, ball.y - ball.radius * 0.5), under = pixel(image, ball.x, ball.y + ball.radius * 0.7);
   assert.ok(top[0] > under[0] + 8, `the top is lit and the underside is not: ${top} against ${under}`);
   assert.deepEqual(errors, []);
-  // One tool, Select, in hand; nothing a mesh's settings act on.
+  // Select in hand, then Draw, Measure and Clip.
   assert.deepEqual(await pane.getByRole('group', { name: 'Interaction tools' }).getByRole('button')
     .evaluateAll(buttons => buttons.filter(button => button.hasAttribute('aria-pressed') && !button.closest('[data-view-controls]')).map(button => `${button.getAttribute('aria-label')}:${button.getAttribute('aria-pressed')}`)),
-  ['Select:true']);
+  ['Select:true', 'Draw:false', 'Measure:false', 'Clip:false']);
   assert.equal(requests.filter(request => request.endsWith('/field')).length, 1, 'the field is read once');
 });
 
@@ -227,6 +227,101 @@ test('gsl\'s own field of a ball is drawn by its march, and its slider (2 to 15,
   await slider.focus();
   await slider.press('Home');
   await waitFor(async () => (await radius()) < at * 0.4, 'the ball shrinks to a radius of 2');
+  assert.deepEqual(errors, []);
+});
+
+// The view's own camera (`ShellViewport`'s seam), and where a point of the model is on the page: the view is orthographic.
+const camera = page => page.evaluate(() => window.__cadCamera());
+function projector(view, box) {
+  const sub = (a, b) => a.map((value, index) => value - b[index]);
+  const norm = vector => { const length = Math.hypot(...vector); return vector.map(value => value / length); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a.reduce((sum, value, index) => sum + value * b[index], 0);
+  const forward = norm(sub(view.target, view.position));
+  const right = norm(cross(forward, view.up));
+  const up = cross(right, forward);
+  const halfWidth = view.halfHeight * (box.width / box.height);
+  return {
+    forward, right, up,
+    at: point => {
+      const offset = sub(point, view.target);
+      return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + view.viewShift + (0.5 - dot(offset, up) / view.halfHeight * 0.5) * box.height];
+    }
+  };
+}
+// The point of a ball of `radius` about the origin that the view shows `across` along its right and `high` along its up.
+const onBall = ({ forward, right, up }, radius, across, high) => {
+  const depth = Math.sqrt(radius * radius - across * across - high * high);
+  return [0, 1, 2].map(axis => right[axis] * across + up[axis] * high - forward[axis] * depth);
+};
+const settle = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+const canvasBox = pane => pane.locator('[aria-busy="false"] > div > canvas').first().boundingBox();
+
+test('Measure takes two points where the pointer\'s ray meets gsl\'s ball, in its millimetres', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  await page.waitForFunction(() => window.__cadCamera?.()?.settling === false);
+  const view = await camera(page);
+  assert.equal(view.projection, 'orthographic');
+  const project = projector(view, await canvasBox(pane));
+  await pane.getByRole('button', { name: 'Measure', exact: true }).click();
+  // Two points on the ball (radius 8) 4 mm either side of its middle as the view shows it: 8 mm apart.
+  for (const across of [-4, 4]) { await page.mouse.click(...project.at(onBall(project, 8, across, 0))); await settle(page); }
+  const measured = pane.locator('[data-measurements] [data-quick-edit-ref] > button:first-child');
+  await measured.waitFor();
+  assert.deepEqual(await measured.evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['Measurement 1: ≈ 8.0 mm (approximate)']);
+  // Off the ball the pointer meets nothing: a press there takes no point.
+  await page.mouse.click(...project.at([0, 0, 0].map((_, axis) => project.right[axis] * 14)));
+  await settle(page);
+  assert.equal(await measured.count(), 1);
+  assert.deepEqual(errors, []);
+});
+
+// The ink on screen, the chrome and the drawing's own preview hidden: how many pixels are the pen's red at full strength.
+// Ink the model hides is drawn faint (`ANNOTATION_HIDDEN_OPACITY`), and over the grey ball is no such red.
+const INK_HIDDEN = '[data-cad-tool-groups], [data-nav-gizmo], [aria-label="View cube"], [data-slot=popover-content], [data-cad-annotation-overlay] canvas { visibility: hidden !important; }';
+async function redInk(pane) {
+  const image = PNG.sync.read(await pane.locator('[aria-busy="false"] > div > canvas').first().screenshot({ style: INK_HIDDEN }));
+  let red = 0;
+  for (let at = 0; at < image.data.length; at += 4) {
+    const [r, g, b] = [image.data[at], image.data[at + 1], image.data[at + 2]];
+    if (r > 200 && g < 100 && b > 50 && b < 150) red += 1;
+  }
+  return red;
+}
+
+test('Draw puts its ink on gsl\'s ball, on the surface the pointer\'s ray meets, in front of it', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  await page.waitForFunction(() => window.__cadCamera?.()?.settling === false);
+  const project = projector(await camera(page), await canvasBox(pane));
+  assert.equal(await redInk(pane), 0, 'no ink before drawing');
+  await pane.getByRole('button', { name: 'Draw', exact: true }).click();
+  await pane.locator('[data-cad-annotation-overlay]').waitFor();
+  // A pen stroke across the ball's face, well inside its outline. Laid on the plane through the ball's middle it
+  // would be inside the ball, drawn faint through it; on the surface it is the pen's red.
+  const from = project.at(onBall(project, 8, -5, 2)), to = project.at(onBall(project, 8, 5, -2));
+  await page.mouse.move(...from); await page.mouse.down(); await page.mouse.move(...to, { steps: 12 }); await page.mouse.up();
+  await pane.locator('[data-quick-edit-ref="annotation"]').waitFor();
+  await waitFor(async () => (await redInk(pane)) > 100, 'the stroke is drawn in front of the ball, at full strength');
+  assert.deepEqual(errors, []);
+});
+
+test('Clip cuts gsl\'s ball by one plane, and the field caps its own cut', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  const whole = covered(await capture(page));
+  await page.evaluate(next => window.cadHarness.a.controller.setDisplaySettings(next), { clip: { enabled: true, axis: 'z' } });
+  await page.waitForFunction(() => window.__cadStage().cut === 1);
+  // The upper half is gone: what is left is less of the view, and the cut through the solid is drawn, not a hole.
+  await waitFor(async () => covered(await capture(page)) < whole * 0.85, 'the ball is cut');
+  const cut = await capture(page);
+  const box = drawnBox(cut);
+  assert.ok(covered(cut) > whole * 0.3, `the lower half and its cap are drawn: ${covered(cut)} of ${whole}`);
+  assert.notDeepEqual(pixel(cut, box.x, box.y), pixel(cut, 12, 12), 'the middle of what is left is the cap, not the stage');
   assert.deepEqual(errors, []);
 });
 

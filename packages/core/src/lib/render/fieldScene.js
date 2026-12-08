@@ -16,6 +16,8 @@
 //
 // A field shades itself, by one light of its own.
 
+import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
+
 export const FIELD_SCHEMA_VERSION = 1;
 
 // The block's members by their WGSL type: how many floats, as three holds them.
@@ -68,6 +70,42 @@ export function writeFieldClip(THREE, uniforms, planes, toLocal) {
   uniforms.uClipCount.value = given.length;
 }
 
+// What a ray meets, in the field's frame: within the box marched and in front of every clip plane, the
+// first surface, or the cut itself where the ray enters the solid through a plane. False where it meets
+// none. Each pixel's ray asks it (`SURFACE`), and so does one ray a pick asks of (`PICK_FRAGMENT`).
+const CAST = `
+uniform vec3 uBoxMin;
+uniform vec3 uBoxMax;
+uniform float uOrthographic;
+
+bool fieldCast(vec3 origin, vec3 direction, float pixelScale, float stepScale, out float t, out vec3 normal, out int shape) {
+  vec3 a = (uBoxMin - origin) / direction;
+  vec3 b = (uBoxMax - origin) / direction;
+  vec3 lower = min(a, b);
+  vec3 upper = max(a, b);
+  float tEntry = max(max(lower.x, lower.y), lower.z);
+  float tExit = min(min(upper.x, upper.y), upper.z);
+  vec3 cap;
+  shape = -1;
+  t = 0.0;
+  normal = vec3(0.0);
+  if (fieldClipped(origin, direction, tEntry, tExit, cap)) { return false; }
+#ifdef FIELD_CAPS
+  if (cap != vec3(0.0)) {
+    // The cut through the solid: the plane itself, facing what was cut away, in its body's colour.
+    gsl_shape cut = gsl_field(origin + direction * tEntry);
+    if (cut.distance_ < 0.0) { t = tEntry; normal = -cap; shape = int(cut.shapeIndex); return true; }
+  }
+#endif
+  gsl_hit hit = gsl_march(origin, direction, tEntry, tExit, pixelScale, uOrthographic, stepScale, vec4(0.0));
+  if (!hit.hit) { return false; }
+  t = hit.t;
+  normal = normalize(hit.gradient);
+  shape = int(hit.shapeIndex);
+  return true;
+}
+`;
+
 // The surface this pixel's ray meets, in the scene's frame: where, its normal, the ray's direction
 // and its body. A pixel whose ray meets none is discarded; one that meets it writes its depth.
 const SURFACE = `
@@ -75,9 +113,6 @@ uniform mat4 uProjectionInverse;
 uniform mat4 uCameraToScene;
 uniform mat4 uSceneToClip;
 uniform vec4 uViewport;
-uniform vec3 uBoxMin;
-uniform vec3 uBoxMax;
-uniform float uOrthographic;
 uniform float uStepScale;
 uniform vec3 uSurface[8];
 
@@ -90,34 +125,44 @@ void fieldSurface(out vec3 point, out vec3 normal, out vec3 direction, out int s
   vec3 eye = (uCameraToScene * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   direction = normalize(farPoint - nearPoint);
   vec3 origin = mix(eye, nearPoint, uOrthographic);
-  vec3 a = (uBoxMin - origin) / direction;
-  vec3 b = (uBoxMax - origin) / direction;
-  vec3 lower = min(a, b);
-  vec3 upper = max(a, b);
-  float tEntry = max(max(lower.x, lower.y), lower.z);
-  float tExit = min(min(upper.x, upper.y), upper.z);
   float pixelScale = 2.0 * abs(uProjectionInverse[1][1]) / uViewport.w;
-  vec3 cap;
-  if (fieldClipped(origin, direction, tEntry, tExit, cap)) { discard; }
   float t;
-  shape = -1;
-#ifdef FIELD_CAPS
-  if (cap != vec3(0.0)) {
-    // The cut through the solid: the plane itself, facing what was cut away, in its body's colour.
-    gsl_shape cut = gsl_field(origin + direction * tEntry);
-    if (cut.distance_ < 0.0) { t = tEntry; normal = -cap; shape = int(cut.shapeIndex); }
-  }
-#endif
-  if (shape < 0) {
-    gsl_hit hit = gsl_march(origin, direction, tEntry, tExit, pixelScale, uOrthographic, uStepScale, vec4(0.0));
-    if (!hit.hit) { discard; }
-    t = hit.t;
-    normal = normalize(hit.gradient);
-    shape = int(hit.shapeIndex);
-  }
+  if (!fieldCast(origin, direction, pixelScale, uStepScale, t, normal, shape)) { discard; }
   point = origin + direction * t;
   vec4 clip = uSceneToClip * vec4(point, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
+}
+`;
+
+// The field's depth along the view, for what reads the view's surfaces as depth (Annotate's ink, which
+// lies on what is drawn): `userData.ownDepthMaterial`, drawn in place of the depth shader a mesh takes.
+const DEPTH_FRAGMENT = `
+uniform mat4 uSceneToView;
+
+void main() {
+  vec3 point;
+  vec3 normal;
+  vec3 direction;
+  int shape;
+  fieldSurface(point, normal, direction, shape);
+  gl_FragColor = vec4(-(uSceneToView * vec4(point, 1.0)).z, 0.0, 0.0, 1.0);
+}
+`;
+
+// One ray, cast for a pick: two texels, the first where along the ray it met the field (t, its body,
+// 1 for a hit), the second the surface's normal there, both in the field's frame. Marched at full
+// steps, at the tolerance of a pixel of the view last drawn.
+const PICK_FRAGMENT = `
+uniform vec3 uRayOrigin;
+uniform vec3 uRayDirection;
+uniform float uRayPixelScale;
+
+void main() {
+  float t;
+  vec3 normal;
+  int shape;
+  if (!fieldCast(uRayOrigin, uRayDirection, uRayPixelScale, 1.0, t, normal, shape)) { gl_FragColor = vec4(0.0); return; }
+  gl_FragColor = gl_FragCoord.x < 1.0 ? vec4(t, float(shape), 1.0, 0.0) : vec4(normal, 1.0);
 }
 `;
 
@@ -226,6 +271,10 @@ export function buildFieldScene(THREE, payload, textures = {}) {
     uBoxMax: { value: new THREE.Vector3(x1, y1, z1) },
     uOrthographic: { value: 0 },
     uStepScale: { value: 1 },
+    uSceneToView: { value: new THREE.Matrix4() },
+    uRayOrigin: { value: new THREE.Vector3() },
+    uRayDirection: { value: new THREE.Vector3(0, 0, -1) },
+    uRayPixelScale: { value: 1e-3 },
     uLight: { value: new THREE.Vector3(0.35, -0.45, 0.82).normalize() },
     uSurface: { value: SURFACES.map((rgb) => new THREE.Vector3(...rgb)) },
     ...fieldClipUniforms(THREE)
@@ -245,8 +294,18 @@ export function buildFieldScene(THREE, payload, textures = {}) {
   const library = `precision highp sampler3D;\n${payload.entry?.field === "gsl_field" ? "#define FIELD_CAPS\n" : ""}${payload.code}\n${FIELD_CLIP_GLSL}`;
   const material = new THREE.ShaderMaterial({
     name: "field", uniforms, uniformsGroups: [group], vertexShader: VERTEX,
-    fragmentShader: `${library}\n${SURFACE}\n${FRAGMENT}`,
+    fragmentShader: `${library}\n${CAST}\n${SURFACE}\n${FRAGMENT}`,
     depthTest: true, depthWrite: true, transparent: false, toneMapped: true
+  });
+  // The same field drawn as its depth along the view, and one ray of it cast for a pick: the same
+  // uniforms, the same block.
+  const depthMaterial = new THREE.ShaderMaterial({
+    name: "field depth", uniforms, uniformsGroups: [group], vertexShader: VERTEX,
+    fragmentShader: `${library}\n${CAST}\n${SURFACE}\n${DEPTH_FRAGMENT}`, depthTest: true, depthWrite: true, toneMapped: false
+  });
+  const pickMaterial = new THREE.ShaderMaterial({
+    name: "field pick", uniforms, uniformsGroups: [group], vertexShader: VERTEX,
+    fragmentShader: `${library}\n${CAST}\n${PICK_FRAGMENT}`, depthTest: false, depthWrite: false, toneMapped: false
   });
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3));
@@ -259,11 +318,25 @@ export function buildFieldScene(THREE, payload, textures = {}) {
   mesh.frustumCulled = false;
   mesh.castShadow = false;
   mesh.receiveShadow = false;
-  // No ray meets the triangle as geometry: it is the view, not a surface.
-  mesh.raycast = () => {};
+  // A ray meets the field where its march does (`pick`), never the triangle, which is the view, not a surface:
+  // what casts rays into the scene (Annotate's ink, a zoom's pivot) finds the surface, its normal in the field's frame.
+  mesh.raycast = (raycaster, intersects) => {
+    const hit = cast(raycaster.ray);
+    if (hit && hit.distance >= raycaster.near && hit.distance <= raycaster.far) {
+      intersects.push({ distance: hit.distance, point: hit.point, object: mesh, face: { a: 0, b: 0, c: 0, normal: hit.normal, materialIndex: 0 } });
+    }
+  };
+  mesh.userData.partId = "field";
+  mesh.userData.depthMaterial = depthMaterial;
+  // It caps its own cut (`FIELD_CAPS`): a section's stencil over the triangle would fill the whole view.
+  mesh.userData.capsItself = true;
   const projection = new THREE.Matrix4();
   const sceneToWorldInverse = new THREE.Matrix4();
   const viewport = new THREE.Vector4();
+  // The renderer that last drew the field, and the size of a pixel a unit from the eye on the screen it last
+  // drew: what a pick casts with, at the tolerance the view was drawn at.
+  let drawnBy = null;
+  let pixelScale = 1e-3;
   mesh.onBeforeRender = (renderer, _scene, camera) => {
     // The camera three is drawing with now: the view's, a jittered one, a mirror's.
     sceneToWorldInverse.copy(mesh.matrixWorld).invert();
@@ -271,11 +344,53 @@ export function buildFieldScene(THREE, payload, textures = {}) {
     uniforms.uCameraToScene.value.multiplyMatrices(sceneToWorldInverse, camera.matrixWorld);
     projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     uniforms.uSceneToClip.value.multiplyMatrices(projection, mesh.matrixWorld);
+    uniforms.uSceneToView.value.multiplyMatrices(camera.matrixWorldInverse, mesh.matrixWorld);
     writeFieldClip(THREE, uniforms, clipPlanes, sceneToWorldInverse);
     uniforms.uOrthographic.value = camera.isOrthographicCamera ? 1 : 0;
     renderer.getCurrentViewport(viewport);
     uniforms.uViewport.value.copy(viewport);
+    drawnBy = renderer;
+    if (renderer.getRenderTarget?.() == null) pixelScale = 2 * Math.abs(camera.projectionMatrixInverse.elements[5]) / Math.max(viewport.w, 1);
   };
+
+  // A pick: the one ray marched on the GPU, as the view's pixels are, and read back. The library is GLSL
+  // alone, so nothing else could evaluate the field; a renderer that cannot draw to floats picks nothing.
+  const pickScene = new THREE.Scene();
+  const pickMesh = new THREE.Mesh(geometry, pickMaterial);
+  pickMesh.frustumCulled = false;
+  pickScene.add(pickMesh);
+  const pickCamera = new THREE.OrthographicCamera();
+  let pickTarget = null;
+  const texels = new Float32Array(8);
+  const toLocal = new THREE.Matrix4();
+  function cast(ray) {
+    const renderer = drawnBy;
+    if (!renderer?.capabilities?.isWebGL2 || !renderer.extensions?.has?.("EXT_color_buffer_float") || !ray) return null;
+    mesh.updateWorldMatrix(true, false);
+    toLocal.copy(mesh.matrixWorld).invert();
+    const origin = ray.origin.clone().applyMatrix4(toLocal);
+    const direction = ray.origin.clone().add(ray.direction).applyMatrix4(toLocal).sub(origin).normalize();
+    if (![origin.x, origin.y, origin.z, direction.x, direction.y, direction.z].every(Number.isFinite)) return null;
+    uniforms.uRayOrigin.value.copy(origin);
+    uniforms.uRayDirection.value.copy(direction);
+    uniforms.uRayPixelScale.value = pixelScale;
+    pickTarget ||= new THREE.WebGLRenderTarget(2, 1, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+    const previous = renderer.getRenderTarget();
+    const xr = renderer.xr?.enabled === true;
+    try {
+      if (renderer.xr) renderer.xr.enabled = false;
+      renderer.setRenderTarget(pickTarget);
+      renderer.render(pickScene, pickCamera);
+      renderer.readRenderTargetPixels(pickTarget, 0, 0, 2, 1, texels);
+    } finally {
+      renderer.setRenderTarget(previous);
+      if (renderer.xr) renderer.xr.enabled = xr;
+    }
+    if (!(texels[2] > 0.5) || !Number.isFinite(texels[0])) return null;
+    const point = origin.addScaledVector(direction, texels[0]).applyMatrix4(mesh.matrixWorld);
+    const normal = new THREE.Vector3(texels[4], texels[5], texels[6]);
+    return { point, normal: normal.lengthSq() > 0 ? normal.normalize() : new THREE.Vector3(0, 0, 1), distance: point.distanceTo(ray.origin), body: Math.round(texels[1]) };
+  }
   const object3D = new THREE.Group();
   object3D.name = "field";
   object3D.add(mesh);
@@ -284,6 +399,17 @@ export function buildFieldScene(THREE, payload, textures = {}) {
     object3D,
     bounds: { min: [x0, y0, z0], max: [x1, y1, z1] },
     bodyCount: (payload.bodies || []).length,
+    // A GSL model is in millimetres.
+    units: FIELD_SCENE_UNITS,
+    /**
+     * What `ray` (the scene's world coordinates) meets first: the field's surface, or a cut's face, where the
+     * view last drawn would show it. Null over nothing, before the field is drawn, or where the renderer
+     * cannot draw to floats.
+     */
+    pick(ray) {
+      const hit = cast(ray);
+      return hit ? { id: "field", point: hit.point } : null;
+    },
     parameters: [...sliders.values()].map(({ slider }) => ({ name: slider.name, value: slider.value, min: slider.min, max: slider.max })),
     parameterValue: (name) => Number(sliders.get(name)?.uniform.value),
     setParameter(name, value) {
@@ -310,6 +436,9 @@ export function buildFieldScene(THREE, payload, textures = {}) {
     dispose() {
       geometry.dispose();
       material.dispose();
+      depthMaterial.dispose();
+      pickMaterial.dispose();
+      pickTarget?.dispose();
       group.dispose();
       for (const texture of made) texture.dispose();
     }

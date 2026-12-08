@@ -23,9 +23,10 @@ function clippedMeshes(object) {
 
 // What a cut is capped over: a mesh of the scene's own, drawn as it stands. A mesh hung under
 // another is that mesh's decoration (a highlight's ghost); a skinned or morphed one is not drawn
-// where its geometry says, so a stencil over that geometry would fill the wrong place.
+// where its geometry says, so a stencil over that geometry would fill the wrong place; and one
+// that caps its own cut (`userData.capsItself`: a field, whose geometry is the view) needs none.
 function cappable(mesh) {
-  return mesh.visible && !mesh.parent?.isMesh && !mesh.isSkinnedMesh && !(mesh.morphTargetInfluences?.length > 0);
+  return mesh.visible && !mesh.parent?.isMesh && !mesh.isSkinnedMesh && !(mesh.morphTargetInfluences?.length > 0) && !mesh.userData?.capsItself;
 }
 
 /**

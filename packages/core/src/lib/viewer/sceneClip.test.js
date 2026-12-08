@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 
+import { buildFieldScene } from "../render/fieldScene.js";
 import { createMeshScene } from "../render/meshScene.js";
 import { createSceneClip } from "./sceneClip.js";
 import { GLB_SCENE_UNITS } from "./sceneUnits.js";
@@ -97,4 +98,22 @@ test("a part hidden or isolated away draws no cap of its cut, whether left out b
   scene.setFocusedParts([]);
   assert.deepEqual(drawnStencils(stage), ["o1", "o1", "o2", "o2"], "shown again, both are capped");
   clip.dispose(); scene.dispose();
+});
+
+test("a field is cut through its own planes and caps its own cut: no stencil over the triangle that covers the view", () => {
+  const stage = new THREE.Scene();
+  const scene = buildFieldScene(THREE, { schema: 1, target: "glsl-es300", code: "", entry: { march: "gsl_march", field: "gsl_field" },
+    region: [-10, -10, -10, 10, 10, 10], uniformBlock: "Field", uniforms: [], sliders: [], bodies: [] });
+  stage.add(scene.object3D);
+  const clip = createSceneClip(THREE, { stage });
+  const [plane] = clip.sync(scene, { enabled: true, axis: "z", at: 2 });
+  assert.equal(plane.constant, 2);
+  const field = scene.object3D.children[0];
+  assert.equal(field.material.uniforms.uClipCount.value, 0, "written as the field is next drawn");
+  field.onBeforeRender({ getCurrentViewport: target => target.set(0, 0, 10, 10) }, null, new THREE.PerspectiveCamera());
+  assert.equal(field.material.uniforms.uClipCount.value, 1);
+  assert.equal(field.children.length, 0, "no stencil");
+  assert.equal(stage.getObjectByName("Section fill"), undefined);
+  clip.dispose();
+  scene.dispose();
 });
