@@ -331,19 +331,43 @@ list CAD twice in the Code tab.
   cad's update. One route is the server's own, not the
   viewer's: `/api/local/browser/open`, which opens the web viewer's page of what the view shows
   in the person's browser, for the file menu's Open in › Browser. Only the clipboard stays the host's: a
-  view copies through its frame. `cad_sync` and `cad_http` are the page's two tools,
-  app-only and absent in text-only hosts. Every
-  page launch includes the host connection's capability in result `_meta["dev.texttocad/httpToken"]`,
+  view copies through its frame. `cad_sync` and `cad_http` are the page's two tools, and `cad_resume` (below) the
+  third, app-only and absent in text-only hosts. Every
+  page launch includes the user's capability in result `_meta["dev.texttocad/httpToken"]`,
   which [MCP Apps hosts deliver to the UI](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx#2-tool-results), outside model context; content and structured content never
-  carry it. A call refused for it answers
-  `structuredContent: {"refused": "capability" | "stale"}` beside the words, and the view says it
-  cannot connect (`Unreachable`), with Open in browser. The page sends `x-cad-app` with HTTP calls, and the same capability
-  as the `app` argument of `cad_sync`; both refuse a call
+  carry it. The capability is the user's, not a process's: the first `cad mcp` makes it, a random key in a file
+  in cad's state folder only that user can read (`mcp/capability`, `cad/_mcp/capability.py`, made once, whole,
+  never printed or logged), and every later `cad mcp` of that user, and every host connection, hands out the same
+  one, so a view a chat app draws again from a result it kept, after its `cad mcp` has ended, connects to the next
+  one. A capability an earlier release's relay names for its session is not taken from it: the session hands out the
+  user's. Where the file cannot be made or read (the state folder not writable, the file readable by others), the
+  session makes a key of its own, which ends with it, and logs why without the key. The hosted server's is the
+  account's under the stage's secret (`apps/hosted`), so its views outlive a deployment as these outlive a process.
+  A call refused for it answers
+  `structuredContent: {"refused": "capability" | "stale"}` beside the words: `capability`, it carried none;
+  `stale`, one the server does not take. The page then asks for its launch again, once (`cad_resume`, below), and
+  says it cannot connect (`Unreachable`) only where none comes. The page sends `x-cad-app`
+  with HTTP calls, and the same capability as the `app` argument of `cad_sync`; both refuse a call
   without it: a host is asked to keep app-only tools from the model, and the server
   does not rely on it. The server validates
-  it before routing or serving cached ranges. An arbitrary guard header, view
-  id, or caller assertion cannot grant app access; another host connection's
-  capability fails. The local host itself retains installation-level authority.
+  it before routing or serving cached ranges. One request is answered without it: `GET /app`, the app's code, the
+  file every install of the release ships, which carries nothing of the person's, so a view whose capability is
+  refused still loads the app that asks again. An arbitrary guard header, view
+  id, or caller assertion cannot grant app access; a guessed capability fails. What the key does not do: it keeps
+  the page's tools from a model where a host fails to hide app-only tools, not from the user's other programs,
+  which can read the file as they can read the user's documents; removing the file ends every view's key, and
+  the next `cad mcp` makes another. The local host itself retains installation-level authority.
+- **A view whose launch is gone asks for it again (`cad_resume`).** A chat app keeps the result that opened a view
+  and hands it to the view again each time it draws that conversation, in a session long after its `cad mcp`
+  ended, or after cad was updated. Where the server refuses the capability that result carried (`stale`: an
+  earlier release launched it, whose key was its process's own) or the launch speaks an earlier protocol, the
+  page calls `cad_resume` with what its launch said (`page`, `model`, `surface`), app-only, and starts on the
+  answer as on a launch (`host/resume.ts`, `Connection.tsx`, `main.tsx`): the same page, the same document and
+  surface, with the user's capability and the document's read in its UI-only metadata. It mounts nothing and asks
+  no one: the tool names no page, and a host shows no tool call of an app. A launch carries no camera, pose or
+  playback, for a view opens a file at rest and keeps where a person looked in its own memory (the frame's), so a
+  view drawn again shows its document as it opens, not as the person last left it. A host that refuses the call
+  or answers with no metadata leaves the view's notice, in words that say CAD no longer recognizes the view.
   The fetch is a distinct function, so workers are handed bytes rather than URLs.
 - **No reply a host cannot read.** A reply is one JSON-RPC message, its body
   base64 (4/3 of its size), and a host that caps one message closes the
@@ -394,8 +418,10 @@ list CAD twice in the Code tab.
   `host/shell.ts`, built by `vite.shell.config.mjs`), named by its build alone, a hash of the shell
   (`ui://cad/<build>/app.html`), so a release that leaves the shell as it was leaves its URI as it
   was; any build's URI, and the earlier form with the release in it, reads as the current shell. It loads the app from the viewer service that
-  answers it (`GET /app`, `dist/app.js`), through `cad_http`; where the host refuses
-  that call, or the server refuses the view's capability, it shows the app's own notice that this chat
+  answers it (`GET /app`, `dist/app.js`), through `cad_http`, which the server answers whatever capability the
+  call carries, so a kept view of an earlier release loads this release's app, which asks for its launch again
+  (`cad_resume`, above); where the host refuses
+  that call, or a server of an earlier release refuses the view's capability, it shows the app's own notice that this chat
   cannot connect (**A view says why it cannot work**, below), in words taken from `@cad/ui`'s
   dictionaries as it is built (`scripts/shell-words.mjs`), so it carries no dictionary of its own.
   So a view a host kept runs the viewer service's release, and a new release needs no
@@ -416,18 +442,24 @@ list CAD twice in the Code tab.
   viewer, whose own progress takes over.
 - **A view says why it cannot work, in words a person can act on.** Three states, never
   confused, and never a host's or a transport's own error string (`host/channel.ts`,
-  `Connection.tsx`, `tunnel.ts`'s `tunnelFailure`), and names the browser, never the viewer
-  ([Naming the page](../../packages/ui/docs/viewer-ux.md#naming-the-page)):
+  `Connection.tsx`, `tunnel.ts`'s `tunnelFailure`); where it sends the person elsewhere it names the command that
+  opens the viewer, `cad viewer` ([Naming the page](../../packages/ui/docs/viewer-ux.md#naming-the-page)):
   - **No channel.** A host can draw the page and carry none of its calls back (the Claude app's **Code tab**,
     observed 2026-10-25, answered every `tools/call` of a card with its own error, "IPC not available for MCP tool
     call"). A call the host itself refuses (a JSON-RPC error: not a timeout, not the viewer service's answer) before any
-    call came back means none: the view then shows one notice and nothing else, no home and no library: "This chat
-    can't connect to CAD's engine. Open the model in your browser instead." (the home's says "Open CAD in your
-    browser instead."), and **Open in browser**, the launch's `browser` page, through `ui/open-link` where the host
-    declares `openLinks`, else as a plain link to a new window. With no page in the launch it says "Ask your agent
-    to open the model in your browser instead." and links nothing. Where the shell's own call for the app is
+    call came back means none: the view then shows one notice and nothing else, no home, no library and no button:
+    "This chat can't connect to CAD's engine. Open the model with `cad viewer` on your computer instead." (the
+    home's says "Open CAD with `cad viewer` on your computer instead."). The CAD app opens no other page: the way on
+    is the person's own `cad viewer`, and the notice links nothing. Where the shell's own call for the app is
     refused, the shell says the same notice in its place (`host/shell.ts`'s `unconnected`, the line and its words
     `host/unreachable.js`'s).
+  - **No capability the server takes.** The server answered and refused the view's capability, and asking for the
+    launch again (`cad_resume`) brought none: the same notice, its line saying why: "CAD no longer recognizes this
+    view, and it couldn't reconnect by itself. Ask your agent to show the model again, or open it with `cad viewer`
+    on your computer." (the home's: "Ask your agent to open CAD again, or open it with `cad viewer` on your
+    computer."), and links nothing. A call that carried no capability at all says the no-channel line.
+    Where the launch speaks an earlier protocol and none came again, the view says "CAD was updated. Close this
+    tab and open CAD again to use the new version."
   - **The plugin stopped.** Calls came back, then four syncs in a row failed: the banner over
     the view says what to do in that host, naming it as it named itself at `ui/initialize`
     (`hostInfo.name`, mapped in `host/hostName.ts`: Codex, Claude, Cursor, Gemini...; "this app" for
@@ -441,7 +473,7 @@ list CAD twice in the Code tab.
   `browser` (the viewer's page of what it shows, the same link — a page URL's `?token=`, good until the token is
   rotated ([the web README](../web/README.md#launching)) — a Codex whose launcher is unknown gives the agent with
   each show until a view calls back, loopback only), so the view needs no call to read it
-  (`cad/_mcp/server.py`, `_reach`), for Open in browser and the notice above; the shows its sync carries
+  (`cad/_mcp/server.py`, `_reach`), for Open in browser; the shows its sync carries
   carry it too, and the file handler's carry none.
 - **Nothing is held open, and a view makes one call a second while anyone can see it.** A host relays
   every call its views make through a few slots they all share, and holds a call
@@ -484,6 +516,11 @@ dismissed in a view is dismissed in every view of both apps.
 
 ## Protocol migration
 
+`cad_resume` is added, and protocol 11 stays: a page of this build that the server refuses, or whose launch
+speaks an earlier protocol, asks for its launch again, and the server answers `GET /app` whatever capability the
+call carries; both are additions, and a server without `cad_resume` leaves the page saying it cannot connect, as
+before. The capability is the user's, kept in cad's state folder, not the process's: a launch an earlier build of
+this protocol made keeps working until its `cad mcp` ends, and is then asked for again.
 `cad_view` and `cad_screenshot` are removed, and protocol 11 stays: `cad_sync` takes no `state` (what `cad_view` read)
 and no `capture`, and its answer asks no `capture`. Neither side needs what the other no longer sends: the server
 reads neither from a page that sends them, and a page takes only the shows its sync brings.
@@ -516,7 +553,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | --- | --- |
 | `bridge.ts` | JSON-RPC 2.0 over `postMessage`: requests, the opening tool's result, host context, teardown; a failed request's `kind` (the host refused it, it timed out, the page closed) |
 | `channel.ts` | whether the host carries the page's calls to its server: what it declared (`serverTools`, `openLinks`), then what its calls showed (`Connection.tsx` shows the view or the notice by it) |
-| `server.ts` | typed calls to the page's two tools, its sync and `cad_http`; the launch, a document's read and the sync's shapes |
+| `server.ts` | typed calls to the page's sync and `cad_http`; the launch, a document's read and the sync's shapes |
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests, and the computer's store of what its pages draw (`createTunnelDerived`, read only) |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
@@ -528,7 +565,8 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the viewer service's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the viewer service's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
 | `release.ts` | an update's end in the view: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
 | `capability.ts` | the page's capability: the launch's result `_meta` |
-| `unreachable.js` | the can't-connect notice's words, which the app's notice (`Notice.tsx`) and the shell both say in one look (`src/notice.css`): the line by whether there is a page and a model, or a capability from before CAD restarted (`refusalOf`), the button, and the launch's page |
+| `resume.ts` | the view's launch asked for again (`cad_resume`) where the server refused its capability or its launch speaks an earlier protocol: the launch, its result and the capability, or null where none comes |
+| `unreachable.js` | the can't-connect notice's words, which the app's notice (`Notice.tsx`) and the shell both say in one look (`src/notice.css`): the line by whether there is a model, and whether the server no longer takes the view's capability (`refusalOf`); it offers no button: the way on is the agent's or the person's (`cad viewer`) |
 | `clipboard.ts` | the frame's clipboard, every copy's: the asynchronous clipboard where the host grants it (the resource asks for `clipboardWrite`), else the page's own copy command, still inside the press, for text |
 
 `ModelView.tsx` is the page: the shared `CadViewer` (`@cad/ui/cad-viewer`,
@@ -581,8 +619,9 @@ the same core, a core per session. Its door (`cad._engine.door`: a named pipe on
 on Windows) supplies the endpoint and token; a relay sends Bearer authentication. Initialize creates an opaque
 `Mcp-Session-Id`, which accompanies subsequent POSTs and DELETE. Requests negotiate a supported MCP protocol
 revision. JSON replies need no SSE stream, so GET returns 405. Missing sessions return 400; expired sessions 404, and
-such a relay opens a new session with the host's own initialize, giving it the app capability it gave the one before
-(`_meta["dev.texttocad/transport"].app`), so the views its host shows sync on.
+such a relay opens a new session with the host's own initialize, and the views its host shows sync on, for every
+session hands out the user's capability; the one the relay names (`_meta["dev.texttocad/transport"].app`) is not
+taken.
 
 ## Develop
 

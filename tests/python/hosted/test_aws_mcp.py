@@ -13,13 +13,14 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from tests.python.hosted.aws_service import BUCKET, ORIGIN, Service, payload
+from tests.python.hosted.aws_service import BUCKET, ORIGIN, SECRETS, Service, payload
 from tests.python.hosted.aws_tasks import PNG, TaskService, stub_python
 from tests.python.support.tmp_root import temporary_directory
 
 from cad._engine.mesh_format import TESSELLATION
 from cad._mcp import catalog
 from cad_fun import mcp, tunnel, views  # noqa: E402 -- the service is on the path once aws_service is imported
+from cad_fun.auth.settings import secrets_of, settings_of  # noqa: E402
 from cad_fun.storage import blob_key  # noqa: E402
 from cad_fun.work.runs import Scratch  # noqa: E402
 
@@ -167,7 +168,7 @@ class CatalogueTest(unittest.TestCase):
 
     def test_the_tools_without_the_task_mechanism(self) -> None:
         self.assertEqual(list(self.tools), ["cad_open", "cad_show", "cad_list", "cad_push", "cad_clone", "cad_delete",
-                                            "cad_sync", "cad_http"])
+                                            "cad_resume", "cad_sync", "cad_http"])
 
     def test_the_local_tools_shapes(self) -> None:
         self.assertEqual(self.tools["cad_open"]["inputSchema"]["required"], ["source"])
@@ -176,7 +177,8 @@ class CatalogueTest(unittest.TestCase):
                          {"view", "surface", "model", "focused", "seen", "watch", "cursor", "app"})
         self.assertEqual(self.tools["cad_sync"]["inputSchema"]["required"], ["view", "surface", "app"])
         self.assertEqual(set(self.tools["cad_http"]["inputSchema"]["properties"]), {"method", "url", "headers", "body"})
-        for name in ("cad_sync", "cad_http"):
+        self.assertEqual(set(self.tools["cad_resume"]["inputSchema"]["properties"]), {"page", "model", "surface"})
+        for name in ("cad_resume", "cad_sync", "cad_http"):
             self.assertEqual(self.tools[name]["_meta"], {"ui": {"visibility": ["app"]}})
         self.assertEqual(set(self.tools["cad_list"]["inputSchema"]["properties"]), {"place", "search"})
         self.assertTrue(self.tools["cad_delete"]["annotations"]["destructiveHint"])
@@ -302,13 +304,52 @@ class ViewsTest(unittest.TestCase):
         self.assertIn("is open in a new CAD tab", again["content"][0]["text"])
 
     def test_a_page_tool_needs_the_views_capability(self) -> None:
-        for app in (None, "forged"):
+        for app, why in ((None, "capability"), ("forged", "stale")):
             refused = self.alice.tool("cad_sync", {"view": "v1", "surface": "agent", **({"app": app} if app else {})})
             self.assertTrue(refused["isError"])
-            self.assertEqual(self.alice.http(app, "GET", "/api/server")["refused"], "capability")
+            self.assertEqual(self.alice.http(app, "GET", "/api/server")["refused"], why)
         _result, app = self.alice.opened("parts/motor.step")
         bob = Agent(self.service, self.service.account("bob"))
         self.assertTrue(bob.tool("cad_sync", {"view": "v1", "surface": "agent", "app": app})["isError"])
+
+    def test_a_view_launched_before_a_redeploy_still_connects(self) -> None:
+        # A chat app draws a view again from the result it kept, after a deployment: another function's process, which
+        # reads the stage's secret again. The capability is the account's under that secret, so the view goes on.
+        _result, app = self.alice.opened("parts/motor.step")
+        self.alice.sync(app)
+        redeployed = mcp.McpServer(self.service.app, self.service.views, secret=lambda: settings_of(
+            secrets_of(self.service.ssm, SECRETS)).origin_secret)
+        self.assertIsNot(redeployed, self.service.app.mcp)
+        self.service.app.mcp = redeployed
+        self.service.auth.serve_mcp = self.service.app._metered(redeployed.serve)
+        self.assertEqual(self.alice.sync(app, "v2")["nextSyncMs"], 2000)
+        self.assertEqual(self.alice.http(app, "GET", "/api/server")["status"], 200)
+        # Where the stage's secret was changed since, the view's capability is another's: it asks its launch again.
+        redeployed.secret = lambda: "the stage's next secret"
+        refused = self.alice.tool("cad_sync", {"view": "v3", "surface": "agent", "app": app})
+        self.assertEqual(refused["structuredContent"], {"refused": "stale"})
+
+    def test_a_view_whose_capability_is_refused_asks_its_launch_again_and_goes_on_with_it(self) -> None:
+        opened, app = self.alice.opened("parts/motor.step")
+        resumed = self.alice.tool("cad_resume", {"page": "viewer", "model": self.made["id"], "surface": "agent"})
+        self.assertEqual(resumed["structuredContent"], opened["structuredContent"])  # the launch cad_open made
+        self.assertEqual(resumed["_meta"]["dev.texttocad/httpToken"], app)
+        self.assertEqual(resumed["_meta"]["dev.texttocad/document"], opened["_meta"]["dev.texttocad/document"])
+        self.assertNotIn(app, json.dumps(resumed["structuredContent"]))
+        # The app's own code is answered whatever the call carries: a view refused still loads this deployment's app.
+        for given in (None, "forged"):
+            self.assertEqual(self.alice.http(given, "GET", "/app")["status"], 200)
+        self.assertEqual(self.alice.http("forged", "POST", "/app")["refused"], "stale")
+        # A document the asker reads no more is launched as it was named, with no read; another account's share too.
+        bob = Agent(self.service, self.service.account("bob"))
+        unshared = bob.tool("cad_resume", {"page": "viewer", "model": self.made["id"]})
+        self.assertEqual(unshared["structuredContent"]["launch"]["model"], self.made["id"])
+        self.assertNotIn("dev.texttocad/document", unshared["_meta"])
+        self.assertNotEqual(unshared["_meta"]["dev.texttocad/httpToken"], app)
+        self.assertTrue(self.alice.tool("cad_resume", {"page": "viewer", "model": "parts/motor.step"})["isError"])
+        builder = Agent(self.service, self.alice.account, ["cad:build"])  # the scope to read is what it needs
+        self.assertEqual(builder.post({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "cad_resume", "arguments": {"page": "home"}}})["statusCode"], 403)
 
     def test_cad_show_goes_to_the_view_in_sight(self) -> None:
         _result, app = self.alice.opened("parts/motor.step")
@@ -480,7 +521,7 @@ class WorkTest(unittest.TestCase):
         tools = {tool["name"]: tool for tool in self.alice.result("tools/list")["tools"]}
         self.assertEqual(list(tools), ["cad_open", "cad_show", "cad_build", "cad_inspect", "cad_snapshot", "cad_export",
                                        "cad_dfm", "cad_wait", "cad_list", "cad_push", "cad_clone", "cad_delete",
-                                       "cad_sync", "cad_http"])
+                                       "cad_resume", "cad_sync", "cad_http"])
         # The verbs are the command's own catalogue's for the hosted server, whole: no copy of a schema is kept.
         hosted = catalog.listed("hosted")
         self.assertEqual([entry["name"] for entry in hosted], ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])

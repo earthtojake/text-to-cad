@@ -1071,13 +1071,10 @@ export default {
   "robot.loadingLinks": "Bağlantılar yükleniyor…",
 
   // The CAD app's and the web page's own notices, outside the viewer.
-  "cad.unreachable.openModel": "Bu sohbet, CAD'in motoruna bağlanamıyor. Modeli bunun yerine tarayıcınızda açın.",
-  "cad.unreachable.openViewer": "Bu sohbet, CAD'in motoruna bağlanamıyor. CAD'i bunun yerine tarayıcınızda açın.",
-  "cad.unreachable.askModel": "Bu sohbet, CAD'in motoruna bağlanamıyor. Ajanınızdan modeli tarayıcınızda açmasını isteyin.",
-  "cad.unreachable.askViewer": "Bu sohbet, CAD'in motoruna bağlanamıyor. Ajanınızdan CAD'i tarayıcınızda açmasını isteyin.",
-  "cad.unreachable.staleModel": "Bu görünüm, CAD yeniden başlamadan önce açıldığı için bağlanamıyor. Ajanınızdan modeli yeniden göstermesini isteyin ya da tarayıcınızda açın.",
-  "cad.unreachable.staleViewer": "Bu görünüm, CAD yeniden başlamadan önce açıldığı için bağlanamıyor. Ajanınızdan CAD'i yeniden açmasını isteyin ya da CAD'i tarayıcınızda açın.",
-  "cad.openInViewer": "Tarayıcıda aç",
+  "cad.unreachable.model": "Bu sohbet, CAD'in motoruna bağlanamıyor. Modeli bunun yerine bilgisayarınızda `cad viewer` ile açın.",
+  "cad.unreachable.home": "Bu sohbet, CAD'in motoruna bağlanamıyor. CAD'i bunun yerine bilgisayarınızda `cad viewer` ile açın.",
+  "cad.unreachable.staleModel": "CAD bu görünümü artık tanımıyor ve görünüm kendiliğinden yeniden bağlanamadı. Ajanınızdan modeli yeniden göstermesini isteyin ya da bilgisayarınızda `cad viewer` ile açın.",
+  "cad.unreachable.staleHome": "CAD bu görünümü artık tanımıyor ve görünüm kendiliğinden yeniden bağlanamadı. Ajanınızdan CAD'i yeniden açmasını isteyin ya da bilgisayarınızda `cad viewer` ile açın.",
   "cad.lost.tabs": "CAD eklentisi bu sohbette yanıt vermeyi kesti. Yeniden başlatmak için {host} uygulamasından çıkıp yeniden açın.",
   "cad.lost.thisApp": "bu uygulama",
   "cad.stopped.title": "CAD durdu",

@@ -1077,13 +1077,10 @@ export default {
   "robot.loadingLinks": "Loading links…",
 
   // The CAD app's and the web page's own notices, outside the viewer.
-  "cad.unreachable.openModel": "This chat can't connect to CAD's engine. Open the model in your browser instead.",
-  "cad.unreachable.openViewer": "This chat can't connect to CAD's engine. Open CAD in your browser instead.",
-  "cad.unreachable.askModel": "This chat can't connect to CAD's engine. Ask your agent to open the model in your browser instead.",
-  "cad.unreachable.askViewer": "This chat can't connect to CAD's engine. Ask your agent to open CAD in your browser instead.",
-  "cad.unreachable.staleModel": "This view was opened before CAD restarted, so it can't connect. Ask your agent to show the model again, or open it in your browser.",
-  "cad.unreachable.staleViewer": "This view was opened before CAD restarted, so it can't connect. Ask your agent to open CAD again, or open CAD in your browser.",
-  "cad.openInViewer": "Open in browser",
+  "cad.unreachable.model": "This chat can't connect to CAD's engine. Open the model with `cad viewer` on your computer instead.",
+  "cad.unreachable.home": "This chat can't connect to CAD's engine. Open CAD with `cad viewer` on your computer instead.",
+  "cad.unreachable.staleModel": "CAD no longer recognizes this view, and it couldn't reconnect by itself. Ask your agent to show the model again, or open it with `cad viewer` on your computer.",
+  "cad.unreachable.staleHome": "CAD no longer recognizes this view, and it couldn't reconnect by itself. Ask your agent to open CAD again, or open it with `cad viewer` on your computer.",
   "cad.lost.tabs": "The CAD plugin stopped responding in this thread. Quit and reopen {host} to restart it.",
   "cad.lost.thisApp": "this app",
   "cad.stopped.title": "CAD stopped",

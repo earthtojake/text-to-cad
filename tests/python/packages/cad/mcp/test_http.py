@@ -1,7 +1,7 @@
 """The viewer's ``/mcp`` route, kept for earlier releases' stdio relays: each request as one of them sends it (``relay``:
 the endpoint and the page token its door names at that very request, the session's id and protocol version, the
-transport's facts in its initialize, the name of its hold and the capability its views carry), answered by the protocol
-core ``cad mcp`` answers stdio with. Sessions share the viewer and its router, never a conversation's views."""
+transport's facts in its initialize, the name of its hold and the capability it held for its views, which no session
+uses now), answered by the protocol core ``cad mcp`` answers stdio with. Sessions share the viewer and its router, never a conversation's views."""
 from __future__ import annotations
 
 import base64
@@ -153,9 +153,9 @@ class HttpSessionsTest(unittest.TestCase):
         first.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'model': str(self.model), 'focused': True, 'app': token})
         self.assertEqual(first.tool('cad_show', {'source': str(self.model)})['structuredContent']['view'], 'one')
         self.assertEqual(second.tool('cad_show', {'source': str(self.model)})['structuredContent'], {'delivered': 0})
-        # Each host connection has its own capability: another's view reaches nothing here.
-        self.assertNotEqual(second.tool('cad_tab')['_meta']['dev.texttocad/httpToken'], token)
-        self.assertTrue(second.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'app': token})['isError'])
+        # Every session hands out the user's capability (``capability.py``), and one guessed reaches nothing here.
+        self.assertEqual(second.tool('cad_tab')['_meta']['dev.texttocad/httpToken'], token)
+        self.assertTrue(second.tool('cad_sync', {'view': 'one', 'surface': 'agent', 'app': 'g' * 43})['isError'])
         reply = first.tool('cad_http', {'method': 'GET', 'url': '/api/server', 'headers': {'x-cad-app': token}})['structuredContent']
         self.assertEqual(reply['status'], 200)
         engine = json.loads(base64.b64decode(reply['body']))
@@ -167,16 +167,14 @@ class HttpSessionsTest(unittest.TestCase):
         self.assertEqual(second.result('ping'), {})
         self.assertEqual(request({'op': 'status'})['pid'], info['pid'])
 
-    def test_a_relays_capability_is_the_one_its_views_carry_in_every_session_it_opens(self):
-        # A relay opens a session again under the same capability where the viewer ended the one before (a restart,
-        # its idle hour): the views its host still shows sync on through it.
-        app = secrets.token_urlsafe(32)
-        first = self.relay(app=app)
+    def test_a_view_goes_on_in_every_session_a_relay_opens_whatever_capability_the_relay_names(self):
+        # A relay opens a session again where the viewer ended the one before (a restart, its idle hour), naming the
+        # capability it held for its host: the views its host still shows carry the user's, which every session takes.
+        first = self.relay(app=secrets.token_urlsafe(32))
         token = first.tool('cad_tab')['_meta']['dev.texttocad/httpToken']
-        self.assertEqual(token, app)
         self.assertEqual(call('DELETE', '/mcp', headers={'Mcp-Session-Id': first.session})[0], 200)
-        second = self.relay(app=app)
-        synced = second.tool('cad_sync', {'view': 'kept', 'surface': 'agent', 'model': str(self.model), 'app': app})
+        second = self.relay(app=secrets.token_urlsafe(32))
+        synced = second.tool('cad_sync', {'view': 'kept', 'surface': 'agent', 'model': str(self.model), 'app': token})
         self.assertFalse(synced.get('isError'), synced)
 
     def test_a_cards_fresh_link_comes_through_its_tunnel_and_opens_the_engines_page(self):

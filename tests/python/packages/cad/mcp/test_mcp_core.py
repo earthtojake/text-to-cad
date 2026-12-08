@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad._mcp import catalog
+from cad._mcp import capability, catalog
 from cad._mcp import server as server_module
 from cad._mcp.stdio.transport import Transport, initialize_params
 from cad._telemetry.recorder import Recorder
@@ -29,7 +29,7 @@ CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-clie
 CODEX_APP = {"host": "codex app-server", "renders": True}
 STL = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
 TOOLS = ["cad_home", "cad_tab", "cad_file", "cad_open", "cad_show", "cad_build", "cad_inspect", "cad_snapshot", "cad_export",
-         "cad_dfm", "cad_list", "cad_delete", "cad_push", "cad_clone", "cad_sync", "cad_http"]
+         "cad_dfm", "cad_list", "cad_delete", "cad_push", "cad_clone", "cad_resume", "cad_sync", "cad_http"]
 
 
 class Analytics:
@@ -54,6 +54,10 @@ class _Core(unittest.TestCase):
         page = self.tmp / "app"
         page.mkdir()
         (page / "shell.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
+        # The user's state folder, where their views' capability is kept (``capability.py``): the test's own.
+        patched = mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.tmp / "state")})
+        patched.start()
+        self.addCleanup(patched.stop)
         app = router(self.tmp / "state")
         self.launched: list[dict] = []
 
@@ -158,7 +162,7 @@ class CoreTest(_Core):
         opened = self.tool("cad_open", {"source": str(self.model)})
         self.assertEqual(opened["structuredContent"]["launch"]["model"], str(self.model))
         token = opened["_meta"]["dev.texttocad/httpToken"]
-        self.assertEqual(token, "a" * 43, "the capability the transport said its views carry")
+        self.assertEqual(token, capability.users(), "the user's, whatever capability the transport said (initialize)")
         self.assertEqual(self.tool("cad_tab")["structuredContent"]["launch"]["surface"], "tab")
         filed = self.tool("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}},
                           {"openai/resource": {"path": str(self.model)}})
@@ -174,6 +178,29 @@ class CoreTest(_Core):
 
         server = json.loads(base64.b64decode(reply["structuredContent"]["body"]))
         self.assertIsNone(server.get("update"), "the CAD app is never offered an update")
+
+    def test_a_view_one_cad_mcp_launched_goes_on_through_the_next(self) -> None:
+        # A chat app keeps a launch's result and hands it to the view again whenever it draws the chat: after the
+        # ``cad mcp`` that launched it ended, and another was started for the chat (Codex starts one a thread).
+        self.initialize()
+        launched = self.tool("cad_open", {"source": str(self.model)})
+        token = launched["_meta"]["dev.texttocad/httpToken"]
+        self.core.close()
+        self.core = Core(self.opened)  # another process's session, over the same user's state
+        self.initialize()
+        synced = self.tool("cad_sync", {"view": "kept", "surface": "agent", "model": str(self.model), "app": token})
+        self.assertEqual(synced["structuredContent"].get("requests", []), [])
+        reply = self.tool("cad_http", {"method": "GET", "url": "/api/server", "headers": {"x-cad-app": token}})
+        self.assertEqual(reply["structuredContent"]["status"], 200)
+        # Another user's (another state folder's) is not taken: their key is another.
+        with mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.tmp / "another")}):
+            other = Core(self.opened)
+            (answer,) = other.handle({"jsonrpc": "2.0", "id": 1, "method": "initialize",
+                                      "params": initialize_params(CODEX, CODEX_APP)})
+        self.assertIn("result", answer)
+        (refused,) = other.handle({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {
+            "name": "cad_sync", "arguments": {"view": "kept", "surface": "agent", "app": token}}})
+        self.assertEqual(refused["result"]["structuredContent"], {"refused": "stale"})
 
 
 # What a verb tool's command does here in place of its command (after its words and its leash, ``_LEASHED``): it starts

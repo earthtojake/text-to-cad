@@ -39,7 +39,7 @@ describe('the channel to CAD\'s server', () => {
     const silent = frame(() => undefined);
     const late = await silent.request('tools/call', {}, { timeoutMs: 5 }).catch(error => error);
     expect([late.kind, isHostRefusal(late)]).toEqual(['timeout', false]);
-    expect(isHostRefusal(new ServerError('This CAD view was opened before CAD restarted: close it and open CAD again.'))).toBe(false);
+    expect(isHostRefusal(new ServerError("This CAD view's capability is not one CAD takes now: the view asks for its launch again (cad_resume)."))).toBe(false);
   });
 
   it('is none once the host refuses a call before any came back, and never from a refusal after one did', async () => {
@@ -61,8 +61,8 @@ describe('the channel to CAD\'s server', () => {
     expect(carried.state).toBe('open');
     // The engine's own refusal is an answer: the channel is open, and its words are the reason shown.
     const stale = createChannel(false);
-    const engine = createTunnelFetch(createServer({ callTool: async () => ({ isError: true, content: [{ type: 'text', text: 'This CAD view was opened before CAD restarted: close it and open CAD again.' }] }) }, 'app-capability', stale));
-    await expect(engine(`${TUNNEL_ORIGIN}/api/server`)).rejects.toThrow('This CAD view was opened before CAD restarted');
+    const engine = createTunnelFetch(createServer({ callTool: async () => ({ isError: true, content: [{ type: 'text', text: "This CAD view's capability is not one CAD takes now: the view asks for its launch again (cad_resume)." }] }) }, 'app-capability', stale));
+    await expect(engine(`${TUNNEL_ORIGIN}/api/server`)).rejects.toThrow("This CAD view's capability is not one CAD takes now");
     expect(stale.state).toBe('open');
   });
 });

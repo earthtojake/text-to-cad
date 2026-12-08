@@ -236,12 +236,15 @@ opened under that name, or once its running operations finish (`Sessions.release
 Each session owns its tool server, view registry and immutable UI resource. `cad_http` is app-only, as `cad_sync`
 is, and absent where no page is drawn: no agent reaches a router's route. `cad_sync` carries the router's events of
 what a view watches since its cursor (the ones a page's event socket carries), and those documents stay watched while
-it syncs. Launch results carry the app capability (one for each `cad mcp`'s session, or the one an earlier relay names
-for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content,
+it syncs. Launch results carry the app capability (the user's, from a file in cad's state folder, the same in every
+`cad mcp` and every session; one an earlier relay names is not taken, [mcp.md](mcp.md)) in UI-only
+`_meta["dev.texttocad/httpToken"]`, never content,
 structured content or the resource. The page sends it in `x-cad-app`; the session's tool server checks it before dispatch and strips
-it, and refuses a call without it, before any route is answered. This is an MCP host/model boundary, not a sandbox
+it, and refuses a call without it, before any route is answered, but the app's own code (`GET /app`), which carries
+nothing of the person's. This is an MCP host/model boundary, not a sandbox
 against the local authenticated host, which already has the installation's file authority. Page protocol 10 and later (11 now, `cad._mcp.server.PROTOCOL`)
-require the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Every view,
+require the capability, on `cad_http` and on the page's own `cad_sync`; a page whose capability is refused, or whose
+launch is an earlier protocol's, asks for its launch again (`cad_resume`) and reopens only where none comes. Every view,
 the sidebar's among them, is its session's alone.
 
 A text host's browser open is `cad mcp`'s own act, in the agent app's environment: the viewer runs in the

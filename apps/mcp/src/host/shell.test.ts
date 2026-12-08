@@ -47,7 +47,7 @@ it('a whole body comes in one reply, and a refusal of the server\'s is said', as
   await expect(viaTunnel({ callTool: async () => refused } as any, 't')).rejects.toThrow('That view is not open.');
 });
 
-it('a page its host carries no call for says so and links the page (#797)', async () => {
+it('a page its host carries no call for says so, and the way on, and links nothing (#797)', async () => {
   // A host that draws the page and refuses its cad_http: the page once showed the fetch's own "Failed to fetch".
   const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/p/d5e6?token=day-link' };
   const refused = { callTool: async () => { throw new HostError('IPC not available for MCP tool call'); } };
@@ -57,22 +57,17 @@ it('a page its host carries no call for says so and links the page (#797)', asyn
   await expect(loadApp({ bridge: slow as any, result: {} })).rejects.toThrow('tools/call timed out');
 
   const root = document.createElement('div');
-  const request = vi.fn(async () => ({}));
-  const bridge = { hostContext: { locale: 'ja-JP' }, hostCapabilities: { openLinks: {} }, request };
-  unconnected(bridge as any, launch, root);
+  unconnected({ hostContext: { locale: 'ja-JP' } } as any, launch, root);
   expect(root.querySelector('[data-cad-unreachable] p')?.textContent).toBe(
-    'このチャットでは CAD のエンジンに接続できません。代わりにブラウザーでモデルを開いてください。');
-  const open = root.querySelector('a')!;
-  expect(open.getAttribute('href')).toBe(launch.browser);
-  open.click();
-  expect(request).toHaveBeenCalledWith('ui/open-link', { url: launch.browser });
-  // No page in the launch: the agent is asked to open one, and nothing is linked.
-  unconnected({ ...bridge, hostContext: {}, hostCapabilities: {} } as any, { ...launch, browser: undefined }, root);
-  expect(root.textContent).toBe("This chat can't connect to CAD's engine. Ask your agent to open the model in your browser instead.");
-  expect(root.querySelector('a')).toBeNull();
+    'このチャットでは CAD のエンジンに接続できません。代わりにお使いのコンピューターで `cad viewer` を使ってモデルを開いてください。');
+  // The launch's page of the viewer is not offered: the CAD app opens no other page.
+  expect(root.querySelector('a, button')).toBeNull();
+  unconnected({ hostContext: {} } as any, { ...launch, page: 'home', model: null, browser: undefined }, root);
+  expect(root.textContent).toBe("This chat can't connect to CAD's engine. Open CAD with `cad viewer` on your computer instead.");
+  expect(root.textContent).not.toMatch(/browser/i);
 });
 
-it('a call CAD\'s server refuses for the shell\'s capability is the can\'t-connect notice, in the stale words where it was', async () => {
+it('a call an earlier CAD\'s server refuses for the shell\'s capability is the can\'t-connect notice, in the stale words where it was', async () => {
   const launch = { protocol: 9, page: 'viewer' as const, model: 'd5e6', browser: 'http://127.0.0.1:3245/p/d5e6?token=day-link' };
   for (const refused of ['capability', 'stale'] as const) {
     const answer = { isError: true, content: [{ type: 'text', text: 'Only a CAD view calls this tool.' }], structuredContent: { refused } };
@@ -80,11 +75,10 @@ it('a call CAD\'s server refuses for the shell\'s capability is the can\'t-conne
     expect([error instanceof Unconnected, error.refused]).toEqual([true, refused]);
   }
   const root = document.createElement('div');
-  const bridge = { hostContext: {}, hostCapabilities: {}, request: vi.fn() };
-  unconnected(bridge as any, launch, root, 'stale');
+  unconnected({ hostContext: {} } as any, launch, root, 'stale');
   expect(root.querySelector('.cad-notice .cad-notice-line')?.textContent).toBe(
-    'This view was opened before CAD restarted, so it can\'t connect. Ask your agent to show the model again, or open it in your browser.');
-  expect(root.querySelector('a.cad-notice-button')?.getAttribute('href')).toBe(launch.browser);
+    'CAD no longer recognizes this view, and it couldn\'t reconnect by itself. Ask your agent to show the model again, or open it with `cad viewer` on your computer.');
+  expect(root.querySelector('a, button')).toBeNull();
   expect(root.textContent).not.toContain('Only a CAD view');
 });
 

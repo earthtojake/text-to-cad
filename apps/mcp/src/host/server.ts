@@ -142,7 +142,7 @@ export function createServer(bridge: Pick<Bridge, 'callTool'>, appToken: string,
       throw error;
     }
     const refused = refusalOf(result);
-    // A call refused for its capability is no channel: the card cannot reach CAD's server (`Connection.tsx`).
+    // A call refused for its capability reaches nothing: the page asks for its launch again (`Connection.tsx`).
     if (refused) channel?.refusedCapability(refused); else channel?.answered();
     if (result.isError) throw new ServerError(toolText(result), refused);
     return (result.structuredContent || {}) as T;

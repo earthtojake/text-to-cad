@@ -43,8 +43,9 @@ export interface Channel {
   readonly state: ChannelState;
   /**
    * Whether CAD's server refused one of this page's calls for its capability (`host/server.ts`'s
-   * `Refusal`): the host carries the calls, but none can do anything, now or later -- the page has no
-   * capability, or one from before CAD restarted. Null until one is refused; it never goes back.
+   * `Refusal`): the host carries the calls, but none with this capability can do anything, now or later -- the
+   * page has none, or one the server does not take. Null until one is refused; it never goes back: the page asks
+   * for its launch again, and goes on through another channel (`Connection.tsx`).
    */
   readonly refusal: Refusal | null;
   /** A call came back with the server's answer, whatever it said. */

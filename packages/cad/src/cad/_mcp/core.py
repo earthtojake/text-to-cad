@@ -21,6 +21,7 @@ from typing import Any, Callable
 from cad._viewer.http_app import Caller
 from cad._viewer.scanner import to_posix_path
 
+from .capability import users
 from .protocol import INTERNAL_ERROR, INVALID_ID, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError, valid_id
 from .server import BATCHED, Server
 from .ui import AppPage
@@ -145,9 +146,9 @@ def session(params: dict[str, Any], *, router: Callable[[], Any], analytics: Any
             raise ViewerUnavailable(str(answer.get("failed") or "the viewer gave no page"))
         return answer["url"]
 
-    # The capability an earlier release's relay holds for its host: a session it opens again under the same host gives
-    # the views it already shows the one they carry. A session of its own makes one.
-    token = told.get("app")
-    token = token if isinstance(token, str) and 32 <= len(token) <= 256 else None
+    # The capability every view this session launches carries: the user's (``capability.users``), which any later
+    # ``cad mcp`` of theirs takes too. One an earlier release's relay names for its host (``told["app"]``) is not
+    # used: the user's outlives the relay as it outlives this process. Where it cannot be kept, the session's own.
+    token = users()
     return Server(router=router, caller=Caller(analytics=analytics.of(client.get("name")), start=start), page=page,
                   app_token=token, viewer_url=viewer_url, in_browser=in_browser, browser_opened=browser_opened)

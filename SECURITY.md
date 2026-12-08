@@ -147,9 +147,14 @@ the `cad` command of their name, with the call's arguments as its options, in a 
 folder: they read and write what that command run in the agent's shell would, a file by an absolute path, and nothing
 more. The page's own tools (`cad_sync`, which also carries its answer to the
 agent's screenshot, and `cad_http`, its requests of the viewer's routes) need a
-capability, one for each host connection. The CAD app delivers it in tool-result metadata alone, which
+capability, the user's: a random key in a file in cad's state folder only that user can read, the same for every
+`cad mcp` and host connection of theirs, so a view a chat app draws again after a restart still connects. The CAD
+app delivers it in tool-result metadata alone, which
 MCP Apps hosts keep out of the model's context. The CAD app refuses a call without it
-before anything routes the request: no host is trusted to keep the page's tools from the model.
+before anything routes the request, but the app's own code (`GET /app`), the same for every install: no host is
+trusted to keep the page's tools from the model. The key guards against the model, not against the user's own
+programs, which can read the file; one that leaks stays good until the file is removed, and removing it ends every
+view's key (a view then asks for its launch again, `cad_resume`, which hands the key where every launch does).
 Agents reach none of the viewer's routes, and a launch's document read (the file's path, a model's producers
 and parameters) rides in the result's UI-only metadata beside the capability, never in what the model reads. Every
 session's requests reach the viewer service's one router, the

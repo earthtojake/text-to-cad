@@ -28,7 +28,11 @@ past it is answered as the tool's error, saying so; any other answer, as JSON-RP
 * ``cad_sync`` and ``cad_http``, the page's own calls (``_meta.ui.visibility: ["app"]``), each refused without the
   view's capability (``app``; ``x-cad-app`` for ``cad_http``): a view's sync (the agent's requests for it, the events
   of what it watches since its cursor, ``events.since``, and ``nextSyncMs``, ``views.POLL_SECONDS``), and its requests
-  of this service's routes (``tunnel.Tunnel``).
+  of this service's routes (``tunnel.Tunnel``), of which the app's own code (``GET /app``, the deployment's one file
+  for everyone) is answered whatever the call carries. ``cad_resume {page, model?, surface?}``, the page's too, is a
+  view's launch issued again, as the local server issues one: what a view asks where its capability is refused (the
+  stage's secret was changed since its launch) or its launch is another build's. It takes no capability and hands one
+  over where every launch does, in the result's UI-only ``_meta``, to an asker with the scope to read.
 * ``cad_list {place?, search?}``: the home's read of a place (``GET /api/home``'s), as ``cad list --json`` answers it;
   ``cad_delete {source}``: the account's document deleted, with its name and link (destructive: the local tool forgets
   a file and deletes nothing); ``cad_push {name, text? | content? | sha256 + size}``: a file put in the account as
@@ -39,7 +43,9 @@ past it is answered as the tool's error, saying so; any other answer, as JSON-RP
 
 The capability a launch hands the page is the account's, a digest of it under the stage's origin secret
 (``Settings.origin_secret``): it is the same for every view of the account and every function instance, and no
-other account's.
+other account's. So a view a chat app draws again from a result it kept goes on after any deployment, as a
+computer's view goes on through the next ``cad mcp``; one that carries another capability (``stale``) asks for its
+launch again.
 """
 
 from __future__ import annotations
@@ -54,7 +60,9 @@ import traceback
 from collections.abc import Callable
 from typing import Any
 
+from cad._engine.ids import is_id
 from cad._share import sharing
+from cad._viewer import url_norm
 from cad._viewer.home import parse_place
 from cad._viewer.http_app import ApiError
 from cad._viewer.pages import PAGE_PREFIX
@@ -124,11 +132,15 @@ _APP_TOKEN_SCHEMA = {"type": "string", "description": "The view's capability, fr
 _DOCUMENT_META = "dev.texttocad/document"
 _SERVER_META = "dev.texttocad/server"
 _AGENT_TOOLS = ("cad_open", "cad_show")
-_PAGE_TOOLS = ("cad_sync", "cad_http")
+_PAGE_TOOLS = ("cad_resume", "cad_sync", "cad_http")
+_SURFACES = ("sidebar", "tab", "agent", "file")
+# The app's own code, answered whatever capability the call carries (the local ``_APP_CODE``).
+_APP_CODE = "/app"
 _JSON = "application/json; charset=utf-8"
 _NO_CACHE = (("cache-control", "no-store"),)
 # The scope each of the server's own tools needs (the CAD tools': ``Tools.scope``).
 SCOPE = {"cad_open": "cad:read", "cad_show": "cad:read", "cad_sync": "cad:read", "cad_http": "cad:read",
+         "cad_resume": "cad:read",
          "cad_list": "cad:read", "cad_push": "cad:build", "cad_clone": "cad:build", "cad_delete": "cad:build"}
 
 
@@ -419,6 +431,10 @@ class McpServer:
                     "annotations": annotations, "_meta": {"ui": {"visibility": ["app"]}}}
 
         return [
+            app("cad_resume", "CAD resume", "This view's launch, issued again: what it was opened to show, for a "
+                "view drawn again from a result its chat kept.",
+                _object({"page": {"type": "string", "enum": ["home", "viewer"]}, "model": {"type": ["string", "null"]},
+                         "surface": {"type": "string"}}, ["page"])),
             app("cad_sync", "CAD sync", "This view's one call every few seconds: what it shows and watches, and what "
                 "is waiting for it and what changed since its cursor.",
                 _object({"view": {"type": "string"}, "surface": {"type": "string"},
@@ -599,11 +615,44 @@ class McpServer:
     # --- the page's tools ----------------------------------------------------------------------------------------
 
     def _app_only(self, asker: Asker, token: Any) -> None:
-        """Refuse a page tool's call that does not carry the account's view capability."""
+        """Refuse a page tool's call that does not carry the account's view capability: ``capability`` where it
+        carries none, ``stale`` where it carries another (the local ``_app_only``): a view's from before the stage's
+        secret was changed, which asks for its launch again (``_tool_cad_resume``)."""
         held = self._capability(asker.account)
         if not isinstance(token, str) or held is None or not hmac.compare_digest(token.encode("utf-8"),
                                                                                  held.encode("utf-8")):
-            raise ToolFailed("Only a CAD view calls this tool.", "bad_request", refused="capability")
+            stale = isinstance(token, str) and bool(token)
+            raise ToolFailed("This CAD view's capability is not one CAD takes now: the view asks for its launch again "
+                             "(cad_resume)." if stale else "Only a CAD view calls this tool.", "bad_request",
+                             refused="stale" if stale else "capability")
+
+    def _tool_cad_resume(self, arguments, asker, request, thread):
+        """A view's launch, issued again (the local ``_tool_cad_resume``): ``{"page", "model", "surface"}`` as its
+        launch said them, answered with that launch as this service makes it now and, in the result's UI-only
+        ``_meta``, what every launch hands its page: the capability, the service's facts and the document's read,
+        where the asker reads the document still (its own, or a share's). A document it no longer reads is launched
+        as it was named: its view says it is not there. It opens nothing and marks no tab as opening."""
+        surface = arguments.get("surface")
+        launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "home", "model": None, "browser": self._origin + "/",
+                                  "version": self.app.facts.release}
+        if isinstance(surface, str) and surface in _SURFACES:
+            launch["surface"] = surface
+        meta: dict[str, Any] = {_SERVER_META: self.app.server_read()}
+        model = arguments.get("model")
+        if arguments.get("page") == "viewer" and model is not None:
+            if not isinstance(model, str) or not is_id(model):
+                raise ToolFailed("cad_resume: model is the document's id its launch named.", "bad_request")
+            launch.update(page="viewer", model=model, browser=self._origin + PAGE_PREFIX + model)
+            record = documents.named(self.app, asker.account, model, self._origin)
+            if record is not None:
+                from .app import owned_read, read
+
+                meta[_DOCUMENT_META] = owned_read(record, self._origin) if record["account"] == asker.account \
+                    else read(record)
+        capability = self._capability(asker.account)
+        if capability is not None:
+            meta[_APP_TOKEN_META] = capability
+        return _data({"launch": launch}) | {"_meta": meta}
 
     def _tool_cad_sync(self, arguments, asker, request, thread):
         """A view's sync (the local ``_tool_cad_sync``): the events of what it watches first, then the view said and
@@ -649,9 +698,11 @@ class McpServer:
             raise ToolFailed(str(error), "bad_request") from error
         given = arguments.get("headers") if isinstance(arguments.get("headers"), dict) else {}
         headers = {str(name).lower(): str(value) for name, value in given.items()}
-        self._app_only(asker, headers.pop(_APP_TOKEN_HEADER, None))
-        return _data(self.tunnel.serve(request, asker, method=str(arguments.get("method") or "GET"),
-                                       url=str(arguments.get("url") or ""), headers=headers, body=body))
+        method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
+        token = headers.pop(_APP_TOKEN_HEADER, None)
+        if not (method.upper() == "GET" and url_norm.request_pathname(url) == _APP_CODE):
+            self._app_only(asker, token)
+        return _data(self.tunnel.serve(request, asker, method=method, url=url, headers=headers, body=body))
 
     # --- the account's documents ---------------------------------------------------------------------------------
 

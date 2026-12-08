@@ -127,7 +127,7 @@ export interface ViewSyncHandlers {
   /**
    * Whether the server still answers: false once `LOST_AFTER` syncs in a row have failed (its process
    * has gone, and the host does not start it again on its own), true when one succeeds again. Where
-   * the server did answer, refusing the view (one from before the host restarted it), `refused` is
+   * the server did answer, refusing the view (a capability it does not take), `refused` is
    * what it said.
    */
   connection?(connected: boolean, refused?: string): void;
