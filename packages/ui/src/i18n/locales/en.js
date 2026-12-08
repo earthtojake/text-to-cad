@@ -209,7 +209,7 @@ export default {
 
   // The navbar over every file.
   "navbar.viewer": "Viewer",
-  "navbar.menu": "Menu",
+  "navbar.home": "Home",
   "navbar.back": "Back",
   "navbar.forward": "Forward",
   "navbar.fileActions": "File actions",
@@ -231,8 +231,7 @@ export default {
   "file.kicadSchematicTooNew": "{app} can't open this schematic: it was saved by a newer KiCad.",
   "file.defaultApp": "Default app",
 
-  // The app's menu, from the navbar's logo.
-  "menu.backToHome": "Back to home",
+  // Settings' rows (`file-viewer/navigation/settingsSections.js`).
   "menu.theme": "Theme",
   "menu.language": "Language",
   "menu.languageAutomatic": "Automatic ({language})",
@@ -261,6 +260,8 @@ export default {
   "settings.releaseNotes": "Release notes",
   "settings.open": "Open",
   "settings.madeByInfo": "Who makes text-to-cad, on X.",
+  "settings.feedbackInfo": "Report a problem or ask for something, as a new issue on GitHub.",
+  "settings.githubInfo": "text-to-cad's source code, issues and releases.",
   "settings.close": "Close settings",
   "settings.sections": "Sections",
   "settings.search": "Search settings",
@@ -286,28 +287,6 @@ export default {
   "language.ja": "日本語",
   "language.ko": "한국어",
   "language.tr": "Türkçe",
-
-  // The file explorer, from the navbar's file name.
-  "explorer.folders": "Folders",
-  "explorer.foldersAbove": "Folders above",
-  "explorer.filterLabel": "Filter files",
-  "explorer.filterPlaceholder": "Filter files...",
-  "explorer.loading": "Loading…",
-  "explorer.searching": "Searching…",
-  "explorer.readFailed": "Couldn't read this folder",
-  "explorer.searchFailed": "Couldn't search this folder",
-  "explorer.noCadFiles": "No CAD files",
-  "explorer.noCadFilesHere": "No CAD files here",
-  "explorer.noMatches": "No files match",
-  "explorer.noMatchesYet": "No files match yet. Keep typing to narrow the search.",
-  "explorer.stoppedEarly": "Stopped early. Keep typing to narrow the search.",
-  "explorer.models": "Models",
-  "explorer.files": "Files",
-  "explorer.noModels": "No models yet",
-  "explorer.modelsFailed": "Couldn't read the models",
-  "explorer.filterModelsLabel": "Filter models",
-  "explorer.filterModelsPlaceholder": "Filter models...",
-  "explorer.noModelsMatch": "No models match",
 
   // The home: the library of models opened before.
   "home.recentFiles": "Recent",

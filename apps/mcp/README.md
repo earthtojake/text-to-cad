@@ -57,8 +57,7 @@ to `host.presentation`, in one change.
   thread. Each connects to a separate engine session, so an unnamed view belongs to that thread.
 - **Inline (no app: the development switch alone).** Each `cad_show`
   mounts a viewer card in the chat, and the host keeps the old cards. A card is
-  the whole viewer at card size, as a tab is: its navbar (the panel's toggle first, then the
-  logo, which opens the app menu; Back and Forward; the file name that opens the name menu; the ⋯,
+  the whole viewer at card size, as a tab is: its navbar (the logo first, Home; then the panel's toggle; Back and Forward; the file's name; the ⋯,
   the file menu: Copy path, Copy link (the engine's own page of the document,
   `<engine origin>/<id>?token=<link>`, the origin from the launch and the link asked through the
   tunnel; never the tunnel's address), then Open in › Browser and Finder (File Explorer, File manager), a
@@ -233,15 +232,11 @@ the launch's `_meta` first (`host/capability.ts`).
   the host restored after another release was installed, a past chat's card) says so: the page
   reads only its own protocol's.
 - **Every view but a file handler's has a home**: the library (the documents opened or built
-  before, in any view or the web viewer). Back to home, first in the menu the navbar's logo
-  opens, goes to it. The sidebar (`cad_home`) and a tab with nothing to show open on it; a
-  model opened from it is shown in place. The home has the same navbar (the logo's menu, Back
+  before, in any view or the web viewer). The navbar's logo, Home, goes to it (over the home, back to
+  Recents). The sidebar (`cad_home`) and a tab with nothing to show open on it; a
+  model opened from it is shown in place. The home has the same navbar (the logo, Back
   and Forward and Full size; no file, so no ⋯); it starts with its control
-  row, its links the app menu's and the navbar's.
-- **A view browses from its file's folder.** The file name in the navbar opens the name menu:
-  Models, and Files, the explorer, starting at the file's folder. A pick shows the file in
-  place. Nothing says where a view may browse: a tab, a card and the web viewer browse the
-  same way.
+  row, its links Settings' and the navbar's.
 - **A view keeps its own history.** As a browser keeps a tab's: every file a
   view showed, and the home, in order, the agent's shows and the person's own
   moves alike (`ModelView.tsx`), handed to the viewer as `history`. The navbar's Back
@@ -257,10 +252,10 @@ the launch's `_meta` first (`host/capability.ts`).
   chat are no room for a dialog, and a chat keeps several cards at once.
 - ***Open with CAD* is the file alone.** `cad_file` (`surface: file`) shows the
   file the host handed over, and nothing else, for as long as it is open: no home
-  and no explorer (the host's own file tree is its navigation), no Back or Forward,
+  (the host's own file tree is its navigation), no Back or Forward,
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
-  panel's toggle, then its logo and app menu, the file's name (no name menu) and its ⋯ (no Open in › Browser; File
+  logo, which with no home opens Settings, then the panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
   info, the file's facts), then at the right Donate, Discord and the Settings cog, the view's Display and Preview, then Full size where the host offers it,
   then the update button.
   Preview's bar hides the
@@ -528,9 +523,9 @@ values have no reader and cannot hide it. Settings files need no conversion.
 
 `ModelView.tsx` is the page: the shared `CadViewer` (`@cad/ui/cad-viewer`,
 the one the web Viewer shows) showing the launch's model, with this host's ports — its
-tunnel (which also carries a Quick Edit's views and annotation to the server, which makes their files: `promptFiles`), the
-explorer's folders and search over it (`createCadFileSource`), its chat, its file menu
-(copy path, Reveal), the app menu's links (its Send feedback and
+tunnel (which also carries a Quick Edit's views and annotation to the server, which makes their files: `promptFiles`), its
+file source over it (`createCadFileSource`), its chat, its file menu
+(copy path, Reveal), the viewer's links (Settings' Send feedback and
 an alert's Report Issue open a new issue), followed through `ui/open-link`,
 and its home: the library. A view keeps its tab record in memory (`App.tsx`): the model on screen keeps
 its view — camera, Display settings, pose — through updates of it, and leaving it for
@@ -599,9 +594,7 @@ built by `scripts/bundle/bundle.sh`.
 
 A model is shown by its document's id, as the web Viewer shows it: the view reads the document
 the engine holds and never builds or imports a script, and no folder lists one. It is in the
-library by the engine's record, which its run wrote, with its picture; its name menu opens on
-Models, and its Files lists the folder the explorer was last in this view, else the person's
-home folder: never the script's. Rebuilding the model updates the
+library by the engine's record, which its run wrote, with its picture. Rebuilding the model updates the
 same view through the document version stream.
 
 The stdio peer exits with its host session; it deletes only that MCP session.

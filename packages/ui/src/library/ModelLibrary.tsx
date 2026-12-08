@@ -187,8 +187,7 @@ function Placeholders({ layout }: { layout: LibraryLayout }) {
 
 /**
  * The host's home: the models opened before, from every view, to open again. The viewer's navbar
- * is over it (its logo's app menu, the host's update and Full size, as over a file); the host's
- * links are that menu's. The page is a centred column (1128px at most, on its own 24px gutters). It
+ * is over it (its logo, which goes back to Recents here, Settings, the host's update and Full size, as over a file). The page is a centred column (1128px at most, on its own 24px gutters). It
  * starts with its control row, one line of 24px controls: at the
  * left "Recent", the page's heading (the Home's one larger text); at the right the type filter ("All ▾": All, Models, Files),
  * there where models and files are both listed, the search, the grid/list switch and, where the host
@@ -304,6 +303,19 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   const slots = useNavbarSlots();
   // A narrow navbar (under 700px: `styles/globals.css`) shows the search as its icon until it is pressed.
   const [searchOpen, setSearchOpen] = useState(false);
+  // The navbar's logo over the home (`slots.recents`, a count of its presses): back to Recents, the listing as the home
+  // first opens -- no search, every kind, at the top.
+  const page = useRef<HTMLDivElement>(null);
+  const recents = slots?.recents ?? 0;
+  const shownRecents = useRef(recents);
+  useEffect(() => {
+    if (recents === shownRecents.current) return;
+    shownRecents.current = recents;
+    setQueryState("");
+    setKind("all");
+    setSearchOpen(false);
+    if (page.current) page.current.scrollTop = 0;
+  }, [recents]);
   // The host lists pinned models first; a search and the type filter keep that order.
   const shown = shownModels(all, query, kind);
   // The type filter is there only where there is something to tell apart: models and files both listed.
@@ -427,7 +439,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
     <Button variant="ghost" size="icon-xs" className="size-control" aria-label={t("home.list")} aria-pressed={layout === "list"} onClick={() => { usage.used("home_layout_list"); onLayoutChange("list"); }}><List className="size-4" aria-hidden="true" /></Button>
   </div> : null;
   // A page: it scrolls, with the platform's own scrollbar, only when there is more of it than fits.
-  return <div className="cad-library h-full overflow-y-auto text-ui" data-library-layout={layout}>
+  return <div ref={page} className="cad-library h-full overflow-y-auto text-ui" data-library-layout={layout}>
     <main className="cad-library-content" aria-label={t("home.modelsAria")}>
       {/* Home's controls: in the navbar where there is one (`slots`), else in this row, which keeps the filter and the
           layout either way, 28px, on the grid's column: the row keeps its shape from the first open to the hundredth. */}

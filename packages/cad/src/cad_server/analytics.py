@@ -123,7 +123,7 @@ It is sent by default once the person has been told, and never after their no. S
    to the settings, and not inherited by the processes it starts for others (``for_others``): a detached
    viewer and the telemetry sender go by the settings.
 2. The person's choice, kept as the ``telemetry`` section of their settings (``cad_server/settings.py``:
-   ``settings.json`` in the state folder) and shared by every process: either app's menu,
+   ``settings.json`` in the state folder) and shared by every process: either app's Settings,
    or ``cad telemetry on|off``. A yes sends all of
    the above; a no, nothing.
 3. Otherwise the default: all of the above, from the moment the person has been told -- one line,
@@ -494,8 +494,8 @@ FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "d
 # receiver's ``CONTROLS``): the strip's tools and Preview, each a mode that stays on (Explode and Clip, popovers
 # from their tiles, a use each time one opens), their modes and settings,
 # Display's and Preview's settings, the routines and Position, the sidebar's sections and trees, a part's menu,
-# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its name menu's Models and Files, its Donate, Discord
-# and Settings), the app menu's and Settings' items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
+# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its logo, Back and Forward, its file menu, its Donate,
+# Discord and Settings), Settings' items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
 # mode's name) only where it is one.
 CONTROLS = frozenset({
     # Draw is Pencil and Shapes as one tool ("draw"); "pencil" and "shapes" are older releases'.
@@ -533,8 +533,7 @@ CONTROLS = frozenset({
     "selection_bar_isolate", "selection_bar_hide", "hidden_undo", "hidden_show_all", "hidden_exit_isolate",
     "look_at", "isolate", "view_cube", "view_cube_drag", "fit",
     "quick_edit_copy", "quick_edit_queue", "quick_edit_send", "quick_edit_shown", "quick_edit_dismissed", "board_side", "board_dimension",
-    "navbar_back", "navbar_forward", "models", "models_open", "models_filter", "explorer", "explorer_filter",
-    "file_copy_path", "file_copy_link", "file_reveal", "file_open_app", "home",
+    "navbar_back", "navbar_forward", "file_copy_path", "file_copy_link", "file_reveal", "file_open_app", "home",
     "theme_system", "theme_light", "theme_dark", "language", "feedback",
     "settings", "donate", "discord", "community_donate", "community_discord",
     "export_step", "export_stl", "export_threemf", "export_glb", "export_dxf", "export_xbf", "export_original",

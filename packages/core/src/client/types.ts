@@ -45,7 +45,7 @@ export interface CadServerInfo {
   pick?: boolean;
   /** `darwin`, `win32` or `linux`: which file manager Reveal opens. */
   platform?: string;
-  /** The person's home folder, `/`-separated: where the explorer starts with nowhere else to. */
+  /** The person's home folder, `/`-separated. */
   home?: string;
   /** The engine process answering (`os.getpid()`). */
   pid?: number;

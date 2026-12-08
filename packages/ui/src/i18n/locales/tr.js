@@ -206,7 +206,7 @@ export default {
 
   // The navbar over every file.
   "navbar.viewer": "Görüntüleyici",
-  "navbar.menu": "Menü",
+  "navbar.home": "Ana sayfa",
   "navbar.back": "Geri",
   "navbar.forward": "İleri",
   "navbar.fileActions": "Dosya işlemleri",
@@ -228,8 +228,7 @@ export default {
   "file.kicadSchematicTooNew": "{app} bu şemayı açamıyor: şema daha yeni bir KiCad ile kaydedilmiş.",
   "file.defaultApp": "Varsayılan uygulama",
 
-  // The app's menu, from the navbar's logo.
-  "menu.backToHome": "Ana sayfaya dön",
+  // Settings' rows (`file-viewer/navigation/settingsSections.js`).
   "menu.theme": "Tema",
   "menu.language": "Dil",
   "menu.languageAutomatic": "Otomatik ({language})",
@@ -256,6 +255,8 @@ export default {
   "settings.releaseNotes": "Sürüm notları",
   "settings.open": "Aç",
   "settings.madeByInfo": "text-to-cad'i yapan kişi, X'te.",
+  "settings.feedbackInfo": "Bir sorunu bildirin ya da bir şey isteyin; GitHub'da yeni bir konu olarak.",
+  "settings.githubInfo": "text-to-cad'in kaynak kodu, konuları ve sürümleri.",
   "settings.close": "Ayarları kapat",
   "settings.sections": "Bölümler",
   "settings.search": "Ayarlarda ara",
@@ -281,28 +282,6 @@ export default {
   "language.ja": "日本語",
   "language.ko": "한국어",
   "language.tr": "Türkçe",
-
-  // The file explorer, from the navbar's file name.
-  "explorer.folders": "Klasörler",
-  "explorer.foldersAbove": "Üstteki klasörler",
-  "explorer.filterLabel": "Dosyaları filtrele",
-  "explorer.filterPlaceholder": "Dosyaları filtrele...",
-  "explorer.loading": "Yükleniyor…",
-  "explorer.searching": "Aranıyor…",
-  "explorer.readFailed": "Bu klasör okunamadı",
-  "explorer.searchFailed": "Bu klasörde arama yapılamadı",
-  "explorer.noCadFiles": "CAD dosyası yok",
-  "explorer.noCadFilesHere": "Burada CAD dosyası yok",
-  "explorer.noMatches": "Eşleşen dosya yok",
-  "explorer.noMatchesYet": "Henüz eşleşen dosya yok. Aramayı daraltmak için yazmaya devam edin.",
-  "explorer.stoppedEarly": "Arama erken durduruldu. Aramayı daraltmak için yazmaya devam edin.",
-  "explorer.models": "Modeller",
-  "explorer.files": "Dosyalar",
-  "explorer.noModels": "Henüz model yok",
-  "explorer.modelsFailed": "Modeller okunamadı",
-  "explorer.filterModelsLabel": "Modelleri filtrele",
-  "explorer.filterModelsPlaceholder": "Modelleri filtrele...",
-  "explorer.noModelsMatch": "Eşleşen model yok",
 
   // The home: the library of models opened before.
   "home.recentFiles": "Son açılanlar",

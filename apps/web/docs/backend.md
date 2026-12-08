@@ -125,7 +125,7 @@ file to hash it never holds up its deletion: the catalog opens models with delet
 sharing on Windows, and a model that vanishes mid-read gets an empty hash on that
 request and has no row on the next.
 
-The explorer's two reads are `GET /api/v1/local/folder?path=<abs>` (one folder's
+The server's two folder reads are `GET /api/v1/local/folder?path=<abs>` (one folder's
 subfolders and CAD files, natural order) and the same with `&q=`
 (the CAD files under a folder whose path below it holds `q`, bounded by matches,
 depth and time, and saying when it stopped early; `cad_server.viewer.folders`). A

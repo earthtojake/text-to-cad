@@ -296,7 +296,7 @@ class CadApp:
     each document it shows by id, ``/<id>`` (``cad.engine.ids``): a model's, or a file's once it
     is registered here (``remember``: by the launcher, or by the catalog's answer for its path).
     ``start`` is the folder of the most recent launch (the working folder by default): what its
-    relative files were read from; the explorer never opens there, and it bounds nothing.
+    relative files were read from; it bounds nothing.
     """
 
     # The link for the engine's page (``GET /api/v1/local/link``): the page's own address
@@ -372,7 +372,7 @@ class CadApp:
             "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
             # The OS identity of the engine serving this page.
             "user": os_user(),
-            # The person's home folder: where the explorer starts with nowhere else to start.
+            # The person's home folder.
             "home": to_posix_path(os.path.expanduser("~")),
             # The folder of the most recent launch, its relative files' folder. Not a boundary.
             "start": self.start,
@@ -1111,7 +1111,7 @@ class CadApp:
     # --- local: this computer's -------------------------------------------------
 
     def _local(self, request, response, rest) -> None:
-        """``/api/v1/local``: what a local engine does on this computer -- the explorer,
+        """``/api/v1/local``: what a local engine does on this computer -- the folder reads,
         files by path, Quick Edit's files, Reveal, Open in, the clipboard, Open's chooser, the page's link,
         the page's activity, cad's update (the update button)."""
         route = rest[0] if rest else ""
@@ -1262,7 +1262,7 @@ class CadApp:
         self._report_activity(payload)
         response.send_empty(204)
 
-    # --- the model library, the explorer and the home's Open -------------
+    # --- the model library, the folder reads and the home's Open ---------
 
     @property
     def recents(self):
@@ -1357,7 +1357,7 @@ class CadApp:
         response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
 
     def _handle_folder(self, response, query):
-        """``GET /api/v1/local/folder``: the explorer's reads (``folders.py``): one folder's entries,
+        """``GET /api/v1/local/folder``: the folder reads (``folders.py``): one folder's entries,
         or, with ``q``, the CAD files under it whose path holds ``q``. A path that is not absolute
         is ``folders``' ValueError: a 400, through the funnel."""
         from .folders import list_folder, search_folder

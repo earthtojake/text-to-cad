@@ -476,7 +476,7 @@ class TabServerTest(_Session):
         status, found = self.http("GET", f"http://cad.invalid/api/v1/documents?path={quote(part, safe='')}")
         self.assertEqual((status, [row["entry"]["file"] for row in found["documents"]]), (200, [part.replace(os.sep, "/")]))
         self.assertEqual(self.http("GET", f"/api/v1/local/files?path={quote(part, safe='')}"), (200, STL))
-        # The explorer lists a folder; hidden ones stay out of it.
+        # A folder read lists a folder; hidden ones stay out of it.
         status, folder = self.http("GET", f"/api/v1/local/folder?path={quote(str(self.tmp / 'elsewhere'), safe='')}")
         self.assertEqual((status, folder["entries"]), (200, [{"name": "loose.stl", "kind": "file"}]))
         self.assertEqual(self.http("GET", "/api/v1/documents?path=parts%2Fbracket.stl")[0], 400)

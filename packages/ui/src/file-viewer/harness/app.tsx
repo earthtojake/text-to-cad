@@ -6,7 +6,7 @@ import { viewerLinks } from "../navigation/links.js";
 import { hostAlertSlot } from "../../cad-viewer/hostAlert.js";
 import { english } from "../../i18n/index.js";
 import { ModelLibrary, type LibraryModel } from "../../library/index.js";
-import type { FileActions, FileEntry, FileMetadata, FileRendererProps, FileSource, FileViewerState, JsonValue } from "../types.js";
+import type { FileActions, FileMetadata, FileRendererProps, FileSource, FileViewerState, JsonValue } from "../types.js";
 
 const events: string[] = [];
 // Every file the viewer asked its host to show: the host contract under test.
@@ -20,8 +20,8 @@ const FOLDER = "/work";
 
 /**
  * A disk of text files by absolute path, the same paths in every source and each source's own
- * words in them, so a write that lands in the wrong source shows. The source states, lists and
- * searches; the renderer reads a file's text as it prepares it (`read`).
+ * words in them, so a write that lands in the wrong source shows. The source states a file; the
+ * renderer reads a file's text as it prepares it (`read`).
  */
 function memorySource(id: string) {
   const files = new Map<string, string>(["notes", "next", "slow"].map(name => [`${FOLDER}/${name}.txt`, `${id} ${name}`]));
@@ -29,17 +29,6 @@ function memorySource(id: string) {
   const source: FileSource = {
     id,
     stat: async (path) => { if (!files.has(path)) throw new Error(`File does not exist: ${path}`); return metadata(path); },
-    // One folder: the folders and files directly in it.
-    list: async (directory) => {
-      const prefix = directory.endsWith("/") ? directory : `${directory}/`;
-      const entries = new Map<string, FileEntry>();
-      for (const path of [...files.keys()].filter(path => path.startsWith(prefix)).sort()) {
-        const [name, ...below] = path.slice(prefix.length).split("/");
-        entries.set(name, { path: `${prefix}${name}`, name, kind: below.length ? "directory" : "file" });
-      }
-      return [...entries.values()].sort((left, right) => (left.kind === right.kind ? 0 : left.kind === "directory" ? -1 : 1));
-    },
-    search: async (directory, query) => ({ paths: [...files.keys()].filter(path => path.startsWith(`${directory}/`) && path.includes(query)).sort(), truncated: false }),
   };
   const read = async (path: string, signal: AbortSignal) => {
     if (path.endsWith("/slow.txt")) await new Promise<void>((resolve, reject) => {

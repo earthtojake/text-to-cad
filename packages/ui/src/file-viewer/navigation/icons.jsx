@@ -20,8 +20,6 @@ import {
   FileJson,
   FileText,
   FileType,
-  Folder,
-  FolderOpen,
   Hash,
   Settings2,
   SquareTerminal,
@@ -131,7 +129,7 @@ export function fileIconFor(filePath) {
  * a `createElement` call rather than a JSX element type.
  *
  * @param {{ path: string, className?: string, strokeWidth?: number }} props  `strokeWidth`: a lighter
- *   line for a dense list (the explorer's).
+ *   line for a dense list.
  */
 export function FileIcon({ path, className, strokeWidth = 1.75 }) {
   // An engine document (`.xbf`) is the engine's, never opened by its extension's renderer, but it
@@ -150,11 +148,4 @@ export function FileIcon({ path, className, strokeWidth = 1.75 }) {
     );
   }
   return createElement(fileIconFor(path), { className, strokeWidth });
-}
-
-/**
- * @param {{ open: boolean, className?: string }} props
- */
-export function FolderIcon({ open, className }) {
-  return createElement(open ? FolderOpen : Folder, { className, strokeWidth: 1.75 });
 }

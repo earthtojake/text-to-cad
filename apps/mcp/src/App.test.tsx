@@ -173,17 +173,16 @@ it('a model opened from the home is shown in place, joins the library with its p
   expect(server.asked('/api/v1/local/reveal')).toEqual([{ path: '/work/parts/a.step' }]);
 });
 
-it('every view has the home and browses from its file\'s folder, but the host\'s file handler shows its file alone', () => {
+it('every view has the home, but the host\'s file handler shows its file alone', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'home', model: null, surface: 'tab', pick: false }} />);
   // A thread's empty tab is the home; a computer with no chooser has no Open.
   expect([viewer.props!.file, viewer.props!.library?.pick]).toEqual(['', undefined]);
-  expect(viewer.props!.host.files.list).toBeDefined();
+  expect(viewer.props!.library).toBeDefined();
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
-  // No home, and a source that neither lists nor searches: no explorer either.
+  // No home.
   expect([viewer.props!.file, viewer.props!.library]).toEqual(['/work/a.step', undefined]);
-  expect([viewer.props!.host.files.list, viewer.props!.host.files.search]).toEqual([undefined, undefined]);
 });
 
 it("the host's file handler keeps the file it opened: a show sent to it changes nothing, and gives it no home", async () => {
@@ -193,8 +192,8 @@ it("the host's file handler keeps the file it opened: a show sent to it changes 
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
   // A show's launch names no surface: it is not this view's to take.
   await act(async () => { replies.shift()!({ events: [{ seq: 1, type: 'show', launch: { protocol: 7, page: 'viewer', model: '/work/b.step' } }] }); });
-  expect([viewer.props!.file, viewer.props!.library, viewer.props!.history, viewer.props!.host.files.list])
-    .toEqual(['/work/a.step', undefined, undefined, undefined]);
+  expect([viewer.props!.file, viewer.props!.library, viewer.props!.history])
+    .toEqual(['/work/a.step', undefined, undefined]);
 });
 
 it("a capture the agent asks with its show is of the model it showed, once that is loaded and drawn: never the one it left, never a refusal while it loads", async () => {
@@ -365,7 +364,7 @@ it("a view keeps its own history of files, as a browser's tab does: the agent's 
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step' }} />);
   const at = () => [viewer.props!.file, viewer.props!.history!.canGoBack, viewer.props!.history!.canGoForward];
   expect(at()).toEqual(['/work/a.step', false, false]);
-  // The agent shows b, and the person opens c from the explorer: each a step.
+  // The agent shows b, and the person opens c from the home: each a step.
   await agentShows('/work/b.step', 1);
   expect(at()).toEqual(['/work/b.step', true, false]);
   act(() => viewer.props!.onShow('/work/c.step'));

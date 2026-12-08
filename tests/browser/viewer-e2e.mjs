@@ -339,8 +339,9 @@ async function formatGate() {
       else if (fixture.threeD && await display.getAttribute("data-view-projection") === null) failures.push(`${fixture.format}: Display's card has no Projection`);
       const preview = await page.locator("[data-viewer-navbar] button[data-view-preview]").count();
       if (preview !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${preview} Preview buttons in the navbar`);
-      const menus = await page.getByRole("button", { name: "Menu", exact: true }).count();
-      if (menus !== 1) failures.push(`${fixture.format}: ${menus} app menus (one on every file)`);
+      // The navbar leads with the logo, Home: a link to the home's address, on every file.
+      const logos = await page.locator('[data-viewer-navbar] a[data-navbar-logo="home"]').count();
+      if (logos !== 1) failures.push(`${fixture.format}: ${logos} Home logos in the navbar (one on every file)`);
       const menu = await canvasMenuItems(page, canvas);
       // Every view has the menu, its framing always (`kit/shell/viewMenu.js`); a file of parts, its tree's entries too.
       for (const item of framing) if (!menu.includes(item)) failures.push(`${fixture.format}: menu missing ${item}`);

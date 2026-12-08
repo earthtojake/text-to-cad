@@ -1,4 +1,4 @@
-"""The explorer's reads: one folder at a time, and a bounded search under a folder."""
+"""The folder reads: one folder at a time, and a bounded search under a folder."""
 
 from __future__ import annotations
 

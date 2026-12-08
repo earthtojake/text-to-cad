@@ -4,6 +4,8 @@ import { LOCALES } from "@cad/ui/i18n";
 
 import { NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "@cad/core/lib/navigationGizmo.js";
 
+import { feedbackUrl } from "./links.js";
+
 // What Settings shows (`SettingsDialog.jsx`), as data: its sections, in groups a hairline parts in its list, each a
 // name, a glyph and its rows, under sub-headings where a section has more than one kind of row. A row is a label, one
 // muted sentence that says what it does, and ONE control: a switch, a segmented control (two to four choices), a
@@ -33,12 +35,13 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
  * `colorScheme` (Theme, the tab's), `display` (the person's Background, Navigation and Show grid: `ViewerHost`'s, the
  * Display card's second section), `language`, `appSettings` (the host's switches: Telemetry), `community` (whether
- * the navbar shows Donate and Discord: `ViewerHost.community`, a row only where `links` has that link) and `links`.
+ * the navbar shows Donate and Discord: `ViewerHost.community`, a row only where `links` has that link), `links` (About:
+ * the version, Send feedback, GitHub and X, each only where the host links to it) and `platform` (Send feedback's).
  * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`).
  * @returns {SettingSection[][]}
  */
 export function settingsSections(menu, { t, follow = undefined, used = () => {} }) {
-  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null } = menu ?? {};
+  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = undefined } = menu ?? {};
   const schemes = word => VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`${word}.${value}`), Icon: SCHEME_ICONS[value] }));
   const appearance = [
     { heading: t("settings.interface"), rows: colorScheme ? [{ id: "theme", label: t("menu.theme"), description: t("settings.themeInfo"),
@@ -70,9 +73,15 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {} 
   const communityRows = [button("donate", t("settings.showDonate"), t("settings.showDonateInfo")),
     button("discord", t("settings.showDiscord"), t("settings.showDiscordInfo"))].filter(Boolean);
   const handle = String(links?.x || "").replace(/\/+$/, "").split("/").pop();
+  const feedback = links ? feedbackUrl(links, platform) : "";
   const about = [
     links?.version ? { id: "version", label: t("settings.version"), description: `v${links.version}`,
       control: links.release ? { kind: "link", label: t("settings.releaseNotes"), href: links.release, onClick: follow } : null } : null,
+    // Send feedback: a new issue on the host's tracker, naming the version and the platform; a press counted.
+    feedback ? { id: "feedback", label: t("menu.feedback"), description: t("settings.feedbackInfo"),
+      control: { kind: "link", label: t("settings.open"), href: feedback, onClick: event => { used("feedback"); follow?.(event); } } } : null,
+    links?.github ? { id: "github", label: "GitHub", description: t("settings.githubInfo"),
+      control: { kind: "link", label: t("settings.open"), href: links.github, onClick: follow } } : null,
     links?.x && handle ? { id: "made-by", label: t("menu.madeBy", { handle }), description: t("settings.madeByInfo"),
       control: { kind: "link", label: t("settings.open"), href: links.x, onClick: follow } } : null,
   ].filter(Boolean);

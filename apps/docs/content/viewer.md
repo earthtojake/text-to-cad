@@ -43,7 +43,7 @@ If the server restarts, the page shows the model as last built. If its saved bui
 
 The bare address is the home: the models and files you have opened, pinned ones first and then by latest activity, as tiles or a list. You can filter, search and pin them. **Open** picks a file from your computer where the system has a file chooser. A tile's menu can delete a model: that removes the server's record and its saved build, and leaves your script and exported files alone.
 
-The name menu under the file's name has a **Models** tab and a **Files** explorer.
+The **text-to-cad logo** at the navbar's left goes home from any file; on the home it goes back to Recents. Cmd-click or Ctrl-click it, or middle-click it, to open the home in a new tab. **Send feedback** and **GitHub** are in **Settings → About**.
 
 ## Exporting from the viewer
 

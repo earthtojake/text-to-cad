@@ -1,5 +1,5 @@
 /**
- * What the app menu, Settings and the navbar link to, in every app: the running version (its release notes), the
+ * What Settings and the navbar link to, in every app: the running version (its release notes), the
  * source, the community, where to donate and a new issue. `@cad/ui/links` — pure, with no imports, so a
  * host's own build configuration and its unit tests read the same defaults the navbar draws.
  *
@@ -82,6 +82,18 @@ export function issueUrl(issues, { title = "", labels = [], body = "", about = {
   const log = String(details || "");
   const text = (log ? fit(log, fenced) : null) ?? fit(head, (kept) => kept) ?? "";
   return address(text).length <= max ? address(text) : base;
+}
+
+/**
+ * Send feedback's address (Settings' About): a new issue on the host's tracker (`links.issues`) titled "Feedback: ",
+ * blank for the person to finish but for where it came from — the version and the platform. It carries no label: what
+ * a person says there may be a bug, a request or a question, and the project has no label for all of them. "" where
+ * the host has no tracker.
+ * @param {{ issues?: string, version?: string }} links
+ * @param {string} [platform] The host's `environment.platform`.
+ */
+export function feedbackUrl(links, platform) {
+  return issueUrl(links.issues, { title: "Feedback: ", body: "**What happened, or what would you like?**\n\n", about: { CAD: links.version, Platform: platform } });
 }
 
 /** The first `length` characters of `text`, marked as cut — never between a surrogate pair's halves. */

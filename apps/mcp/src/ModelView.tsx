@@ -25,21 +25,22 @@ export interface ViewReporter {
 
 /**
  * One view: the shared viewer over this host — the model a launch names, by its absolute path,
- * or with none, the home (the library, and Open) — under the navbar: its logo and
- * app menu, Back and Forward, the file's name and menus (its ⋯: Copy path, and Open in › Browser and
- * the file manager), and at the right Donate, Discord, the Settings cog and the host's Full size. A view browses from its model's folder, shows what is opened in place, and adds what it
- * shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
+ * or with none, the home (the library, and Open) — under the navbar: its logo (Home, a button), the
+ * panel's toggle, Back and Forward, the file's name and its ⋯ (Copy path, and Open in › Browser and
+ * the file manager), and at the right Donate, Discord, the Settings cog and the host's Full size. A view shows what is
+ * opened in place, and adds what it shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
  * the view has a home — never by where the view is.
  *
  * Codex's file handler (`surface: file`, `alone`) shows its file alone, under the same navbar: the host's own file
- * tree is its navigation, so it has no home, no explorer and no Back or Forward, and no Open in › Browser; its navbar
- * holds the file's name, its ⋯, the panels' toggles and Full size where the host offers it.
+ * tree is its navigation, so it has no home and no Back or Forward, and no Open in › Browser; its navbar
+ * holds the logo (which opens Settings there), the panel's toggle, the file's name, its ⋯ and Full size where the host
+ * offers it.
  */
 export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, update, alert, whatsNew, openInBrowser, engineOrigin }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
   /**
    * The view shows the one file its host opened, and nothing else (Codex's file handler): no home,
-   * no explorer, no history, and no link to another file. The view's, from the launch that opened
+   * no history, and no link to another file. The view's, from the launch that opened
    * it; nothing shown later changes it.
    */
   alone?: boolean;
@@ -79,12 +80,9 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   engineOrigin?: string;
 }) {
   // Codex's file handler shows its file alone: the host's own file tree is its navigation, so it
-  // has neither the home nor the explorer (a source that cannot list or search offers none).
+  // has no home.
   const homed = !alone;
-  const source = useMemo(() => {
-    const { list, search, ...alone } = createCadFileSource(client);
-    return homed ? { ...alone, list, search } : alone;
-  }, [client, homed]);
+  const source = useMemo(() => createCadFileSource(client), [client]);
   // The view's own history, as a browser keeps a tab's: what it showed — files, by absolute path,
   // and the home ('') — the agent's shows and the person's own moves alike. Back and Forward walk
   // them; a move after a Back drops what was ahead, and showing what is already on screen adds

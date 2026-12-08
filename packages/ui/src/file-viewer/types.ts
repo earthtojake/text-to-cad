@@ -30,18 +30,6 @@ export interface FileMetadata extends FileEntry {
   mediaType?: string;
   revision?: string;
 }
-/** A document of the host's library, as the name menu's Recent lists it (`@cad/ui/library`'s rows). */
-export interface RecentDocument {
-  /** A file's absolute path, a model's id: what `navigation.openFile` opens. */
-  path: string;
-  name: string;
-  /** `model` or `shape` for a document built from code; a file otherwise. */
-  kind?: string;
-  /** When a page last opened it, and when it was last updated, in seconds. */
-  opened?: number | null;
-  updated?: number | null;
-  missing?: boolean;
-}
 /**
  * One app Open in offers for a file: its id (what `openApp` names) and its name, as drawn (a KiCad's says its
  * version). `refuses: "newer"`: it cannot open this file, which a newer version saved (a KiCad's), so it is drawn disabled.
@@ -72,16 +60,11 @@ export interface FileActions {
   apps?: (entry: Pick<FileEntry, "path" | "kind">, options?: { signal?: AbortSignal }) => Promise<OpenInFiles | null>;
   openApp?: (entry: Pick<FileEntry, "path" | "kind">, target: string, app: string) => void | Promise<void>;
 }
-/**
- * The files a view reads, by absolute path (`/`-separated): one file's metadata, one folder's
- * subfolders and files, and a search under a folder that says when it stopped early.
- */
+/** The files a view reads, by absolute path (`/`-separated): one file's metadata. */
 export interface FileSource {
   /** Stable identity: what a document's key is named by. */
   id: string;
   stat: (path: string, options: { signal: AbortSignal }) => Promise<FileMetadata>;
-  list?: (directory: string, options: { signal: AbortSignal }) => Promise<readonly FileEntry[]>;
-  search?: (directory: string, query: string, options: { signal: AbortSignal }) => Promise<{ paths: readonly string[]; truncated: boolean }>;
 }
 export interface FileViewerState {
   /**
@@ -280,19 +263,6 @@ export interface FileViewerProps {
   appSettings?: readonly AppSetting[];
   /** The view's own history, where the host keeps one: Back and Forward after the navbar's logo, over a file and on the home. */
   history?: ViewerHistory;
-  /**
-   * The host's library (a CAD host's Home), where it has one: the name menu's Models tab lists its
-   * models, by last activity, and a row opens its model through `navigation.openFile`.
-   */
-  recent?: { list(): Promise<readonly RecentDocument[]> };
-  /**
-   * Where the name menu's Files starts for a document with no file of its own (a model's): the folder
-   * the explorer was last in, else the person's home folder. Never the script it was built from. A
-   * file's Files starts in its own folder.
-   */
-  explorerFolder?: string | null;
-  /** The folder the explorer is in, each time it changes: the host keeps it for `explorerFolder`. */
-  onExplorerFolderChange?(folder: string): void;
   /** The host's notice, shown at the viewport's top-right once the file is on screen (`RendererViewProps.notice`). */
   notice?: ReactNode;
   /**

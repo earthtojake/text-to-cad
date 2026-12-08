@@ -34,7 +34,7 @@ the phone's. Every primitive and shared class reads them; script that counts pix
 | --- | --- | --- | --- |
 | `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons (Donate, Discord and the Settings cog), panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields, a segmented control's options, the scale's text button (`Button size="control"`) |
 | `--cad-icon-button` (`size-icon-button`) | 24 | 36 | small icon buttons (a card's X), a settings card's controls, the `xs` button |
-| `--cad-row` (`min-h-row`), `--cad-row-sm` | 28, 24 | 36 | menu and dropdown items, the panel's tree rows; the explorer's rows |
+| `--cad-row` (`min-h-row`), `--cad-row-sm` | 28, 24 | 36 | menu and dropdown items, the panel's tree rows |
 | `--cad-chip` (`h-chip`) | 20 | 28 | chips |
 | `--cad-glyph`, `--cad-glyph-sm` | 16, 14 | 18, 16 | a tile's icon; Quick Edit's action icons, a chip's X button |
 | `--cad-pad` (`px-pad`), `--cad-step` (`gap-step`) | 8, 4 | 10, 4 | a control's side padding; the gap between neighbouring tiles |
@@ -235,7 +235,7 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Docked chrome | `bg-sidebar` | opaque, a 1px rule on its inner edge | the navbar, a tab's actions row |
 | Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
-| Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the app menu, the view's menu, the name menu, chip lists |
+| Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the view's menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, the Display card, Preview's Settings |
 | On the picture | the picture's scheme | the zoom: the foreground at 6% (10% under the pointer, 14% open), haloed; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom, the update status, Preview's bar |
 
@@ -279,7 +279,7 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   eased in (`PANEL_PEEK_OUT_MS`), as a transform, and is gone at its end or after 180ms. Its classes live only in
   `file-viewer/panelPeek.js`. Pinning a peek is instant. Why: every card moves alike, and nobody waits for one.
 - **Popups** fade and zoom in as shadcn's do (150ms; dialogs 200ms). A popup that a quick second tap must reach
-  closes with no exit animation (the value dropdown, tool menus, the app menu, chip lists). Colours, a chevron's turn
+  closes with no exit animation (the value dropdown, tool menus, chip lists). Colours, a chevron's turn
   (100ms) and a switch's thumb ease.
 - **Progress may move; decoration may not.** An indeterminate bar slides (1.15s a pass), the update status's spinner
   turns and placeholder rows pulse gently. A loading screen has no animated mark or model. Preview's cover and bar
@@ -355,7 +355,7 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | A toolbar tile | `ToolbarButton`, `TOP_STRIP_BUTTON_CLASS` | the control square, `rounded-control`, its glyph the glyph token at 70% of the foreground; `sidebar-accent` under the pointer (dark: the foreground at 10%) |
 | The tool in hand | `ToolbarButton active` | the neutral pressed fill (dark: the foreground at 16%), its glyph `--brand-icon`, no hint |
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
-| Navbar items (logo, Back, Forward, the name, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; Display and Preview a 16px muted glyph |
+| Navbar items (logo, Back, Forward, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; the logo the control square, its 16px mark centred, its hint "Home" below (none on a phone); Display and Preview a 16px muted glyph |
 | The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
 | The navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in white in both themes, `--cad-pad` in at both ends, no X (Settings' Community hides it); a phone's is the glyph alone, the control square |
 | The navbar's Discord | `CommunityButtons` | an icon link the control square, a 16px glyph, its hint "Discord" below (none on a phone), no X: `--discord` under a white glyph |
@@ -393,7 +393,7 @@ popup, one keyboard and one touch rule, so a fix lands in every picker.
 
 ### Menus
 
-- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the app menu, the view's menu, a tool's chevron, the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
+- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the view's menu, a tool's chevron, the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
   tile (Draw's colour and stroke, Clip's axis, Preview's routines) keeps its tile and opens a `DropdownMenu`.
 - **The menu** is `rounded-md` with 4px of padding, at least 8rem wide, 4px to 6px from its trigger and 8px from the
   window's edges. A menu taller than its room scrolls in a `ScrollArea`.
@@ -408,7 +408,7 @@ popup, one keyboard and one touch rule, so a fix lands in every picker.
 
 ### Rows
 
-One primitive draws every list in the panel and the explorer: `TreeRowSurface` with `TreeRowGlyph` or
+One primitive draws every list in the panel: `TreeRowSurface` with `TreeRowGlyph` or
 `TreeRowToggle`, `TreeRowName`, `TreeRowDetail`, `TreeRowActions` and `TreeRowHeading`, long lists through
 `VirtualRows`. Only it sets a row's horizontal geometry: no list pads a row, draws a chevron or sets a text size.
 Why: a fix to the row lands in every list. What a row does: [Trees](viewer-ux.md#trees).
@@ -426,7 +426,6 @@ Why: a fix to the row lands in every list. What a row does: [Trees](viewer-ux.md
   name fades out under them.
 - **A heading** (`TreeRowHeading`) is a muted line the control tall, on the inset, at regular weight. **Placeholder
   rows** (`TreeRowsLoading`) stand on the rows' lines while a tab loads, in the muted colour at 20%.
-- **The explorer's rows** are the same primitive at 24px (36 on a phone) in `text-xs`, 5px in, padding themselves.
 - **Settings rows.** `PanelSelectRow` is a `FieldLabel` and a `ValueDropdown`, the control tall, the dropdown at least
   half the row and 6rem. `PanelSwitchRow` is an optional 16px icon, the label and the switch at the right end; the
   whole row is the switch's label. A parameter with no range is `FileSheetSettingRow`, its field in a 5.5rem column.

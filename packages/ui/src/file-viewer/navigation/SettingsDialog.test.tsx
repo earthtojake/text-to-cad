@@ -23,6 +23,7 @@ function everything() {
     community: { donate: { value: true, onChange: calls.donate }, discord: { value: false, onChange: calls.discord } },
     links: viewerLinks({ version: '0.7.15', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x',
       open: async (url: string) => { calls.opened.push(url); } }),
+    platform: 'darwin',
   };
   return { menu, calls };
 }
@@ -99,18 +100,27 @@ it('writes each setting through its own control, at once, the dialog staying ope
   expect([rowsShown(), donate.getAttribute('aria-checked'), discord.getAttribute('aria-checked')]).toEqual([['community-donate', 'community-discord'], 'true', 'false']);
   await user.click(donate);
   await user.click(discord);
-  // About: the version and its release notes, and who made it, each followed the host's way.
+  // About: the version and its release notes, Send feedback (a new issue naming the version and the platform), GitHub,
+  // and who made it, each a link followed the host's way.
   await user.click(within(dialog()).getByRole('tab', { name: 'About' }));
-  expect([rowsShown(), row('version').textContent]).toEqual([['version', 'made-by'], 'Versionv0.7.15Release notes']);
+  expect([rowsShown(), row('version').textContent, row('feedback').textContent, row('github').textContent]).toEqual([['version', 'feedback', 'github', 'made-by'],
+    'Versionv0.7.15Release notes', 'Send feedbackReport a problem or ask for something, as a new issue on GitHub.Open', "GitHubtext-to-cad's source code, issues and releases.Open"]);
   expect(fireEvent.click(within(row('version')).getByRole('link', { name: 'Release notes' }))).toBe(false);
+  const feedback = within(row('feedback')).getByRole('link', { name: 'Open' });
+  const asked = new URL(feedback.getAttribute('href')!);
+  expect([asked.origin + asked.pathname, asked.searchParams.get('title'), asked.searchParams.get('body')]).toEqual(['https://github.com/earthtojake/text-to-cad/issues/new',
+    'Feedback: ', '**What happened, or what would you like?**\n\n\n\n**Environment**\n\n- CAD: 0.7.15\n- Platform: darwin']);
+  fireEvent.click(feedback);
+  fireEvent.click(within(row('github')).getByRole('link', { name: 'Open' }));
   fireEvent.click(within(row('made-by')).getByRole('link', { name: 'Open' }));
-  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15', 'https://x.com/earthtojake']));
+  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15', feedback.getAttribute('href'),
+    'https://github.com/earthtojake/text-to-cad', 'https://x.com/earthtojake']));
   expect([calls.theme.mock.calls, calls.background.mock.calls, calls.navigation.mock.calls, calls.grid.mock.calls, calls.language.mock.calls,
     calls.telemetry.mock.calls, calls.donate.mock.calls, calls.discord.mock.calls, screen.queryByRole('dialog') !== null])
     .toEqual([[['dark']], [['light']], [['cube']], [[false]], [['ja']], [[false]], [[false]], [[true]], true]);
   cleanup();
   expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count])))
-    .toEqual({ theme_dark: 1, viewport_background_light: 1, display_grid: 1, language: 1, community_donate: 1, community_discord: 1 });
+    .toEqual({ theme_dark: 1, viewport_background_light: 1, display_grid: 1, language: 1, community_donate: 1, community_discord: 1, feedback: 1 });
 });
 
 it('has a Community switch only for a button the host links to and keeps a choice of', async () => {

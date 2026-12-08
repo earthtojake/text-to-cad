@@ -32,7 +32,7 @@ class RenderBoundary extends Component<{ children: ReactNode; title: string; onE
  * The complete file view: one file, by its absolute path, under the one navbar. Its only knowledge
  * of formats comes from registrations. With no file it shows the host's home.
  */
-export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, recent, explorerFolder = null, onExplorerFolderChange, notice, navbarActions, update, alert = null, fileMenuItems, overlay, onError, presentation, layout }: FileViewerProps) {
+export function FileViewer({ file, name, filePath = null, host, renderers, state, onStateChange, colorScheme, language, appSettings, history, notice, navbarActions, update, alert = null, fileMenuItems, overlay, onError, presentation, layout }: FileViewerProps) {
   // The language the host names (`environment.locale`): this frame's own strings, and everything
   // drawn under it (`I18nProvider`), the nodes the host hands it included.
   const locale = host.environment.locale;
@@ -73,6 +73,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // Home's controls' places in the navbar (`navbarSlots.js`), once the navbar has drawn them.
   const [homeLeft, setHomeLeft] = useState<HTMLElement | null>(null);
   const [homeRight, setHomeRight] = useState<HTMLElement | null>(null);
+  // Each press of the logo over the home: the home goes back to Recents, its listing as it first opens.
+  const [recents, setRecents] = useState(0);
   // The navbar's view slot, where the view on screen puts its view settings (`navbarSlots.js`).
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const [navActions, setNavActions] = useState<{ key: string; actions: readonly FileNavigationAction[] } | null>(null);
@@ -257,14 +259,10 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const trailing = shownActions.length ? <>
     {shownActions.map(({ id, label, hint, icon: Icon, disabled, active, onInvoke }) => <TooltipHint key={id} content={hint ?? label}><Button type="button" variant="ghost" size="icon-xs" className="size-control shrink-0 rounded-md text-muted-foreground hover:text-foreground aria-pressed:bg-accent aria-pressed:text-accent-foreground" aria-label={label} disabled={disabled} aria-pressed={active} onClick={() => { try { void Promise.resolve(onInvoke()).catch(error => onError?.(error)); } catch (error) { onError?.(error instanceof Error ? error : new Error(String(error))); } }}><Icon className="size-4" aria-hidden="true" /></Button></TooltipHint>)}
   </> : null;
-  // The on-disk file the view browses from and acts on: the file's own path, or none for a document
-  // with no file of its own (a model's, by its id): it has no file menu, and its Files tab starts
-  // where the explorer was last, else the person's home folder (`explorerFolder`), never the
-  // folder of the script it was built from.
+  // The on-disk file the view acts on: the file's own path, or none for a document with no file of
+  // its own (a model's, by its id), which the navbar keys by its id.
   const navigationPath = shown ? (shown.file.navigationPath === undefined ? shown.file.path : shown.file.navigationPath)
     : path && !isDocumentId(path) ? path : null;
-  const model = !navigationPath && Boolean(path) && (shown ? shown.file.navigationPath === null : isDocumentId(path));
-  const folder = navigationPath ? null : explorerFolder;
   // The ⋯ menu: what the host can do with the document on screen -- Copy path and Reveal its file on
   // disk (a model's: the script that builds it, where its metadata names one), its page in the
   // browser whatever it is -- and the host's own items (`fileMenuItems`: the viewer's Export).
@@ -291,17 +289,9 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       },
     } : null;
   }, [path, onDisk, sourceMissing, perform, appsOf, openApp, host.fileActions?.platform, fileMenuItems, onError]);
-  // The name opens its menu where this view shows another document: Files -- the explorer, rooted at
-  // the file's folder, or for a model where the explorer was last -- where the host's files can be browsed, and
-  // Models, the host's library's models, where it has one. A pick shows the document here. A view that shows
-  // its file alone opens neither.
-  const explorer = useMemo(() => (navigationPath || folder) && source.list && source.search && onOpenFile
-    ? { source, folder, onOpen: onOpenFile, onFolderChange: onExplorerFolderChange } : null,
-    [navigationPath, folder, source, onOpenFile, onExplorerFolderChange]);
-  const recentMenu = useMemo(() => recent && onOpenFile ? { list: () => recent.list(), onOpen: onOpenFile } : null, [recent, onOpenFile]);
-  // The navbar's: the host's links (the logo's app menu, whose Back to home is `onHome`; Donate and Discord) and the
-  // person's settings, which its cog opens in Settings. Settings' Model view holds the person's Background, Navigation and Show grid too, where the host keeps
-  // them (the Display card's second section, the same choices); its Community, the navbar's Donate and Discord.
+  // The navbar's: the host's links (Settings' About; Donate and Discord) and the person's settings, which its cog
+  // opens in Settings (and its logo, where the host has no home). Settings' Model view holds the person's Background,
+  // Navigation and Show grid too, where the host keeps them (the Display card's second section, the same choices); its Community, the navbar's Donate and Discord.
   const setBackground = host.background?.update;
   const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid ? {
     background: host.background && setBackground ? { value: (backgroundChoice ?? "system") as "system" | "light" | "dark", onChange: (value: "system" | "light" | "dark") => setBackground(value) } : null,
@@ -311,24 +301,27 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display
     ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform } : null,
     [host.links, appSettings, colorScheme, language, display, community, appearance.platform]);
-  // The navbar is drawn over every file and over the host's home — there only the logo's menu (no
-  // Back to home), Back and Forward where the host keeps the view's history, and the host's
+  // The navbar is drawn over every file and over the host's home — there only the logo (which goes to
+  // Recents), Back and Forward where the host keeps the view's history, and the host's
   // actions and update button, as over a file — never over a view drawn small with no chrome
   // (`compact`: an offscreen picture), and not while the renderer's Preview is up, which draws its own
   // bar in its place.
   const home = loaded.status === "empty" && Boolean(presentation?.home);
   const navbar = (Boolean(path) || home) && !appearance.compact && previewing !== key;
   const homeSlotRefs = useMemo(() => ({ left: setHomeLeft, right: setHomeRight }), []);
-  const homeSlots = useMemo(() => (navbar && !path && home ? { left: homeLeft, right: homeRight } : null), [navbar, path, home, homeLeft, homeRight]);
+  const homeSlots = useMemo(() => (navbar && !path && home ? { left: homeLeft, right: homeRight, recents } : null), [navbar, path, home, homeLeft, homeRight, recents]);
+  // The logo: Home where the host has one (`navigation.home`), a link where the home has an address (`homeHref`); over
+  // the home, back to Recents (`navbarSlots.js`' `recents`).
+  const toRecents = useCallback(() => setRecents(count => count + 1), []);
   // The host's alert card (a failed update of cad), wherever its navbar is -- over the home, a file, a file loading --
   // centred over what is under the navbar, as a view's card is over the view: one card at a time, so it waits while a
   // file's own card is up or the file would not open (its page says why).
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
   return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
-      ? <ViewerNavbar onHome={host.navigation.home} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name} kind={model ? "model" : "file"} explorer={explorer} recent={recentMenu} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
+      ? <ViewerNavbar onHome={host.navigation.home} homeHref={host.navigation.homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
-      : <ViewerNavbar menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null} />) : null}
+      : <ViewerNavbar onHome={toRecents} homeHref={host.navigation.homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden">{body}</div></ViewerAlertSlotContext.Provider>
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}

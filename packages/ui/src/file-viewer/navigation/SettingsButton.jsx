@@ -19,7 +19,7 @@ const SETTINGS_BUTTON_CLASS = "size-control shrink-0 rounded-md text-muted-foreg
  * as it closes. Its tooltip, "Settings", is under it, as Display's is; none on a phone. Opening it is counted
  * (`settings`). `menu` is what the file viewer hands it: the host's links and the person's settings.
  *
- * @param {{ menu: import("./types.js").AppMenuContent }} props
+ * @param {{ menu: import("./types.js").SettingsContent }} props
  */
 export function SettingsButton({ menu }) {
   const { t } = useI18n();
