@@ -43,7 +43,7 @@ __all__ = ["DEFAULT_DEPTH", "MESHES_KEPT", "body_names", "bound", "digest", "key
 #: The octree depth ``gsl`` meshes at when none is named (its ``--subdivision``).
 DEFAULT_DEPTH = 9
 #: What a kept mesh is keyed with besides its inputs: raised when what is kept, or how it is judged, changes.
-_KEPT = 3
+_KEPT = 4
 #: How many meshes cad's cache keeps, the least recently used removed past them: a mesh is megabytes, made again
 #: on request (``cad cache clean`` removes them all).
 MESHES_KEPT = 32
@@ -120,10 +120,9 @@ def _stamp(path: Path) -> tuple[Any, ...]:
     return (str(path), info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns)
 
 
-def key(model: Path, defs: str, depth: int | None, gsl: str) -> str:
+def key(found: dict[str, Any], defs: str, depth: int | None, gsl: str) -> str:
     """What a mesh is kept under: a digest of the model's bytes, the bytes of each file it reads (or that it is
     missing: ``made_of``), the values, the depth and the ``gsl`` that meshes -- and not of where the model is."""
-    found, _stamps = made_of(model)
     return digest({"kept": _KEPT, **found, "defs": defs, "depth": depth or DEFAULT_DEPTH, "gsl": gsl})
 
 
@@ -281,10 +280,22 @@ def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, 
 
 def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), depth: int | None = None,
          strict: bool = False, verbose: bool = False) -> CheckResult:
+    from cad._internal.validation_door import failed, resolved_target
+
+    for _attempt in range(3):
+        result = _mesh(path, out, define=define, depth=depth, strict=strict, verbose=verbose)
+        if result is not None:
+            return result
+    return failed(resolved_target(path, label="omega"), "the model changed during meshing: finish saving it and "
+                  "try again", code="inputs_changed")
+
+
+def _mesh(path: Path, out: Path | None, *, define: tuple[str, ...], depth: int | None,
+          strict: bool, verbose: bool) -> CheckResult | None:
     import importlib.util
     import shutil
 
-    from cad._internal.atomic_replace import replace_atomic
+    from cad._internal.atomic_replace import replace_atomic, temp_suffix, write_bytes_atomic
     from cad._internal.findings import FindingsReport
     from cad._internal.validation_door import blocks, display_path, failed, resolved_target, result_from_findings
     from cad.engine.places import cache_dir
@@ -318,6 +329,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
         findings.add("error", "bad_define", str(error), path=where,
                      hint="give each value as name=number, the name one the model declares at its top level")
         return refused()
+    inputs = made_of(target)
     scene = _SCENE.search(target.read_text(encoding="utf-8", errors="replace"))
     try:
         half = float(scene.group(1)) / 2.0 if scene else 0.0
@@ -355,7 +367,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
                          f"are {', '.join(sorted(declared)) or 'none'}", path=where,
                          hint="give a value to one of the model's own top-level names (gsl eval's describe lists them)")
             return refused()
-    kept_under = key(target, defs, depth, programs.version(GSL, gsl) or "")
+    kept_under = key(inputs[0], defs, depth, programs.version(GSL, gsl) or "")
     kept = cache_dir() / "omega"
     glb, record = kept / f"{kept_under}.glb", kept / f"{kept_under}.json"
 
@@ -380,7 +392,8 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
             return refused(measurements)
     else:
         kept.mkdir(parents=True, exist_ok=True)
-        making = kept / f"{kept_under}.{os.getpid()}.making.glb"
+        suffix = temp_suffix()
+        making = kept / f"{kept_under}{suffix}.glb"
         try:
             try:
                 answer = _meshed(gsl, target, defs, depth, half, making)
@@ -405,13 +418,13 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
                                  f"wall cannot be ruled out: {error}", path=where)
                 else:
                     _judge_volume(findings, measurements, proved, where)
+            if made_of(target) != inputs:
+                return None
             if blocks(findings, strict=strict):
                 return refused(measurements)
             # Kept only once it has passed, the mesh before its record: a record names a mesh that is there.
             replace_atomic(making, glb)
-            recording = kept / f"{kept_under}.{os.getpid()}.making.json"
-            recording.write_text(json.dumps(measurements), encoding="utf-8")
-            replace_atomic(recording, record)
+            write_bytes_atomic(record, json.dumps(measurements).encode("utf-8"))
             bound(list(kept.glob("*[0-9a-f].json")), MESHES_KEPT,
                   lambda old: (old.unlink(), old.with_suffix(".glb").unlink(missing_ok=True)))
         finally:
@@ -422,7 +435,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
         # Whole or not at all: a file being written is never the one asked for.
         written = Path(out).expanduser().absolute()
         written.parent.mkdir(parents=True, exist_ok=True)
-        copying = written.with_name(f".{written.name}.{os.getpid()}.making")
+        copying = written.with_name(f".{written.name}{temp_suffix()}")
         try:
             shutil.copyfile(glb, copying)
             replace_atomic(copying, written)

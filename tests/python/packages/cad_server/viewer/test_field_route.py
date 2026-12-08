@@ -155,6 +155,37 @@ class FieldRules(unittest.TestCase):
         self.assertEqual(key, made_key(self.model, GSL())[0])
         self.assertEqual(field["key"], key)
 
+        # Undoing the save must compile the original bytes, even in a new engine reading the disk cache.
+        self.model.write_text(BALL, encoding="utf-8")
+        status, original, _ = self.answered(FieldAnswers(version=GSL, shader=inner, hold_seconds=30))
+        self.assertEqual(status, 200)
+        self.assertNotEqual(original["code"], field["code"])
+        self.assertEqual(inner.calls, 3)
+
+    def test_two_paths_with_identical_inputs_publish_one_complete_field(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        other = self.folder / "copy.gsl"
+        other.write_bytes(self.model.read_bytes())
+        writing = threading.Barrier(2)
+
+        def together(model: Path, out_dir: Path) -> dict:
+            found = Shader()(model, out_dir)
+            # Distinguish the compilations: the published texture must be the one belonging to the returned field.
+            found["code"] = model.name
+            (out_dir / "noiseTex.bin").write_text(model.name, encoding="utf-8")
+            writing.wait(30)
+            return found
+
+        answers = FieldAnswers(version=GSL, shader=together, hold_seconds=30)
+        with ThreadPoolExecutor(2) as workers:
+            first, second = workers.map(answers.response, (str(self.model), str(other)))
+        self.assertEqual((first[0], second[0]), (200, 200))
+        self.assertEqual(first[2], second[2])
+        self.assertEqual(first[1].data, second[1].data)
+        texture = Path(answers.texture(str(other), "noiseTex.bin"))
+        self.assertEqual(json.loads(first[1].data)["code"], texture.read_text(encoding="utf-8"))
+
     def test_gsl_writes_two_fields_at_once_and_a_model_saved_while_it_waits_is_written_as_it_is_then(self) -> None:
         from cad_server.viewer import fields as route
 
@@ -253,15 +284,17 @@ class FieldRules(unittest.TestCase):
             for at, radius in enumerate(("5.0", "6.0")):
                 model = self.folder / f"ball{radius}.gsl"
                 model.write_text(BALL.replace("8.0", radius), encoding="utf-8")
-                key, _stamps = fields.key(model, GSL())
-                fields.keep(model, key, Shader())
+                inputs = fields.key(model, GSL())
+                key = inputs[0]
+                fields.keep(model, inputs, GSL(), Shader())
                 os.utime(fields.folder(key), ns=(at * 10**9, at * 10**9))
                 made.append(key)
             self.assertIsNotNone(fields.kept(made[0]), "read, the first is the one used last")
             model = self.folder / "ball7.gsl"
             model.write_text(BALL.replace("8.0", "7.0"), encoding="utf-8")
-            key, _stamps = fields.key(model, GSL())
-            fields.keep(model, key, Shader())
+            inputs = fields.key(model, GSL())
+            key = inputs[0]
+            fields.keep(model, inputs, GSL(), Shader())
         self.assertEqual(sorted(entry.name for entry in fields.folder(key).parent.iterdir()), sorted([made[0], key]))
 
     def test_a_file_that_is_no_gsl_and_one_that_is_gone_are_refused(self) -> None:

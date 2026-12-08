@@ -18,17 +18,16 @@ import os
 import shutil
 import signal
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
-
-from cad._internal.atomic_replace import replace_atomic
 
 __all__ = ["FIELDS_KEPT", "SCHEMA", "TIMEOUT", "Unavailable", "folder", "keep", "kept", "key", "shader", "version"]
 
 #: The payload's version, which the page reads (``fieldScene.js``'s ``FIELD_SCHEMA_VERSION``).
 SCHEMA = 1
 #: What a kept field is keyed with besides its inputs: raised when what is asked of gsl, or what is kept, changes.
-_KEPT = 7
+_KEPT = 8
 #: The longest gsl may take to write one field (s).
 TIMEOUT = 300.0
 #: How many fields cad's cache keeps, the least recently used removed past them (``cad cache clean`` removes all).
@@ -133,22 +132,40 @@ def kept(field_key: str) -> bytes | None:
     return body
 
 
-def keep(model: Path, field_key: str, write=None) -> bytes:
-    """The field made now with ``write`` (``shader``, or a test's stand-in) and kept under ``field_key``: its payload
-    as the route answers it. Each texture is named by its file in ``folder(field_key)``."""
-    kept = folder(field_key)
-    kept.mkdir(parents=True, exist_ok=True)
-    found = (write or shader)(Path(model), kept)
-    textures = [{key: value for key, value in texture.items() if key != "file"} | {"name": texture["file"]}
-                for texture in found.get("textures") or ()]
-    body = json.dumps({"schema": SCHEMA, "key": field_key, **{k: v for k, v in found.items() if k != "textures"},
-                       "textures": textures}, separators=(",", ":")).encode("utf-8")
-    # The record last: one that is there names textures that are.
-    making = kept / "payload.json.making"
-    making.write_bytes(body)
-    replace_atomic(making, kept / "payload.json")
+def keep(model: Path, inputs: tuple[str, tuple], gsl: str, write=None) -> bytes | None:
+    """Write the field and textures together, publishing them only if their inputs held through compilation.
+    None means the model moved while gsl was reading it; the caller can ask again with its new key."""
     from cad.omega._mesh import bound
+    from cad.omega._shader import ShaderRefused
 
-    bound([entry for entry in kept.parent.iterdir() if entry.is_dir()], FIELDS_KEPT,
-          lambda old: shutil.rmtree(old) if old != kept else None)
+    field_key, _stamps = inputs
+    target = folder(field_key)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Stage outside fields/: another writer's LRU pass must never remove an in-progress compilation.
+    with tempfile.TemporaryDirectory(dir=target.parent.parent) as temporary:
+        staged = Path(temporary) / "field"
+        staged.mkdir()
+        try:
+            found = (write or shader)(model, staged)
+        except ShaderRefused:
+            if key(model, gsl) != inputs:
+                return None
+            raise
+        if key(model, gsl) != inputs:
+            return None
+        textures = [{k: v for k, v in texture.items() if k != "file"} | {"name": texture["file"]}
+                    for texture in found.get("textures") or ()]
+        body = json.dumps({"schema": SCHEMA, "key": field_key, **{k: v for k, v in found.items() if k != "textures"},
+                           "textures": textures}, separators=(",", ":")).encode("utf-8")
+        (staged / "payload.json").write_bytes(body)
+        try:
+            staged.rename(target)
+        except OSError:
+            # Another model with identical inputs can finish first. Use its complete field and textures.
+            winner = kept(field_key)
+            if winner is None:
+                raise
+            return winner
+    bound([entry for entry in target.parent.iterdir() if entry.is_dir()], FIELDS_KEPT,
+          lambda old: shutil.rmtree(old) if old != target else None)
     return body

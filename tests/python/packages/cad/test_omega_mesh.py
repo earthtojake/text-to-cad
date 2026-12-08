@@ -139,10 +139,10 @@ class Key(unittest.TestCase):
         self.model.write_text('@scene(40)\nimportMesh 0 "scan.stl";\nreturn bvhSdf(0);\n', encoding="utf-8")
 
     def key(self, **changed) -> str:
-        from cad.omega._mesh import key
+        from cad.omega._mesh import key, made_of
 
         given = {"defs": "", "depth": None, "gsl": "gsl 0.2.0"} | changed
-        return key(self.model, given["defs"], given["depth"], given["gsl"])
+        return key(made_of(self.model)[0], given["defs"], given["depth"], given["gsl"])
 
     def test_the_same_model_values_depth_and_gsl_have_one_key(self) -> None:
         self.assertEqual(self.key(), self.key())
@@ -183,9 +183,9 @@ class Key(unittest.TestCase):
         other.mkdir()
         moved = other / "renamed.gsl"
         moved.write_bytes(self.model.read_bytes())
-        from cad.omega._mesh import key
+        from cad.omega._mesh import key, made_of
 
-        self.assertEqual(self.key(), key(moved, "", None, "gsl 0.2.0"))
+        self.assertEqual(self.key(), key(made_of(moved)[0], "", None, "gsl 0.2.0"))
 
 
 class Names(unittest.TestCase):
@@ -264,6 +264,29 @@ class Mesh(unittest.TestCase):
         written = measure(read_glb(out))
         self.assertEqual(result.measurements["triangles"], written["triangles"])
         self.assertEqual((0, 0), (written["open_edges"], written["non_manifold_edges"]))
+
+    def test_an_edit_while_meshing_and_its_undo_each_export_the_right_mesh(self) -> None:
+        from cad.omega import _mesh
+
+        model = self.model("ball", BALL)
+        meshed = _mesh._meshed
+
+        def saved(*args):
+            if model.read_text(encoding="utf-8") == BALL:
+                model.write_text(BALL.replace("8.0", "10.0"), encoding="utf-8")
+            return meshed(*args)
+
+        with mock.patch.object(_mesh, "_meshed", side_effect=saved) as making:
+            changed = _mesh.mesh(model, depth=6)
+        self.assertTrue(changed.ok, changed.findings)
+        self.assertEqual(making.call_count, 2)
+        self.assertAlmostEqual(changed.measurements["volume_mm3"], 4 / 3 * np.pi * 10**3, delta=35.0)
+
+        self.model("ball", BALL)
+        original = _mesh.mesh(model, depth=6)
+        self.assertTrue(original.ok, original.findings)
+        self.assertFalse(original.measurements["cached"])
+        self.assertAlmostEqual(original.measurements["volume_mm3"], 4 / 3 * np.pi * 8**3, delta=20.0)
 
     def test_a_value_given_moves_the_part_and_the_volume_it_is_held_to(self) -> None:
         from cad.omega._mesh import mesh

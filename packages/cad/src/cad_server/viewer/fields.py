@@ -59,8 +59,8 @@ SETTLED = 2.0
 COMPILES = 2
 # How long (s) a gsl that cannot run here (``fields.Unavailable``) is answered as such without being asked again.
 UNAVAILABLE_SECONDS = 60.0
-# How many times the work writes the field again of a model that moved while gsl wrote it, before it answers the
-# last of them.
+# How many times the work writes the field again of a model that moved while gsl wrote it, before a request
+# is asked to try again.
 _AGAIN = 3
 
 
@@ -184,7 +184,7 @@ class FieldAnswers:
         found = kept / name
         return str(found) if found.parent == kept and found.is_file() else None
 
-    def _keyed(self, model: Path) -> str:
+    def _keyed(self, model: Path) -> tuple[str, tuple]:
         """The model's key, its files read now, and kept as the one it was last worked out as."""
         from cad_server._internal import fields
 
@@ -194,7 +194,7 @@ class FieldAnswers:
         field_key, stamps = fields.key(model, self._gsl)
         with self._lock:
             self._keys[str(model)] = _Known(field_key, stamps, read_ns)
-        return field_key
+        return field_key, stamps
 
     def _answer(self, field_key: str) -> tuple[int, Any] | None:
         """What is known of ``field_key`` without gsl: held in memory, or kept on disk; else None."""
@@ -218,28 +218,32 @@ class FieldAnswers:
         model = Path(path)
         keep = True
         try:
-            field_key = self._keyed(model)
             for _again in range(_AGAIN):
+                inputs = self._keyed(model)
+                field_key = inputs[0]
                 answer = self._answer(field_key)
                 if answer is None:
                     with self._slots:
                         # What waited for its turn is written of the model as it is now.
-                        now = self._keyed(model)
-                        if now != field_key:
-                            field_key, answer = now, self._answer(now)
+                        inputs = self._keyed(model)
+                        field_key = inputs[0]
+                        answer = self._answer(field_key)
                         if answer is None:
+                            assert self._gsl is not None
                             try:
-                                answer = 200, Coded(fields.keep(model, field_key, self._shader))
+                                body = fields.keep(model, inputs, self._gsl, self._shader)
                             except ShaderRefused as error:
                                 answer = 400, {"error": str(error)}
+                            else:
+                                if body is None:
+                                    continue
+                                answer = 200, Coded(body)
                 work.status, work.body = answer
                 work.key = field_key
-                # What gsl wrote is of the files as they were read; where they moved meanwhile, it is written again
-                # (a few times at most: a model written on and on is answered as it last was).
-                now = self._keyed(model)
-                if now == field_key:
-                    break
-                field_key = now
+                break
+            else:
+                # Even the last compile raced a save. Let the next request try the settled input.
+                work.status, work.body = 202, {"state": "compiling", "retryMs": self.retry_ms}
         except fields.Unavailable as error:
             # Not the model's: gsl cannot run on this computer. Said as it is, for every model, a while.
             keep = False
