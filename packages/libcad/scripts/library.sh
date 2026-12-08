@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# Link the core natively, with OCCT inside, into one shared library: everything the module answers, which cad._libcad
+# Link the core natively, with OCCT inside, into one shared library: everything the ABI answers, which cad._libcad
 # loads (cad/_libcad).
 # Usage: library.sh OCCT_INSTALL_DIR [OUT]
 #   OCCT_INSTALL_DIR  what scripts/occt-native.sh installed (include/opencascade, lib/libTK*.a), of the release
 #                     VERSION names
 #   OUT               the library (default dist/ and the platform's name: libcad.so, libcad.dylib,
 #                     libcad.dll)
-# The flags are the modules' (scripts/core.sh) where they mean the same natively: the core's own (scripts/flags.sh:
-# C++17, -O2, floating-point contraction off), OCCT's checks on (no No_Exception), no signal conversion, no plugins. The
+# The flags: the core's own (scripts/flags.sh: C++17, -O2, floating-point contraction off), OCCT's checks on (no No_Exception), no signal conversion, no plugins. The
 # library exports the ABI's functions alone (include/libcad.h's CAD_API, and the linker's export list besides):
 # everything else is local, OCCT's (built hidden) and the C++ runtime's (linked statically) included, so it shares
 # nothing with another OCCT or C++ runtime in the same process. zlib (the 3MF's deflate and inflate) is the system's, or, with
@@ -54,7 +53,7 @@ source "$HERE/scripts/flags.sh"
 CXXFLAGS=("${CORE_FLAGS[@]}" -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DOCCT_NO_PLUGINS
           -DOCCT_STATIC_BUILD -DCAD_BUILDING_LIBRARY ${ZLIB[@]+"${ZLIB[@]}"} ${SYSTEM[@]+"${SYSTEM[@]}"}
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations)
-# Every source but the WebAssembly build's own (src/base/wasi_only.cpp), from each of src/'s folders, each object
+# Every source but src/base/wasi_only.cpp (a WebAssembly build's alone), from each of src/'s folders, each object
 # named by its path under src/.
 SOURCES=($(ls "$HERE"/src/*/*.cpp | grep -v '/wasi_only\.cpp$'))
 pids=()
@@ -64,7 +63,7 @@ for source in "${SOURCES[@]}"; do
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 
-# The ABI's functions, by the header, as core.sh exports them; each platform's linker told to export those alone.
+# The ABI's functions, by the header; each platform's linker told to export those alone.
 FUNCTIONS=$(grep -o 'cad_[a-z0-9_]*(' "$HERE/include/libcad.h" | tr -d '(' | sort -u)
 LIBS=("${OCCT_TOOLKITS[@]}")
 case "$PLATFORM" in

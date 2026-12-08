@@ -14,8 +14,7 @@ ignore the import lines of the ``.pth`` file of the same name (PEP 829; from 3.1
 import lines). It goes where ``cad.pth`` goes.
 
 The wheel carries libcad, the C++ core every kernel file is read with, as data of its loader ``cad._libcad``: the
-native library of one platform, OCCT's licence texts and the digest of the core's sources (the page's WebAssembly
-module ships with the page's build, in ``_static``). They are built in ``packages/libcad`` and laid into a staging
+native library of one platform, OCCT's licence texts and the digest of the core's sources. They are built in ``packages/libcad`` and laid into a staging
 copy's ``src/cad/_libcad/`` before the build (``scripts/release/wheel_contents.py build``), never into the source tree. So
 the wheel is platlib (Root-Is-Purelib: false) and tagged ``py3-none-<platform>``: it has no Python extension, so any
 Python 3 loads it, on that platform alone, the platform being ``bdist_wheel --plat-name`` (a manylinux tag, say),

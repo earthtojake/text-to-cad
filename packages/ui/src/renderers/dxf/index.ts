@@ -31,8 +31,8 @@ export interface PreparedDxfDocument extends PreparedWorkspaceEntry {
 export const DXF_FILE = /\.dxf$/i;
 
 /**
- * A `.dxf` is a 2D render: the view core in the page flattens the file's bytes
- * (its drawing, `drawingReader.js`) and the pane paints the primitives on a
+ * A `.dxf` is a 2D render: its backend flattens the file's bytes into its drawing
+ * (`drawingReader.js` reads it) and the pane paints the primitives on a
  * canvas, with Select (its entities, by handle), Draw and Measure, and a Layers
  * section where the drawing has layers and blocks to read.
  *

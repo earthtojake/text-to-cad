@@ -17,7 +17,7 @@ import { buildMeshScene } from "../lib/render/meshScene.js";
 import { loadRobotDocument } from "../lib/urdf/loadRobot.js";
 import { createRobotScene } from "../lib/urdf/robotScene.js";
 import { isKitScene, sceneFramingBounds } from "../lib/viewer/sceneContract.js";
-import { createViewCoreAt } from "../lib/xbf/libcad.js";
+import { createEngineDerived } from "../lib/derivedClient.js";
 import { ENGINE_LOOK } from "../lib/xbf/look.generated.js";
 import { loadXbfDocument } from "../lib/xbf/xbfDocument.js";
 import { xbfLookOf } from "../lib/xbf/xbfLook.js";
@@ -103,8 +103,6 @@ const ROBOT_FAMILY = Object.freeze({
   release: () => {}
 });
 
-// The view core of this page: its module beside the page (`libcad/`), as the viewer's.
-let headlessCore = null;
 // The look, by the engine that serves the job's document: the viewer's record of it (`ENGINE_LOOK`) and its environment
 // image, which this page's build does not hold, read from that engine (`GET /api/look/environment`) once.
 const looks = new Map();
@@ -123,10 +121,12 @@ function headlessLook(url) {
 const XBF_FAMILY = Object.freeze({
   name: "xbf",
   // The document the xbf renderer loads (its reader, `loadXbfDocument`): its `.xbf` (or STEP), read from the engine at
-  // `resolved.url`'s origin, and its structure and part buffers derived by the view core.
-  load: async job => loadXbfDocument(await jobFileDocument(job), {
-    core: headlessCore || (headlessCore = createViewCoreAt({ origin: globalThis.location?.origin || "" })),
-    look: () => headlessLook(jobUrl(job)) }),
+  // `resolved.url`'s origin, its structure and part buffers made by that engine (`/api/derived`), as the viewer's are.
+  load: async job => {
+    const document = await jobFileDocument(job);
+    const derived = createEngineDerived({ origin: new URL(jobUrl(job)).origin }).of(document.id, document.files[0]?.version);
+    return loadXbfDocument({ ...document, derived }, { look: () => headlessLook(jobUrl(job)) });
+  },
   build: (THREE, document) => createXbfScene(THREE, document),
   release: document => document.release()
 });

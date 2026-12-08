@@ -56,17 +56,14 @@ and assets, so the app does not scan another package's source.
   The backend is not here: its code, its tests and its laws live with the viewer service
   (`cad._viewer`, in the `cad` distribution).
 - **Document boundary**: everything renders from the file. A model and an `.xbf` render from their `.xbf`, a
-  STEP from its own bytes, each read through the viewer
-  (`GET /api/documents?path=`, then `GET /api/documents/<id>/file?name=`, [docs/backend.md](docs/backend.md))
-  and read in the page by the view core (`@cad/core`'s `lib/xbf/libcad.js`: the WebAssembly module
-  `packages/libcad` builds, beside the page at `/libcad/`, which cad's server serves from the libcad package;
-  this build writes a copy into its `libcad/`, `scripts/libcadAssets.mjs`, for what serves the build itself, the
-  hosted service and the dev server, and cad's wheel leaves it out), which derives the
-  structure (names, colours, materials, the mechanism) and one buffer per part -- and every other
+  STEP from its own bytes, each opened through the viewer (`GET /api/documents?path=`,
+  [docs/backend.md](docs/backend.md)) and drawn from what the document's reader makes of that file (the engine's,
+  through `cad._libcad`): its structure (names, colours, materials, the mechanism) and one buffer per part, which
+  the page reads at `GET /api/derived` and derives none of -- and every other
   format from its own bytes or what the server resolved from them. The viewer never
   reads model source and never triggers a source build: a build of a document a
   view shows reaches it as the engine's next version, at once, and only the parts
-  the edit changed are meshed again; what the core derived is kept in the browser, so a document opened again
+  the edit changed are meshed again; what the reader made is kept on disk, so a document opened again
   meshes nothing it meshed before. A part and an element are named as the engine
   names them (`f:`/`e:`/`v:` names), never by bytes, ordinals or positions, so a
   copied ref survives a rebuild.
@@ -219,9 +216,8 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
   `build`, `coverage`, `dist`, `node_modules` and `viewer` (exact case).
   [docs/backend.md](docs/backend.md) has the rules.
 - **Verify a link by loading the page**, never by curling a file's bytes —
-  they are raw files; a kernel document is read with `GET /api/documents?path=`, its `.xbf` at
-  `/api/documents/<id>/file?name=` and drawn by the view core in the page, so probing it says nothing of the
-  page.
+  they are raw files; a kernel document is read with `GET /api/documents?path=` and drawn in the page from what its
+  reader makes of it (`/api/derived`), so probing its file says nothing of the page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
   made by its reader and kept on disk, in the cache folder, beside the meshes a `cad` command made, as is a part's
@@ -229,7 +225,7 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
   them (`/api/derived`, which the web's client is given as its documents' store, `host/cadClient.js`) by what they
   are of (a part by its geometry key, a structure by its file's version), derives none of them and writes nothing
   back, so reopening a document, in this tab, another browser or a viewer on another port, makes nothing again. A STEP's refs and exports are the engine's, read by the
-  file's reader; the page reads the STEP's bytes only for what its view core answers (an export).
+  file's reader; the page never reads the STEP's bytes.
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.

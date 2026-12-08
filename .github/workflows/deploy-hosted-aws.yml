@@ -96,9 +96,8 @@ jobs:
         run: python3 scripts/deploy/hosted_aws.py image --save "$RUNNER_TEMP/image/cad-fun.tar"
 
       # The pages the static site is made around: the viewer's page and its files, and the CAD app's page the MCP
-      # server mounts. The view core's module is not built for them: a page here draws a document from the pieces the
-      # service makes (docs/design/hosted.md, "What a page draws"), and reads the module only for a parameter's
-      # preview, which the service runs none of.
+      # server mounts. A page here draws a document from the pieces the service makes (docs/design/hosted.md, "What a
+      # page draws").
       - name: Set up the site's dependencies
         timeout-minutes: 10
         uses: ./.github/actions/setup-deps

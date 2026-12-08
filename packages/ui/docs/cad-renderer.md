@@ -291,15 +291,15 @@ absent from it.
 Every renderer that reads a `CadDocument` ([@cad/core's documents](../../core/docs/documents.md)) reads it through ONE
 hook, `useDocument` (`renderers/workspace/useDocument.js`), with its type's ONE reader, and says its load with ONE
 composer, `documentAlert` (`kit/status/loadAlerts.js`). Neither knows the backend: the host's CAD service gives the
-documents (`client.documents`) and the view core they are read by (`client.viewCore()`).
+documents (`client.documents`).
 
 ```ts
 useDocument<T>({
   documents,            // client.documents
   file,                 // the file's path or id, as the viewer names it
-  read,                 // DocumentReader<T>: (document, { previous, previousDocuments, signal, onProgress, nearMemory, preview }) => Promise<T>
+  read,                 // DocumentReader<T>: (document, { previous, previousDocuments, signal, onProgress, preview }) => Promise<T>
   release,              // (value: T) => void, once a value's replacement is drawn, or the view goes
-  adopt,                // (value, document, { fail, moved }) => undo | void, as a value goes on screen
+  adopt,                // (value, document, { moved }) => undo | void, as a value goes on screen
   preview,              // a CadDocument drawn in the document's place (a model at other values), or null
   opening,              // the loading line before the reader says anything
   onGone,               // the document is not there: view.reload (the document opened again, the view reloaded)
@@ -312,7 +312,7 @@ interface DocumentLoad<T> {
   progress: Record<string, unknown> | null;                           // before the first value; a long one's elapsed and stop()
   failure: { error; version; retryable; stopped } | null;             // with nothing on screen, or version '': the open or
                                                                        // first read failed, or a watch refused; else a later version
-  faulted: unknown;  gone: boolean;  build: CadDocumentBuild | null;
+  gone: boolean;  build: CadDocumentBuild | null;
   previewing: string | null;  previewFailure: unknown;  drawn: T | null;  drawnVersion: string;
   retry(): void;
 }
@@ -329,8 +329,7 @@ What it does for every renderer:
   as ever. A later version that will not read is said over the one kept and waited past; a failure that is no word on
   the bytes is read once more; a file that moved while it was read has the document opened again (three times at
   once, then at its next version). A value that finds its file moved after it was drawn (`adopt`'s `moved()`: a sheet
-  read later, a late mesh) has the document opened and read again; one that broke (`fail(error)`) is `faulted` until
-  Retry.
+  read later, a late mesh) has the document opened and read again.
 - **Stop, Retry, the engine back.** Stop on a first read past ten seconds; Retry reads afresh; when the host's events
   port says the engine is back (`connection`, which every host says), a failure that may pass is retried by itself.
 - **Gone, refused, preview.** A document gone asks the host to reopen once, and is read again if it comes back;
@@ -338,10 +337,10 @@ What it does for every renderer:
   preview read with what is held and drawn over the document. A build is none of the load's: only the file it writes
   is, and a build that fails writes nothing, so the value on screen stays and nothing is said.
 
-`documentAlert(load, { name, t, drawing, words, empty, sliced, picture, openInBrowser, partial })` says, in
-this order: a frame that refuses the reader, the open or first read failed, a
+`documentAlert(load, { name, t, drawing, words, empty, sliced, partial })` says, in
+this order: the open or first read failed, a
 value on screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot
-mesh missing, a schematic's sheet that would not plot), a later version unread, the value's reader broken since,
+mesh missing, a schematic's sheet that would not plot), a later version unread,
 nothing to draw (`empty`), or a slicer's print file (`sliced`); `drawing` says it of a drawing, `words` are a family's
 own for a failure said over the value on screen (`{ kept(message) }`: a
 board's, a schematic's), and a refusal that carries its own failure record (a request's, the KiCad reader's past its
@@ -349,13 +348,12 @@ deadline) is said as that. A reader's refusal that says itself (its error's `ale
 it) is said in those words, over the failure's card.
 
 **The bytes are lent.** `document.read(name)` answers the page's own bytes for that version, shared by every reader:
-a reader never writes them and copies before it hands them to a Worker (the view core copies them itself).
+a reader never writes them and copies before it hands them to a Worker.
 
-**The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader(client.viewCore())`:
-`loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
+**The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader()`:
+`loadXbfDocument(document, { previous })` then `createXbfScene`, its value `{ document, scene }`, released by
 `releaseXbf` (the scene, then the document); a preview's read takes the document's parts and the preview's before it,
-and the document's word on its parameters. `adoptXbf` counts a file's parts for its Recents row and hears the core
-fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating,
+and the document's word on its parameters. The renderer draws `load.drawn`, gives the shell `load: { busy, updating,
 progress: load.progress, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
 at `load.version`, and the Params tab `load.document.parameters`. The DXF renderer is the same with
 `dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`; the mesh renderer with
@@ -379,12 +377,13 @@ its project's settings too; every page of a hierarchy from all its sheets), so a
 board again, or the index and the sheet on screen behind the one shown, every other sheet as it is shown; a read of a
 document none of whose files moved keeps what was plotted; and a file whose own version did not move is the backend's
 to answer from its memory. Both publish Export from `load.document.exports` (KiCad's files, the engine's export jobs);
-a share's and the files in hand have none.
+a share's has none.
 
 **Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
 `CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names; the bytes
 are lent: copy before a Worker takes them), reusing `previous` where it can (`previousDocuments` says which of its
-files moved), throwing a `view-core-*`-coded (or other final) error for bytes it refuses. (2) Its renderer:
+files moved), throwing an error coded `view-core-unreadable` (`DOCUMENT_UNREADABLE`, final for its bytes: `finalForBytes`,
+`kit/status/pageRead.js`) for what it cannot use. (2) Its renderer:
 `useDocument` with that reader, `release`, `onGone: view.reload`, `initial` where the family keeps values across
 opens, and an `adopt` whose `moved()` a later read of the value's calls on a `cad-document-moved` or missing file; draw
 `load.value` (`load.drawn` where it previews); give its shell `busy`, `updating`, `progress` and `documentAlert(load,
@@ -449,17 +448,15 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   --camera authored` the view the ink was last drawn in. Quick Edit puts no measurement in its
   packet: they are the person's.
 
-- **The picture is made in the PAGE, as a kernel document's is** (`dxf/drawingReader.js`, read through
-  [the document hook](#a-document-on-screen-the-document-hook)): the host's documents say where the file comes from
-  (an engine's, a share's, a file in hand), the page reads its bytes, and the view core in a Worker
-  draws them (`@cad/core`'s `lib/drawing2d/drawingDocument.js`: libcad's `cad_open_dxf`, then `cad_drawing`, schema
-  4) — text placed by the core's own font metrics, dimensions exploded, hatches filled, blocks placed — into five
-  primitive shapes and `text` in DXF coordinates, y up. **This renderer never parses DXF.** The drawing is kept in
-  the browser by the file's digest, so the same bytes reopen without the core. The core's deadlines, its memory
-  budget, the loading line's Stop after ten seconds, its refusals (said of a drawing: `documentAlert`'s `drawing`) and
-  a frame that refuses WebAssembly are a kernel document's; then the view follows the file's next version (its
-  document's `watch`) and reads it behind the drawing on screen, a version that will not read leaving that one with
-  the failure beside it. What the drawing holds and the core does not draw (`skipped`: a 3D solid, an image's
+- **The picture is what the backend makes of the file, as a kernel document's is** (`dxf/drawingReader.js`, read
+  through [the document hook](#a-document-on-screen-the-document-hook)): the host's documents say where the file
+  comes from, and the page reads the drawing the viewer makes of its version (`@cad/core`'s
+  `lib/drawing2d/drawingDocument.js`: libcad's `cad_drawing`, schema 4) — text placed by the core's own font metrics,
+  dimensions exploded, hatches filled, blocks placed — five primitive shapes and `text` in DXF coordinates, y up.
+  **This renderer never parses DXF, and the page never reads the file.** The loading line's Stop after ten seconds and
+  the refusals (said of a drawing: `documentAlert`'s `drawing`) are a kernel document's; then the view follows the
+  file's next version (its document's `watch`) and reads it behind the drawing on screen, a version that will not
+  read leaving that one with the failure beside it. What the drawing holds and the core does not draw (`skipped`: a 3D solid, an image's
   picture…) is in the empty pane's details where nothing is drawn, and never a card.
 - **Drawing is core's** (`@cad/core/lib/drawing2d`), which the headless snapshot page
   paints a drawing with too: `fitTransform` / `zoomTransform`
@@ -513,9 +510,9 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   `host.promptContext`.
 - **Empty and failed drawings.** `bounds: null` (nothing in the modelspace) is a quiet
   sentence over the empty pane, not an error. A read that fails becomes the ordinary actionable
-  alert card (`ViewerAlertCard`): the core's refusals said of a drawing (`documentAlert`'s `drawing`), a source the
+  alert card (`ViewerAlertCard`): a read's refusals said of a drawing (`documentAlert`'s `drawing`), a source the
   server would not answer in its own sentence (`failureAlert`); a drawing of another `schemaVersion` than the page
-  reads is one the core answered that the page cannot use, refused as unreadable.
+  reads is one its backend answered that the page cannot use, refused as unreadable.
 - **Host commands**: `resetCamera` fits the drawing again, `capture` hands over the
   PNG, `clearSelection` lets go of the picks, and `readState` reports `camera: null`,
   an empty `display`, the selection as references and `selectedEntities` (handles).
@@ -531,11 +528,11 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   without its pane is taken as it is. A hard cutover: every record the 3D DXF
   viewer wrote (thickness, bends, hidden layers, 2D/3D, a camera) reads as nothing
   stored.
-- **Fixture and test**: `dxf/__fixtures__/sample.drawing.json` is exactly the drawing the view core makes of
+- **Fixture and test**: `dxf/__fixtures__/sample.drawing.json` is exactly the drawing libcad makes of
   `sample.dxf` (default-pen line-work, a red circle, a solid hatch with an
   island, TEXT, a bulged LWPOLYLINE); `make_fixture.py` regenerates the pair, and the viewer's Python suite holds
-  them to the core (`test_drawing_fixtures.py`). The UI's tests load no module: the harness's stand-in core
-  (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`) draws a served file as that drawing.
+  them to the core (`test_drawing_fixtures.py`). The UI's tests need no viewer: the harness's stand-in backend
+  (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`) answers a served file's drawing as that drawing.
   `DxfRenderer.browser.test.mjs` serves it and asserts on PIXELS — the fit, the theme
   flip, the red circle, the unfilled island, the hairline at 800%, zoom about the
   pointer, pan, re-fit and the resize rule; `DxfRenderer.test.tsx` asserts its strip
@@ -628,7 +625,7 @@ nodes, a 3MF's objects, an STL's bodies), never a second renderer.
   display", unless it is a 3MF that carries G-code: a slicer's print file (a `.gcode.3mf`), which says so and that it
   opens in the slicer, a warning with no Retry or Report Issue (`sliced`).
 - **Export**: the document's own exports (`load.document.exports`: an engine's, the other mesh kinds, made by its export
-  jobs at the version on screen); a document with none (a share's, a file in hand) offers none. A binary
+  jobs at the version on screen); a document with none (a share's) offers none. A binary
   STL that holds fewer whole triangles than its header counts (cut short, or a count written wrong) draws those it
   holds, and a warning over them says how many of how many: "Part of this model may be missing", which the person
   puts away to work on, again with no Retry or Report Issue.
@@ -648,7 +645,7 @@ nodes, a 3MF's objects, an STL's bodies), never a second renderer.
 `.urdf` or `.srdf` as its kinematic tree. One renderer, one payload: the page
 resolves the description from its document's files (`robot/robotReader.js`, through
 [the document hook](#a-document-on-screen-the-document-hook), over core's `lib/urdf/loadRobot.js` and
-`lib/urdf/robotDescription.js`, on every host: an engine's, a share's or files in hand, by the names its document
+`lib/urdf/robotDescription.js`, on every host: an engine's or a share's, by the names its document
 lists, with its `facts`) into the articulation it plays, played by core's `common/articulation.js`, the visuals it
 draws (each mesh at its rest placement: a link's mesh file, or a box, cylinder or sphere
 the page meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
@@ -767,21 +764,17 @@ document records any, then Joints where it carries a mechanism, each a tab; and 
 follow the rules of [Selection and inspection tools](#selection-and-inspection-tools).
 `XbfPanels.test.tsx` holds the panels to those controls.
 
-Underneath, the page reads the document's file itself (`xbfReader.js`, through
+Underneath, the page reads what the document's backend makes of its file (`xbfReader.js`, through
 [the document hook](#a-document-on-screen-the-document-hook)), and
 every face and edge is to hand from the start, so nothing waits on topology: under Faces and Edges
 every part is pickable at once, and with Parts and Faces or Edges ticked a part's faces and edges are once its row is open
 (its menu's Expand), the part (or the collapsed assembly holding it) elsewhere. The tree is the
 engine's (`xbfTree.js`): the document's wrapper is no row, and sibling parts of one prototype
 sharing a name's stem fold, as a STEP's repeated components do. A chip's card reads the kernel's facts of the
-element, measured on the exact shape (the drawn document's `facts`, the view core's). The Joints tab's rows are the mechanism's
+element, measured on the exact shape (the drawn document's `facts`, its part's table as its backend made it). The Joints tab's rows are the mechanism's
 pairs (core's `lib/xbf/xbfKinematics.js`), a geared pair written through its gear, and its knobs are Select's as
 a STEP's are (`xbfJointHandles.js`). A pair the engine could not keep a value for is said in the
 tab, under the rows.
-
-A document with no `watch` (a file's in the page's hands) is read once and waits on no next version: there is no engine to build one. Everything else is the same: its
-structure, parts, look and mechanism are derived from its file by the view core, and a chip's facts are asked of
-the core as on the engine's page.
 
 A document with motions plays them from the shell's routine transport, named by its runtime's
 `noun`, over `useXbfMotion.js`: the top of its Joints tab (`kit/tools/playbar/AnimationSection.jsx`'s
@@ -1033,8 +1026,8 @@ hears its versions on the host's events port (the web's socket, closed while its
 with its cursor as it is shown; the CAD app's sync, which asks nothing while its view is unseen and at once when it is
 seen), so a tab in the background is current when it is shown without a DOM
 dependency in core. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
-supersedes them, and disposing the client aborts its requests. A kernel document's meshes are the view core's, in the page, by the engine's rule and
-tessellation, an engine document's made by its reader and read from the viewer's store (`/api/derived`); the page
+supersedes them, and disposing the client aborts its requests. A kernel document's meshes are made by the engine's
+rule and tessellation by its reader and read from the viewer's store (`/api/derived`); the page derives none and
 never writes a file.
 
 A mesh file's decode, and a robot's link meshes', are kept in the page's one bounded memory of decodes by document,
@@ -1144,7 +1137,7 @@ vertex, else the edge, else the face, of any part, open in the tree or not, kept
 Shift takes the point on the model as it is. What it is comes from the document
 (`@cad/core/lib/xbf/xbfMeasure.js`): a face's surface read off its mesh, an edge's
 polyline; an edge's length along a curve and a face's area, beside the pointer, are the kernel's
-facts of it (the drawn document's `facts`, the view core's in the page), asked for when the pointer first rests on it.
+facts of it (the drawn document's `facts`, its backend's), asked for when the pointer first rests on it.
 A pair reads what the two make (`@cad/core/lib/viewer/measureEntities.js`), drawn as
 every measurement is. Completed rulers are chips in its sub-toolbar while it is the tool
 (`kit/tools/measure/measurementChips.jsx`'s `MeasurementsBar`, Quick Edit's chips, their card

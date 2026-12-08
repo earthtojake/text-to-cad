@@ -9,13 +9,7 @@
  * the page of the build the server has now: a reload, once nothing typed would be lost (`reloadWhenClean`).
  * The tab's views are its store's (`tab-store`, sessionStorage), so the file comes back as it was left. Once a reload was made for it within `STALE_BUILD_WINDOW_MS`, another failure is a
  * chunk the new build lacks too: the page is not reloaded again, and the view says it could not display.
- *
- * The view core's module is of the build too: its manifest, read once, names the module's file and SHA-256, and a
- * page whose server has another build since finds that module gone or other bytes under its name. The core says so on
- * the window as a need of the module meets it (`VIEW_CORE_STALE_EVENT`), and it is reloaded the same way; the view
- * says "this page is of an earlier build" until then, or once the window above has passed.
  */
-import { VIEW_CORE_STALE_EVENT } from "@cad/core/client";
 import { reloadWhenClean } from "./reloadWhenClean.js";
 
 export const STALE_BUILD_KEY = "text-to-cad:stale-build-reload";
@@ -43,10 +37,8 @@ export function reloadOnStaleBuild({
     cancel = () => { cancelSettle(); cancelReload?.(); };
   };
   target.addEventListener("vite:preloadError", onPreloadError);
-  target.addEventListener(VIEW_CORE_STALE_EVENT, onPreloadError);
   return () => {
     target.removeEventListener("vite:preloadError", onPreloadError);
-    target.removeEventListener(VIEW_CORE_STALE_EVENT, onPreloadError);
     cancel?.();
   };
 }

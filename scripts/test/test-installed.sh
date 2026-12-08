@@ -19,8 +19,8 @@
 # Usage: scripts/test/test-installed.sh [--wheels DIR]
 #   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as scripts/release/check-wheel-contents.sh
 #   leaves them, or a release's: cad's for several platforms, of which this machine's is taken. Without it they are
-#   built (cad's by scripts/release/wheel_contents.py build, with the native library and the page's module
-#   packages/libcad/dist holds).
+#   built (cad's by scripts/release/wheel_contents.py build, with the native library packages/libcad/dist
+#   holds).
 # The uv tool and the old way install the same wheels written again as a release no index holds, above PyPI's
 # newest (scripts/test/real_computer.py stamp and publish): an index's release never stands in. They need uv and
 # the network (the wheels' dependencies).
@@ -468,39 +468,24 @@ for process in cnc sheet molding printing; do
 done
 echo "   a verdict for cnc, sheet, molding and printing"
 
-# The page's view core is the one cad's wheel carries with the page's build (cad/_static/viewer/libcad), an install's
-# one copy of it: the server serves its module by its digest's name, the page's manifest naming it and the texts
-# beside it, and the CAD app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http,
-# with the capability a launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host
-# starts it. The module's digest is the one the wheel's manifest of it records.
-step "The page's view core: the installed wheel's module, from the server and through the CAD app's tunnel"
-"$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
-"$VENV/bin/python" - "$WORK/viewer.json" "$cad_wheel" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
-import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.request, zipfile
+# The pages of an install read nothing of the core: what they draw of a kernel file is the server's to make. The
+# CAD app's page reaches the server only by its tunnel, asked as its page asks (cad_http, with the capability a launch
+# hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host starts it: the API answers,
+# and nothing beside the viewer's page is there.
+step "The CAD app's tunnel of the installed wheel: its API, and no module beside the page"
+"$VENV/bin/python" - "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
+import base64, json, os, subprocess, sys, threading
 from pathlib import Path
 
 import cad
-from cad._mcp.tunnel import MAX_REPLY_BYTES
 
-launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
-with zipfile.ZipFile(sys.argv[2]) as archive:
-    wheel = json.loads(archive.read("cad/_static/viewer/libcad/manifest.json"))["module"]
-    carried = {name: archive.read(f"cad/_static/viewer/libcad/{name}") for name in texts}
-folder = Path(cad.__file__).resolve().parent / "_static" / "viewer" / "libcad"
-if "site-packages" not in folder.parts or not (folder / wheel["wasm"]).is_file():
-    sys.exit(f"FAIL: the page's module is not in the installed wheel's {folder}")
-want = {"wasm": wheel["wasm"], "sha256": wheel["sha256"], "bytes": wheel["bytes"]}
-opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-
-
-def served(name):
-    with opener.open(f"{launch['apiUrl']}/libcad/{name}?token={launch['token']}", timeout=60) as answer:
-        return answer.read(), answer.headers
-
-
+folder = Path(cad.__file__).resolve().parent / "_static" / "viewer"
+if "site-packages" not in folder.parts or not (folder / "index.html").is_file():
+    sys.exit(f"FAIL: the viewer's page is not in the installed wheel's {folder}")
+if (folder / "libcad").exists() or any(folder.rglob("*.wasm")):
+    sys.exit(f"FAIL: the installed page carries a module of the core: {folder}")
 # The CAD app as an agent host starts it (served tabs: CAD_MCP_PRESENTATION), and a card's capability from a launch.
-shim = subprocess.Popen([sys.argv[3]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+shim = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
                         env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
 watchdog = threading.Timer(600, shim.kill)  # bounds a hang, not the work
 watchdog.daemon = True
@@ -522,7 +507,7 @@ def call(method, params):
             if "error" in message:
                 sys.exit(f"FAIL: {method}: {message['error']}")
             return message["result"]
-    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited during {method}")
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited during {method}")
 
 
 ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
@@ -534,41 +519,24 @@ if card.get("isError") or not capability:
     sys.exit(f"FAIL: cad_tab launched no card with a capability: {card}")
 
 
-def through(name):
-    """A file as the CAD app's page reads it through its tunnel: a range at a time, put together."""
-    parts, offset, total = [], 0, None
-    while total is None or offset < total:
-        result = call("tools/call", {"name": "cad_http", "arguments": {
-            "method": "GET", "url": f"http://cad.invalid/libcad/{name}",
-            "headers": {"x-cad-app": capability, "Range": f"bytes={offset}-{offset + MAX_REPLY_BYTES - 1}"}}})
-        answer = result.get("structuredContent") or {}
-        if result.get("isError") or "status" not in answer:
-            sys.exit(f"FAIL: cad_http of /libcad/{name} answered {result}")
-        if answer["status"] not in (200, 206):
-            sys.exit(f"FAIL: the tunnel answered /libcad/{name} {answer['status']}: {base64.b64decode(answer['body'])!r}")
-        body = base64.b64decode(answer["body"])
-        parts.append(gzip.decompress(body) if answer.get("encoding") == "gzip" else body)
-        total = int(answer["headers"]["content-range"].rsplit("/", 1)[1]) if answer["status"] == 206 else len(parts[-1])
-        offset += len(parts[-1])
-    return b"".join(parts)
+def status(path):
+    result = call("tools/call", {"name": "cad_http", "arguments": {
+        "method": "GET", "url": f"http://cad.invalid{path}", "headers": {"x-cad-app": capability}}})
+    answer = result.get("structuredContent") or {}
+    if result.get("isError") or "status" not in answer:
+        sys.exit(f"FAIL: cad_http of {path} answered {result}")
+    return answer["status"], base64.b64decode(answer["body"])
 
 
-manifest, _ = served("manifest.json")
-if json.loads(manifest)["module"] != want or json.loads(through("manifest.json"))["module"] != want:
-    sys.exit(f"FAIL: the page's manifest names {json.loads(manifest)['module']}, not cad's wheel's {want}")
-module, headers = served(want["wasm"])
-if hashlib.sha256(module).hexdigest() != wheel["sha256"] or hashlib.sha256(through(want["wasm"])).hexdigest() != wheel["sha256"]:
-    sys.exit("FAIL: the module served is not the one the wheel's manifest records")
-if headers["cache-control"] != "public, max-age=31536000, immutable":
-    sys.exit(f"FAIL: the module is sent {headers['cache-control']}, not immutable")
-for name in texts:
-    if served(name)[0] != carried[name] or through(name) != carried[name]:
-        sys.exit(f"FAIL: {name} served is not cad's wheel's")
+for path, want in (("/api/server", 200), ("/libcad/manifest.json", 404)):
+    got, body = status(path)
+    if got != want:
+        sys.exit(f"FAIL: the tunnel answered {path} {got}, not {want}: {body[:200]!r}")
 shim.stdin.close()
 if shim.wait(30) != 0:
-    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited {shim.returncode} when the host closed its input")
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited {shim.returncode} when the host closed its input")
 watchdog.cancel()
-print(f"   {want['wasm']}: {wheel['bytes']} bytes, cad's wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
+print(f"   the API through cad_http, and no module beside the page in {folder}")
 PY
 
 printf '\nInstalled-mode checks passed.\n'

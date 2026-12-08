@@ -17,8 +17,7 @@ const ORIGINAL: ExportChoice = { format: 'original', label: 'XBF', extension: '.
  * What the file on screen saves as, from its kind alone, so the menu has nothing to wait for: a kernel document (a STEP,
  * a model held by its id, a model's .xbf) as STEP, STL, 3MF, GLB and XBF (a model's .xbf, however it is named: the file
  * itself); a mesh file (an STL, a 3MF, a GLB) as the other two mesh kinds. Each is written by the document's backend
- * where it has one (an engine's: `@cad/core`'s `createBackendExports`), else in the page by the view core (files in
- * hand, a share's); the document's own exports list which it makes (`formats`). Any other file has none here: `cad
+ * (an engine's: `@cad/core`'s `createBackendExports`); the document's own exports list which it makes (`formats`). Any other file has none here: `cad
  * export` writes a drawing's DXF and a KiCad file's own exports.
  */
 export function exportChoices({ file }: Pick<ExportView, 'file'>): ExportChoice[] {

@@ -201,10 +201,10 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | integration | `fea (Windows smoke)` | as `fea`, on its flag | One solve of the fea suite through the command on Windows, with the cad-ccx wheel for that platform: about 2 minutes a run, most of it installing |
 | integration | `kicad` | the packages; its suite | `test-kicad.sh`, in the environment of `cad[kicad]`, the page's KiCad reader run by Node and held to KiCad's netlist |
 | integration | `blender` | the packages; its suite | `test-blender.sh`, in the environment `cad run` makes for bpy; a test that skips there fails the run |
-| integration | `libcad (<part>)` | whatever runs `libcad`, `packaging`, `viewer-e2e`, the installers' rehearsals or a job that installs cad (the packages' suites on both systems, the floor's, `fea` on both, `blender`, `kicad`, `skills`, `routing (macOS)`) | What libcad makes for the run, once, each part on a runner of its own and uploaded: `modules`, its WebAssembly module (`libcad-wasm`), from OCCT for WebAssembly restored from the cache its key names (`packages/libcad/scripts/wasm-key.sh`: Emscripten's release, the OCCT tag libcad's `VERSION` names, `occt.sh` and `occt-config.sh`), built when the cache has none (15 to 30 minutes on four cores), then the core's link (about a minute); and its native library for each system a job takes it on, `linux-x86_64` (linked in the `manylinux_2_28` image, as the published wheel's is), `macos-arm64` and `windows-amd64` (`libcad-library-<target>`, `.github/actions/libcad-native`), from OCCT built natively restored from the cache its pins key, built and saved when that is cold (18 to 36 minutes). Every job that builds the viewer's page or a wheel takes the module through `.github/actions/libcad-wasm` (which builds it where a run holds none, as a dispatch of a called workflow alone, Publish Release when the tree was tested already, and the hosted service's deploy do) and builds the page under `CAD_VIEWCORE=required`, which fails without it (the page's build keeps a copy, which the hosted service's deploy puts in its site and cad's runtime carries for the viewer to serve) |
-| integration | `libcad` | `packages/libcad`, `tests/python/packages/libcad/`; the engine code the core follows (`mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py`, `kernel/bounds.py`, `step_style.py`, `export/`) | `test-libcad.sh`: the run's module, the core's native build on the wheel's kernel, and cad's wheel for Linux with the run's library and module in it, and fixture models the engine builds, as `.xbf` and as STEP, read by all of them: the wheel installed fresh and the core's unit tests run on the library it installed, the native build held to the engine byte for byte, exports too, the module and the package's library to the native build |
-| integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the distributions built and held as a release builds its own (`scripts/release/distributions.sh`, with the one library this run links laid out as a release's platform is: cad's wheel for Linux with libcad's library, its texts and its sources' digest in it and the page's module once, in the page's build; a wheel from cad's source alone refused; the aliases' wheels and sdists) and the installed commands, the installed pair serving the page's module |
-| integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser` | The bundle's viewer through the real backend: the launch smoke test, then the format gate (a kernel document drawn from what its reader made, read from the viewer's store alone, in this browser and another, no file asked for and nothing opened in the page's core, a pick measured and its STEP downloaded there from the viewer alike; a mesh file's other mesh kinds downloaded from the viewer), the camera and prompt gates in Chromium, and the kicad gate (a board and a schematic plotted in the page from the files the engine lists, plotted again when a sibling is saved; no page of the suite may ask for a plot), and the live gate (the engine stopped under an open page: the model stays drawn and turns, the navbar says "Not live", Copy link says in one line beside the menu that it needs CAD, and the engine started again makes the page live by itself); and a DXF, its drawing made by the viewer and read from its store (no file asked for, nothing opened in the page's core), and the failures gate (an engine document's reader refusing a damaged file, and a later version's pieces not arriving) |
+| integration | `libcad (<part>)` | whatever runs `libcad`, `packaging`, `viewer-e2e`, the installers' rehearsals or a job that installs cad (the packages' suites on both systems, the floor's, `fea` on both, `blender`, `kicad`, `skills`, `routing (macOS)`) | What libcad makes for the run, once, each part on a runner of its own and uploaded: its native library for each system a job takes it on, `linux-x86_64` (linked in the `manylinux_2_28` image, as the published wheel's is), `macos-arm64` and `windows-amd64` (`libcad-library-<target>`, `.github/actions/libcad-native`), from OCCT built natively restored from the cache its pins key, built and saved when that is cold (18 to 36 minutes) |
+| integration | `libcad` | `packages/libcad`, `tests/python/packages/libcad/`; the engine code the core follows (`mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py`, `kernel/bounds.py`, `step_style.py`, `export/`) | `test-libcad.sh`: the core's native build on the wheel's kernel, and cad's wheel for Linux with the run's library in it, and fixture models the engine builds, as `.xbf` and as STEP, read by both: the wheel installed fresh and the core's unit tests run on the library it installed, the native build held to the engine byte for byte, exports too, the package's library held to the native build by the parity bars, and the acceptance parity |
+| integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the distributions built and held as a release builds its own (`scripts/release/distributions.sh`, with the one library this run links laid out as a release's platform is: cad's wheel for Linux with libcad's library, its texts and its sources' digest in it and no WebAssembly module; a wheel from cad's source alone refused; the aliases' wheels and sdists) and the installed commands, the CAD app's tunnel of the installed pair answering its API and a 404 for `/libcad/` |
+| integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser` | The bundle's viewer through the real backend: the launch smoke test, then the format gate (a kernel document drawn from what its reader made, read from the viewer's store alone, in this browser and another, no file asked for, a pick measured and its STEP downloaded there from the viewer alike; a mesh file's other mesh kinds downloaded from the viewer), the camera and prompt gates in Chromium, and the kicad gate (a board and a schematic plotted in the page from the files the engine lists, plotted again when a sibling is saved; no page of the suite may ask for a plot), and the live gate (the engine stopped under an open page: the model stays drawn and turns, the navbar says "Not live", Copy link says in one line beside the menu that it needs CAD, and the engine started again makes the page live by itself); and a DXF, its drawing made by the viewer and read from its store (no file asked for), and the failures gate (an engine document's reader refusing a damaged file, and a later version's pieces not arriving) |
 | release | `packages (Python 3.11 floor I/2)`, `install (Linux)`, `install (Windows)`, `real install`, `update rehearsal (<system> I/2)` | a full run; a change to the thing itself | [The release tier](#the-release-tier) |
 | gate | `CI` | anything | [The one required check](#the-gate) |
 
@@ -214,7 +214,7 @@ What the table leaves out:
   suite with a job of its own (`fea`, `kicad`, `blender`) is that job's alone.
 - A runner under `scripts/test/` runs what it feeds.
 - A change to `packages/libcad` runs what a change to the packages does, beside the `libcad` job: cad carries it,
-  reads every kernel file through its library, and the page reads every model with its module. Its suite
+  reads every kernel file through its library, and draws what a page shows of a model with it. Its suite
   (`tests/python/packages/libcad/`) and `test-libcad.sh` are that job's alone.
 - Prose and metadata run `static` alone: root prose, `docs/`, the plugin manifests and configs,
   `skills/` but for `skills/fea`, the release scripts and workflows, `models/`, and
@@ -347,22 +347,18 @@ workflow keys alike (`libcad-native-<wheel tag>-<OCCT tag>-<the build scripts' h
 that is cold, then `library.sh` and `tools/wheelcheck.py library`; on Linux in the `manylinux_2_28` image of the
 machine's architecture (with docker), so the library needs glibc 2.28 and loads in any image a job installs into (the
 installer rehearsal's slim Debian among them). Where wheels are installed, the library is in cad's:
-`check-wheel-contents.sh` builds cad's wheel for the machine with the library and the module from `dist/`
+`check-wheel-contents.sh` builds cad's wheel for the machine with the library from `dist/`
 (`scripts/release/wheel_contents.py build`) and holds it, `test-installed.sh` installs the one for its system, and
 the rehearsals carry it as it is (`real_computer.publish`; `tests/python/support/machine.py` writes the core's files
 into the cad wheel it writes); on macOS and Windows a rehearsal builds cad's wheel for its own system first, with
 the bundle the Linux job built.
 
-The page's module is libcad's, built by `packages/libcad/scripts/core.sh` (locally in one command,
-`packages/libcad/scripts/wasm.sh`: [its README](../../packages/libcad/README.md#building-and-checking)), and the viewer's build writes it beside
-its page (`apps/web/scripts/libcadAssets.mjs`: `libcad/`, the page's manifest, the module by its digest's name,
-the notice and OCCT's licence texts). The viewer serves it from its build as static files, the module as immutable,
-as the hosted service's site and the dev server
-do; the bundled runtime keeps it (`scripts/bundle/pages.sh`). Before the module is built, the page's
-request for it is a 404 and the page says it cannot read models. `check-wheel-contents.sh` fails a cad wheel
-whose page lacks the module its manifest names or the texts, whose module is not the tree's build of it, that
-carries a second copy of it, lacks the tree's sources' digest, or carries another platform's library;
-`test-installed.sh` fetches the manifest and the module from the installed server and through the CAD app's tunnel.
+The pages carry none of the core: what a page draws of a kernel document or a drawing is what the viewer makes of
+it with the library (`/api/derived`), and the viewer sends every file of its page no-store.
+`check-wheel-contents.sh` fails a cad wheel that carries a WebAssembly module of the core, lacks the tree's sources'
+digest, or carries another platform's library; `test-installed.sh` holds the installed page to no `libcad` folder and
+no `.wasm`, and the CAD app's tunnel of the installed pair to answering `/api/server` and a 404 for
+`/libcad/manifest.json`.
 
 Which caches a run finds is GitHub's to scope (by branch: a pull request's run reads its merge ref's, its base
 branch's and the default branch's, and saves to its merge ref), so a run may start cold: then `libcad (<part>)`
@@ -404,15 +400,15 @@ to the core or to how cad's wheels are built. Its jobs:
   `manylinux_2_28` image of their architecture, macOS arm64 and x86_64 for 11.0 (the library ad-hoc signed), Windows
   amd64 with MSYS2's MinGW-w64 (UCRT64), every runtime static.
 - **Wheel**, per target, on the runner itself: cad's wheel (`scripts/release/wheel_contents.py build`, tagged for
-  the target), checked (`tools/wheelcheck.py wheel`: the library by its SHA-256, the texts, no copy of the page's
-  module in `cad/_libcad`, the sources' digest, no libcad required, `auditwheel show` agreeing on Linux), installed
+  the target), checked (`tools/wheelcheck.py wheel`: the library by its SHA-256, the texts, no WebAssembly
+  module, the sources' digest, no libcad required, `auditwheel show` agreeing on Linux), installed
   alone into a fresh environment of the platform's Python, the core's unit tests run on the library it installed with the Linux-made fixtures
   (`CAD_OCCT_FIXTURES`), and its answers to every fixture written (`tools/smoke.py`); then installed with what it
   requires into another, and `cad --version`, the loader, `cad doctor` and `cad inspect` of a fixture run from it
   (`tools/wheelcheck.py install`), the very check `Publish Release` holds each platform's wheel to before the
   upload.
 - **Compare and report**: every target's answers held to Linux x86_64's (`tools/wheelcheck.py compare`) by the
-  bars the modules are held to (`tools/compare.py`): an `.xbf`'s structure, keys, names and element tables equal,
+  parity bars (`tools/compare.py`): an `.xbf`'s structure, keys, names and element tables equal,
   meshes and numbers within the parity bar; a STEP's with `--libm`, its structure exact and a part's shape bytes a
   last bit apart counted, not failed, since each platform's C maths library rounds OCCT's STEP transfer its own way;
   a STEP export byte for byte, or the same text with every number within 1e-12 of Linux's (`STEP_APART`: macOS x86_64

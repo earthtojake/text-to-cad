@@ -9,11 +9,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { VIEW_CORE_UNREADABLE } from '../lib/xbf/libcad.js';
-import { derivedId, xbfStem } from '../lib/xbf/xbfDocument.js';
+import { DOCUMENT_UNREADABLE } from './unreadable.js';
+import { derivedId, xbfStem } from './xbf/xbfDocument.js';
 import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, DERIVED_NOT_OFFERED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
 
-const WIRE = JSON.parse(readFileSync(new URL('../lib/xbf/derived-wire.json', import.meta.url), 'utf8'));
+const WIRE = JSON.parse(readFileSync(new URL('./xbf/derived-wire.json', import.meta.url), 'utf8'));
 
 const NONE = 0xFFFFFFFF;
 const LATER = 0xFFFFFFFE;
@@ -152,7 +152,7 @@ test('a store that makes fails a read it refuses, in its words: a document its b
   const store = createEngineDerived({ fetch: async (url, init) => (new URL(url, 'http://viewer.test').searchParams.get('doc')
     ? new Response(JSON.stringify({ error: 'old.xbf is an xbf/8 file', hint: 'build it again' }), { status: 422 })
     : refusing.fetch(url, init)) }).of('d1', 'v');
-  await assert.rejects(store.read('', 'structure', ['xbf:v:old']), error => error.code === VIEW_CORE_UNREADABLE
+  await assert.rejects(store.read('', 'structure', ['xbf:v:old']), error => error.code === DOCUMENT_UNREADABLE
     && error.message === 'old.xbf is an xbf/8 file' && error.hint === 'build it again' && error.status === 422);
   // A service that makes no pieces at all (a hosted one, for now): nothing of it is drawn there, which is no failure.
   const none = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: '/api/derived is not offered by the hosted service' }), { status: 501 }) }).of('d1', 'v');
@@ -162,7 +162,7 @@ test('a store that makes fails a read it refuses, in its words: a document its b
   const dropped = createEngineDerived({ fetch: async () => { throw new TypeError('Failed to fetch'); } }).of('d1', 'v');
   await assert.rejects(dropped.read('', 'mesh', ['a@t']), TypeError);
   const garbled = createEngineDerived({ fetch: async () => new Response(new ArrayBuffer(3)) }).of('d1', 'v');
-  await assert.rejects(garbled.read('', 'mesh', ['a@t']), { code: VIEW_CORE_UNREADABLE });
+  await assert.rejects(garbled.read('', 'mesh', ['a@t']), { code: DOCUMENT_UNREADABLE });
 });
 
 test('a viewer that refuses this page\'s pieces is not asked again; one away for a moment is', async () => {

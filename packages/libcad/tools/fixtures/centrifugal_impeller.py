@@ -1,5 +1,5 @@
-"""A fixture for the view core: a bladed, curved part (backplate, hub and swept blades, filleted). Seeded mutations
-of its .xbf once made the core mesh a part for minutes (tools/mutate.mjs), so it is among the damaged-file checks."""
+"""A fixture for the core: a bladed, curved part (backplate, hub and swept blades, filleted). Seeded mutations
+of its .xbf once made the core mesh a part for minutes."""
 from __future__ import annotations
 
 from bd_materials import FinishedMaterial, metals

@@ -35,7 +35,7 @@ export interface CadConsent { share: boolean; reason: 'default' | 'untold' | 'ch
 export interface CadWhatsNew { seen: string[]; release: string | null }
 export interface CadRequestOptions { signal?: AbortSignal }
 /**
- * A DXF's drawing as the view core makes it in the page (`packages/libcad`'s `cad_drawing`, schema 4, which its
+ * A DXF's drawing as the viewer's reader makes it (`packages/libcad`'s `cad_drawing`, schema 4, which its
  * `include/libcad.h` defines whole; `lib/drawing2d/drawingDocument.js` reads it): its modelspace, flattened to
  * five primitive shapes and its text, placed, in DXF coordinates with y UP. `color: null` is the default pen,
  * painted with the theme's foreground; `bounds: null` is a drawing with nothing in it; `skipped`, what it holds and
@@ -103,9 +103,8 @@ export interface CadDocumentParameters {
   preview(values: Record<string, number>, options?: CadRequestOptions): Promise<CadDocumentPreview>;
 }
 /**
- * The formats a document's Export offers and what makes them (`ExportService`): a stored document's backend (an
- * engine's, `createBackendExports`, whose `bytes` answers an export's bytes alone), or the page's view core (files in
- * hand).
+ * The formats a document's Export offers and what makes them (`ExportService`): its backend (an engine's,
+ * `createBackendExports`, whose `bytes` answers an export's bytes alone).
  */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
@@ -129,12 +128,12 @@ export type CadDocumentChange =
   | { type: 'connection'; connected: boolean }
   | { type: 'refused'; error: string };
 /**
- * One document, however its backend holds it: a local engine's, or files in the page's hands. Its id, its
+ * One document, however its backend holds it: a local engine's, or another's. Its id, its
  * kind (a document type's id: `xbf`, `step`, `dxf`, ...), its name (its own file's), the files it is read from (its
  * own first) and its version (of them together); both versions are opaque and compared only for equality. `read`
  * answers one file's bytes by its listed name, as that file's listed version, LENT: the page's own bytes for that
  * version, shared by every reader of them -- never written and never transferred (a reader that hands bytes to a
- * Worker copies them first, as the view core does). A file that moved since is refused (`code` `cad-document-moved`),
+ * Worker copies them first). A file that moved since is refused (`code` `cad-document-moved`),
  * and the document is opened again. `watch` follows its changes and answers how to stop; a document that never changes has none.
  * Everything else is an extra, present only where the type and the backend have it.
  */
@@ -152,8 +151,8 @@ export interface CadDocument {
   readonly exports?: CadDocumentExports;
   readonly local?: CadDocumentLocal;
   /**
-   * Where what a page draws of it is had, where its backend has such a place: a local viewer's, which makes what it
-   * lacks of this document's version (`makes`), or a hosted revision's pieces.
+   * Where what a page draws of a kernel document or a drawing is had: a local viewer's, which makes what it lacks of
+   * this document's version (`makes`). A kernel document or a drawing whose backend has none is not read in the page.
    */
   readonly derived?: CadDerivedStore;
 }
@@ -162,8 +161,7 @@ export interface CadDocument {
  * table) and of DXFs (a drawing): a local viewer, which makes
  * what its store lacks of a document by the document's reader (a DXF's by a process that reads it once) (`makes`; `of(id, version)` is its store of one
  * document's version, which a page reads all it draws of the document from), or the hosted service's pieces of a
- * revision, which its machine made as it built it (`lib/xbf/derivedStore.js` looks in it before the page derives a
- * piece). A piece is its bytes, named by its kind and its id (and, for the hosted service, the module that reads it,
+ * revision, which its machine made as it built it. A piece is its bytes, named by its kind and its id (and, for the hosted service, the module that reads it,
  * `producer`, its SHA-256). `read` answers each of `ids`' pieces in order, undefined for one not held, each told to
  * `onFound` as it comes; a store that makes asks again for a piece it is making until it is made, and fails the read
  * where its backend cannot read the document (`code` `view-core-unreadable`), any other store answers nothing where
@@ -177,7 +175,7 @@ export interface CadDerivedStore {
   of?(id: string, version: string): CadDerivedStore;
 }
 /**
- * Where a page's documents come from (a local engine, files in hand): `open` one by its id, or by its
+ * Where a page's documents come from (a local engine): `open` one by its id, or by its
  * absolute path where the backend has paths. A document that is not there is refused with `status` 404 and `code`
  * `cad-file-missing` (`path`: the file it was, where the backend knows it).
  */
@@ -226,58 +224,18 @@ export interface CadFileStore {
 export interface CadParametersRefusal extends Error { code: string; hint: string; reason?: string; detail?: string }
 /**
  * The CAD service a page's renderers read through, one per page, lent to every view: where its documents are read
- * (`documents`: an engine's by its document routes, files in hand by their files), the page's view core
- * they are read by, and the events port its documents are heard on where it has one (an engine's). What an engine holds beside its documents is its
- * `Workspace`, never this.
+ * (`documents`: an engine's by its document routes) and the events port its documents are heard on where it has one
+ * (an engine's). What an engine holds beside its documents is its `Workspace`, never this.
  */
 export interface CadService {
   readonly documents: CadDocuments;
   /** The host's events port its documents are heard on; none where they never change. */
   readonly events?: CadEventsPort | null;
-  /** The page's view core this service's documents are read by (its module beside the page, read with its fetch), made once. */
-  viewCore(): import('../lib/xbf/libcad.js').ViewCore;
   dispose(): void;
 }
 /** A local engine's CAD service (`createCadClient`), at its origin. */
 export interface CadClient extends CadService {
   readonly origin: string;
-}
-/**
- * What a set of files says of the document it holds: its kind (a type's id), its name, and its own file among the
- * files; of a robot, what its page needs beside them to find each file its description names.
- */
-export interface FilesDocumentInfo {
-  kind: string;
-  name: string;
-  file: string;
-  /** An SRDF's URDF, by its path among the files. */
-  urdf?: string;
-  /** Each ROS package a `package://` reference names, by its name: its folder's path from the files' root. */
-  packages?: Record<string, string>;
-  /** Each reference by an absolute path, as written: the file's path among the files. */
-  references?: Record<string, string>;
-  /** Each file its description names that the set left out: its path from the files' root, why, and that in words. */
-  leftOut?: { name: string; reason: string; said: string }[];
-}
-/**
- * One document read from a set of files (`openFilesDocument`: files in hand), a `CadDocument` as every
- * backend's is: its files, the document's own first, each with its size and version (its SHA-256), and `read`, a
- * file's bytes by its path (lent, as every backend's). Nothing it holds changes: it has no `watch` and no `build`. A kernel
- * document's exports are made in the page by the view core. `file` is its own file's path among the files.
- */
-export interface CadFilesDocument extends CadDocument {
-  /** Its own file's path among the files. */
-  readonly file: string;
-  readonly exports?: CadDocumentExports & { dispose(): void };
-  /** Of a robot, what its resolver needs beside its files. */
-  readonly facts?: Pick<FilesDocumentInfo, 'urdf' | 'packages' | 'references' | 'leftOut'>;
-  dispose(): void;
-}
-/** The viewer's CAD service over one document read from files (`openLocalDocument`): that document alone. */
-export interface CadFilesClient extends CadService {
-  readonly document: CadFilesDocument;
-  /** What the viewer shows it by: `/<its name>`. */
-  readonly file: string;
 }
 export interface CadClientOptions {
   /** The host's events port, which an engine document's `watch` hears (the web's stream, the CAD app's sync); none: no `watch`. */
@@ -286,12 +244,8 @@ export interface CadClientOptions {
   store?: CadFileStore | null;
   /** Reads of documents the host holds already (the CAD app's launch carries its document's), each taken by its first open. */
   given?: { take(ref: string): object | null } | null;
-  /** The host's pieces of kernel documents (the web viewer's and the CAD app's: the viewer's, which makes what it lacks, `createEngineDerived`); none: the page derives them. */
+  /** The host's pieces of kernel documents and drawings (the web viewer's and the CAD app's: the viewer's, which makes what it lacks, `createEngineDerived`); none: none is read. */
   derived?: CadDerivedStore | null;
-  /** The view core a test stands in (every document of the client is read by it). */
-  viewCore?: import('../lib/xbf/libcad.js').ViewCore | null;
-  /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
-  keepViewCore?: boolean;
   origin?: string;
   fetch?: typeof globalThis.fetch;
 }

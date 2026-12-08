@@ -1,4 +1,4 @@
-"""Shared by the view core's fixture of a radial engine cylinder: the helpers its sample has."""
+"""Shared by the core's fixture of a radial engine cylinder: the helpers its sample has."""
 from __future__ import annotations
 
 from math import cos, hypot, sin, tau

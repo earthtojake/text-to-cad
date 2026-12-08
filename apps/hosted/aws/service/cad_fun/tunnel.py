@@ -5,9 +5,8 @@
 **The page** is the CAD app's own (``apps/mcp``): its shell (``shell.html``), which greets the host, takes the
 launch and loads the app through ``cad_http`` (``GET /app``), and the app it loads (``app.js``), the one the
 computer's ``cad mcp`` serves, which speaks the local service's routes (``/api/*``) as this service answers them. Both
-are in the bucket's static site (``SITE``: ``mcp/shell.html``, ``mcp/app.js``), beside the view core's files the page
-reads (``libcad/``: its manifest, its WebAssembly module and their texts), put there by the deploy
-(``scripts/deploy/hosted_aws.py site``): about 16 MB together, which the function's package (under 1 MB, imported
+are in the bucket's static site (``SITE``: ``mcp/shell.html``, ``mcp/app.js``), put there by the deploy
+(``scripts/deploy/hosted_aws.py site``): about 2 MB together, which the function's package (under 1 MB, imported
 at each cold start) does not carry. The shell is read once an instance, the first time it is listed or read; the
 rest a range at a time as the page asks. The resource's URI is the computer's form, ``ui://cad/<build>/app.html``,
 its build the first 16 hex of the shell's SHA-256, and any build's URI reads as the current shell. Where the bucket
@@ -18,14 +17,13 @@ network origin. Every byte the page reads comes through ``cad_http``, a tool cal
 cookie, no CORS and no credential is in the frame, and this origin needs no place in ``connectDomains``.
 
 **A request** is the page's, as the computer's tunnel takes one: ``/api/*`` (all but the host's own effects,
-``/api/local/clipboard``), ``/app`` and the view core's files (``/libcad/<name>``, ``GET`` and ``HEAD``); anything else
-is 404. It is answered in process by the service's own route table (``app.HostedApp``) as the asker: the same gates
-(the token's account and scopes, its suspension, the ``x-cad-viewer`` header a change needs) and the same answers as
-the routes give a page that calls them over HTTP, but the credential is the MCP call's: the request's own
-``Authorization`` and cookies are dropped. A document's file (``GET /api/documents/<id>/file``) and its export, which
-the routes answer with a link to the bytes, are answered here with the bytes, as is ``/app`` and each file of the view
-core, a range at a time from the bucket (``Store.part``), each part named by one ``etag`` (the file's digest, or the
-object's): the frame reaches no link.
+``/api/local/clipboard``) and ``/app`` (``GET`` and ``HEAD``); anything else is 404. It is answered in process by
+the service's own route table (``app.HostedApp``) as the asker: the same gates (the token's account and scopes, its
+suspension, the ``x-cad-viewer`` header a change needs) and the same answers as the routes give a page that calls
+them over HTTP, but the credential is the MCP call's: the request's own ``Authorization`` and cookies are dropped. A document's file (``GET /api/documents/<id>/file``) and its export, which
+the routes answer with a link to the bytes, are answered here with the bytes, as is ``/app``, a range at a time
+from the bucket (``Store.part``), each part named by one ``etag`` (the file's digest, or the object's): the frame
+reaches no link.
 
 **A reply** is ``{"status", "headers", "body" (base64), "encoding"?}``, with the local tunnel's limits: a body
 travels gzipped where it is JSON past ``GZIP_JSON_MIN_BYTES``, or any other where that saves a tenth of it; a GET
@@ -67,10 +65,8 @@ GZIP_SAVING = 0.9
 _ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 _API_PREFIX = "/api/"
 _APP_ROUTE = "/app"
-_VIEW_CORE_PREFIX = "/libcad/"
 _HOST_EFFECT_ROUTES = frozenset({"/api/local/clipboard"})
 _FILE_ROUTE = re.compile(r"/api/documents/([^/]+)/file")
-_CORE_NAME = re.compile(r"[A-Za-z0-9._-]+")
 _RANGE = re.compile(r"bytes=([0-9]{1,16})-([0-9]{1,16})")
 # The outer request's headers the page's request is asked with: the address it was asked at (``origin_of``), which
 # a link an answer gives names. Its credentials never: the MCP call's asker is the caller.
@@ -80,7 +76,6 @@ _CREDENTIALS = ("authorization", "cookie")
 # The page in the static site, and what the frame may reach (the computer's: ``cad/_mcp/ui.py``).
 SHELL = "mcp/shell.html"
 APP = "mcp/app.js"
-VIEW_CORE = "libcad/"
 MIME = "text/html;profile=mcp-app"
 RESOURCE_META = {
     "ui": {
@@ -163,9 +158,9 @@ class Tunnel:
         path = url_norm.request_pathname(url)
         if method not in _ALLOWED_METHODS:
             return reply(405, {"allow": ", ".join(sorted(_ALLOWED_METHODS)), "content-length": "0"}, b"")
-        if (path.startswith(_VIEW_CORE_PREFIX) or path == _APP_ROUTE) and method not in ("GET", "HEAD"):
+        if path == _APP_ROUTE and method not in ("GET", "HEAD"):
             return reply(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
-        if not (path.startswith((_API_PREFIX, _VIEW_CORE_PREFIX)) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
+        if not (path.startswith(_API_PREFIX) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
             return reply(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
         lowered = {name.lower(): str(value) for name, value in headers.items() if name.lower() not in _CREDENTIALS}
         for name in _ADDRESS:
@@ -181,11 +176,6 @@ class Tunnel:
         response = Response(handler, head_only=request.is_head, byte_range=byte_range)
         if path == _APP_ROUTE:
             self._bytes(response, SITE + APP, "text/javascript; charset=utf-8", request, None)
-        elif path.startswith(_VIEW_CORE_PREFIX):
-            name = path[len(_VIEW_CORE_PREFIX):]
-            if not _CORE_NAME.fullmatch(name):
-                return reply(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
-            self._bytes(response, SITE + VIEW_CORE + name, content_type_for_path(name), request, None)
         else:
             app = copy.copy(self.app)
             app.who = _As(asker)

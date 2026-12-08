@@ -1,6 +1,6 @@
 """Write the DXF renderer's browser-test fixture: one tiny drawing, and the
-drawing the view core makes of it (libcad's ``cad_drawing``, schema 4: what the page
-draws a DXF by, through the module, and the native library answers byte for byte).
+drawing libcad makes of it (``cad_drawing``, schema 4: what the page draws a DXF by,
+as its backend makes it).
 
 The drawing is deliberately one of each thing the renderer has to get right:
 
@@ -20,8 +20,8 @@ Regenerate with (from the repository root):
 
     .venv/bin/python packages/ui/src/renderers/dxf/__fixtures__/make_fixture.py
 
-Both outputs are committed: the UI's tests hand the JSON to the page's stand-in for the
-view core (no unit test loads the module), and the `.dxf` is what makes the JSON
+Both outputs are committed: the UI's tests hand the JSON to the page's stand-in for its
+backend (no unit test runs one), and the `.dxf` is what makes the JSON
 reproducible; ``tests/python/packages/cad/viewer/test_drawing_fixtures.py``
 holds the JSON to what the core draws of the `.dxf`.
 """
@@ -102,7 +102,7 @@ def build_layered_document() -> ezdxf.document.Drawing:
 
 
 def drawn(dxf_path: Path) -> dict:
-    """The drawing the view core makes of the DXF at ``dxf_path``."""
+    """The drawing libcad makes of the DXF at ``dxf_path``."""
     drawing = cad._libcad.open(dxf_path.read_bytes(), format="dxf")
     try:
         return json.loads(drawing.drawing())

@@ -1,4 +1,4 @@
-import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EyeOff, Focus } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { sceneFramingBounds } from "@cad/core/lib/viewer/sceneContract.js";
@@ -6,7 +6,7 @@ import { boundsInUnits } from "@cad/core/lib/viewer/sceneUnits.js";
 import { XBF_PICK_PIXELS, parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 import { useExportView } from "../../export/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
-import { useViewerHost, WorkspaceContext } from "../../host/context.js";
+import { useViewerHost } from "../../host/context.js";
 import { readFileView } from "../kit/shell/fileView.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
@@ -46,7 +46,7 @@ import { XBF_DECLINED_LIVE_COMMANDS, XBF_TOOL, XBF_TOOL_MODES } from "./tools.js
 import { xbfLookSubject } from "./xbfLookAt.js";
 import { readXbfView, xbfViewSignatures, xbfViewSlices } from "./xbfViewSlices.js";
 import { NO_EXPANSION, openAllRows, openRows, personsExpansion, personsRows, shutOpenedBy, shutRows, toggleRow } from "./xbfExpansion.js";
-import { adoptXbf, openingProgress, publishXbfLoad, releaseXbf, xbfReader } from "./xbfReader.js";
+import { openingProgress, publishXbfLoad, releaseXbf, xbfReader } from "./xbfReader.js";
 import { useXbfMotion } from "./useXbfMotion.js";
 import { useControlUsage } from "../../usage/controls.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -96,22 +96,6 @@ function pickElements(current, ids, multiSelect) {
   return multiSelect ? [...nodes, ...next] : next;
 }
 
-/** The picture the library keeps of `document` (an address it can show), read once `wanted`; null where it has none. */
-function useFilePicture(document, wanted) {
-  const workspace = useContext(WorkspaceContext);
-  const [picture, setPicture] = useState(null);
-  const id = document?.id ?? null;
-  useEffect(() => {
-    if (!wanted || !workspace || !id) return undefined;
-    let live = true;
-    // The picture kept of the file, whatever its version: the page asks by the version it read, which keeps a picture
-    // of another out of a cache.
-    workspace.picture({ id, picture: document.version }).then(found => { if (live) setPicture(found); }, () => {});
-    return () => { live = false; };
-  }, [workspace, id, wanted]);
-  return picture;
-}
-
 /**
  * The view's panel's tabs, in their order: the Model tree for any document with a part (a part file's
  * is its one row, an assembly's every part), Params (`parameters`) for a document that records any, Joints
@@ -138,31 +122,24 @@ function XbfSurface({ view, data }) {
   // A preview of other values of the model's parameters, drawn in the document's place while the Parameters tab holds
   // drafts (`useXbfParameters`'s `onPreview`): the preview's own document, else null.
   const [parameterPreview, setParameterPreview] = useState(null);
-  // The document on screen, read by the page's view core (`xbfReader.js`) and followed as it changes (`useDocument`); one
-  // no longer there has the host reopen it, once (the file viewer then says what became of its file).
+  // The document on screen, read from what its backend makes of it (`xbfReader.js`) and followed as it changes
+  // (`useDocument`); one no longer there has the host reopen it, once (the file viewer then says what became of its file).
   const { client } = document;
-  const read = useMemo(() => xbfReader(client.viewCore()), [client]);
-  const adopt = useMemo(() => adoptXbf(), []);
-  const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseXbf, adopt,
+  const read = useMemo(() => xbfReader(), []);
+  const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseXbf,
     preview: parameterPreview, opening: openingProgress(view.file.path), onGone: view.reload });
   const resource = useDocumentResource(view.file, loaded.version);
-  // The scene drawn now, and its document (a preview's while one is drawn): what a pick's facts are asked of,
-  // by the core in the page that read it. The document's own, on screen whatever is drawn: its parameters,
+  // The scene drawn now, and its document (a preview's while one is drawn): what a pick's facts are asked of, from
+  // what its backend makes of it. The document's own, on screen whatever is drawn: its parameters,
   // its exports, its tab's values.
   const scene = loaded.drawn?.scene || null;
   const drawn = loaded.drawn?.document || null;
   const own = loaded.value?.document || null;
-  useEffect(() => { publishXbfLoad(loaded.drawn, { core: client.viewCore(), preview: Boolean(loaded.previewing) }); }, [loaded.drawn, loaded.previewing, client]);
+  useEffect(() => { publishXbfLoad(loaded.drawn, { preview: Boolean(loaded.previewing) }); }, [loaded.drawn, loaded.previewing]);
   // The view follows the document's file: what is on screen stays until the file a build writes is read, and a build
   // that fails writes nothing, so the model on screen stays and nothing is said. The view says only its own loading.
-  // A frame whose policy refuses the view core (an app host's that allows no WebAssembly): the file's picture, the
-  // reason in one sentence, and the host's way to the browser, where the page has no such restriction.
-  const blocked = Boolean(loaded.failure?.error?.blocked);
-  const picture = useFilePicture(loaded.document, blocked);
-  const openBeside = host.navigation?.openBeside;
-  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t, empty: own ? own.structure.instances.length === 0 : false, picture,
-    openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null }),
-  [loaded, own, document.modelKey, t, picture, openBeside, view.file.path]);
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t, empty: own ? own.structure.instances.length === 0 : false }),
+  [loaded, own, document.modelKey, t]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.

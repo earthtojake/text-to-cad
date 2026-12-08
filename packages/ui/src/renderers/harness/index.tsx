@@ -2,9 +2,9 @@ import { createRoot } from 'react-dom/client';
 import { useMemo, useState, useSyncExternalStore } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
-import { createCadClient, createEventSocket } from '@cad/core/client';
+import { createCadClient, createEngineDerived, createEventSocket } from '@cad/core/client';
 import { createKicadPlotter } from '@cad/core/lib/kicad/plotWorkerClient.js';
-import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { createTabStore, memoryTabRecord, useTabViewerState } from '@cad/ui/tab-store';
 import type { TabRecordStorage, TabStore } from '@cad/ui/tab-store';
@@ -118,10 +118,9 @@ function workspace(id: string, store: TabStore) {
   const request = (next: CadCommands) => { snapshot = next; for (const listener of listeners) listener(); };
   const capture = () => request({ captureRequest: { key: Date.now() } });
   const selectReference = (selector: string) => request({ selectReference: { selector, key: Date.now() } });
-  // A kernel document's .xbf is read by a stand-in for the view core (`@cad/core`'s fixture): its structure is in the
-  // bytes the harness serves, its parts the harness's fixture files. The browser suite runs the real module.
-  const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
-  const client = createCadClient({ origin: `${location.origin}/${id}`, viewCore,
+  // A kernel document and a drawing are read from what the fixture server makes of them (`harness/documents.mjs`), as
+  // the viewer's are from what it makes (`/api/derived`).
+  const client = createCadClient({ origin: `${location.origin}/${id}`, derived: createEngineDerived({ origin: `${location.origin}/${id}` }),
     // The pane's documents are followed by the fixture server's event socket, as the web's are by the engine's.
     events: createEventSocket({ origin: `${location.origin}/${id}` }) });
   // The first pane's KiCad documents plotted by the page's own reader where `reader=` asks (null: the page's shared

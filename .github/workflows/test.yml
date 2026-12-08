@@ -935,14 +935,12 @@ jobs:
         run: scripts/test/test-api-worker.sh
 
   # What libcad (packages/libcad) makes for the run, once, each part on a runner of its own and handed to every job
-  # that takes it: the view core's WebAssembly module (`modules`), which every job that builds the viewer's page or
-  # packages it takes (`.github/actions/libcad-wasm`), and libcad's native library for each system a job that
-  # installs cad runs on (`.github/actions/libcad-native`: Linux x86_64 linked in the manylinux_2_28 image, as the
-  # published wheel is, so it loads in any image a job installs into; macOS arm64, macos-latest's; Windows amd64). Each
-  # part restores OCCT's build from the cache its pins key (every workflow keys it alike) and, where that is cold,
-  # builds it and saves it -- a cold cache costs this job the build, never a consumer a missing part. Warm, a part takes
-  # one to three minutes; cold, OCCT's WebAssembly build is 15 to 30 minutes, its native build 18 (macOS) to 36
-  # (Windows), with the runner's setup besides. A pull request's first run starts cold where GitHub's cache scopes give
+  # that takes it: libcad's native library for each system a job that installs cad runs on
+  # (`.github/actions/libcad-native`: Linux x86_64 linked in the manylinux_2_28 image, as the published wheel is, so it
+  # loads in any image a job installs into; macOS arm64, macos-latest's; Windows amd64). Each part restores OCCT's
+  # build from the cache its pins key (every workflow keys it alike) and, where that is cold, builds it and saves it --
+  # a cold cache costs this job the build, never a consumer a missing part. Warm, a part takes one to three minutes;
+  # cold, OCCT's native build is 18 (macOS) to 36 (Windows) minutes, with the runner's setup besides. A pull request's first run starts cold where GitHub's cache scopes give
   # it no cache of its base or default branch.
   libcad-build:
     name: libcad (${{ matrix.part }})
@@ -952,8 +950,6 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - part: modules
-            runner: ubuntu-latest
           - part: linux-x86_64
             runner: ubuntu-latest
           - part: macos-arm64
@@ -969,42 +965,14 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
 
-      - name: Set up dependencies
-        if: matrix.part == 'modules'
-        timeout-minutes: 10
-        uses: ./.github/actions/setup-deps
-        with:
-          python: "false"
-          playwright: "false"
-          npm: none
-          apt: ninja-build
-
-      - name: Build the module
-        if: matrix.part == 'modules'
-        timeout-minutes: 70
-        uses: ./.github/actions/libcad-wasm
-        with:
-          build: "true"
-
-      - name: Hand the module to the run
-        if: matrix.part == 'modules'
-        uses: actions/upload-artifact@v7
-        with:
-          name: libcad-wasm
-          path: packages/libcad/dist/libcad.wasm
-          if-no-files-found: error
-          retention-days: 7
-
       - name: Link the native library
         id: library
-        if: matrix.part != 'modules'
         timeout-minutes: 120
         uses: ./.github/actions/libcad-native
         with:
           from: here
 
       - name: Hand the library to the run
-        if: matrix.part != 'modules'
         uses: actions/upload-artifact@v7
         with:
           name: libcad-library-${{ steps.library.outputs.target }}
@@ -1014,11 +982,11 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # libcad held to this checkout's engine (scripts/test/test-libcad.sh): the run's module, the core built natively
-  # on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers, from the cache the run's module build
-  # filled), and cad's wheel for Linux x86_64 with the run's library and module in it (libcad-build's, linked in the
-  # manylinux_2_28 image as the published wheel's is), on fixture models the runner builds, as .xbf and as STEP: the
-  # wheel installed fresh, the core's unit tests, the parity, the bars and the damaged files. About fifteen minutes.
+  # libcad held to this checkout's engine (scripts/test/test-libcad.sh): the core built natively on the kernel cad's
+  # wheel carries (on the headers of OCCT's native build, from the cache the run's library build filled), and cad's
+  # wheel for Linux x86_64 with the run's library in it (libcad-build's, linked in the manylinux_2_28 image as the
+  # published wheel's is), on fixture models the runner builds, as .xbf and as STEP: the wheel installed fresh, the
+  # core's unit tests, the acceptance parity and the bars. About ten minutes.
   libcad:
     name: libcad
     needs: [changes, libcad-build]
@@ -1040,23 +1008,18 @@ jobs:
           npm: none
           apt: zlib1g-dev ninja-build
 
-      - name: Take libcad's library
-        timeout-minutes: 15
+      - name: Take libcad's library and OCCT's headers
+        timeout-minutes: 75
         uses: ./.github/actions/libcad-native
         with:
           from: run
-
-      - name: Take the module and OCCT's headers
-        timeout-minutes: 75
-        uses: ./.github/actions/libcad-wasm
-        with:
           occt: "true"
 
       - name: Build the core natively
         timeout-minutes: 10
         run: |
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
-          packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
+          packages/libcad/tools/native.sh "$RUNNER_TEMP/occt-native/include/opencascade" "$libs" "$RUNNER_TEMP/libcad-engine.so"
 
       - name: Build cad's wheel
         timeout-minutes: 10
@@ -1065,7 +1028,7 @@ jobs:
       - name: Hold libcad to the engine
         timeout-minutes: 40
         run: |
-          scripts/test/test-libcad.sh packages/libcad/dist/libcad.wasm "$RUNNER_TEMP/libcad-engine.so" \
+          scripts/test/test-libcad.sh "$RUNNER_TEMP/libcad-engine.so" \
             "$RUNNER_TEMP"/cad-wheel/cad-*-py3-none-manylinux_2_28_x86_64.whl
 
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
@@ -1101,14 +1064,7 @@ jobs:
         with:
           from: run
 
-      - name: Take the view core's module
-        timeout-minutes: 20
-        uses: ./.github/actions/libcad-wasm
-
-      # A page without the view core opens no model: a build that must ship it fails without its module.
       - name: Bundle production outputs from clean
-        env:
-          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Check production bundle layout
@@ -1117,7 +1073,7 @@ jobs:
       # What a release uploads, built and held by the script Publish Release builds it with
       # (scripts/release/distributions.sh), from this run's library laid out as that workflow's core job hands a
       # platform's over (cad-core-<target>: the library, its record and the wheel's tag): cad's wheel for this
-      # system, with libcad's library and module in it, the aliases' wheels and sdists, and their contents. The
+      # system, with libcad's library in it, the aliases' wheels and sdists, and their contents. The
       # server ships the JS it executes as package data, and a package-data glob that stops matching produces a
       # wheel that imports fine and fails on a user's machine: so they are built and inspected here rather than
       # trusted, and the release's own steps run here first, on every change to what ships.
@@ -1173,13 +1129,7 @@ jobs:
         with:
           from: run
 
-      - name: Take the view core's module
-        timeout-minutes: 20
-        uses: ./.github/actions/libcad-wasm
-
       - name: Bundle production outputs from clean
-        env:
-          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Launch the bundled viewer through the backend

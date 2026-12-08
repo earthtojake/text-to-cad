@@ -28,8 +28,6 @@ STEP = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 XBF = b"xbf model bytes"
 SHELL = b"<!doctype html><title>CAD</title><script>/* the shell */</script>"
 APP = b"console.log('the CAD app');" * 300
-# The view core's module: 16 KiB that do not compress.
-CORE = b"".join(hashlib.sha256(str(each).encode()).digest() for each in range(512))
 JSON = {"content-type": "application/json"}
 
 
@@ -90,7 +88,7 @@ def body_of(reply: dict[str, Any]) -> bytes:
 
 def page(service: Service) -> None:
     """The CAD app's page in the bucket's static site, as the deploy puts it."""
-    for key, data in (("site/mcp/shell.html", SHELL), ("site/mcp/app.js", APP), ("site/libcad/core.wasm", CORE)):
+    for key, data in (("site/mcp/shell.html", SHELL), ("site/mcp/app.js", APP)):
         service.s3.put_object(Bucket=BUCKET, Key=key, Body=data)
 
 
@@ -462,18 +460,17 @@ class TunnelTest(unittest.TestCase):
         head = self.alice.http(self.app, "HEAD", url)
         self.assertEqual((head["status"], head["headers"]["content-length"], body_of(head)), (200, str(len(STEP)), b""))
 
-    def test_the_app_and_the_view_core(self) -> None:
+    def test_the_app_a_range_at_a_time(self) -> None:
         app = self.alice.http(self.app, "GET", "/app")
         self.assertEqual((app["status"], app["encoding"], body_of(app)), (200, "gzip", APP))
         self.assertTrue(app["headers"]["content-type"].startswith("text/javascript"))
-        part = self.alice.http(self.app, "GET", "/libcad/core.wasm", {"range": "bytes=4096-8191"})
-        self.assertEqual((part["status"], body_of(part)), (206, CORE[4096:8192]))
+        part = self.alice.http(self.app, "GET", "/app", {"range": "bytes=4096-8191"})
+        self.assertEqual((part["status"], body_of(part)), (206, APP[4096:8192]))
         etag = part["headers"]["etag"]
-        self.assertEqual(self.alice.http(self.app, "GET", "/libcad/core.wasm", {"range": "bytes=0-1"})["headers"]["etag"],
-                         etag)
-        self.assertEqual(self.alice.http(self.app, "GET", "/libcad/none.wasm")["status"], 404)
-        self.assertEqual(self.alice.http(self.app, "GET", "/libcad/../x")["status"], 404)
+        self.assertEqual(self.alice.http(self.app, "GET", "/app", {"range": "bytes=0-1"})["headers"]["etag"], etag)
         self.assertEqual(self.alice.http(self.app, "POST", "/app")["status"], 405)
+        # The page reads nothing of the site beside its app: what it draws is the service's to make.
+        self.assertEqual(self.alice.http(self.app, "GET", "/libcad/manifest.json")["status"], 404)
 
     def test_the_local_tunnels_gates(self) -> None:
         self.assertEqual(self.alice.http(self.app, "GET", "/signin")["status"], 404)
@@ -487,10 +484,11 @@ class TunnelTest(unittest.TestCase):
         self.assertEqual(reader.http(self.app, "POST", "/api/home", {"x-cad-viewer": "1"}, star)["status"], 403)
 
     def test_a_reply_past_one_cad_http_reply_is_not_sent(self) -> None:
+        # The app packed is 121 bytes, the refusal 75.
         held = tunnel.MAX_REPLY_BYTES
-        tunnel.MAX_REPLY_BYTES = 1000
+        tunnel.MAX_REPLY_BYTES = 100
         try:
-            reply = self.alice.http(self.app, "GET", "/libcad/core.wasm")
+            reply = self.alice.http(self.app, "GET", "/app")
         finally:
             tunnel.MAX_REPLY_BYTES = held
         self.assertEqual(reply["status"], 502)

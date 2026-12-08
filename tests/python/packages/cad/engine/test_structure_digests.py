@@ -2,12 +2,12 @@
 of their own -- a saved ``.xbf`` of an assembly with colours and materials (``fixtures/xbf9_materials.xbf``), the STEP
 libcad exports of it and the ``.xbf`` libcad writes of that STEP -- read by the native library, are the structures
 whose digests are recorded under the numbers that name them (``fixtures/structure_digests.json``). A structure is kept
-and read by those numbers alone, whatever release, module or library made it (a local viewer's pages, a script's
+and read by those numbers alone, whatever release or build of the library made it (a local viewer's pages, a script's
 worker, the hosted service's pieces), so a change to libcad's structure of the same file's bytes that moves none of
 them fails here until ``mesh_format.STRUCTURE`` is moved. The documents are made by libcad alone, never by cad's
-engine, whose files record its own sources' digest (a structure holds it): only libcad moves them. The module makes
-the same bytes as the native library (``packages/libcad/tools/compare.py``, which ``scripts/test/test-libcad.sh``
-runs on both).
+engine, whose files record its own sources' digest (a structure holds it): only libcad moves them. Two builds of the library make the
+same bytes (``packages/libcad/tools/compare.py``, which ``scripts/test/test-libcad.sh`` runs on the library and the
+core built on cad's engine's OCCT).
 
 Recorded again, for this platform, by ``python -m tests.python.packages.cad.engine.test_structure_digests --record``.
 """

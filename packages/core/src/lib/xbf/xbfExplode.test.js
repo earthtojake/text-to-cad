@@ -22,8 +22,8 @@ import * as THREE from "three";
 import { applyExplodedViewProgress, computeExplodedViewLayout } from "../viewer/explodedView.js";
 import { loadXbfDocument } from "./xbfDocument.js";
 
-/** A fixture document read as the page reads one, by the view core it comes with. */
-const read = ({ served, core }, options = {}) => loadXbfDocument(served, { core, ...options });
+/** A fixture document read as the page reads one, from what its backend makes of it. */
+const read = ({ served }, options = {}) => loadXbfDocument(served, options);
 import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
 import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { XBM_HEADER_BYTES, XBM_MAGIC, XBM_VERSION } from "./xbm.js";

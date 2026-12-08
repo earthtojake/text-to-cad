@@ -9,13 +9,12 @@
 // A store that makes what it lacks (`makes`) is asked of one document's version (`of(id, version)`: `&doc=&version=`)
 // and is the page's one source of what it draws of it: a piece it is making (`LATER`) is asked for again until it is
 // made, and a refusal fails the read (a document the backend cannot read, `view-core-unreadable`). Any other store
-// never fails a document's read: a server that does not answer, or refuses, answers nothing, and the page derives the
-// piece itself (a hosted revision's). A server that refuses this page's pieces for good (it serves another release's module, holds none of
+// never fails a document's read: a server that does not answer, or refuses, answers nothing (a hosted revision's). A server that refuses this page's pieces for good (it serves another release's module, holds none of
 // this revision's, or has no such route) is not asked again. An answer is read as it arrives and only so far
 // (`ANSWER_MOST`): a piece past that is none, as a piece not held is.
 
-import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
-import { VIEW_CORE_UNREADABLE } from '../lib/xbf/libcad.js';
+import { normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
+import { DOCUMENT_UNREADABLE } from './unreadable.js';
 
 /** The local viewer's route. */
 export const DERIVED = '/api/derived';
@@ -173,7 +172,7 @@ export function createDerivedClient({ url, fetch: fetchImpl = globalThis.fetch, 
           break;
         }
         if (!answer) {
-          if (making) throw Object.assign(new Error('The viewer answered what is not a read of the document\'s pieces.'), { code: VIEW_CORE_UNREADABLE });
+          if (making) throw Object.assign(new Error('The viewer answered what is not a read of the document\'s pieces.'), { code: DOCUMENT_UNREADABLE });
           break;
         }
         // One that left every piece for later: a server that makes them is asked again in a moment; any other never
@@ -218,7 +217,7 @@ async function refusal(response) {
   const said = await response.json().catch(() => null);
   const words = typeof said?.error === 'string' && said.error ? said.error : `The viewer answered ${response.status}.`;
   return Object.assign(new Error(words), { status: response.status,
-    ...(response.status === 422 ? { code: VIEW_CORE_UNREADABLE } : {}),
+    ...(response.status === 422 ? { code: DOCUMENT_UNREADABLE } : {}),
     ...(response.status === 501 ? { code: DERIVED_NOT_OFFERED } : {}),
     ...(typeof said?.hint === 'string' ? { hint: said.hint } : {}),
     ...(typeof said?.path === 'string' ? { path: said.path } : {}) });

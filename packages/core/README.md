@@ -22,13 +22,12 @@ protocol relationship never imports Python or discovers an interpreter.
 - **Viewer three-input law**: a client renders from the file, what the server
   resolved of it, and the bytes the engine made — never source, never a build (a robot description is resolved in
   the page from its files, by the engine's former resolver ported and held to its record: below). A
-  kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own), read in the page by
-  the view core (`lib/xbf/libcad.js`, the WebAssembly module
-  `packages/libcad` builds): its structure and one buffer per part derived from those bytes
+  kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is what its backend makes of its file's bytes (a STEP's
+  own) with `packages/libcad`'s core: its structure and one buffer per part
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
-  finish, base colour, opacity). A DXF is its file's bytes too, its drawing made by the same core
-  (`lib/drawing2d/drawingDocument.js`): a backend that makes pieces makes it, else the page does. The page reads nothing beside the document but its version and what only a
+  finish, base colour, opacity). A DXF is its drawing, made by its backend with the same core
+  (`lib/drawing2d/drawingDocument.js`); the page reads neither file itself. The page reads nothing beside the document but its version and what only a
   live engine knows of it (whether each parameter can be written back). A
   document ships no code, and no adjacent file is discovered or fetched. The code in this package must be
   writable against exactly those inputs. The engine document's scene
@@ -134,10 +133,8 @@ src/
   client/          # CAD service contracts and the HTTP adapter; the Documents interface's
                    #   backends: engineDocuments.js (a local engine's, its bytes through
                    #   fileCache.js, its changes from a host's events port, applied by
-                   #   eventFeed.js: eventSocket.js is the web's), localFiles.js (one document read from a set of
-                   #   files, with no engine: files in hand); exports.js: a stored
-                   #   document's exports, written by its backend; libcad.js: a
-                   #   document's exports made in the page (a file's)
+                   #   eventFeed.js: eventSocket.js is the web's); exports.js: a stored
+                   #   document's exports, written by its backend
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
   connect/         # the shape of a hosted service's guide to connecting an agent app (every
@@ -153,9 +150,11 @@ src/
                    #   played), sceneSettings (shared CAD/Render contract),
                    #   camera, themeSettings internals, displaySettings,
                    #   animationClock (the playback transport)
-  lib/             # subsystems: xbf/ (a kernel document: its .xbf read by the
-                   #   view core in Workers, its structure and XBM2 part buffers,
-                   #   the store a backend makes them in, scene, look, kinematics and motions),
+  lib/             # subsystems: derivedClient.js (what a backend makes of a kernel document
+                   #   or a drawing for a page, read over /api/derived), xbf/ (a kernel
+                   #   document: its structure and XBM2 part
+                   #   buffers, read from what its backend makes of it, the names
+                   #   it asks for them by, scene, look, kinematics and motions),
                    #   render/ (a mesh file read from its document and decoded,
                    #   kept in one bounded memory of decodes, meshDocument.js;
                    #   the GLB and mesh scene builders), viewer/ (exploded view,
@@ -164,8 +163,7 @@ src/
                    #   resolved with no engine and its meshes read, loadRobot.js;
                    #   the robot parts and scene builder, played by
                    #   common/articulation),
-                   #   drawing2d/ (a DXF's drawing, read from its backend
-                   #   or by the view core in a Worker ->
+                   #   drawing2d/ (a DXF's drawing, read from its backend ->
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
                    #   kicad/ (a KiCad board's and schematic's plot payload made in
@@ -197,16 +195,16 @@ Where the mechanism is written:
 |---|---|
 | [docs/render-pipeline.md](docs/render-pipeline.md) | The family scene builders and the staged render (`renderModel` → `captureModel`), the unified display state, the two lighting recipes, the photographic rig, display modes and CAD edges |
 | [docs/resource-ownership.md](docs/resource-ownership.md) | Ownership and disposal, the selector/BVH demand boundary, reuse across a rebuild, the decode worker pool |
-| [docs/documents.md](docs/documents.md) | How a page reads a document: the Documents interface, its backends (a local engine, files in hand), the page's memory of files and a host's store behind it, the events port, a type's reader |
-| [docs/workspace-services.md](docs/workspace-services.md) | The workspace service, its two implementations, and what a Worker is handed |
+| [docs/documents.md](docs/documents.md) | How a page reads a document: the Documents interface, its backend, the page's memory of files and a host's store behind it, the events port, a type's reader |
+| [docs/workspace-services.md](docs/workspace-services.md) | The CAD service and the workspace a page holds, and what a Worker is handed |
 | [src/lib/render/fixtures/README.md](src/lib/render/fixtures/README.md) | The GLB fixtures the core and UI suites open, and how each is regenerated |
 
 ## Public modules and lifetimes
 
 Use `@cad/core/client`, `/connect`, `/common/*` and `/lib/*` exports.
 A host with an engine constructs two things over the fetch it sends every request with and its ONE events port
-([workspace services](docs/workspace-services.md)): `createCadClient({ origin, fetch, events, store, given })`, the
-renderers' service (`CadService`: its `documents`, its `exports`, its `viewCore()`), and `createWorkspace({ origin,
+([workspace services](docs/workspace-services.md)): `createCadClient({ origin, fetch, events, store, given, derived })`, the
+renderers' service (`CadService`: its `documents` and its `events`), and `createWorkspace({ origin,
 fetch, server, events, inline, given })`, everything else the engine holds, over its `/api` routes. Construction is
 inert, and neither asks anything on a timer: what changes is heard on the events port. The client's `exports` service
 (`client/exports.js`) asks the session's epoch, submits idempotent jobs, follows their status on the events port
@@ -257,104 +255,52 @@ folder it is in below the root (`local.project`). A file that is no document has
 is opened in an app with `openIn`; a folder of a project's place is a row too (`folder: true`), and a file the engine
 lists that is not there is `gone`.
 
-`CadService` exposes its `documents` and the view core they are read by
-(`viewCore()`, one per service). A document reaches a page through ONE interface whatever holds it
+`CadService` exposes its `documents`. A document reaches a page through ONE interface whatever holds it
 ([docs/documents.md](docs/documents.md)): `documents.open(ref)` answers a `CadDocument` -- its id, kind, name, files
 (each with its size and opaque version), version, `read(name)` a file's bytes, `watch` where it can change, and, where
-its type and backend have them, parameters (a preview at other values), exports and what this computer
-knows of it. It is the one thing the page knows of where a document comes from: the page parses no URL and builds
-none. An engine's client reads it by the engine's document routes (`client/engineDocuments.js`: `GET
-/api/documents/<id>` or `?path=`, its files at `GET /api/documents/<id>/file?name=`) with the client's own fetch,
-through the page's one bounded memory of files keyed by document, name and version (`client/fileCache.js`, with the
-host's store behind it where it gives one: `store`), its changes heard from the host's events port (`events`: the
-web's one socket per tab, `client/eventSocket.js`; the CAD app's sync; each answer applied by `client/eventFeed.js`); a file's in hand never changes.
-The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module is beside the page
-(`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
-serves them from the libcad package, the hosted service from the viewer's build, which puts a copy there), read with
-the client's fetch, so the CAD app reads it through its tunnel a range at a time. The manifest's SHA-256 names the
-module before its bytes come, so a page asks its stores under it at once and a document whose artifacts the viewer needs
-to draw it they hold is drawn before the module arrives: the module is fetched beside, not before, at the first
-artifact none holds or once the document is drawn, and the core runs no bytes but those it names (a page whose server's build is another since is
-told to reload, `VIEW_CORE_STALE`). So every document drawn downloads the module in the background (some 14 MB), a
-document opened on a phone among them, even where its stores held all of it and the person never picks, measures or
-exports: the module is fetched while the build that named it is served, so what the person asks of the document next
-(an element's facts, an export, a part of a new version no store holds) does not wait for it, and a page left open
-across a deploy still has its own build's module (the CAD app's frames keep it). That trade, the module's bytes for a
-document that needs only its stores, is deliberate. Its HTTP adapter owns the protocol;
-renderers consume documents and what their readers make of them.
+its type and backend have them, parameters (a preview at other values), exports, what its backend makes of it for a
+page (`derived`) and what this computer knows of it. It is the one thing the page knows of where a document comes
+from: the page parses no URL and builds none. An engine's client reads it by the engine's document routes
+(`client/engineDocuments.js`: `GET /api/documents/<id>` or `?path=`, its files at `GET /api/documents/<id>/file?name=`)
+with the client's own fetch, through the page's one bounded memory of files keyed by document, name and version
+(`client/fileCache.js`, with the host's store behind it where it gives one: `store`), its changes heard from the
+host's events port (`events`: the web's one socket per tab, `client/eventSocket.js`; the CAD app's sync; each answer
+applied by `client/eventFeed.js`). Its HTTP adapter owns the protocol; renderers consume documents and what their
+readers make of them.
 
-A kernel document is read in the page (`loadXbfDocument(document, { core })`) a piece at a time: its structure, each
-part's XBM2 buffer (a part once per geometry key across versions, previews and documents, held in the page's memory)
-and an element's facts. Where it comes from is the document's backend's (`CadDocument.derived`, a
-`CadDerivedStore`: `read(producer, kind, ids)`; `lib/xbf/derivedStore.js`):
-
-1. a backend that makes what a page draws (`makes`: a local viewer's, `createEngineDerived`, `client/derivedClient.js`,
-   over `/api/derived`; the CAD app's alike through its tunnel) is read alone: the document's structure and every
-   part's mesh are made by the document's reader where its store holds none, and the page asks again while they are
-   being made, derives none of them and writes nothing back. A piece the version the page holds no longer has is the
-   document moved, and it is opened again (`DOCUMENT_MOVED`); one the reader cannot read is refused with the
-   reader's words (`VIEW_CORE_UNREADABLE`);
-2. any other (a parameter preview and a file in hand) is looked for in its store first, where it has one, then
-   derived by the view core, which alone reads the document.
+A kernel document is read in the page (`loadXbfDocument(document)`) a piece at a time: its structure, each part's
+XBM2 buffer (a part once per geometry key across versions, previews and documents, held in the page's memory) and an
+element's facts. Every piece is its backend's (`CadDocument.derived`, a `CadDerivedStore`: `read(producer, kind,
+ids)`), and only a backend that makes them (`makes`: a local viewer's, `createEngineDerived`,
+`lib/derivedClient.js`, over `/api/derived`; the CAD app's alike through its tunnel) is read: the document's
+structure and every part's mesh are made by the document's reader where its store holds none, and the page asks again
+while they are being made, derives none of them and writes nothing back. A parameter preview a local viewer serves is
+one such document. A piece the version the page holds no longer has is the document moved, and it is opened again
+(`DOCUMENT_MOVED`); a document its backend cannot read, or a piece that does not read in the page, is refused as
+unreadable (`DOCUMENT_UNREADABLE`, `lib/unreadable.js`). A document whose backend makes none of it is not read here.
 
 Every server of pieces answers one read alike, held to one table (`lib/xbf/derived-wire.json`). A piece is named by
 its kind and what it is of: a structure by its file's version and the name it is read under, a part's buffer by its
 geometry key and tessellation, a part's whole element table (every face's, edge's and vertex's facts, which a backend
 that makes pieces makes at the page's first pick in the part) as its buffer is, a fact by its part's key, its kind and
-its ordinal (`derivedId`). The file is read and the core opened only at the first piece nothing holds, at an
-element's facts of a document no backend makes, or at an export of one no backend writes, which needs the document
-(a backend that makes pieces writes its document's exports too: `exportBytes` asks it): a document whose every piece
-is held is on screen without its file being read, and one read again meshes nothing it meshed before. A DXF is read alike
-(`loadDrawingDocument(document, { core })`): its drawing (`cad_drawing`, schema 4) read from a backend that makes
-pieces (kind `drawing`, of its file's version), which opens nothing in the page; else its own file's `read`, then the
-core opens it in an instance of its own (`cad_open_dxf`, its budget the module's for a DXF's read) and answers its
-drawing, and lets it go. An element's facts are asked
-when a person asks (the document's `facts(key, kind, ordinal)`): of the backend that made the document, its part's
-table read once; else of the core. The
-core runs in Workers (`libcad.js`): the first holds every open document and answers picks; a document's parts
-are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
-device of 2 GB or less) and only while every copy of the document together takes no more than a quarter of the
-memory the page lets one take (`SPREAD_SHARE`: on a desktop, four for an `.xbf` of up to 38 MB, two up to 76 MB,
-one past that, which is slower and stays within the page's memory), each of which lets the document go when its
-parts are done. A browser that cannot run it
-(no WebAssembly, a Worker or a module refused) has the document refused with one error saying so
-(`VIEW_CORE_UNAVAILABLE`). See [workspace services](docs/workspace-services.md) for what a Worker is handed. No client reads model
-source or starts a source build. Its regular modes are drawn in the page's own look, the same for every host
+its ordinal (`derivedId`). The document's file is never read for it, and one read again asks for nothing it was given
+before. Its exports are its backend's (`exportBytes` asks it). A DXF is read alike
+(`loadDrawingDocument(document)`): its drawing (`cad_drawing`, schema 4) read from the backend that makes it (kind
+`drawing`, of its file's version). An element's facts are asked when a person asks (the document's `facts(key, kind,
+ordinal)`): of the backend that made the document, its part's table read once. No client reads model source or
+starts a source build. Its regular modes are drawn in the page's own look, the same for every host
 (`xbfPageLook`, `lib/xbf/xbfLook.js`): this build's record of the engine's (`look.generated.js`, pinned to it by cad's
 tests) and the environment image the page's build holds, which the host provides once
 (`provideXbfLookEnvironment(read)`); no engine is asked for it.
-
-`openLocalDocument({ path, files | read, list?, kind?, id?, versions?, packages?, urdf?, references?, leftOut? })`
-(`client/localFiles.js`) is the same service over ONE document read from a set of files, with no engine behind the
-page: the one reader of a set of files in the page's hands (a file dropped or picked, a test's). It reads the document first (`openFilesDocument`, a `CadDocument` it answers as
-`client.document` and opens by its `documents`): its kind (`kind`, else its suffix's), its name, its files -- each by
-its path in the set, with its size and its version, its SHA-256 (`versions`, where the set knows them; else made of its
-bytes), the document's own first -- its version (its own file's of a kernel document,
-else a digest of its files' paths and versions), its id (`id`, else one made of its version) and `read(path)`, a
-file's bytes, a copy of its own each time, each read from the set once; nothing changes after (no `watch`), and a
-kernel document's exports are the page's (`exports`, written by the view core). `files` maps paths to bytes or Blobs;
-`read(path)` answers a path's bytes or null, `list()` its paths where it can. Its files, by kind: a kernel file (a
-STEP, an `.xbf`) and a DXF alone, read by the view core where no backend makes their pieces (a kernel file's exports the page's, its parameters read only);
-a mesh file (an STL, a GLB, a 3MF) and the files beside it a GLB names; a robot description (a URDF, an SRDF), the
-description and every file the resolver reads of it (its paired URDF, a `package.xml`), each mesh file it names and
-the files beside a GLB it names, which the page resolves (below), found by resolving it once as it opens (a set that
-lists its files and whose robot does not resolve opens with every file listed, and its view says why); a KiCad board
-(a `.kicad_pcb`) or schematic (a `.kicad_sch`), the files of its project the page plots: the board and the
-`.kicad_pro` beside it, the schematic's project file and every sheet of its hierarchy from the root, found as the
-reader finds it (`lib/kicad/projectFiles.js`). An SRDF's URDF is found beside it by listing, or named by `urdf`;
-`packages` names a ROS package's folder for `package://`, `references` the file each absolute reference names, and
-`leftOut` each file the set left out, why and in words: the document's `facts`. The service
-answers the document itself (`documents`, which every renderer reads, by its id or its path in the set). What needs an
-engine it leaves out: it has no workspace ([workspace services](docs/workspace-services.md)).
 
 A robot description is resolved in the page, on every host, by `lib/urdf/robotDescription.js`
 (`resolveRobotDescription`, over `robotFileSet`): the engine's former viewer payload ported with the readers and
 validators under it (`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), refused where and as the engine
 refused it. It reads the robot's document (`loadRobotDocument(document)`, `lib/urdf/loadRobot.js`), whatever its
 backend: its files are every file the robot is drawn from (an engine's: every file the engine reads of it, wherever it
-is; a local document's: its files by their paths among them), and its `facts` what resolves the names a
+is), and its `facts` what resolves the names a
 description holds (an SRDF's `urdf`, each ROS package's folder in `packages`, the file each absolute reference names in
-`references`, each file there that no page reads in `unsent`, each file the set left out in `leftOut`). The
+`references`, each file there that no page reads in `unsent`, each file a share left out in `leftOut`). The
 descriptions are read as the resolver asks for them; it names each mesh file by its name among the document's files
 and each primitive by `robot-primitive:<sha256>` (its GLB, made in the page), and every mesh is then read by that name
 and decoded (`lib/render/meshDocument.js`), into the part list its scene is made from. A robot changes when any of its

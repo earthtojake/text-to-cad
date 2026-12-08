@@ -16,15 +16,15 @@ export const openingProgress = file => {
 
 /**
  * The kernel document's reader (`DocumentReader`, `../workspace/document.ts`): a `CadDocument` -- a model's `.xbf`,
- * an `.xbf`, a STEP, whatever its backend -- read in the page by the view core `core` (`loadXbfDocument`) and drawn as
- * one scene (`createXbfScene`, the builder a snapshot calls too). A new version is read with the one on screen as
- * `previous`, so only the parts the edit changed are meshed and every other keeps its buffer and the geometry built
- * over it. A preview is read with the document's parts and the preview's before it. Its value is `{ document, scene }`, released by `releaseXbf`.
- * @param {import("@cad/core/lib/xbf/libcad.js").ViewCore} core
+ * an `.xbf`, a STEP -- read from what its backend makes of it (`loadXbfDocument`: its structure and one buffer per
+ * part) and drawn as one scene (`createXbfScene`, the builder a snapshot calls too). A new version is read with the
+ * one on screen as `previous`, so only the parts the edit changed are asked for and every other keeps its buffer and
+ * the geometry built over it. A preview is read with the document's parts and the preview's before it. Its value is
+ * `{ document, scene }`, released by `releaseXbf`.
  * @returns {import("../workspace/document.js").DocumentReader<{ document: object, scene: object }>}
  */
-export function xbfReader(core) {
-  return async (document, { previous, signal, onProgress, nearMemory, preview = false }) => {
+export function xbfReader() {
+  return async (document, { previous, signal, onProgress, preview = false }) => {
     const base = previous[0]?.document || null;
     let prior = base;
     if (preview && base) {
@@ -33,8 +33,7 @@ export function xbfReader(core) {
       for (const { document: held } of previous.slice(1)) for (const [key, part] of held.parts) if (!parts.has(key)) parts.set(key, part);
       prior = { structure: base.structure, parts };
     }
-    const read = await loadXbfDocument(document, { core, previous: prior, signal,
-      onRead: ({ bytes }) => nearMemory(Boolean(core.nearBudget?.(bytes, document.kind === "step" ? "step" : "xbf"))),
+    const read = await loadXbfDocument(document, { previous: prior, signal,
       // A first read counts its parts; a later one says nothing of them. Made apart from `prior`, so that nothing the
       // read hands on keeps the version before it.
       onProgress: prior ? undefined : partsProgress(onProgress),
@@ -53,22 +52,13 @@ const partsProgress = onProgress => ({ phase, done, total }) => {
 export const releaseXbf = ({ scene, document }) => { scene.dispose(); document.release(); };
 
 /**
- * What the page does as a kernel document goes on screen (`useDocument`'s `adopt`): the reader of the document failing
- * later (a pick it trapped on) is said (`fail`), until a Retry. Its home row's count of part occurrences is the
- * engine's, counted from the structure it serves the page.
- */
-export function adoptXbf() {
-  return ({ document }, _cad, { fail }) => document.onCoreFailure?.(fail);
-}
-
-/**
  * What the page did to show the document drawn now (a preview's while one is drawn), for a harness that asks
  * (`__cadgenPerf`, as it asks for the performance measures: the browser suite, a measurement), never otherwise: what it
- * read, meshed and took from its stores, its tree's name, and the core that did it (its Workers, `memory()`).
+ * read from its backend and what it kept of the version before, and its tree's name.
  */
-export function publishXbfLoad(drawn, { core, preview }) {
+export function publishXbfLoad(drawn, { preview }) {
   if (!drawn || !perfEnabled()) return;
   const { document } = drawn;
-  globalThis.__cadXbfLoad = preview ? { version: document.version, preview: true, ...document.load, core }
-    : { version: document.version, name: document.structure.tree?.name ?? document.structure.name ?? "", ...document.load, core, ready: document.ready };
+  globalThis.__cadXbfLoad = preview ? { version: document.version, preview: true, ...document.load }
+    : { version: document.version, name: document.structure.tree?.name ?? document.structure.name ?? "", ...document.load };
 }

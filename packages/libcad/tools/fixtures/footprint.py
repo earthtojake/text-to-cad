@@ -1,4 +1,4 @@
-"""A fixture for the view core's STEP read: a component's 3D model of the kind a circuit board's footprint names (a
+"""A fixture for the core's STEP read: a component's 3D model of the kind a circuit board's footprint names (a
 SOT-23): a small assembly of coloured solids, its three leads one geometry placed three times."""
 import build123d as bd
 

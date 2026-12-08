@@ -68,8 +68,8 @@ class NoLibcadDistribution(unittest.TestCase):
 
 class APlatformWheel(unittest.TestCase):
     """cad's wheel built as a release builds it (scripts/release/wheel_contents.py build), from a stand-in library: it is
-    the platform's, carries it, the licence texts and the sources' digest and no second copy of the page's module,
-    and requires no libcad; and a wheel built from cad's source alone (an sdist's) is refused in one line."""
+    the platform's, carries it, the licence texts and the sources' digest and no WebAssembly module, and requires no
+    libcad; and a wheel built from cad's source alone (an sdist's) is refused in one line."""
 
     @classmethod
     def setUpClass(cls):
@@ -82,13 +82,13 @@ class APlatformWheel(unittest.TestCase):
             dist.mkdir()
             library = dist / "libcad.so"
             library.write_bytes(b"\x7fELF a stand-in library")
-            (dist / "libcad.wasm").write_bytes(b"\0asm a stand-in module")
+            (dist / "libcad.wasm").write_bytes(b"\0asm a stand-in module, left over in a checkout")
             wheel = self.contents.build(Path(temp) / "out", library, "manylinux_2_28_x86_64", dist)
             self.assertEqual(wheel.name, f"cad-{VERSION}-py3-none-manylinux_2_28_x86_64.whl")
             with zipfile.ZipFile(wheel) as archive:
                 names = set(archive.namelist())
                 self.assertEqual(archive.read("cad/_libcad/libcad.so"), library.read_bytes())
-                self.assertFalse([name for name in names if name.startswith("cad/_libcad/modules")])
+                self.assertFalse([name for name in names if name.startswith("cad/_libcad/modules") or name.endswith(".wasm")])
                 for text in LICENCES:
                     self.assertIn(f"cad/_libcad/licenses/{text}", names)
                 self.assertEqual(archive.read("cad/_libcad/SOURCES").decode().strip(), self.sources.digest())
@@ -159,8 +159,7 @@ class ItsSourcesArePinnedByCommit(unittest.TestCase):
         self.assertRegex((REPO_ROOT / "packages/libcad/VERSION").read_text(encoding="utf-8"), r"^\d+\.\d+\.\d+\n?$")
 
     def test_every_build_checks_the_commit_it_was_given(self):
-        for script, needs in (("occt.sh", "OCCT_COMMIT"), ("occt-native.sh", "OCCT_COMMIT"), ("library.sh", "ZLIB_COMMIT"),
-                              ("core.sh", "ZLIB_COMMIT"), ("fetch.sh", "check_commit")):
+        for script, needs in (("occt-native.sh", "OCCT_COMMIT"), ("library.sh", "ZLIB_COMMIT"), ("fetch.sh", "check_commit")):
             with self.subTest(script=script):
                 self.assertIn("check_commit", (self.SCRIPTS / script).read_text(encoding="utf-8"))
                 self.assertIn(needs, (self.SCRIPTS / script).read_text(encoding="utf-8"))

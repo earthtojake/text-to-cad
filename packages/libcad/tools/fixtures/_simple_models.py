@@ -1,4 +1,4 @@
-"""Shared by the view core's fixtures of cad's sample parts (a gusset plate, a flywheel, a keyed hub, a pulley):
+"""Shared by the core's fixtures of cad's sample parts (a gusset plate, a flywheel, a keyed hub, a pulley):
 their builders, as the samples have them."""
 # Prompt: Shared implementation library for the simple CAD prompt scripts.
 

@@ -1,4 +1,4 @@
-"""A fixture for the view core's structure: parameters, frames and declarations, painted faces, a held material."""
+"""A fixture for the core's structure: parameters, frames and declarations, painted faces, a held material."""
 import build123d as bd
 from bd_materials import metals, plastics
 

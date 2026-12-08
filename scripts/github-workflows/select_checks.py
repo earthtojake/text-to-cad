@@ -48,11 +48,11 @@ POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
          "installer", "libcad", "libcad_build", "hosted", "api")
-# The jobs that take what test.yml's libcad-build makes for the run: the view core's module (the libcad-wasm
-# action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
-# rehearsals (installer), which build wheels -- and libcad's native library for the job's system (the
-# libcad-native action), which every job that installs cad takes: the packages' suites (packages, on Linux and
-# Windows, and on the floor), the integrations' (fea, bpy, kicad) and the skills'.
+# The jobs that take what test.yml's libcad-build makes for the run: libcad's native library for the job's system
+# (the libcad-native action), which every job that installs cad or builds its wheel takes: libcad's own check, the
+# wheel's (packaging), the bundled viewer's backend (web_viewer), the installers' rehearsals (installer), the
+# packages' suites (packages, on Linux and Windows, and on the floor), the integrations' (fea, bpy, kicad), the
+# skills' and the hosted service's.
 # Wherever one runs, libcad_build runs first.
 CAD_OCCT_CONSUMERS = ("libcad", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
                       "skills", "hosted")
@@ -201,14 +201,13 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    # libcad: its job holds the module, the native library and the wheel to the engine, whose code the core follows
+    # libcad: its job holds the native library and the wheel to the engine, whose code the core follows
     # (packages/libcad/README.md names it), so a change to that code runs it too. Its suite and runner are that job's
-    # alone. cad carries libcad: whatever runs the packages reads every kernel file through its library, the wheels
-    # carry it and the page reads every model with its module, so a change to the package runs all of that too.
+    # alone. cad carries libcad: whatever runs the packages reads every kernel file through its library and the
+    # wheels carry it, so a change to the package runs all of that too.
     Rule(("scripts/test/test-libcad.sh", "tests/python/packages/libcad/**"), select(flags=["libcad"]), final=True),
     Rule(("packages/libcad/**",), PACKAGE_CONSUMERS | select(flags=["libcad"])),
     Rule(("packages/cad/src/cad/_libcad/**",), select(flags=["libcad"])),  # its loader, which cad carries
-    Rule(("packages/libcad/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
     Rule(tuple(f"packages/cad/src/cad/_engine/{path}" for path in (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
         "step_style.py")),
@@ -300,7 +299,7 @@ RULES: tuple[Rule, ...] = (
     Rule(("scripts/test/test-global.sh",), select(policy=[POLICY_SUITE])),
     Rule(("scripts/test/test-js.sh", "scripts/test/check-*.mjs"), select(flags=["core_js", "web_ui", "web_client", "mcp"])),
     Rule(("scripts/test/test-docs.sh", "scripts/brand/**"), select(flags=["docs"])),
-    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh", "scripts/test/viewer-damaged-xbf.mjs"),
+    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh"),
          select(flags=["web_viewer"])),
     # What builds and checks the wheel: bundle.sh stamps metadata with sync-version.mjs.
     Rule((
@@ -454,9 +453,8 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
         "skills_tests": " ".join(heavy_skills),
         "full": chosen.full,
     })
-    # The view core's modules and libcad's Linux library are made once for the run wherever a job takes them
-    # (CAD_OCCT_CONSUMERS): every build of the viewer's page and every wheel, which carry the modules, the view core's
-    # own check, and every job that reads a kernel file.
+    # libcad's native libraries are made once for the run wherever a job takes them (CAD_OCCT_CONSUMERS): every
+    # wheel, which carries one, libcad's own check, and every job that reads a kernel file.
     result["libcad_build"] = any(result[flag] for flag in CAD_OCCT_CONSUMERS)
     return {key: (("true" if value else "false") if isinstance(value, bool) else value) for key, value in result.items()}
 

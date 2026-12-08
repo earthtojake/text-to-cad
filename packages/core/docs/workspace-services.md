@@ -7,7 +7,7 @@ and neither asks anything on a timer.
 
 - **`CadService`** (`createCadClient`, `client/client.js`): the renderer's domain boundary. Its `documents`
   (`CadDocuments`, [documents](documents.md)), read by the engine's document routes and followed through the events
-  port, its export jobs (`exports`) and its `viewCore()`. A host constructs one and lends it to every mounted CAD view.
+  port, each document's exports its backend's and what its backend makes of it for a page (`derived`). A host constructs one and lends it to every mounted CAD view.
   Every file a renderer draws is read through it, by its name among its document's files (a mesh file's own, the files
   a GLB names beside it, a robot's descriptions and meshes): the page fetches no file by an address. A view's document
   opens by ONE read: a read a host already has (a launch's, `given`; the page's own boot's, a home row's,
@@ -30,12 +30,8 @@ and neither asks anything on a timer.
   nothing named. A picture is an address (`GET /api/documents/<id>/thumbnail?v=<row.picture>`), or its bytes where
   the page cannot load the engine's addresses (`inline`: the CAD app's frame).
 
-The service over a set of files (`openLocalDocument`, `client/localFiles.js`) is the other implementation of the
-documents: one document read from its files, through a read of a path's bytes (files held in the page), with no request per element and no workspace: its document never changes (no `watch`), its
-exports are the page's own (a kernel document's, by the view core) and a model's parameters are read only. The look a
-kernel document is drawn in is the page's own on every host, never an engine's: core's record of it and
+The look a kernel document is drawn in is the page's own on every host, never an engine's: core's record of it and
 the image the host provides once (`provideXbfLookEnvironment`).
 
 A Worker is handed bytes, never an address or a service: the STL worker a copy of an STL's bytes, transferred (a
-document's `read` lends the page's own, which nothing detaches), the view core a kernel document's file, the KiCad
-reader a project's files. Ownership and the workers' lifetimes are [resource ownership](resource-ownership.md)'s.
+document's `read` lends the page's own, which nothing detaches), the KiCad reader a project's files. Ownership and the workers' lifetimes are [resource ownership](resource-ownership.md)'s.

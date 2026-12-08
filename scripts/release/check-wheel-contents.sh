@@ -8,8 +8,8 @@ set -euo pipefail
 #
 # cad's wheel is a platform's: in cad/_libcad, the native library of its platform, OCCT's licence texts and the
 # digest of the core's sources, built in packages/libcad and laid in by wheel_contents.py build
-# (packages/libcad/README.md says how to build them); the page's module is the page's build's, in
-# cad/_static/viewer/libcad, the one copy. With no argument, it is built here for this machine, from what
+# (packages/libcad/README.md says how to build them); the pages carry none of the core: what they draw of a kernel
+# file is the server's to make with it. With no argument, it is built here for this machine, from what
 # packages/libcad/dist holds, so a missing library fails here, in one line. Given
 # wheels (CAD_WHEEL...: a release's, one a platform), each is held instead, its runtime to this checkout's bundle.
 # No sdist of cad ships: one holds no core, and a wheel built from it is refused, which is checked too.
@@ -138,8 +138,6 @@ REQUIRED=(
   "cad/_static/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
   "cad/_static/viewer/THIRD_PARTY_LICENSES.txt"
-  # The view core beside the page, its module served as any other file of the page.
-  "cad/_static/viewer/libcad/manifest.json"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad/_mcp/server.py"
   "cad/_mcp/tunnel.py"
@@ -151,14 +149,9 @@ REQUIRED=(
   "cad/_mcp/stdio/transport.py"
   "cad/_mcp/stdio/protocol.py"
   # libcad, which every kernel file is read with: its loader, OCCT's licence texts and the digest of the core's
-  # sources. The native library is the wheel's platform's (below); the page's module is the page's build's, one copy,
-  # with its manifest and the texts beside it.
+  # sources. The native library is the wheel's platform's (below).
   "cad/_libcad/__init__.py"
   "cad/_libcad/SOURCES"
-  "cad/_static/viewer/libcad/manifest.json"
-  "cad/_static/viewer/libcad/NOTICE.txt"
-  "cad/_static/viewer/libcad/LICENSE_LGPL_21.txt"
-  "cad/_static/viewer/libcad/OCCT_LGPL_EXCEPTION.txt"
   "cad/_libcad/licenses/NOTICE.txt"
   "cad/_libcad/licenses/LICENSE_LGPL_21.txt"
   "cad/_libcad/licenses/OCCT_LGPL_EXCEPTION.txt"
@@ -361,17 +354,11 @@ for wheel in "${CAD_WHEELS[@]}"; do
   "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
 
   # The core it carries: requires no libcad (no index holds one), says the licence of what it carries, carries no
-  # second copy of the page's module (cad/_libcad/modules), and the module the page's manifest names is the bytes
-  # its SHA-256 says, this tree's build of it (packages/libcad/dist/libcad.wasm), loaded as the page loads it (the ABI the page's host speaks,
-  # every function it declares: packages/libcad/tools/modules.mjs), built from this tree's core
-  # (packages/libcad/scripts/sources.py).
-  modules="$BUILD_SCRATCH/modules-$(basename "$wheel" .whl)"
-  mkdir -p "$modules"
-  "$PYTHON_BIN" - "$wheel" "$modules" "$("$PYTHON_BIN" "$REPO_ROOT/packages/libcad/scripts/sources.py")" \
-  "$REPO_ROOT/packages/libcad/dist/libcad.wasm" <<'PY' || exit 1
-import hashlib, json, sys, zipfile
-wheel, out, sources, built = sys.argv[1:5]
-folder = "cad/_static/viewer/libcad/"
+  # WebAssembly module (the pages read none: what they draw is the server's to make), and is built from this tree's
+  # core (packages/libcad/scripts/sources.py).
+  "$PYTHON_BIN" - "$wheel" "$("$PYTHON_BIN" "$REPO_ROOT/packages/libcad/scripts/sources.py")" <<'PY' || exit 1
+import sys, zipfile
+wheel, sources = sys.argv[1:3]
 with zipfile.ZipFile(wheel) as archive:
     names = set(archive.namelist())
     metadata = next(archive.read(name).decode() for name in names if name.endswith(".dist-info/METADATA"))
@@ -384,27 +371,14 @@ with zipfile.ZipFile(wheel) as archive:
     texts = [line for line in headers if line.startswith("License-File:")]
     if not any(line.endswith("LICENSE_LGPL_21.txt") for line in texts):
         sys.exit(f"{wheel}'s metadata names no LGPL text among its licence files: {texts}")
-    second = sorted(name for name in names if name.startswith("cad/_libcad/modules/"))
-    if second:
-        sys.exit(f"{wheel} carries a second copy of the page's module: {second}")
-    entry = json.loads(archive.read(folder + "manifest.json"))["module"]
-    if folder + entry["wasm"] not in names:
-        sys.exit(f"{wheel}'s {folder}manifest.json names {entry['wasm']}, which it does not carry")
-    data = archive.read(folder + entry["wasm"])
-    if hashlib.sha256(data).hexdigest() != entry["sha256"] or len(data) != entry["bytes"]:
-        sys.exit(f"{wheel}'s {entry['wasm']} is not the module its manifest names")
-    if data != open(built, "rb").read():
-        sys.exit(f"{wheel}'s {entry['wasm']} is not this tree's build of the module, {built}")
+    modules = sorted(name for name in names if name.endswith(".wasm") or name.startswith(("cad/_libcad/modules/", "cad/_static/viewer/libcad/")))
+    if modules:
+        sys.exit(f"{wheel} carries a WebAssembly module of the core, which no page reads: {modules}")
     carried = archive.read("cad/_libcad/SOURCES").decode().strip()
     if carried != sources:
         sys.exit(f"{wheel} carries the core sources' digest {carried}, not this tree's {sources}")
-    open(f"{out}/libcad.wasm", "wb").write(data)
 PY
-  node "$REPO_ROOT/packages/libcad/tools/modules.mjs" "$modules/libcad.wasm" || {
-    echo "$(basename "$wheel")'s module is not the one the page loads (above): rebuild it with packages/libcad/scripts/core.sh." >&2
-    exit 1
-  }
-  echo "$(basename "$wheel") carries its own packages, its runtime ($runtime_count entries under cad/_static) and the core: $library, the page's module, the licence texts and the sources' digest."
+  echo "$(basename "$wheel") carries its own packages, its runtime ($runtime_count entries under cad/_static) and the core: $library, the licence texts and the sources' digest."
 done
 echo "The aliases' wheels carry their dist-info alone, only cad at the release, each the same built from its sdist; a wheel of cad from its sdist is refused."
 if [ "$KEEP_WHEEL" != "1" ]; then

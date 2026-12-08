@@ -105,7 +105,6 @@ REQUIRED = (
     "cad/_static/mcp/shell.html",
     "cad/_static/mcp/app.js",
     "cad/_static/mcp/THIRD_PARTY_LICENSES.txt",
-    "cad/_static/viewer/libcad/manifest.json",
     "cad/_libcad/licenses/LICENSE_LGPL_21.txt",
 )
 with zipfile.ZipFile(sys.argv[1]) as archive:

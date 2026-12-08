@@ -63,19 +63,16 @@ def jobs_for(*paths: str) -> set[str]:
 
 
 def jobs_on(*flags: str) -> set[str]:
-    """The jobs on these flags, and the view core's module build wherever one of them takes its modules."""
+    """The jobs on these flags, and libcad's library build wherever one of them takes its library."""
     if set(flags) & set(selector.CAD_OCCT_CONSUMERS):
         flags = (*flags, "libcad_build")
     return {job for job in GATED if condition(job) in flags}
 
 
-# The jobs that call a workflow whose jobs take the view core's modules.
-CALLS_TAKING_MODULES = {job for job, body in JOBS.items()
+# The jobs that call a workflow whose jobs take libcad's native library.
+CALLS_TAKING_LIBRARY = {job for job, body in JOBS.items()
                         if (found := re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", body))
-                        and "./.github/actions/libcad-wasm" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
-# The jobs that take the view core's modules from the run (`.github/actions/libcad-wasm`), but the one that
-# builds them for it.
-MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/libcad-wasm" in body} - {"libcad-build"}
+                        and "./.github/actions/libcad-native" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
 # The jobs that take libcad's native library (`.github/actions/libcad-native`), which the run's libcad-build
 # links for every system they run on.
 LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/libcad-native" in body} - {"libcad-build"}
@@ -240,9 +237,9 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         started = set()
         for job in GATED:
             with self.subTest(job=job):
-                # The selection first; a job that takes the view core's modules, or calls a workflow that does, the
-                # job that builds them for the run too.
-                takers = MODULE_TAKERS | CALLS_TAKING_MODULES | LIBRARY_TAKERS
+                # The selection first; a job that takes libcad's library, or calls a workflow that does, the job that
+                # links it for the run too.
+                takers = CALLS_TAKING_LIBRARY | LIBRARY_TAKERS
                 needs = r"\[changes, libcad-build\]" if job in takers else "changes"
                 self.assertRegex(JOBS[job], rf"(?m)^    needs: {needs}$")
                 self.assertEqual(len(re.findall(r"(?m)^    if: ", JOBS[job])), 1)
@@ -250,22 +247,20 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                 started.add(condition(job))
         self.assertEqual(started, set(selector.FLAGS) | {"packages", "skills"})
 
-    def test_every_job_that_builds_the_page_takes_the_view_cores_modules_and_requires_them(self):
-        # The page reads every model, .xbf and STEP, with the view core: a build of it or a wheel without the
-        # modules is a broken product. Every job that bundles the page takes the run's modules first and builds the
-        # page under CAD_VIEWCORE=required, which fails without them; each consumer's flag builds them for the run.
-        # The hosted service's deploy is not among them: its pages draw a document from what the service makes and
-        # read the module only for a parameter's preview, which the service runs none of (docs/design/hosted.md).
+    def test_no_workflow_builds_or_takes_a_webassembly_module_of_libcad(self):
+        # No page reads a document with libcad: the viewer, the CAD app and the hosted site draw one from what their
+        # backend makes of it, so no job builds a module of the core, takes one, or builds the page wanting one.
         texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
                                          for name in (*REHEARSALS, "release-publish.yml")}}
         for name, text in texts.items():
-            steps = re.split(r"(?m)^      - name: ", text)
-            for at, step in enumerate(steps):
-                if "scripts/bundle/bundle.sh --clean" in step or "npm run build -w @cad/web" in step:
-                    with self.subTest(workflow=name, step=step.splitlines()[0]):
-                        self.assertIn("CAD_VIEWCORE: required", step)
-                        self.assertTrue(any("./.github/actions/libcad-wasm" in before for before in steps[:at]))
-        for job in MODULE_TAKERS | CALLS_TAKING_MODULES | LIBRARY_TAKERS:
+            with self.subTest(workflow=name):
+                self.assertNotIn("libcad-wasm", text)
+                self.assertNotIn("libcad.wasm", text)
+                self.assertNotIn("occt-wasm", text)
+        self.assertFalse((REPO_ROOT / ".github/actions/libcad-wasm").exists())
+
+    def test_every_job_that_takes_libcad_s_library_runs_after_its_build(self):
+        for job in CALLS_TAKING_LIBRARY | LIBRARY_TAKERS:
             with self.subTest(job=job):
                 self.assertIn(condition(job), selector.CAD_OCCT_CONSUMERS)
         self.assertEqual(condition("libcad-build"), "libcad_build")
@@ -312,7 +307,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                 named |= {name.strip() for name in listed.split(",")}
             return named
 
-        for job in LIBRARY_TAKERS | CALLS_TAKING_MODULES:
+        for job in LIBRARY_TAKERS | CALLS_TAKING_LIBRARY:
             called = re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", JOBS[job])
             if called:
                 text = (REPO_ROOT / called[1]).read_text(encoding="utf-8")

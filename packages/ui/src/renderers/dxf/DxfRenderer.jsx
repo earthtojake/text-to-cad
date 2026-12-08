@@ -56,9 +56,9 @@ const NO_VIEW_GROUPS = Object.freeze([]);
  * the hands are every flat view's, a board's and a schematic's (`kit/shell/FlatViewFrame.jsx`,
  * `kit/shell/useFlatView.js`): this renderer brings its canvas, its picks and its Layers.
  *
- * The picture is made in the PAGE, as a kernel document's is: the file's bytes, read through the host's documents
- * (`useDocument`: an engine's, a share's or a file's in hand, followed as it changes), drawn by the view core in a
- * Worker (`drawingReader.js`) into flat primitives, each naming its entity. This renderer never parses DXF.
+ * The picture is what the backend makes of the file, as a kernel document's is: its drawing, read through the host's
+ * documents (`useDocument`, followed as it changes) from the viewer that makes it (`drawingReader.js`), flat
+ * primitives, each naming its entity. This renderer never parses DXF.
  */
 
 const SAVE_DELAY_MS = 180;
@@ -77,9 +77,9 @@ function DxfSurface({ view, data }) {
   const mobile = useViewerMobile();
   const workspace = useViewServices({ view, data });
   const file = view.file.path;
-  // The drawing on screen, read by the page's view core and followed as it changes (`useDocument`): a later version is
-  // read behind it, and one no longer there has the host reopen it, once (the file viewer then says what became of it).
-  const read = useMemo(() => drawingReader(workspace.client.viewCore()), [workspace.client]);
+  // The drawing on screen, read from its backend and followed as it changes (`useDocument`): a later version is read
+  // behind it, and one no longer there has the host reopen it, once (the file viewer then says what became of it).
+  const read = useMemo(() => drawingReader(), []);
   const payload = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: view.reload });
   const resource = useDocumentResource(view.file, payload.version);
   const drawing = payload.value?.drawing || null;
@@ -323,11 +323,8 @@ function DxfSurface({ view, data }) {
 
   // With a drawing on screen, a failure to read the file again leaves that drawing to use.
   const shown = Boolean(drawing);
-  const openBeside = host.navigation?.openBeside;
-  const alert = useMemo(() => documentAlert(payload, { name: workspace.modelKey || file, t, drawing: true,
-    // A frame whose policy refuses the view core says so, with the host's way to the browser where it has one.
-    openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null }),
-  [payload, workspace.modelKey, file, t, openBeside, view.file.path]);
+  const alert = useMemo(() => documentAlert(payload, { name: workspace.modelKey || file, t, drawing: true }),
+  [payload, workspace.modelKey, file, t]);
   const empty = shown && !drawing.bounds;
   // Settled is this revision's drawing painted: a capture waits out an update.
   const ready = shown && !loading && !payload.updating && !alert;

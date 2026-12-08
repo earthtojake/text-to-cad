@@ -1,6 +1,6 @@
 """Where the core's time goes, and what a cheaper variant changes. Builds with -DCAD_PROFILE export cad_profile.
 
-    python tools/profile.py run --native LIB.so [--runs 2] OUT.json FILE.xbf [...]   (tools/variants.sh native builds LIB)
+    python tools/profile.py run --native LIB.so [--runs 2] OUT.json FILE.xbf [...]   (tools/variants.sh builds LIB)
     python tools/profile.py diff BASE_DIR VARIANT_DIR [MODEL ...]
     python tools/profile.py table OUT.json [...]
 

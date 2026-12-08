@@ -15,22 +15,21 @@ export interface DocumentReadContext<T> {
   previousDocuments: readonly CadDocument[];
   signal: AbortSignal;
   onProgress(progress: Record<string, unknown>): void;
-  nearMemory(near: boolean): void;
   preview?: boolean;
 }
 
 /**
  * ONE reader per document type: what a renderer draws, made of a `CadDocument`'s files (`document.read(name)`) and
  * nothing else of its backend. It never knows where the document came from; it may reuse `previous`'s work; it
- * throws what it cannot read (a refusal of the bytes themselves carries a `view-core-*` code: `finalForBytes`).
+ * throws what it cannot read (a refusal of what it was made of carries a code: `finalForBytes`).
  */
 export type DocumentReader<T> = (document: CadDocument, context: DocumentReadContext<T>) => Promise<T>;
 
 /**
- * What `useDocument`'s `adopt` is handed with a value going on screen: `fail(error)`, the value broke after it was
- * drawn (faulted until Retry); `moved()`, a read the value made since found its file moved or gone (open and read again).
+ * What `useDocument`'s `adopt` is handed with a value going on screen: `moved()`, a read the value made since found its
+ * file moved or gone (open and read again).
  */
-export interface DocumentAdoptActions { fail(error: unknown): void; moved(): void }
+export interface DocumentAdoptActions { moved(): void }
 
 /** What `useDocument` takes. */
 export interface DocumentOptions<T> {
@@ -64,12 +63,10 @@ export interface DocumentLoad<T> {
   busy: boolean;
   /** A new version is read behind the value on screen. */
   updating: boolean;
-  /** Before the first value: the read's phase, a backend's frame, and past a long read how long, `nearMemory` and `stop()`. */
+  /** Before the first value: the read's phase, a backend's frame, and past a long read how long and `stop()`. */
   progress: Record<string, unknown> | null;
   /** What failed: the open or the first read (nothing on screen), or a later version (`version`: the value on screen kept). */
   failure: { error: any; version: string; retryable: boolean; stopped: boolean } | null;
-  /** The value on screen broke after it was drawn (its reader's core lost it), else null. */
-  faulted: unknown;
   /** The document is no longer there: the host is asked to reload. */
   gone: boolean;
   /** The preview drawn now (its document's id), else null. */

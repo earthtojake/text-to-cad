@@ -1,5 +1,5 @@
-// One part's tessellation as the view core makes it from a document's bytes in the page (`xbfDocument.js`), and as
-// the engine's mesher writes it (`cad/_engine/mesh.py`, `Mesh.to_bytes`): the XBM2 format. It is read as typed-array
+// One part's tessellation as a page reads it from its backend (`xbfDocument.js`), written by libcad's reader or
+// the engine's mesher (`cad/_engine/mesh.py`, `Mesh.to_bytes`): the XBM2 format. It is read as typed-array
 // views over the bytes, no parse and no copy. A face is a
 // range of the index buffer, an edge a range of the polyline buffer, a vertex a row of the
 // vertex table; every element is named by its ordinal, the part's `TopExp.MapShapes` ordinal,

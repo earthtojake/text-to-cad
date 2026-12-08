@@ -1,8 +1,7 @@
 // The xbf family's loader and scene builder over a document the engine wrote: `__fixtures__/bracket`
-// is a document's structure and its two part buffers, as the view core derives them from its `.xbf`, for a
-// tiny model (a filleted plate with a painted top face and a hole, and two instances of one peg). The core
-// is a stand-in that answers them (`__fixtures__/served.js`); the browser suite reads a real `.xbf`
-// through the real module.
+// is a document's structure and its two part buffers, as the engine makes them of its `.xbf`, for a
+// tiny model (a filleted plate with a painted top face and a hole, and two instances of one peg). Its backend is a
+// stand-in that answers them (`__fixtures__/served.js`); the browser suite reads a real `.xbf` through the real viewer.
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -19,8 +18,8 @@ import { isKitScene } from "../viewer/sceneContract.js";
 import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { loadXbfDocument, placeXbfFacts } from "./xbfDocument.js";
-import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
-import { VIEW_CORE_UNREADABLE, createViewCore } from "./libcad.js";
+import { ENGINE_ENVIRONMENT, engine as served } from "./__fixtures__/served.js";
+import { DOCUMENT_UNREADABLE } from "../unreadable.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 import { parseXbfLook, provideXbfLookEnvironment, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
 import { XBF_EDGE_CLASS, readXbmPart, xbmTriangleFaceRows, xbmUnmeshedFaces } from "./xbm.js";
@@ -40,10 +39,10 @@ function partBytes(key) {
   return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength);
 }
 
-/** An engine that serves the fixture (`structure`, its parts, `parts` overriding some), its core the fixture's. */
+/** An engine that serves the fixture (`structure`, its parts, `parts` overriding some) and makes what a page draws of it. */
 const engine = ({ structure = STRUCTURE, ...rest } = {}) => served({ structure, partOf: partBytes, ...rest });
-/** A fixture document read as the page reads one, by the view core it comes with. */
-const read = ({ served: document, core }, options = {}) => loadXbfDocument(document, { core, ...options });
+/** A fixture document read as the page reads one, from what its backend makes of it. */
+const read = ({ served: document }, options = {}) => loadXbfDocument(document, options);
 
 const LOOK = Object.freeze({
   materialSettings: { defaultColor: "#b6c4ce", fillColors: ["#b6c4ce", "#f4a7a7"], cycleColors: false, overrideSourceColors: false,
@@ -76,33 +75,35 @@ test("a buffer that is not XBM2 is refused, by what is wrong with it", () => {
   assert.throws(() => readXbmPart(new ArrayBuffer(80)), /magic/);
 });
 
-test("a document is its .xbf, read once, and one mesh per part key, however many instances share it", async () => {
-  const { asked, core, served: document0 } = engine();
-  const document = await loadXbfDocument(document0, { core });
+// What a document's structure is named by: its file's version and the name it is read under.
+const STRUCTURE_ID = `xbf:${STRUCTURE.version}:abc123`;
+const meshId = (key, structure = STRUCTURE) => `${key}@${structure.tessellation ?? ""}`;
+const json = value => new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value)).buffer;
+
+test("a document is read from what its backend makes of it alone: its structure, then every part's mesh in one read, its file never", async () => {
+  const fixture = engine();
+  const progress = [];
+  const document = await read(fixture, { onProgress: each => progress.push(each) });
+  assert.deepEqual(fixture.store.asked, [["structure", [STRUCTURE_ID]], ["mesh", [meshId(PLATE.key), meshId(PEG.key)]]],
+    "its structure by the version its file is, then every part's mesh, in one read: three instances, two parts");
+  assert.deepEqual(fixture.asked, [], "its file is never read");
   assert.equal(document.version, STRUCTURE.version, "the version its document named");
   assert.equal(document.parts.size, 2);
-  assert.deepEqual(asked, ["abc123.xbf"], "its own file is read, once: nothing else, no look");
-  assert.deepEqual(core.asked.filter(([op]) => op === "mesh").map(([, index]) => index).sort(), [0, 1], "three instances, two parts");
-  assert.deepEqual(core.opened.map(({ stem }) => stem), ["abc123"], "opened once, under its file's stem");
-  assert.match(core.opened[0].digest, /^[0-9a-f]{64}$/, "by its bytes' digest, which the core names it by");
-  assert.deepEqual([document.load.opened, document.load.sourceBytes, document.load.structureFrom], [true, core.opened[0].bytes, "core"]);
-  assert.deepEqual(document.load.from, { disk: 0, service: 0, core: 2 });
+  assert.deepEqual([document.load.structureFrom, document.load.from, document.load.cached.sort()],
+    ["disk", { disk: 2 }, [PLATE.key, PEG.key].sort()]);
+  assert.deepEqual(progress.at(-1), { phase: "geometry", done: 2, total: 2 });
+  assert.deepEqual(document.parts.get(PEG.key).mesh.positions, readXbmPart(partBytes(PEG.key)).positions, "the same mesh, read from its bytes");
   assert.deepEqual(document.source, { doc: "abc123", kind: "xbf", file: "abc123.xbf", fileVersion: STRUCTURE.version });
   document.release();
-  assert.equal(core.held, 0, "the core lets the document go with it");
-  // Any backend's document is read alike: files in hand, by their read alone, at their own version.
-  const bytes = await document0.read("abc123.xbf");
-  const held = await loadXbfDocument({ id: "in-hand", kind: "xbf", name: "abc123.xbf", version: "v", files: [{ name: "abc123.xbf", size: bytes.byteLength, version: "v" }],
-    read: async () => bytes.slice() }, { core });
-  assert.deepEqual([held.parts.size, held.version], [2, "v"]);
-  held.release();
-  await assert.rejects(loadXbfDocument({ id: "none", kind: "xbf", name: "none.xbf", files: [] }, { core }), /own file/, "a document is read from its own file");
-  await assert.rejects(loadXbfDocument(document0, {}), /view core/, "by the page's view core");
+  // A document whose backend makes none of it is not read here: a file in hand, or one its backend gives no version.
+  const { derived: _none, ...inHand } = fixture.served;
+  await assert.rejects(loadXbfDocument(inHand), /abc123\.xbf is read from what its backend makes of it/);
+  await assert.rejects(loadXbfDocument({ ...fixture.served, files: [{ ...fixture.served.files[0], version: "" }] }), /makes none of it/);
+  await assert.rejects(loadXbfDocument({ id: "none", kind: "xbf", name: "none.xbf", files: [] }), /own file/);
 });
 
-test("a new version meshes the parts it changed and keeps the rest, buffers and geometry alike", async () => {
-  const first = engine();
-  const v1 = await read(first);
+test("a new version reads the parts it changed and keeps the rest, buffers and geometry alike", async () => {
+  const v1 = await read(engine());
   const scene1 = createXbfScene(THREE, v1);
   // An edit to the plate: its key changes; the pegs' does not.
   const edited = structuredClone(STRUCTURE);
@@ -110,10 +111,9 @@ test("a new version meshes the parts it changed and keeps the rest, buffers and 
   edited.prototypes[0].key = "edited-plate";
   const second = engine({ structure: edited, parts: { "edited-plate": partBytes(PLATE.key) } });
   const v2 = await read(second, { previous: v1 });
-  assert.deepEqual(v2.load.derived, ["edited-plate"]);
-  assert.deepEqual(second.core.asked.filter(([op]) => op === "mesh"), [["mesh", 0]], "the core meshes the plate alone");
-  assert.deepEqual(v2.load.kept, [PEG.key]);
-  assert.equal(v2.parts.get(PEG.key), v1.parts.get(PEG.key), "the same part, its buffer not derived again");
+  assert.deepEqual([v2.load.kept, v2.load.cached], [[PEG.key], ["edited-plate"]]);
+  assert.deepEqual(second.store.asked[1], ["mesh", [meshId("edited-plate")]], "the plate alone is read");
+  assert.equal(v2.parts.get(PEG.key), v1.parts.get(PEG.key), "the same part, its buffer not read again");
   const scene2 = createXbfScene(THREE, v2);
   const pegGeometry = scene => scene.object3D.children[1].children[0].children.find(child => child.isMesh).geometry;
   assert.equal(pegGeometry(scene2), pegGeometry(scene1), "the unchanged part's geometry is the one already uploaded");
@@ -127,304 +127,93 @@ test("a new version meshes the parts it changed and keeps the rest, buffers and 
   assert.equal(disposed, 1, "the last holder releases it");
 });
 
-test("a document read keeps nothing only its read needed, and one let go holds neither its parts nor its core document", async () => {
+test("a document read keeps nothing only its read needed, and one let go holds none of its parts", async () => {
   // What a read reports to: a document that kept its callback would keep whatever that reaches (a page's version
   // before, its scene), however many versions on. Counted after a full collection (`queryObjects`), not waited on.
   class Listener { report() {} }
   const reporting = listener => progress => listener.report(progress);
-  const first = engine();
-  const v1 = await read(first, { onProgress: reporting(new Listener()) });
+  const v1 = await read(engine(), { onProgress: reporting(new Listener()) });
   const v2 = await read(engine(), { previous: v1, onProgress: reporting(new Listener()) });
   assert.equal(queryObjects(Listener), 0, "neither version keeps the callback its read reported to");
-  assert.deepEqual([v1.parts.size, first.core.held], [2, 1]);
-  assert.equal("bytes" in v1, false, "the file's bytes are the core's while it holds the document, never the page's document's");
+  assert.equal(v1.parts.size, 2);
   v1.release();
-  assert.deepEqual([v1.parts.size, first.core.held], [0, 0], "let go: no parts, no core document");
+  assert.equal(v1.parts.size, 0, "let go: no parts");
   assert.equal(v2.parts.size, 2, "the version after keeps the parts it shares");
   v2.release();
 });
 
-test("a part is kept by the tessellation it was meshed at: one of another is meshed again", async () => {
-  const coarse = engine({ structure: { ...STRUCTURE, tessellation: "0.5-28.5", version: "coarse" } });
-  const v1 = await read(coarse);
-  const fine = engine({ structure: { ...STRUCTURE, tessellation: "0.25-28.5", version: "fine" } });
-  const v2 = await read(fine, { previous: v1 });
-  assert.deepEqual(v2.load.kept, [], "a core of another tessellation: every part meshed again");
-  assert.deepEqual(v2.load.derived.sort(), [PLATE.key, PEG.key].sort());
+test("a part is kept by the tessellation it was meshed at: one of another is read again", async () => {
+  const v1 = await read(engine({ structure: { ...STRUCTURE, tessellation: "0.5-28.5", version: "coarse" } }));
+  const v2 = await read(engine({ structure: { ...STRUCTURE, tessellation: "0.25-28.5", version: "fine" } }), { previous: v1 });
+  assert.deepEqual(v2.load.kept, [], "another tessellation: every part read again");
+  assert.deepEqual(v2.load.cached.sort(), [PLATE.key, PEG.key].sort());
   v1.release();
   v2.release();
 });
 
-// What a document's structure is named by: its file's version and the name it is read under.
-const STRUCTURE_ID = `xbf:${STRUCTURE.version}:abc123`;
-const meshId = (key, structure = STRUCTURE) => `${key}@${structure.tessellation ?? ""}`;
-const json = value => new TextEncoder().encode(typeof value === "string" ? value : JSON.stringify(value)).buffer;
-
-/**
- * A backend that makes what a page draws of its document (`CadDerivedStore` with `makes`: a stand-in for a local
- * viewer's, which answers a piece it is still making once it is made), over `held` (by `kind/id`): each read it was
- * asked in `asked`, each piece told as it comes (`onFound`).
- */
-function madeStore({ held = new Map() } = {}) {
-  const asked = [];
-  return {
-    asked, held, name: "disk", makes: true,
-    async read(producer, kind, ids, { onFound } = {}) {
-      asked.push([producer, kind, [...ids]]);
-      const found = ids.map(id => held.get(`${kind}/${id}`));
-      found.forEach((piece, index) => { if (piece !== undefined) onFound?.(index, piece); });
-      return found;
-    },
-  };
-}
-const heldFor = (structure = STRUCTURE) => new Map([[`structure/${STRUCTURE_ID}`, json(structure)],
-  [`mesh/${meshId(PLATE.key)}`, partBytes(PLATE.key)], [`mesh/${meshId(PEG.key)}`, partBytes(PEG.key)]]);
-/** A fixture engine whose document carries `store` as its own. */
-const engineWith = (store, options = {}) => {
-  const made = engine(options);
-  made.served.derived = store;
+/** A fixture engine whose backend holds `pieces` (by `kind/id`) in place of what it would make. */
+const engineHolding = (pieces) => {
+  const made = engine();
+  made.store.pieces.clear();
+  for (const [name, bytes] of pieces) made.store.pieces.set(name, bytes);
   return made;
 };
-
-test("a document whose backend makes what it lacks is read from it alone: its file is not read and the core opens nothing", async () => {
-  const backend = madeStore({ held: heldFor() });
-  const first = engineWith(backend);
-  const progress = [];
-  const v1 = await read(first, { onProgress: each => progress.push(each) });
-  assert.deepEqual(backend.asked, [["", "structure", [STRUCTURE_ID]], ["", "mesh", [meshId(PLATE.key), meshId(PEG.key)]]],
-    "its structure by the version its file is, then every part's mesh, in one read, under no module's name");
-  assert.deepEqual([first.asked, first.core.opened, first.core.asked], [[], [], []], "its file not read, the core asked nothing");
-  assert.deepEqual([v1.load.structureFrom, v1.load.from.disk, v1.load.opened, v1.load.derived, v1.load.cached.sort()],
-    ["disk", 2, false, [], [PLATE.key, PEG.key].sort()]);
-  assert.deepEqual(progress.at(-1), { phase: "geometry", done: 2, total: 2 });
-  assert.deepEqual(v1.parts.get(PEG.key).mesh.positions, readXbmPart(partBytes(PEG.key)).positions, "the same mesh, read from its bytes");
-  // A new version reads the parts it does not hold, and keeps the rest.
-  const edited = structuredClone(STRUCTURE);
-  edited.version = "2-2";
-  edited.prototypes[0].key = "edited-plate";
-  const next = madeStore({ held: new Map([[`structure/xbf:2-2:abc123`, json(edited)], [`mesh/${meshId("edited-plate")}`, partBytes(PLATE.key)]]) });
-  const v2 = await read(engineWith(next, { structure: edited }), { previous: v1 });
-  assert.deepEqual([v2.load.kept, v2.load.cached], [[PEG.key], ["edited-plate"]]);
-  assert.deepEqual(next.asked[1], ["", "mesh", [meshId("edited-plate")]]);
-  v1.release();
-  v2.release();
-});
+const heldFor = (structure = STRUCTURE) => new Map([[`structure/${STRUCTURE_ID}`, json(structure)],
+  [`mesh/${meshId(PLATE.key)}`, partBytes(PLATE.key)], [`mesh/${meshId(PEG.key)}`, partBytes(PEG.key)]]);
 
 test("a piece its backend has none of is the version moved, one that does not read the document unreadable, and a refusal is the read's", async () => {
   const moved = error => error.code === "cad-document-moved";
-  await assert.rejects(read(engineWith(madeStore())), moved, "no structure of this version");
+  await assert.rejects(read(engineHolding(new Map())), moved, "no structure of this version");
   const lacking = heldFor();
   lacking.delete(`mesh/${meshId(PEG.key)}`);
-  const without = engineWith(madeStore({ held: lacking }));
-  await assert.rejects(read(without), error => moved(error) && error.message.includes(PEG.key), "no mesh of one of its parts");
-  assert.equal(without.core.held, 0);
-  const nan = heldFor();
-  nan.set(`structure/${STRUCTURE_ID}`, json('{"prototypes":[],"instances":[{"matrix":[NaN]}]}'));
-  await assert.rejects(read(engineWith(madeStore({ held: nan }))), error => error.code === VIEW_CORE_UNREADABLE
-    && /its structure is not one/.test(error.message));
+  await assert.rejects(read(engineHolding(lacking)), error => moved(error) && error.message.includes(PEG.key), "no mesh of one of its parts");
+  // A structure with a number it could not write (as an unchecked writer leaves NaN), or that places an instance at a
+  // non-finite point (an overflow written as a huge number), or whose prototype has no index and key, is refused.
+  for (const [text, said] of [['{"prototypes":[],"instances":[{"matrix":[NaN]}]}', /its structure is not one/],
+    [JSON.stringify({ ...STRUCTURE, instances: STRUCTURE.instances.map(instance => ({ ...instance, matrix: instance.matrix?.map(() => 0) })) })
+      .replace(/"matrix":\[0/, '"matrix":[1e999'), /placement is not finite/],
+    [JSON.stringify({ ...STRUCTURE, prototypes: [{ key: PEG.key }] }), /a prototype has no index and key/]]) {
+    const broken = heldFor();
+    broken.set(`structure/${STRUCTURE_ID}`, json(text));
+    await assert.rejects(read(engineHolding(broken)), error => error.code === DOCUMENT_UNREADABLE && !(error instanceof SyntaxError)
+      && /abc123 cannot be read in this page: /.test(error.message) && said.test(error.message));
+  }
   const bad = partBytes(PEG.key).slice(0);
   readXbmPart(bad).positions[4] = Number.NaN;
+  assert.throws(() => readXbmPart(bad), /positions hold a number that is not finite/);
   const torn = heldFor();
   torn.set(`mesh/${meshId(PEG.key)}`, bad);
-  await assert.rejects(read(engineWith(madeStore({ held: torn }))), error => error.code === VIEW_CORE_UNREADABLE
+  await assert.rejects(read(engineHolding(torn)), error => error.code === DOCUMENT_UNREADABLE
     && new RegExp(`its part ${PEG.key} is not a mesh`).test(error.message));
-  const refusal = Object.assign(new Error("abc123.xbf is an xbf/8 file"), { code: VIEW_CORE_UNREADABLE });
-  const refusing = { ...madeStore(), read: async () => { throw refusal; } };
-  await assert.rejects(read(engineWith(refusing)), error => error === refusal);
+  const refusal = Object.assign(new Error("abc123.xbf is an xbf/8 file"), { code: DOCUMENT_UNREADABLE });
+  const refusing = engine();
+  refusing.served.derived = { ...refusing.store, read: async () => { throw refusal; } };
+  await assert.rejects(read(refusing), error => error === refusal);
 });
 
-test("an element's facts of a document its backend made are read from it, a part's whole table at its first pick, and an export is its backend's", async () => {
-  const held = heldFor();
+test("an element's facts are read from its backend, a part's whole table at its first pick, and an export is its backend's", async () => {
   const table = { faces: { 1: { kind: "face", ordinal: 1, area: 40 } }, edges: { 2: { kind: "edge", ordinal: 2, length: 5 } }, vertices: {} };
+  const held = heldFor();
   held.set(`elements/${meshId(PEG.key)}`, json(table));
-  const backend = madeStore({ held });
-  const first = engineWith(backend);
+  const first = engineHolding(held);
   const exported = [];
   first.served.exports = { formats: ["stl"], async bytes(format) { exported.push(format); return Uint8Array.of(7); } };
   const v1 = await read(first);
-  const stop = v1.onCoreFailure(() => {});
-  await new Promise(resolve => setTimeout(resolve, 5));
-  assert.deepEqual([first.asked, first.core.held], [[], 0], "listening for the core's failure opens nothing");
-  stop();
   const picks = await Promise.all([v1.facts(PEG.key, "edge", 2), v1.facts(PEG.key, "edge", 2), v1.facts(PEG.key, "face", 1)]);
   assert.deepEqual(picks, [table.edges[2], table.edges[2], table.faces[1]]);
-  assert.deepEqual(backend.asked.filter(([, kind]) => kind === "elements"), [["", "elements", [meshId(PEG.key)]]],
+  assert.deepEqual(first.store.asked.filter(([kind]) => kind === "elements"), [["elements", [meshId(PEG.key)]]],
     "the part's table asked once, as its mesh is named");
-  assert.deepEqual([first.asked, first.core.opened.length, first.core.asked], [[], 0, []], "its file not read, the core asked nothing");
   await assert.rejects(v1.facts(PEG.key, "vertex", 9), error => error.status === 404, "an element its table has none of");
   await assert.rejects(v1.facts(PLATE.key, "face", 1), error => error.code === "cad-document-moved", "a part its backend has no table of");
-  // An export is written by the backend: the page opens nothing for it.
+  await assert.rejects(v1.facts(PLATE.key, "solid", 1), /face, an edge or a vertex/);
+  await assert.rejects(v1.facts("no-such-key", "face", 1), /no part no-such-key/);
+  // An export is written by its backend; a document whose backend writes none has none.
   assert.deepEqual([...await v1.exportBytes("stl")], [7]);
-  assert.deepEqual([exported, first.asked, first.core.opened.length], [["stl"], [], 0], "its file not read, the core asked nothing");
+  assert.deepEqual([exported, first.asked], [["stl"], []], "its file not read");
   v1.release();
-  assert.equal(first.core.held, 0);
-});
-
-/**
- * A document's own store of pieces (`CadDerivedStore`: a stand-in for a hosted revision's), over `held` (by
- * `producer/kind/id`): each read it was asked in `asked`.
- */
-function serviceStore({ held = new Map() } = {}) {
-  const asked = [];
-  return {
-    asked, held, name: "service",
-    async read(producer, kind, ids) {
-      asked.push([kind, [...ids]]);
-      return ids.map(id => held.get(`${producer}/${kind}/${id}`));
-    },
-  };
-}
-
-test("a document's own store is looked in first, a piece at a time, under the module that reads it: the core derives the rest", async () => {
-  const first = engine();
-  const producer = await first.core.id();
-  const service = serviceStore({ held: new Map([[`${producer}/structure/${STRUCTURE_ID}`, json(STRUCTURE)],
-    [`${producer}/mesh/${meshId(PEG.key)}`, partBytes(PEG.key)]]) });
-  const second = engineWith(service, { core: first.core });
-  const v2 = await read(second);
-  assert.deepEqual([v2.load.structureFrom, v2.load.cached, v2.load.derived, v2.load.from],
-    ["service", [PEG.key], [PLATE.key], { disk: 0, service: 1, core: 1 }]);
-  // Its structure confirmed (a store's is the core's to confirm before it meshes by it), then the one part meshed.
-  assert.deepEqual(first.core.asked, [["structure"], ["mesh", 0]]);
-  assert.deepEqual(service.asked, [["structure", [STRUCTURE_ID]], ["mesh", [meshId(PLATE.key), meshId(PEG.key)]]]);
-  v2.release();
-  // A store that fails is a miss, never the document's error.
-  const failing = { name: "service", read: async () => { throw new Error("the service is away"); } };
-  const v3 = await read(engineWith(failing));
-  assert.deepEqual([v3.load.derived.length, v3.load.from.core, v3.parts.size], [2, 2, 2]);
-  v3.release();
-  // A core whose module cannot be named has no pieces to ask a document's store for: it is not asked.
-  const unnamed = engine();
-  unnamed.core.id = async () => { throw new Error("no manifest"); };
-  const untouched = serviceStore();
-  unnamed.served.derived = untouched;
-  const v4 = await read(unnamed);
-  assert.deepEqual([v4.parts.size, untouched.asked], [2, []]);
-  v4.release();
-});
-
-test("a document whose every piece its store holds is drawn before, and without, any byte of the view core's module", async () => {
-  // The page's own core, named by its manifest: what its store keeps is read under that name. Its module is asked for
-  // once the document is drawn, in the background: here its bytes never arrive, and the document is drawn all the same.
-  const id = "ab".repeat(32);
-  let fetched = 0;
-  const core = createViewCore({ probe: async () => null, createWorker: () => { throw new Error("nothing is derived here"); },
-    load: async () => ({ id, wasm: () => { fetched += 1; return new Promise(() => {}); } }) });
-  const service = serviceStore({ held: new Map([[`${id}/structure/${STRUCTURE_ID}`, json(STRUCTURE)],
-    [`${id}/mesh/${meshId(PLATE.key)}`, partBytes(PLATE.key)], [`${id}/mesh/${meshId(PEG.key)}`, partBytes(PEG.key)]]) });
-  const drawn = await loadXbfDocument(engineWith(service).served, { core, look: null });
-  assert.deepEqual([drawn.load.structureFrom, drawn.load.from, drawn.load.opened, drawn.parts.size, fetched],
-    ["service", { disk: 0, service: 2, core: 0 }, false, 2, 1]);
-  drawn.release();
-  core.dispose();
-});
-
-test("the view core's module is asked for beside the store's reads: at the first part none holds, before the rest are read; else once drawn", async () => {
-  // More parts than one read of the store asks for (128), so a part none holds is met while others are still to read.
-  const many = { ...STRUCTURE, prototypes: Array.from({ length: 130 }, (_, index) => ({ ...(index ? PEG : PLATE), index, key: `part-${index}` })) };
-  const readOf = async (none) => {
-    const order = [];
-    const core = fakeCore({ partOf: () => partBytes(PEG.key) });
-    core.prefetch = () => order.push("module");
-    const open = core.open.bind(core);
-    core.open = (...args) => { order.push("open"); return open(...args); };
-    const id = await core.id();
-    const held = new Map([[`${id}/structure/${STRUCTURE_ID}`, json(many)]]);
-    for (const prototype of many.prototypes) if (prototype.key !== none) held.set(`${id}/mesh/${meshId(prototype.key, many)}`, partBytes(PEG.key));
-    const service = serviceStore({ held });
-    const store = { ...service, async read(producer, kind, ids) { order.push(`${kind} ${ids.length}`); return service.read(producer, kind, ids); } };
-    const drawn = await loadXbfDocument(engineWith(store, { structure: many, core }).served, { core, look: null });
-    order.push("drawn");
-    drawn.release();
-    return order;
-  };
-  assert.deepEqual(await readOf("part-3"), ["structure 1", "mesh 128", "module", "mesh 2", "open", "drawn"],
-    "asked at the first miss, while the second read is yet to come, and once");
-  assert.deepEqual(await readOf(null), ["structure 1", "mesh 128", "mesh 2", "module", "drawn"],
-    "every part held: asked once drawn, never before, and never awaited");
-});
-
-test("a file its backend gives no version is opened, its structure asked of no store", async () => {
-  const unversioned = engineWith(serviceStore());
-  unversioned.served.files = [{ ...unversioned.served.files[0], version: "" }];
-  const v1 = await read(unversioned);
-  assert.deepEqual([v1.load.structureCached, v1.load.opened, unversioned.asked], [false, true, ["abc123.xbf"]]);
-  assert.deepEqual(unversioned.served.derived.asked.map(([kind]) => kind), ["mesh"], "its parts are named by their geometry");
-  v1.release();
-});
-
-/** A fixture core whose open document answers `change(document)`'s methods in place of its own. */
-const alteredCore = change => {
-  const core = fakeCore({ partOf: partBytes });
-  const open = core.open.bind(core);
-  return Object.assign(core, { open: async (...args) => ({ ...(await open(...args)), ...change(await open(...args)) }) });
-};
-
-test("a structure the core wrote a non-finite number in refuses the document, as the core's refusals are", async () => {
-  // The core's JSON with a number it could not write: as an unchecked writer leaves NaN.
-  const core = alteredCore(() => ({ structureBytes: async () => new TextEncoder().encode('{"prototypes":[],"instances":[{"matrix":[NaN]}]}') }));
-  await assert.rejects(read(engine({ core })), error => error.code === VIEW_CORE_UNREADABLE
-    && !(error instanceof SyntaxError) && /abc123 cannot be read in this page: .*its structure is not one/.test(error.message));
-  // One that parses but places an instance at a non-finite point (an overflow written as a huge number) is refused too.
-  const huge = alteredCore(() => ({ structureBytes: async () => new TextEncoder().encode(JSON.stringify({ ...STRUCTURE,
-    instances: STRUCTURE.instances.map(instance => ({ ...instance, matrix: instance.matrix?.map(() => 0) })) })
-    .replace(/"matrix":\[0/, '"matrix":[1e999')) }));
-  await assert.rejects(read(engine({ core: huge })), error => error.code === VIEW_CORE_UNREADABLE
-    && /placement is not finite/.test(error.message));
-});
-
-test("a stored structure is the core's to confirm before it meshes by its indices: another is read again by the core's", async () => {
-  const storeOf = async (structure, core) => serviceStore({ held: new Map([[`${await core.id()}/structure/${STRUCTURE_ID}`, json(structure)]]) });
-  // Kept by a release whose numbers said the same and whose bytes did not: its parts' indices the other way round.
-  const swapped = { ...STRUCTURE, prototypes: [{ ...PLATE, index: PEG.index }, { ...PEG, index: PLATE.index }] };
-  const reading = engine();
-  reading.served.derived = await storeOf(swapped, reading.core);
-  const document = await read(reading);
-  assert.equal(document.load.structureFrom, "core", "the core's structure, not the store's");
-  assert.deepEqual(document.structure.prototypes.map(({ key, index }) => [key, index]),
-    STRUCTURE.prototypes.map(({ key, index }) => [key, index]));
-  // Each part meshed by its own index, once: none under another's key.
-  assert.deepEqual(reading.core.asked.filter(([op]) => op === "mesh").map(([, index]) => index).sort(), [0, 1]);
-  for (const prototype of [PLATE, PEG]) {
-    assert.equal(document.parts.get(prototype.key).bytes, partBytes(prototype.key).byteLength, prototype.key);
-  }
-  document.release();
-  // The same structure as the core's: read from the store, the core asked for its own once, to confirm it.
-  const confirming = engine();
-  confirming.served.derived = await storeOf(STRUCTURE, confirming.core);
-  const confirmed = await read(confirming);
-  assert.equal(confirmed.load.structureCached, true);
-  assert.deepEqual(confirming.core.asked.filter(([op]) => op === "structure"), [["structure"]]);
-  confirmed.release();
-});
-
-test("a part whose buffer holds a non-finite number refuses the document; a store's broken structure or part is derived again", async () => {
-  const bad = partBytes(PEG.key).slice(0);
-  const part = readXbmPart(bad);
-  part.positions[4] = Number.NaN;
-  assert.throws(() => readXbmPart(bad), /positions hold a number that is not finite/);
-  await assert.rejects(read(engine({ parts: { [PEG.key]: bad } })), error => error.code === VIEW_CORE_UNREADABLE
-    && new RegExp(`its part ${PEG.key} is not a mesh`).test(error.message));
-  // A structure a store holds that does not read (a torn write), or is not of this page's shape (a prototype with no
-  // index or key), is the core's to answer, never a failed read.
-  for (const structure of ['{"prototypes":', ...[{ key: PEG.key }, { index: 0 }, { index: -1, key: PEG.key }, { index: 0.5, key: PEG.key }]
-    .map(prototype => ({ ...STRUCTURE, prototypes: [prototype] }))]) {
-    const derived = engine();
-    derived.served.derived = serviceStore({ held: new Map([[`${await derived.core.id()}/structure/${STRUCTURE_ID}`, json(structure)]]) });
-    const document = await read(derived);
-    assert.equal(document.load.structureCached, false, JSON.stringify(structure));
-    assert.deepEqual(derived.core.asked[0], ["structure"]);
-    document.release();
-  }
-  // A part a store holds that does not read is the core's to mesh again, and the others are still the store's.
-  const patched = engine();
-  const id = await patched.core.id();
-  patched.served.derived = serviceStore({ held: new Map([[`${id}/structure/${STRUCTURE_ID}`, json(STRUCTURE)],
-    [`${id}/mesh/${meshId(PLATE.key)}`, partBytes(PLATE.key)], [`${id}/mesh/${meshId(PEG.key)}`, bad]]) });
-  const mended = await read(patched);
-  assert.deepEqual([mended.load.cached, mended.load.derived, mended.load.structureCached], [[PLATE.key], [PEG.key], true]);
-  assert.deepEqual(patched.core.asked, [["structure"], ["mesh", 1]], "opened for the one part, which alone it meshed, its structure confirmed");
-  mended.release();
+  const bare = await read(engine());
+  await assert.rejects(bare.exportBytes("stl"), /abc123\.xbf has no exports/);
+  bare.release();
 });
 
 test("a document's structure keeps the parameters its file records as they are: what a live worker says of them is the page's to join", async () => {
@@ -1057,9 +846,8 @@ test("a highlight's screen-space lines are registered with the viewport showing 
   document.release();
 });
 
-test("a sibling draws the same geometry with its own objects; facts are asked of the core", async () => {
+test("a sibling draws the same geometry with its own objects; facts are asked of its backend once", async () => {
   const fixture = engine();
-  const { core } = fixture;
   const document = await read(fixture);
   const scene = createXbfScene(THREE, document);
   scene.setHiddenParts(["i2"]);
@@ -1071,7 +859,7 @@ test("a sibling draws the same geometry with its own objects; facts are asked of
   sibling.dispose();
   assert.deepEqual(await document.facts(PLATE.key, "face", 3), { kind: "face", ordinal: 3, area: 12.5 });
   assert.deepEqual(await document.facts(PLATE.key, "face", 3), { kind: "face", ordinal: 3, area: 12.5 });
-  assert.deepEqual(core.asked.filter(([op]) => op === "fact"), [["fact", 0, "face", 3]], "asked once, by the part's index");
+  assert.deepEqual(fixture.store.asked.filter(([kind]) => kind === "elements"), [["elements", [meshId(PLATE.key)]]], "its part's table, once");
   await assert.rejects(document.facts(PLATE.key, "solid", 1), /face, an edge or a vertex/);
   await assert.rejects(document.facts("no-such-key", "face", 1), /no part no-such-key/);
   scene.dispose();
@@ -1092,12 +880,10 @@ test("the look is the page's own: its record of the engine's and the image its h
   assert.equal(environmentReads, reads, "its image read once");
   v1.release();
   v2.release();
-  // A page whose host provides no image, or whose image does not read: the document says so, and lets the core's go.
+  // A page whose host provides no image, or whose image does not read: the document says so.
   provideXbfLookEnvironment(null);
-  const lookless = engine();
   try {
-    await assert.rejects(read(lookless), /holds no copy of the look's environment image/);
-    assert.equal(lookless.core.held, 0, "a document that does not open lets the core's go");
+    await assert.rejects(read(engine()), /holds no copy of the look's environment image/);
     provideXbfLookEnvironment(async () => { throw new Error("the image did not come"); });
     await assert.rejects(read(engine()), /the image did not come/);
   } finally {
@@ -1206,7 +992,7 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
   document.release();
 });
 
-test("a fact the core gives as null is left null where its instance places the rest, never NaN", () => {
+test("a fact given as null is left null where its instance places the rest, never NaN", () => {
   const moved = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
   const placed = placeXbfFacts({ kind: "face", area: 4, centroid: null, box: null, position: [1, 2, 3], endpoints: [null, [0, 0, 0]] }, moved);
   assert.deepEqual(placed, { kind: "face", area: 4, centroid: null, box: null, position: [11, 2, 3], endpoints: [null, [10, 0, 0]] });

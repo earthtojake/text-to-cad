@@ -224,7 +224,7 @@ class PublishGate(unittest.TestCase):
         self.assertIn('if [ "$found" != "$wanted" ]; then', script)
         # Each wheel that ships carries the runtime the bundle built, by its own listing.
         for path in ("cad/_static/viewer/index.html", "cad/_static/mcp/shell.html", "cad/_static/mcp/app.js",
-                     "cad/_static/viewer/libcad/manifest.json", "cad/_libcad/licenses/LICENSE_LGPL_21.txt"):
+                     "cad/_libcad/licenses/LICENSE_LGPL_21.txt"):
             self.assertIn(f'"{path}",', script.split("== the runtime in each of cad's wheels", 1)[1])
         install = publish.split("- name: Install the built wheels and exercise them\n", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("dist/cad-[0-9]*-manylinux_2_28_x86_64.whl", install)
@@ -275,33 +275,17 @@ class PublishGate(unittest.TestCase):
         self.assertEqual(sorted(set(release_only) - named), [], "no longer run by the release: take it out")
 
     def test_the_publish_job_s_own_lines_are_few_and_each_is_known(self):
-        # A step's lines written in the workflow run nowhere else. The publish job keeps six such steps, each of
+        # A step's lines written in the workflow run nowhere else. The publish job keeps four such steps, each of
         # one or two commands or a loop over files; anything longer belongs in a script a Test job runs. A new one
         # is added here on purpose, with what proves it before the release that first runs it.
         inline = re.findall(r"^      - name: (.+)\n(?:(?!      - name: )(?!        run: ).*\n)*        run: \|\n",
                             JOBS["publish"], re.M)
         self.assertEqual(inline, [
-            "Hold the shipped view core to the engine",  # test.yml's libcad job, the same two commands
-            "Archive OCCT for WebAssembly where no release carries its key",
             "Collect the pages' source maps",
             "Build and check the distributions",
             "Install the built wheels and exercise them",
             "Rehearsal summary (build-test)",
         ])
-
-    def test_a_failed_listing_of_releases_is_never_taken_for_no_release(self):
-        # `wasm.sh released` ends 1 where no release carries OCCT's archive and 2 where the releases could not be
-        # listed: only the first packs one, and the second stops the release rather than attach a duplicate.
-        step = JOBS["publish"].split("- name: Archive OCCT for WebAssembly where no release carries its key\n", 1)[1]
-        step = step.split("\n      - name: ", 1)[0]
-        script = (REPO_ROOT / "packages/libcad/scripts/wasm.sh").read_text(encoding="utf-8")
-        self.assertIn("# Exit 1: no release does; exit 2: the releases could not be listed", script)
-        self.assertNotRegex(step, r"if packages/libcad/scripts/wasm\.sh released")
-        self.assertIn("wasm.sh released --releases \"$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases\" || status=$?", step)
-        packs = step.split('case "$status" in', 1)[1]
-        self.assertRegex(packs, r"(?s)\n\s+1\)\n\s+packages/libcad/scripts/wasm\.sh pack .*?packed=true")
-        self.assertRegex(packs, r"(?s)\n\s+\*\)\n\s+echo \"::error::.*?\n\s+exit 1\n")
-        self.assertEqual(packs.count("wasm.sh pack"), 1)
 
     def test_installers_get_the_version_only_once_pypi_serves_it(self):
         # The library uploaded and listed by PyPI's index -- what uv resolves a pin through -- before the others,

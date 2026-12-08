@@ -14,7 +14,7 @@ test("a served path's type and how long it is kept: a file named by its content 
   assert.equal(keptFor("site/cad-fun.0123456789abcdef.css"), FOR_GOOD);
   assert.equal(keptFor("brand/favicon.svg"), A_DAY);
   assert.equal(keptFor("favicon.ico"), A_DAY);
-  for (const path of ["index.html", "landing.html", "install", "site/connect.json", "mcp/app.js", "libcad/manifest.json"]) assert.equal(keptFor(path), AGAIN, path);
+  for (const path of ["index.html", "landing.html", "install", "site/connect.json", "mcp/app.js"]) assert.equal(keptFor(path), AGAIN, path);
 });
 
 test("the site of a stage: its front pages naming its origin, the viewer's page and the CAD app's, each listed", async () => {

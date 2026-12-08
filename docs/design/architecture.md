@@ -215,7 +215,7 @@ a process of its own, at its own release (the plugin's), whatever the viewer's i
 answered by the protocol core (`cad._mcp.core.Core`: a message in, the messages that answer it out, no stream
 and no socket), over a router of that process's own (`http_app.CadApp` over a `serve.Server` with no listener): the
 page's requests, `cad_http`, dispatch in process into it as the session's own caller (its usage recorder, its
-agent's folder), and it reads a document's bytes, the view core's files beside the page and the models live workers
+agent's folder), and it reads a document's bytes, what its backend makes of it and the models live workers
 hold (`_viewer.live`, from the record) as the viewer does. It never offers an update: no update button on its page, no
 update line for its agent. It asks the viewer nothing: its launches carry no web viewer page, so its card has no Open
 in › Browser and no Copy link, and a `cad_show` in an app that shows no views says that nothing was shown and where

@@ -222,7 +222,7 @@ test("a payload from another schema version is refused with the way out", () => 
   assert.throws(
     () => prepareDrawing({ ...payload([]), schemaVersion: DRAWING_SCHEMA_VERSION + 1 }, { Path2D: RecordingPath }),
     new RegExp(`schemaVersion ${DRAWING_SCHEMA_VERSION + 1}, but this build reads version ${DRAWING_SCHEMA_VERSION}: `
-      + "the view core and this page are of different builds\\. Reload the page, or restart the app that shows it\\.$")
+      + "its backend and this page are of different builds\\. Reload the page, or restart the app that shows it\\.$")
   );
   assert.throws(() => prepareDrawing({ ...payload([]), skipped: { "3DSOLID": 0 } }, { Path2D: RecordingPath }), /`skipped` counts "3DSOLID" 0 times/);
   assert.throws(() => prepareDrawing({ ...payload([]), skipped: [] }, { Path2D: RecordingPath }), /`skipped` is \{ what: count \}/);

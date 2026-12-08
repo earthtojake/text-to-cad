@@ -212,8 +212,7 @@ cad = ["py.typed", "*.pyi", "_static/**/*"]
 # __init__), and it is found at call time by cad._viewer.assets. Verified by
 # scripts/release/check-wheel-contents.sh.
 # libcad, the reader of kernel files, which this wheel carries as its loader's data: the native library of the
-# wheel's platform, OCCT's licence texts and the digest of the core's sources (the page's WebAssembly module ships
-# with the page, in _static). A checkout's source holds none of them (cad._libcad reads packages/libcad/dist there): they are
+# wheel's platform, OCCT's licence texts and the digest of the core's sources. A checkout's source holds none of them (cad._libcad reads packages/libcad/dist there): they are
 # laid into a staging copy before the wheel is built (scripts/release/wheel_contents.py build), and setup.py refuses
 # a wheel without them.
 "cad._libcad" = ["libcad.so", "libcad.dylib", "libcad.dll", "licenses/*", "SOURCES"]

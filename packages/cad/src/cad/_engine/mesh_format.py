@@ -46,8 +46,8 @@ OCCT = "8.0.1"
 
 def meshed_by(mesher: str) -> list:
     """What decides the bytes of a part's mesh beside its shape bytes, which the folder a kept mesh is in is named by
-    (``render.kept``): its ``mesher`` -- ``native``, libcad's library, or ``wasm``, its WebAssembly module, which agree
-    within a tolerance and not to the byte -- the mesh's format (``VERSION``), the mesher's number (``MESHING``), the
+    (``render.kept``): its ``mesher`` -- ``native``, libcad's library (another mesher, which might agree with it within a
+    tolerance and not to the byte, keeps its meshes apart) -- the mesh's format (``VERSION``), the mesher's number (``MESHING``), the
     OCCT release (``OCCT``) and the tessellation (``TESSELLATION``). Never the release of cad, the digest of libcad's
     sources or its file: a release that changes none of these keeps its meshes."""
     return [mesher, VERSION, MESHING, OCCT, TESSELLATION]
@@ -55,8 +55,8 @@ def meshed_by(mesher: str) -> list:
 
 # The structure's own number: another where libcad makes another structure of the same file's bytes (a document's
 # prototypes, their keys, names, colours and placements, as ``structure()`` answers them) at the same tessellation on
-# the same OCCT release. Its library and its module make the same bytes of a file (``packages/libcad/tools/compare.py``
-# holds the two byte for byte), so a structure kept is read by every page and reader whose numbers are the ones it was
+# the same OCCT release. Every build of its library makes the same bytes of a file (``packages/libcad/tools/compare.py``
+# holds two builds byte for byte), so a structure kept is read by every page and reader whose numbers are the ones it was
 # made by (``structured_by``), whatever release made it; the structures' digests the tests keep fail until it moves
 # (tests/python/packages/cad/engine/test_structure_digests.py).
 STRUCTURE = 1

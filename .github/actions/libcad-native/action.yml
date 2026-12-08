@@ -20,6 +20,11 @@ inputs:
       it). `here`: linked here (the jobs that upload it). `auto`: the run's where it holds one, else linked here (a
       workflow that may run alone).
     default: auto
+  occt:
+    description: >-
+      `true`: leave OCCT's native build at $RUNNER_TEMP/occt-native too, wherever the library comes from (its headers
+      build the core on the kernel cad's engine runs, tools/native.sh): restored from the cache, else built and saved.
+    default: "false"
 
 outputs:
   target:
@@ -70,23 +75,29 @@ runs:
       shell: bash
       env:
         FROM: ${{ inputs.from }}
+        OCCT: ${{ inputs.occt }}
         TAKEN: ${{ steps.take.outcome }}
         TARGET: ${{ steps.plan.outputs.target }}
         LIBRARY: ${{ steps.plan.outputs.library }}
       run: |
         if [ "$FROM" != here ] && [ "$TAKEN" = success ] && [ -f "packages/libcad/dist/$LIBRARY" ]; then
-          echo "link=false" >>"$GITHUB_OUTPUT"
+          link=false
         elif [ "$FROM" = run ]; then
           echo "::error::this run holds no libcad-library-$TARGET: test.yml's libcad-build uploads it for every target its jobs run on"
           exit 1
         else
-          echo "link=true" >>"$GITHUB_OUTPUT"
+          link=true
         fi
+        # OCCT's native build: wherever the library is linked here, and wherever the caller asks for it.
+        occt=$link
+        [ "$OCCT" = true ] && occt=true
+        echo "link=$link" >>"$GITHUB_OUTPUT"
+        echo "occt=$occt" >>"$GITHUB_OUTPUT"
 
     # GCC, CMake, Ninja, Git and Python of MSYS2's UCRT64 environment: OCCT and the library built with MinGW-w64, every
     # runtime linked statically; objdump and Python to check the DLL.
     - name: Set up MinGW-w64
-      if: steps.decide.outputs.link == 'true' && runner.os == 'Windows'
+      if: steps.decide.outputs.occt == 'true' && runner.os == 'Windows'
       uses: msys2/setup-msys2@v2
       with:
         msystem: UCRT64
@@ -100,7 +111,7 @@ runs:
 
     - name: Restore OCCT built natively
       id: occt
-      if: steps.decide.outputs.link == 'true'
+      if: steps.decide.outputs.occt == 'true'
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/occt-native
@@ -109,7 +120,7 @@ runs:
     # Linux in the manylinux_2_28 image (its GCC toolset; CMake and Ninja from PyPI into its Python), as this user, the
     # workspace and the runner's temporary folder at the same paths; macOS on the runner, Apple's Clang.
     - name: Build OCCT natively
-      if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os != 'Windows'
+      if: steps.decide.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os != 'Windows'
       shell: bash
       env:
         DIR: ${{ steps.plan.outputs.dir }}
@@ -130,7 +141,7 @@ runs:
         rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
 
     - name: Build OCCT natively (MinGW-w64)
-      if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      if: steps.decide.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os == 'Windows'
       shell: msys2 {0}
       env:
         DIR: ${{ steps.plan.outputs.dir }}
@@ -147,13 +158,13 @@ runs:
     # build, never from the cache's: the save that comes second is refused by the cache service, and actions/cache/save
     # reports any failure to save as a warning, never as the step's failure.
     - name: Save OCCT built natively
-      if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true'
+      if: steps.decide.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
       with:
         path: ${{ runner.temp }}/occt-native
         key: ${{ steps.occt.outputs.cache-primary-key }}
 
-    # zlib compiled in (the 3MF's deflate and inflate), at the commit scripts/occt-config.sh pins (Emscripten's zlib port's); then what the
+    # zlib compiled in (the 3MF's deflate and inflate), at the commit scripts/occt-config.sh pins; then what the
     # library exports and needs (tools/wheelcheck.py library: the ABI's functions alone, nothing but the system's own
     # libraries, glibc 2.28 at most on Linux), recorded beside it as dist/library.json.
     - name: Link the library

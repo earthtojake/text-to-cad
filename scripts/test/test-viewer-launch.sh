@@ -119,7 +119,7 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 page.on("response", lambda response: asked.append((urlsplit(response.url), response.status)))
                 # The page draws the STEP of what the viewer makes of it: its structure and its parts' meshes, read
                 # from /api/derived (made by the file's reader where the store lacks them). It reads neither the
-                # file's bytes nor the view core's module: the page derives nothing of a document the viewer serves.
+                # file's bytes nor any WebAssembly module: the page derives nothing of a document the viewer serves.
                 document = opened["documents"][0]["id"]
                 page.goto(opened["url"])
                 page.locator(".cad-loading-overlay").wait_for(state="hidden", timeout=120000)
@@ -137,7 +137,7 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 # The address keeps a working link, so the same page opens in another browser on this machine.
                 assert "token=" in page.url, page.url
                 assert urlsplit(page.url).path == page_path, page.url
-                print("Bundled viewer drew a STEP on the engine at /p/<id> of the structure and meshes the viewer made of it, reading neither its file nor the view core; launch reuse and authentication passed.")
+                print("Bundled viewer drew a STEP on the engine at /p/<id> of the structure and meshes the viewer made of it, reading neither its file nor any WebAssembly module; launch reuse and authentication passed.")
             finally:
                 browser.close()
     finally:

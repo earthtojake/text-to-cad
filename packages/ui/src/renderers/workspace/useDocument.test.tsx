@@ -100,8 +100,8 @@ it('says a first failure, and a Retry opens and reads it afresh; an engine that 
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   expect(read.mock.calls[1][1].previous).toEqual([{ of: 'v1' }]);
   // A later read that failed in a way that may pass on its own, then the engine back: read again.
-  read.mockImplementationOnce(async () => { throw Object.assign(new Error('it went away'), { code: 'view-core-stopped' }); })
-    .mockImplementationOnce(async () => { throw Object.assign(new Error('it went away'), { code: 'view-core-stopped' }); });
+  read.mockImplementationOnce(async () => { throw Object.assign(new Error('it went away'), { status: 503 }); })
+    .mockImplementationOnce(async () => { throw Object.assign(new Error('it went away'), { status: 503 }); });
   state.version = 'v2';
   act(() => say({ type: 'version', version: 'v2' }));
   await vi.waitFor(() => expect(hook.result.current.failure).toMatchObject({ version: 'v2', retryable: true }), { timeout: 4000 });
@@ -135,7 +135,7 @@ it('keeps the value on screen when a later version cannot be read, says which, w
 
 it('reads a version once more when its failure was no word on its bytes, and opens it again when its file moved meanwhile', async () => {
   const { state, documents, say } = backend();
-  const stopped = Object.assign(new Error('the reader stopped'), { code: 'view-core-stopped' });
+  const stopped = Object.assign(new Error('the reader stopped'), { status: 503 });
   const moved = Object.assign(new Error('a.xbf changed while it was read.'), { code: 'cad-document-moved' });
   const read = reader(undefined, stopped, undefined, () => { state.version = 'v4'; return moved; });
   const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read }));
@@ -227,12 +227,11 @@ it('offers Stop on a first read that runs long, and Stop ends it, said as stoppe
   let seen: AbortSignal | null = null;
   const read = reader((_document: any, context: any) => new Promise((_resolve, reject) => {
     seen = context.signal;
-    context.nearMemory(true);
     context.signal.addEventListener('abort', () => reject(context.signal.reason), { once: true });
   }));
   const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read }));
   await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
-  expect(hook.result.current.progress).toMatchObject({ detail: '11 s', nearMemory: true, stop: expect.any(Function) });
+  expect(hook.result.current.progress).toMatchObject({ detail: '11 s', stop: expect.any(Function) });
   act(() => (hook.result.current.progress as { stop(): void }).stop());
   expect(seen!.aborted).toBe(true);
   expect(hook.result.current).toMatchObject({ busy: false, progress: null, failure: { stopped: true, retryable: true, error: { code: 'view-core-cancelled' } } });
@@ -249,20 +248,16 @@ it('reads a document that never changes once, and waits on nothing', async () =>
   hook.unmount();
 });
 
-it('hears from the value on screen that it broke after it was drawn, until a Retry reads it afresh', async () => {
+it('tells the family of each value as it goes on screen, and undoes it when a Retry reads it afresh', async () => {
   const { documents } = backend();
-  let fail = (_error: unknown) => {};
   const undo = vi.fn();
-  const adopt = vi.fn((_value: Value, _document: unknown, actions: { fail(error: unknown): void }) => { fail = actions.fail; return undo; });
+  const adopt = vi.fn(() => undo);
   const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read: reader(), adopt }));
   await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
   expect(adopt).toHaveBeenCalledWith({ of: 'v1' }, expect.objectContaining({ id: 'a', version: 'v1' }), expect.anything());
-  const lost = new Error('the reader of a.xbf stopped twice');
-  act(() => fail(lost));
-  expect(hook.result.current.faulted).toBe(lost);
   act(() => hook.result.current.retry());
   await vi.waitFor(() => expect(adopt).toHaveBeenCalledTimes(2));
-  expect([hook.result.current.faulted, undo.mock.calls.length]).toEqual([null, 1]);
+  expect(undo).toHaveBeenCalledTimes(1);
   hook.unmount();
 });
 
@@ -427,7 +422,7 @@ it('hands each read callbacks that reach no value read: one kept past its read k
   class Read { constructor(readonly of: string) {} }
   const { state, documents, say } = backend();
   const handed: unknown[] = [];
-  const read = async (document: any, context: any) => { handed.push(context.onProgress, context.nearMemory); return new Read(document.version); };
+  const read = async (document: any, context: any) => { handed.push(context.onProgress); return new Read(document.version); };
   const hook = renderHook(() => useDocument<Read>({ documents, file: '/m/a.xbf', read, release: () => {} }));
   await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
   for (const version of ['v2', 'v3', 'v4']) {
@@ -435,7 +430,7 @@ it('hands each read callbacks that reach no value read: one kept past its read k
     act(() => say({ type: 'version', version }));
     await vi.waitFor(() => expect(hook.result.current.version).toBe(version));
   }
-  expect(handed).toHaveLength(8);
+  expect(handed).toHaveLength(4);
   // One more render, so that React's own copy of the state before holds the version on screen too.
   hook.rerender();
   expect(queryObjects(Read)).toBe(1);

@@ -23,8 +23,8 @@ export const ENGINE_DOCUMENT_FILE = /\.(?:xbf|step|stp)$/i;
 
 /**
  * The xbf renderer: a kernel document -- a model's `.xbf`, and a STEP -- read
- * from its file in the page by the view core (`xbfReader.js`), through the host's documents (`client.documents`,
- * `useDocument`): an engine's, a share's, files in hand. Registers without loading three.js, a viewport or a
+ * from what its backend makes of it (`xbfReader.js`), through the host's documents (`client.documents`,
+ * `useDocument`). Registers without loading three.js, a viewport or a
  * backend connection.
  */
 export function createXbfRenderer({ client, ...options }: XbfRendererOptions) {

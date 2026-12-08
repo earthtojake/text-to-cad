@@ -1,7 +1,7 @@
 // The page's store of bytes it keeps by name -- its memory, then the browser's -- for what a host keeps beside its
 // backend: a host whose fetch the browser's HTTP cache does not see keeps the files of the documents it read (a
-// `CadFileStore`) and the view core's module (`libcad.js`'s `createViewCoreAt`, `keep`) in it. What a page draws of a kernel document is its backend's to make and keep, never
-// this store's. Every entry is named under its store's `name`, so two stores never read each other's entries.
+// `CadFileStore`) in it. What a page draws of a kernel document is its backend's to make and keep, never this
+// store's. Every entry is named under its store's `name`, so two stores never read each other's entries.
 //
 // The store is IndexedDB, one database for every store, which outlives a reload and a closed tab and is the
 // browser's to evict under pressure; within it, entries are let go oldest-used first once they hold more than

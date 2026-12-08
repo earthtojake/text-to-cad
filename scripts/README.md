@@ -107,10 +107,12 @@ where those files ship, so these scripts are what produces them.
   `uv run scripts/test/test-floor.sh`), or a `PYTHON_BIN` of that line; another is refused in one line. A call that Python's standard library lacks parses there
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
   `packages (Python 3.11 floor)` job, on a full run: before a release ships, and nightly.
-- `test-libcad.sh MODULE.wasm NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures
-  it builds: its module, the core on the engine's kernel and, given cad's wheel with the core in it, the wheel
-  installed fresh, the core's unit tests (`tests/python/packages/libcad/`) and the library it carries (`packages/libcad/README.md` says how each is built).
-  Called by `test.yml`'s `libcad` job, and by `release-publish.yml` on the module built from a release's tree.
+- `test-libcad.sh NATIVE.so [WHEEL]` — libcad held to this checkout's engine on fixtures it builds: the core on
+  the engine's kernel (`NATIVE.so`, `tools/native.sh`'s) byte for byte, exports too, the acceptance parity, and each
+  STEP's `.xbf` the core writes against `cad export`'s; given cad's wheel with the core in it, the wheel installed
+  fresh, the core's unit tests (`tests/python/packages/libcad/`) run on the library it carries, and that library
+  held to the native build by the parity bars (`packages/libcad/README.md` says how each is built). Called by
+  `test.yml`'s `libcad` job.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
   change) and `deploy-api.yml`.
@@ -130,9 +132,9 @@ where those files ship, so these scripts are what produces them.
   the install command makes (`uv tool install cad`, offered them above PyPI's newest), where
   `cad update auto` and `cad plugin update auto` answer, and as an updater of 0.10.0 to 0.11.11
   brings a release; cad's wheel the one for this system among those given (else built for it with the core
-  `packages/libcad/dist` holds, `wheel_contents.py build`), its library loaded; and the page's module, its manifest
-  and texts asked of the installed server and the CAD app's tunnel. Called by `test.yml` and
-  `release-publish.yml`.
+  `packages/libcad/dist` holds, `wheel_contents.py build`), its library loaded; no `libcad` folder or `.wasm` under
+  the installed page (`_static/viewer`); and the CAD app's tunnel answering `/api/server` and a 404 for
+  `/libcad/manifest.json`. Called by `test.yml` and `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, runtime, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
   tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
@@ -182,8 +184,6 @@ where those files ship, so these scripts are what produces them.
 - `test-viewer-launch.sh` — launches `cad viewer` against the built client and
   verifies reuse, the viewer service serving a tiny test-owned STEP and the bundled client
   drawing it. Called by `test.yml`'s `viewer-e2e` job.
-- `viewer-damaged-xbf.mjs` — a damaged copy of an engine document that the view core traps on as it opens it
-  (seeded mutations, as `packages/libcad/tools/mutate.mjs` makes them), for the browser gates' failures gate.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   viewer service and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
@@ -252,10 +252,9 @@ where those files ship, so these scripts are what produces them.
   nothing else at the top of `_static`, and the runtime with bytes identical to the bundled
   source; that no engine test golden ships. The only gate on package data, which fails quietly. And that each
   `cad` wheel carries libcad's core in `cad/_libcad/`: its platform's native library and no other, OCCT's licence
-  texts in `licenses/` and the tree's sources' digest; that the page's module its build's manifest names is this
-  tree's build of it, loaded as the page loads it, with the notice and texts beside it, and the wheel's one copy;
-  that it requires no `libcad` and its licence says what it carries; and that a wheel built from cad's source
-  alone (an sdist's) is refused in one line. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `distributions.sh` and the install rehearsals' workflows.
+  texts in `licenses/` and the tree's sources' digest, and no WebAssembly module; that it requires no `libcad`
+  and its licence says what it carries; and that a wheel built from cad's source alone (an sdist's) is refused in
+  one line. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `distributions.sh` and the install rehearsals' workflows.
 - `distributions.sh CORES OUT TAG...` — what a release uploads to PyPI, built and held, into `OUT` (which must
   be empty): cad's wheel for each platform `CORES` holds a library for (`cad-core-<target>` folders, as `Publish
   Release`'s `core` job hands them over), those wheels and the aliases checked (`check-wheel-contents.sh`), the
@@ -472,7 +471,7 @@ only their pure helpers and the A/B tasks are tested (`tests/python/global/test_
 | `release-publish.yml` (`Publish Release`) | pushes to `main` and `build-test` that change `VERSION` (a release pull request's merge); manual dispatch (resume the commit that last moved `VERSION`) | Gate (`VERSION` past the latest tag); the record of a run that tested that tree in full, or else every `test.yml` job on it; the checked OpenAI plugin ZIP (built first, from the untouched release commit) and plugin trees; bundle, wheel build, an `unzip -l` assertion that the shipping wheel carries `_static`, install test, distribution artifact; then — on `main` only — PyPI upload (its own `pypi` job in the `release` environment, the only job that may mint a PyPI token; a file PyPI already holds is taken from PyPI, not uploaded again), a wait until PyPI's index lists the version, the plugin committed onto `latest`, `claude-plugin` and `codex-plugin`, and after them the docs deploy and the `v<VERSION>` tag and GitHub Release carrying the wheel, sdist and plugin ZIP. On `build-test` it prints what it would have uploaded, pushed and tagged, and stops. |
 | `deploy-docs.yml` (`Deploy Docs`) | manual dispatch; called by `release-publish.yml` | Builds the docs site from a ref (default `main`) as a static site and deploys it to its Cloudflare Worker (`wrangler deploy`), then checks the deployed origin (`DOCS_ORIGIN`); or, dispatched with `preview`, uploads that ref as a version of the Worker at a preview address, production untouched (`wrangler versions upload --preview-alias`). No pull request deploys a preview. The site serves the install command, so a production deploy first asks PyPI's newest cad whether it has `cad plugin install` (`scripts/release/newest_cad.py`) and deploys nothing where it has not; a preview, and a ref from before that check, are not asked. |
 | `deploy-api.yml` (`Deploy API`) | pushes to `main` that change `apps/api`; manual dispatch | Deploys `api.texttocad.dev` (`apps/api`), a Cloudflare Worker, after its tests (`test-api.sh`, `test-api-worker.sh`), then checks the deployed origin (`API_ORIGIN`). It follows no release. |
-| `deploy-hosted-aws.yml` (`Deploy Hosted (AWS)`) | manual dispatch, `environment` `staging` or `production`; a push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production` | Deploys the hosted service on AWS (`apps/hosted/aws`) as the stack `cad-fun-<stage>`, in the GitHub environment `hosted-aws-<stage>`, through the role that environment names (GitHub's OpenID Connect token; no key is stored): checks its settings, runs the service's suites, deploys the function's package and the stack (`hosted_aws.py deploy`), builds the shared packages, the view core's module, the viewer and the CAD app's page and puts the static site (`hosted_aws.py site`), then asks the deployed service what it is. It follows no release. |
+| `deploy-hosted-aws.yml` (`Deploy Hosted (AWS)`) | manual dispatch, `environment` `staging` or `production`; a push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production` | Deploys the hosted service on AWS (`apps/hosted/aws`) as the stack `cad-fun-<stage>`, in the GitHub environment `hosted-aws-<stage>`, through the role that environment names (GitHub's OpenID Connect token; no key is stored): checks its settings, runs the service's suites, deploys the function's package and the stack (`hosted_aws.py deploy`), builds the shared packages, the viewer and the CAD app's page and puts the static site (`hosted_aws.py site`), then asks the deployed service what it is. It follows no release. |
 | `install-linux.yml` (`Linux installer rehearsal`) | called by `test.yml` (a full run; a change under `scripts/install` or to cad's `cad plugin install`); manual dispatch | Runs `install.sh`, piped, on `ubuntu-latest` and in `python:3.12-slim-bookworm`, against this tree's wheel or, dispatched with `published`, the site's `install.sh` and PyPI; checks `cad --version`, both switches on, a model and `cad doctor`. |
 | `install-windows.yml` (`Windows installer rehearsal`) | called by `test.yml` (a full run; a change under `scripts/install` or to cad's `cad plugin install`); manual dispatch | Runs `install.ps1` on a fresh Windows runner against the wheel the tree builds, or, dispatched with `published`, the site's `install.ps1` and PyPI. |
 

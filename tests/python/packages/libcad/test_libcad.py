@@ -1437,7 +1437,7 @@ class Drawings(unittest.TestCase):
 
 class Canonical(unittest.TestCase):
     """The canonical form of a part's shape bytes (cad_canonical), held to the vectors every build answers
-    (fixtures/canonical.json, which packages/libcad/tools/canonical.mjs holds the module to as well)."""
+    (fixtures/canonical.json)."""
 
     @classmethod
     def setUpClass(cls):

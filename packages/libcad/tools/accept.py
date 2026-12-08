@@ -1,13 +1,15 @@
-"""The acceptance parity: what cad's engine opens, the view core opens, the same.
+"""The acceptance parity: what cad's engine opens, the core opens, the same.
 
-    python tools/accept.py --wasm libcad.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR]
+    python tools/accept.py --library LIBRARY [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR]
                            [--refuse FILE]... FILE...
 
-The page has no engine to fall back on, so a file the engine opens and the core refuses is a regression. Each file
+What a viewer draws of a document is what the core makes of it, so a file the engine opens and the core refuses is a
+regression. Each file
 (and, with --variants, N deterministic one-character variants of each STEP -- a comma dropped or doubled, a digit
 changed -- and of each .xbf one with bytes after its tree, written in a temporary folder) is read by the engine (bench/reference.py's read: an .xbf as
 document.Loaded, a STEP as the engine served it in Python; each part measured from its shape bytes, bench/facts.py), each in a process of its own
-under ENGINE_SECONDS, and by the core (tools/accept.mjs). Per file:
+under ENGINE_SECONDS, and by the core's native build (LIBRARY: tools/native.sh's, or scripts/library.sh's), each in a
+process of its own too (``--core-one``). Per file:
   - the engine opens it and every part's box is finite and within SANE mm ("sane"): the core must open it with the
     same parts, names and keys, each part's box within POINT of the engine's (relative to its size, at least POINT)
     and its volume within VOLUME of it;
@@ -94,6 +96,60 @@ def engine(path: Path, seconds: float = ENGINE_SECONDS, cache: Path | None = Non
     return row
 
 
+def core_one(library: Path, path: Path) -> dict:
+    """The core's read of one file (this process), by the native build ``library``: its structure, and every part
+    measured as a whole."""
+    import ctypes
+
+    lib = ctypes.CDLL(str(library))
+    u32p = ctypes.POINTER(ctypes.c_uint32)
+    for name in ("cad_open_step", "cad_open_xbf"):
+        getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
+    lib.cad_structure.argtypes = [ctypes.c_int32, u32p]
+    lib.cad_measure.argtypes = [ctypes.c_int32, ctypes.c_int32, u32p]
+    lib.cad_structure.restype = lib.cad_measure.restype = ctypes.c_void_p
+    lib.cad_last_error.restype = ctypes.c_char_p
+    lib.cad_free.argtypes = [ctypes.c_void_p]
+
+    def answer(at, size) -> bytes:
+        if not at:
+            raise RuntimeError((lib.cad_last_error() or b"").decode("utf-8", "replace"))
+        try:
+            return ctypes.string_at(at, size.value)
+        finally:
+            lib.cad_free(at)
+
+    data = path.read_bytes()
+    kind = "step" if path.suffix.lower() in (".step", ".stp") else "xbf"
+    doc = getattr(lib, f"cad_open_{kind}")(data, len(data), b"", 0)
+    if not doc:
+        return {"outcome": "refused", "error": (lib.cad_last_error() or b"").decode("utf-8", "replace")[:300]}
+    try:
+        size = ctypes.c_uint32()
+        structure = json.loads(answer(lib.cad_structure(doc, ctypes.byref(size)), size))
+        prototypes = structure["prototypes"]
+        measures = []
+        for part in range(len(prototypes)):
+            measured = json.loads(answer(lib.cad_measure(doc, part, ctypes.byref(size)), size))
+            measures.append({"box": measured.get("box"), "volume": measured.get("volume")})
+    except RuntimeError as error:
+        return {"outcome": "refused", "error": str(error).split("\n")[0][:300]}
+    return {"outcome": "ok", "parts": len(prototypes), "names": [p.get("name") for p in prototypes],
+            "keys": [p.get("key") for p in prototypes], "measures": measures}
+
+
+def core_read(library: Path, path: Path, seconds: float = ENGINE_SECONDS) -> dict:
+    """The core's read of one file, in a process of its own: a hang or a crash is its outcome too."""
+    try:
+        done = subprocess.run([sys.executable, __file__, "--core-one", str(library), str(path)],
+                              capture_output=True, encoding="utf-8", errors="replace", timeout=seconds)
+        lines = [line for line in done.stdout.splitlines() if line.startswith("{")]
+        return (json.loads(lines[-1]) if done.returncode == 0 and lines else
+                {"outcome": "crashed", "error": f"exit {done.returncode}: {done.stderr.strip()[-200:]}"})
+    except subprocess.TimeoutExpired:
+        return {"outcome": "hang", "error": f"past {seconds} s"}
+
+
 def _sane(box) -> bool:
     if not box:
         return True  # a part with no geometry measured: nothing past SANE
@@ -164,6 +220,9 @@ def variants(path: Path, count: int, folder: Path) -> list[Path]:
 
 
 def main(argv: list[str]) -> int:
+    if argv[:1] == ["--core-one"]:
+        print(json.dumps(core_one(Path(argv[1]), Path(argv[2]))), flush=True)
+        return 0
     if argv[:1] == ["--engine-one"]:
         try:
             row = engine_one(Path(argv[1]), Path(argv[2]) if len(argv) > 2 else None)
@@ -178,14 +237,14 @@ def main(argv: list[str]) -> int:
         del argv[at:at + 2]
     argv += refuse
     opts = {}
-    for name in ("--wasm", "--variants", "--jobs", "--seconds", "--list", "--cache"):
+    for name in ("--library", "--variants", "--jobs", "--seconds", "--list", "--cache"):
         if name in argv:
             at = argv.index(name)
             opts[name] = argv[at + 1]
             del argv[at:at + 2]
     if "--list" in opts:  # a file of paths, one a line
         argv += [line for line in Path(opts["--list"]).read_text().splitlines() if line.strip()]
-    if "--wasm" not in opts or not argv:
+    if "--library" not in opts or not argv:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     with tempfile.TemporaryDirectory(prefix="libcad-accept-") as scratch:
@@ -205,10 +264,8 @@ def main(argv: list[str]) -> int:
             if cache:
                 cache.mkdir(parents=True, exist_ok=True)
             engine_rows = list(pool.map(lambda path: engine(path, seconds, cache), files))
-        done = subprocess.run(["node", str(HERE / "accept.mjs"), "--wasm", opts["--wasm"],
-                               "--deadline", str(opts.get("--seconds", ENGINE_SECONDS)), *map(str, files)],
-                              capture_output=True, encoding="utf-8", errors="replace", check=False)
-        core_rows = {row["file"]: row for row in map(json.loads, done.stdout.splitlines())}
+            library = Path(opts["--library"]).resolve()
+            core_rows = dict(zip(map(str, files), pool.map(lambda path: core_read(library, path, seconds), files)))
         tally = {"agree": 0, "false refusal": 0, "differ": 0, "the core opens what the engine does not": 0,
                  "refused alike": 0, "not refused alike": 0}
         wrong = []

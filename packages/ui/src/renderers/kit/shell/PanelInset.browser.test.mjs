@@ -42,9 +42,9 @@ before(async () => {
   const css = await readFile(new URL('../../../../dist/styles.css', import.meta.url));
   const send = (response, type, body) => { response.setHeader('Content-Type', type); response.end(body); };
   const json = (response, body) => send(response, 'application/json', typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
-  // The kernel documents' and the drawing's reads, files and stream: the hinge's .xbf a stand-in the harness's stand-in
-  // core reads (`harness/index.tsx`), its parts under `/fixtures/`, each parameter one a preview may set; the drawing's
-  // bytes its drawing, for the stand-in core, held back while a test holds it.
+  // The kernel documents' and the drawing's reads, files, stream and what the viewer makes of them (`harness/documents.mjs`):
+  // the hinge's .xbf a stand-in, its parts the fixture's, each parameter one a preview may set; the drawing's bytes its
+  // drawing, held back while a test holds it.
   const hinge = () => Buffer.from(fixtureXbf(HINGE));
   const parameters = () => HINGE.parameters.map(({ name, value, kind, min, max, step, unit }) => ({ name, value, kind, min, max, step, unit: unit ?? null,
     writable: true, reason: null, source: null }));
@@ -55,7 +55,7 @@ before(async () => {
     { path: '/models/pair.glb', id: 'pair.glb', version: () => 'v1', size: () => MESH.length, bytes: () => MESH },
     // The board's file, which the harness's stand-in for the KiCad reader draws as its fixture (`harness/index.tsx`).
     { path: '/models/blinky.kicad_pcb', id: 'blinky.kicad_pcb', version: () => 'v1', bytes: () => Buffer.from('(kicad_pcb)') },
-  ]);
+  ], { partOf: key => { try { return readFileSync(join(XBF, 'hinge', `${key}.xbm`)); } catch { return undefined; } } });
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const path = url.pathname;
@@ -66,8 +66,6 @@ before(async () => {
     // The board's payload, in the page's KiCad reader's place (`harness/index.tsx`).
     if (path.endsWith('/fixtures/kicad/payload')) return json(response, BOARD);
     if (!path.includes('/api/')) {
-      const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
-      if (part) return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`)));
       if (/\.(woff2|ttf)$/.test(path)) { response.statusCode = 404; return response.end(); }
       return send(response, 'text/html', '<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/harness.css"><style>body { margin: 0 } #root > div { width: 100vw !important; height: 100vh !important }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
     }

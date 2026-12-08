@@ -1,5 +1,5 @@
-# Sourced by every build of the core (scripts/core.sh, the modules; scripts/library.sh, the native library the wheels
-# carry; tools/native.sh, the core on another OCCT): the compiler flags of libcad's own sources, in one place, so no
+# Sourced by every build of the core (scripts/library.sh, the native library the wheels carry; tools/native.sh, the
+# core on another OCCT): the compiler flags of libcad's own sources, in one place, so no
 # build of them can drift from another.
 #
 # Floating-point contraction is off. The core writes GLBs, STLs and a structure that cad's engine writes too, byte for

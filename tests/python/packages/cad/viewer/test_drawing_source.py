@@ -1,7 +1,7 @@
 """A DXF document as its page reads it: its read (``GET /api/documents?path=``, ``/api/documents/<id>``) and its file's
-bytes (``GET /api/documents/<id>/file?name=``) with their version, which the page draws itself by the view core, as it
-reads a kernel document's file. The server derives nothing of a drawing: no ``drawing`` route answers (a 404 naming
-the routes a document has), and serving one loads no CAD kernel and no DXF library in the server's process.
+bytes (``GET /api/documents/<id>/file?name=``) with their version, of which the page draws what the engine makes
+(``/api/derived``), as of a kernel document. A document has no ``drawing`` route of its own (a 404 naming the routes a
+document has), and serving one loads no CAD kernel and no DXF library in the server's process.
 
 The fixture writes its own drawings into a fresh temporary folder; every refusal asserts both the status and that the
 secret bytes never appear in the body.

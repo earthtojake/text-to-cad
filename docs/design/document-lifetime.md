@@ -89,7 +89,7 @@ removes it (one an earlier build wrote names none, and goes once nothing in it w
 the file's when the note was written (its state: `folder.file_version`, `ids.stamp`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the viewer service already holds, and nothing is ever read to fill one: a file's
-part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, with its `x-cad-version`: an `.xbf`, a STEP), from a build's facts
+part occurrences as the page that read it counted them, of the version it read (`POST /api/home`'s `count`, with its `x-cad-version`: an `.xbf`, a STEP), from a build's facts
 or a hand-over's structure, and from the document an export wrote an `.xbf` from (`api.WROTE`); its picture when the page showing it sends one (`POST /api/home`'s `picture`, of the bytes of
 the version it names). Every list of the home says `parts` and the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
 own id, note and card.

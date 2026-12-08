@@ -1,4 +1,4 @@
-"""A fixture for the view core's mechanism and meshes: a revolute joint with stops, two mechanism states and a motion,
+"""A fixture for the core's mechanism and meshes: a revolute joint with stops, two mechanism states and a motion,
 curved faces (a fillet, a cylinder, a sphere), and two pins of the same geometry, so two instances share a part."""
 import build123d as bd
 

@@ -68,17 +68,7 @@ jobs:
         timeout-minutes: 60
         uses: ./.github/actions/libcad-native
 
-      # The view core's module: the calling run's (test.yml's libcad-build), else built here (a dispatch of this
-      # workflow alone; a cold OCCT cache costs its build).
-      - name: Take the view core's module
-        timeout-minutes: 70
-        uses: ./.github/actions/libcad-wasm
-
-      # A page without the view core opens no model: the page's build fails without its module, which cad's wheel
-      # carries too.
       - name: Bundle production outputs from clean
-        env:
-          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Build and check the wheels

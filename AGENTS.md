@@ -12,7 +12,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 |---|---|
 | `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
 | `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`, its engine in `_engine`), and in private packages of `cad` by role: the `cad` command (`_cli`), the viewer service (`_viewer`), the CAD app (`_mcp`, the side agent apps start over stdio in `_mcp/stdio`), the plugin's install in the agent apps (`_plugin`), cad's own update (`_update`) and the rest; `src/cad_server` holds only the forwarders earlier releases run |
-| `packages/libcad/` | libcad: the C++ core on OCCT that reads a kernel file, built into the page's WebAssembly modules and a native library the Python package `cad._libcad` loads; each of cad's wheels carries both, for its platform (no distribution of its own); its `VERSION` names OCCT's release |
+| `packages/libcad/` | libcad: the C++ core on OCCT that reads a kernel file, built into a native library the Python package `cad._libcad` loads; each of cad's wheels carries it, for its platform (no distribution of its own); its `VERSION` names OCCT's release |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
 | `apps/web/` | The viewer's React client, which the viewer serves |
@@ -42,7 +42,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 | A test or a CI job | [Testing](docs/contributing/testing.md) |
 | Install, update or plugin distribution, an agent app's row | [Decisions](docs/contributing/decisions.md), [docs/install.md](docs/install.md); for an app, [Test In Agent Apps](CONTRIBUTING.md#test-in-agent-apps) |
 | A release, a version, the install branches | [Releases](docs/contributing/releases.md) |
-| libcad: the core on OCCT, its modules, its library, how cad's wheels carry it | [packages/libcad](packages/libcad/README.md) |
+| libcad: the core on OCCT, its library, how cad's wheels carry it | [packages/libcad](packages/libcad/README.md) |
 | A script | [scripts/README.md](scripts/README.md) |
 | A sample model | [models/README.md](models/README.md) |
 | The trust boundary | [SECURITY.md](SECURITY.md) |

@@ -116,9 +116,9 @@ class WorkflowTest(unittest.TestCase):
             with self.subTest(action=each):
                 self.assertRegex(each, r"@[0-9a-f]{40}$")
 
-    def test_the_viewers_page_is_built_without_the_view_cores_module(self) -> None:
-        # A page of the service draws a document from the pieces the service makes, and reads the module only for
-        # a parameter's preview, which the service runs none of: the deploy builds no module and requires none.
+    def test_the_viewers_page_is_built_without_a_module_of_libcad(self) -> None:
+        # A page of the service draws a document from the pieces the service makes: the deploy builds no module of
+        # libcad's core and requires none.
         self.assertNotIn("libcad-wasm", self.text)
         self.assertNotIn("CAD_VIEWCORE", self.text)
         self.assertIn("libcad-native", self.jobs["build"])  # the CAD functions' image holds the native library
