@@ -449,10 +449,35 @@ class Shades(unittest.TestCase):
         self.assertEqual(found["region"], [-20, -20, -20, 20, 20, 20])
         self.assertEqual(found["textures"], [])
         # What the page frames is the ball, not its @scene box; a radius is no count.
+        self.assertEqual(found["boundsFrom"], "box")
         for low, high in zip(found["bounds"][:3], found["bounds"][3:]):
             self.assertAlmostEqual(low, -8, delta=0.1)
             self.assertAlmostEqual(high, 8, delta=0.1)
         self.assertFalse(found["sliders"][0]["integer"])
+
+    def test_a_model_is_framed_by_its_own_box_then_by_what_the_evaluator_finds_then_by_its_scene(self) -> None:
+        from cad.omega._shader import payload
+
+        def framed(text: str) -> tuple[str, list | None]:
+            model = self.folder / "framed.gsl"
+            model.write_text(text, encoding="utf-8")
+            out = self.folder / "out"
+            out.mkdir(exist_ok=True)
+            found = payload(model, out)
+            return found["boundsFrom"], None if found["bounds"] is None else [round(v) for v in found["bounds"]]
+
+        # A box declared on a shape that was moved: gsl's own, as declared.
+        self.assertEqual(("box", [-4, -9, -9, 14, 9, 9]), framed(
+            "@scene(40)\nball = sphere(8);\nmoved = transform.translate(ball, [5, 0, 0]);\n"
+            "moved.box = [[-4, -9, -9], [14, 9, 9]];\nreturn moved;\n"))
+        # One gsl infers from the primitives, far inside a large @scene.
+        self.assertEqual(("box", [12, -8, -8, 28, 8, 8]),
+                         framed("@scene(200)\nreturn transform.translate(sphere(8), [20, 0, 0]);\n"))
+        # A field whose box gsl cannot bound: the evaluator finds where it is.
+        self.assertEqual(("evaluated", [-8, -8, -8, 8, 8, 8]),
+                         framed("@scene(40)\nreturn min(length(p) - 8.0, sin(p.x) + 2.5);\n"))
+        # One that fills all space: its @scene box.
+        self.assertEqual(("scene", None), framed("@scene(40)\nreturn sin(p.x) + sin(p.y) + sin(p.z);\n"))
 
     def test_each_body_is_named_short_and_a_slider_written_whole_is_a_count(self) -> None:
         from cad.omega._shader import payload

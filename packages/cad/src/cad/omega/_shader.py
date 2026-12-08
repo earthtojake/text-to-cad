@@ -6,8 +6,8 @@ page needs for that, in GLSL ES 3.00 for WebGL2: a library with no entry point t
 ``gsl_march(...)`` (the first surface along a ray, as omega's own viewer marches), one uniform block carrying
 time and the model's sliders, each with the byte it sits at, and the textures the field reads, as raw texels
 written to a folder. ``payload`` asks for it and answers with it as plain data, each texture named by its file in
-that folder and never by a path, each body by a short name (``cad.omega._mesh.body_names``), and with the box of
-what the model holds (gsl's ``bounds``), which the page frames in place of the whole ``@scene`` box.
+that folder and never by a path, each body by a short name (``cad.omega._mesh.body_names``), and with the box the
+page frames in place of the whole ``@scene`` box (``bounds``, and ``boundsFrom`` where it came from: ``_framed``).
 
 Run as ``python -P -m cad.omega._shader MODEL OUT_DIR`` in the environment of ``cad[omega]``: the payload is one
 line of JSON on stdout, a refusal gsl's words on stderr with exit status 2. ``--version`` in place of the two says
@@ -43,18 +43,48 @@ def _asked(gsl: Path, model: Path, out_dir: Path) -> dict[str, Any]:
         answer = dict(session.request({"op": "shader", "source": str(model), "target": TARGET,
                                        "outDir": str(out_dir)}))
         described = session.document(model).describe()
-        try:
-            found = session.request({"op": "bounds", "source": str(model)})
-        except omega_core.EvalError:
-            found = {}
+        returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
+        answer["bounds"], answer["boundsFrom"] = _framed(session, model, returns, answer.get("region"))
     names = {name for name in described.names if name != "return"}
-    returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
     answer["bodies"] = [dict(body, name=name) for body, name in zip(answer.get("bodies") or (),
                                                                      body_names(returns, names))]
-    # Where the model is, which its @scene box only holds: what the page frames. None where gsl found no surface.
-    answer["bounds"] = ([*found["bboxMin"], *found["bboxMax"]]
-                        if found.get("found") and found.get("bboxMin") and found.get("bboxMax") else None)
     return answer
+
+
+#: What gsl's ``.box`` of a shape that fills all space reads: a box this far out bounds nothing.
+UNBOUNDED = 1e5
+
+
+def _framed(session: Any, model: Path, returns: list[str], region: Any) -> tuple[list[float] | None, str]:
+    """The box the page frames, and where it came from, in gsl's own order: the returns' ``.box`` (declared with
+    ``name.box = [lo, hi];`` or inferred by gsl, the box ``gsl compile`` meshes ahead of ``@scene``), unioned, where
+    every one is bounded (``"box"``); else the box the evaluator finds the field fills (``bounds``, ``"evaluated"``),
+    within the ``region`` marched; else none, and the page frames the ``@scene`` box (``"scene"``): a field that
+    fills all of it, a gyroid, is framed by it."""
+    import omega_core
+
+    try:
+        asked = session.request({"op": "eval", "source": str(model), "points": [[0, 0, 0]],
+                                 "exprs": [f"({text}).box" for text in returns]})
+        boxes = [[value[0] for value in group["values"]] for group in asked["groups"]]
+    except (omega_core.EvalError, KeyError, IndexError, TypeError):
+        boxes = []
+    if boxes and all(len(box) == 6 and all(abs(value) < UNBOUNDED for value in box) for box in boxes):
+        return [*(min(box[axis] for box in boxes) for axis in range(3)),
+                *(max(box[axis] for box in boxes) for axis in range(3, 6))], "box"
+    try:
+        found = session.request({"op": "bounds", "source": str(model)})
+    except omega_core.EvalError:
+        found = {}
+    if found.get("found") and found.get("bboxMin") and found.get("bboxMax"):
+        box = [*found["bboxMin"], *found["bboxMax"]]
+        if region and len(region) == 6:
+            box = [*(max(box[axis], region[axis]) for axis in range(3)),
+                   *(min(box[axis], region[axis]) for axis in range(3, 6))]
+            if box == [float(value) for value in region]:
+                return None, "scene"
+        return box, "evaluated"
+    return None, "scene"
 
 
 def payload(model: Path, out_dir: Path) -> dict[str, Any]:
@@ -79,7 +109,7 @@ def payload(model: Path, out_dir: Path) -> dict[str, Any]:
     whole = _whole(model)
     answer["sliders"] = [dict(slider, integer=slider.get("name") in whole) for slider in answer.get("sliders") or ()]
     return {key: answer.get(key) for key in ("target", "code", "entry", "uniformBlock", "blockBytes", "uniforms",
-                                             "sliders", "bodies", "region", "bounds")} | {"textures": textures,
+                                             "sliders", "bodies", "region", "bounds", "boundsFrom")} | {"textures": textures,
                                                                                 "timed": _timed(model)}
 
 
