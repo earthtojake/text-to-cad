@@ -147,6 +147,12 @@ export interface ViewerHost {
   /** The account the page is signed in to, in the panel's foot beside Settings, where the host has one (`AccountPort`). */
   account?: AccountPort | null;
   /**
+   * Where a person reports a document to the people who run the host, where they take reports (a hosted service's
+   * documents, whoever reads them): the address of its form for the document of an id, which the document's ⋯ menu
+   * opens in a new tab as Report. Absent, or null for a document: no such item.
+   */
+  report?(document: string): string | null;
+  /**
    * What the person used, for the host to count: its telemetry, never what they made. Absent, nothing is
    * counted. `quickEdit`: a Quick Edit reached its destination -- copied, queued or sent. `controls`: which of
    * the view's controls a person used since the last report, and how long a tool that stays on was on

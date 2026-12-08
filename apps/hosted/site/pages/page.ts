@@ -170,7 +170,7 @@ const SITE_FOOTER = html`<footer class="site-footer"><nav aria-label="About cad.
 
 /** The foot of the acceptable use page: where abuse is reported (the rules of what may be shared are the site's
  * footer's Acceptable use). */
-export const FOOTER = html`<footer class="muted">Report abuse: <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a></footer>`;
+export const FOOTER = html`<footer class="muted">Report abuse: <a href="/report">the report form</a> or <a href="mailto:${ABUSE_ADDRESS}">${ABUSE_ADDRESS}</a></footer>`;
 
 export interface PageOptions {
   status?: number;

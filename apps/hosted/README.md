@@ -28,11 +28,12 @@ site/
                             # stylesheet and script, and the guide they show; --palette writes pages/palette.ts
   render.test.mjs           # what they say, link and carry; the palette the service's pages wear is the project's
   pages/                    # the service's own pages: the frame (page.ts), the logo (logo.ts), the palette written
-                            # out (palette.ts), the terms and the privacy policy (legal.ts), the rules (rules.ts)
+                            # out (palette.ts), the terms and the privacy policy (legal.ts), the rules (rules.ts),
+                            # the report form (report.ts)
   legal/                    # the terms' and the privacy policy's text, and the facts they are filled in from
   brand/                    # the logo's files and generate.mjs, which draws them (brand/README.md)
 aws/                        # the service on AWS (aws/README.md)
-ABUSE.md                    # how abuse is handled, as it is built
+ABUSE.md                    # how abuse is handled: reports, takedowns, suspensions, the operator's commands
 ```
 
 ## Tests

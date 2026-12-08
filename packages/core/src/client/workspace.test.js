@@ -55,6 +55,13 @@ test('a place is one read with the engine\'s row; a search sends its words and a
   assert.equal(read.projects[0].root, 'C:/work');
   const search = await workspace.home('recents', { q: '  arm  bracket ' });
   assert.equal(search.revision, null);
+  // A hosted service's row: whether it is shared, its name in the account, and a takedown where there is one.
+  const hosted = createWorkspace({ origin: 'http://one.test', server: SERVER, fetch: async () => Response.json({ place: 'recents', q: null,
+    rows: [{ ...ROW, shared: false, location: 'parts/arm.xbf', takenDown: { reason: 'copyright', at: 7.5 } }, { ...ROW, shared: true, takenDown: null }],
+    recent: [], projects: [], truncated: false, revision: 'r2' }) });
+  const [down, up] = (await hosted.home('recents')).rows;
+  assert.deepEqual([down.shared, down.location, { ...down.takenDown }], [false, 'parts/arm.xbf', { reason: 'copyright', at: 7.5 }]);
+  assert.equal('takenDown' in up, false);
   assert.deepEqual(asked.map(([method, path]) => [method, path]), [['GET', '/api/home?place=project%2Fp1'], ['GET', '/api/home?place=recents&q=arm++bracket']]);
 });
 

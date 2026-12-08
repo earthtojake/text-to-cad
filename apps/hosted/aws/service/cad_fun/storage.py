@@ -11,7 +11,8 @@ path among them and its version the SHA-256 of its bytes), ``source`` (a model's
 to read), its ``version`` (its files and its source together, by the local service's formula,
 ``document_files.together``), what a page needs beside the files (``facts``) and the parameters the document records
 (``parameters``), the account's name of it (``location``, ``parts/arm.xbf``: a folder and a name), whether anyone
-with its link reads it (``shared``), when it was made and last changed (``created``, ``updated``), whether its owner
+with its link reads it (``shared``), whether an operator took it down (``taken_down``, ``moderation.py``: a
+document taken down is shared no more, and ``share_check`` refuses to share it or its bytes), when it was made and last changed (``created``, ``updated``), whether its owner
 starred it (``starred``) and the number of the change that last changed it in the account's feed (``seq``). Only its
 current version is kept. The account's documents, the last changed first, are the table's index ``account-updated``.
 A document the account names (``location``) has a second item beside it, its name's claim (``name:<account>:<the
@@ -226,6 +227,9 @@ class Store:
         # What follows every commit, told its record (``documents.commit``): none, until a deployment with the CAD
         # functions gives the making of what the document's page draws (``pieces.committed``).
         self.committed: Callable[[dict[str, Any]], None] | None = None
+        # What a document about to be shared is held to (``moderation.Moderation.check_share``): it raises where the
+        # document may not be shared. None: every document may be.
+        self.share_check: Callable[[dict[str, Any]], None] | None = None
 
     # --- the sweep's marks ---------------------------------------------------------------------------------------
 
@@ -538,7 +542,10 @@ class Store:
                       "facts": facts or None, "parameters": parameters,
                       "shared": bool(prior and prior.get("shared")) if shared is None else bool(shared),
                       "created": prior["created"] if prior else now, "updated": now,
-                      "starred": bool(prior and prior.get("starred")), "seq": seq}
+                      "starred": bool(prior and prior.get("starred")), "seq": seq,
+                      "taken_down": prior.get("taken_down") or None if prior else None}
+            if record["shared"] and self.share_check is not None:
+                self.share_check(record)
             if len(json.dumps(record, separators=(",", ":"))) > RECORD_BYTES:
                 raise TooLarge(f"a document's names, facts and parameters are at most {RECORD_BYTES} bytes together")
             places = ["recents", "starred"] if record["starred"] else ["recents"]
@@ -572,6 +579,8 @@ class Store:
             prior = self.document(ident)
             if prior is None or prior["account"] != account:
                 raise LookupError(f"no document {ident}")
+            if values.get("shared") and self.share_check is not None:
+                self.share_check({**prior, **values})
             seq, now, number = self._number(account)
             record = {**prior, **values, "seq": seq}
             names = {f"#v{index}": key for index, key in enumerate([*values, "seq"])}
