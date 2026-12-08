@@ -39,6 +39,11 @@ the structure it wrote of the file's version before removed. Nothing is written 
 build left it in. A newer version of the file stops it between two parts, the parts it had yet to mesh carried to that
 version.
 
+**Of a preview** (``previewed``): a preview is handed to no reader, and nothing waits for the worker to be idle. Before
+its answer is sent, the worker writes the mesh of each part the preview gave libcad first where none is kept, and makes
+its structure of the description, which goes back with the ``.xbf``: the viewer keeps it under the name of the file it
+writes the preview to (``structure_name``), so a page's first read of either finds it kept and its reader reads nothing.
+
 **The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
 builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a fresh
 process, waiting on no worker: libcad makes of the document it opens of the file the bytes it makes of the
@@ -59,8 +64,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_pieces", "promised", "rows", "structure_id",
-           "structure_name", "write"]
+__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_pieces", "previewed", "promised", "rows",
+           "structure_id", "structure_name", "write"]
 
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
@@ -271,19 +276,8 @@ def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None
 
     did: dict[str, Any] = {"meshed": 0, "structure": None, "whole": False}
     parts = Parts()
-    # From the other end of the document than a reader's threads take its parts, so the two mesh one part twice the
-    # least.
-    for key in [key for key in reversed(row.keys) if key in row.fresh]:
-        if not go_on():
-            return did
-        data = cad._libcad.canonical(row.fresh.pop(key))
-        if parts.has(key):
-            continue
-        with cad._libcad.open_shape(data) as part:
-            mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
-        if parts.put(key, mesh, unmeshed):
-            did["meshed"] += 1
-    if not go_on():
+    did["meshed"], gone_on = _meshed(row.keys, row.fresh, parts, go_on)
+    if not gone_on or not go_on():
         return did
 
     def current() -> bool:
@@ -303,6 +297,43 @@ def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None
         if before is not None and before != name:
             parts.drop(before)
     return did
+
+
+def _meshed(keys: list[str], fresh: dict[str, bytes], parts: Any,
+            go_on: Callable[[], bool] = lambda: True) -> tuple[int, bool]:
+    """Each part of ``fresh`` that ``keys`` names meshed into ``parts`` where no mesh of it is kept, by its key, taken
+    from ``fresh`` as it is seen to: how many were written, and whether ``go_on`` said yes to each."""
+    import cad._libcad
+
+    meshed = 0
+    # From the other end of the document than a reader's threads take its parts, so the two mesh one part twice the
+    # least.
+    for key in [key for key in reversed(keys) if key in fresh]:
+        if not go_on():
+            return meshed, False
+        data = cad._libcad.canonical(fresh.pop(key))
+        if parts.has(key):
+            continue
+        with cad._libcad.open_shape(data) as part:
+            mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
+        if parts.put(key, mesh, unmeshed):
+            meshed += 1
+    return meshed, True
+
+
+def previewed(description: bytes, keys: list[str], fresh: dict[str, bytes]) -> tuple[bytes, int]:
+    """What a page reads of a preview (the module docstring), made as the preview is answered: the mesh of each part of
+    ``fresh`` (the parts the preview gave libcad first, by key) that its description names written where none is kept,
+    as ``write`` writes a build's, and the structure of the document libcad opens of ``description`` returned, with how
+    many meshes were written. The viewer keeps the structure under the name of the file it writes the preview to
+    (``structure_name``), which only it knows."""
+    import cad._libcad
+
+    from cad._engine.render.kept import Parts
+
+    meshed, _ = _meshed(keys, {key: fresh[key] for key in keys if key in fresh}, Parts())
+    with cad._libcad.open_parts(description) as document:
+        return document.structure(), meshed
 
 
 class _Newest:

@@ -143,8 +143,11 @@ nothing, and does in order:
    previewed document as an `.xbf`'s bytes, saved as a build saves its own (`document.saved_bytes`), which the
    viewer keeps for the page: about 0.4 s and 10 MB of bytes for a document of 249 parts.
 6. A model that fails at those values is `build_failed` with the build's words as `detail`; the page keeps the
-   last preview that built. Else the preview's bytes are sent back to the viewer, which writes them to a file of its
-   own, named as the document's file, and holds that under an id of its own,
+   last preview that built. Else, before it answers, the worker writes the mesh of each part the preview made new
+   where the viewer's store answers a page, and makes the document's structure of its description
+   (`giving.previewed`); the preview's bytes and that structure are sent back to the viewer, which writes the bytes
+   to a file of its own, named as the document's file, keeps the structure under that file's version, and holds the
+   file under an id of its own,
    `<id>~preview-<token>` (`live.Previews`, `serve.Server.keep_preview`), and answered `{"id", "preview": {"id", "version",
    "basis", "values", "seconds", "memo"}}` -- `basis` the document version it was built against, `memo` the
    build's hits and misses -- which the route answers `{"preview": <the preview's read> + {"values", "basis",
@@ -153,7 +156,8 @@ nothing, and does in order:
 A preview is a document of its own id, of that one file (`GET /api/documents/<id>~preview-<token>`, its
 `file?name=`, its `export`; `serve.Server.preview_file`, its version the file's), and the page reads it as it reads
 any document the viewer serves: what it draws of it -- its structure, its parts' meshes, a part's element table at
-the first pick in it -- from `/api/derived`, made of that file by its reader where the store lacks it (`making`), and
+the first pick in it -- from `/api/derived`, which finds its structure and its meshes kept already (step 6), and
+makes of that file by its reader what the store lacks (`making`: an element table, a piece removed since), and
 each download from its `export`, written by that reader (`exporting`); the page opens no view core for it, and reads
 again only the parts whose geometry keys it has not held. It has no thumbnail and no Recents row
 (`http_app.PREVIEW_MARK`); only the page that asked is told its id. It is never the document: the document's
@@ -165,8 +169,8 @@ viewer's `tend`: a page on a preview reads from it again only at a pick in a par
 **Where a preview lives.** In the cache folder, `previews/<process>/<page>/<slot>/<the document's file name>`
 (`live.Previews`): `<process>` the viewer's (its id and when it started), `<page>` a digest of the document's id and
 the page's token, `<slot>` one of the page's two, a page's next preview written over the one it lets go, so the
-reader of that file, started at the page's first preview, reads each later one warm; its downloads beside it
-(`exports/`). A preview let go has the structure its reader kept removed (named by its file's version, which nothing
+reader of that file, started where a page's read first needs it, reads each later one warm; its downloads beside it
+(`exports/`). A preview let go has the structure kept of it removed (named by its file's version, which nothing
 else names; its parts' meshes are kept by their geometry, as every document's are, and stay until `cad cache prune`),
 and its slot, where no later preview took it: the file, its downloads, and the slot's reader, asked to retire. A
 page's folder goes with its last slot, and a viewer that starts removes the folders of viewers that no longer

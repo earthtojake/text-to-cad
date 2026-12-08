@@ -153,6 +153,18 @@ class LiveModelsTest(WorkerCase):
                          [30.0, 20.0, 4.0])
         self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [10.0, 20.0, 4.0], "the document's own file is as its run wrote it")
+        # What a page reads of it is kept before the page is told it: the structure, under the name of the file's
+        # version, and the mesh of the part it made new, each the bytes the file's reader would make of the file.
+        from cad._engine.giving import page_pieces, structure_name
+        from cad._engine.render.kept import Parts
+
+        parts = Parts()
+        [(_kind, _name, structure), *meshes] = list(page_pieces(looked, shown["version"]))
+        kept_as = structure_name(looked, shown["version"])
+        self.assertEqual(parts.get(kept_as)[0], structure)
+        self.assertEqual(len(meshes), 1)
+        for _kind, name, mesh in meshes:
+            self.assertEqual(parts.get(name.rpartition("@")[0])[0], mesh, name)
         # The page's next two: the third is written over the first, which it lets go, in the slot it was in.
         second = previews.preview(ident, {"width": 31}, "page-1")["preview"]
         third = previews.preview(ident, {"width": 32}, "page-1")["preview"]
@@ -163,6 +175,7 @@ class LiveModelsTest(WorkerCase):
         self.assertEqual(previews.preview(ident, {"width": 10}, "page-1"), {"id": ident, "preview": None})
         self.assertEqual(kept.held, {}, "the document's own values drop the page's previews")
         self.assertEqual(list(folder.iterdir()), [], "and their files with them")
+        self.assertIsNone(parts.get(kept_as), "and the structure kept of them")
         with self.assertRaises(ParameterRefused) as refused:
             previews.preview(ident, {"depth": 3}, "page-1")
         self.assertEqual(refused.exception.code, "unknown_parameter")

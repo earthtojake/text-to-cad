@@ -300,8 +300,12 @@ class Previews:
     ``<this process>`` its id and when it started (a folder of a process that no longer runs is removed by the
     next that starts here), ``<page>`` a digest of the document's id and the page's token, and ``<slot>`` one of
     ``PREVIEWS_PER_PAGE``: a page's next preview is written over the one it lets go, so the reader of that file,
-    started at its first preview, reads each one after it warm. Beside each file, its downloads (``exports/``).
-    **What removes them.** A preview let go has the structure its reader kept of it removed (by its file's version:
+    started where a page's read first needs it, reads each one after it warm. Beside each file, its downloads (``exports/``).
+    **What is kept of it first.** The worker writes the mesh of each part the preview made new where the viewer's
+    store answers a page, and sends the document's structure with its bytes (``giving.previewed``), which is kept
+    under the name of the file's version before the page is told it: a page's first reads of a preview find both,
+    and no reader reads the file for them.
+    **What removes them.** A preview let go has the structure kept of it removed (by its file's version:
     no other names it; the meshes of its parts are kept by their geometry, as any document's are, and stay), and the
     slot it was in where no preview took it: the file, its downloads, and its reader asked to retire. A page's folder
     goes with its last slot."""
@@ -370,20 +374,25 @@ class Previews:
                                        "build_failed", "try other values, or fix the model's code for these")
             refused.detail = str(done.get("error"))  # type: ignore[attr-defined]
             raise refused
-        xbf = payload[:int(done.get("xbf") or 0)] if done.get("xbf") else payload
+        size = int(done.get("xbf") or 0) or len(payload)
+        xbf = payload[:size]
+        made = int((done.get("pieces") or {}).get("structure") or 0)
+        structure = payload[size:size + made] if made else None
         held = f"{ident}~preview-{secrets.token_hex(8)}"
-        version = self._hold(ident, page, held, xbf)
+        version = self._hold(ident, page, held, xbf, structure)
         return {"id": ident, "preview": {"id": held, "version": version, "basis": done.get("generation"),
                                          "values": done.get("values"),
                                          "seconds": (done.get("timings") or {}).get("total"), "memo": done.get("memo")}}
 
-    def _hold(self, ident: str, page: str, held: str, xbf: bytes) -> str:
+    def _hold(self, ident: str, page: str, held: str, xbf: bytes, structure: bytes | None = None) -> str:
         """Preview ``held`` written to the slot of ``page``'s folder that the one it lets go was in (the class
-        docstring) and held: its file's version."""
+        docstring) and held: its file's version. ``structure``, where the worker made it, kept under the name of
+        that file's version before the page can name it."""
         import hashlib
         import shutil
 
         from cad._engine.atomic_replace import put
+        from cad._engine.giving import structure_name
         from cad._engine.ids import stamp
 
         named = self.server.file_of(ident)
@@ -406,6 +415,8 @@ class Previews:
             folder.mkdir(parents=True, exist_ok=True)
             put(path, lambda temporary: temporary.write_bytes(xbf), compare=False)
             version = stamp(os.stat(path))
+            if structure is not None:
+                _keep_structure(structure_name(path, version), structure)
             self.files[held] = (str(path), version)
             self.server.keep_preview(held, str(path))
             kept.append(held)
@@ -480,6 +491,17 @@ class Previews:
                 parts.drop(kept_structure(structure_id(path, version)))
         if freed:
             threading.Thread(target=_retire, args=(freed,), name="cad-previews", daemon=True).start()
+
+
+def _keep_structure(name: str, structure: bytes) -> None:
+    """A preview's structure kept where the viewer's store answers a page (``kept.Parts``, as ``giving.write`` keeps a
+    build's); nothing where this install has no reader: a page's read makes it."""
+    try:
+        from cad._engine.render.kept import Parts
+
+        Parts().put(name, structure, {})
+    except Exception:  # noqa: BLE001 - nothing kept: a page's read makes it
+        pass
 
 
 def _retire(paths: list[str]) -> None:
