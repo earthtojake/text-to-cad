@@ -70,8 +70,8 @@ feature edges and file units; its export source holds no B-rep to mesh. `--displ
 a mode (`solid`, `shaded`, `parts`, `xray`, `hidden-line`, `wireframe`), `exploded=A` (the parts
 moved apart as the viewer's Explode moves them, by an amount from 0 to 1; with a mode,
 `hidden-line,exploded=0.6`), or the display object (a drawing takes none: `mode`, `grid`, `camera`,
-`clip`: `{"enabled", "axis", "at", "invert", "partColors"}`,
-its `at` in the file's unit as the viewer reads it -- a document's millimetres, a robot's or a GLB's
+`clip`: `{"enabled", "axis", "at", "invert", "partColors"}` (the cut faces the one orange section colour
+unless `partColors` is `true`, each part's colour then, as the viewer's Clip draws them), its `at` in the file's unit as the viewer reads it -- a document's millimetres, a robot's or a GLB's
 metres, a 3MF's declared unit (`render/clip.py`); `exploded`: `{"enabled", "amount"}`, 0.5
 unless given; `hidden` and `isolated`: lists of part refs, an occurrence's path in the refs
 grammar, which every look -- Preview, X-ray, Explode, Clip -- leaves out or alone draws, as the

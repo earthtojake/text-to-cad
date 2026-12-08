@@ -125,7 +125,7 @@ it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items
   axisButton().focus();
   await user.keyboard('{Enter}');
   expect(reads()).toEqual(['menuitemradio:X:true', 'menuitemradio:Y:false', 'menuitemradio:Z:false',
-    'menuitemcheckbox:Part colours:true', 'menuitemcheckbox:Reverse:false']);
+    'menuitemcheckbox:Part colours:false', 'menuitemcheckbox:Reverse:false']);
   expect(within(menu()).getByRole('group', { name: 'Clip axis' })).toBeTruthy();
   expect(document.activeElement?.textContent).toBe('X');
   await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
@@ -135,8 +135,8 @@ it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items
   // An axis chosen keeps the menu open, the button reads it; none of them applies a cut.
   await user.click(screen.getByRole('menuitemradio', { name: 'Y' }));
   expect([reads(), axisButton().textContent, clip().enabled, clip().axis, clip().partColors, clip().invert]).toEqual([
-    ['menuitemradio:X:false', 'menuitemradio:Y:true', 'menuitemradio:Z:false', 'menuitemcheckbox:Part colours:false', 'menuitemcheckbox:Reverse:true'],
-    'Y', false, 'y', false, true]);
+    ['menuitemradio:X:false', 'menuitemradio:Y:true', 'menuitemradio:Z:false', 'menuitemcheckbox:Part colours:true', 'menuitemcheckbox:Reverse:true'],
+    'Y', false, 'y', true, true]);
   await user.keyboard('{Escape}');
   // Escape closed the menu alone: Clip's row is still up, as every choice in it kept it.
   expect([screen.queryByRole('menu'), screen.queryByRole('toolbar', { name: 'Clip controls' }) !== null]).toEqual([null, true]);
@@ -153,20 +153,21 @@ it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items
   await putDown();
   expect(screen.queryByRole('toolbar', { name: 'Clip controls' })).toBeNull();
   await takeUp('Clip');
-  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([true, 'y', false, true, cut]);
+  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([true, 'y', true, true, cut]);
   // Reset: the amount back at zero, nothing else; an unset Clip taken up again changes nothing either.
   await user.click(screen.getByRole('button', { name: 'Reset clip' }));
-  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([false, 'y', false, true, '0']);
+  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([false, 'y', true, true, '0']);
   await putDown();
   await takeUp('Clip');
-  expect([clip().axis, clip().partColors, clip().invert]).toEqual(['y', false, true]);
+  expect([clip().axis, clip().partColors, clip().invert]).toEqual(['y', true, true]);
   await user.click(axisButton());
-  expect(ticks()).toEqual(['false', 'true']);
+  expect(ticks()).toEqual(['true', 'true']);
   // Both persist in the display as stored, and a restored display reads them back; validation stays strict.
   const stored = store.getSnapshot().display.clip;
-  expect([stored.partColors, stored.invert]).toEqual([false, true]);
-  expect(createViewSettingsStore(store.getSnapshot().display).getSnapshot().scene.view.clip).toMatchObject({ axis: 'y', partColors: false, invert: true });
+  expect([stored.partColors, stored.invert]).toEqual([true, true]);
+  expect(createViewSettingsStore(store.getSnapshot().display).getSnapshot().scene.view.clip).toMatchObject({ axis: 'y', partColors: true, invert: true });
   expect(() => createViewSettingsStore({ clip: { reverse: true } })).toThrow();
   expect(() => createViewSettingsStore({ clip: { partColors: 'false' } })).toThrow();
-  expect(createViewSettingsStore().getSnapshot().scene.view.clip).toMatchObject({ partColors: true, invert: false });
+  // Off by default: the cut faces are the one section colour until a person asks for each part's.
+  expect(createViewSettingsStore().getSnapshot().scene.view.clip).toMatchObject({ partColors: false, invert: false });
 });

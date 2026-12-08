@@ -621,6 +621,9 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - In hand, each hangs its row under the strip. Explode: its name, a slider, a whole percentage, Reset. Clip: an axis
     button (X, Y or Z, then Part colours and Reverse), a slider of the share cut away, a percentage, Reset. Values can
     be typed. There is no on/off switch: at 0 the effect is gone.
+  - Clip's cut faces are one flat orange (#e9a451), so the section reads as a section in every file and against every
+    part's colour, as a CAD program's section view draws it. Part colours, off by default, fills each part's cut in
+    the part's own colour instead; a person's choice is kept with the file's view. `cad` snapshots draw the same.
   - In hand, either stands over Select: a press picks as Select does, and the camera works as always. Put down, the
     effect stays, and the tile shows the changed dot while it is set. Reset sets the amount to 0 and keeps Clip's axis
     and settings.
