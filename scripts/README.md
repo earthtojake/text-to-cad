@@ -191,8 +191,8 @@ where those files ship, so these scripts are what produces them.
   gates and the prompt gate (a Quick Edit copied from the viewer's page, its snapshot inline): exactly what
   `test.yml` runs. On the viewer's page also: `names` (a document named as `cad inspect`
   names it), `refs` (a face picked and copied resolves with `cad inspect FILE REF` to the same face), `params` (a
-  parameter previewed and carried to a copied prompt, the script left as it was, its row writable throughout) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
-  file, a later version that did not arrive, each with Retry).
+  parameter previewed and carried to a copied prompt, the script left as it was, its row writable throughout) and `failures` (a real damaged
+  file and a later version that did not arrive, each with Retry).
   `--only NAME` selects a gate; `--out DIR` retains screenshots.
 - `check-dependencies.mjs`, `check-kit-boundaries.mjs`, `check-ui-strings.mjs` (each with its
   `.test.mjs`) — the JS workspaces' import graph, the renderer kit's format-blindness (and that

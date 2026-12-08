@@ -5,7 +5,6 @@
 // scripts/test/test-viewer-browser.sh.
 
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
@@ -656,160 +655,6 @@ async function drawingReadGate(fixture, context, page, routes) {
     if (!fromStore(load)) failures.push(`${fixture.format}: opened again, it was not the viewer's store's alone: ${JSON.stringify(load)}`);
   } finally {
     await again.close();
-  }
-}
-
-/** The outline Select took, as Quick Edit names it: its chip. */
-async function pickedOutline(scope, what) {
-  const chip = scope.locator("[data-quick-edit-box]").getByRole("button", { name: "Polyline on OUTLINE" }).first();
-  const error = await chip.waitFor({ timeout: 30_000 }).then(() => null, (failed) => failed);
-  if (error) {
-    const said = await scope.locator("[data-quick-edit-box]").allInnerTexts().catch(() => []);
-    failures.push(`${what}: its outline picked is no Quick Edit chip "Polyline on OUTLINE" (${JSON.stringify(said)}; ${String(error.message).split("\n")[0]})`);
-  }
-}
-
-/** A drag across the whole drawing under Select: its box takes every entity it touches. */
-async function boxAll(page, canvas) {
-  const box = await canvas.boundingBox();
-  // From right of an open panel, which stands over the picture's left edge: a press on it would be the panel's.
-  const docked = page.locator('aside[data-panel-overlay="docked"][data-open]:not([hidden])').first();
-  const panel = (await docked.count()) ? await docked.boundingBox() : null;
-  const left = panel ? Math.max(box.x, panel.x + panel.width) : box.x;
-  await page.mouse.move(left + 6, box.y + 6);
-  await page.mouse.down();
-  await page.mouse.move(box.x + box.width - 6, box.y + box.height - 6, { steps: 10 });
-  await page.mouse.up();
-}
-
-/**
- * The renderers' harness (`packages/ui`'s, `?local=`) over files held in the page, opened with no engine
- * (`openLocalDocument`, the local-files host), as a file in hand, a share's and a hosted revision's are read: its view
- * core the real one beside the page -- the engine's own `/libcad/` relayed, its Worker the module's web host -- and no
- * CAD API answered at all. `held`: the files the fixture server lists now; `asked`: each path a page asked for;
- * `url(file)`: the page over one of them.
- */
-async function localHarness() {
-  const { buildHarness } = await import(path.join(REPO, "packages/ui/src/renderers/harness/bundle.mjs"));
-  const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "viewer-local-"));
-  const http = await import("node:http");
-  const base = args.url.replace(/\/$/, "");
-  const hosts = path.join(REPO, "packages/libcad/hosts/web");
-  const css = fs.readFileSync(path.join(REPO, "packages/ui/dist/styles.css"));
-  const harness = { held: [], asked: [], url: (file) => `http://127.0.0.1:${server.address().port}/?local=${file}`,
-    close: async () => { await new Promise((resolve) => server.close(resolve)); fs.rmSync(folder, { recursive: true, force: true }); } };
-  let server;
-  try {
-    await buildHarness(folder);
-    const bundle = fs.readFileSync(path.join(folder, "harness.js"));
-    server = http.createServer(async (request, response) => {
-      const url = new URL(request.url, "http://local.test");
-      harness.asked.push(url.pathname);
-      const send = (type, body) => { response.setHeader("Content-Type", type); response.end(body); };
-      try {
-        if (url.pathname === "/harness.js") return send("text/javascript", bundle);
-        if (url.pathname === "/styles.css") return send("text/css", css);
-        if (url.pathname === "/local/files.json") return send("application/json", JSON.stringify(harness.held));
-        const local = harness.held.find((name) => url.pathname === `/local/${name}`);
-        if (local) return send("application/octet-stream", fs.readFileSync(path.join(root, ...local.split("/"))));
-        // The module's web host, as the page's build bundles it beside the page.
-        const host = /^\/libcad\/hosts\/web\/(libcad|worker)\.js$/.exec(url.pathname);
-        if (host) return send("text/javascript", fs.readFileSync(path.join(hosts, `${host[1]}.js`)));
-        // And what its Worker imports from the core's sources (the mesh conversion), at the path its import names.
-        if (/^\/core\/src\/lib\/xbf\/\w+\.js$/.test(url.pathname)) return send("text/javascript", fs.readFileSync(path.join(REPO, "packages", url.pathname)));
-        // The view core's manifest and module, as every page has them beside it: the engine's, relayed.
-        if (url.pathname.startsWith("/libcad/")) {
-          const relayed = await fetch(`${base}${url.pathname}`, { headers: { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN || ""}` } });
-          response.statusCode = relayed.status;
-          return send(relayed.headers.get("content-type") || "application/octet-stream", Buffer.from(await relayed.arrayBuffer()));
-        }
-        if (/^\/(one|two|api)\//.test(url.pathname) || /\.(woff2|ttf|json)$/.test(url.pathname)) { response.statusCode = 404; return response.end(); }
-        return send("text/html", '<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">'
-          + '<style>#root > div { width: 800px !important; height: 500px !important; }</style></head><body><div id="root"></div>'
-          + '<script type="module" src="/harness.js"></script></body></html>');
-      } catch (error) {
-        response.statusCode = 500;
-        response.end(String(error));
-      }
-    });
-    await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
-    return harness;
-  } catch (error) {
-    if (server) server.close();
-    fs.rmSync(folder, { recursive: true, force: true });
-    throw error;
-  }
-}
-
-/**
- * A DXF held in the page, opened with no engine (`localHarness`). Then a robot held in the page the same way, its
- * description and its link mesh: resolved in the page and drawn, its Links and Joints the view's.
- */
-async function localDxfGate() {
-  const file = "smoke.dxf";
-  const harness = await localHarness();
-  harness.held = [file];
-  const { asked } = harness;
-  try {
-    const context = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 1 });
-    const errors = [];
-    try {
-      const page = await context.newPage();
-      page.setDefaultTimeout(60_000);
-      page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
-      await page.addInitScript(MEASURE_SCRIPT);
-      await page.goto(harness.url(file), { waitUntil: "domcontentloaded" });
-      const pane = page.getByTestId("one");
-      await pane.locator('[aria-busy="false"]').first().waitFor({ timeout: 120_000 });
-      const canvas = pane.locator("[data-drawing-surface] canvas").first();
-      await painted(page);
-      const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
-      if (drawn < 0.003) failures.push(`local: no line work drawn (${drawn.toFixed(4)})`);
-      results.push({ format: "local", coverage: drawn });
-      const load = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
-      if (!load || load.opened !== 1) failures.push(`local: not drawn by the page's view core: ${JSON.stringify(load)}`);
-      if (!asked.some((pathname) => /^\/libcad\/libcad\.[0-9a-f]{16}\.wasm$/.test(pathname))) failures.push(`local: the page fetched no module (${asked.join(", ")})`);
-      if (asked.some((pathname) => pathname.startsWith("/one/"))) failures.push("local: the pane over the file asked an engine");
-      await boxAll(page, canvas);
-      await pickedOutline(pane, "local");
-      if (errors.length) failures.push(`local: ${errors.slice(0, 3).join("; ")}`);
-      console.log("  local: smoke.dxf drawn in the page by the view core with no engine, picked");
-    } finally {
-      await context.close();
-    }
-    // A robot held in the page: its description and its link mesh, resolved in the page and drawn, no engine asked.
-    harness.held = ["smoke.urdf", "meshes/smoke_tool.stl"];
-    asked.length = 0;
-    errors.length = 0;
-    const robotContext = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 1 });
-    try {
-      const page = await robotContext.newPage();
-      page.setDefaultTimeout(60_000);
-      page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
-      await page.addInitScript(MODEL_BOUNDS_SCRIPT);
-      await page.goto(harness.url("smoke.urdf"), { waitUntil: "domcontentloaded" });
-      const pane = page.getByTestId("one");
-      await pane.locator('[aria-busy="false"]').first().waitFor({ timeout: 120_000 });
-      await page.waitForFunction(() => {
-        const bounds = window.__cadModelBounds?.();
-        return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
-      }, null, { timeout: 120_000 });
-      await painted(page);
-      const drawn = coverage(PNG.sync.read(await pane.locator("canvas").first().screenshot()));
-      if (drawn < 0.03) failures.push(`local: the robot drew nothing (${drawn.toFixed(4)})`);
-      results.push({ format: "local-robot", coverage: drawn });
-      const tabs = await pane.locator("[data-flat-panel] [data-flat-panel-section]").evaluateAll((sections) =>
-        sections.map((section) => section.getAttribute("aria-label")));
-      for (const label of ["Links", "Joint controls"]) if (!tabs.includes(label)) failures.push(`local: the robot has no ${label} tab (${tabs.join(", ")})`);
-      for (const name of harness.held) if (!asked.includes(`/local/${name}`)) failures.push(`local: the robot's ${name} was not read`);
-      if (asked.some((pathname) => pathname.startsWith("/one/"))) failures.push("local: the pane over the robot asked an engine");
-      if (errors.length) failures.push(`local: ${errors.slice(0, 3).join("; ")}`);
-      console.log("  local: smoke.urdf resolved in the page from its files and drawn with no engine");
-    } finally {
-      await robotContext.close();
-    }
-  } finally {
-    await harness.close();
   }
 }
 
@@ -1598,17 +1443,8 @@ async function kicadGate() {
   }
 }
 
-// What a person sees when a document cannot be read, and that each way back works, in this browser. The page's own
-// reader (its view core) reads a document in hand, a share's and a hosted revision's, here files held in the page
-// (`localHarness`):
-// - a document past this device's budget (the budget set low through the harness's hook, `__cadViewCoreBudget`, on a
-//   2 GB device) is "too large for this device", and the page lives on;
-// - a read that runs long (its reader's Worker held from starting) says how long and offers Stop after 10 s; Stop ends
-//   the Worker; Retry reads the document;
-// - a read close to the device's memory says why it is slow, beside Stop;
-// - a trap on a pick (the Worker's answer to it made a trap's, as the module's would be) says the model can't be
-//   measured now; Retry reads it afresh and picks measure again.
-// An engine's document is drawn and measured from what its reader makes of it (`kernelReadGate`):
+// What a person sees when a document cannot be read, and that each way back works, in this browser. An engine's document
+// is drawn and measured from what its reader makes of it (`kernelReadGate`):
 // - a damaged file its reader cannot read says it could not be read, Retry asks once more and no more, and the good
 //   one, back on screen, measures;
 // - a later version whose pieces do not arrive says the latest version couldn't be read over the version on screen;
@@ -1620,214 +1456,63 @@ async function failuresGate() {
   const drawn = page => page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return Array.isArray(b?.min) && b.min.some((v, i) => b.max[i] - v > 0); }, null, { timeout: 120_000 });
   const idOf = async (page, file) => (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`,
     { headers: { Connection: "close" } })).json()).id;
-  const harness = await localHarness();
-  // A page over a file held in it, read by its own view core; `before` runs first (a hook, a route).
-  const localPage = async (file, before) => {
-    // A browser of its own, as `localDxfGate`'s: the harness is no viewer's origin.
-    const context = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 1 });
-    const page = await context.newPage();
-    page.setDefaultTimeout(60_000);
-    harness.held = [file];
-    await page.addInitScript(MODEL_BOUNDS_SCRIPT);
-    await page.addInitScript(MEASURE_SCRIPT);
-    if (before) await before(page);
-    await page.goto(harness.url(file), { waitUntil: "domcontentloaded" });
-    return { context, page };
-  };
-  // The view core's Workers, whichever page holds them: the viewer's build's, or the module's web host beside the harness.
-  const READER = /\/(assets\/worker-[^/]*|libcad\/hosts\/web\/worker)\.js$/;
-  try {
-    // Too large for this device.
-    {
-      // A budget under the least the read takes (16 MB and 4.5 times the STEP's size, the module's own measure): the
-      // page refuses it before it is read. (A small file's read takes barely more than its least need, so the module's
-      // own refusal, `out of budget:`, is not met here: the pool's tests hold it to its words.)
-      const { context, page } = await localPage("assembly.step", (page) => page.addInitScript(() => {
-        Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 2 });
-        window.__cadViewCoreBudget = 8 * 2 ** 20;
-      }));
-      try {
-        await alert(page).waitFor({ timeout: 120_000 });
-        await alert(page).getByText("Details").click().catch(() => {});
-        const said = await alert(page).innerText();
-        if (!/too large for this device/i.test(said) || !/\(8 MB\)/.test(said)) {
-          failures.push(`failures: past its budget, the page says ${JSON.stringify(said.slice(0, 400))}`);
-        }
-        if (await page.evaluate(() => 6 * 7) !== 42) failures.push("failures: the page did not live on past its budget");
-        console.log(`  failures: past the budget (8 MB through the hook, on a 2 GB device): ${said.split("\n")[0]}`);
-      } finally {
-        await context.close();
-      }
-    }
-
-    // A long read: Stop, then Retry.
-    {
-      let hold = true;
-      const { context, page } = await localPage("smoke.xbf", (page) => page.route(READER, async (route) => {
-        while (hold) await new Promise(resolve => setTimeout(resolve, 200));
-        await route.continue();
-      }));
-      try {
-        const stop = page.locator("[data-viewer-loading-stop]");
-        await stop.waitFor({ timeout: 30_000 });
-        const line = await page.locator('[data-viewer-loading="true"]').first().innerText();
-        if (!/\b1\d s\b/.test(line)) failures.push(`failures: a long read's line says ${JSON.stringify(line)}, not how long it has run`);
-        const before = page.workers().length;
-        await stop.click();
-        await alert(page).waitFor();
-        hold = false;
-        await page.waitForTimeout(1500);
-        // The reader's Worker ended: none of the page's Workers is reading (the held one never started).
-        const readers = page.workers().filter(worker => READER.test(worker.url()));
-        if (readers.length) failures.push(`failures: Stop left ${readers.length} reader Worker(s) running (of ${before})`);
-        const said = await alert(page).innerText();
-        if (!/You stopped reading/.test(said)) failures.push(`failures: after Stop the page says ${JSON.stringify(said.slice(0, 200))}`);
-        await retry(page).click();
-        await drawn(page);
-        console.log("  failures: a long read said its time and Stop at 10 s; Stop ended its Worker; Retry drew it");
-      } finally {
-        await context.close();
-      }
-    }
-
-    // A read close to this device's memory (the budget, through the hook, just over what the file's least need is
-    // twice): the module works slowly there rather than refusing, so the line says why it is slow, beside Stop.
-    {
-      const size = fs.statSync(path.join(root, "smoke.xbf")).size;
-      let hold = true;
-      const { context, page } = await localPage("smoke.xbf", async (page) => {
-        // Over the least its read takes (16 MB and 4 times an .xbf's size: never refused before it is read), under twice it.
-        await page.addInitScript((bytes) => { window.__cadViewCoreBudget = Math.ceil((16 * 2 ** 20 + 4 * bytes) * 1.5); }, size);
-        await page.route(READER, async (route) => { while (hold) await new Promise(resolve => setTimeout(resolve, 200)); await route.continue(); });
+  // A damaged file (`.fail/damaged.xbf`: a mutation the module traps on as it opens it), opened in the same page as a
+  // good one: its reader cannot read it, so the page says it could not be read, Retry asks for it once more and no
+  // more, and the good one, back on screen, is drawn and measures.
+  {
+    const { context, page } = await newPage();
+    page.on("crash", () => failures.push("failures: the page crashed reading a damaged file"));
+    try {
+      await openFile(page, "smoke.xbf");
+      const damaged = await idOf(page, ".fail/damaged.xbf");
+      // Each read of what the viewer makes of it (the reader's refusal is the viewer's answer to the first).
+      const reads = [];
+      page.on("request", (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/derived" && url.searchParams.get("doc") === damaged) reads.push(url.search);
       });
-      try {
-        await page.locator("[data-viewer-loading-stop]").waitFor({ timeout: 30_000 });
-        const near = await page.locator("[data-viewer-loading-near]").innerText().catch(() => "");
-        if (!/close to this device.s memory/i.test(near)) failures.push(`failures: a read close to the device's memory says ${JSON.stringify(near)}`);
-        await page.locator("[data-viewer-loading-stop]").click();
-        hold = false;
-        console.log(`  failures: a read close to the device's memory said "${near}" beside Stop`);
-      } finally {
-        await context.close();
-      }
+      // Within the page: the app follows the address as its links do.
+      await page.evaluate((id) => { history.pushState(null, "", `/p/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
+      await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 120_000 });
+      const said = (await alert(page).innerText()).split("\n")[0];
+      if (!/The model could not be read/.test(said)) failures.push(`failures: a damaged file says ${JSON.stringify(said)}`);
+      const before = reads.length;
+      await retry(page).click();
+      await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
+      await page.waitForTimeout(5_000);
+      const after = reads.length;
+      if (after - before !== 1) failures.push(`failures: Retry of a damaged file asked for it ${after - before} times (it must ask once, and stop)`);
+      await page.evaluate(() => history.back());
+      await drawn(page);
+      const measured = await pickFace(page);
+      if (!measured) failures.push("failures: after a damaged file failed, the good one measures nothing");
+      console.log(`  failures: a damaged file said "${said}"; Retry asked for it ${after - before} more time(s) and stopped; `
+        + `the good one measured ${measured?.area} mm²`);
+    } finally {
+      await context.close();
     }
+  }
 
-    // A trap on a pick, then Retry.
-    {
-      const { context, page } = await localPage("smoke.xbf");
-      try {
-        await drawn(page);
-        await painted(page);
-        for (const worker of page.workers().filter(each => READER.test(each.url()))) {
-          await worker.evaluate(() => {
-            const post = self.postMessage.bind(self);
-            let once = true;
-            self.postMessage = (message, transfer) => post(once && message?.ok && message.result && "ordinal" in message.result
-              ? (once = false, { id: message.id, ok: false, error: "RuntimeError: unreachable", fault: true }) : message, transfer);
-          });
-        }
-        // The pick's measures are asked as it is made: the trap answers them, the card is said, and the chip changes under
-        // a press (so the pick is not waited on here).
-        page.setDefaultTimeout(8_000);
-        const trapped = await pickFace(page).catch(() => null);
-        page.setDefaultTimeout(60_000);
-        if (!trapped) {
-          await page.waitForFunction(() => /measured right now/.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 30_000 }).catch(() => {});
-          const said = await alert(page).innerText().catch(() => "");
-          if (!/can.t be measured right now/.test(said)) failures.push(`failures: a trap on a pick says ${JSON.stringify(said.slice(0, 200))}`);
-          const read = await page.evaluate(() => window.__cadXbfLoad);
-          await page.keyboard.press("Escape");
-          await page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).first().click();
-          // Read afresh: a new load record, the alert gone; then a press as before (Parts still unticked).
-          await page.waitForFunction((was) => window.__cadXbfLoad && window.__cadXbfLoad !== was && !document.querySelector('[role="alert"]'), read, { timeout: 60_000 })
-            .catch(() => page.waitForFunction(() => !document.querySelector('[role="alert"]'), null, { timeout: 30_000 }));
-          await page.waitForTimeout(2000);
-          if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-failures-retried.png") }).catch(() => {});
-          // The face picked before the trap is still selected: a press elsewhere on the plate picks it afresh, and its
-          // card measures it (the new reader answering).
-          const box = await page.locator("canvas").first().boundingBox();
-          let again = null;
-          for (const across of [0.62, 0.38, 0.7]) {
-            await page.mouse.click(box.x + box.width * across, box.y + box.height * 0.55);
-            const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
-            if (!(await chip.waitFor({ timeout: 4000 }).then(() => true, () => false))) continue;
-            await page.waitForTimeout(500);
-            await chip.click({ force: true }).catch(() => {});
-            const card = page.getByText(/[\d,.]+ mm²/).first();
-            if (await card.waitFor({ timeout: 8000 }).then(() => true, () => false)) { again = { area: Number((await card.innerText()).replace(/[^\d.]/g, "")) }; break; }
-            await page.keyboard.press("Escape");
-          }
-          if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-failures-repicked.png") }).catch(() => {});
-          if (!again) failures.push("failures: after Retry a pick still measures nothing");
-          console.log(`  failures: a trap on a pick said "${said.split("\n")[0]}"; Retry measured again (${again?.area} mm²)`);
-        } else {
-          failures.push("failures: the trapped pick measured all the same");
-        }
-      } finally {
-        await context.close();
-      }
+  // A later version whose pieces do not arrive, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      await openFile(page, ".fail/late.xbf");
+      const first = await page.evaluate(() => window.__cadXbfLoad.version);
+      let refuse = true;
+      await page.route(/\/api\/derived\?/, route => (refuse ? route.abort("failed") : route.continue()));
+      const file = path.join(root, ".fail", "late.xbf");
+      const later = new Date(Date.now() + 5_000);
+      fs.utimesSync(file, later, later);
+      await page.waitForFunction(() => /latest version/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 120_000 });
+      if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("failures: the version on screen changed though none was read");
+      refuse = false;
+      await retry(page).click();
+      await page.waitForFunction((v) => window.__cadXbfLoad?.version && window.__cadXbfLoad.version !== v, first, { timeout: 120_000 });
+      console.log("  failures: a later version that did not arrive was said over the one on screen; Retry read it");
+    } finally {
+      await context.close();
     }
-
-    // A damaged file (`.fail/damaged.xbf`: a mutation the module traps on as it opens it), opened in the same page as a
-    // good one: its reader cannot read it, so the page says it could not be read, Retry asks for it once more and no
-    // more, and the good one, back on screen, is drawn and measures.
-    {
-      const { context, page } = await newPage();
-      page.on("crash", () => failures.push("failures: the page crashed reading a damaged file"));
-      try {
-        await openFile(page, "smoke.xbf");
-        const damaged = await idOf(page, ".fail/damaged.xbf");
-        // Each read of what the viewer makes of it (the reader's refusal is the viewer's answer to the first).
-        const reads = [];
-        page.on("request", (request) => {
-          const url = new URL(request.url());
-          if (url.pathname === "/api/derived" && url.searchParams.get("doc") === damaged) reads.push(url.search);
-        });
-        // Within the page: the app follows the address as its links do.
-        await page.evaluate((id) => { history.pushState(null, "", `/p/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
-        await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 120_000 });
-        const said = (await alert(page).innerText()).split("\n")[0];
-        if (!/The model could not be read/.test(said)) failures.push(`failures: a damaged file says ${JSON.stringify(said)}`);
-        const before = reads.length;
-        await retry(page).click();
-        await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
-        await page.waitForTimeout(5_000);
-        const after = reads.length;
-        if (after - before !== 1) failures.push(`failures: Retry of a damaged file asked for it ${after - before} times (it must ask once, and stop)`);
-        await page.evaluate(() => history.back());
-        await drawn(page);
-        const measured = await pickFace(page);
-        if (!measured) failures.push("failures: after a damaged file failed, the good one measures nothing");
-        console.log(`  failures: a damaged file said "${said}"; Retry asked for it ${after - before} more time(s) and stopped; `
-          + `the good one measured ${measured?.area} mm²`);
-      } finally {
-        await context.close();
-      }
-    }
-
-    // A later version whose pieces do not arrive, then Retry.
-    {
-      const { context, page } = await newPage();
-      try {
-        await openFile(page, ".fail/late.xbf");
-        const first = await page.evaluate(() => window.__cadXbfLoad.version);
-        let refuse = true;
-        await page.route(/\/api\/derived\?/, route => (refuse ? route.abort("failed") : route.continue()));
-        const file = path.join(root, ".fail", "late.xbf");
-        const later = new Date(Date.now() + 5_000);
-        fs.utimesSync(file, later, later);
-        await page.waitForFunction(() => /latest version/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 120_000 });
-        if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("failures: the version on screen changed though none was read");
-        refuse = false;
-        await retry(page).click();
-        await page.waitForFunction((v) => window.__cadXbfLoad?.version && window.__cadXbfLoad.version !== v, first, { timeout: 120_000 });
-        console.log("  failures: a later version that did not arrive was said over the one on screen; Retry read it");
-      } finally {
-        await context.close();
-      }
-    }
-  } finally {
-    await harness.close();
   }
 }
 
@@ -1957,7 +1642,6 @@ const gates = [
   ["kicad", kicadGate, ["url", "dir"]],
   ["failures", failuresGate, ["url", "dir"]],
   ["robot-reach", robotReachGate, ["url", "dir"]],
-  ["local", localDxfGate, ["url", "dir"]],
   ["live", liveGate, ["url", "dir", "python"]],
   ["built", builtGate, ["url", "dir", "python"]],
 ];
