@@ -220,9 +220,6 @@ RULES: tuple[Rule, ...] = (
     # package among them.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "tests/python/hosted/**", "scripts/deploy/**"),
          select(flags=["hosted"])),
-    # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
-    Rule(("apps/hosted/src/mcp/tools.generated.json",),
-         select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
     # ...and its front pages, which its build renders from the docs site's components, styles and agents' pictures and
     # the install guide's routes, and the palette every page of it wears (apps/hosted/site/render.mjs).
     Rule(("apps/docs/src/cad-fun/**", "apps/docs/src/components/**", "apps/docs/src/lib/*", "apps/docs/src/app/globals.css",

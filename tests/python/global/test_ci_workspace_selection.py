@@ -666,8 +666,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
             "apps/api/src/worker.mjs": jobs_on("api"),
             "apps/api/package.json": jobs_on("api"),
-            # Its copy of the verb tools' catalogue is the catalogue's test's too, and their exchanges `cad mcp`'s.
-            "apps/hosted/src/mcp/tools.generated.json": jobs_on("hosted", "packages"),
+            # The verb tools' exchanges are `cad mcp`'s.
             "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),
             # The installer rehearsals: the installers, their folder and the workflows; a release.
             "scripts/install/install.sh": jobs_on("installer", "docs"),

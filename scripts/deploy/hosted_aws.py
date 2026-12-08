@@ -13,8 +13,9 @@
 
 ``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
-written as a zip whose bytes depend on its contents alone, with the verb tools' catalogue (``tools.generated.json``,
-as ``cad_fun/catalogue.json``, which the MCP server's CAD work lists); it is then imported with nothing beside it, so a module it
+written as a zip whose bytes depend on its contents alone, with the verb tools' catalogue (``python -m
+cad._mcp.catalog --json``, made from this checkout's cad, as ``cad_fun/catalogue.json``, which the MCP server's CAD
+work lists); it is then imported with nothing beside it, so a module it
 needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
 ``apps/hosted/aws/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
@@ -72,8 +73,6 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = ROOT / "apps" / "hosted" / "aws" / "service"
 TEMPLATE = ROOT / "apps" / "hosted" / "aws" / "template.yaml"
 CAD = ROOT / "packages" / "cad" / "src"
-# The verb tools' catalogue (``python -m cad._mcp.catalog --json``), carried in the package for the MCP server.
-CATALOGUE = ROOT / "apps" / "hosted" / "src" / "mcp" / "tools.generated.json"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
@@ -125,6 +124,16 @@ def _imported(python: str, path: list[Path]) -> list[Path]:
     return [Path(each) for each in json.loads(found.stdout)]
 
 
+def catalogue(python: str) -> bytes:
+    """The verb tools' catalogue the MCP server lists, made by this checkout's cad in ``python``: the tools the
+    hosted server offers (``cad._mcp.catalog.as_json``)."""
+    made = subprocess.run([python, "-m", "cad._mcp.catalog", "--json"], capture_output=True,
+                          env=_environment(PYTHONPATH=str(CAD), PYTHONDONTWRITEBYTECODE="1"), cwd=tempfile.gettempdir())
+    if made.returncode != 0:
+        raise SystemExit(f"the verb tools' catalogue is not made:\n{made.stderr.decode(errors='replace')}")
+    return made.stdout
+
+
 def _version() -> str:
     with open(CAD.parent / "pyproject.toml", "rb") as handle:
         return tomllib.load(handle)["project"]["version"]
@@ -140,7 +149,7 @@ def package(out: Path, *, python: str | None = None) -> tuple[Path, str]:
                 files[module.relative_to(root).as_posix()] = module.read_bytes()
     if not any(name.startswith("cad/") for name in files):
         raise SystemExit("the function imports no module of cad: its package would not be the service")
-    files["cad_fun/catalogue.json"] = CATALOGUE.read_bytes()
+    files["cad_fun/catalogue.json"] = catalogue(python)
     version = _version()
     # What cad reads its own version from, beside its package (cad._internal.version.declared_version).
     files[f"cad-{version}.dist-info/METADATA"] = f"Metadata-Version: 2.1\nName: cad\nVersion: {version}\n".encode()

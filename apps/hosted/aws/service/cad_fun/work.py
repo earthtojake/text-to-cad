@@ -11,7 +11,7 @@ answered as ``wait`` answers. A task's ``kind`` is a verb (``KINDS``); its ``sta
 data base64); a task that ``failed`` with no answer of the command's says why in ``message``.
 
 **What each adapter starts.** A verb tool's arguments are checked against the schema the catalogue gives the hosted
-server (``catalogue``: ``tools.generated.json``, read off the commands' parsers, as ``cad mcp`` lists its own), its
+server (``catalogue``: ``cad._mcp.catalog``'s, read off the commands' parsers, as ``cad mcp`` lists its own), its
 ``source`` resolved to a document the asker reads (its own by its path in the account or its link, or a share by its
 link: the server's ``resolve``), and the task started is of the verb's kind with ``{"document": {"id", "version",
 "account"}, "arguments": <the rest, by the catalogue's names>}``. ``cad_build {name, code?, model?}`` starts a
@@ -97,11 +97,15 @@ class Failed(Exception):
 
 
 def catalogue() -> list[dict[str, Any]]:
-    """The verb tools the catalogue gives the hosted server: the package's copy of ``tools.generated.json``
-    (``scripts/deploy/hosted_aws.py`` puts it beside this module), else the source tree's."""
+    """The verb tools the catalogue gives the hosted server (``cad._mcp.catalog.as_json``): as the package carries it,
+    made when it was packaged (``scripts/deploy/hosted_aws.py`` puts it beside this module), else read off the
+    commands' parsers now (beside cad's source: a test)."""
     here = Path(__file__).with_name(_CATALOGUE)
-    found = here if here.is_file() else Path(__file__).resolve().parents[3] / "src" / "mcp" / "tools.generated.json"
-    return json.loads(found.read_text("utf-8"))["tools"]
+    if here.is_file():
+        return json.loads(here.read_text("utf-8"))["tools"]
+    from cad._mcp.catalog import as_json
+
+    return json.loads(as_json())["tools"]
 
 
 def _listed(entry: dict[str, Any]) -> dict[str, Any]:
