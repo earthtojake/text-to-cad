@@ -21,10 +21,10 @@ export function DonateMark(props) {
   </svg>;
 }
 
-// Donate wears the viewer's one brand fill, the update button's (`@cad/ui/update`: `--brand`, white words and glyph in
-// light, `--primary-foreground` in dark, a deeper blue under the pointer): the one other thing the chrome asks a person
-// to act on (`docs/design-system.md`, "The palette").
-const BRAND_CLASS = "bg-brand text-white dark:text-primary-foreground";
+// Donate wears the viewer's one brand fill, the update button's (`@cad/ui/update`: `--brand`, a deeper blue under the
+// pointer): the one other thing the chrome asks a person to act on (`docs/design-system.md`, "The palette"). Its glyph,
+// word and X are white in both themes, so the button reads as one.
+const BRAND_CLASS = "bg-brand text-white";
 const BRAND_HOVER_CLASS = "hover:bg-brand-icon dark:hover:bg-brand/75";
 // Its words' part: the control tall, `text-xs` at medium weight, its glyph the small glyph token 6px before them. The
 // fill's hover is the whole button's while the pointer is on the words.

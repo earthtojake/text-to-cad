@@ -157,8 +157,11 @@ blue-grey in dark, over a canvas a step deeper in each.
   (`@cad/ui/update`) and the navbar's Donate (`CommunityButtons.jsx`): `--brand`, the selection's blue, not Tailwind's
   `blue-500`; its hover `--brand-icon` in light and the brand at 75% in dark; the update's ring and spinner
   `--brand-icon`. They are the things the chrome asks a person to act on, a newer release and the project's support, so
-  they are what stands out ([viewer layout](viewer-ux.md#the-navbar)). Their ink is white in light (3.4:1 on `--brand`,
-  4.1:1 on hover) and `--primary-foreground` in dark (5:1 on `--brand`). The update's glyph is a download arrow, or a
+  they are what stands out ([viewer layout](viewer-ux.md#the-navbar)). The update's ink is white in light (3.4:1 on
+  `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark (5:1 on `--brand`). Donate's glyph, word and X are white
+  in both themes, so the button reads as one: 3.4:1 on `--brand` at rest in either theme, 4.1:1 on its light hover and
+  4.7:1 on its dark one (the brand at 75% over the dark navbar). At rest that is under 4.5:1 for its `text-xs` word,
+  kept for its medium weight beside a glyph that says the same, as the update's own white glyph is in light. The update's glyph is a download arrow, or a
   restart arrow where a release is installed and only the restart is left, never words; Donate has its glyph (a mug
   with a heart) and its word at medium weight, then its X. When both show they never touch: Donate stands after the
   file's own actions, then Discord, Settings, the view's and the host's controls, and the update is the row's
@@ -355,7 +358,7 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
 | Navbar items (logo, Back, Forward, the name, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; Display and Preview a 16px muted glyph |
 | The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
-| The navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in its ink, `--cad-pad` in, then an X (the icon button, the ink at 80%) 2px from its end; a phone's is the glyph alone, the control square, no X |
+| The navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in white in both themes, `--cad-pad` in, then an X (the icon button, white at 80%) 2px from its end; a phone's is the glyph alone, the control square, no X |
 | The navbar's Discord | `CommunityButtons` | an icon link the control square, a 16px glyph, its hint "Discord" below (none on a phone), no X: `--discord` under a white glyph until the person has opened it once, then as Settings (muted, the foreground and the toolbar's hover fill under the pointer) |
 | A link out from a row of Settings | `Button variant="outline" size="control"` | the control tall, `--cad-pad` in at each side, `text-ui` at regular weight, its words and a ↗ (the glyph token) |
 | A tab's actions | `PANEL_ACTION_CLASS` | the control tall, 8px in, regular weight; Reset ghost, Save `default` while it can save |

@@ -23,10 +23,12 @@ it('draws Donate in the brand\'s fill with its words and an X that hides it, the
   const link = (name: string) => screen.getByRole('link', { name });
   expect([link('Donate').getAttribute('href'), link('Donate').getAttribute('target'), link('Discord').getAttribute('href')])
     .toEqual(['https://ko-fi.com/earthtojake', '_blank', 'https://discord.gg/5FGB9DwJYU']);
-  // Donate: the update button's fill (`--brand`, white words in light), the control tall, its words and the X.
+  // Donate: the update button's fill (`--brand`), white words, the control tall, its words and the X.
   const pill = document.querySelector<HTMLElement>('[data-community="donate"]')!;
   expect([classes(pill).includes('bg-brand'), classes(pill).includes('text-white'), classes(pill).includes('h-control'), link('Donate').textContent])
     .toEqual([true, true, true, 'Donate']);
+  // White in the dark theme too: no other ink for its glyph, word or X.
+  expect(pill.outerHTML.includes('dark:text-')).toBe(false);
   // Discord: an icon, no words and no X, the control square.
   expect([link('Discord').textContent, classes(link('Discord')).includes('size-control'), screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))])
     .toEqual(['', true, ['Hide the Donate button']]);
