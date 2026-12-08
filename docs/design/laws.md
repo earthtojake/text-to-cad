@@ -400,8 +400,9 @@ renumbers the list and every citation in the same change.
 
 `cad inspect` reads existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`) -- by the file's
 reader, one process per document file that holds it between its versions
-(else in its own process, the same answers), with no viewer service and no build's worker; it takes a
-document's link too, for this computer's copy of it (the design page **Sharing**). It never executes source to obtain a
+(else in its own process, the same answers), with no viewer service and no build's worker. A path is on this
+computer and a document's link is on the remote: given a link, it runs there, on the document as the account holds it
+(the design page **CLI**: **Work on the remote**). It never executes source to obtain a
 missing model or writes its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,

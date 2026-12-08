@@ -75,7 +75,7 @@ an `.xbf`'s or a STEP's still by the file's reader -- one process per document f
 versions (**A document's reader**, below) -- else in the command's own process by the same component; a mesh file's,
 a robot's or a drawing's in the command's own process; each drawn by libcad's software renderer (**How a still is
 drawn**, below). A build's document held in this process's memory and in no file is meshed in this
-process (its parts kept in `serve.MESHES`) and drawn by the same renderer; a document named by a link is its file's, the same way. Every snapshot is
+process (its parts kept in `serve.MESHES`) and drawn by the same renderer; a document named by a link of this computer's own viewer (the one `cad viewer` prints) is its file's, the same way. Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
 drawn only when asked for), a drawing's white paper --
 whatever theme the viewer is in or the view it replays was seen in: a snapshot is a tool for an agent,
@@ -144,8 +144,9 @@ takes it), and -- a robot's -- the visuals its `selection.hide` names by the vie
 `<stem>[_j<m>][_<n>]_<UTC time>.png`, the job's and the output's place where there are several), or,
 where it names none, in `--out DIR` (the current folder unless given) as `<its input's
 stem>-<its label>.png`, each a slug (`view-<n>` for the `n`-th job's where it has no label), and
-`-2`, `-3` after it where two would share a name. The input, the packet's or a job's, is a path or a
-link, the file it names on this computer (**Sharing**). A
+`-2`, `-3` after it where two would share a name. The input, the packet's or a job's, is a path, or a
+document's link: the job is then drawn on the remote, and its pictures written here (the CLI's **Work on the
+remote**). A
 job's `output` settings finish its pictures: `padding` (0 to 0.15 of the picture each side, 0.04
 unless given) and `tightFrame` (true unless given: the fit on every drawn vertex, else on the drawn
 parts' box) frame a fitted camera, and a view's own camera -- a position, a target and, orthographic,
@@ -302,6 +303,8 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   (the drawing's `skipped`: an image's picture, paper space, a 3D solid) is named in a warning,
   `not drawn: ...`, and a file the core does not read as a DXF is refused in its one line.
 
-`SRC` may be a link too: it is drawn from the file it names, by that file's reader, and nothing is built. The
+`SRC` may be a link too: one of this computer's viewer is drawn from the file its page shows, by that file's reader,
+and nothing is built; a document's link (`https://cad.fun/p/<id>`) is drawn on the remote, and the picture written
+here (the CLI's **Work on the remote**). The
 library draws none: a script runs the command. A picture is never a declaration: no
 decorator and no build flag draws one.

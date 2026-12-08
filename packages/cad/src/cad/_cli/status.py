@@ -1,7 +1,6 @@
 """``cad status``: what runs -- the viewer, and each script's worker with what it is doing -- read from the record
-and the viewer's door, never started (``cad._cli.engine_verbs``'s ``status``); then who is signed in to the remote, and
-the account's usage where the remote says it within 2 seconds (``account_text``); and whether sharing is on here
-(``sharing_text``).
+and the viewer's door, never started (``cad._cli.engine_verbs``'s ``status``); then who is signed in to the remote, as
+the remote confirms it within 2 seconds (``account_text``); and whether sharing is on here (``sharing_text``).
 """
 
 from __future__ import annotations
@@ -23,24 +22,9 @@ def main(argv: Sequence[str] | None = None, *, prog: str = "cad status") -> int:
     return run("status", None if argv is None else list(argv), prog)
 
 
-def _size(count: Any) -> str:
-    """Bytes at a glance, in binary units as the limits are set: ``34 MB``, ``1 GB``."""
-    value = float(count or 0)
-    for unit in ("B", "KB", "MB", "GB"):
-        if value < 1024 or unit == "GB":
-            return f"{value:.0f} {unit}" if unit in ("B", "KB", "MB") or value == int(value) else f"{value:.1f} {unit}"
-        value /= 1024
-    return f"{value:.0f} GB"
-
-
-def _hours(seconds: Any) -> str:
-    hours = float(seconds or 0) / 3600
-    return f"{hours:.0f}" if hours == int(hours) else f"{hours:.1f}"
-
-
 def account_text(found: dict[str, Any], why: str | None) -> str:
-    """``cad status``'s account line (``cad._account.client.summary``): who is signed in, by what and where, then the
-    plan, the builder's hours and the stored bytes against their limits -- or why they were not read."""
+    """``cad status``'s account line (``cad._account.client.summary``): who is signed in, by what and where, and,
+    where the remote did not answer for the sign-in, why not."""
     from cad._cli.login import VIA
 
     origin = found.get("remote")
@@ -53,18 +37,8 @@ def account_text(found: dict[str, Any], why: str | None) -> str:
     else:
         who = f"{person} ({via})" if via else str(person)
     words = [f"{who} at {origin}"]
-    told = found.get("usage")
-    if isinstance(told, dict):
-        limits, usage = told.get("limits") or {}, told.get("usage") or {}
-        if told.get("plan"):
-            words.append(str(told["plan"]))
-        if "builder_seconds" in limits:
-            words.append(f"builder {_hours(usage.get('builder_seconds'))} of {_hours(limits['builder_seconds'])} h "
-                         "this month")
-        if "stored_bytes" in limits:
-            words.append(f"{_size(usage.get('stored_bytes'))} of {_size(limits['stored_bytes'])}")
-    else:
-        words.append(f"usage not read ({why or 'no answer'})")
+    if not found.get("confirmed"):
+        words.append(f"not confirmed by the remote ({why or 'no answer'})")
     return "account   " + " · ".join(words)
 
 

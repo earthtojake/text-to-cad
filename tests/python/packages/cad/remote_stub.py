@@ -23,11 +23,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 from urllib.parse import parse_qs
 
-# The account as a remote that says its usage answers it: ``cad status`` says the plan and the usage where it does.
-ACCOUNT = {"id": "acct_ada", "email": "ada@example.com", "name": "Ada", "identities": ["github"], "plan": "free",
-           "limits": {"builder_seconds": 18000, "warm_builders": 1, "idle_seconds": 90, "build_seconds": 300,
-                      "stored_bytes": 1073741824, "build_bytes": 268435456},
-           "usage": {"month": "2026-12", "builder_seconds": 4320, "stored_bytes": 35651584}}
+# The account as the remote answers it: who it is and how it signs in.
+ACCOUNT = {"id": "acct_ada", "email": "ada@example.com", "name": "Ada", "identities": ["github"]}
 
 
 def sha(data: bytes) -> str:
