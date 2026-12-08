@@ -571,11 +571,14 @@ def memo(function: Any = None, /, **options: Any) -> Any:
 
 def models_in(namespace: dict[str, Any], script: Path) -> list[Model]:
     """The models a script's module defines, in definition order: those whose function
-    lives in the script itself (a model it imports is a child, not one of its own)."""
+    lives in the script itself (a model it imports is a child, not one of its own). Each name is
+    judged by its type alone: ``isinstance`` reads a value's ``__class__``, which is the first
+    attribute read of a module the script only imported (``import build123d as bd``), and so would
+    load the kernel into a process that only hands the build to its worker (``lazy_kernel``)."""
     script = Path(script).resolve()
     found = []
     for value in namespace.values():
-        if isinstance(value, Model) and value.script == script and value not in found:
+        if issubclass(type(value), Model) and value.script == script and value not in found:
             found.append(value)
     return found
 

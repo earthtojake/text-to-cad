@@ -2,7 +2,10 @@
 """Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
-    scripts/deploy/hosted_aws.py deploy --stage S [--origin URL] [--mail-from ADDRESS] [--sweep-grace SECONDS]
+    scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME]
+    scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE]] [--origin URL] [--mail-from ADDRESS]
+                                        [--sweep-grace SECONDS]
+    scripts/deploy/hosted_aws.py warm --stage S
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
@@ -13,8 +16,8 @@
 
 ``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
-written as a zip whose bytes depend on its contents alone, with the verb tools' catalogue (``tools.generated.json``,
-as ``cad_fun/catalogue.json``, which the MCP server's CAD work lists); it is then imported with nothing beside it, so a module it
+written as a zip whose bytes depend on its contents alone (the verb tools' catalogue is cad's own module, read off
+the command's parsers, which the package carries as it imports it); it is then imported with nothing beside it, so a module it
 needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
 ``apps/hosted/aws/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
@@ -24,9 +27,26 @@ sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`
 ``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
-a file, never a command's argument. ``delete`` empties the stack's bucket and deletes the stack (never
-production's: its tables refuse it). A stage is ``staging``, ``production``, or a trial's own name, a stack of its own
-that is deleted when the trial is done.
+a file, never a command's argument. ``delete`` empties the stack's bucket and its image repository and deletes the
+stack (never production's: its tables refuse it). A stage is ``staging``, ``production``, or a trial's own name, a
+stack of its own that is deleted when the trial is done.
+
+CloudFormation takes 51,200 bytes of a template sent with a request (``TEMPLATE_BYTES``) and 1 MB of one read from
+a bucket, and the stack's own bucket is the only one there is; the template is over the first. So a new stage's
+stack is first made of the template's bucket alone (``first``: the template cut to that one resource, a few thousand
+bytes), and from then on the template is sent through that bucket's ``deploy/``, where the packages are, compact
+(``compact``: without its comments and blank lines).
+
+``image`` builds the CAD functions' container image (``apps/hosted/aws/Dockerfile``) with docker, for Linux x86_64:
+cad's wheel is built first, by ``scripts/release/wheel_contents.py``, around the native library ``--library`` names
+(else ``packages/libcad/dist/libcad.so``, where the package's ``scripts/library.sh`` leaves it: for the image it is
+linked in the manylinux_2_28 container, as the workflows' ``libcad-native`` action links it), then the image from that
+wheel and the service's package; it prints the image and its size. ``deploy --image`` builds it so, pushes it to the
+stack's repository and deploys the build and read functions with it, named by its digest, then warms it (``warm``);
+without ``--image`` a deploy leaves the functions the image they have (a stack that never had one has no CAD
+functions). ``warm`` asks each CAD function to run once under a tenant no account has (``cad_fun/work/warm.py``):
+each builds a model the image carries, so the image is read, the kernel with it, before an account's first task
+waits for that; it prints how long each took.
 
 ``secrets``, ``token``, ``session`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project
 --with boto3 scripts/deploy/...``). ``secrets`` puts sign-in's secrets, SecureString parameters under
@@ -63,6 +83,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -72,19 +93,27 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = ROOT / "apps" / "hosted" / "aws" / "service"
 TEMPLATE = ROOT / "apps" / "hosted" / "aws" / "template.yaml"
 CAD = ROOT / "packages" / "cad" / "src"
-# The verb tools' catalogue (``python -m cad._mcp.catalog --json``), carried in the package for the MCP server.
-CATALOGUE = ROOT / "apps" / "hosted" / "src" / "mcp" / "tools.generated.json"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
 # The static site's build (Node), which writes the files and their list.
 SITE_BUILD = ROOT / "apps" / "hosted" / "aws" / "site.mjs"
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
-           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper")
+           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper", "cad_fun.tasks",
+           "cad_fun.verbs")
+# The CAD functions' image: its recipe, the native library cad's wheel is built around, and that wheel's platform.
+DOCKERFILE = ROOT / "apps" / "hosted" / "aws" / "Dockerfile"
+LIBRARY = ROOT / "packages" / "libcad" / "dist" / "libcad.so"
+IMAGE_PLATFORM = "manylinux_2_28_x86_64"
 # Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
 SECRETS = {"github-client-id": "CAD_GITHUB_CLIENT_ID", "github-client-secret": "CAD_GITHUB_CLIENT_SECRET",
            "google-client-id": "CAD_GOOGLE_CLIENT_ID", "google-client-secret": "CAD_GOOGLE_CLIENT_SECRET",
            "email-code-key": "CAD_EMAIL_CODE_KEY"}
+# The most bytes of a template CloudFormation takes with a request (through a bucket, 1 MB): a new stack's first
+# template, its bucket alone, is sent so.
+TEMPLATE_BYTES = 51_200
+# The tenant a warm-up is invoked as (cad_fun/work/warm.py's TENANT: no account's id).
+WARM_TENANT = "warm"
 # A zip entry's time: fixed, so the package's bytes are its contents'.
 _EPOCH = (1980, 1, 1, 0, 0, 0)
 
@@ -140,7 +169,6 @@ def package(out: Path, *, python: str | None = None) -> tuple[Path, str]:
                 files[module.relative_to(root).as_posix()] = module.read_bytes()
     if not any(name.startswith("cad/") for name in files):
         raise SystemExit("the function imports no module of cad: its package would not be the service")
-    files["cad_fun/catalogue.json"] = CATALOGUE.read_bytes()
     version = _version()
     # What cad reads its own version from, beside its package (cad._internal.version.declared_version).
     files[f"cad-{version}.dist-info/METADATA"] = f"Metadata-Version: 2.1\nName: cad\nVersion: {version}\n".encode()
@@ -168,10 +196,11 @@ def package(out: Path, *, python: str | None = None) -> tuple[Path, str]:
 # --- AWS ---------------------------------------------------------------------------------------------------------
 
 
-def aws(*args: str, check: bool = True) -> subprocess.CompletedProcess:
+def aws(*args: str, check: bool = True, environment: dict[str, str] | None = None) -> subprocess.CompletedProcess:
     if shutil.which("aws") is None:
         raise SystemExit("the AWS CLI (aws) is not on PATH")
-    return subprocess.run(["aws", *args], capture_output=True, text=True, check=check)
+    return subprocess.run(["aws", *args], capture_output=True, text=True, check=check,
+                          env={**os.environ, **environment} if environment else None)
 
 
 def _described(stage: str) -> dict | None:
@@ -198,39 +227,146 @@ def parameter(stage: str, name: str) -> str:
                  if each["ParameterKey"] == name), "")
 
 
-def uncommented(template: str) -> str:
-    """The template without its whole-line comments, which are for its readers: what CloudFormation is sent, which
-    takes a template of at most 51,200 bytes in the call. A block's text (``|``, a function's code) is kept as it is."""
-    kept, block = [], None
-    for line in template.splitlines(keepends=True):
+# --- the CAD functions' image --------------------------------------------------------------------------------------
+
+
+def image(tag: str, library: Path | None = None) -> str:
+    """The CAD functions' image, built with docker as ``tag`` (the module): its id."""
+    library = library or LIBRARY
+    if not library.is_file():
+        raise SystemExit(f"no native library at {library}: packages/libcad/scripts/library.sh links it (for the image, "
+                         "in the manylinux_2_28 container, as .github/actions/libcad-native does), or name one with "
+                         "--library")
+    if shutil.which("docker") is None:
+        raise SystemExit("docker is not on PATH: the image is built with it")
+    with tempfile.TemporaryDirectory(prefix="cad-fun-image-") as folder:
+        context = Path(folder)
+        built = subprocess.run([sys.executable, str(ROOT / "scripts" / "release" / "wheel_contents.py"), "build",
+                                str(context / "wheels"), "--library", str(library), "--platform", IMAGE_PLATFORM],
+                               capture_output=True, text=True, env=_environment())
+        if built.returncode != 0 or not list((context / "wheels").glob("cad-*.whl")):
+            raise SystemExit(f"cad's wheel was not built:\n{built.stdout}{built.stderr}")
+        print(f"cad's wheel: {next((context / 'wheels').glob('cad-*.whl')).name}", flush=True)
+        shutil.copytree(SERVICE, context / "service", ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        shutil.copy(DOCKERFILE, context / "Dockerfile")
+        # One manifest, of the kind a function takes: no provenance attestation beside it.
+        made = subprocess.run(["docker", "build", "--platform", "linux/amd64", "--provenance=false", "--tag", tag,
+                               str(context)])
+        if made.returncode != 0:
+            raise SystemExit("the image was not built")
+    found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}} {{.Size}}", tag], capture_output=True,
+                           text=True, check=True).stdout.split()
+    print(f"the image: {tag} {found[0]} {int(found[1])} bytes", flush=True)
+    return found[0]
+
+
+def push_image(stage: str, repository: str, library: Path | None = None) -> str:
+    """The image built and pushed to the stack's ``repository``: its name there by its digest, as the stack takes
+    it. The registry's login is kept in a folder of its own, gone with this call."""
+    local = f"cad-fun-{stage}:latest"
+    tag = f"{repository}:{image(local, library).removeprefix('sha256:')[:16]}"
+    registry = repository.split("/")[0]
+    password = aws("ecr", "get-login-password").stdout
+    with tempfile.TemporaryDirectory(prefix="cad-fun-docker-") as config:
+        environment = {**os.environ, "DOCKER_CONFIG": config}
+        subprocess.run(["docker", "login", "--username", "AWS", "--password-stdin", registry], input=password,
+                       text=True, check=True, capture_output=True, env=environment)
+        subprocess.run(["docker", "tag", local, tag], check=True)
+        if subprocess.run(["docker", "push", "--quiet", tag], env=environment).returncode != 0:
+            raise SystemExit("the image was not pushed")
+    subprocess.run(["docker", "rmi", tag], capture_output=True)
+    digest = aws("ecr", "describe-images", "--repository-name", repository.split("/", 1)[1], "--image-ids",
+                 f"imageTag={tag.rsplit(':', 1)[1]}", "--query", "imageDetails[0].imageDigest", "--output",
+                 "text").stdout.strip()
+    print(f"pushed {repository}@{digest}", flush=True)
+    return f"{repository}@{digest}"
+
+
+def _empty_repository(stage: str) -> None:
+    """Every image of the stage's repository deleted (none where there is no repository)."""
+    listed = aws("ecr", "list-images", "--repository-name", stack(stage), "--query", "imageIds[*]", "--output", "json",
+                 check=False)
+    images = json.loads(listed.stdout) if listed.returncode == 0 and listed.stdout.strip() else []
+    for start in range(0, len(images), 100):
+        aws("ecr", "batch-delete-image", "--repository-name", stack(stage), "--image-ids",
+            json.dumps(images[start:start + 100]))
+
+
+def _code(line: str) -> str:
+    """A template's line without the comment at its end: what precedes a ``#`` that follows a space outside a quoted
+    scalar (YAML's own rule for where a comment begins)."""
+    quote, at = "", 0
+    while at < len(line):
+        character = line[at]
+        if quote == "'" and line[at:at + 2] == "''" or quote == '"' and character == "\\":
+            at += 1  # a quote doubled in a single-quoted scalar, an escape in a double-quoted one: the next is its
+        elif quote:
+            if character == quote:
+                quote = ""
+        elif character in "'\"" and (at == 0 or line[at - 1] in " [{,:"):
+            quote = character  # a quote opens a scalar only where one may begin
+        elif character == "#" and at and line[at - 1] in " \t":
+            return line[:at].rstrip()
+        at += 1
+    return line.rstrip()
+
+
+def compact(text: str) -> str:
+    """A template without what only its reader needs: its blank lines and its comments, a line's own and one at a
+    line's end. A block scalar's lines (after ``|`` or ``>``: a CloudFront function's code, a description) are the
+    template's, and stay as they are. What CloudFormation reads of it is the same."""
+    kept: list[str] = []
+    block: int | None = None  # the indent of the line that opened the block scalar being read
+    for line in text.splitlines():
         indent = len(line) - len(line.lstrip(" "))
-        if block is not None and (not line.strip() or indent > block):
-            kept.append(line)
+        if block is not None:
+            if not line.strip() or indent > block:
+                kept.append(line)
+                continue
+            block = None
+        if not line.strip() or line.lstrip().startswith("#"):
             continue
-        block = None
-        if line.lstrip().startswith("#"):
-            continue
-        kept.append(line)
-        if line.rstrip().endswith(("|", "|-", ">", ">-")):
+        line = _code(line)
+        if re.search(r"(?:^|[\s:])[|>][+-]?\d?$", line):
             block = indent
-    return "".join(kept)
+        kept.append(line)
+    while kept and not kept[-1].strip():
+        kept.pop()
+    return "\n".join(kept) + "\n"
+
+
+def first(text: str) -> str:
+    """A template cut to its bucket: every top-level section as it is, but ``Resources`` and ``Outputs``, which keep
+    their ``Bucket`` alone. What a new stage's stack is made as; the whole template then changes nothing of it."""
+    kept: list[str] = []
+    section, keeping = "", True
+    for line in text.splitlines():
+        if line[:1] not in (" ", ""):
+            section, keeping = line.split(":")[0], True
+        elif section in ("Resources", "Outputs") and line.startswith("  ") and line[2:3] != " ":
+            keeping = line.rstrip() == "  Bucket:"
+        if keeping:
+            kept.append(line)
+    return "\n".join(kept) + "\n"
 
 
 def _deploy_stack(stage: str, key: str = "", digest: str = "", bucket: str = "", **more: str | None) -> None:
-    print(f"deploying {stack(stage)}{' (its bucket and tables)' if not key else ''} ...", flush=True)
+    print(f"deploying {stack(stage)}{' (its bucket)' if not bucket else ''} ...", flush=True)
     given = [f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
              *(f"{name}={value}" for name, value in more.items() if value is not None)]
     with tempfile.TemporaryDirectory(prefix="cad-fun-parameters-") as folder:
         # The parameters from a file of the owner's alone: the origin secret among them is never a command's argument.
         overrides = Path(folder, "parameters.json")
         _write_secret(overrides, json.dumps(given))
-        sent = Path(folder, "template.yaml")
-        sent.write_text(uncommented(TEMPLATE.read_text(encoding="utf-8")), encoding="utf-8")
-        # Once the stack's bucket is there, the template goes through it (under deploy/, deleted in a month): a
-        # template sent in the call is held to 51,200 bytes.
+        template = Path(folder, "template.yaml")
+        sent = compact(TEMPLATE.read_text(encoding="utf-8"))
+        # A stack with no bucket yet is made of its bucket alone, which a call takes; once the bucket is there the
+        # template goes through it (under deploy/, deleted in a month): a template sent in the call is held to
+        # 51,200 bytes, and the whole one is over that.
+        template.write_text(sent if bucket else first(sent), encoding="utf-8")
         through = ["--s3-bucket", bucket, "--s3-prefix", "deploy/templates"] if bucket else []
         made = subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", stack(stage),
-                               "--template-file", str(sent), *through, "--capabilities", "CAPABILITY_IAM",
+                               "--template-file", str(template), *through, "--capabilities", "CAPABILITY_IAM",
                                "--no-fail-on-empty-changeset", "--tags", "service=cad-fun", f"stage={stage}",
                                "--parameter-overrides", f"file://{overrides}"])
     if made.returncode != 0:
@@ -255,11 +391,43 @@ def origin_secret(stage: str) -> str:
     return made
 
 
-def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, sweep_grace: int | None = None) -> None:
+def warm(stage: str) -> None:
+    """Each CAD function of the stage asked to run once (the module), and how long each took."""
+    found = outputs(stage) or {}
+    if "BuildFunction" not in found:
+        raise SystemExit(f"{stack(stage)} has no CAD functions: deploy --image makes them")
+    for which in ("BuildFunction", "ReadFunction"):
+        began = time.monotonic()
+        with tempfile.TemporaryDirectory(prefix="cad-fun-warm-") as folder:
+            said, sent = Path(folder, "answer.json"), Path(folder, "asked.json")
+            sent.write_text('{"warm": true}', encoding="utf-8")
+            # Asked once and waited for: a warm-up that is slow is not asked again beside itself.
+            asked = aws("lambda", "invoke", "--function-name", found[which], "--tenant-id", WARM_TENANT,
+                        "--payload", f"fileb://{sent}", "--cli-read-timeout", "0", "--cli-connect-timeout", "10",
+                        str(said), check=False, environment={"AWS_MAX_ATTEMPTS": "1"})
+            answer = json.loads(said.read_text(encoding="utf-8")) if said.is_file() and said.stat().st_size else {}
+        took = time.monotonic() - began
+        if asked.returncode != 0 or not isinstance(answer, dict) or answer.get("built") is not True \
+                or answer.get("read") is False:
+            raise SystemExit(f"{found[which]} was not warmed after {took:.1f} s: "
+                             f"{(asked.stderr or json.dumps(answer))[-800:]}")
+        print(f"warmed {found[which]} in {took:.1f} s (its build {answer.get('build')} s"
+              + (f", its inspect {answer['inspect']} s" if "inspect" in answer else "")
+              + f"; a {'new' if answer.get('cold') is not False else 'running'} instance)", flush=True)
+
+
+def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, with_image: bool = False,
+           library: Path | None = None, sweep_grace: int | None = None) -> None:
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
     bucket = found["Bucket"]
+    image_uri = None  # as the stack has it
+    if with_image:
+        if "ImagesRepository" not in found:  # a stack with no repository yet: that first, the rest as it is
+            _deploy_stack(stage, parameter(stage, "CodeKey"), parameter(stage, "CodeDigest"), bucket)
+            found = outputs(stage) or {}
+        image_uri = push_image(stage, found["ImagesRepository"], library)
     with tempfile.TemporaryDirectory(prefix="cad-fun-deploy-") as folder:
         target, digest = package(Path(folder))
         key = f"deploy/function-{digest}.zip"
@@ -268,12 +436,14 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
     grace = str(sweep_grace) if sweep_grace is not None else None
-    _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch,
+    _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
                   SweepGraceSeconds=grace)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
     print(json.dumps(outputs(stage), indent=2))
+    if with_image:
+        warm(stage)
 
 
 def delete(stage: str) -> None:
@@ -284,6 +454,7 @@ def delete(stage: str) -> None:
         print(f"there is no stack {stack(stage)}")
         return
     aws("s3", "rm", f"s3://{found['Bucket']}", "--recursive", "--only-show-errors")
+    _empty_repository(stage)
     aws("cloudformation", "delete-stack", "--stack-name", stack(stage))
     aws("cloudformation", "wait", "stack-delete-complete", "--stack-name", stack(stage))
     print(f"deleted {stack(stage)}")
@@ -447,8 +618,12 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     packaged = commands.add_parser("package", help="build the function's package")
     packaged.add_argument("--out", type=Path, default=ROOT / "tmp" / "hosted-aws")
+    imaged = commands.add_parser("image", help="build the CAD functions' container image")
+    imaged.add_argument("--library", type=Path, help="the native library cad's wheel is built around")
+    imaged.add_argument("--tag", default="cad-fun:latest", help="the image's name here")
     for name, text in (("deploy", "package, then make or change the stage's stack"),
-                       ("delete", "empty the stage's bucket and delete its stack (not production)"),
+                       ("warm", "ask each CAD function to run once, so its image is read before an account waits"),
+                       ("delete", "empty the stage's bucket and repository and delete its stack (not production)"),
                        ("secrets", "put sign-in's secrets from the environment (never printed)"),
                        ("token", "make a personal token of an email's account, written to a file"),
                        ("session", "sign an email in as a browser, its cookie written to a file (not production)"),
@@ -458,6 +633,9 @@ def main(argv: list[str] | None = None) -> int:
         command = commands.add_parser(name, help=text)
         command.add_argument("--stage", required=True, type=_stage, metavar="STAGE")
         if name == "deploy":
+            command.add_argument("--image", action="store_true",
+                                 help="build the CAD functions' image, push it and deploy the functions with it")
+            command.add_argument("--library", type=Path, help="with --image: the native library cad's wheel is built around")
             command.add_argument("--origin", help="the service's origin; CloudFront's address by default")
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
             command.add_argument("--sweep-grace", type=int, metavar="SECONDS",
@@ -483,8 +661,13 @@ def main(argv: list[str] | None = None) -> int:
     if arguments.command == "package":
         target, digest = package(arguments.out)
         print(f"{target} {target.stat().st_size} bytes sha256 {digest}")
+    elif arguments.command == "image":
+        image(arguments.tag, arguments.library)
     elif arguments.command == "deploy":
-        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.sweep_grace)
+        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
+               arguments.sweep_grace)
+    elif arguments.command == "warm":
+        warm(arguments.stage)
     elif arguments.command == "delete":
         delete(arguments.stage)
     elif arguments.command == "secrets":

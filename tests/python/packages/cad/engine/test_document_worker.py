@@ -169,11 +169,13 @@ class HandOffThreadsTest(unittest.TestCase):
 
         held = threading.Event()  # a.xbf's reader, holding its hand-off until set
         self.addCleanup(held.set)
+        holding = threading.Event()  # a.xbf's first hand-off is with its reader
         asked: list = []
 
         def hand(row: giving.Row) -> str:
             asked.append((Path(row.path).name, row.version))
             if row.path.endswith("a.xbf"):
+                holding.set()
                 held.wait(60)
             return "taken"
 
@@ -190,6 +192,9 @@ class HandOffThreadsTest(unittest.TestCase):
             self.assertEqual(told.get(timeout=30), ("b.xbf", "1", "taken"), "b's, with a's held")
             giver.give([row("b.xbf", "2")])
             self.assertEqual(told.get(timeout=30), ("b.xbf", "2", "taken"))
+            # a's thread may not have taken its first row yet (a slow machine): a newer one given before it has
+            # would replace that row, which is the rule, not what this test is about.
+            self.assertTrue(holding.wait(30), "a's first version is with its reader")
             giver.give([row("a.xbf", "2")])
             giver.give([row("a.xbf", "3")])
             held.set()

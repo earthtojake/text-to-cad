@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ExportControls, SharedFilesItem } from '../export/ExportControls.js';
+import { ExportControls } from '../export/ExportControls.js';
 import type { CadDocument, CadService, HomeRow, Workspace } from '@cad/core/client';
 import { FileViewer } from '../file-viewer/FileViewer.js';
 import { ViewerLoadingOverlay } from '../file-viewer/presentation.js';
@@ -69,8 +69,8 @@ export interface CadViewerProps {
    */
   home?: boolean;
   /**
-   * How the host's home differs from the engine's (`LibraryOptions`): a flat one, of documents in no folders, with no
-   * Starred and no projects; its documents' own actions; and what it says with nothing in it. Absent: the engine's home.
+   * How the host's home differs from the engine's (`LibraryOptions`): its documents' own actions and notes, and what it
+   * says with nothing in it. Absent: the engine's home.
    */
   library?: LibraryOptions | null;
   /**
@@ -352,7 +352,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     <WorkspaceContext.Provider value={workspace}>
     <ControlUsageProvider report={host.usage?.controls}>
     <ExportControls downloads={host.downloads} file={shownPath ?? file}>{({ menu, overlay }) => <FileViewer update={update} alert={hostAlert}
-      fileMenuItems={menu || host.sharedFiles ? <>{menu}{host.sharedFiles ? <SharedFilesItem url={host.sharedFiles.url} /> : null}</> : null}
+      fileMenuItems={menu}
       overlay={<>{overlay}{homed && workspace ? <DocumentSearch search={search} workspace={workspace} onOpen={open} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={homed ? search.show : null} file={file || null} name={name} filePath={shownPath} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={homed ? history : undefined} project={project} onImportFolder={onImportFolder} notice={notice} onError={onError} presentation={presentation}

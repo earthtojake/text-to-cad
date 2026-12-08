@@ -1346,7 +1346,7 @@ class SourcesTest(unittest.TestCase):
                                                          (str(robot / "store" / "HEAD"), "kind")]))
         self.assertIn("Left out, a version control's file (a .git folder's), which no share holds: ",
                       _notes(found, None, [], str(robot / "arm.urdf"))[1])
-        # As a share's manifest takes a path, and as an import judges what it writes.
+        # As a shared document's version takes a path, and as an import judges what it writes.
         for path in (".git/config", ".Git /HEAD", "a/GIT~1/b", ".svn/wc.db", "_darcs/x", ".jj/repo/config.toml"):
             self.assertFalse(sharing.sharable(path), path)
         self.assertEqual(sharing.controlled(["a.py", "x/HEAD", "x/Objects/1", "x/refs/heads/main"]), "x/HEAD")

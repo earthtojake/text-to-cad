@@ -373,7 +373,7 @@ list CAD twice in the Code tab.
   view's read with what the viewer said, as the web page's would. So a document the viewer service serves needs
   nothing of the host's frame policy: a model and a drawing draw under any policy that lets the frame reach its
   server, and no module is fetched for them. The kernel runs in the frame only for what the viewer service makes
-  nothing of (a preview's `.xbf`) and for a hosted service's document or share the app shows, and for those it needs
+  nothing of (a preview's `.xbf`) and for a document the hosted service serves, and for those it needs
   two things of the host's frame policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes
   it), to compile the module, and `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its
   Workers. The MCP Apps specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`)
@@ -517,7 +517,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests, and the computer's store of what its pages draw (`createTunnelDerived`, read only) |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
-| `sync.ts` | the view's ONE sync loop (`createSyncLoop`), the computer's and the hosted service's: one call at the pace each answer sets (`nextSyncMs`), at once after news, later each time after a failure, none while no one sees the view (`viewVisibility`); the computer's view's sync over it (`createViewSync`, `cad_sync`): what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, applied by `@cad/core`'s `createEventFeed`: each change once, and `refused` for a name the viewer service refused); and the hosted view's (`createHostedSync`) |
+| `sync.ts` | the view's ONE sync loop (`createSyncLoop`): one call at the pace each answer sets (`nextSyncMs`), at once after news, later each time after a failure, none while no one sees the view (`viewVisibility`); the computer's view's sync over it (`createViewSync`, `cad_sync`): what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, applied by `@cad/core`'s `createEventFeed`: each change once, and `refused` for a name the viewer service refused) |
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |
 | `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the viewer service |
 | `theme.ts` | the document's appearance following the host's theme until the app is up (`followHostTheme`), then the app's alone: the person's Light or Dark holds through any change of the host's context |
@@ -611,16 +611,8 @@ Restart the viewer (`cad stop`, then `cad viewer`) explicitly after editing its 
 
 ## On the hosted service
 
-The hosted service's MCP server (`apps/hosted`, [its design](../../docs/design/hosted.md), **The CAD app's page**)
-serves this app's shell (`dist/shell.html`) as its resource, and through its own `cad_http` (`GET /app`) another app
-than the computer's: `src/hosted.tsx` and `src/hosted/`, built by `npm run build:hosted` (`vite.hosted.config.mjs`,
-the same inlining as `app.js`) into `dist/hosted/app.js`, which never ships in the wheel. It shows one document of the
-account, or a share, as the web viewer's page of it does: the shared viewer over `@cad/core`'s `openHosted`, its
-manifest and packs and the view core's files each a `cad_http` read (`hosted/service.ts`, over `host/tunnel.ts`'s
-fetch), its files kept in the frame (`host/files.ts`). Its launch is the hosted server's (`hosted/launch.ts`: protocol
-1, the document by its page's link), and its sync the hosted `cad_sync` (`host/sync.ts`'s `createHostedSync`, on the
-computer's views' loop: `{view, document, watch}` → `{show, revisions}`, once a second, and while no one sees the view
-each 30 s, inside the minute the hosted server keeps a view it does not hear from): a `cad_show` switches it, and a new revision of its document is asked for when
-the sync says one is there. It shares the bridge, the channel and its notice, the tunnel, the clipboard, the chat's
-Quick Edit and the look; it has no home, no history, no workspace and no capability (the app's token is the
-account's).
+The hosted service's MCP server (`apps/hosted`, [its design](../../docs/design/hosted.md), **The MCP server**)
+serves this same app: the shell (`dist/shell.html`) as its resource, and `app.js` and the view core's files through
+its own `cad_http`, kept beside the service's site. Its `cad_sync` and `cad_http` speak this app's wire, so the app
+does not know which server it talks to: the account's documents are what its sync and its reads name. Nothing of this
+app is built for the hosted service alone.

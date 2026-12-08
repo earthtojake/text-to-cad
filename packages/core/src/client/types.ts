@@ -105,7 +105,7 @@ export interface CadDocumentParameters {
 /**
  * The formats a document's Export offers and what makes them (`ExportService`): a stored document's backend (an
  * engine's, `createBackendExports`, whose `bytes` answers an export's bytes alone), or the page's view core (files in
- * hand, a share's).
+ * hand).
  */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
@@ -129,7 +129,7 @@ export type CadDocumentChange =
   | { type: 'connection'; connected: boolean }
   | { type: 'refused'; error: string };
 /**
- * One document, however its backend holds it: a local engine's, a share's, files in the page's hands. Its id, its
+ * One document, however its backend holds it: a local engine's, or files in the page's hands. Its id, its
  * kind (a document type's id: `xbf`, `step`, `dxf`, ...), its name (its own file's), the files it is read from (its
  * own first) and its version (of them together); both versions are opaque and compared only for equality. `read`
  * answers one file's bytes by its listed name, as that file's listed version, LENT: the page's own bytes for that
@@ -177,7 +177,7 @@ export interface CadDerivedStore {
   of?(id: string, version: string): CadDerivedStore;
 }
 /**
- * Where a page's documents come from (a local engine, a share, files in hand): `open` one by its id, or by its
+ * Where a page's documents come from (a local engine, files in hand): `open` one by its id, or by its
  * absolute path where the backend has paths. A document that is not there is refused with `status` 404 and `code`
  * `cad-file-missing` (`path`: the file it was, where the backend knows it).
  */
@@ -226,7 +226,7 @@ export interface CadFileStore {
 export interface CadParametersRefusal extends Error { code: string; hint: string; reason?: string; detail?: string }
 /**
  * The CAD service a page's renderers read through, one per page, lent to every view: where its documents are read
- * (`documents`: an engine's by its document routes, a share's or files in hand by their files), the page's view core
+ * (`documents`: an engine's by its document routes, files in hand by their files), the page's view core
  * they are read by, and the events port its documents are heard on where it has one (an engine's). What an engine holds beside its documents is its
  * `Workspace`, never this.
  */
@@ -243,15 +243,10 @@ export interface CadClient extends CadService {
   readonly origin: string;
 }
 /**
- * One file of a share (`ShareManifest`): the SHA-256 and the size of its own bytes, and where its gzip member
- * lies: `[pack id, offset, length]` ranges of the packs' bytes, joined in order.
- */
-export interface ShareFile { sha256: string; bytes: number; at: [pack: string, offset: number, length: number][] }
-/**
- * What a share's manifest says of its document: its kind (a type's id), its name, and its own file among the share's
+ * What a set of files says of the document it holds: its kind (a type's id), its name, and its own file among the
  * files; of a robot, what its page needs beside them to find each file its description names.
  */
-export interface ShareDocument {
+export interface FilesDocumentInfo {
   kind: string;
   name: string;
   file: string;
@@ -261,37 +256,11 @@ export interface ShareDocument {
   packages?: Record<string, string>;
   /** Each reference by an absolute path, as written: the file's path among the files. */
   references?: Record<string, string>;
-  /** Each file its description names that the share left out: its path from the files' root, why, and that in words. */
+  /** Each file its description names that the set left out: its path from the files' root, why, and that in words. */
   leftOut?: { name: string; reason: string; said: string }[];
 }
 /**
- * A hosted revision's manifest (`cad-file/1`): its name, its document, its document's files (what a page reads) and,
- * where it travels with them, the source that made them (what its zip holds beside them, never a page's).
- */
-export interface ShareManifest {
-  format: 'cad-file/1';
-  /** The share's name (its zip is named for it). */
-  name: string;
-  document: ShareDocument;
-  /** The document's files, by their paths under the files' root, its own among them. */
-  files: Record<string, ShareFile>;
-  /** The source that made the document, by their paths under the same root; absent where none travels. */
-  source?: Record<string, ShareFile>;
-}
-/** A revision's files as a page reads them: its manifest's document and files, and each file's bytes. */
-export interface ShareFiles {
-  /** The page's id for the document: made from its kind and id alone, the same in every revision. */
-  id: string;
-  name: string;
-  document: ShareDocument;
-  /** Each file's size and SHA-256, by its path (its version). */
-  files: Map<string, { bytes: number; sha256: string }>;
-  /** A file's bytes, checked against its size and SHA-256; null for a path that is none of the files. */
-  read(path: string, options?: CadRequestOptions): Promise<Uint8Array | null>;
-  dispose(): void;
-}
-/**
- * One document read from a set of files (`openFilesDocument`: files in hand, or a share's), a `CadDocument` as every
+ * One document read from a set of files (`openFilesDocument`: files in hand), a `CadDocument` as every
  * backend's is: its files, the document's own first, each with its size and version (its SHA-256), and `read`, a
  * file's bytes by its path (lent, as every backend's). Nothing it holds changes: it has no `watch` and no `build`. A kernel
  * document's exports are made in the page by the view core. `file` is its own file's path among the files.
@@ -301,38 +270,12 @@ export interface CadFilesDocument extends CadDocument {
   readonly file: string;
   readonly exports?: CadDocumentExports & { dispose(): void };
   /** Of a robot, what its resolver needs beside its files. */
-  readonly facts?: Pick<ShareDocument, 'urdf' | 'packages' | 'references' | 'leftOut'>;
+  readonly facts?: Pick<FilesDocumentInfo, 'urdf' | 'packages' | 'references' | 'leftOut'>;
   dispose(): void;
 }
 /** The viewer's CAD service over one document read from files (`openLocalDocument`): that document alone. */
 export interface CadFilesClient extends CadService {
   readonly document: CadFilesDocument;
-  /** What the viewer shows it by: `/<its name>`. */
-  readonly file: string;
-}
-/** What a hosted service's page names (`readHostedAddress`): at `/p/<id>`, an account's own document or a share. */
-export interface HostedAddress { kind: 'document' | 'share'; id: string }
-/**
- * A hosted service's reads of one document or share (`openHosted`): its current revision's manifest (`cad-file/1`, its
- * JSON's bytes) and that revision, or null where the revision is `revision`, the one the page holds (a 304); one of
- * its packs by its id, as stored; and, where it keeps them, the store of what a page reads of a revision's `.xbf`,
- * which its machine made of the document as it built it (`createDerivedClient` over the revision's pieces, read-only).
- * A document or share not there is an error with `status` 404.
- */
-export interface HostedService {
-  manifest(options?: CadRequestOptions & { revision?: string }): Promise<{ revision: string; manifest: ArrayBuffer | Uint8Array } | null>;
-  pack(pack: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
-  derived?(revision: string): CadDerivedStore | null;
-}
-/** Whether the page is seen now, and a listener told when that changes (`openHosted` asks only while it is). */
-export interface HostedVisibility { visible(): boolean; onChange(listener: () => void): () => void }
-/**
- * The viewer's CAD service over a hosted document or share (`openHosted`): its revision now (`revision`) and that
- * revision's document (`document`), which a document's page follows (`CadDocument.watch`).
- */
-export interface HostedClient extends CadService {
-  readonly document: CadFilesDocument;
-  readonly revision: string;
   /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
 }
@@ -486,7 +429,7 @@ export type WorkspaceChange =
 /**
  * A local engine's workspace (`createWorkspace`): the home, a place at a time, and what a person does to it; this
  * computer's actions; the person's settings; the engine itself; and their changes, heard on the host's events port. A
- * page with no engine (a share's, files in hand) has none.
+ * page with no engine (files in hand) has none.
  */
 export interface Workspace {
   /** `GET /api/server`, as last read (the host's boot read, or its launch's), its engine's facts kept current by `watch`; what it does here is its `capabilities`. */

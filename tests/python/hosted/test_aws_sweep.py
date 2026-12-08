@@ -15,6 +15,7 @@ from unittest import mock
 from tests.python.hosted.aws_fakes import FakeLambda, FakeSockets
 from tests.python.hosted.aws_service import (AUTH, BUCKET, CONNECTIONS, ORIGIN, TABLES, VIEWS, Service, cookies,
                                              payload)
+from tests.python.hosted.aws_tasks import TASKS, TaskService
 from tests.python.support.paths import REPO_ROOT
 
 from cad_fun import sweeper as sweeper_module
@@ -410,7 +411,7 @@ class _Recorder:
 # The stack's logical names of the test's tables.
 LOGICAL = {TABLES.accounts: "Accounts", TABLES.documents: "Documents", TABLES.feed: "Feed", TABLES.tokens: "Tokens",
            AUTH.identities: "Identities", AUTH.sessions: "Sessions", AUTH.oauth: "OAuth", VIEWS: "Views",
-           CONNECTIONS: "Connections"}
+           CONNECTIONS: "Connections", TASKS: "Tasks"}
 _DYNAMODB = {"get_item": "GetItem", "put_item": "PutItem", "update_item": "UpdateItem", "delete_item": "DeleteItem",
              "query": "Query", "batch_write_item": "BatchWriteItem"}
 
@@ -424,11 +425,15 @@ def _used(calls: list[tuple[str, dict]]) -> set[tuple[str, str]]:
                 index = f"/index/{given['IndexName']}" if given.get("IndexName") else ""
                 used.add((f"dynamodb:{_DYNAMODB[name]}", LOGICAL[table] + index))
         elif name == "list_objects_v2":
-            assert given["Prefix"].startswith("accounts/"), given
+            assert given["Prefix"].startswith(("accounts/", "tmp/tasks/")), given
             used.add(("s3:ListBucket", "Bucket"))
         elif name == "delete_objects":
-            assert all(each["Key"].startswith("accounts/") for each in given["Delete"]["Objects"])
-            used.add(("s3:DeleteObject", "Bucket/accounts/*"))
+            [prefix] = {each["Key"].split("/")[0] for each in given["Delete"]["Objects"]}
+            assert all(each["Key"].startswith(("accounts/", "tmp/tasks/")) for each in given["Delete"]["Objects"])
+            used.add(("s3:DeleteObject", "Bucket/accounts/*" if prefix == "accounts" else "Bucket/tmp/tasks/*"))
+        elif name == "put_object":  # a task still going, marked to stop
+            assert given["Key"].startswith("tmp/tasks/") and given["Key"].endswith("/cancel"), given
+            used.add(("s3:PutObject", "Bucket/tmp/tasks/*"))
         elif name == "delete_connection":
             used.add(("execute-api:ManageConnections", "EventsApi"))
         elif name == "invoke":
@@ -459,16 +464,19 @@ def _granted(role: str) -> set[tuple[str, str]]:
 
 class RoleTest(unittest.TestCase):
     def test_the_sweepers_role_allows_what_it_does_and_no_more(self) -> None:
-        service = Service()
+        service = TaskService()
         calls: list[tuple[str, dict]] = []
         functions = _Recorder(FakeLambda(), calls)
         store = Store(_Recorder(service.s3, calls), _Recorder(service.dynamodb, calls), BUCKET, TABLES,
                       clock=service.clock)
-        sweeper = Sweeper(store, Names(AUTH.identities, AUTH.sessions, AUTH.oauth, VIEWS, CONNECTIONS),
+        sweeper = Sweeper(store, Names(AUTH.identities, AUTH.sessions, AUTH.oauth, VIEWS, CONNECTIONS, TASKS),
                           sockets=_Recorder(service.sockets, calls),
                           again=lambda event: functions.invoke(FunctionName="s", InvocationType="Event",
                                                                Payload=json.dumps(event).encode()))
         alice, bob = Alice(service), Alice(service, "bob")
+        # A task of hers a function has taken: its rows, its mark to stop, what it left under its prefix.
+        service.took(alice.id, service.started(service.token(alice.id), {"kind": "build", "name": "arm.py",
+                                                                         "code": "x = 1\n"}))
         service.dynamodb.page_items = 2
         writes = service.dynamodb.batch_write_item
 

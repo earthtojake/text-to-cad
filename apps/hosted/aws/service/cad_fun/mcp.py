@@ -33,8 +33,9 @@ past it is answered as the tool's error, saying so; any other answer, as JSON-RP
   ``cad_delete {source}``: the account's document deleted, with its name and link (destructive: the local tool forgets
   a file and deletes nothing); ``cad_push {name, text? | content? | sha256 + size}``: a file put in the account as
   the next version of its document of that name; ``cad_clone {link, folder?}``: a share copied into the account.
-* With the task mechanism (``work.Work``), the CAD work: ``cad_build``, the catalogue's verb tools and ``cad_wait``
-  (``work.py``), and MCP's tasks (``tasks/get``, ``tasks/result``, ``tasks/cancel``).
+* With the task mechanism (``tasks.Tasks``: a deployment with the CAD functions), the CAD tools: ``cad_build``, the
+  catalogue's verb tools and ``cad_wait`` (``tools.py``), and MCP's tasks (``tasks/get``, ``tasks/result``,
+  ``tasks/cancel``): each is a task of that one mechanism, which ``/api/tasks`` reads too.
 
 The capability a launch hands the page is the account's, a digest of it under the stage's origin secret
 (``Settings.origin_secret``): it is the same for every view of the account and every function instance, and no
@@ -62,19 +63,10 @@ from . import documents, events
 from .auth.basics import origin_of
 from .auth.provider import cors
 from .storage import Conflict, Missing, TooLarge, blob_key
+from .tools import ENDED, RELATED_TASK, WAIT_SECONDS, Failed, Tools, checked, task_of
 from .tunnel import MIME, RESOURCE_META, Page, Tunnel
 from .views import POLL_SECONDS, Views
 from .who import Asker
-from .work import (
-    ENDED,
-    RELATED_TASK,
-    WAIT_SECONDS,
-    Failed,
-    Work,
-    WorkTools,
-    checked,
-    task_of,
-)
 
 __all__ = ["ANSWER_BYTES", "INLINE_BYTES", "MESSAGE_BYTES", "PROTOCOL", "PROTOCOL_VERSIONS", "McpServer"]
 
@@ -135,7 +127,7 @@ _AGENT_TOOLS = ("cad_open", "cad_show")
 _PAGE_TOOLS = ("cad_sync", "cad_http")
 _JSON = "application/json; charset=utf-8"
 _NO_CACHE = (("cache-control", "no-store"),)
-# The scope each of the server's own tools needs (the CAD work's: ``WorkTools.scope``).
+# The scope each of the server's own tools needs (the CAD tools': ``Tools.scope``).
 SCOPE = {"cad_open": "cad:read", "cad_show": "cad:read", "cad_sync": "cad:read", "cad_http": "cad:read",
          "cad_list": "cad:read", "cad_push": "cad:build", "cad_clone": "cad:build", "cad_delete": "cad:build"}
 
@@ -218,16 +210,15 @@ def _kind(name: str) -> str | None:
 
 class McpServer:
     """The MCP server (the module), over the route table ``app`` (its store, its facts, sign-in's ``auth``), the
-    views table and, where it is, the task mechanism (``work``)."""
+    views table and, where the app has it, the task mechanism (``app.tasks``)."""
 
-    def __init__(self, app: Any, views: Views, work: Work | None = None,
-                 secret: Callable[[], str | None] | None = None) -> None:
+    def __init__(self, app: Any, views: Views, secret: Callable[[], str | None] | None = None) -> None:
         self.app, self.views = app, views
         self.store = app.store
         self.page = Page(app.store)
         self.tunnel = Tunnel(app, app.store)
         self.secret = secret or (lambda: None)
-        self.work = WorkTools(work, self._resolve) if work is not None else None
+        self.work = Tools(app.tasks, self._resolve) if getattr(app, "tasks", None) is not None else None
         # The origin the call being answered was asked at (``origin_of``): what a link it answers names. A function
         # instance answers one request at a time.
         self._origin = ""
@@ -496,31 +487,14 @@ class McpServer:
         if not isinstance(source, str) or not source.strip():
             raise Failed('Name the document in "source": its path in your account (parts/bracket.xbf) or its link.',
                          "usage")
-        ident: str | None
-        if source.startswith(("http://", "https://")):
-            ident = self._linked(source)
-        else:
-            location = source.strip().lstrip("/")
-            ident = self.store.claimed(asker.account, location) if sharing.sharable(location) else None
-        record = self.store.document(ident) if ident else None
-        if record is not None and record.get("account") != asker.account and (
-                own or not record.get("shared") or self.app._suspended(record["account"])):
-            record = None
+        try:
+            record = documents.named(self.app, asker.account, source.strip(), self._origin, own=own)
+        except ValueError as error:
+            raise Failed(f"{error}.", "invalid_argument") from None
         if record is None:
             raise Failed(f"No document {source} is in your account" + ("" if own else " or shared") +
                          ": cad_list lists the account's.", "not_found")
         return record
-
-    def _linked(self, link: str) -> str:
-        """The document id a link names: ``<origin>/p/<id>`` of this service, or of cad.fun."""
-        from urllib.parse import urlsplit
-
-        parts = urlsplit(link)
-        hosts = {urlsplit(self._origin).hostname, "cad.fun", "www.cad.fun"}
-        path = parts.path.rstrip("/")
-        if parts.hostname not in hosts or not path.startswith(PAGE_PREFIX) or "/" in path[len(PAGE_PREFIX):]:
-            raise Failed(f"{link} is no document's link: a cad.fun page, https://cad.fun/p/<id>.", "invalid_argument")
-        return path[len(PAGE_PREFIX):]
 
     # --- the agent's tools ---------------------------------------------------------------------------------------
 
@@ -782,9 +756,7 @@ class McpServer:
             raise ToolFailed(f"{given['location']} is a document of your account already: name another folder.",
                              "conflict")
         try:
-            return self.store.commit(asker.account, given["files"], location=given["location"],
-                                     source=given["source"], expect=None, facts=None, parameters=None, shared=None,
-                                     said=given["sizes"])
+            return documents.commit(self.store, asker.account, given)
         except Missing:
             raise ToolFailed("The account does not hold the file's bytes: send them again.", "not_found") from None
         except Conflict as conflict:
@@ -836,31 +808,29 @@ class McpServer:
             task = self.work.start(asker, name, arguments)
             if tasked:
                 return {"task": task_of(task)}
-            if task.state not in ENDED:
-                task = self.work.waited(asker, task.id)
-        return self.work.answer(task, ANSWER_BYTES - 64 * 1024)
+            if task["state"] not in ENDED:
+                task = self.work.waited(asker, task["id"])
+        return self.work.answer(task, self._origin, ANSWER_BYTES - 64 * 1024)
 
     def _task(self, method: str, params: dict[str, Any], asker: Asker) -> dict[str, Any]:
+        """MCP's ``tasks/get``, ``tasks/result`` and ``tasks/cancel``: a task is read with ``cad:read``, and
+        cancelled with the scope that started it."""
         assert self.work is not None
-        scope = "cad:build" if method == "tasks/cancel" else "cad:read"
-        if scope not in asker.scopes:
-            raise Insufficient(scope, method)
-        ident = params.get("taskId")
-        if not isinstance(ident, str):
-            raise RpcError(_INVALID_PARAMS, "Failed to retrieve task: Task not found")
+        if "cad:read" not in asker.scopes:
+            raise Insufficient("cad:read", method)
+        try:
+            found = self.work.waited(asker, params.get("taskId"), None if method == "tasks/result" else 0)
+        except Failed:
+            raise RpcError(_INVALID_PARAMS, "Failed to retrieve task: Task not found") from None
         if method == "tasks/cancel":
-            found = self.work.work.cancel(asker.account, ident)
-            if found is None:
-                raise RpcError(_INVALID_PARAMS, "Failed to retrieve task: Task not found")
-            return task_of(found)
-        found = self.work.work.wait(asker.account, ident, 0 if method == "tasks/get" else self.work.wait_seconds)
-        if found is None:
-            raise RpcError(_INVALID_PARAMS, "Failed to retrieve task: Task not found")
+            if found["scope"] not in asker.scopes:
+                raise Insufficient(found["scope"], method)
+            return task_of(self.work.cancel(asker, found["id"]) or found)
         if method == "tasks/get":
             return task_of(found)
-        if found.state not in ENDED:
-            raise RpcError(-32000, f"Task {ident} is still working after {self.work.wait_seconds:.0f} s: poll tasks/get "
-                                   "and ask for its result once it has ended.")
-        result = self.work.answer(found, ANSWER_BYTES - 64 * 1024)
-        result["_meta"] = {RELATED_TASK: {"taskId": found.id}}
+        if found["state"] not in ENDED:
+            raise RpcError(-32000, f"Task {found['id']} is still working after {self.work.wait_seconds:.0f} s: poll "
+                                   "tasks/get and ask for its result once it has ended.")
+        result = self.work.answer(found, self._origin, ANSWER_BYTES - 64 * 1024)
+        result["_meta"] = {RELATED_TASK: {"taskId": found["id"]}}
         return result

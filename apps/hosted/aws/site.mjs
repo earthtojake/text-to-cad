@@ -3,10 +3,11 @@
 // origin, template.yaml), built from the repository's own sources and written into --out with a list of what each
 // file is (`site.json`: its path, its type and how long it is kept), which `scripts/deploy/hosted_aws.py site` uploads:
 //
-//   * the front pages, whole pages of the service's own frame (../src/pages/page.ts: its header, footer and palette):
+//   * the front pages, whole pages of the service's own frame (../site/pages/page.ts: its header, footer and palette):
 //     the landing page (`landing.html`, which CloudFront shows at /), the guide to connecting an agent (`install`),
 //     the terms (`terms`), the privacy policy (`privacy`) and the rules (`acceptable-use`) -- the first two rendered
-//     from the docs site's components (../site.mjs), the others from their own text (../src/legal/, rules.ts) -- with
+//     from the docs site's components (../site/render.mjs), the others from their own text (../site/legal/,
+//     ../site/pages/rules.ts) -- with
 //     the stylesheet and the script the first two load (`site/cad-fun.<hash>.css|js`), the guide they show as JSON
 //     (`site/connect.json`, which the viewer's home shows too), the agents' pictures (`agents/`) and the logo's files
 //     (`brand/`, `favicon.ico`). What the pages say of connecting an agent names this stage's origin: its MCP server
@@ -15,7 +16,7 @@
 //     and /p/<id> (cad_fun/page.py), and its files (`assets/`, and `libcad/` where the build carries the view core);
 //   * the CAD app's page the MCP server mounts (apps/mcp's build: `mcp/shell.html`, `mcp/app.js`).
 //
-// A file named by its content is kept for good; the pictures a day, as the Worker kept them; a page, and anything else
+// A file named by its content is kept for good; the pictures a day; a page, and anything else
 // that keeps its name across deploys, is asked again each time (`no-cache`: a browser and CloudFront revalidate it).
 // Source maps stay behind.
 //
@@ -26,12 +27,12 @@ import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { load, PICTURES, renderSite } from "../site.mjs";
+import { load, PICTURES, renderSite } from "../site/render.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const HOSTED = resolve(here, "..");
-const PAGES = join(HOSTED, "src", "pages");
-const BRAND = join(HOSTED, "brand");
+const SITE = resolve(here, "..", "site");
+const PAGES = join(SITE, "pages");
+const BRAND = join(SITE, "brand");
 
 /** A file named by its content, kept for good; anything else is revalidated each time it is asked for. */
 export const FOR_GOOD = "public, max-age=31536000, immutable";
@@ -57,11 +58,11 @@ export function keptFor(path) {
   return HASHED.test(path) ? FOR_GOOD : /^(?:agents|brand)\/|^favicon\.ico$/.test(path) ? A_DAY : AGAIN;
 }
 
-/** The front pages' frame and texts, the service's own (../src/pages/), as the Worker draws them. */
+/** The front pages' frame and texts, the service's own (../site/pages/). */
 function pages() {
   const loaded = new Map();
   return { page: load(join(PAGES, "page.ts"), loaded), legal: load(join(PAGES, "legal.ts"), loaded),
-    rules: load(join(PAGES, "rules.ts"), loaded), site: load(join(PAGES, "site.ts"), loaded) };
+    rules: load(join(PAGES, "rules.ts"), loaded) };
 }
 
 /** A fragment the docs site's components rendered (`renderSite`): the stylesheet and script its first two lines name,
@@ -96,14 +97,12 @@ export async function buildSite({ origin, out, viewer, app }) {
     written.add(path);
   };
 
-  // The front pages, in the service's frame, naming this stage (`ours`: its MCP server and its sign-in command).
-  const { page, legal, rules, site } = pages();
-  const env = { ORIGIN: origin, MCP_ORIGIN: origin };
-  const built = await renderSite();
-  const ours = (text) => site.ours(text, env);
+  // The front pages, in the service's frame, naming this stage (its MCP server and its sign-in command).
+  const { page, legal, rules } = pages();
+  const built = await renderSite({ origin });
   const front = async (name, title, header, text) => {
     const { stylesheet, script, body } = fragment(text);
-    return page.page(title, new page.Html(ours(body)), { header, stylesheet, script }).text();
+    return page.page(title, new page.Html(body), { header, stylesheet, script }).text();
   };
   write("landing.html", await front("landing", "Design physical products with AI", "front", built.landing));
   write("install", await front("install", "Connect your agent", "visitor", built.install));
@@ -112,7 +111,7 @@ export async function buildSite({ origin, out, viewer, app }) {
   write("acceptable-use", await rules.rulesPage().text());
   write(`site/${built.name}`, built.css);
   write(`site/${built.scriptName}`, built.script);
-  write("site/connect.json", ours(built.connect));
+  write("site/connect.json", built.connect);
   for (const name of readdirSync(PICTURES)) copy(join(PICTURES, name), `agents/${name}`);
   for (const name of readdirSync(BRAND).filter((name) => /\.(svg|png|ico)$/.test(name))) copy(join(BRAND, name), `brand/${name}`);
   copy(join(BRAND, "favicon.ico"), "favicon.ico");

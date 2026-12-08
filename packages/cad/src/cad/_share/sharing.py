@@ -187,7 +187,7 @@ _DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$",
 # are in, or below it, runs: git's (``core.fsmonitor``, which ``git status`` runs; a hook, an alias, a pager,
 # ``core.sshCommand``), Mercurial's hooks, and the like of Subversion, Bazaar, Darcs, Jujutsu, Pijul and Fossil (a
 # checkout's database). Agents, shell prompts and editors run such commands unasked, so no share holds a file in one:
-# ``cad push`` leaves it out, saying so, the service refuses a manifest that names one, and ``cad clone`` writes
+# ``cad push`` leaves it out, saying so, the service refuses a version that names one, and ``cad clone`` writes
 # none, whoever made the share. Each as ``name_key`` spells it.
 CONTROL = frozenset({".git", ".hg", ".svn", ".bzr", "_darcs", ".jj", ".pijul", ".fslckout", "_fossil_"})
 # Windows' short names of them (``GIT~1``, as git's ``core.protectNTFS`` refuses), the first six letters of each and
@@ -319,7 +319,7 @@ def _open_regular(path: Path | str) -> Iterator[BinaryIO]:
 
 
 def sharable(path: object) -> bool:
-    """Whether ``path`` is one a share's manifest takes: relative, ``/`` separated, with no empty, ``.`` or ``..``
+    """Whether ``path`` is one a shared document's version takes: relative, ``/`` separated, with no empty, ``.`` or ``..``
     segment, at most ``PATH_BYTES`` bytes of UTF-8 (the protocol's); so that it names one file on every system,
     printable, with no ``\\`` or ``:``; and in no version control's folder (``controls``)."""
     if not isinstance(path, str) or not path or not printable(path) or "\\" in path or ":" in path:
@@ -541,7 +541,7 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
 
 
 def _taken(path: str, root: str) -> str | None:
-    """``path``'s path under ``root``, as a share's manifest names it (``/`` separated), where a share takes it. Both
+    """``path``'s path under ``root``, as a shared document's version names it (``/`` separated), where a share takes it. Both
     are absolute and normalized, and the path is judged by its text as named: never as Windows completes a path
     (``os.path.relpath`` there drops a last segment's trailing dots and spaces, so ``note.`` would be judged as the
     ``note`` Windows opens for it)."""

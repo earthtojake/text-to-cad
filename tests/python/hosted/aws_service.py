@@ -81,7 +81,9 @@ class Service:
                          mailer=SesMailer(self.ses, "login@cad.example") if mail else None, http=self.http,
                          origins=origins_of({"ORIGIN": origin}), clock=self.clock)
         self.views = Views(self.dynamodb, VIEWS, clock=self.clock)
-        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views, work=work)
+        # ``work``: the task mechanism, or what makes it over this service's store (``aws_tasks.TaskService``).
+        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views,
+                             work=work(self.store) if callable(work) else work)
         self.functions = FakeLambda()
         self.auth.start_deletion = deletion_of(self.functions, SWEEPER)
         self.sockets = FakeSockets()

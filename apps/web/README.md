@@ -61,7 +61,7 @@ and assets, so the app does not scan another package's source.
   and read in the page by the view core (`@cad/core`'s `lib/xbf/libcad.js`: the WebAssembly module
   `packages/libcad` builds, beside the page at `/libcad/`, which cad's server serves from the libcad package;
   this build writes a copy into its `libcad/`, `scripts/libcadAssets.mjs`, for what serves the build itself, the
-  share service and the dev server, and cad's wheel leaves it out), which derives the
+  hosted service and the dev server, and cad's wheel leaves it out), which derives the
   structure (names, colours, materials, the mechanism) and one buffer per part -- and every other
   format from its own bytes or what the server resolved from them. The viewer never
   reads model source and never triggers a source build: a build of a document a

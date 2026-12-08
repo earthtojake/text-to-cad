@@ -8,8 +8,8 @@ offer them -- ``local``, the ``cad mcp`` an agent app starts (``server.py``), an
 ``cad_list`` reads what the viewer's home lists of the computer (or, asked, of the account), ``cad_delete`` forgets
 a file or a project of it (or, given a link, deletes the account's document), and ``cad_push`` and ``cad_clone``
 move a document between the computer and the account, one way each, which only the computer's side can do. The
-hosted service has tools of its own by some of those names, an account's, which are no command's, so the copy it
-imports holds the tools it offers alone (``as_json``).
+hosted service has tools of its own by some of those names, an account's, which are no command's, so the catalogue
+it takes holds the tools it offers alone (``as_json``).
 
 A tool is its command: its name ``cad_<verb>``, its title the command (``cad inspect``), its description the verb's
 summary and its forms (``verbs.SUMMARIES``, ``verbs.USAGES``), and one argument per positional and option of the
@@ -34,8 +34,9 @@ take); one past either is left out of the result, said in its text by its path, 
 
 ``command_line`` turns a call's arguments into the command line the tool runs (``cad inspect SOURCE ... --json``),
 refusing what the tool does not take in words (``Refused``); ``listed`` is a server's ``tools/list`` entries. ``python
--m cad._mcp.catalog --json`` prints the whole catalogue as the JSON the hosted service's Worker imports, which
-``scripts/generated/regenerate.py`` writes to the copy it keeps and a test holds to the parsers.
+-m cad._mcp.catalog --json`` prints the hosted server's tools as JSON (``as_json``). The hosted service's package
+carries this module as it imports it, and its MCP server and its tasks read the tools off it (``listed("hosted")``,
+``command_line``): there is no copy.
 """
 
 from __future__ import annotations
@@ -417,11 +418,11 @@ def command_line(name: str, arguments: dict[str, Any], server: str = "local") ->
     return [entry["command"], *positionals, *options, "--json"]
 
 
-# --- the catalogue as the Worker reads it -------------------------------------------------------------------------
+# --- the catalogue as the hosted server reads it -----------------------------------------------------------------
 
 def as_json() -> str:
-    """The catalogue as the file the hosted service's Worker imports: the tools it offers, never one the local
-    server offers alone (``LOCAL_ONLY``)."""
+    """The catalogue as the hosted service's MCP server reads it: the tools it offers, never one the local server
+    offers alone (``LOCAL_ONLY``)."""
     return json.dumps({"tools": [entry for entry in catalog() if "hosted" in entry["servers"]]}, indent=1,
                       ensure_ascii=False) + "\n"
 

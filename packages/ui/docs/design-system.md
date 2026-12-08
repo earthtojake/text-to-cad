@@ -157,7 +157,7 @@ The tokens are shadcn's set on cool blue-greys: the chrome a pale cool grey in l
 over a canvas a step deeper in each. They are the project's one palette, `styles/palette.css`: plain CSS variables,
 light under `:root` and in a `.light` scope, dark in `.dark`, which `styles/tokens.css` imports and names for Tailwind.
 The documentation site (`apps/docs`) imports the same file, and the hosted service's pages are built from it
-(`apps/hosted/site.mjs`); none of them keeps a colour of its own. A colour changes in `palette.css`, once.
+(`apps/hosted/site/render.mjs`); none of them keeps a colour of its own. A colour changes in `palette.css`, once.
 
 | Token | Light | Dark | Used for |
 | --- | --- | --- | --- |
@@ -202,7 +202,7 @@ The documentation site (`apps/docs`) imports the same file, and the hosted servi
   text selection). The chrome's blue is the selection's, not the other way round: a selection in the lighter logo
   blue read as washed out on a model. text-to-cad's logo keeps its own #249ddd and is the only place it appears.
   cad.fun's logo is the same drawing in the brand: C, A and D shaded round #3b8cf0, the dot and F, U and N round
-  #6aaeff, the lighter and darker steps of its faces its own (`apps/hosted/brand/`). A new blue
+  #6aaeff, the lighter and darker steps of its faces its own (`apps/hosted/site/brand/`). A new blue
   constant anywhere else is a bug (`renderers/kit/look/sceneColors.test.js` fails on the known ones);
   `@cad/core/lib/appTheme.js` writes `--canvas`, `--background`, `--foreground`, `--brand` and `--brand-text` out
   again for what cannot read a stylesheet; change both together (`styles/canvas.test.js` fails when they drift). The
