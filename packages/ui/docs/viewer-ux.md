@@ -165,17 +165,20 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 
 - One head row, on a desktop and a phone alike, the control plus 4 tall ([its measures](design-system.md#spacing-and-the-panel-inset)).
   Tabs are pills at its left, each as wide as its name, so choosing one moves nothing; ←/→ move between them.
-- **Budget three tabs.** A file seldom has four at once. Tabs that do not fit go, in order and with their icons, into a
-  ⋯ at the row's right end, just left of the search icon (there only where a tab can be searched); the open tab always
-  shows. Fit is measured, never a breakpoint.
+- **Budget three tabs.** A file seldom has four at once. Where they do not all fit, the row scrolls sideways, every tab
+  in it in order, up to the search icon (there only where a tab can be searched): a trackpad's or a finger's swipe, a
+  mouse's wheel, and the keyboard (the open tab, chosen by a press or by ←/→, scrolls whole into view). An edge with
+  more tabs past it fades out over 24px, and only while there are; there is no bar and no ⋯. Why: tabs behind a ⋯
+  were out of sight and its menu read as the file's actions; a row that runs on under a fade says there is more and
+  where. Fit is measured, never a breakpoint.
 - **One tab is a plain title**, not a pill, with no rule under it and no gap kept for one: with one tab there is
   nothing to separate. Tabs have a full-width rule under their row, level with the strip's bottom edge. A file whose
   tabs arrive after it has loaded (a STEP's Params or Joints) gains the rule once.
 - **Search replaces the head row.** Pressed (or "/"), the row becomes the search box at the same height and place: no
-  tabs, title or ⋯ while it is open. It keeps the head's rule (none over a lone title), so nothing below moves. Why:
+  tabs or title while it is open. It keeps the head's rule (none over a lone title), so nothing below moves. Why:
   there is no point in tabs while searching, and a second row would push the list down. What it finds: [Trees](#trees).
 - A tab with something to reset (Params, Joints, Animation) carries the changed dot on its name while its Reset is
-  enabled, and on the ⋯ while the tab is hidden there. Its actions stay in a sticky row at the panel's bottom, its one
+  enabled. Its actions stay in a sticky row at the panel's bottom, its one
   Reset (and Params' Save) at the right ([A tab's actions](design-system.md#a-tabs-actions)).
 
 ### The tool strip and the corner
@@ -806,6 +809,8 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **A frosted navbar, strip and Quick Edit, the model running under the navbar.** Tried: thin glass over a busy model
   read as washed out, and the bars lost their edge. They keep their solid surfaces; only the panel, which covers the
   most model, is frosted, and as dense as the navbar beside it.
+- **Tabs that do not fit behind a ⋯.** The hidden tabs were out of sight, and the ⋯ with its dot read as the file's
+  menu. The row scrolls sideways under a fade instead.
 - **A surface under Preview's bar.** A frosted bar cut a band off the top of the picture Preview presents; the bar
   is the backdrop's ink alone, and goes with the pointer.
 - **A Motion tab beside Joints, and a Reset on the transport.** One subject is one tab, with one Reset.

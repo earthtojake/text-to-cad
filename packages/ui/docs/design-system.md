@@ -102,14 +102,18 @@ vertical step.
 - One row, the control + 4 tall, 8px under the panel's top. **Tab pills** are the control tall, 6px in at each side
   (`TAB_PAD_PX`) and 4px apart (`TAB_GAP_PX`). The open one is `bg-accent` with foreground text at medium weight; the
   others are muted, with `bg-accent/50` under the pointer. A pill is as wide as its name at medium weight, so choosing
-  a tab moves nothing, and it never shrinks, truncates, wraps or scrolls.
+  a tab moves nothing, and it never shrinks, truncates or wraps.
+- **Too many tabs to fit** scroll as one row (`FlatPanel.jsx`'s `TabStrip`, a `ScrollArea` with no bar): the wheel, a
+  swipe and the keyboard scroll it, and the open tab is scrolled whole into view, clear of the fades. An edge with
+  more tabs past it fades to nothing over 24px (`TAB_FADE_PX`, a mask, so it reads on any surface), only while there
+  are. The row is padded by the focus ring's 2px inside its scroller and hangs out by as much, so a ring is never cut.
 - **With tabs**, the row has 8px under it and then a full-width 1px rule, level with the strip's bottom edge. **One
   tab** is a plain title at medium weight, with no rule and no gap kept for one.
-- **The icon buttons** (⋯, search) are the control square with a 14px muted glyph, 4px apart at the right end:
-  `bg-accent/50` under the pointer, `bg-accent` while open.
+- **The search's icon button** is the control square with a 14px muted glyph, 4px after the tabs at the right end:
+  `bg-accent/50` under the pointer.
 - **The open search replaces the row in place**, with no box (no border, fill or ring): its magnifier on the left
   line, its X ending on the right one. It keeps the head's rule, or its lack of one, so nothing below moves. What the
-  head holds, and where a fourth tab goes: [The panel](viewer-ux.md#the-panel).
+  head holds, and how a fourth tab scrolls: [The panel](viewer-ux.md#the-panel).
 
 #### Hairlines
 
@@ -367,8 +371,7 @@ popup, one keyboard and one touch rule, so a fix lands in every picker.
 
 ### Menus
 
-- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the app menu, the view's menu, a tab's overflow, a tool's
-  chevron, the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
+- **A menu of actions is a `DropdownMenu`**: the file's ⋯, the app menu, the view's menu, a tool's chevron, the zoom. A tree row's right-click menu is `ContextMenu`, with the same items. A picker drawn as a toolbar
   tile (Draw's colour and stroke, Clip's axis, Preview's routines) keeps its tile and opens a `DropdownMenu`.
 - **The menu** is `rounded-md` with 4px of padding, at least 8rem wide, 4px to 6px from its trigger and 8px from the
   window's edges. A menu taller than its room scrolls in a `ScrollArea`.
@@ -586,7 +589,7 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "every popup trigger opens on one tap and shuts on a second tap on it" | the touch rule in the navbar, the strip, the Display card, the sheet and Preview's Settings |
 | … "the type scale and the strip's proportions, as drawn" | the 40px strip of 28px tiles, the 32px head with its rule under the strip, panel and menu text 12/16, the navbar 13/20, a tooltip 11/16 |
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
-| … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
+| … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |
 

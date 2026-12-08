@@ -1690,10 +1690,11 @@ test('Copy Prompt is the copy glyph alone, primary, named and hinted "Copy Promp
 });
 
 // The panel is budgeted for three tabs: the widest three a model can have (Model, Params and Motion) and the search's icon
-// fit the 216px panel in English, with no ⋯. A fourth (the qdd actuator's Joints) puts the tabs that do not fit in ⋯, in
-// order, the open tab always shown, a tab chosen from it taking the last shown tab's place (`FlatPanel.jsx`'s `fitTabs`);
-// at the grip's 200px the same. Measured as drawn: nothing in the row overlapping, cut or past the panel.
-test('three tabs and the search fit the 216px panel with no ⋯; a fourth is ⋯\'s, the open tab still shown, at 216px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
+// fit the 216px panel in English, with no fade. A fourth (the qdd actuator's Joints) makes the row scroll sideways, every
+// tab in it and none behind a ⋯ (`FlatPanel.jsx`'s `TabStrip`): an edge fades only while there are tabs past it, a
+// mouse's wheel, a finger's swipe and the keyboard scroll it, and the open tab is scrolled whole into view with its focus
+// ring uncut; at the grip's 200px the same. Measured as drawn: nothing in the row overlapping, cut or past the panel.
+test('three tabs and the search fit the 216px panel with no fade; four scroll sideways under a fade by wheel, swipe and keys, at 216px and 200px; a phone\'s sheet draws the same tabs and rows', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel-qdd-three.harness`);
@@ -1701,46 +1702,99 @@ test('three tabs and the search fit the 216px panel with no ⋯; a fourth is ⋯
   await pane.locator('[data-flat-panel-tab="animation"]').waitFor();
   const head = () => pane.locator('aside[data-flat-panel]').evaluate(aside => {
     const box = aside.getBoundingClientRect(), row = aside.querySelector('[data-flat-panel-head]');
-    const shown = [...row.querySelectorAll('[role=tab], [data-flat-panel-more], [data-flat-panel-search-open]')].map(node => node.getBoundingClientRect());
+    const strip = row.querySelector('[data-flat-panel-tab-row]');
+    const shown = [strip, row.querySelector('[data-flat-panel-search-open]')].filter(Boolean).map(node => node.getBoundingClientRect());
     const tabs = [...row.querySelectorAll('[role=tab]')];
     return { width: Math.round(box.width), tabs: tabs.map(tab => tab.getAttribute('data-flat-panel-tab')),
       names: tabs.map(tab => tab.querySelector('[data-flat-panel-tab-name]').textContent),
       more: Boolean(row.querySelector('[data-flat-panel-more]')), search: Boolean(row.querySelector('[data-flat-panel-search-open]')),
+      fades: [strip.hasAttribute('data-fade-start'), strip.hasAttribute('data-fade-end')],
       apart: shown.every((rect, at) => at === 0 || shown[at - 1].right <= rect.left + 0.5),
       inside: shown.every(rect => rect.left >= box.left - 0.5 && rect.right <= box.left + aside.clientWidth + 0.5),
       whole: tabs.every(tab => tab.scrollWidth <= tab.clientWidth + 0.5) };
   });
   assert.deepEqual(await head(), { width: 216, tabs: ['tree', 'parameters', 'animation'], names: ['Model', 'Params', 'Motion'],
-    more: false, search: true, apart: true, inside: true, whole: true });
-  // Four tabs: ⋯ holds what does not fit, in order; the open tab (the first) shown; the last chosen from ⋯ takes the
-  // last shown tab's place.
+    more: false, search: true, fades: [false, false], apart: true, inside: true, whole: true });
+  // Four tabs: every one in the row, in order, the row scrolling under its fades.
   await page.goto(`${origin}/?file=panel-qdd.harness`);
   await pane.locator('[data-flat-panel-tab="tree"]').waitFor();
-  await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-head] [data-flat-panel-more]'));
+  await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]')?.hasAttribute('data-fade-end'));
   const order = ['tree', 'parameters', 'position', 'animation'];
-  const overflow = async (width, open) => {
+  // The strip as drawn: its scroll, its fades and its mask, and each tab's place in what it shows.
+  const strip = () => pane.locator('[data-flat-panel-tab-row]').evaluate(root => {
+    const viewport = root.querySelector('[data-slot="scroll-area-viewport"]'), box = viewport.getBoundingClientRect();
+    const tab = id => { const rect = root.querySelector(`[data-flat-panel-tab="${id}"]`).getBoundingClientRect(); return { left: rect.left - box.left, right: rect.right - box.left }; };
+    return { scroll: viewport.scrollLeft, room: viewport.scrollWidth - viewport.clientWidth, width: viewport.clientWidth,
+      fades: [root.hasAttribute('data-fade-start'), root.hasAttribute('data-fade-end')], mask: getComputedStyle(viewport).maskImage,
+      open: root.querySelector('[aria-selected="true"]').getAttribute('data-flat-panel-tab'), focused: document.activeElement?.getAttribute('data-flat-panel-tab') ?? null,
+      ring: document.activeElement?.matches?.(':focus-visible') ?? false, tabs: Object.fromEntries(['tree', 'animation'].map(id => [id, tab(id)])) };
+  });
+  const scrolled = (predicate, arg) => page.waitForFunction(([source, value]) => {
+    const viewport = document.querySelector('[data-testid="one"] [data-flat-panel-tab-row] [data-slot="scroll-area-viewport"]');
+    return new Function('viewport', 'value', `return (${source})(viewport, value)`)(viewport, value);
+  }, [predicate.toString(), arg]);
+  const scrolls = async width => {
     const now = await head();
-    assert.deepEqual([now.width, now.more, now.search, now.apart, now.inside, now.whole, now.tabs.includes(open)], [width, true, true, true, true, true, true],
+    assert.deepEqual([now.width, now.tabs, now.more, now.search, now.apart, now.inside, now.whole], [width, order, false, true, true, true, true],
       `at ${width}px: ${JSON.stringify(now)}`);
-    await page.locator('[data-flat-panel-more-menu]').waitFor({ state: 'detached' });
-    await pane.locator('[data-flat-panel-more]').click();
-    const held = await page.locator('[data-flat-panel-more-menu] [data-flat-panel-more-tab]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-flat-panel-more-tab')));
-    assert.ok(held.length > 0 && held.every(id => !now.tabs.includes(id)), `⋯ holds the tabs not shown: ${JSON.stringify({ held, shown: now.tabs })}`);
-    assert.deepEqual([...held].sort((a, b) => order.indexOf(a) - order.indexOf(b)), held, 'in the tabs\' order');
-    assert.deepEqual([...now.tabs, ...held].sort(), [...order].sort(), 'every tab shown or in ⋯');
-    return held;
+    assert.equal(await page.locator('[data-flat-panel-more], [data-flat-panel-more-menu]').count(), 0, 'no ⋯ and no menu of tabs');
+    // At its start, the first tab open: more past the right edge alone, and only that edge fades.
+    await pane.locator('[data-flat-panel-tab="tree"]').click();
+    await scrolled(viewport => viewport.scrollLeft === 0);
+    let at = await strip();
+    assert.ok(at.room > 0, `the four tabs overflow at ${width}px: ${JSON.stringify(at)}`);
+    assert.deepEqual([at.fades, /linear-gradient/.test(at.mask), /transparent\)$/.test(at.mask), /^linear-gradient\(to right, rgb\(0, 0, 0\)/.test(at.mask)], [[false, true], true, true, true], JSON.stringify(at));
+    // A mouse's wheel (up and down) scrolls it sideways, to its end: then only the left edge fades.
+    const rect = await pane.locator('[data-flat-panel-tab-row]').boundingBox();
+    await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+    await page.mouse.wheel(0, 30);
+    await scrolled(viewport => viewport.scrollLeft > 0);
+    assert.deepEqual((await strip()).fades, [true, true], 'part way: both edges fade');
+    await page.mouse.wheel(0, 1000);
+    await scrolled(viewport => viewport.scrollLeft >= viewport.scrollWidth - viewport.clientWidth - 0.5);
+    await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]').hasAttribute('data-fade-end'));
+    at = await strip();
+    assert.deepEqual([at.fades, /^linear-gradient\(to right, transparent/.test(at.mask)], [[true, false], true], JSON.stringify(at));
+    // A finger's swipe to the right scrolls it back to its start: no fade.
+    const touch = await page.context().newCDPSession(page);
+    await touch.send('Input.synthesizeScrollGesture', { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height / 2), xDistance: 400, yDistance: 0,
+      gestureSourceType: 'touch', speed: 2000 });
+    await scrolled(viewport => viewport.scrollLeft === 0);
+    await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]').hasAttribute('data-fade-start'));
+    assert.deepEqual((await strip()).fades, [false, true], 'swiped back to its start');
+    await touch.detach();
+    // The keyboard: ← from the first tab opens the last, scrolled whole into view with its focus ring uncut.
+    await pane.locator('[data-flat-panel-tab="tree"]').focus();
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-flat-panel-tab') === 'animation');
+    await scrolled(viewport => viewport.scrollLeft >= viewport.scrollWidth - viewport.clientWidth - 0.5);
+    at = await strip();
+    assert.deepEqual([at.open, at.focused, at.ring, at.tabs.animation.left >= 2, at.tabs.animation.right + 2 <= at.width + 0.5, at.fades], ['animation', 'animation', true, true, true, [true, false]],
+      `the last tab whole and its ring inside the strip: ${JSON.stringify(at)}`);
+    // → wraps to the first, the row back at its start, its ring uncut on the left.
+    await page.keyboard.press('ArrowRight');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('data-flat-panel-tab') === 'tree');
+    await scrolled(viewport => viewport.scrollLeft === 0);
+    at = await strip();
+    assert.deepEqual([at.open, at.ring, at.tabs.tree.left >= 2, at.fades], ['tree', true, true, [false, true]], JSON.stringify(at));
   };
-  await overflow(216, 'tree');
-  await page.locator('[data-flat-panel-more-tab="animation"]').click();
-  await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-flat-panel-tab="animation"][aria-selected="true"]'));
-  assert.equal((await head()).tabs.at(-1), 'animation', 'the tab chosen from ⋯ takes the last shown tab\'s place');
+  await scrolls(216);
+  // A tab past the right edge, pressed, scrolls whole into view clear of the fade.
+  await pane.locator('[data-flat-panel-tab="position"]').click();
+  await page.waitForFunction(() => {
+    const root = document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]'), viewport = root.querySelector('[data-slot="scroll-area-viewport"]');
+    const box = viewport.getBoundingClientRect(), tab = root.querySelector('[data-flat-panel-tab="position"]').getBoundingClientRect();
+    return tab.left >= box.left - 0.5 && tab.right <= box.right - (root.hasAttribute('data-fade-end') ? 24 : 0) + 0.5;
+  });
   await pane.getByRole('separator', { name: 'Resize panel' }).press('Home');
   await page.waitForFunction(() => Math.round(document.querySelector('[data-testid="one"] aside[data-flat-panel]').getBoundingClientRect().width) === 200);
-  await overflow(200, 'animation');
-  await page.keyboard.press('Escape');
-  await page.locator('[data-flat-panel-more-menu]').waitFor({ state: 'detached' });
+  await scrolls(200);
+  // Wide enough for every tab: no scroll and no fade.
   await pane.getByRole('separator', { name: 'Resize panel' }).press('End');
-  await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-flat-panel-head] [data-flat-panel-more]'));
+  await page.waitForFunction(() => {
+    const root = document.querySelector('[data-testid="one"] [data-flat-panel-tab-row]');
+    return !root.hasAttribute('data-fade-start') && !root.hasAttribute('data-fade-end') && getComputedStyle(root.querySelector('[data-slot="scroll-area-viewport"]')).maskImage === 'none';
+  });
   // On a phone the panel is a sheet of the same components: a tree row's gap, glyph slot and actions (their gap, size
   // and inset) and a tab's padding are the desktop's, the row a finger's height (36px, its own) and a tab the phone's
   // control (36px) at its text (14px); the four tabs fit the sheet's head, with no ⋯.
