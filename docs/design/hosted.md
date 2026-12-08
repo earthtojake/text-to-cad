@@ -1140,7 +1140,7 @@ Gateway's 29 seconds to answer a message.
 
 *How long it takes* (measured on a trial stage, through CloudFront, from us-east): a connection opens in about
 0.12 s (0.6 s where the function starts anew) and a watch is answered in about 0.06 s. A change reaches a socket
-0.05 to 0.2 s after its commit returns while changes follow one another within seconds, and 0.3 to 1.4 s after one
+0.05 to 0.5 s after its commit returns while changes follow one another within seconds, and 0.3 to 1.4 s after one
 that comes alone: Lambda reads a quiet stream less often. The publisher's first call after a deployment adds about
 half a second.
 
