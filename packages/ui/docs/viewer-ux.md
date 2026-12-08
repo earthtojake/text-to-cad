@@ -441,7 +441,9 @@ changes a design; everything else in the viewer only looks.
 - **The agent learns of a save**: the next Quick Edit message says once what was saved, so the agent keeps the values.
   Unsaved drafts add a line to every message saying they are shown, not saved. How the tab works:
   [cad-renderer.md](cad-renderer.md#engine-document-panels).
-- **A GSL model's sliders** are the names it ranges (`@range(2, 15)` over `r = 8.0;`), each a slider. A draft is drawn
+- **A GSL model's sliders** are the names it ranges (`@range(2, 15)` over `r = 8.0;`), each a slider, read with the
+  field: the tab is there before the field's program has compiled (seconds, the first time), and a value set then is
+  the one it is first drawn at; the panel itself, its Model tab first, is there from the view's first frame. A draft is drawn
   at once: the field's own number moves, with no build and no request. Save writes the values into the `.gsl` file,
   rewriting only those numbers, and the field is read again. A count, a slider whose range's ends and value the file
   writes as whole numbers (`@range(6, 40)` over `teeth = 20;`), shows as one (20, not 20.0), steps by one, and is saved

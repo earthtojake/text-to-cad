@@ -43,11 +43,15 @@ const failureOf = error => ({ code: typeof error?.code === "string" && PARAMETER
  * What was saved is told to the agent once by the next Quick Edit (`notes`), and values on screen and not saved
  * with every message, as the engine document's tab does.
  *
- * @param {{ client: { setFieldParameters?: Function } | null, file: string, scene: object | null, revision: string,
- *   onChange?: () => void }} options  `onChange`: the field's uniforms were written (the view draws a frame).
+ * The sliders are the payload's (`sliders`, read before the scene is built), so the tab is there while the field's
+ * program compiles; drafts set before the scene is up are drawn as it arrives.
+ *
+ * @param {{ client: { setFieldParameters?: Function } | null, file: string, sliders: object[] | null, scene: object | null,
+ *   revision: string, onChange?: () => void }} options  `sliders`: the payload's; `onChange`: the field's uniforms were
+ *   written (the view draws a frame).
  */
-export function useFieldParameters({ client, file, scene, revision, onChange = null }) {
-  const parameters = useMemo(() => fieldParameters(scene?.parameters), [scene]);
+export function useFieldParameters({ client, file, sliders, scene, revision, onChange = null }) {
+  const parameters = useMemo(() => fieldParameters(sliders), [sliders]);
   const savable = Boolean(file) && typeof client?.setFieldParameters === "function";
   const [state, setState] = useState(IDLE);
   const live = useRef(null);

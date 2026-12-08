@@ -45,6 +45,8 @@ const GSL_PAIR = JSON.parse(await readFile(new URL('./__fixtures__/pair.gsl.fiel
 // What the routes answer now, and what was asked of them: each request, and the body of each Save.
 let served = { status: 200, body: field() };
 const saves = [];
+// A texture's answer waits for this, where it is set: the scene waits for its textures, the panel does not.
+let textureGate = null;
 const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500px !important; }</style>';
 let server, browser;
 const requests = [];
@@ -59,6 +61,10 @@ before(async () => {
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') json(201, { id: 'ball', kind: 'gsl', api: '/api/v1/documents/gsl/ball' });
     else if (url.pathname.endsWith('/api/v1/documents/gsl/ball/field')) json(served.status, served.body);
+    else if (url.pathname.includes('/api/v1/documents/gsl/ball/field/textures/')) {
+      // One half-float texel, the one texture a test's field names.
+      Promise.resolve(textureGate).then(() => { response.setHeader('Content-Type', 'application/octet-stream'); response.end(Buffer.alloc(2)); });
+    }
     else if (url.pathname.endsWith('/api/v1/documents/gsl/ball/parameters') && request.method === 'POST') {
       // A Save: the file written at its values, and its next revision a field of them, as the server's route answers.
       const chunks = [];
@@ -239,6 +245,36 @@ async function openParameters(pane) {
   if (await tab.count()) await tab.click();
   return pane.locator('[data-parameter="r"]').getByRole('slider');
 }
+
+test('the panel is there from the first frame, and the Params tab as soon as the field is read, before its scene is built', async (t) => {
+  // The field's scene waits for its one texture, which the test holds back.
+  let release;
+  textureGate = new Promise(resolve => { release = resolve; });
+  t.after(() => { release(); textureGate = null; });
+  served = { status: 200, body: field({ textures: [{ name: 'grain', uniform: 'uGrain', size: [1, 1, 1], format: 'r16float', filter: 'nearest', file: 'grain.bin' }] }) };
+  const { page, errors, pane } = await open(t);
+  // The panel and its Model tab while nothing is drawn; then the slider, read from the field, before the scene is up.
+  await pane.locator('[data-navbar-panel="left"]').first().waitFor();
+  const slider = await openParameters(pane);
+  await slider.waitFor();
+  assert.equal(await slider.getAttribute('aria-valuenow'), '6');
+  assert.equal(await pane.locator('[aria-busy="false"] > div > canvas').count(), 0, 'the field is not drawn yet');
+  assert.ok(requests.some(request => request.endsWith('/field/textures/grain')), 'the scene waits for its texture');
+  // A value set now is the one the field is drawn at once its scene is up.
+  await slider.focus();
+  await slider.press('End');
+  release();
+  await ready(pane);
+  await waitFor(async () => drawnBox(await capture(page)).radius > 0, 'the field is drawn');
+  // Drawn at the far end (18): Reset draws it at the file's 6, a third of it.
+  const drafted = drawnBox(await capture(page)).radius;
+  await pane.locator('[data-parameters-reset]').click();
+  await waitFor(async () => drawnBox(await capture(page)).radius < drafted * 0.5, 'the field was drawn at the value set before it was up');
+  const tabs = pane.locator('[data-flat-panel]').getByRole('tab');
+  for (const name of ['Model', 'Params']) assert.equal(await pane.locator('[data-flat-panel]').getByRole('tab', { name, exact: true }).count(), 1, name);
+  assert.ok(await tabs.count() >= 2);
+  assert.deepEqual(errors, []);
+});
 
 test('a ranged name is a slider of the Params tab: it moves the field at once, Reset puts it back, and Save writes the file', async (t) => {
   served = { status: 200, body: field() };
