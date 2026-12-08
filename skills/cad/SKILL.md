@@ -8,9 +8,9 @@ metadata:
 
 # CAD modeling and inspection
 
-A model is a Python function that returns a build123d shape. Running its script builds it in
+A model is a Python function that returns a build123d shape. `cad build` builds it in
 a worker cad keeps warm for that script, into a document: the page the person has open follows
-every run, and every command (inspect, snapshot, export, check) acts on that document by its `.xbf`.
+every build, and every command (inspect, snapshot, export, check) acts on that document by its `.xbf`.
 Files are exports, written when asked.
 
 ## Start with the task
@@ -18,7 +18,7 @@ Files are exports, written when asked.
 | Task | Start with | Reference |
 | --- | --- | --- |
 | Create or edit a part or assembly | A model script ([below](#write-a-model-and-run-it)) | [Models](references/model-contract.md), [build123d](references/build123d-modeling.md), [positioning](references/positioning.md) |
-| Let the person tune a number (a wall, a fit, a count) | `xbf.param(...)` at the script's top level; change a value by editing its number and running the script | [Parameters](references/model-contract.md#parameters-a-person-tunes) |
+| Let the person tune a number (a wall, a fit, a count) | `xbf.param(...)` at the script's top level; change a value by editing its number and building again | [Parameters](references/model-contract.md#parameters-a-person-tunes) |
 | Organize a project | Its existing layout | [Project layout](references/project-layout.md) |
 | Export STEP, STL, 3MF or GLB | `cad export src/bracket.xbf <file>` | [Exports](references/exports.md) |
 | A 2D profile, flat pattern or DXF | A model that returns 2D geometry on z=0, exported as `.dxf` | [2D profiles and DXF](references/2d-profiles-and-dxf.md) |
@@ -84,7 +84,7 @@ if __name__ == "__main__":
 ```
 
 ```bash
-cad run src/bracket.py
+cad build src/bracket.py::bracket
 ```
 
 ```text
@@ -93,18 +93,18 @@ built src/bracket.py::bracket cold in 2.76s: bodies 1 run; 6 misses, 0 hits; bod
   /work/src/bracket.xbf (written, 11.8 KB)
 ```
 
-Each call prints how its model built, what it holds and the `.xbf` the run saves it as. That `.xbf` is the model's document, the same file on every run: give it to every command,
+Each call prints how its model built, what it holds and the `.xbf` the build saves it as. That `.xbf` is the model's document, the same file on every run: give it to every command,
 and give the person the page once ([Show the model](#show-the-model)).
 
 - **A model function takes no arguments.** Dimensions are arguments of a plain helper, and each
   configuration is a `@xbf` of its own. Calling one returns a handle: `.id`, `.shape`, `.export(...)`.
-- **Running the script is the rebuild**, and it saves each model as `<name>.xbf` beside it. Its
-  worker replays whatever an edit did not reach, so reruns are cheap; `@memo` marks a stage of seconds of kernel work, or a body several models share
+- **`cad build` is the rebuild**, and it saves the model as `<name>.xbf` beside it. Its
+  worker replays whatever an edit did not reach, so rebuilds are cheap; `@memo` marks a stage of seconds of kernel work, or a body several models share
   ([what a run runs](references/model-contract.md#what-a-run-runs)). Keep the calls under
   `if __name__ == "__main__":` so other scripts can import the models.
 - **An assembly calls its parts**: its body takes each part's shape (`plate().shape`), places and
-  labels it, and returns a `Compound`. Each part keeps its own document. After editing a part, run the
-  assembly's script.
+  labels it, and returns a `Compound`. Each part keeps its own document. After editing a part, build the
+  assembly.
 - **Use `import build123d as bd`, attribute-style.** The import is lazy, so the kernel loads in the
   worker; `from build123d import Box` or a module-level `bd.Color(...)` loads it in the script.
 - **Labels name parts** in every reference, check and export. Colours are sRGB hex
@@ -118,7 +118,7 @@ and give the person the page once ([Show the model](#show-the-model)).
 
 ## Commands
 
-Each is a verb and a file, and acts on the document as the last run left it: a model by its `.xbf`,
+Each is a verb and a file, and acts on the document as the last build left it: a model by its `.xbf`,
 any other CAD file by its path. The file's suffix says its type; a verb its type lacks is refused,
 naming the types that take it.
 
@@ -152,7 +152,7 @@ snapshot and export, and its source where the share holds it, someone else's cod
 
 ## Check each change
 
-Read each run's output first: a part count, bounds or joint count that contradicts the intent is the
+Read each build's output first: a part count, bounds or joint count that contradicts the intent is the
 first thing to fix. Then check the change the way it can be checked:
 
 | The change | Check it with |
@@ -205,7 +205,7 @@ A named process is part of the design, not a review at the end:
    process on each part (`part.material = metals.aluminum(process=machined())`, with `machined` from
    `bd_materials.processes`), and the shop's flags in the module docstring
    (`Check: cad dfm src/bracket.xbf --tools 3,6,10`).
-3. Run that check after every run. The last line and the exit status are the result: `OK` (0, though
+3. Run that check after every build. The last line and the exit status are the result: `OK` (0, though
    warnings may remain), `FAILED` (1: the part cannot be made as drawn), `NOT CHECKED` (3: something
    was not judged, never a pass) and 2 for a refused command. Fix errors from each finding's `refs`,
    `value` and `limit` (`--json`); fix a warning when that leaves the request intact, else report it.

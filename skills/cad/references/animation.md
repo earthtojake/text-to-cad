@@ -50,7 +50,7 @@ def hinged_box_showcase():
 ```
 
 ```bash
-cad run src/hinged_box.py                             # saves src/hinged_box_showcase.xbf
+cad build src/hinged_box.py                           # saves src/hinged_box_showcase.xbf
 cad export src/hinged_box_showcase.xbf GLB/hinged_box_showcase.glb
 ```
 

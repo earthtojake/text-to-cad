@@ -249,7 +249,7 @@ Where a joint's travel is limited by its parts meeting, `cad inspect FILE --rang
 finds the stops from the geometry: it moves each joint alone from the as-built pose, the others as
 built, a degree or a millimetre at a time each way, until the parts meet. It writes nothing: write
 the stops into the joint's `angular_range` or `linear_range` in the body, rounded towards zero, and
-run the model again.
+build the model again.
 
 ```bash
 cad inspect arm.xbf --ranges
