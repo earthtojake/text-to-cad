@@ -235,7 +235,9 @@ function AxisGizmo({
         }}
         onClick={event => {
           event.stopPropagation();
-          if (!event.target.closest?.("button")) pickAtPointer(event, balls, POINTER_REACH_PX);
+          if (!event.target.closest?.("button")) {
+            pickAtPointer(event, balls, pointerTypeRef.current === "mouse" ? POINTER_REACH_PX : TOUCH_REACH_PX);
+          }
         }}
         onDoubleClick={event => event.stopPropagation()}
         onContextMenu={event => event.stopPropagation()}>

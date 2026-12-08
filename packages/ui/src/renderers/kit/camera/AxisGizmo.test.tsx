@@ -85,16 +85,16 @@ it('a pointer over a ball lights it with a ring', () => {
   expect(document.querySelector('[data-gizmo-hover]')).toBeNull();
 });
 
-it('a finger\'s tap on the shell near a ball picks it; far from every ball, nothing', () => {
+it.each(['touch', 'pen'])('a %s tap on the shell near a ball picks it; far from every ball, nothing', pointerType => {
   const { activate } = gizmo(TOP, true);
   const root = screen.getByRole('group', { name: 'Axis balls' });
   root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} });
   // X stands at 80% across, mid-height, 9.9px across: 14px right of its centre is within a finger's 22px of it.
-  fireEvent.pointerDown(root, { button: 0, clientX: 94, clientY: 50, pointerType: 'touch' });
+  fireEvent.pointerDown(root, { button: 0, clientX: 94, clientY: 50, pointerType });
   fireEvent.pointerUp(window);
   fireEvent.click(root, { clientX: 94, clientY: 50, detail: 1 });
   expect(activate).toHaveBeenLastCalledWith('x');
-  fireEvent.pointerDown(root, { button: 0, clientX: 10, clientY: 95, pointerType: 'touch' });
+  fireEvent.pointerDown(root, { button: 0, clientX: 10, clientY: 95, pointerType });
   fireEvent.pointerUp(window);
   fireEvent.click(root, { clientX: 10, clientY: 95, detail: 1 });
   expect(activate).toHaveBeenCalledTimes(1);
