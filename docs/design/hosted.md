@@ -472,7 +472,7 @@ error="insufficient_scope", scope="..."`. Reads need `cad:read`; `cad_push`, `ca
 | `cad_clone {link, folder?}` | copies a share (its files, and its source where it was shared with it) into a folder of the account; a model's scripts answered as text (up to 256 KB) | where the clone lands: a computer's tool writes the files into a folder there; here they land in the account, as its documents |
 | `cad_delete {source}` | deletes the account's document | the local tool forgets a file the computer keeps; here the document is the file |
 | `cad_sync {view, surface, app, model?, focused?, seen?, watch?, cursor?}` | the page's: says the view is open and takes the requests waiting for it, and answers the events of what it watches since `cursor` (`events.since`, the event socket's) | `nextSyncMs` 2000, not 1000: each sync is a function's call; the page alone calls it (`app`: the account's view capability) |
-| `cad_http {method, url, headers, body?}` | the page's: one request to this service, answered `{status, headers, body (base64), encoding?}` as the local tunnel answers it | the document's file, `/app` and `/libcad/*` are read from S3 in ranges, as bytes (the API answers a file by a `307` a page in an app's frame cannot follow) |
+| `cad_http {method, url, headers, body?}` | the page's: one request to this service, answered `{status, headers, body (base64), encoding?}` as the local tunnel answers it | the document's file and `/app` are read from S3 in ranges, as bytes (the API answers a file by a `307` a page in an app's frame cannot follow) |
 | `cad_build {name, code?, model?}` | builds a model of a script of the account on the CAD functions, and answers the build's report and the `document` it committed | the local tool builds a file of the computer's; here the script's text is sent (or was, the last time) and the built `.xbf` is the next version of the account's document of that name |
 | `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm` | the command's verbs on a document, answered as the local tools answer: the command's JSON, a snapshot's pictures as images | the schemas are the local ones for the hosted server (`cad._mcp.catalog`); `source` is a document, and what a verb writes is answered in `downloads` (links), never at a path: an export takes a `format` and no `dst` |
 | `cad_wait {task}` | waits for a task that was still running when its call answered | no local tool: a local call blocks until the work ends, a function's call cannot |
@@ -486,9 +486,7 @@ app's `_meta.threadId` where it gives one. Where no view of the account has sync
 app shows CAD tabs, and says so, with the browser link (the local server knows its client).
 
 *The page* is the computer's MCP app (`apps/mcp`'s `shell.html` and its `app.js`), kept in the bucket under
-`site/mcp/` (`hosted_aws.py site`; the view core's files under `site/libcad/` where a deploy's build carries them,
-which the workflow's does not: the page asks for them only to read a parameter's preview, which this service
-answers none of, and draws a stored document from `/api/derived` through `cad_http`), served as
+`site/mcp/` (`hosted_aws.py site`; the page draws a stored document from `/api/derived` through `cad_http`), served as
 `ui://cad/<build>/app.html` (`text/html;profile=mcp-app`, the local CSP: `connectDomains` and `resourceDomains`
 `data:` and `blob:`, clipboard writes), and any build's URI is answered with the current one. It speaks the local
 wire, `cad_sync` and `cad_http`, which this server answers; its requests run in the function, as the account (their
@@ -525,7 +523,7 @@ be asked again) and `tasks/cancel`; a task's state `canceled` is MCP's `cancelle
 function idled 20 minutes, an `initialize` 0.79 s (a function's start), then `tools/list` 0.18 s and `cad_list`
 0.22 s; warm, `initialize`, `tools/list`, `cad_list`, `cad_show` and `cad_sync` 0.06 to 0.12 s each, `cad_push` of a
 small file and `cad_open` 0.13 to 0.16 s, a sync hearing a push 0.11 s after it returns, `cad_http` of a document's
-read 0.06 to 0.1 s, and of the 1.9 MB `/app` or a 4 MiB range of the view core about 0.4 s.
+read 0.06 to 0.1 s, and of the 1.9 MB `/app` about 0.4 s.
 
 ## Deletion and the sweep
 
@@ -736,8 +734,7 @@ landing page (`landing.html`, at `/`), the guide to connecting an agent (`/insta
 report sent is answered with (`/report-sent`), with their stylesheet and script (`site/cad-fun.<hash>.css|js`), the guide as JSON
 (`/site/connect.json`, which the viewer's empty home shows), the agents' pictures (`agents/`) and the logo's files
 (`brand/`, `favicon.ico`). What they say of connecting an agent names the stage's own origin: its MCP server at
-`<origin>/mcp`. Beside them the viewer's page (`index.html`, `assets/`, and `libcad/` where its build carries the
-view core: apps/web's build, the computer's own) and the CAD app's page the MCP server reads (`mcp/`). Each file is put
+`<origin>/mcp`. Beside them the viewer's page (`index.html` and `assets/`: apps/web's build, the computer's own) and the CAD app's page the MCP server reads (`mcp/`). Each file is put
 with its type and how long it is kept: a file named by its content a year, `immutable`; the pictures a day; a page,
 and anything else that keeps its name across deploys, `no-cache` (CloudFront's CachingOptimized keeps each as its
 `Cache-Control` says, and asks the bucket again for a `no-cache` one). A put deletes nothing: a page loaded before
@@ -748,7 +745,7 @@ it still finds its files. At `/` a CloudFront function (`SiteRequest`) sends a b
 files, a CloudFront response-headers policy (`SitePagesHeaders`: `default-src 'none'`, the
 site's own script, style and pictures, never framed, `Referrer-Policy: same-origin`, `nosniff`, HSTS and
 `X-Robots-Tag: noindex`), since an object in S3 carries no such header of its own; the viewer's files under
-`/assets/*` and `/libcad/*`, another (`ViewerAssetsHeaders`), since a worker's policy is its script's answer's and
+`/assets/*`, another (`ViewerAssetsHeaders`), since a worker's policy is its script's answer's and
 the viewer's workers need what its page does (WebAssembly, the bucket's links); and the viewer's page itself, the
 function's (**The viewer's page**), since its policy names its inline scripts by their hashes and the bucket's
 address, which only what reads the page knows.
@@ -770,9 +767,7 @@ why, in place of sharing it), Report in a document's ⋯ menu (the form, its lin
 when the home is empty, a document named in a
 prompt by its link, and a visitor's page not live. A model and a drawing are drawn as on a computer, from the
 pieces the service makes (**What a page draws**, next), and a document's picks and exports are the service's
-answers too: the page asks for nothing under `/libcad/` here. The view core's module is what a page reads a
-parameter's preview with, and this service runs none (`POST .../preview` is refused), so a deploy builds no module
-and the site carries none (`CAD_VIEWCORE` unset: the page's build says so and goes on).
+answers too. It builds no parameter's preview (`POST .../preview` is refused).
 
 ## What a page draws
 
@@ -858,7 +853,7 @@ the viewer running, *kept* the page opened again.
 (That machine is shared and was busy, so the computer's columns are rough: its warm STEP was slower than its cold
 one.) A small model's page makes two reads of `/api/derived` (three where the first found nothing made yet), the
 assembly's 11 where its pieces are kept and 14 to 20 while they are being made (a computer's answers carry 32 MiB, so
-6 there); none asks for anything under `/libcad/`. Not yet kept, the hosted service is two to three times a computer
+6 there). Not yet kept, the hosted service is two to three times a computer
 for a small model, about twice for the assembly as STEP and three to four times as `.xbf`; kept, a small model is
 within a few tenths of a second of a computer, and the assembly two to four times it, where the 29 MB of pieces come
 4 MiB a read. Kept, the hosted page's time is the page itself and its reads through CloudFront and the function; not
@@ -1224,7 +1219,7 @@ the two functions, each with its log and its role, the policy of what Lambda
 does in their name, and each one's invocation settings (no retry; an invocation not taken in five minutes dropped;
 every end sent to `finish`); and CloudFront: the static site from `site/` through an origin access
 control, the default (its landing page at `/` by the function `SiteRequest`, its pages' headers by a response-headers
-policy, the viewer's files under `/assets/*` and `/libcad/*` by another: **The static site**); `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
+policy, the viewer's files under `/assets/*` by another: **The static site**); `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
 anything else to the HTTP API, both origins with the origin secret; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
 `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) and the viewer's page at `/home` from the HTTP API, never cached, every header but `Host` sent on, and a
 CloudFront function that sends the host a viewer asked for as `x-forwarded-host`, which the links name, and the
@@ -1287,7 +1282,7 @@ saved as a file, `image --save`, the viewer's page and the CAD app's page; each 
 --image-archive FILE`, which builds nothing), `site` (no credential: the static site rendered for the origin the
 deploy answered, `site-build`, which needs the origin and so comes after), and `publish` (the role: `site --built
 DIR`, which puts the files it is given and refuses a site built for another origin). An action that is not GitHub's
-own is named by its commit. The viewer's page is built without the view core's module (**The viewer's page**).
+own is named by its commit.
 
 *What whoever deploys can come to hold.* The role makes the stack's roles and replaces its functions' code, so
 whoever may deploy a stage can run any code as any role of that stage; without more, also as a role it made to
@@ -1435,7 +1430,7 @@ functions' side run by their own handler with a command that stands in for `cad`
   no account a wait without the deploy's warm-up (a new instance in a zone the warm-up did not reach still fetches
   what it reads); a read of a document of more than 64 files.
 - Of what a page draws: a document's pictures (`GET .../thumbnail`) and counts of parts; a parameter's preview (the
-  service runs none, and the page's deploy carries no view core's module); a visitor's read starting the making of
+  service runs none); a visitor's read starting the making of
   a shared document its owner's commit and page started none of (501 until then); a file of more than 256 MiB.
 - Of the hour's seconds: a smaller allowance for a new account, one the stack's parameters set (they are constants
   of `tasks.py`), and a page that says when a `429` of its read ends. The command and the MCP server's `cad_build`

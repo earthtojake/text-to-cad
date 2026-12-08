@@ -18,8 +18,8 @@ function in the model's code. The viewer's own process writes nothing of it: the
 reader holds -- a process that reads the file once (`reading --once`), and each is kept in the document's folder of
 the cache (`documents/<id>/exports/`, one file a format, of the last version asked; `cad delete` drops it with the rest of
 that folder, and `cad cache prune` once the file is gone, and the next asking writes it again), read again by the next asking
-and a range at a time through the CAD app's tunnel (`cad._viewer.exporting`). A page with no backend that writes them
-(files in hand, a share's) writes them in the page by the view core (`createViewCoreExports`). The hosted service
+and a range at a time through the CAD app's tunnel (`cad._viewer.exporting`); a document whose backend writes none
+has none. The hosted service
 is a backend that writes them ([hosted.md](hosted.md), **What a page draws**): the same route, asked and refused
 the same way, the file written by `exporting.export` in a function at its owner's first asking and kept with the
 version's pieces, its bytes answered by a `307` to a short-lived link; one still being written is a 503 with

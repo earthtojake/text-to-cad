@@ -1,8 +1,7 @@
-"""The DXF pane's committed drawings are what the view core draws of its committed DXFs.
+"""The DXF pane's committed drawings are what libcad draws of its committed DXFs.
 
-The page draws a ``.dxf`` by the view core (libcad's ``cad_open_dxf`` and ``cad_drawing``, the module's drawing the
-native library's byte for byte), and the UI's tests, which load no module, hand the page's stand-in for it the drawing
-the core made of each fixture (``packages/ui/src/renderers/dxf/__fixtures__``). This holds those drawings to the core:
+The page draws a ``.dxf`` from the drawing its backend makes of it (libcad's ``cad_open_dxf`` and ``cad_drawing``), and
+the UI's tests, which run no backend, hand the page's stand-in for it the drawing the core made of each fixture (``packages/ui/src/renderers/dxf/__fixtures__``). This holds those drawings to the core:
 a core that draws a fixture otherwise fails here, naming the script that writes them again.
 """
 

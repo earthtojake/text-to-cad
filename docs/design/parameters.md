@@ -78,7 +78,8 @@ never in the record, a file or an answer but these, and a worker retired or gone
 them of the live worker that lists the document in its `state.json`, found by the document's id
 (`_viewer.live.LiveModels.parameters`).
 
-**What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
+**What the page reads.** The page reads the parameters a document records in its `.xbf` in the document's structure,
+as its backend made it, and hears what only
 the live worker knows of them in the document's read (`GET /api/documents/<id>`'s `parameters`, while a live worker
 holds its build: each row whole, with `writable` (whether a preview may set it), `reason` and `source`; none where
 no live worker built it). An inspection's structure carries the same (`render.kept.Kept.inspected`: the
@@ -158,7 +159,7 @@ A preview is a document of its own id, of that one file (`GET /api/documents/<id
 any document the viewer serves: what it draws of it -- its structure, its parts' meshes, a part's element table at
 the first pick in it -- from `/api/derived`, which finds its structure and its meshes kept already (step 6), and
 makes of that file by its reader what the store lacks (`making`: an element table, a piece removed since), and
-each download from its `export`, written by that reader (`exporting`); the page opens no view core for it, and reads
+each download from its `export`, written by that reader (`exporting`); the page reads
 again only the parts whose geometry keys it has not held. It has no thumbnail and no Recents row
 (`http_app.PREVIEW_MARK`); only the page that asked is told its id. It is never the document: the document's
 structure, version, record, `.xbf` and every verb of it are as they were. A page holds two at most (the one

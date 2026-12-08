@@ -15,9 +15,8 @@ tessellator. This is the engine's mesh, which a snapshot and a mesh export draw.
 with libcad (`cad._libcad`, **The readers**), whose native library runs this mesher by this rule on the same OCCT
 release and answers the kernel's buffer byte for byte; so does an export at the engine's mesh, and a worker drawing a
 document itself (`render.stills.mesh_parts`), and an export at its own tolerance or angle meshes with the kernel
-(`mesh.mesh_shape`, which alone takes them). A page meshes a kernel document itself, in the browser, with libcad's WebAssembly build of the same mesher
-and the same constants (**Wire format**), so the two agree to within a few triangles of a large part, and no buffer
-of the engine's is a page's. A face it leaves
+(`mesh.mesh_shape`, which alone takes them). A page meshes nothing: it draws the buffers its backend's reader made
+of a kernel document (**Wire format**). A face the mesher leaves
 without triangles is left out and named: the part's structure, as the engine's own reads answer it once a snapshot
 meshed it, lists it under `unmeshed` (ordinals) with a verdict under
 `unmeshedCheck` -- the mesher's own status first (`GetStatusFlags` of the
@@ -53,36 +52,29 @@ name one key: the second's label holds the shape made again, whose bytes are the
 mesh and one set of facts.
 
 **A mesh kept on disk** (`render/kept.py`'s `Parts`: the cache folder's `parts/<reader>/`, by the part's key) is in
-a folder named by what decides its bytes and nothing else (`mesh_format.meshed_by`): what meshed it -- `native`,
-libcad's library, or `wasm`, its module, a page's, kept apart while the two agree within a tolerance and not to the
-byte --, the mesh's format (`VERSION`), the mesher's number (`MESHING`), the OCCT release (`OCCT`) and the
+a folder named by what decides its bytes and nothing else (`mesh_format.meshed_by`): what meshed it (`native`,
+libcad's library), the mesh's format (`VERSION`), the mesher's number (`MESHING`), the OCCT release (`OCCT`) and the
 tessellation. Never cad's release, the digest of libcad's sources (which any change to the core moves) or the
 library's file (one install links it, another copies it): every install of cad on a computer whose mesher makes the
 same bytes -- a project's environment, the one `uvx --isolated` makes, a release that left the mesher alone -- reads
 and writes the one folder. A checkout's library carries no digest of its sources and is built again as they change,
-so a checkout's folder names its library's size and time besides, and a checkout's page keeps its meshes with its
-other pieces, by its module's digest (**Wire format**). `MESHING` moves with every change to the bytes the mesher
+so a checkout's folder names its library's size and time besides. `MESHING` moves with every change to the bytes the mesher
 makes of the same shape bytes on the same OCCT at the same tessellation:
 `tests/python/packages/cad/engine/test_mesh_folders.py` meshes the core's fixture parts with the native library and
 holds their digests to the ones recorded under the numbers that name the folder, failing until `MESHING` moves (its
-message names the command that records them again). The module's meshes have no recorded digests: the mesher is the
-same code in both, so a change to it moves the native digests too, but a change to the module's build alone (its
-compiler's release) is held by nothing yet; it could cost a page a mesh within the tolerance of its own, as the
-native library's meshes a page reads already are.
+message names the command that records them again).
 
 **A document's structure kept** (a page's, a script's worker's, a hosted revision's) is named the same way, by what
 decides its bytes (`mesh_format.structured_by`): the structure's number (`STRUCTURE`), the OCCT release and the
-tessellation, and nothing of cad's release or of the module that made it. libcad's library and its module make the
-same structure of a file, byte for byte (`packages/libcad/tools/compare.py` holds them so on every fixture
-document), so one folder of them serves both. `STRUCTURE` moves with every change to the structure libcad makes of the
+tessellation, and nothing of cad's release or of the library's build that made it: two builds of libcad's library
+make the same structure of a file, byte for byte (`packages/libcad/tools/compare.py` holds them so on every fixture
+document). `STRUCTURE` moves with every change to the structure libcad makes of the
 same file's bytes: `tests/python/packages/cad/engine/test_structure_digests.py` makes fixture documents in a folder
 of its own (a saved `.xbf`, the STEP libcad exports of it and the `.xbf` libcad writes of that STEP: libcad's bytes
 alone, never cad's engine's, whose files record its own sources' digest), reads each with the native library, and
 holds the structures' digests to the ones recorded under those numbers, failing until `STRUCTURE` moves. A page
-reads a kept structure only where it is of its shape (its prototypes, each its index and key, and its instances, every
-placement finite numbers), and where it opens the document in its core to mesh a part no store holds, it first asks
-the core for its own structure: one whose prototypes (each index and key, in order) are not the kept one's is read in
-its place and kept in its place, so no part is ever meshed by another's index.
+reads a structure only where it is of its shape (its prototypes, each its index and key, and its instances, every
+placement finite numbers), and says any other the document unreadable (`xbfDocument.js`'s `structureOf`).
 
 A GLB, an STL or a 3MF export may give its own tolerance instead: `cad export part.xbf part.stl
 --tolerance 0.01`, `cad.export(doc, "part.3mf", tolerance=0.01)`, `@glb("part.glb", tolerance=0.01)`. It is
@@ -122,7 +114,7 @@ the measurement. This avoids OCCT 8's spline-grid
 refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surfaces and
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
-What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
+What the kernel measures of an element is asked for, never extracted ahead (a page asks it of the part's element table its backend made), and
 answered by libcad from the part's shape bytes, by the file's reader (**The readers**, `serve._topology_fact`):
 a face, as `cad inspect` asks it, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii) -- an inspection meshes nothing;

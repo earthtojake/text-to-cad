@@ -13,7 +13,7 @@ Each word means one thing, in these pages, the code's names and the documents:
 | viewer service | The one long-running process (`cad viewer` starts it, `cad status` shows it, `cad stop` stops it) |
 | viewer | The browser page (`apps/web`) and the service behind it (`cad/_viewer`) |
 | CAD app | The page agent apps render through MCP (`apps/mcp`), and its code (`cad/_mcp`) |
-| libcad | The shared C++, native and wasm |
+| libcad | The C++ core on OCCT, a native library |
 | kernel | The geometry kernel, OCCT today |
 | integration | Our code for one third-party tool, in the script's environment |
 | runtime folder | Where doors, locks and the records of workers, readers and the viewer service live (`CAD_RUNTIME_DIR`) |

@@ -1,9 +1,9 @@
 """What the DXF engine writes is what the Viewer and the CLI can draw.
 
 Two halves of one product: the engine's DXF export (``cad._engine.export.dxf``)
-writes drawings through build123d's ``ExportDXF``, and the view core (libcad's
-``cad_open_dxf`` and ``cad_drawing``, the module's drawing the native library's byte for byte)
-is what the Viewer's DXF pane draws them by, in the page, from the file's bytes. An entity
+writes drawings through build123d's ``ExportDXF``, and libcad's ``cad_open_dxf`` and
+``cad_drawing`` are what the Viewer's DXF pane draws them by: the backend makes the drawing of the
+file's bytes, and the page draws it. An entity
 the engine emits and the drawing does not carry simply vanishes from the picture: a
 hole that is cut but not shown, which is the worst kind of silence in a cut file.
 
@@ -13,7 +13,7 @@ ellipse, spline) and reading back what came out. So an upstream change that
 starts emitting something new fails this test rather than the user's part.
 
 This once compared that set against a JavaScript DXF parser's entity dispatch, then
-held it to the server's ezdxf flattening; flattening is the view core's now, so the
+held it to the server's ezdxf flattening; flattening is libcad's now, so the
 question is answered where it is decided: every layer the drawing declares must reach
 the drawing with primitives on it, and nothing it emits is left undrawn (``skipped``).
 """
@@ -86,7 +86,7 @@ class ViewerRendersEmittedDxfTest(unittest.TestCase):
     def test_the_drawing_payload_carries_every_emitted_layer(self) -> None:
         payload = _payload_for_emitted_drawing()
         self.assertTrue(payload["primitives"], "the emitted drawing flattened to nothing at all")
-        self.assertEqual(payload["skipped"], {}, "the view core leaves something the engine emits undrawn")
+        self.assertEqual(payload["skipped"], {}, "libcad's drawing leaves something the engine emits undrawn")
         self.assertIsNotNone(payload["bounds"], "a drawing with geometry must have bounds to fit")
         drawn = {str(layer["name"]): int(layer["entities"]) for layer in payload["layers"]}
         for layer in EXPECTED_LAYERS:

@@ -10,10 +10,6 @@ viewer writes and serves as a document of its own id, **Parameters**), and its d
 service too (`/api/documents/<id>/export`). It hears what changes on its event socket (`/api/events`, a WebSocket, **Wire format**), which the viewer service's one watcher
 feeds. The engine's record of documents (`serve.Server`) binds no listener of its own: the documents it records are
 served only through the viewer's. Reading a document for a page reads nothing of it in the engine.
-The view core comes from the same listener, beside the page at `/libcad/`: the module the viewer's build carries in
-its own files (`libcad/`, named by its digest and sent as immutable, the page's manifest naming it), with OCCT's
-licence texts and the notice beside it, served as static files as the rest of the page is; the CAD app's page reads
-the same files through its tunnel. A file the build does not hold there is a 404.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
 child processes; the DXF pane's drawing is drawn by one too, a process of the viewer's own where its store holds no
 drawing of the file's version, and the page reads it (`/api/derived`, kind `drawing`), as a kernel document's

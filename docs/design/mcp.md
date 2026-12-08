@@ -6,7 +6,7 @@ point): it serves the app MCP on its standard input and output, in its own proce
 
 Every message is answered by the protocol core (`cad._mcp.core`), the same one the viewer's `/mcp` route
 answers earlier releases' stdio relays with, over a router of this process's own (`transport.App`). The CAD app's page
-reads through it, by its card's call (`cad_http`), the documents' bytes, the view core's files beside the page, and
+reads through it, by its card's call (`cad_http`), the documents' bytes, what the viewer makes of them, and
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
 conversation) share what must be shared through files: the record, the library.
 

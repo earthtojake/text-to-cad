@@ -1,7 +1,6 @@
 # Documents: how a page reads a document
 
-Every document a page draws reaches it through ONE interface, whatever holds it: a local engine or files in
-the page's hands. A host gives its CAD service's `documents` (`CadDocuments`); a renderer opens its file through it and
+Every document a page draws reaches it through ONE interface, whatever holds it. A host gives its CAD service's `documents` (`CadDocuments`); a renderer opens its file through it and
 hands the `CadDocument` it gets to its type's ONE reader, which turns the document's files into what it draws and
 never knows the backend. The page parses no address and builds none: every one is the backend's.
 
@@ -26,12 +25,14 @@ interface CadDocument {
   readonly parameters?: CadDocumentParameters; // { rows, preview(values, { signal }) }
   readonly exports?: CadDocumentExports;       // ExportService & { formats }
   readonly local?: CadDocumentLocal;           // { path, project }
-  readonly derived?: CadDerivedStore;          // where the backend keeps what a page draws of a kernel document
+  readonly derived?: CadDerivedStore;          // where the backend keeps what a page draws of a kernel document or a DXF
 }
 interface CadDerivedStore {
   readonly name: string;                       // the place, as a load says where a piece came from: 'disk'
-  read(producer: string, kind: string, ids: readonly string[], options?: { signal?: AbortSignal }): Promise<(ArrayBuffer | undefined)[]>;
-  write?(producer: string, kind: string, entries: readonly (readonly [string, ArrayBuffer])[]): Promise<void>;
+  readonly makes?: boolean;                    // it makes what it lacks of a document
+  read(producer: string, kind: string, ids: readonly string[],
+    options?: { signal?: AbortSignal; onFound?(index: number, piece: ArrayBuffer): void }): Promise<(ArrayBuffer | undefined)[]>;
+  of?(id: string, version: string): CadDerivedStore;   // its store of one document's version
 }
 type CadDocumentChange =
   | { type: 'version'; version: string }       // its files moved: open it again
@@ -46,31 +47,30 @@ interface CadDocumentParameters {
 }
 ```
 
-- **A document is addressed** by its id, or by its absolute path where the backend has paths (an engine's; files in
-  hand answer their one document by its id, `/<its name>` or its path among them). One that is not there is refused
+- **A document is addressed** by its id, or by its absolute path where the backend has paths (an engine's). One that is not there is refused
   with `status` 404 and `code` `cad-file-missing` (`path`: the file it was, where the backend knows it).
-- **Versions are opaque** and compared only for equality: a file's is its state (an engine's `stat`, a file in
-  hand's SHA-256), the document's of its files together.
+- **Versions are opaque** and compared only for equality: a file's is its state (an engine's `stat`), the
+  document's of its files together.
 - **`read(name)`** answers one listed file's bytes at the version listed, LENT: the page's own bytes for that version,
   shared by every reader of them. A reader never writes them and never transfers them: one that hands bytes to a
-  Worker copies them first (the view core does). A file that moved since is refused (`code` `cad-document-moved`),
+  Worker copies them first (the STL decoder and the KiCad reader do). A file that moved since is refused (`code` `cad-document-moved`),
   and the caller opens the document again.
-- **`watch`** is there only where the document can change: files in hand have none.
+- **`watch`** is there only where the document can change: a preview has none.
 - **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
   worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
   nowhere; `preview({})` lets the page's previews go); a preview is a document of its own id that never changes, with
   no parameters or exports of its own. `exports` is the formats its Export offers and what writes them
-  (`ExportService & { formats, bytes? }`), of the document's version: its backend's, where it writes them (`bytes(format)`
-  the bytes alone), else the page's view core's. `build` and `local` are an engine's.
+  (`ExportService & { formats, bytes? }`), of the document's version: its backend's (`bytes(format)` the bytes
+  alone). `build` and `local` are an engine's.
 - **`derived`** is there only for a kernel document (an `.xbf`, a STEP), or a DXF, whose backend keeps what pages draw of one:
-  a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`);
+  a local viewer's, over its disk cache (`createEngineDerived`, `lib/derivedClient.js`);
   a preview has none. It is bytes by name: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
   `elements`: a part's whole element table, which a pick reads; `drawing`: a DXF's),
-  undefined for one not held (`producer`, the view core's module by its SHA-256, names the page's pieces). A local viewer's `makes` them: its document's reader makes what the store lacks of the document's
-  version (`of(id, version)`), the page asks again while they are made, reads all it draws of the document from it
-  and derives none of it, and a document the reader cannot read fails the read. Any other never fails a document:
-  one that cannot answer answers nothing, and the page derives the piece; the reader looks in it before it opens the
-  document (`lib/xbf/derivedStore.js`). A page never writes a piece.
+  undefined for one not held (the page names no `producer`, which a local viewer does not look at). A local viewer's `makes`
+  them: its document's reader makes what the store lacks of the document's version (`of(id, version)`), the page asks
+  again while they are made, reads all it draws of the document from it and derives none of it, and a document the
+  reader cannot read fails the read (`code` `view-core-unreadable`). A kernel document or a DXF whose backend makes
+  none of it is not read in the page. A page never writes a piece.
 
 ## The backends
 
@@ -87,10 +87,6 @@ interface CadDocumentParameters {
   one: the next `keep` replaces it, an open of any other document drops it, and it is served only within a read's
   timeout of when it was read (`READ_TIMEOUT_MS`). A `version` change of a watched document carries its files' new
   versions, its own first: a picture or a count is kept by its own file's.
-- **Files in hand** (`openFilesDocument`, `client/localFiles.js`; `openLocalDocument`): the
-  files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
-  in the page by the view core (`client/libcad.js`); a model's parameters are its file's own, read only, which its
-  reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
 
 ## The page's memory of files, and the store behind it
 
@@ -112,9 +108,8 @@ It is asked on a miss and told of each file fetched (not waited on), lent the by
 it keeps; IndexedDB does as it writes); what it answers is taken only at the file's listed size (a torn entry is
 none); a store that fails answers nothing and costs nothing. A preview's files are never told to it, nor asked of it:
 they are one page's, and go with the preview. A file on screen costs the page its bytes once (the memory's own, which
-its reader is lent), beside the copy the view core takes into its Worker. What a kernel document's reader draws (its
-structure and parts) is read from its own store where its backend gives it one (`derived`, below), never kept by the
-page beyond its memory.
+its reader is lent). What a kernel document's reader draws (its structure and parts) is read from its backend's store
+(`derived`, above), never kept by the page beyond its memory; its file is never read for it.
 
 ## The events port
 
@@ -150,10 +145,10 @@ seen.
 
 ## A type's reader
 
-A reader takes a `CadDocument` and nothing else of its backend. Core's are `loadXbfDocument(document, { core,
-previous, ... })` (`lib/xbf/xbfDocument.js`: a model's `.xbf`, an `.xbf`, a STEP) and `loadDrawingDocument(document,
-{ core, ... })` (`lib/drawing2d/drawingDocument.js`: a DXF), each its own file read and handed to the page's view core
-(a CAD service's `viewCore()`, one per service); `loadMeshDocument(document)` (`lib/render/meshDocument.js`: an STL's
+A reader takes a `CadDocument` and nothing else of its backend. Core's are `loadXbfDocument(document, { previous,
+... })` (`lib/xbf/xbfDocument.js`: a model's `.xbf`, an `.xbf`, a STEP) and `loadDrawingDocument(document, { signal })`
+(`lib/drawing2d/drawingDocument.js`: a DXF), each read from what its backend makes of it (`derived`), its file never
+read; `loadMeshDocument(document)` (`lib/render/meshDocument.js`: an STL's
 or a 3MF's triangles, a GLB's native scene with the files it names beside it read by their names among the document's
 files); `loadRobotDocument(document, { previous, previousDocument })` (`lib/urdf/loadRobot.js`: a URDF or an
 SRDF resolved in the page from its descriptions, its names resolved with the document's `facts` -- `urdf`,
@@ -178,7 +173,6 @@ type DocumentReader<T> = (document: CadDocument, context: {
   previousDocuments: readonly CadDocument[];  // the documents those were read from, same order: compare files[].version, read only what moved
   signal: AbortSignal;             // ends the read: Stop, the view closed, or a newer version heard (the newest is read instead)
   onProgress(progress: Record<string, unknown>): void;
-  nearMemory(near: boolean): void;
   preview?: boolean;               // a preview drawn over its document
 }) => Promise<T>;
 ```

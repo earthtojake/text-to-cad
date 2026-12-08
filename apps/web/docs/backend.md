@@ -218,16 +218,15 @@ host only.
 
 ## A DXF
 
-A 2D drawing is read in the PAGE, as a kernel document is: the server derives nothing of it. The page reads it
-(`GET /api/documents?path=`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
-file, is 400, and a missing file 404), reads its bytes
-(`GET /api/documents/<id>/file?name=`, the version they are in `x-cad-version` and their `etag`, as a kernel
-document's), and follows its next version on the event socket; the view core in the page draws them
-(libcad's `cad_open_dxf` and `cad_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
-drawing's shape is libcad's to define (its `include/libcad.h`): coordinates in modelspace, y up; `color: null`
-the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
-`skipped`, what the drawing holds and does not draw. No route draws a drawing on the server: its `drawing` is a 404
-naming the routes a DXF has.
+A 2D drawing is drawn in the PAGE from what the viewer service makes of it, as a kernel document is. The page reads
+it (`GET /api/documents?path=`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
+file, is 400, and a missing file 404), then its drawing (`GET /api/derived`, kind `drawing`, by its file's version
+and stem: drawn by libcad's `cad_open_dxf` and `cad_drawing`, schema 4, in a process of its own, and kept, as a
+kernel document's pieces are; `@cad/core`'s `lib/drawing2d/drawingDocument.js`), and follows its next version on the
+event socket; it never reads the file's bytes. The drawing's shape is libcad's to define (its `include/libcad.h`):
+coordinates in modelspace, y up; `color: null` the default pen; five primitive shapes and `text`, each string laid
+out by the core's own font metrics; and `skipped`, what the drawing holds and does not draw. A document's `drawing`
+route is a 404 naming the routes a DXF has.
 
 ## A KiCad board and schematic
 

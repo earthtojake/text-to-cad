@@ -93,8 +93,7 @@ cad/
                          #   replaced whole (atomic_replace), a program run as python runs it (program)...
   _libcad/               # libcad's native library, loaded with ctypes
   _static/               # BUILT: the viewer client and the CAD app page -- produced when
-                         #   the wheel is packaged, never committed, never edited; no view core,
-                         #   which is libcad's
+                         #   the wheel is packaged, never committed, never edited; no `.wasm` file
 cad_server/              # forwarders alone: the modules earlier releases run by name
                          #   (_internal: auto_update_helper, engine_daemon, proxy; cli, which answers
                          #   `python -m cad_server.cli...` with the command's spelling now)

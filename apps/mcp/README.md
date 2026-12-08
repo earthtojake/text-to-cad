@@ -359,35 +359,18 @@ list CAD twice in the Code tab.
   a viewer service read a route relays) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
-- **The view core comes through the call too.** What the viewer service makes nothing of for a page (a
-  preview's `.xbf`) is read in the page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
-  viewer service's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
-  notice and licence texts beside it, which the viewer service serves from the libcad package, as the viewer's page has
-  them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
-  other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
-  frame's IndexedDB by its document, name and version, so it is sent once a version. What the view draws of a kernel
-  document (its structure and its parts' meshes), what a pick measures (a part's element table) and a DXF's drawing is read through `cad_http` too, from the viewer service's store
-  (`/api/derived`), which has the document's reader make what it lacks (`tunnel.ts`: `createTunnelDerived`, the CAD
-  client's `derived` store): the frame derives none of it, and only reads (the tunnel refuses any other method, 405).
-  The tunnel asks each read for one reply's worth at most (`x-cad-answer-bytes`, 4 MiB less its framing), so a long
-  batch comes in many reads and a single artifact longer than a reply alone, a part at a time like any long body,
-  every part naming the first's `etag`. A read that fails, is refused or whose answer changed between parts fails the
-  view's read with what the viewer said, as the web page's would. So a document the viewer service serves needs
-  nothing of the host's frame policy: a model and a drawing draw under any policy that lets the frame reach its
-  server, and no module is fetched for them. The kernel runs in the frame only for what the viewer service makes
-  nothing of (a preview's `.xbf`) and for a document the hosted service serves, and for those it needs
-  two things of the host's frame policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes
-  it), to compile the module, and `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its
-  Workers. The MCP Apps specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`)
-  has neither, and a host that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line
-  Worker), before any of the module is fetched, and the view then shows its picture, says in one sentence that this
-  app's frame does not allow the 3D kernel to run, and offers Open in browser, where the viewer service's page has no
-  such restriction. A hosted drawing says the same of the CAD reader (the view core, which reads it), with the same
-  Open in browser, and nothing of it is fetched either. Boards, schematics and mesh files need neither and draw as
-  before. A Worker refused with WebAssembly
-  allowed counts as refused: the kernel on the page's own thread would hold a large model's view still for
-  seconds. The resource does not declare the proposed `_meta.ui.csp.wasmUnsafeEval`: no host is known to read
-  it yet, and what Codex is served is pinned (`test_codex_contract`).
+- **What a view draws comes through the call too.** A document's file comes through it as any long body
+  (`GET /api/documents/<id>/file?name=`), and is kept in the frame's IndexedDB by its document, name and version, so
+  it is sent once a version. What the view draws of a kernel document (its structure and its parts' meshes, a
+  preview's among them), what a pick measures (a part's element table) and a DXF's drawing is read through `cad_http`
+  too, from the viewer service's store (`/api/derived`), which has the document's reader make what it lacks
+  (`tunnel.ts`: `createTunnelDerived`, the CAD client's `derived` store): the frame derives none of it, and only reads
+  (the tunnel refuses any other method, 405). The tunnel asks each read for one reply's worth at most
+  (`x-cad-answer-bytes`, 4 MiB less its framing), so a long batch comes in many reads and a single artifact longer
+  than a reply alone, a part at a time like any long body, every part naming the first's `etag`. A read that fails,
+  is refused or whose answer changed between parts fails the view's read with what the viewer said, as the web page's
+  would. So a model and a drawing ask nothing of the host's frame policy: they draw under any policy that lets the
+  frame reach its server, and the frame runs no CAD kernel.
 - **A shell the host keeps; the app the viewer service runs.** The resource a host fetches,
   and may keep as long as it likes, is a small shell (`dist/shell.html`: `src/shell.ts`,
   `host/shell.ts`, built by `vite.shell.config.mjs`), named by its build alone, a hash of the shell
@@ -523,7 +506,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |
 | `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the viewer service |
 | `theme.ts` | the document's appearance following the host's theme until the app is up (`followHostTheme`), then the app's alone: the person's Light or Dark holds through any change of the host's context |
-| `files.ts` | a document's files kept in the frame by version (`createDocumentFiles`: `read(id, name, version, {signal})`): kept bytes, else `GET /api/documents/<id>/file?name=` through `cad_http`, a part at a time, each part checked to be that version (its `etag`), and kept; in the store the view core's module is kept in (IndexedDB, one bound, the entries used longest ago going first), and nothing kept where the frame has none |
+| `files.ts` | a document's files kept in the frame by version (`createDocumentFiles`: `read(id, name, version, {signal})`): kept bytes, else `GET /api/documents/<id>/file?name=` through `cad_http`, a part at a time, each part checked to be that version (its `etag`), and kept; in the page's store of bytes (`@cad/core`'s `createBrowserStore`: IndexedDB, one bound, the entries used longest ago going first), and nothing kept where the frame has none |
 | `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the viewer service's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the viewer service's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
 | `release.ts` | an update's end in the view: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
 | `capability.ts` | the page's capability: the launch's result `_meta` |
@@ -614,7 +597,7 @@ Restart the viewer (`cad stop`, then `cad viewer`) explicitly after editing its 
 ## On the hosted service
 
 The hosted service's MCP server (`apps/hosted`, [its design](../../docs/design/hosted.md), **The MCP server**)
-serves this same app: the shell (`dist/shell.html`) as its resource, and `app.js` and the view core's files through
-its own `cad_http`, kept beside the service's site. Its `cad_sync` and `cad_http` speak this app's wire, so the app
+serves this same app: the shell (`dist/shell.html`) as its resource, and `app.js` through its own `cad_http`, kept
+beside the service's site. Its `cad_sync` and `cad_http` speak this app's wire, so the app
 does not know which server it talks to: the account's documents are what its sync and its reads name. Nothing of this
 app is built for the hosted service alone.

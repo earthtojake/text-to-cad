@@ -41,9 +41,6 @@ What a release builds, and where it goes:
 - **The plugin ZIP**, `cad-openai-plugin-<version>.zip`, to the GitHub Release
   ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)).
 - **The pages' source maps**, to PostHog and the GitHub Release.
-- **OCCT for WebAssembly**, `occt-wasm-<key>.tar.gz` with its `.sha256`, to the GitHub Release where no earlier
-  release carries its key: a developer's `packages/libcad/scripts/wasm.sh` takes it rather than build it
-  ([libcad](../../packages/libcad/README.md#building-and-checking)). No user gets it.
 - **The docs site**, deployed from the release commit.
 
 ## Versions a release cannot take
@@ -337,16 +334,15 @@ follow `latest` ([The install branches](#the-install-branches)), and why it move
 **The core ships inside cad.** libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with,
 is no distribution of its own: each of cad's wheels carries it in `cad/_libcad/`, and cad has a wheel per platform
 and no other (Linux x86_64 and aarch64 for `manylinux_2_28`, macOS arm64 and x86_64 for 11.0, Windows amd64), each
-holding that platform's native library, OCCT's licence texts and notice, and the digest of the core's sources,
-beside the page's build, which carries the page's WebAssembly module ([The core in cad's wheels](#the-core-in-cads-wheels)). So a cad
+holding that platform's native library, OCCT's licence texts and notice, and the digest of the core's sources
+([The core in cad's wheels](#the-core-in-cads-wheels)). So a cad
 release is the core it was built and tested with, and a change to the core is released the way any change is: in
 cad's next release. cad's licence (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`) and its licence files say what
 the wheels carry. cad ships no sdist: one would hold no core, and a wheel built from it is refused in one line.
 
-The page's own build keeps a copy of the module beside the page (`cad/_static/viewer/libcad/`), which cad's
-server serves at `/libcad/`, and the hosted service deploys its own copy of the page, the module and its texts
-beside it, built in its deploy from the tree ([apps/hosted](../../apps/hosted/aws/README.md#deploy)). The install test serves
-the page's manifest and module from the installed cad and holds them to the tree's.
+The pages carry none of the core: what a page draws of a kernel document or a drawing is what cad's server, or the
+hosted service, makes of it with the library. No wheel carries a WebAssembly module, and the install test holds the
+installed cad to none.
 
 The steps, for whoever ships one:
 
@@ -449,13 +445,12 @@ On the merge commit, in this order (the workflow's comments say why each step is
    (`scripts/release/wheel_contents.py build dist --cores <the cores>`), the wheel-contents check of all five and
    of the aliases, `python -m build` of the three aliases into the same folder, which must hold cad's five wheels
    and a wheel and an sdist of each alias at the release's version and nothing else, and each `cad` wheel's own
-   listing holding `_static/viewer`, `_static/mcp` and the core's manifest and licence texts. `Test`'s `packaging`
+   listing holding `_static/viewer`, `_static/mcp` and the core's licence texts. `Test`'s `packaging`
    job runs the same script on every change to what ships, with the one library its run links
    ([what a pull request proves of a release](#what-a-pull-request-proves-of-a-release)).
 4. **Install test.** The Linux x86_64 `cad` wheel and the `cad-server` and `cad-mcp` wheels together into a fresh
    venv (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
-   `scripts/test/test-installed.sh --wheels <the built folder>` (which serves the page's module
-   from them). The distributions are kept as the workflow artifact `dist-<version>`. Then the `wheel-test` job, on
+   `scripts/test/test-installed.sh --wheels <the built folder>`. The distributions are kept as the workflow artifact `dist-<version>`. Then the `wheel-test` job, on
    each of the five platforms: that platform's wheel held to the library the `core` job linked
    (`packages/libcad/tools/wheelcheck.py wheel`, `auditwheel` agreeing on Linux), then
    `packages/libcad/tools/wheelcheck.py install`: the wheel installed into a fresh venv with what it requires, and
@@ -479,11 +474,7 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `cad`'s wheels as PyPI serves them (the `pypi` job's artifact,
    `dist-<version>-released`; the aliases' are empty, and PyPI keeps them), the plugin ZIP, the
    source maps (`text-to-cad-sourcemaps-<version>.zip`, to upload a version's maps again) and the
-   one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`; and, where
-   no earlier release carries its key (`packages/libcad/scripts/wasm-key.sh`), the OCCT for WebAssembly the
-   module was linked from (`wasm.sh pack`: `occt-wasm-<key>.tar.gz`, its `.sha256`, OCCT's licence texts and
-   a note of its tag and commit), for developers; releases that could not be listed, asked three times, stop
-   the run before anything is uploaded rather than read as none. The installer files are kept for the record and install
+   one-line installer, `install.sh`, `install.ps1` and `install.py`, with their `SHA256SUMS`. The installer files are kept for the record and install
    no particular release: wherever they are run
    from, `install.sh` and `install.ps1` download the newest `install.py` from texttocad.dev. Then
    `Deploy Docs`, whose header names the release: it starts once that job ends, and runs where the
@@ -599,7 +590,6 @@ kept few, and each is one a pull request runs too or one a policy test holds
 | The distributions built and held (`scripts/release/distributions.sh`) | `Test`'s `packaging` job, with the one Linux library its run links, laid out as the `core` job hands a platform over |
 | Each platform's wheel installed and exercised (`wheelcheck.py install`) | `cad wheels`, on the five runners |
 | The plugin ZIP and branches, the bundle, the source maps, the installed checks | `Test`'s `packaging` and `static` jobs, by the same scripts |
-| OCCT for WebAssembly archived where no release carries its key (`wasm.sh released`, `pack`) | `test_libcad_wasm_build.py`, against a stand-in listing of releases |
 | The uploads, the tag, the GitHub Release, the install branches | Nowhere: they are the release. `publish-github-release.sh --dry-run` on `build-test` prints them |
 
 What only a rehearsal on `build-test` proves is the five platforms' libraries meeting in one `publish` job: so
@@ -693,10 +683,8 @@ carries in `cad/_libcad/`, beside its loader:
 to a staging folder, lays those files into the copy's `src/cad/_libcad/`, and builds the wheel there, tagged
 `TAG`; the source tree is never written. `build OUT --cores DIR` builds one for each platform's folder of `DIR`
 (`cad-core-<target>`, as `Publish Release`'s `core` job hands them over: the library, and `platform`, its wheel's
-tag). The page's WebAssembly module, built once on Linux
-(`.github/actions/libcad-wasm`), goes in with the page's build (`cad/_static/viewer/libcad/`: the module by its
-digest's name, its manifest, OCCT's licence texts and the notice), the one copy a wheel carries.
-`packages/cad/setup.py` makes the wheel platlib and refuses a wheel without one library, in one line, which is why cad ships no sdist. In a checkout, cad's loader reads
+tag). A wheel carries no WebAssembly module (`tools/wheelcheck.py wheel` and `check-wheel-contents.sh` refuse
+one). `packages/cad/setup.py` makes the wheel platlib and refuses a wheel without one library, in one line, which is why cad ships no sdist. In a checkout, cad's loader reads
 `packages/libcad/dist` instead ([its README](../../packages/libcad/README.md#building-and-checking)).
 
 The targets: Linux x86_64 and aarch64 (`manylinux_2_28`, linked in that image), macOS arm64 and x86_64

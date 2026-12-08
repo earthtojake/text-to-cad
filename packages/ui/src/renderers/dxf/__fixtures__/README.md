@@ -2,10 +2,9 @@
 
 `sample.dxf` is a 100 x 60 mm drawing carrying one of each thing the renderer
 has to get right: default-pen line-work, a red circle, a solid hatch with an
-island, TEXT, and a bulged LWPOLYLINE. `sample.drawing.json` is exactly the drawing the view core
-makes of it (libcad's `cad_drawing`, schema 4) — what the UI's browser tests hand the page's
-stand-in for the core (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`), so they need
-neither Python nor the module.
+island, TEXT, and a bulged LWPOLYLINE. `sample.drawing.json` is exactly the drawing libcad makes
+of it (`cad_drawing`, schema 4) — what the UI's browser tests hand the page's stand-in for its
+backend (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`), so they need no Python.
 
 `layered.dxf` is the drawing with the structure a Layers section is for — five layers, a block
 placed twice with its centre line on another layer, and a dimension — and `layered.drawing.json`

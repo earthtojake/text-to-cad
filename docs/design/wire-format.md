@@ -144,7 +144,7 @@ makes for a caller's read, run as no caller: what it finds is every reader's.
 **What a page draws.** What a page draws of a kernel document (an `.xbf`, a STEP) -- its structure and its parts'
 meshes -- and what a pick measures of it (a part's whole element table), and a DXF's drawing, are made by the
 backend, and the page only reads them: it derives none of it and writes nothing back
-(`@cad/core`'s `lib/xbf/derivedStore.js`, `client/derivedClient.js`). Here the backend is this route
+(`@cad/core`'s `lib/derivedClient.js`). Here the backend is this route
 (`_viewer/derived.py`): a store of bytes by name, read, and the maker of what the store lacks -- a read that names its
 document and the version of its file the page holds has the document's structure and its parts' meshes made by the
 document's reader where the store holds none (`_viewer/making.py`, below). The viewer service's own process reads no
