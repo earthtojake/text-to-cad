@@ -81,7 +81,8 @@ From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) d
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
 (`hosted-aws-staging`, `hosted-aws-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
 role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored. It deploys the stack, then
-builds the viewer's page and the CAD app's page and puts the static site (`site`).
+builds the viewer's page (with the view core's module, which it reads every model with) and the CAD app's page and
+puts the static site (`site`).
 
 `site` builds `site.mjs` for the stage's address (`--origin` names another) from the builds in `apps/web/dist` and
 `apps/mcp/dist`, and puts each file with its type and `Cache-Control` (a file named by its content a year, the pictures

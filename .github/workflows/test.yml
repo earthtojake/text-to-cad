@@ -878,8 +878,8 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
-  # The hosted service (apps/hosted): its type check and its tests in workerd, every binding local; then its
-  # machine's runner on this checkout's cad, real builds and reads in a temporary folder, no container.
+  # The hosted service (apps/hosted): its front pages' type check and tests, the site's build, and the service on AWS
+  # over stand-ins for its AWS clients (scripts/test/test-hosted.sh).
   hosted:
     name: hosted
     needs: [changes, libcad-build]
@@ -898,12 +898,11 @@ jobs:
         uses: ./.github/actions/setup-deps
         with:
           playwright: "false"
-          # apps/docs: the front pages are its components, rendered and tested by the hosted suite (apps/hosted/site.mjs).
+          # apps/docs: the front pages are its components, rendered and tested by the hosted suite
+          # (apps/hosted/site/render.mjs).
           npm: apps/docs apps/hosted
-          # The kernel's OpenGL library and the stills' font (the stills are drawn in software: no display).
-          apt: libgl1-mesa-dri fonts-dejavu-core
 
-      # The runner's builds read and write every .xbf through libcad's native library: this run's, for Linux.
+      # The service is cad's own code, which reads every .xbf through libcad's native library: this run's, for Linux.
       - name: Take libcad's library
         timeout-minutes: 15
         uses: ./.github/actions/libcad-native

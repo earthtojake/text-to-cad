@@ -104,9 +104,8 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
             r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^apps/share/src/[^/]*\.test\.mjs$",                       # test-share.sh (node --test)
-            r"^apps/hosted/test/[^/]*\.test\.ts$",                       # test-hosted.sh (apps/hosted vitest.config.ts)
-            r"^apps/hosted/(site|apps|aws/site)\.test\.mjs$",           # test-hosted.sh (apps/hosted npm test, node --test)
-            r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the machine's runner)
+            r"^apps/hosted/(site/render|aws/site)\.test\.mjs$",         # test-hosted.sh (apps/hosted npm test, node --test)
+            r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the service on AWS)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
             r"^tests/python/packages/cad(_server|_mcp)?/(.*/)?test_[^/]*\.py$",  # test-python.sh, test-floor.sh
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
@@ -258,7 +257,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         # page under CAD_VIEWCORE=required, which fails without them; each consumer's flag builds them for the run.
         texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
                                          for name in (*REHEARSALS, "release-publish.yml", "deploy-share.yml",
-                                                      "deploy-hosted.yml", "deploy-hosted-aws.yml")}}
+                                                      "deploy-hosted-aws.yml")}}
         for name, text in texts.items():
             steps = re.split(r"(?m)^      - name: ", text)
             for at, step in enumerate(steps):
@@ -659,17 +658,13 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/docs/src/lib/docs/cli-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "apps/docs/src/lib/docs/library-reference.generated.json": jobs_on("docs", "core_js", "packages"),
             "tests/browser/viewer-e2e.mjs": jobs_on("web_viewer"),
-            # The hosted service's tests hold its zips to the share service's Worker's and its names to the table of
-            # them.
-            "apps/share/src/worker.mjs": jobs_on("hosted"),
-            "apps/share/src/share-names.json": jobs_on("hosted"),
-            "apps/hosted/src/worker.ts": jobs_on("hosted"),
+            "apps/hosted/site/pages/page.ts": jobs_on("hosted"),
+            "apps/hosted/aws/site.mjs": jobs_on("hosted"),
             # The service's front pages are the docs site's components and the palette, rendered by its build.
             "apps/docs/src/cad-fun/landing.tsx": jobs_on("docs", "core_js", "hosted"),
             "apps/docs/public/agents/codex.svg": jobs_on("docs", "core_js", "hosted"),
             "packages/ui/src/styles/palette.css": ui | jobs_on("docs", "hosted"),
-            "apps/hosted/builder/runner.py": jobs_on("hosted"),
-            "tests/python/hosted/test_runner.py": jobs_on("hosted"),
+            "tests/python/hosted/test_aws_routes.py": jobs_on("hosted"),
             # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
             "apps/api/src/worker.mjs": jobs_on("api"),
             "apps/api/package.json": jobs_on("api"),

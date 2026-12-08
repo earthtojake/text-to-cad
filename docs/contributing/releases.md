@@ -663,11 +663,11 @@ Cloudflare cannot be deployed.
 every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
 It follows no release.
 
-`Deploy Hosted` (`.github/workflows/deploy-hosted.yml`) deploys the hosted service (`apps/hosted`) on dispatch,
-to staging or production (`gh workflow run deploy-hosted.yml --ref main -f environment=staging`), or on a push of any
-commit to `deploy/hosted-staging` or `deploy/hosted-production`, each a
-GitHub environment of its own (`hosted-staging`, `hosted-production`, which asks its reviewer first). It follows no
-release; its one-time set-up is in its [README](../../apps/hosted/README.md#set-up-once).
+`Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys the hosted service (`apps/hosted`) on
+dispatch, to staging or production (`gh workflow run deploy-hosted-aws.yml --ref main -f environment=staging`), or on
+a push of any commit to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, each a GitHub environment of
+its own (`hosted-aws-staging`, `hosted-aws-production`, which asks its reviewer first). It follows no release; its
+one-time set-up is in its [README](../../apps/hosted/aws/README.md#deploy).
 
 `Deploy Share` (`.github/workflows/deploy-share.yml`) deploys the share service (`apps/share`) on
 dispatch alone (`gh workflow run deploy-share.yml --ref main`). It follows no release either; its
@@ -871,10 +871,12 @@ What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and n
 - **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`, `Deploy Share`) take two secrets,
   `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
   a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
-  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. `Deploy Hosted`
-  takes the same two, and its environments' secrets ([its set-up](../../apps/hosted/README.md#set-up-once)). The
-  docs', the API's and the hosted service's custom domains are their `wrangler.jsonc`'s, which each deploy
-  attaches; the share service's is attached in Cloudflare. The API's PostHog settings are
+  (`https://www.texttocad.dev`), `API_ORIGIN` (`https://api.texttocad.dev`) and `SHARE_ORIGIN`. The docs' and
+  the API's custom domains are their `wrangler.jsonc`'s, which each deploy attaches; the share service's is attached
+  in Cloudflare.
+- **The deploy to AWS** (`Deploy Hosted (AWS)`) stores no key: each environment's variables name the role it takes
+  through GitHub's OpenID Connect token (`AWS_DEPLOY_ROLE`) and the region (`AWS_REGION`)
+  ([its set-up](../../apps/hosted/aws/README.md#deploy)). The API's PostHog settings are
   secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which
