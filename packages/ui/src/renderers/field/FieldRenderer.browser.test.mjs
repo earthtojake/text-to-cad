@@ -38,6 +38,9 @@ const field = (overrides = {}) => ({
 const GSL_BALL = JSON.parse(await readFile(new URL('./__fixtures__/ball.gsl.field.json', import.meta.url), 'utf8'));
 // And of a ball whose radius follows the model's clock (`__fixtures__/pulse.gsl`): 6 + 4 sin(time).
 const GSL_PULSE = JSON.parse(await readFile(new URL('./__fixtures__/pulse.gsl.field.json', import.meta.url), 'utf8'));
+// And of two balls it returns as two bodies, `left` (radius 6, at x = -9) and `right` (radius 6, a count, at 9)
+// (`__fixtures__/pair.gsl`): its union asks gsl's hook which bodies are shown.
+const GSL_PAIR = JSON.parse(await readFile(new URL('./__fixtures__/pair.gsl.field.json', import.meta.url), 'utf8'));
 
 // What the routes answer now, and what was asked of them: each request, and the body of each Save.
 let served = { status: 200, body: field() };
@@ -185,6 +188,47 @@ test('the view frames the model\'s own bounds, not the whole box its scene march
   const inBox = await radiusIn(field());
   const inBounds = await radiusIn(field({ bounds: [-6, -6, -6, 6, 6, 6] }));
   assert.ok(inBounds > inBox * 2, `framed by its bounds the ball fills the view: ${inBounds} against ${inBox}`);
+});
+
+// The view's panel, opened from its pill, on its Model tab: the bodies, a row each.
+async function openModel(pane) {
+  await pane.locator('[data-navbar-panel="left"]').first().waitFor();
+  if (await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').count()) await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
+  const tab = pane.locator('[data-flat-panel]').getByRole('tab', { name: 'Model' });
+  if (await tab.count()) await tab.click();
+}
+
+test('the bodies gsl\'s model returns are its Model tab\'s rows: picked on the model or the row, hidden and isolated in the field', async (t) => {
+  served = { status: 200, body: GSL_PAIR };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  await page.waitForFunction(() => window.__cadCamera?.()?.settling === false);
+  await openModel(pane);
+  assert.deepEqual(await pane.locator('[data-scene-node]').evaluateAll(rows => rows.map(row => row.getAttribute('data-scene-node'))), ['left', 'right']);
+  const project = projector(await camera(page), await canvasBox(pane));
+  const [left, right] = [[-9, 0, 0], [9, 0, 0]].map(point => project.at(point));
+  const box = await canvasBox(pane);
+  const at = (image, [x, y]) => pixel(image, x - box.x, y - box.y);
+  const stage = image => pixel(image, 12, 12);
+  const drawnAt = (image, point) => at(image, point).some((value, channel) => Math.abs(value - stage(image)[channel]) > 24);
+  const both = await capture(page);
+  assert.ok(drawnAt(both, left) && drawnAt(both, right), 'both balls are drawn');
+  // A press on the right ball picks it: its row lights, Quick Edit names it, and it is drawn in the selection's blue.
+  await page.mouse.click(...right);
+  await pane.locator('[data-scene-node="right"] button[aria-pressed="true"]').waitFor();
+  await waitFor(async () => { const image = await capture(page); const [r, , b] = at(image, right); return b > r + 20; }, 'the right ball is lit');
+  assert.equal(await pane.locator('[data-quick-edit-ref]').filter({ hasText: 'right' }).count() > 0, true);
+  // Its row's eye leaves the left ball out of the field: the right one stays.
+  await pane.locator('[data-scene-node="left"]').hover();
+  await pane.getByRole('button', { name: 'Hide left', exact: true }).click();
+  await waitFor(async () => { const image = await capture(page); return !drawnAt(image, left) && drawnAt(image, right); }, 'the left ball is hidden');
+  await pane.getByRole('button', { name: 'Reveal left', exact: true }).click();
+  await waitFor(async () => drawnAt(await capture(page), left), 'the left ball is back');
+  // Isolate the left: the right goes; its X lets go.
+  await pane.locator('[data-scene-node="left"]').hover();
+  await pane.getByRole('button', { name: 'Isolate left', exact: true }).click();
+  await waitFor(async () => { const image = await capture(page); return drawnAt(image, left) && !drawnAt(image, right); }, 'the left ball alone');
+  assert.deepEqual(errors, []);
 });
 
 // The view's panel, opened from its pill (the 800px view starts it collapsed), on its Params tab.
@@ -386,8 +430,11 @@ test('a model that reads its clock plays in the panel\'s Animation tab, its fiel
   await pane.locator('[data-navbar-panel="left"]').first().waitFor();
   const shut = pane.locator('[data-navbar-panel="left"][aria-expanded="false"]');
   if (await shut.count()) await shut.click();
-  // Its one tab: the panel names none (a tab of its own is a model's with parameters too).
-  assert.equal(await pane.locator('[data-flat-panel-tab]').count(), 0);
+  // Its tabs: Model (its one body) and Animation.
+  const tabs = pane.locator('[data-flat-panel]').getByRole('tab');
+  await waitFor(async () => (await tabs.count()) === 2, 'the panel has its two tabs');
+  for (const name of ['Model', 'Animation']) assert.equal(await pane.locator('[data-flat-panel]').getByRole('tab', { name, exact: true }).count(), 1, name);
+  await pane.locator('[data-flat-panel]').getByRole('tab', { name: 'Animation' }).click();
   const section = pane.locator('[data-animation-section]');
   await section.waitFor();
   assert.equal(await section.locator('[role="slider"][aria-label="Animation time"]').getAttribute('aria-valuemax'), '60');

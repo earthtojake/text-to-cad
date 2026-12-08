@@ -1,11 +1,21 @@
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { MousePointer2 } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { useI18n } from "@cad/ui/i18n";
+import { useViewerHost } from "../../host/context.js";
+import { useViewerMobile } from "../../file-viewer/responsive.js";
+import { useControlUsage } from "../../usage/controls.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { failureAlert } from "../kit/status/loadAlerts.js";
 import { useSceneToolState, useSceneTools } from "../kit/tools/sceneTools.jsx";
+import { PointerPick } from "../kit/tools/select/usePointerPick.js";
+import { sceneCopyText, useSceneDescribe, useSceneInspect, useSceneReferences } from "../kit/tools/select/sceneReferences.jsx";
+import { sceneMenuEntries } from "../kit/tools/select/sceneMenu.js";
+import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
+import { useSceneVisibility } from "../kit/tools/select/useSceneVisibility.js";
+import VisibilityRow from "../kit/tools/select/VisibilityRow.jsx";
+import SceneTreeSection from "../kit/inspector/SceneTreeSection.jsx";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
 import ParametersSection from "../kit/inspector/ParametersSection.jsx";
@@ -35,29 +45,49 @@ function FieldSurface({ view, data }) {
   // A model that reads its clock plays in the panel's Animation tab, its time drawn as it runs (`useFieldClock.js`).
   const animation = useFieldClock(scene, t("animation.time"), requestFrame);
   const preview = usePreviewState();
-  // Select, Draw, Measure (two points on the surface, `fieldScene.js`'s `pick`) and Clip.
-  const tools = useSceneToolState({ toolModes: FIELD_TOOL_MODES, previewing: preview.previewing, fileKey: document.modelKey,
+  const previewing = preview.previewing;
+  // Select (the bodies the model returns), Draw, Measure (two points on the surface, `fieldScene.js`'s `pick`) and Clip.
+  const tools = useSceneToolState({ toolModes: FIELD_TOOL_MODES, previewing, fileKey: document.modelKey,
     revision: loaded.revision, measurable: true, resource: document.resource });
   const { measure } = tools;
   const measureRef = useRef(measure);
   measureRef.current = measure;
-  const live = useMemo(() => ({ declined: FIELD_DECLINED_LIVE_COMMANDS, commands: { clearSelection: () => {} }, state: () => ({ selectedObjects: [] }) }), []);
+  const sceneRef = useRef(scene);
+  sceneRef.current = scene;
+  // What is picked and lit (`useSceneSelection.js`), and what is hidden and isolated (`useSceneVisibility.js`): a body
+  // is left out of the field the march draws (`fieldScene.js`), the frame drawn and the file's view saved.
+  const selection = useSceneSelection({ scene, requestRender: requestFrame });
+  const selectionRef = useRef(selection);
+  selectionRef.current = selection;
+  const [stored] = useState(() => view.state);
+  const requestVisibilityRender = useCallback(() => { shellRef.current?.requestRender(); shellRef.current?.scheduleStateSave(); }, []);
+  const visibility = useSceneVisibility({ scene, selection, stored, revision: loaded.revision, requestRender: requestVisibilityRender });
+  const visibilityRef = useRef(visibility);
+  visibilityRef.current = visibility;
+  const live = useMemo(() => ({
+    declined: FIELD_DECLINED_LIVE_COMMANDS,
+    commands: { clearSelection: () => selectionRef.current.clear() },
+    state: () => ({ selectedObjects: [...selectionRef.current.selected] })
+  }), []);
   const escape = useMemo(() => ({
-    active: measure.drafting || measure.selected.length > 0,
-    // Escape cancels a measurement in progress, then puts the tool in hand down, then lets go of the measurements picked.
+    active: selection.active || measure.drafting || measure.selected.length > 0 || visibility.isolated.length > 0,
+    // Escape cancels a measurement in progress, then puts the tool in hand down, then lets go of the measurements
+    // picked, then of the bodies, then of an isolation.
     handle: ({ toolInHand = false } = {}) => {
       const now = measureRef.current;
       if (now.drafting) { now.cancelDraft(); return true; }
       if (toolInHand) return false;
       if (now.selected.length) { now.select([]); return true; }
+      if (selectionRef.current.active) { selectionRef.current.clear(); return true; }
+      if (visibilityRef.current.isolated.length) { visibilityRef.current.exitIsolate(); return true; }
       return false;
     }
-  }), [measure.drafting, measure.selected.length]);
+  }), [selection.active, measure.drafting, measure.selected.length, visibility.isolated.length]);
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
     features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: false, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
-    animation, live, escape, deleteSelection: measure.removeSelected
+    animation, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
@@ -67,12 +97,57 @@ function FieldSurface({ view, data }) {
   const parameters = useFieldParameters({ client: document.client, file: view.file.path, scene, revision: loaded.revision, onChange: requestFrame });
   const fileSections = scene && parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
-  const sceneTools = useSceneTools({ shell, scene, features: FEATURES, state: tools, measurable: true });
+  const sceneTools = useSceneTools({ shell, scene, features: FEATURES, state: tools, measurable: true, clearParts: selection.clear });
+  const selectActive = !previewing && Boolean(scene) && shell.toolMode === FIELD_TOOL.SELECT;
   const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
-  return <RendererShell shell={shell} tools={strip} sidebar={null} fileSections={fileSections} promptNotes={parameters.notes}
-    subToolbar={sceneTools.subToolbar} references={NO_REFERENCES} referenceChips={NO_REFERENCES} onClearReferences={() => measure.select([])}
+  // The picked bodies, as references (`model.gsl#gear1`, a body whose name a reference cannot carry by its index: `#b2`).
+  const { references, chips } = useSceneReferences({ scene, selection, resource: shell.frame.resource });
+  const resourcePath = shell.frame.resource?.path;
+  const nameBody = useCallback(reference => {
+    const id = reference?.resource?.path === resourcePath && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
+    const body = id ? sceneRef.current?.describePart?.(id) : null;
+    return body ? { name: body.name, kind: "solid" } : "";
+  }, [resourcePath]);
+  const handlePick = useCallback((hit, modifiers) => {
+    selection.pick(hit, modifiers);
+    if (hit && !modifiers?.multiSelect) measureRef.current.select([]);
+  }, [selection.pick]);
+
+  // The view's menu, under Select (`kit/tools/select/sceneMenu.js`): the reference, Select and Isolate, what is shown,
+  // the framing.
+  const host = useViewerHost();
+  const viewportRef = useRef(null);
+  const contextMenuItems = scene && !previewing && shell.toolMode === FIELD_TOOL.SELECT ? press => sceneMenuEntries({
+    press, viewport: viewportRef.current, scene, selected: selectionRef.current.selected, t,
+    copyText: hit => sceneCopyText(shell.frame.resource, [...new Set([...selectionRef.current.selected, hit.id])]),
+    onCopy: text => { void Promise.resolve(host.clipboard.writeText(text)).catch(() => {}); },
+    onSelect: (hit, selected) => selection.select(hit.id, { multiSelect: selected }),
+    viewer: () => shellRef.current?.frame.viewerRef.current || null, visibility
+  }) : null;
+  const described = useSceneDescribe(scene);
+  const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });
+
+  // The view's panel, from the first frame: its Model tab the bodies the model returns (`SceneTreeSection.jsx`), a
+  // row each, as a mesh file's are, empty while the field loads; then Params and Animation where the model has them.
+  const sidebar = <SceneTreeSection tree={scene ? scene.nodeTree : null} selection={selection} active={!previewing} visibility={visibility}
+    onPick={() => { if (shellRef.current?.toolMode !== FIELD_TOOL.SELECT) shellRef.current?.selectTool(FIELD_TOOL.SELECT); }} />;
+  // Under Select on a phone, what is hidden or isolated and its way back, under the strip (`VisibilityRow.jsx`).
+  const usage = useControlUsage();
+  const mobile = useViewerMobile();
+  const visibilityRow = selectActive && mobile ? <VisibilityRow hiddenCount={visibility.hidden.length} disabled={shell.idle}
+    onShowAll={() => { usage.used("hidden_show_all"); visibility.showAll(); }}
+    onUndo={visibility.undoable ? () => { usage.used("hidden_undo"); visibility.undoHide(); } : null}
+    isolatedCount={visibility.isolated.length} onExitIsolate={() => { usage.used("hidden_exit_isolate"); visibility.exitIsolate(); }} /> : null;
+  return <RendererShell shell={shell} tools={strip} sidebar={sidebar} fileSections={fileSections} promptNotes={parameters.notes}
+    contextMenuItems={contextMenuItems} inspect={inspect} subToolbar={sceneTools.subToolbar ?? visibilityRow}
+    references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameBody}
+    onClearReferences={() => { selection.clear(); measure.select([]); }}
     onSelectPress={sceneTools.onSelectPress} onSelectHover={sceneTools.onSelectHover}
-    viewportOverlay={viewport => <>{sceneTools.overlay(viewport)}<FieldQuality viewport={viewport} scene={scene} /></>} />;
+    viewportOverlay={viewport => { viewportRef.current = viewport; return <>
+      {sceneTools.overlay(viewport)}
+      <PointerPick viewport={viewport} scene={scene} enabled={selectActive} onPick={handlePick} onHover={selection.hoverHit} takesAway={selection.takesAway} touchAdds />
+      <FieldQuality viewport={viewport} scene={scene} />
+    </>; }} />;
 }
 
 export default function FieldRenderer(props) {

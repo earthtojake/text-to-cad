@@ -330,7 +330,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
-| GSL (.gsl) | Params (where it ranges a name); Animation (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid), Background, Show grid | Axis balls or cube | No |
+| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Animation (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid), Background, Show grid | Axis balls or cube | No |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -338,8 +338,11 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   largest first, found after the model is on screen (a file of more than 2,000 is not split).
 - A tree always shows, even with one row (a STEP part, a 3MF of one object); a GLB with no node shows one row named
   after the file.
-- A GSL model is a field, drawn by marching it on the GPU: no mesh, so no tree, and Select picks nothing (a Quick Edit
-  names the whole file). A point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
+- A GSL model is a field, drawn by marching it on the GPU, with no mesh. Its Model tab lists the bodies it returns, a
+  row each named as the model names them (`gear1`, `gear2`; a body it names no other way, "body 2"), as an STL's
+  bodies are: Select picks one on the model or its row, Quick Edit naming it (`model.gsl#gear1`), and a row's eye
+  and Isolate leave bodies out of the field itself, so the march, a pick and a cut go through where they were. A
+  point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
   the picture is. Clip's cut is capped by the march itself. The view frames the model's own bounds (the box of the
   bodies it returns, as the engine finds them), not its `@scene` box, which is only how far the march looks; a model
   whose bounds the engine cannot give is framed by that box. While the view moves the field is drawn as a draft, fewer

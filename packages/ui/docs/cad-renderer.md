@@ -938,7 +938,8 @@ it only while something is referenced), which
 the shell what is selected as `references`, in the prompt grammar (an `.xbf`'s and a STEP's in the engine's,
 `kit.xbf#kit/hand/finger.2`, `bracket.step#bracket/face 3`; a robot's links, `robot.urdf#upper_arm`; a GLB's nodes,
 `model.glb#n12`, the file's `nodes[12]`; a 3MF's objects, `model.3mf#o2.1`, its build's second
-item's first component; an STL's bodies, `model.stl#b2`; the file itself always
+item's first component; an STL's bodies, `model.stl#b2`; a GSL model's bodies by the names it returns,
+`model.gsl#gear1` (a name a reference cannot carry, `body 2`, by its index: `#b2`); the file itself always
 goes), and the
 shell hands Quick Edit the file, its prompt (`quickEditPrompt`: the views it
 carries — the view on screen, from `ShellViewport.promptCamera` and the renderer's

@@ -101,7 +101,8 @@ test("a pick marches the pointer's ray on the GPU, in the field's frame, and ans
   camera.updateMatrixWorld();
   drawn(scene).onBeforeRender(renderer, null, camera);
   const hit = scene.pick(ray);
-  assert.equal(hit.id, "field");
+  // The body the march met (its index, 1), by its id: the payload names none, so the first.
+  assert.deepEqual([hit.id, hit.name], ["b1", "Body 1"]);
   assert.deepEqual(hit.point.toArray().map(value => Math.round(value * 1e6) / 1e6), [10, 0, 4]);
   const asked = renderer.drawn.at(-1);
   assert.equal(asked.material, "field pick");
@@ -178,4 +179,41 @@ test("a field is framed by the model's own bounds where the engine gives them, e
   for (const bounds of [null, undefined, [1, 2, 3], [0, 0, 0, -1, 1, 1], [0, 0, 0, 1, 1, Number.NaN]]) {
     assert.deepEqual(buildFieldScene(THREE, payload({ bounds })).bounds, { min: [-10, -10, -10], max: [10, 10, 10] }, String(bounds));
   }
+});
+
+test("a field's bodies are its rows, named as the model returns them, each hidden, isolated and lit on its own", () => {
+  const hook = "bool gsl_isShapeVisible(uint shapeIndex) {\n    return true;\n}\n";
+  const scene = buildFieldScene(THREE, payload({ code: hook,
+    bodies: [{ index: 1, name: "gear1" }, { index: 2, name: "body 2" }, { index: 3, name: "b1" }] }));
+  // A name a reference can carry is the body's id; any other, its index.
+  assert.deepEqual(scene.nodeTree, [
+    { id: "gear1", label: "gear1", part: "gear1", children: [] }, { id: "b2", label: "body 2", part: "b2", children: [] },
+    { id: "b3", label: "b1", part: "b3", children: [] }]);
+  assert.deepEqual([scene.hasPart("gear1"), scene.hasPart("b2"), scene.hasPart("field"), scene.nameOf("b2")], [true, true, false, "body 2"]);
+  assert.deepEqual(scene.describePart("b2").facts.map(fact => fact.value), ["2 of 3"]);
+  // The hook gsl's union asks is answered by the bodies left out, a bit each.
+  const material = drawn(scene).material;
+  assert.equal(scene.hideable, true);
+  assert.match(material.fragmentShader, /uniform int uFieldHidden;\nbool gsl_isShapeVisible\(uint shapeIndex\) \{\n  return shapeIndex > 30u/);
+  scene.setHiddenParts(["b2", "nothing"]);
+  assert.deepEqual([material.uniforms.uFieldHidden.value, scene.hiddenParts(), drawn(scene).visible], [1 << 2, ["b2"], true]);
+  scene.setFocusedParts(["gear1"]);
+  assert.equal(material.uniforms.uFieldHidden.value, (1 << 2) | (1 << 3));
+  // Every body left out: nothing is drawn, framed or reached.
+  scene.setHiddenParts(["gear1"]);
+  assert.deepEqual([drawn(scene).visible, scene.shownBounds()], [false, null]);
+  scene.setFocusedParts([]);
+  scene.setHiddenParts([]);
+  assert.deepEqual([material.uniforms.uFieldHidden.value, drawn(scene).visible], [0, true]);
+  // A selected body is pulled toward the selection's blue; the others keep their colour.
+  const before = material.uniforms.uSurface.value.map(colour => colour.toArray());
+  scene.setHighlight({ selected: ["b2"] });
+  const after = material.uniforms.uSurface.value.map(colour => colour.toArray());
+  assert.notDeepEqual(after[2], before[2]);
+  assert.deepEqual([after[1], after[3]], [before[1], before[3]]);
+  scene.setHighlight({});
+  assert.deepEqual(material.uniforms.uSurface.value.map(colour => colour.toArray()), before);
+  // A model that names no bodies is one, the first; a gsl without the hook cannot leave one out alone.
+  const plain = buildFieldScene(THREE, payload());
+  assert.deepEqual([plain.nodeTree.map(row => row.id), plain.hideable], [["b1"], false]);
 });

@@ -16,7 +16,9 @@
 //
 // A field shades itself, by one light of its own.
 
+import { PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_HIGHLIGHT_BLEND } from "../viewer/partHighlight.js";
 import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
+import { selectionColorsFor } from "../viewportTheme.js";
 import { createFieldQuality } from "./fieldQuality.js";
 
 export const FIELD_SCHEMA_VERSION = 1;
@@ -38,6 +40,8 @@ const VERTEX = "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }";
 // The planes are given in the field's own frame (`writeFieldClip`). A library without `gsl_field`
 // (an older gsl's) is cut and not capped.
 export const FIELD_CLIP_PLANES = 4;
+// How many bodies have a colour of their own, by their index: one past it shares the colour of the one 32 before it.
+export const FIELD_SURFACE_SLOTS = 32;
 export const FIELD_CLIP_GLSL = `
 uniform vec4 uClip[${FIELD_CLIP_PLANES}];
 uniform int uClipCount;
@@ -115,7 +119,7 @@ uniform mat4 uCameraToScene;
 uniform mat4 uSceneToClip;
 uniform vec4 uViewport;
 uniform float uStepScale;
-uniform vec3 uSurface[8];
+uniform vec3 uSurface[${FIELD_SURFACE_SLOTS}];
 
 void fieldSurface(out vec3 point, out vec3 normal, out vec3 direction, out int shape) {
   vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
@@ -179,18 +183,39 @@ void main() {
   fieldSurface(point, normal, direction, shape);
   float lit = 0.32 + 0.68 * max(dot(normal, uLight), 0.0);
   float rim = 0.12 * pow(1.0 - max(dot(normal, -direction), 0.0), 3.0);
-  gl_FragColor = vec4(uSurface[shape % 8] * (lit + rim), 1.0);
+  gl_FragColor = vec4(uSurface[shape % ${FIELD_SURFACE_SLOTS}] * (lit + rim), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }
 `;
 
 // Each body's colour, by its index (0 is no body): the first a neutral grey, as a part with no
-// colour of its own is drawn, the rest told apart.
-const SURFACES = [
-  [0.72, 0.74, 0.77], [0.72, 0.74, 0.77], [0.86, 0.55, 0.33], [0.36, 0.60, 0.84],
-  [0.48, 0.74, 0.47], [0.80, 0.48, 0.66], [0.83, 0.76, 0.40], [0.45, 0.72, 0.74]
-];
+// colour of its own is drawn, the rest told apart, six colours round.
+const NEUTRAL = [0.72, 0.74, 0.77];
+const TOLD_APART = [[0.86, 0.55, 0.33], [0.36, 0.60, 0.84], [0.48, 0.74, 0.47], [0.80, 0.48, 0.66], [0.83, 0.76, 0.40], [0.45, 0.72, 0.74]];
+const SURFACES = Array.from({ length: FIELD_SURFACE_SLOTS }, (_, slot) => (slot < 2 ? NEUTRAL : TOLD_APART[(slot - 2) % TOLD_APART.length]));
+
+// The hook gsl's union asks of each body it takes (`gsl_min`): a body it is told is not visible stands out of the
+// field, so the march goes through where it was, and a pick and a cut with it. gsl writes one that answers true; a
+// field's own reads the bodies left out (`uFieldHidden`, a bit a body, the first 30).
+const VISIBLE_HOOK = /bool gsl_isShapeVisible\(uint shapeIndex\) \{\s*return true;\s*\}/;
+const VISIBLE_BY_MASK = `uniform int uFieldHidden;
+bool gsl_isShapeVisible(uint shapeIndex) {
+  return shapeIndex > 30u || (uFieldHidden & (1 << int(shapeIndex))) == 0;
+}`;
+// A body's name is its id where a reference can carry it (a label, once in the file), else its index (`b2`).
+const LABEL = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** The bodies a model returns, `{ index, name, id }` each in the payload's order; one, the first, where it names none. */
+function fieldBodies(given) {
+  const listed = (Array.isArray(given) ? given : []).filter(body => Number.isInteger(body?.index) && body.index > 0)
+    .map(body => ({ index: body.index, name: typeof body.name === "string" && body.name.trim() ? body.name.trim() : `Body ${body.index}` }));
+  const bodies = listed.length ? listed : [{ index: 1, name: "Body 1" }];
+  const counts = new Map();
+  for (const { name } of bodies) counts.set(name, (counts.get(name) || 0) + 1);
+  return bodies.map(body => ({ ...body,
+    id: LABEL.test(body.name) && counts.get(body.name) === 1 && !/^b\d+$/.test(body.name) ? body.name : `b${body.index}` }));
+}
 
 function assertPayload(payload) {
   if (payload?.schema !== FIELD_SCHEMA_VERSION) {
@@ -286,6 +311,7 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uRayPixelScale: { value: 1e-3 },
     uLight: { value: new THREE.Vector3(0.35, -0.45, 0.82).normalize() },
     uSurface: { value: SURFACES.map((rgb) => new THREE.Vector3(...rgb)) },
+    uFieldHidden: { value: 0 },
     ...fieldClipUniforms(THREE)
   };
   let clipPlanes = [];
@@ -300,7 +326,11 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uniforms[described.uniform] = { value: texture };
   }
 
-  const library = `precision highp sampler3D;\n${payload.entry?.field === "gsl_field" ? "#define FIELD_CAPS\n" : ""}${payload.code}\n${FIELD_CLIP_GLSL}`;
+  // A body is left out of the field where gsl wrote the hook its union asks (`VISIBLE_HOOK`); one that did not can only
+  // leave out the whole field.
+  const hideable = VISIBLE_HOOK.test(payload.code);
+  const code = hideable ? payload.code.replace(VISIBLE_HOOK, VISIBLE_BY_MASK) : payload.code;
+  const library = `precision highp sampler3D;\n${payload.entry?.field === "gsl_field" ? "#define FIELD_CAPS\n" : ""}${code}\n${FIELD_CLIP_GLSL}`;
   const material = new THREE.ShaderMaterial({
     name: "field", uniforms, uniformsGroups: [group], vertexShader: VERTEX,
     fragmentShader: `${library}\n${CAST}\n${SURFACE}\n${FRAGMENT}`,
@@ -394,7 +424,7 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   const toLocal = new THREE.Matrix4();
   function cast(ray) {
     const renderer = drawnBy;
-    if (!renderer?.capabilities?.isWebGL2 || !renderer.extensions?.has?.("EXT_color_buffer_float") || !ray) return null;
+    if (!mesh.visible || !renderer?.capabilities?.isWebGL2 || !renderer.extensions?.has?.("EXT_color_buffer_float") || !ray) return null;
     mesh.updateWorldMatrix(true, false);
     toLocal.copy(mesh.matrixWorld).invert();
     const origin = ray.origin.clone().applyMatrix4(toLocal);
@@ -420,6 +450,39 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     const normal = new THREE.Vector3(texels[4], texels[5], texels[6]);
     return { point, normal: normal.lengthSq() > 0 ? normal.normalize() : new THREE.Vector3(0, 0, 1), distance: point.distanceTo(ray.origin), body: Math.round(texels[1]) };
   }
+
+  // --- the bodies: rows of the view's panel, picked, lit, hidden and isolated -----------------------------------------
+  const bodies = fieldBodies(payload.bodies);
+  const byId = new Map(bodies.map(body => [body.id, body]));
+  const byIndex = new Map(bodies.map(body => [body.index, body]));
+  const hidden = new Set();
+  const focused = new Set();
+  const bodyShown = id => !hidden.has(id) && (!focused.size || focused.has(id));
+  const known = ids => (Array.isArray(ids) ? ids : []).map(String).filter(id => byId.has(id));
+  // A body left out stands out of the field (`uFieldHidden`); with none left, nothing is drawn or reached.
+  const applyVisibility = () => {
+    let mask = 0;
+    for (const body of bodies) if (!bodyShown(body.id) && body.index <= 30) mask |= 1 << body.index;
+    uniforms.uFieldHidden.value = mask;
+    mesh.visible = bodies.some(body => bodyShown(body.id));
+  };
+  // Each body's colour as it is worn (`base`), and as drawn: a selected body pulled toward the selection's blue, the
+  // one under the pointer more weakly, in the brand of the viewport's scheme (`setSurfaceLook`'s).
+  const base = SURFACES.map(rgb => new THREE.Color(...rgb));
+  let scheme = "light";
+  let ink = { hovered: [], selected: [] };
+  const paint = () => {
+    const colors = selectionColorsFor(scheme);
+    const hover = new THREE.Color(colors.hover), picked = new THREE.Color(colors.meshFill);
+    const pulled = new Map();
+    for (const id of ink.hovered) pulled.set(id, [hover, PART_HOVER_HIGHLIGHT_BLEND]);
+    for (const id of ink.selected) pulled.set(id, [picked, PART_SELECTED_HIGHLIGHT_BLEND]);
+    base.forEach((colour, slot) => {
+      const body = [...pulled.keys()].map(id => byId.get(id)).find(candidate => candidate.index % FIELD_SURFACE_SLOTS === slot);
+      const worn = body ? colour.clone().lerp(...pulled.get(body.id)) : colour;
+      uniforms.uSurface.value[slot].set(worn.r, worn.g, worn.b);
+    });
+  };
   const object3D = new THREE.Group();
   object3D.name = "field";
   object3D.add(mesh);
@@ -441,7 +504,41 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
      */
     pick(ray) {
       const hit = cast(ray);
-      return hit ? { id: "field", point: hit.point } : null;
+      const body = hit ? byIndex.get(hit.body) || bodies[0] : null;
+      return body ? { id: body.id, name: body.name, point: hit.point } : null;
+    },
+    /** The bodies the model returns as the view's panel lists them, a row each in the model's order (`{ id, label, part, children }`). */
+    nodeTree: bodies.map(body => ({ id: body.id, label: body.name, part: body.id, children: [] })),
+    /** Whether `id` (`gear1`, `b2`) is a body of this model. */
+    hasPart: id => byId.has(id),
+    /** A body's name alone, as its chip says it: the hover tip's. "" for none. */
+    nameOf: id => byId.get(id)?.name || "",
+    /** A body, as Quick Edit's chip says it: its name, and which it is of those the model returns. */
+    describePart(id) {
+      const body = byId.get(id);
+      return body ? { name: body.name, facts: [{ label: "Body", key: "part.body", value: `${bodies.indexOf(body) + 1} of ${bodies.length}` }] } : null;
+    },
+    /** The box of what is shown now: the model's, while any body is (a body's own box is not known). What Zoom to fit frames. */
+    shownBounds: () => (mesh.visible ? framed : null),
+    /** Whether a body can be left out alone: gsl wrote the hook its union asks (`VISIBLE_HOOK`). Else hiding shows none or all. */
+    hideable,
+    /** Leave out bodies by id; none shows them all. An id the model has not is ignored. */
+    setHiddenParts(ids) {
+      hidden.clear();
+      for (const id of known(ids)) hidden.add(id);
+      applyVisibility();
+    },
+    hiddenParts: () => [...hidden],
+    /** Isolate bodies by id: every other is left out. None: no isolation. */
+    setFocusedParts(ids) {
+      focused.clear();
+      for (const id of known(ids)) focused.add(id);
+      applyVisibility();
+    },
+    /** Light bodies: `hovered` and `selected` are their ids. */
+    setHighlight({ hovered = [], selected = [] } = {}) {
+      ink = { hovered: known(hovered), selected: known(selected) };
+      paint();
     },
     parameters: [...sliders.values()].map(({ slider }) => ({ name: slider.name, value: slider.value, min: slider.min, max: slider.max, integer: slider.integer === true })),
     parameterValue: (name) => Number(sliders.get(name)?.uniform.value),
@@ -463,8 +560,12 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     setClipPlanes(planes) {
       clipPlanes = Array.isArray(planes) ? planes : [];
     },
-    // A field is shaded by its own fragment, and takes no shadow: the host's looks leave it alone.
-    setSurfaceLook() {},
+    // A field is shaded by its own fragment, and takes no shadow: the host's looks leave it alone, but for the scheme
+    // a selection is drawn in.
+    setSurfaceLook(look) {
+      scheme = look?.scheme === "dark" ? "dark" : "light";
+      paint();
+    },
     setShadowReception() {},
     /** How much of the GPU a frame takes (`fieldQuality.js`): its draft's pixel ratio cap, read by the view. */
     quality,
