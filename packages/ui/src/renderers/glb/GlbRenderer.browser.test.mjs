@@ -475,6 +475,10 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   // Measure: two points on the base's top, 16 mm apart, each where it is pressed: a mesh's triangles are not snapped to.
   await pane.getByRole('button', { name: 'Measure', exact: true }).click();
   assert.equal(await pane.locator('[data-measurements]').count(), 0, 'no row under the strip until something is measured');
+  const clip = pane.getByRole('button', { name: 'Clip', exact: true });
+  await clip.click();
+  await page.keyboard.press('Escape');
+  assert.equal(await pane.getByRole('button', { name: 'Measure', exact: true }).getAttribute('aria-pressed'), 'true');
   for (const corner of [[2, -10, 20], [18, -10, 20]]) { await page.mouse.click(...at(corner)); await settle(page); }
   // Its chip is Measure's row's, under the strip; Quick Edit carries the pick alone.
   const measured = pane.locator('[data-measurements] [data-quick-edit-ref]');

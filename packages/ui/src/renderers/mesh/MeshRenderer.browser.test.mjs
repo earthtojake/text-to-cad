@@ -392,6 +392,13 @@ test('Clip opens a popover to its left and leaves Draw and the cut intact when E
   await page.keyboard.press('Escape');
   await row.waitFor({ state: 'detached' });
   assert.deepEqual([await draw.getAttribute('aria-pressed'), await clip.getAttribute('aria-expanded'), await clip.locator('[data-tool-changed]').count()], ['true', 'false', 1]);
+  await page.keyboard.press('v');
+  assert.equal(await pane.getByRole('button', { name: 'Select', exact: true }).getAttribute('aria-pressed'), 'true');
+  const projection = pane.locator('[data-view-column-item="projection"]');
+  assert.equal(await projection.getAttribute('data-view-projection'), 'orthographic');
+  await page.keyboard.press('5');
+  await pane.locator('[data-view-projection="perspective"]').waitFor();
+  assert.equal(await clip.getAttribute('data-changed'), '');
   assert.deepEqual(errors, []);
 });
 
