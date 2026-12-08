@@ -203,6 +203,49 @@ class HandOffThreadsTest(unittest.TestCase):
                              "a's newest version after the one held, the version between never handed")
         self.assertNotIn(("a.xbf", "2"), asked)
 
+    def test_a_hand_off_to_a_reader_that_stops_answering_is_dropped_once_it_has_heard_nothing_for_a_while(
+            self) -> None:
+        """A reader that took the connection and says nothing, or answers and then takes nothing more of what it is
+        sent: the hand-off ends once it has heard or sent nothing for ``ANSWER_SECONDS``, its connection closed, and
+        the version is not handed (``no answer``), so neither its thread nor a profiled build waits on it longer."""
+        import time
+
+        from cad._engine import door, frames, giving, record, workers
+
+        folder = Path(tempfile.mkdtemp(prefix="silent-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        stop = threading.Event()
+        self.addCleanup(stop.set)
+        ended: list[bool] = []
+
+        def serve(reader, writer) -> None:
+            if case == "answers once":
+                frames.read(reader)
+                frames.write(writer, {"done": {"lacking": ["k1"]}})
+            stop.wait(60)
+
+        opened = door.open_at(folder, serve)
+        self.addCleanup(opened.close)
+
+        def dialled(_entry) -> workers.Worker:
+            connection = door.dial_at(folder)
+            self.assertIsNotNone(connection)
+            return workers.Worker(record.entry("silent", record.READERS), connection)
+
+        # The description far past what a pipe holds, so a reader that takes none of it holds the write.
+        row = giving.Row(str(folder / "silent.xbf"), "1", b"x" * (4 << 20), ["k1"], None, {"k1": b"part"})
+        for case in ("never answers", "answers once"):
+            with self.subTest(case=case), mock.patch.object(giving, "ANSWER_SECONDS", 1.0), \
+                    mock.patch.object(workers, "_dial", dialled), mock.patch("cad._libcad.canonical", bytes):
+                began = time.monotonic()
+                outcome = giving.hand(row)
+                waited = time.monotonic() - began
+                ended.append(outcome == "no answer")
+                self.assertEqual(outcome, "no answer")
+                self.assertGreaterEqual(waited, 1.0)
+                self.assertLess(waited, 15.0, "dropped once it heard nothing for ANSWER_SECONDS")
+        self.assertEqual(ended, [True, True])
+
 
 def readers_draw(xbf: Path) -> dict:
     """A still of ``xbf`` by its reader: what its update did (meshed, reused)."""

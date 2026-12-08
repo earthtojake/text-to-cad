@@ -17,8 +17,10 @@ read the file (``reading``), while the promise is recent or the hand-off under w
 **How** (``Giver``): on threads of the worker's own (``cad-give``), one per file while that file has a version to
 hand, never the line's, so a build asked meanwhile runs at once and its run is answered first, and no file's
 hand-off waits on another's -- a reader in a long read refuses a version past ``reading.BUSY_SECONDS`` (``busy``),
-and one that does not answer holds its own file's thread alone; per file only the newest version waits, and one the
-next build rewrote before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
+and one that does not answer holds its own file's thread alone, and only until it has neither said nor taken anything
+for ``ANSWER_SECONDS`` (30 s): then the hand-off is dropped, its connection closed and the version not handed (``no
+answer``), and the file is read by its reader at the next read, as where nothing is handed. Per file only the newest
+version waits, and one the next build rewrote before its turn is the reader's to refuse (``stale``). The thread dials the file's reader, or, where none is alive,
 starts one where there is room (``readers.begin``: under the readers' cap, asking none to retire; with no room
 nothing is handed, and the file is read by the reader the next read starts), asks what
 it ``lacking`` of the version (a reader just started holds nothing, and reads the file, which is it), and sends
@@ -73,6 +75,8 @@ __all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
 PARTS_COUNT = 256
+# How long a hand-off waits on a reader that neither answers nor takes what it is sent before it is dropped.
+ANSWER_SECONDS = 30.0
 
 
 @dataclass
@@ -124,9 +128,8 @@ def promised(found: list[Row]) -> dict[str, dict[str, Any]]:
 def hand(row: Row) -> str:
     """``row`` handed to its file's reader, started where none is alive and there is room (the module docstring): what
     came of it -- ``taken``, ``holds``, ``read`` (a reader started, which read the file), ``no room``, ``lacks
-    parts``, or the reader's refusal's code."""
-    import cad._libcad
-
+    parts``, ``no answer`` (the reader heard or said nothing for ``ANSWER_SECONDS``), or the reader's refusal's
+    code."""
     from cad._engine import readers, record, workers
 
     reader = workers._dial(record.entry(row.reader or readers.key(row.path), record.READERS))
@@ -136,39 +139,52 @@ def hand(row: Row) -> str:
     if reader is None:
         return "no room"
     with reader:
-        answer, _ = reader.request({"op": "lacking", "version": row.version, "rule": "canonical", "keys": row.keys})
+        reader.connection.answers_within(ANSWER_SECONDS)
+        try:
+            outcome = _handed(reader, row, started)
+        except (workers.WorkerLost, OSError):
+            if not reader.connection.silent:
+                raise
+        return "no answer" if reader.connection.silent else outcome
+
+
+def _handed(reader: Any, row: Row, started: bool) -> str:
+    """``hand``'s exchange with the file's reader, ``reader``, once reached (``started``: by this hand-off)."""
+    import cad._libcad
+
+    answer, _ = reader.request({"op": "lacking", "version": row.version, "rule": "canonical", "keys": row.keys})
+    if "done" not in answer:
+        return str(answer.get("code") or "failed")
+    if answer["done"].get("holds"):
+        return "read" if started else "holds"
+    lacking = [str(key) for key in answer["done"].get("lacking") or []]
+    if any(key not in row.fresh for key in lacking):
+        return "lacks parts"
+    parts = [(key, cad._libcad.canonical(row.fresh[key])) for key in lacking]
+    sent = 0
+    while sent < len(parts):
+        batch, size = [], 0
+        for key, data in parts[sent:]:
+            if batch and (size + len(data) > PARTS_BYTES or len(batch) >= PARTS_COUNT):
+                break
+            batch.append((key, data))
+            size += len(data)
+        if sent + len(batch) == len(parts) and size + len(row.description) <= PARTS_BYTES:
+            break  # the rest go with the description
+        answer, _ = reader.request({"op": "parts", "version": row.version,
+                                    "parts": [[key, len(data)] for key, data in batch]},
+                                   payload=b"".join(data for _key, data in batch))
         if "done" not in answer:
             return str(answer.get("code") or "failed")
-        if answer["done"].get("holds"):
-            return "read" if started else "holds"
-        lacking = [str(key) for key in answer["done"].get("lacking") or []]
-        if any(key not in row.fresh for key in lacking):
-            return "lacks parts"
-        parts = [(key, cad._libcad.canonical(row.fresh[key])) for key in lacking]
-        sent = 0
-        while sent < len(parts):
-            batch, size = [], 0
-            for key, data in parts[sent:]:
-                if batch and (size + len(data) > PARTS_BYTES or len(batch) >= PARTS_COUNT):
-                    break
-                batch.append((key, data))
-                size += len(data)
-            if sent + len(batch) == len(parts) and size + len(row.description) <= PARTS_BYTES:
-                break  # the rest go with the description
-            answer, _ = reader.request({"op": "parts", "version": row.version,
-                                        "parts": [[key, len(data)] for key, data in batch]},
-                                       payload=b"".join(data for _key, data in batch))
-            if "done" not in answer:
-                return str(answer.get("code") or "failed")
-            sent += len(batch)
-        rest = parts[sent:]
-        answer, _ = reader.request({"op": "take", "version": row.version, "closure": row.closure,
-                                    "description": len(row.description),
-                                    "parts": [[key, len(data)] for key, data in rest]},
-                                   payload=row.description + b"".join(data for _key, data in rest))
-        if "done" not in answer:
-            return str(answer.get("code") or "failed")
-        return "taken" if answer["done"].get("taken") else "holds"
+        sent += len(batch)
+    rest = parts[sent:]
+    answer, _ = reader.request({"op": "take", "version": row.version, "closure": row.closure,
+                                "description": len(row.description),
+                                "parts": [[key, len(data)] for key, data in rest]},
+                               payload=row.description + b"".join(data for _key, data in rest))
+    if "done" not in answer:
+        return str(answer.get("code") or "failed")
+    return "taken" if answer["done"].get("taken") else "holds"
 
 
 def structure_id(path: str | os.PathLike, version: str) -> str:

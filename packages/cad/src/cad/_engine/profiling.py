@@ -22,7 +22,13 @@ LIMIT = 20
 # answer (``giving``: ``cad-give``, one per file, and ``cad-pieces``, which writes what a page reads of them) run
 # long beside the builds that follow, so each runs its Python in units (``unit``): a row's hand-off, a part's mesh,
 # a structure written. A profile starts once the units under way have ended and the threads that ended theirs to
-# leave are gone, and none starts while it records.
+# leave are gone, and none starts while it records. The longest a profiled build waits so is one unit: a part's mesh
+# or a structure, or a hand-off, whose dial waits ``workers.GREETING_SECONDS`` (5 s) at most, a reader's start
+# ``workers.START_SECONDS`` (10 s), and each wait on its reader until the reader has said or taken nothing for
+# ``giving.ANSWER_SECONDS`` (30 s). Known inexactness: a request's own connection is held to this only where it asks
+# (``worker.request``), not while it waits for a frame, reads it, or waits for its answer, nor while the door greets
+# a new one (``door``), so a request or a connection that comes from another caller while a build is profiled can
+# still put its calls on the profile's stack.
 _RECORDING = threading.RLock()  # a profiled build inside a profiled build (one thread) records on
 _DEPTH = threading.local()
 _UNITS: set[Any] = set()  # each thread's own lock, held through each of its units
