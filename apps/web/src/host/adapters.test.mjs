@@ -9,10 +9,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const temporary = await mkdtemp(join(tmpdir(), 'web-host-adapters-'));
 const output = join(temporary, 'adapters.mjs');
 await build({
-  stdin: { contents: `export {createWebPromptContext} from './promptContext.ts';export {browserClipboard} from './clipboard.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: `export {createWebPromptContext} from './promptContext.ts';export {browserClipboard} from './clipboard.ts';export {referenceLinks} from './referenceLinks.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', outfile: output,
 });
-const { createWebPromptContext, browserClipboard } = await import(pathToFileURL(output).href);
+const { createWebPromptContext, browserClipboard, referenceLinks } = await import(pathToFileURL(output).href);
 after(() => rm(temporary, { recursive: true, force: true }));
 const reference = { id: 'ref', kind: 'reference', reference: { resource: { kind: 'workspace-file', path: '/Car project/folder/part.step', revision: 'r4' }, target: { kind: 'cad-selector', selectors: ['bracket/f:bracket.extrude1.3'] } } };
 const context = (operationId, parts) => ({ schemaVersion: 1, operationId, parts });
@@ -88,4 +88,31 @@ test('viewport PNG copy uses the guarded local endpoint without browser clipboar
     assert.equal(calls[0][1].headers['x-cad-viewer'], '1');
     assert.equal(calls[0][1].body, png);
   } finally { restore(); }
+});
+
+
+test('model links share one signed base per document, encode selectors once, and do not look up unrelated files', async () => {
+  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
+  const another = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ac';
+  const modelRef = (path, selectors) => ({ ...reference, reference: { resource: { kind: 'cad-model', path }, target: { kind: 'cad-selector', selectors } } });
+  const calls = [];
+  const restoreFetch = replaceGlobal('fetch', async (url, options) => {
+    calls.push([url, options]);
+    return { ok: true, json: async () => ({ link: 'signed+token' }) };
+  });
+  const restoreWindow = replaceGlobal('window', { location: { origin: 'http://127.0.0.1:3245' } });
+  try {
+    assert.deepEqual(await referenceLinks(context('none', [reference])), []);
+    assert.equal(calls.length, 0);
+    const refs = ['Upper plate (Ø40)', 'inlet/"M3/M4 screw".2'];
+    const rows = await referenceLinks(context('links', [modelRef(id, refs), modelRef(id, [refs[0]]), modelRef(another, ['spring']), reference]));
+    assert.deepEqual(calls, [['/api/v1/local/link', { cache: 'no-store' }]]);
+    assert.deepEqual(rows, [
+      'view: http://127.0.0.1:3245/' + id + '?token=signed%2Btoken',
+      refs[0] + ' -> #select=Upper%20plate%20%28%C3%9840%29',
+      refs[1] + ' -> #select=inlet%2F%22M3%2FM4%20screw%22.2',
+      'view: http://127.0.0.1:3245/' + another + '?token=signed%2Btoken',
+      'spring -> #select=spring'
+    ]);
+  } finally { restoreWindow(); restoreFetch(); }
 });

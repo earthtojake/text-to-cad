@@ -651,3 +651,44 @@ def placed_facts(facts: dict[str, Any], matrix: list[float]) -> dict[str, Any]:
         found["box"] = {"min": [min(c[axis] for c in corners) for axis in range(3)],
                         "max": [max(c[axis] for c in corners) for axis in range(3)]}
     return found
+
+
+# Compact object lists use the same spelling as Copy Prompt and inspect.
+# No topology measurement, and no face/edge catalogue is included.
+def occurrence_refs(structure: dict[str, Any]) -> list[str]:
+    if not structure.get("tree"):
+        return []
+    root = structure_tree(structure)
+    result = []
+    for node in root.walk():
+        if node.parts():
+            ref = owner_text(root, node)
+            if ref:
+                result.append(ref)
+    return result
+
+
+def build_occurrence_refs(tree: Any) -> list[str]:
+    """The names of a build's occurrences, without constructing topology maps."""
+    from cad.engine.document import Assembly
+
+    def visit(prototype: Any, name: str) -> dict[str, Any]:
+        if not isinstance(prototype, Assembly):
+            return {"name": name, "prototype": 0}
+        return {"name": name, "children": [
+            visit(component.prototype, component.name or component.prototype.name or f"{name}.{at}")
+            for at, component in enumerate(prototype.components, 1)]}
+
+    return occurrence_refs({"tree": visit(tree.root, tree.root.name)})
+
+
+def reference_fragment(ref: str) -> str:
+    """An encoded selection action, ready to append to the unchanged document URL."""
+    from urllib.parse import quote
+
+    return "#select=" + quote(ref, safe="")
+
+
+def reference_fragments(selectors: list[str]) -> dict[str, str]:
+    """No repeated document URL, no extra geometry or server requests."""
+    return {ref: reference_fragment(ref) for ref in selectors if ref}

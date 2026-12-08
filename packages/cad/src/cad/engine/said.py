@@ -243,6 +243,10 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
                 # Only a build the engine holds has a page to open: a daemon=False
                 # build's document went with its process.
                 print(f"  view: {report['url']}")
+            if report.get("objectLinks"):
+                print("  Object links (append fragment to view URL):")
+                for ref, fragment in report["objectLinks"].items():
+                    print(f"    {ref} -> {fragment}")
         if not report.get("ok"):
             failed = True
             print(report.get("error", ""), file=sys.stderr)

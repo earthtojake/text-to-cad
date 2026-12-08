@@ -105,6 +105,13 @@ class SummaryTest(unittest.TestCase):
         self.assertFalse({"bounds", "volume", "mass"} & set(structure), structure)
         self.assertEqual(structure["materials"], [{"name": "Alu_G6061_T6", "density": 2700.0, "parts": ["hinge/base"]}])
         self.assertEqual(structure["states"], [{"name": "open", "values": {"elbow": 90.0}}])
+        from urllib.parse import urlsplit, unquote
+
+        self.assertEqual(urlsplit(structure["url"]).path, "/" + ident)
+        self.assertEqual(set(structure["objectLinks"]), {"hinge", "base", "arm"})
+        for ref, fragment in structure["objectLinks"].items():
+            self.assertEqual(unquote(fragment), "#select=" + ref)
+        self.assertEqual(listed.stdout.count(structure["url"]), 1)
         self.assertEqual(self.facts(), 0, "a structure measures nothing")
         # A script asks the same of the handle its model call returns, as every verb takes one: each
         # material's density and parts, no solid transferred to it.
@@ -122,7 +129,9 @@ class SummaryTest(unittest.TestCase):
         lines = shown.stdout.splitlines()
         self.assertEqual(lines[0], f"hinge  {ident}")
         self.assertTrue(lines[1].startswith("state       live, "), lines[1])
-        self.assertEqual(lines[2:19], [
+        closure_at = lines.index("closure")
+        view_at = next(i for i, line in enumerate(lines) if line.startswith("view: "))
+        self.assertEqual(lines[2:view_at] + ["closure"], [
             "parts       2 in hinge",
             "bounds      210 x 60 x 30 mm, from (-50, -30, 0)",
             "volume      144,000 mm^3",
@@ -141,7 +150,9 @@ class SummaryTest(unittest.TestCase):
             "declared files none",
             "closure",
         ])
-        self.assertEqual(json.loads("\n".join(lines[19:]))["source"]["function"], "hinge")
+        self.assertEqual(json.loads("\n".join(lines[closure_at + 1:]))["source"]["function"], "hinge")
+        self.assertEqual(lines[view_at], "view: " + structure["url"])
+        self.assertEqual(lines[view_at + 1:closure_at], [f"  {ref} -> {fragment}" for ref, fragment in structure["objectLinks"].items()])
 
         data = self.run_("-m", "cad_server.engine", "inspect", ident, "--json")
         self.assertEqual(data.returncode, 0, data.stderr)

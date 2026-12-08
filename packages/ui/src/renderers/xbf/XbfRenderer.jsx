@@ -29,7 +29,7 @@ import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { usePointerPick } from "../kit/tools/select/usePointerPick.js";
 import { prefersCoarsePointer } from "../kit/viewport/dom.js";
 import { DOUBLE_TAP_MS, DOUBLE_TAP_SLOP_PX } from "../kit/viewport/touchGestures.js";
-import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
+import { useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
 import { createClickActivation } from "./clickActivation.js";
 import XbfMeasureOverlay from "./XbfMeasure.jsx";
 import XbfModelTree from "./XbfModelTree.jsx";
@@ -41,7 +41,7 @@ import { xbfJointHandles } from "./xbfJointHandles.js";
 import { viewportMenuEntries } from "./xbfMenuItems.js";
 import { xbfModelMenu, xbfPartMenu, xbfTangentSources, xbfTopologyMenu } from "./xbfMenus.js";
 import { nextSelectionIds, tangentChain, withTangentChains, xbfGeometryPicks } from "./xbfSelectionFilter.js";
-import { isXbfAssemblyId, presentXbfTree, xbfAssemblyIds, xbfCoveringIds, xbfPickFrontier } from "./xbfTree.js";
+import { isXbfAssemblyId, presentXbfTree, xbfAssemblyIds, xbfCoveringIds, xbfPickFrontier, xbfReferenceSelection } from "./xbfTree.js";
 import { XBF_DECLINED_LIVE_COMMANDS, XBF_TOOL, XBF_TOOL_MODES } from "./tools.js";
 import { xbfLookSubject } from "./xbfLookAt.js";
 import { readXbfView, xbfViewSignatures, xbfViewSlices } from "./xbfViewSlices.js";
@@ -364,7 +364,6 @@ function XbfSurface({ view, data }) {
   shellRef.current = shell;
   // Ink stays across a new version of the model, as in every view: its marks are in the scene's own coordinates, so they
   // stand where they were drawn whatever the rebuild moved, and the person's unsent marks are never thrown away.
-  useDeclinedSelectReference(document);
   const ensureSelect = useCallback(() => { if (shellRef.current?.toolMode !== XBF_TOOL.SELECT) shellRef.current?.selectTool(XBF_TOOL.SELECT); }, []);
 
   // ---- one motion at a time: Explode, the pose and a motion, nothing set aside -----------------
@@ -443,6 +442,33 @@ function XbfSurface({ view, data }) {
     if (isolatedIds.length) { exitIsolate(); return true; }
     return false;
   };
+  // The link is a person's selection. Wait for the actual, restored document.
+  const linkRequest = document.commands.selectReference;
+  const handledLink = useRef(null);
+  useEffect(() => {
+    if (!linkRequest || linkRequest.key == null || handledLink.current === linkRequest.key ||
+      (linkRequest.documentId && linkRequest.documentId !== document.entry?.id && linkRequest.documentId !== view.file.path)) return;
+    if (!scene || loaded.busy || !viewRestored) {
+      if (!loaded.error && !loaded.empty && !loaded.failed) return;
+      handledLink.current = linkRequest.key;
+      document.acknowledgeCommand?.("selectReference", linkRequest.key, t("file.displayFailed"));
+      return;
+    }
+    handledLink.current = linkRequest.key;
+    const id = xbfReferenceSelection(tree, scene, linkRequest.selector);
+    if (!id) {
+      document.acknowledgeCommand?.("selectReference", linkRequest.key, t("cad.referenceMissing"));
+      return;
+    }
+    const leaves = leavesOf([id.split("/")[0]]);
+    const isolatedLeaves = new Set(leavesOf(isolatedIds));
+    if (isolatedIds.length && leaves.some(leaf => !isolatedLeaves.has(leaf))) exitIsolate();
+    setHiddenIds(now => now.filter(leaf => !leaves.includes(leaf)));
+    ensureSelect();
+    setChosen([id]);
+    document.acknowledgeCommand?.("selectReference", linkRequest.key);
+  }, [linkRequest, document.entry?.id, view.file.path, scene, loaded.busy, loaded.error, loaded.empty,
+    loaded.failed, viewRestored, tree, leavesOf, isolatedIds, exitIsolate, ensureSelect, document.acknowledgeCommand, t]);
   const exitSingleIsolate = useCallback((id) => {
     const left = isolatedIdsRef.current.filter(item => item !== id);
     // One isolation of several: what it opened under it; the last: everything isolating opened.

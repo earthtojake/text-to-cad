@@ -3,6 +3,8 @@
  * Brand names and each language's own name stay as that language writes them.
  */
 export default {
+  "cad.referenceUnavailable": "CAD 참조를 사용할 수 없음",
+  "cad.referenceMissing": "현재 모델에 객체가 없거나 참조가 모호하거나 선택할 수 없습니다.",
   "board.text.board": "기판",
   "board.text.copper": "구리",
   "board.text.assembly": "조립",

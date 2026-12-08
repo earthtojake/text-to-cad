@@ -3,6 +3,8 @@
  * Brand names and each language's own name stay as that language writes them.
  */
 export default {
+  "cad.referenceUnavailable": "CAD referansı kullanılamıyor",
+  "cad.referenceMissing": "Nesne artık geçerli modelde yok, belirsiz veya seçilemiyor.",
   "board.text.board": "Kart",
   "board.text.copper": "Bakır",
   "board.text.assembly": "Montaj",

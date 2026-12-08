@@ -1063,7 +1063,8 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         return json.loads(found)
     if ref is not None:
         refs.parse(ref)  # refuse invalid refs before serving
-    ident = _ask({"op": "serve", "path": str(path)})["doc"]
+    served = _ask({"op": "serve", "path": str(path)})
+    ident = served["doc"]
     version = None
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
@@ -1090,8 +1091,11 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
             from cad.engine import previous
 
             closure = previous.of(path)
-        return {"summary": _summary(structure, path, get, ident, progress, measured=query == "summary"),
-                "closure": closure}
+        summary = _summary(structure, path, get, ident, progress, measured=query == "summary")
+        if served.get("url"):
+            summary["url"] = served["url"]
+            summary["objectLinks"] = refs.reference_fragments(refs.occurrence_refs(structure))
+        return {"summary": summary, "closure": closure}
     if ref is None:
         if not structure.get("closure"):
             raise EngineError(f"{source} holds no build closure")
@@ -1119,6 +1123,16 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         found.append({"ref": hit.ref, "path": hit.path, "part": prototype["name"],
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})
+    # Keep the established single-object geometry result shape. For multiple
+    # hits, the first selectable row carries the shared URL; all carry fragments.
+    url = served.get("url")
+    first = True
+    for row, hit in zip(found, hits):
+        if url and hit.kind != "vertex":
+            row["fragment"] = refs.reference_fragment(hit.ref)
+            if first:
+                row["url"] = url
+                first = False
     return found[0] if len(found) == 1 else found
 
 

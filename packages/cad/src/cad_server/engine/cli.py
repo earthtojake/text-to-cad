@@ -539,6 +539,10 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
         print("closure     none: a mesh carries none, only an .xbf does")
     elif query in ("summary", "structure") and not args.json:
         print(summary_text(found["summary"]))
+        if found["summary"].get("url"):
+            print(f"view: {found['summary']['url']}")
+            for ref, fragment in found["summary"].get("objectLinks", {}).items():
+                print(f"  {ref} -> {fragment}")
         path = Path(str(found["summary"]["state"].get("path") or ""))
         if found["closure"] is None and path.suffix.lower() in (".step", ".stp"):
             print("closure     none: a STEP file carries none, only an .xbf does (a model's document, inspected by its "

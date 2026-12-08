@@ -97,6 +97,7 @@ def build_parser(prog=DEFAULT_PROG):
     parser.add_argument('--port', type=int, default=None, help='Pin this installation’s engine HTTP port.')
     parser.add_argument('--json', action='store_true', help='Print launch information without opening a browser.')
     parser.add_argument('--no-open', action='store_true', help='Print the URL without opening a browser.')
+    parser.add_argument('--links', action='store_true', help='Print viewer links for the document’s parts and assemblies.')
     parser.add_argument('--dist', default='', help='Built viewer client directory.')
     parser.add_argument('--api-only', action='store_true', help='Announce the engine for a Vite frontend, without its client build.')
     return parser
@@ -114,6 +115,11 @@ def parse_args(argv=None, *, prog=DEFAULT_PROG):
 def main(argv=None, *, prog=DEFAULT_PROG):
     from cad.engine.client import request
     options = parse_args(argv, prog=prog)
+    object_links = options.pop('links')
+    if object_links:
+        options['no_open'] = True
+        if not options['files']:
+            return _failed(options, prog, ValueError('--links requires a document'))
     options['start'] = _here()  # None: the engine's launch starts the explorer at home
     if not options['api_only']:
         options['dist'] = resolve_dist_dir(options['dist'])
@@ -131,12 +137,26 @@ def main(argv=None, *, prog=DEFAULT_PROG):
                           reason if reason in REASONS else 'failed')
         # The meshing pool starts with the first page, not with the engine (every build starts
         # that): started now, it warms while the browser opens. CAD_VIEWER_WARM=0 skips it.
-        if os.environ.get('CAD_VIEWER_WARM', '').strip() != '0':
+        if object_links:
+            from cad.engine.refs import occurrence_refs, reference_fragments
+            for document in answer.get('documents') or []:
+                ident = document['id']
+                read = request({'op': 'read', 'route': f'/api/doc/{ident}', 'fresh': True})
+                if not read or not 200 <= read.get('status', 0) < 300:
+                    raise ValueError('could not read the document structure')
+                selectors = occurrence_refs(json.loads(read['body']))
+                document['links'] = reference_fragments(selectors)
+        elif os.environ.get('CAD_VIEWER_WARM', '').strip() != '0':
             request({'op': 'warm'})
     except (OSError, ValueError, Failure) as error:
         return _failed(options, prog, error)
     if options['json']:
         print(json.dumps(answer), flush=True)
+    elif object_links:
+        for document in answer.get('documents') or []:
+            print(f"view: {document['url']}", flush=True)
+            for ref, fragment in document['links'].items():
+                print(f"{ref} -> {fragment}", flush=True)
     else:
         # The page of each file named, a line each; the home's when none is.
         for url in [document['url'] for document in answer.get('documents') or []] or [answer['url']]:

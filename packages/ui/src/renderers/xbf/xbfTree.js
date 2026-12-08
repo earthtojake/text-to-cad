@@ -75,7 +75,7 @@ function foldRepeatedParts(nodes, ownerId) {
  * owners (outermost first), and each instance's own node.
  * @param {object | null} structure  The engine's structure.
  * @returns {{ roots: XbfTreeNode[], wrapper: XbfTreeNode | null, nodes: Map<string, XbfTreeNode>,
- *   owners: Map<string, string[]>, refOf: (id: string) => string,
+ *   owners: Map<string, string[]>, refOf: (id: string) => string, resolveOccurrence: (selector: string) => string | null, resolveElement: (selector: string) => string | null,
  *   elementRefOf: (partId: string, kind: string, ordinal: number, name?: string) => string }}
  *   `refOf`: a node's canonical ref by its selection id (`palm`, `hand/finger.2`); `elementRefOf`: an
  *   element's of the part `partId` (`hand/finger.2/face 7`, by its name where it has one). "" for an
@@ -115,8 +115,40 @@ export function presentXbfTree(structure) {
   return {
     roots: wrapper ? wrapper.children : top ? [top] : [], wrapper, nodes, owners,
     refOf: id => spelled.occurrence(entries.get(id)),
+    resolveOccurrence: selector => {
+      const entry = spelled.resolveOccurrence(selector);
+      if (!entry) return null;
+      for (const [id, source] of entries) if (source === entry && nodes.get(id)?.leafPartIds.length) return id;
+      return null;
+    },
+    resolveElement: selector => {
+      const found = spelled.resolveElement(selector, prototypes);
+      return found ? xbfElementId(found.entry.instance, found.kind, found.ordinal) : null;
+    },
     elementRefOf: (partId, kind, ordinal, name = "") => spelled.element(entries.get(partId), kind, ordinal, name)
   };
+}
+
+/** Resolve an engine occurrence reference, never an arbitrary repeated part.
+ * @param {ReturnType<typeof presentXbfTree>} tree
+ * @param {string} selector
+ * @returns {string | null}
+ */
+export function xbfOccurrenceSelection(tree, selector) {
+  return selector ? tree.resolveOccurrence(selector) : null;
+}
+
+/** A link uses the same references as Copy Prompt, including named topology.
+ * An ordinal must also exist in the current scene; never fall back to selecting its part.
+ * @param {ReturnType<typeof presentXbfTree>} tree
+ * @param {{ describeElement: (id: string) => unknown }} scene
+ * @param {string} selector
+ */
+export function xbfReferenceSelection(tree, scene, selector) {
+  const occurrence = xbfOccurrenceSelection(tree, selector);
+  if (occurrence) return occurrence;
+  const element = tree.resolveElement(selector);
+  return element && scene.describeElement(element) ? element : null;
 }
 
 /**

@@ -2,7 +2,7 @@ import { renderHook } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { parsePromptReference } from '@cad/core/prompt';
 import { useXbfSelectionChips, xbfCopyText, xbfNodeRefs } from '../../../dist/renderers/xbf/xbfChips.js';
-import { presentXbfTree, xbfCoveringIds } from '../../../dist/renderers/xbf/xbfTree.js';
+import { presentXbfTree, xbfCoveringIds, xbfOccurrenceSelection, xbfReferenceSelection } from '../../../dist/renderers/xbf/xbfTree.js';
 
 // What an engine document's selection copies: the engine's canonical refs, one line each, the file's
 // path first -- what `cad model inspect ID REF`, `cad xbf inspect FILE REF` and `select(DOC, REF)` read (cad.engine.refs) -- and
@@ -136,4 +136,30 @@ it("a chip of a document of one part says its kind and number alone, the page na
   const several = renderHook(() => useXbfSelectionChips({ scene, tree, resource: at('/work/XBF/kit.xbf'),
     selectedIds: ['i2/face/1', 'i2/face/7'], facts: new Map(), onRemove: () => {}, onHover: () => {} })).result.current.chips[0] as any;
   expect(several.compact).toEqual({ name: 'finger', kind: 'face', count: 2 });
+});
+
+
+it('resolves canonical occurrence links, not ambiguous labels or topology guesses', () => {
+  expect(xbfOccurrenceSelection(tree, 'palm')).toBe('i0');
+  expect(xbfOccurrenceSelection(tree, 'hand')).toBe('n0.1');
+  expect(xbfOccurrenceSelection(tree, 'kit/hand/finger.2')).toBe('i2');
+  expect(xbfOccurrenceSelection(tree, 'hand/finger.2')).toBe('i2');
+  expect(xbfOccurrenceSelection(tree, 'kit/palm')).toBe('i0');
+  expect(xbfOccurrenceSelection(tree, '"M3/M4 screw"')).toBe('i4');
+  expect(xbfOccurrenceSelection(tree, 'finger')).toBeNull();
+  expect(xbfOccurrenceSelection(tree, 'palm/face 3')).toBeNull();
+  expect(xbfOccurrenceSelection(tree, 'missing')).toBeNull();
+  expect(xbfOccurrenceSelection(tree, '')).toBeNull();
+});
+
+
+it('selects the exact references copied by Quick Edit, including named and ordinal topology', () => {
+  const resource = at('/work/XBF/kit.xbf');
+  for (const id of ['i0', 'i2', 'i2/face/1', 'i2/face/7', 'i4/edge/2']) {
+    const ref = copied(resource, [id])[0].split('#')[1];
+    expect(xbfReferenceSelection(tree, scene, ref)).toBe(id);
+  }
+  expect(xbfReferenceSelection(tree, scene, 'finger/face 1')).toBeNull();
+  expect(xbfReferenceSelection(tree, scene, 'palm/f:removed.body.1')).toBeNull();
+  expect(xbfReferenceSelection(presentXbfTree(bracketStructure), bracketScene, `${LABEL}/f:bracket_body.body_bcndnk~ba6e1714f88b`)).toBe('i0/face/7');
 });
