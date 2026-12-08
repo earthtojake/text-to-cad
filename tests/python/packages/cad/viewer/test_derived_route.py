@@ -343,5 +343,172 @@ class DerivedRouteTestCase(unittest.TestCase):
                         self.assertEqual(body.hex(), read["answer"])
 
 
+FIXTURES = Path(__file__).resolve().parents[1] / "engine" / "fixtures"
+
+
+class MadeOnAMissTestCase(unittest.TestCase):
+    """A read that names its document and the version of its file the page holds: what the store lacks is made by
+    the document's reader (``making``), each piece ``LATER`` until it is, then answered as any piece the store holds."""
+
+    def setUp(self) -> None:
+        self.served = Served()
+        self.addCleanup(self.served.close)
+
+    def document(self, fixture: str, name: str) -> tuple[Path, str, str]:
+        """``fixture`` copied into the served folder as ``name``: its path, its document's id and its file's version."""
+        path = self.served.base / name
+        shutil.copyfile(FIXTURES / fixture, path)
+        status, _headers, body = self.served.request("GET", f"/api/documents?path={quote(str(path))}", guard=False)
+        self.assertEqual(status, 200, body[:300])
+        found = json.loads(body)
+        return path, found["id"], found["files"][0]["version"]
+
+    def ask(self, kind: str, idents: list[str], ident: str, version: str):
+        names = "".join(f"&id={quote(each, safe='')}" for each in idents)
+        return self.served.request("GET", f"/api/derived?producer={MODULE}&kind={kind}{names}&doc={quote(ident)}"
+                                          f"&version={quote(version)}", guard=False)
+
+    def made(self, kind: str, idents: list[str], ident: str, version: str, seconds: float = 120.0) -> list:
+        """The pieces, asked again while any is ``LATER``, as a page asks."""
+        import time
+
+        until = time.monotonic() + seconds
+        while True:
+            status, _headers, body = self.ask(kind, idents, ident, version)
+            self.assertEqual(status, 200, body[:300])
+            found = pieces(body, len(idents))
+            if derived.LATER not in found:
+                return found
+            self.assertLess(time.monotonic(), until, f"still being made: {found}")
+
+    def expected(self, path: Path) -> tuple[bytes, dict[str, bytes]]:
+        """What libcad makes of the file: its structure, and each part's mesh by its key."""
+        import cad._libcad
+
+        with cad._libcad.open(path.read_bytes(), "xbf", path.stem) as document:
+            structure = document.structure()
+            meshes = {}
+            for prototype in json.loads(structure)["prototypes"]:
+                meshes.setdefault(prototype["key"], document.mesh(prototype["index"]))
+        return structure, meshes
+
+    def check_made(self) -> None:
+        from cad._engine.mesh_format import TESSELLATION
+
+        path, ident, version = self.document("xbf9_plate.xbf", "plate.xbf")
+        structure, meshes = self.expected(path)
+        named = f"xbf:{version}:plate"
+        self.assertEqual(self.made("structure", [named], ident, version), [structure])
+        names = [f"{key}@{TESSELLATION}" for key in meshes]
+        self.assertEqual(self.made("mesh", names + [f"{'0' * 32}@{TESSELLATION}"], ident, version),
+                         list(meshes.values()) + [None], "a part the version does not hold is none")
+        # Kept: a read that names no document finds them in the store, as it finds a worker's.
+        self.assertEqual(self.served.held("structure", [named]), [structure])
+        self.assertEqual(self.served.held("mesh", names), list(meshes.values()))
+        maker = self.served.app._maker
+        started = maker.started
+        # A name that is not the version's structure, or a version the file is no longer in: none, and nothing made.
+        self.assertEqual(self.made("structure", ["xbf:1-2-3-4:plate", f"xbf:{version}:other"], ident, version),
+                         [None, None])
+        self.assertEqual(self.made("structure", ["xbf:1-2-3-4:plate"], ident, "1-2-3-4"), [None])
+        self.assertEqual(maker.started, started)
+
+    def test_what_the_store_lacks_is_made_where_no_reader_can_be_had_and_answered(self) -> None:
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            self.check_made()
+
+    def test_what_the_store_lacks_is_made_by_the_document_s_reader_and_answered(self) -> None:
+        from cad._engine import readers
+
+        self.addCleanup(readers.stop_all, 5.0)
+        with mock.patch.dict(os.environ, {"CAD_READER": "1"}):
+            self.check_made()
+            listed = [each for each in readers.listed() if each.get("path", "").endswith("plate.xbf")]
+            self.assertTrue(listed, readers.listed())
+
+    def test_a_file_written_again_is_made_at_its_new_version_and_the_one_before_is_none(self) -> None:
+        # A page told its document changed (its event socket's `document` event) reads the read again and asks for the
+        # pieces of the version the file is in now: they are made of that file, and the version before answers
+        # nothing, so no piece of it is drawn for the new one.
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            path, ident, before = self.document("xbf9_plate.xbf", "plate.xbf")
+            first = self.expected(path)[0]
+            self.assertEqual(self.made("structure", [f"xbf:{before}:plate"], ident, before), [first])
+            shutil.copyfile(FIXTURES / "xbf9_materials.xbf", path)
+            status, _headers, body = self.served.request("GET", f"/api/documents/{ident}", guard=False)
+            self.assertEqual(status, 200, body[:300])
+            now = json.loads(body)["files"][0]["version"]
+            self.assertNotEqual(now, before)
+            second = self.expected(path)[0]
+            self.assertNotEqual(second, first)
+            self.assertEqual(self.made("structure", [f"xbf:{now}:plate"], ident, now), [second])
+            self.assertEqual(self.made("structure", [f"xbf:{before}:plate"], ident, now), [first],
+                             "the version before is still the store's, by its own name alone")
+            self.assertEqual(self.made("structure", [f"xbf:{now}:plate"], ident, before), [second])
+            started = self.served.app._maker.started
+            self.assertEqual(self.made("structure", [f"xbf:{before}:other"], ident, before), [None],
+                             "a version the file is no longer in makes nothing")
+            self.assertEqual(self.served.app._maker.started, started)
+
+    def test_a_document_its_reader_cannot_read_is_a_422_saying_why(self) -> None:
+        import time
+
+        _path, ident, version = self.document("xbf8_materials.xbf", "old.xbf")
+        until = time.monotonic() + 120
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            while True:
+                status, _headers, body = self.ask("structure", [f"xbf:{version}:old"], ident, version)
+                if status != 200:
+                    break
+                self.assertEqual(pieces(body, 1), [derived.LATER])
+                self.assertLess(time.monotonic(), until)
+        self.assertEqual(status, 422, body[:300])
+        said = json.loads(body)
+        self.assertEqual(set(said), {"error", "hint"})
+        self.assertIn("xbf", said["error"])
+
+    def test_a_page_asking_for_many_pieces_starts_one_job_and_jobs_are_bounded(self) -> None:
+        from cad._viewer import making
+
+        let_go = threading.Event()
+        asked: list[str] = []
+        running = [0, 0]  # now, most at once
+        lock = threading.Lock()
+
+        def asking(path, request, told):
+            with lock:
+                asked.append(path.name)
+                running[0] += 1
+                running[1] = max(running)
+            told({"keys": [f"{n:032x}" for n in range(500)], "claimed": {}})
+            let_go.wait(10)
+            with lock:
+                running[0] -= 1
+            return {"done": {"version": request["version"], "keys": [f"{n:032x}" for n in range(500)],
+                             "claimed": {}}}, b""
+
+        maker = making.Maker(asking, jobs=2)
+        files = [self.served.base / f"part{n}.xbf" for n in range(5)]
+        for path in files:
+            path.write_bytes(b"x")
+        one = making.Asked(maker, files[0], "v", "v")
+        self.assertTrue(all(one.later("mesh", f"{n:032x}@0.25-28.5") for n in range(500)))
+        self.assertEqual(maker.started, 1)
+        for path in files[1:]:
+            self.assertTrue(making.Asked(maker, path, "v", "v").later("structure", f"xbf:v:{path.stem}"))
+        self.assertLessEqual(maker.running, 2)
+        let_go.set()
+        import time
+
+        until = time.monotonic() + 10
+        while any(made.under_way for made in maker.made.values()):
+            self.assertLess(time.monotonic(), until)
+            maker.wait(time.monotonic() + 0.1)
+        self.assertEqual(sorted(asked), sorted(path.name for path in files))
+        self.assertEqual(running[1], 2)
+        # Made, a key the version does not hold is none.
+        self.assertFalse(making.Asked(maker, files[0], "v", "v").later("mesh", f"{'f' * 32}@0.25-28.5"))
+
+
 if __name__ == "__main__":
     unittest.main()

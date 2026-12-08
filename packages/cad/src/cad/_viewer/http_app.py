@@ -510,6 +510,8 @@ class CadApp:
         self._listed: dict[str, str] = {}
         # The store of what pages derived (``derived.Store``), by the module that derived it: the one this serves.
         self._derived_stores: dict[str, object] = {}
+        # What is made of a document where that store holds none (``making.Maker``), once a read asks for it.
+        self._maker = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -1181,12 +1183,15 @@ class CadApp:
         return store
 
     def _derived_get(self, request, response) -> None:
-        """``GET /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>&id=...``: each piece of that kind the
-        store holds by those names, in one answer (``derived.answer``: per name four bytes of length, little-endian,
-        then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask for again), as every server
-        of a page's pieces answers the page's one client of them (``@cad/core``'s ``createDerivedClient``), no longer
-        than the request asks (``derived.ANSWER_HEADER``: the CAD app's tunnel asks for one reply). The store is read
-        and nothing else: no document is opened and no process asked (``derived``)."""
+        """``GET /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``:
+        each piece of that kind the store holds by those names, in one answer (``derived.answer``: per name four bytes
+        of length, little-endian, then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask
+        for again), as every server of a page's pieces answers the page's one client of them (``@cad/core``'s
+        ``createDerivedClient``), no longer than the request asks (``derived.ANSWER_HEADER``: the CAD app's tunnel
+        asks for one reply). A read that names its document (``doc``) and the version of its file the page holds
+        (``version``) has what the store lacks of it made by the document's reader (``making``): each such piece
+        ``LATER`` until it is made, a read that would carry none of them waiting up to ``making.WAIT_SECONDS`` for
+        one first; a document its reader cannot read is a 422. One that names none reads the store alone."""
         from . import derived
 
         idents = request.query.get_all("id")
@@ -1195,7 +1200,37 @@ class CadApp:
         kind = request.query.get("kind")
         store = self._derived(request.query.get("producer"), kind)
         most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
-        response.send_bytes(200, derived.answer(store, kind, idents, most), "application/octet-stream")
+        ident = request.query.get("doc")
+        if ident is None:
+            response.send_bytes(200, derived.answer(store, kind, idents, most), "application/octet-stream")
+            return
+        response.send_bytes(200, self._made_answer(store, kind, idents, most, ident, request.query.get("version")),
+                            "application/octet-stream")
+
+    def _made_answer(self, store, kind, idents, most, ident, version) -> bytes:
+        """The answer of a read that names document ``ident`` and the ``version`` of its file the page holds
+        (``_derived_get``)."""
+        from . import derived, making
+
+        path, doc_kind = self._document_path(ident)
+        if doc_kind not in ("xbf", "step"):
+            return derived.answer(store, kind, idents, most)
+        try:
+            current = stamp(os.stat(path))
+        except OSError:
+            current = None
+        if self._maker is None:
+            self._maker = making.Maker()
+        asked = making.Asked(self._maker, Path(path), version or current or "", current)
+        until = time.monotonic() + making.WAIT_SECONDS
+        while True:
+            try:
+                body, pieces, coming = derived.answered(store, kind, idents, most, asked)
+            except making.Unmade as unmade:
+                raise ApiError(422, unmade.error, unmade.hint) from None
+            if pieces or not coming or time.monotonic() >= until:
+                return body
+            self._maker.wait(until)
 
     def _derived_read(self, request, response) -> None:
         """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: the

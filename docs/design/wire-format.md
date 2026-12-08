@@ -17,8 +17,9 @@ for an unknown route or id (a document's names the `path` of the file it was, wh
 naming the methods the route takes (`Allow`), 413 for a body over its route's limit, 409 where
 the viewer service's state refuses a change: a telemetry answer to a viewer service that keeps no usage stats
 (`settings`), derived pieces asked of or put to a viewer that serves another release's module, an export of a session
-that restarted or of a source that changed since the page showed it, and 410 for an export's file
-already fetched or past its window. Every request that changes something (POST, PUT, PATCH, DELETE)
+that restarted or of a source that changed since the page showed it, 410 for an export's file
+already fetched or past its window, and 422 for a kernel document its reader cannot read, asked to make what a page
+draws of it. Every request that changes something (POST, PUT, PATCH, DELETE)
 carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it). Every route takes the same
 credential (the session cookie a link gives, or the token) and the same gates; none answers with `Access-Control-*`.
 
@@ -37,7 +38,7 @@ bytes, and one event socket per page for everything that changes (`_viewer/docum
 | `GET /api/documents/<id>/thumbnail` | its picture, the PNG a page kept (`POST /api/home`'s `picture`), as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a socket's changes |
 | `GET /api/events`, upgraded to a WebSocket | the page's event socket (below); a name it cannot watch -- a document that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none -- is refused alone, in its answer's `refused`, and the rest stand; 426 (`upgrade: websocket`) for a request that asks no upgrade, 426 for a WebSocket version other than 13 (`sec-websocket-version: 13`), 400 for a handshake the RFC does not allow and for an address naming anything but the `token` every route takes, 403 for a browser's page of another origin |
-| `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...`, `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>` | what pages derived of kernel documents, read from and kept in the disk cache (**What a page derived**, below) |
+| `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]`, `PUT /api/derived?producer=<module>&kind=<kind>&id=<name>` | what pages draw of kernel documents, read from and kept in the disk cache, what it lacks of a document the read names made by that document's reader (**What a page derived**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this viewer service is and what it does for who asks (**The home**) |
@@ -142,18 +143,30 @@ makes for a caller's read, run as no caller: what it finds is every reader's.
 **What a page derived.** A page reads a kernel document (an `.xbf`, a STEP) itself, and what it derives of one -- its
 structure, a part's mesh, an element's facts -- it looks for first in what it holds, then in its
 browser's store, then here, on this computer's disk, before it derives it (`@cad/core`'s `lib/xbf/derivedStore.js`);
-what it derives it puts here, so the next browser, profile or port reads it. The route is a store and nothing more
-(`_viewer/derived.py`): bytes by name, got and put. It reads no document, starts and asks no process, and holds
-nothing of a reader. A piece is named by its `producer` (the SHA-256 of the module that derived it, the one this
+what it derives it puts here, so the next browser, profile or port reads it. The route is a store of bytes by name,
+got and put (`_viewer/derived.py`), and the backend that makes what the store lacks: a read that names its document
+and the version of its file the page holds has the document's structure and its parts' meshes made by the document's
+reader where the store holds none (`_viewer/making.py`, below). The viewer service's own process reads no document. A
+piece is named by its `producer` (the SHA-256 of the module that derived it, the one this
 viewer serves its pages: any other is a 409, so a page an earlier release left open reads and writes nothing), its
 `kind` (`structure`, `mesh` or `fact`: any other a 400) and its `id`, text of up to 512 characters that the
 page makes of what the piece was derived from (a mesh's is `<geometry key>@<tessellation>`).
 
-- `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...`, up to 256 names: every piece asked for in
+- `GET /api/derived?producer=<module>&kind=<kind>&id=<name>&id=...[&doc=<id>&version=<the file's version>]`, up to
+  256 names: every piece asked for in
   one answer (`application/octet-stream`), in the order asked. Each is four bytes, little-endian -- its length,
   `0xFFFFFFFF` where none is held, or `0xFFFFFFFE` for one the answer left out, which the page asks for again: a
   piece that would take the answer past 32 MiB, its lengths among them, and every name after it, the answer's first
-  piece but -- then that many bytes. A read may ask for less than 32 MiB (`x-cad-answer-bytes: <bytes>`, never
+  piece but; and, of a read that names its document, a piece being made -- then that many bytes. **Made on a miss**:
+  where such a read asks for the structure of the version it names (`<format>:<version>:<stem>`) or the mesh of a
+  part at cad's tessellation, and the store holds none, the viewer service asks the document's reader to make the
+  version's structure and every part's mesh (the reader's `pieces` read, `cad._engine.holding`: each kept where the
+  reader keeps its parts as it is made, so the next read finds it), starting the reader where none runs, else, where
+  no reader can be had, a process of its own that reads the file once (`reading --once`). One job a document's
+  version, whatever it is asked for, and at most a few documents at once (each one's parts meshed on its reader's
+  threads), so a page that asks for 500 meshes starts one job; a read whose every piece is still being made waits up
+  to a second for one before it answers. A part the version does not hold, or a version the file is no longer in, is
+  none and starts nothing; a document its reader cannot read is a 422 (`{"error", "hint"}`, the reader's words). A read may ask for less than 32 MiB (`x-cad-answer-bytes: <bytes>`, never
   more): the CAD app's tunnel (`cad/_mcp/tunnel.py`) asks one host reply's worth less the lengths, so a long batch
   comes in many reads and only a first piece longer than that comes alone, a range at a time, each later part naming
   the first's `etag` (the answer's digest: the same pieces are the same bytes). Through the tunnel the page only

@@ -164,10 +164,12 @@ def hand(row: Row) -> str:
 
 
 def structure_id(path: str | os.PathLike, version: str) -> str:
-    """What a page names the structure of the ``.xbf`` at ``path`` by, the file in state ``version`` (its
-    ``CadDocumentFile.version``: here ``ids.stamp``, as the viewer says it; on the hosted service the SHA-256 of its
-    bytes): ``xbf:<version>:<stem>``, the stem the name it is read under."""
-    return f"xbf:{version}:{Path(path).stem}"
+    """What a page names the structure of the document at ``path`` (an ``.xbf``, a STEP) by, the file in state
+    ``version`` (its ``CadDocumentFile.version``: here ``ids.stamp``, as the viewer says it; on the hosted service the
+    SHA-256 of its bytes): ``<format>:<version>:<stem>``, its format ``xbf`` or ``step``, the stem the name it is read
+    under."""
+    format_ = "xbf" if Path(path).suffix.lower() == ".xbf" else "step"
+    return f"{format_}:{version}:{Path(path).stem}"
 
 
 def mesh_id(key: str, tessellation: str) -> str:
@@ -176,7 +178,7 @@ def mesh_id(key: str, tessellation: str) -> str:
 
 
 def structure_name(path: str | os.PathLike, version: str) -> str:
-    """What a page names the structure of the ``.xbf`` at ``path`` by (``structure_id``), as a piece kept in a
+    """What a page names the structure of the document at ``path`` by (``structure_id``), as a piece kept in a
     reader's folder (``kept.Parts``, ``kept_structure``)."""
     return kept_structure(structure_id(path, version))
 

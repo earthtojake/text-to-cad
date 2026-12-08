@@ -6,7 +6,8 @@ Kernel work runs in three places: a model script's own worker, which builds its 
 between runs (**A script's worker**); a document reader's kernel process, which checks a file and exports it by the
 kernel's writers (**The reader's kernel process**, below); and, where no reader can be had, the command that asked,
 in its own process. A document's file is read by its reader -- one process per `.xbf` or STEP, holding it between its versions,
-with no kernel -- for a still, an inspection and an export at the default mesh (**The readers**, below). No process builds for another, and nothing
+with no kernel -- for a still, an inspection, an export at the default mesh and what a page draws of it (**The
+readers**, below). No process builds for another, and nothing
 runs a server for them: every process of cad finds the workers and the readers in one record on disk.
 
 **The record** (`cad._engine.record`, whose docstring is the mechanism) is a folder in the temporary folder, this
@@ -155,7 +156,11 @@ at a time; before each it looks at the file's state and takes the digest of its 
 meshes only the parts whose geometry keys are new and measures only the facts it has not (**The viewer and the
 snapshot**). `cad inspect FILE` is one request: the document's summary, which the reader works out once for the
 file's version and keeps (`Kept.summary`), the command adding only the model's state. A mesh file it exports (GLB, STL, 3MF) is written from the same parts' meshes, a still's or an earlier
-export's, the new parts alone meshed (`cad._libcad.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file. It never takes the lock the `cad` commands hold, so an
+export's, the new parts alone meshed (`cad._libcad.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file.
+What a page draws of the document -- its structure and every part's mesh -- it makes when the viewer service asks
+(`pieces`, where the viewer's store holds none: [wire-format.md](wire-format.md) **What a page derived**), keeping each
+in its own parts' folder as it is made, where the viewer reads it; where no reader can be had, the viewer service has
+a process of its own read the file once for it (`reading --once`), never its own. It never takes the lock the `cad` commands hold, so an
 update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
 viewer. A reader's document is always its file's, in the state the file is in now: read from the file (one a build is
 renaming over at that moment read once the rename is done, `atomic_replace.open_read`, as Windows refuses its open for

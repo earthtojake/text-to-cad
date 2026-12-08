@@ -11,7 +11,9 @@ such read and kept until its holder ends it).
 after it: ``snapshot`` (``{"stills": [Still.as_json()...]}``) each still's report, and the PNGs' bytes after it, end
 to end (``lengths``); ``inspect`` (``{"what", ...}``: ``inspect``) what an inspection reads -- the structure, the
 parts' volumes and boxes, an element's facts, the summary ``cad inspect`` says (kept for the version) -- its JSON
-after it; ``export`` (``{"destinations"}``) each file's bytes at the default mesh; ``kernel`` (``{"python",
+after it; ``export`` (``{"destinations"}``) each file's bytes at the default mesh; ``pieces`` (``{"version",
+"structure", "meshes"}``) what a page draws of the document, kept where the holder keeps its parts, for the viewer
+service to answer (``cad._viewer.making``); ``kernel`` (``{"python",
 "limits", "job"}``) a job of the document's kernel work, run by the kernel process. Its stages are ``progress``
 frames, given to the request's ``send`` as they come. Reads run one at a time: the holder sees to that. What cannot
 be read is ``failed`` with ``code`` ``refused`` (and the refusal's ``part``), a part or an element the document does
@@ -157,6 +159,47 @@ def _export(holding: Holding, name: str, request: dict[str, Any], _payload: byte
     return {"done": {"rows": rows}}, b"".join(data for data, _row in found)
 
 
+def _pieces(holding: Holding, name: str, request: dict[str, Any], _payload: bytes,
+            send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
+    """``pieces`` (``{"version", "structure", "meshes"}``): what a page draws of the document, made and kept where
+    the holder keeps its parts (``Kept.parts``), by the names a page asks for them by (``cad._viewer.derived``): its
+    structure (``giving.structure_name``), as libcad answers it of the document it read, and each part's mesh
+    (``Kept.mesh``: those held already kept as they are, the new ones meshed on threads, each kept as its thread has
+    it). Of the file's ``version`` alone: where the file is another now, nothing is made and the answer says so
+    (``{"done": {"stale": true, "version"}}``). Its first progress frame says the version's parts (``keys``) and what
+    the mesh of each a file's claims made of several geometries is kept by (``claimed``: ``serve._kept_by``); then one
+    a piece made (``made``: ``structure``, or ``mesh`` and its ``key``). The answer says ``keys`` and ``claimed``
+    again."""
+    from cad._engine.giving import structure_name
+    from cad._engine.serve import _kept_by
+
+    kept = holding.kept[name]
+    parts = kept.parts
+    if parts is None:
+        raise RuntimeError("nothing keeps this holder's parts")
+    kept.read()
+    version = str(request.get("version") or "")
+    if kept.version != version:
+        return {"done": {"stale": True, "version": kept.version}}, b""
+    for key in kept.shapes:
+        if key not in kept.kept_by:
+            kept.kept_by[key] = _kept_by(key, kept.shapes[key])
+    by = {key: kept.kept_by[key] for key in kept.shapes}
+    claimed = {key: kept_by for key, kept_by in by.items() if kept_by != key}
+    send({"progress": {"keys": list(by), "claimed": claimed}})
+    if request.get("structure"):
+        named = structure_name(kept.path, version)
+        if not parts.has(named) and kept.document is not None:
+            parts.put(named, kept.document.structure(), {})
+        send({"progress": {"made": "structure"}})
+    if request.get("meshes"):
+        kept.mesh(lambda key: send({"progress": {"made": "mesh", "key": key}}))
+        for key, mesh in (kept.made or {}).items():
+            if not parts.has(by[key]):  # held in memory, and not on disk (a cache pruned since)
+                parts.put(by[key], *mesh)
+    return {"done": {"version": version, "keys": list(by), "claimed": claimed}}, b""
+
+
 def _kernel(holding: Holding, _name: str, request: dict[str, Any], _payload: bytes,
             send: Callable[..., None]) -> tuple[dict[str, Any], bytes]:
     """``kernel`` (``{"python", "limits", "job"}``): the job run by the holder's kernel process (``kernel_child``),
@@ -173,7 +216,8 @@ def _kernel(holding: Holding, _name: str, request: dict[str, Any], _payload: byt
 
 # What is read of a document held, by a request's ``op``: each one at a time, the document looked at first.
 READS: dict[str, Callable[..., tuple[dict[str, Any], bytes]]] = {"snapshot": _snapshot, "inspect": _inspect,
-                                                                 "export": _export, "kernel": _kernel}
+                                                                 "export": _export, "pieces": _pieces,
+                                                                 "kernel": _kernel}
 
 
 def failed(error: BaseException) -> dict[str, Any]:

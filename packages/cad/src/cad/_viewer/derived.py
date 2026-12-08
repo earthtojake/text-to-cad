@@ -3,8 +3,10 @@
 A page reads a kernel document (an ``.xbf``, a STEP) itself, with the module it was served, and looks for each piece
 it needs of one -- the document's structure, a part's mesh, an element's facts -- in what it holds,
 then in the browser's store, then here; only what none of them holds does it derive, and that it writes here. This is
-a store and nothing more: bytes by name, got and put. It opens no document, starts and asks no process, and holds
-nothing of a reader; what a piece's bytes are is the page's to check as it reads them, as it checks its own.
+a store: bytes by name, got and put; it opens no document and holds nothing of a reader. What it lacks of a document
+a read names is made by that document's reader (``making``: ``answer``'s ``making``), and kept where the reader keeps
+its parts, where this store reads it as it reads a command's. What a piece's bytes are is the page's to check as it
+reads them, as it checks its own.
 
 **Kept as a part's mesh is.** A page's pieces are kept the way the command line keeps a part's mesh
 (``render.kept.Parts``: one file a piece under the cache folder's ``parts/<reader>/``, written whole and moved into
@@ -54,7 +56,8 @@ import struct
 from pathlib import Path
 from typing import Any
 
-__all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "Store", "answer", "answer_bytes"]
+__all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "Store", "answer", "answer_bytes",
+           "answered"]
 
 #: The pieces a page keeps, each with the most bytes one may be: a document's structure, a part's mesh and an
 #: element's facts.
@@ -115,9 +118,11 @@ class Store:
                 self._own = False
         return self._own or None
 
-    def get(self, kind: str, ident: str) -> bytes | None:
+    def get(self, kind: str, ident: str, claimed: dict[str, str] | None = None) -> bytes | None:
         """Piece ``ident`` of ``kind``: a mesh the command line's reader kept or a structure a script's worker wrote
-        where this install's reader keeps its parts, else the pages' own; None for none."""
+        where this install's reader keeps its parts, else the pages' own; None for none. ``claimed``: what the mesh of
+        each key a file's claims made of several geometries is kept by in the reader's folder, of the document the
+        read is of (``making.Made.claimed``)."""
         name = named(kind, ident)
         if kind == "structure":
             from cad._engine.giving import kept_structure
@@ -132,7 +137,7 @@ class Store:
             # nor does one with a ``/``, which is a piece of another kind kept there, never a part's key.
             reader = self._reader() if mark and "~" not in key and "/" not in key else None
             if reader is not None and tessellation == reader[1]:
-                found = reader[0].get(key)
+                found = reader[0].get((claimed or {}).get(key, key))
                 if found is not None:
                     return found[0]
         found = self._folder(kind).get(name)
@@ -154,26 +159,39 @@ def answer_bytes(asked: str | None) -> int:
     return max(1, min(ANSWER_BYTES, int(asked)))
 
 
-def answer(store: Store, kind: str, idents: list[str], most: int = ANSWER_BYTES) -> bytes:
+def answer(store: Store, kind: str, idents: list[str], most: int = ANSWER_BYTES, making: Any = None) -> bytes:
     """Each of ``idents``' pieces of ``kind``, in order, as one answer: four bytes, little-endian -- the piece's
     length, ``NONE`` where none is held, or ``LATER`` -- then the piece's bytes. A piece that would take the answer,
     its lengths among them, past ``most`` (``ANSWER_BYTES``) is left for the next read (``LATER``), and every name
-    after it, but the answer's first piece: asked for again, it is looked for then. Asked again with the store as it
-    was, the answer is the same bytes."""
+    after it, but the answer's first piece: asked for again, it is looked for then. ``making`` (a
+    ``making.Asked``, or None): of a read that names its document, what is made where the store holds none, a piece
+    it makes ``LATER`` too. Asked again with the store as it was and nothing being made, the answer is the same
+    bytes."""
+    return answered(store, kind, idents, most, making)[0]
+
+
+def answered(store: Store, kind: str, idents: list[str], most: int = ANSWER_BYTES,
+             making: Any = None) -> tuple[bytes, int, int]:
+    """``answer``, with how many pieces it carries and how many it leaves for later because they are being made."""
     out: list[bytes] = []
     size = 0
-    pieces = 0
+    pieces = made = 0
     later = False
+    claimed = making.claimed if making is not None else None
     for ident in idents:
-        found = None if later else store.get(kind, ident)
+        found = None if later else store.get(kind, ident, claimed)
         if found is not None and len(found) < LATER and pieces and size + 4 + len(found) > most:
             later = True
         if later or found is None or len(found) >= LATER:
-            out.append(_LENGTH.pack(LATER if later else NONE))
+            coming = not later and making is not None and making.later(kind, ident)
+            made += coming
+            out.append(_LENGTH.pack(LATER if later or coming else NONE))
             size += 4
+            if coming and claimed is not making.claimed:
+                claimed = making.claimed  # the version's parts are known now
             continue
         out.append(_LENGTH.pack(len(found)))
         out.append(found)
         size += 4 + len(found)
         pieces += 1
-    return b"".join(out)
+    return b"".join(out), pieces, made

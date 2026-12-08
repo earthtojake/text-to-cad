@@ -421,11 +421,13 @@ class Kept:
 
         return stamp(self.path.stat())
 
-    def mesh(self) -> dict[str, Any]:
+    def mesh(self, told: Any = None) -> dict[str, Any]:
         """The file's version now taken (``read``) and each of its parts' meshes found (``made``), no scene made (the
-        module docstring): what an export writes from. What it did: ``changed`` (False: the version held was meshed
-        already), the distinct parts (``parts``), how many were ``meshed`` now and how many ``reused`` (``memory``,
-        ``disk``), and each stage's milliseconds (``readMs``, ``keyMs``, ``meshMs``)."""
+        module docstring): what an export writes from. Each part meshed now is kept on disk as its thread has it, and
+        ``told(key)``, where given, hears it then (a page's read of it finds it as it comes). What it did: ``changed``
+        (False: the version held was meshed already), the distinct parts (``parts``), how many were ``meshed`` now and
+        how many ``reused`` (``memory``, ``disk``), and each stage's milliseconds (``readMs``, ``keyMs``,
+        ``meshMs``)."""
         from cad._engine.render.stills import mesh_parts
         from cad._engine.serve import _kept_by
 
@@ -464,14 +466,16 @@ class Kept:
                 late.add(key)
             return found
 
-        meshed = mesh_parts(self.path, new, kept)
+        def each(key: str, mesh: tuple[bytes, dict[str, str]], found: bool) -> None:
+            if self.parts is not None and not found and not self.parts.has(by[key]):
+                self.parts.put(by[key], *mesh)
+            if told is not None:
+                told(key)
+
+        meshed = mesh_parts(self.path, new, kept, each)
         made.update(meshed)
         for key, (buffer, unmeshed) in made.items():
             self.meshes.put(by[key], buffer, unmeshed)
-        if self.parts is not None:
-            for key, (buffer, unmeshed) in meshed.items():
-                if key not in late and not self.parts.has(by[key]):
-                    self.parts.put(by[key], buffer, unmeshed)
         disk += len(late)
         if self.prune:
             keeping = set(by.values()) | self.before

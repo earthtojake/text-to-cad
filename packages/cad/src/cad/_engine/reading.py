@@ -1,11 +1,12 @@
 """A document's reader, at its door: ``python -P -m cad._engine.reading --serve KEY PATH``, started by
-``cad._engine.readers`` (which says who asks it, and when). One process per document file -- an ``.xbf`` or a STEP --,
+``cad._engine.readers`` (which says who asks it, and when); or, for one request where no reader can be had,
+``--once PATH`` (``once``). One process per document file -- an ``.xbf`` or a STEP --,
 holding it for reading (``cad._engine.holding``: ``render.kept.Kept``, libcad alone: no kernel is loaded here) between
 its versions, in the record as a script's worker is (``cad._engine.record``, its ``READERS``): its entry's lock taken
 for its life, its door open in its folder, its ``record.json`` written once and its ``state.json`` as it changes.
 
 **A request** is one frame, answered as a worker answers (``frames``): a ``progress`` frame per stage, then one
-``done`` or ``failed``. ``snapshot``, ``inspect``, ``export`` and ``kernel`` are the reads of the document it holds
+``done`` or ``failed``. ``snapshot``, ``inspect``, ``export``, ``pieces`` and ``kernel`` are the reads of the document it holds
 (``holding.READS``, which says what each asks and answers; ``kernel`` a job of the document's kernel work, run by
 its one kernel process, ``kernel_child``: in the kernel's environment, started on the first such request and kept
 until it is idle); ``state`` and ``retire`` are answered at once. Requests that read run one at
@@ -608,12 +609,48 @@ def serve(key: str, path: str) -> int:
     os._exit(0)
 
 
+def once(path: str) -> int:
+    """``python -P -m cad._engine.reading --once PATH``: one request (a frame on standard input, one of
+    ``holding.READS``) answered of the file ``PATH`` on standard output, as a reader answers it at its door, and gone:
+    what the viewer service asks where no reader can be had (``cad._viewer.making``). It holds the document as a
+    reader does, its parts kept where a reader keeps them; it is in no record and takes no lock. What libcad says on
+    its standard output goes to its standard error, so the frames are its output's alone."""
+    os.environ["CAD_ENGINE_READER"] = "1"
+    from cad._engine import frames
+    from cad._engine.render.kept import Kept, Parts
+    from cad._engine.serve import MeshCache
+
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    try:
+        found = frames.read(sys.stdin.buffer)
+    except (OSError, EOFError, ValueError):
+        found = None
+    if found is None:
+        return 2
+    request, payload = found
+    sending = threading.Lock()
+
+    def send(message: dict[str, Any], data: bytes = b"") -> None:
+        with sending:
+            frames.write(out, message, data)
+
+    holding = Holding()
+    holding.hold(path, Kept(path, parts=Parts(), meshes=MeshCache(), open_document=True))
+    answer, data = holding.answer(path, request, payload, send)
+    send(answer, data)
+    out.close()
+    return 0
+
+
 def main() -> int:
     argv = sys.argv[1:]
     if argv[:1] == ["--serve"] and len(argv) == 3:
         return serve(argv[1], argv[2])
-    print("usage: python -P -m cad._engine.reading --serve KEY PATH (a document's reader, started by cad itself)",
-          file=sys.stderr)
+    if argv[:1] == ["--once"] and len(argv) == 2:
+        return once(argv[1])
+    print("usage: python -P -m cad._engine.reading --serve KEY PATH | --once PATH (a document's reader, started by "
+          "cad itself)", file=sys.stderr)
     return 2
 
 
