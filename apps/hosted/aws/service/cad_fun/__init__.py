@@ -2,5 +2,8 @@
 
 ``app`` is the route table (the local service's routes, answered from the account's documents), ``storage`` what an
 account holds and every change to it, ``who`` who is asking, and ``function`` the Lambda function that adapts a
-function URL's request into the route table's and its answer back. ``docs/design/hosted.md`` says what is built.
+function URL's request into the route table's and its answer back. ``events`` reads what changed of what a reader
+names from the account's feed, ``event_socket`` is ``/api/events`` as a WebSocket (the function an API Gateway
+WebSocket API calls) and ``publisher`` the function the feed's stream calls, which says each change to the sockets
+that watch it. ``docs/design/hosted.md`` says what is built.
 """

@@ -34,14 +34,14 @@ class ServerTest(unittest.TestCase):
                          {"instance": FACTS.instance, "identityToken": FACTS.identity, "release": FACTS.release,
                           "update": None, "notices": []})
         self.assertEqual(server["platform"], "linux")
-        # The page's five, and the local service's others, each false: none is this service's.
+        # The page's five, and the local service's others, each false but the one this service has: its events.
         self.assertLessEqual({"pick", "pickAny", "reveal", "link", "activity"}, set(server["capabilities"]))
-        self.assertEqual(set(server["capabilities"].values()), {False})
+        self.assertEqual([name for name, has in server["capabilities"].items() if has], ["events"])
 
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()
         token = service.token("alice")
-        for path in ("/api/events", "/api/derived", "/api/settings", "/api/projects", "/api/local/link",
+        for path in ("/api/derived", "/api/settings", "/api/projects", "/api/local/link",
                      "/api/look/environment"):
             with self.subTest(path=path):
                 answered = service.call("GET", path, token=token)

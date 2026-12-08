@@ -48,7 +48,8 @@ CAD = ROOT / "packages" / "cad" / "src"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
-ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who")
+ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.events",
+           "cad_fun.event_socket", "cad_fun.publisher")
 # A zip entry's time: fixed, so the package's bytes are its contents'.
 _EPOCH = (1980, 1, 1, 0, 0, 0)
 

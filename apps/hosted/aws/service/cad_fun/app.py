@@ -6,13 +6,15 @@ own ``Response`` (``cad/_viewer/response.py``), so an answer's headers are the l
 code, imported, and only what the backend is differs. The routes built:
 
 * ``GET /api/server``: who this service is and what it does (``capabilities``): every local capability it lacks is
-  said false, beside the page's five;
+  said false, beside the page's five; its events, which it has, true;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows;
 * ``GET /api/documents/<id>``: the document's read, the local shape with no ``local`` (no computer knows it);
 * ``GET /api/documents/<id>/file?name=``: its file, answered by a short-lived link to the bytes (``307``): a
   function's answer is at most about 6 MB, and its bytes are named by their digest, so the link names the version;
 * ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
   a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
+* ``GET /api/events``: the local 426, to someone it knows: the event socket is a WebSocket API's
+  (``event_socket.py``), and this function upgrades nothing;
 * ``GET /p/<id>``: the page, the viewer's ``index.html`` from the static site with ``<base href="/">``, as the local
   service serves it.
 
@@ -37,22 +39,23 @@ from cad._viewer.http_app import (_DOCTYPE, _HEAD, _PAGE_BASE, CHANGING_METHODS,
 from cad._viewer.pages import PAGE_PREFIX, document_page
 from cad._viewer.response import VERSION_HEADER
 
+from . import event_socket
 from .storage import LINK_SECONDS, Store
 from .who import Asker, Who
 
 __all__ = ["ABSENT", "Facts", "HostedApp", "ROUTES"]
 
 # The API's families this service answers, and the local service's it does not offer (yet).
-ROUTES = ("/api/documents", "/api/home", "/api/server")
-ABSENT = ("/api/derived", "/api/events", "/api/projects", "/api/settings", "/api/local", "/api/look/environment")
+ROUTES = ("/api/documents", "/api/events", "/api/home", "/api/server")
+ABSENT = ("/api/derived", "/api/projects", "/api/settings", "/api/local", "/api/look/environment")
 _ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {ROUTES[-1]}"
 _ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
                   "POST .../preview")
-# What this service does for who asks: the page's five, which are this computer's, and the local service's others
-# that it has not, each false.
+# What this service does for who asks: the page's five, which are this computer's, and the local service's others:
+# its events, which it has, and those it has not, each false.
 CAPABILITIES = {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False,
-                "events": False, "derived": False, "previews": False, "projects": False, "settings": False,
+                "events": True, "derived": False, "previews": False, "projects": False, "settings": False,
                 "pictures": False}
 
 
@@ -106,6 +109,8 @@ class HostedApp:
                 self._asker(request), request.query.get("place"), request.query.get("q") or "", self._origin(request)))})
         if head == "documents":
             return self._document_routes(request, response, rest)
+        if head == "events" and not rest:  # the event socket is the WebSocket API's (event_socket.py): no upgrade here
+            return self._methods(request, {"GET": lambda: event_socket.not_upgraded(self._asker(request))})
         family = f"/api/{head}" if head != "look" else "/api/look/environment"
         if family in ABSENT:
             raise ApiError(501, f"{family} is not offered by the hosted service", _ABSENT_HINT)
