@@ -364,7 +364,7 @@ list CAD twice in the Code tab.
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
   frame's IndexedDB by its document, name and version, so it is sent once a version. What the view draws of a kernel
-  document (its structure and its parts' meshes) is read through `cad_http` too, from the viewer service's store
+  document (its structure and its parts' meshes) and what a pick measures (a part's element table) is read through `cad_http` too, from the viewer service's store
   (`/api/derived`), which has the document's reader make what it lacks (`tunnel.ts`: `createTunnelDerived`, the CAD
   client's `derived` store): the frame derives none of it, and only reads (the tunnel refuses any other method, 405).
   The tunnel asks each read for one reply's worth at most (`x-cad-answer-bytes`, 4 MiB less its framing), so a long

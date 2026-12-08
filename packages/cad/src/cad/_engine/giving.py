@@ -194,6 +194,20 @@ def kept_structure(ident: str) -> str:
     return f"structure/{made_by}/{ident}"
 
 
+def kept_elements(key: str) -> str:
+    """The name the whole element table of the part whose mesh is kept by ``key`` (``serve._kept_by``) is kept by in a
+    reader's folder (``holding``'s ``pieces``): under the rules facts are made by (``mesh_format.FACTS_VERSION``), and
+    a checkout's library's build besides (``stills._library``). The folder is named by what decides a mesh's bytes,
+    which the faces a table marks as left without triangles follow; a page names it as it names the part's mesh
+    (``mesh_id``)."""
+    from cad._engine.mesh_format import FACTS_VERSION
+    from cad._engine.render.stills import _library, _wheel
+
+    named: list = ["elements", FACTS_VERSION] + ([] if _wheel() else _library())
+    made_by = hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
+    return f"elements/{made_by}/{key}"
+
+
 def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | set[str] = frozenset(), *,
                 data: bytes | None = None) -> Iterator[tuple[str, str, bytes | None]]:
     """What a page reads of the ``.xbf`` at ``path`` (the file in state ``version``; ``data``, where given, its bytes,

@@ -253,11 +253,12 @@ which the service does not take for a change.
   page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
-  made by its reader and kept on disk, in the cache folder, beside the meshes a `cad` command made; the page reads
+  made by its reader and kept on disk, in the cache folder, beside the meshes a `cad` command made, as is a part's
+  element table at the first pick in it; the page reads
   them (`/api/derived`, which the web's client is given as its documents' store, `host/cadClient.js`) by what they
   are of (a part by its geometry key, a structure by its file's version), derives none of them and writes nothing
   back, so reopening a document, in this tab, another browser or a viewer on another port, makes nothing again. A STEP's refs and exports are the engine's, read by the
-  file's reader; the page reads the STEP's bytes only for what its view core answers (an element's facts, an export).
+  file's reader; the page reads the STEP's bytes only for what its view core answers (an export).
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.

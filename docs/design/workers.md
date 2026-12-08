@@ -157,7 +157,8 @@ meshes only the parts whose geometry keys are new and measures only the facts it
 snapshot**). `cad inspect FILE` is one request: the document's summary, which the reader works out once for the
 file's version and keeps (`Kept.summary`), the command adding only the model's state. A mesh file it exports (GLB, STL, 3MF) is written from the same parts' meshes, a still's or an earlier
 export's, the new parts alone meshed (`cad._libcad.Document.give_mesh`); a STEP meshes nothing. It answers bytes; the command writes its file.
-What a page draws of the document -- its structure and every part's mesh -- it makes when the viewer service asks
+What a page draws of the document -- its structure and every part's mesh -- and a part's whole element table (what a
+pick in it measures) it makes when the viewer service asks
 (`pieces`, where the viewer's store holds none: [wire-format.md](wire-format.md) **What a page draws**), keeping each
 in its own parts' folder as it is made, where the viewer reads it; where no reader can be had, the viewer service has
 a process of its own read the file once for it (`reading --once`), never its own. It never takes the lock the `cad` commands hold, so an

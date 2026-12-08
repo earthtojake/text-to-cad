@@ -141,14 +141,17 @@ all it names. What it names stays watched for ten seconds after each read. The w
 makes for a caller's read, run as no caller: what it finds is every reader's.
 
 **What a page draws.** What a page draws of a kernel document (an `.xbf`, a STEP) -- its structure and its parts'
-meshes -- is made by the backend, and the page only reads it: it derives none of it and writes nothing back
+meshes -- and what a pick measures of it (a part's whole element table) are made by the backend, and the page only
+reads them: it derives none of it and writes nothing back
 (`@cad/core`'s `lib/xbf/derivedStore.js`, `client/derivedClient.js`). Here the backend is this route
 (`_viewer/derived.py`): a store of bytes by name, read, and the maker of what the store lacks -- a read that names its
 document and the version of its file the page holds has the document's structure and its parts' meshes made by the
 document's reader where the store holds none (`_viewer/making.py`, below). The viewer service's own process reads no
-document. A piece is named by its `kind` (`structure` or `mesh`: any other a 400) and its `id`, text of up to 512
-characters made of what the piece is of (a structure's is `<format>:<the file's version>:<stem>`, its format `xbf` or
-`step`; a mesh's `<geometry key>@<tessellation>`). A `producer` a page names (the module it reads with) is not looked
+document. A piece is named by its `kind` (`structure`, `mesh` or `elements`: any other a 400) and its `id`, text of up
+to 512 characters made of what the piece is of (a structure's is `<format>:<the file's version>:<stem>`, its format
+`xbf` or `step`; a mesh's, and a part's element table's, `<geometry key>@<tessellation>`). A part's element table is
+libcad's `elements` of it (JSON: `faces`, `edges` and `vertices`, each element's facts by its ordinal, as a pick
+answers them), which the page reads at its first pick in the part and answers every pick in it from. A `producer` a page names (the module it reads with) is not looked
 at here: every piece is the library's, whatever page reads it; the hosted service keeps a page's pieces by it.
 
 - `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<the file's version>]`, up to 256 names: every
@@ -163,7 +166,9 @@ at here: every piece is the library's, whatever page reads it; the hosted servic
   reader keeps its parts as it is made, so the next read finds it), starting the reader where none runs, else, where
   no reader can be had, a process of its own that reads the file once (`reading --once`). One job a document's
   version, whatever it is asked for, and at most a few documents at once (each one's parts meshed on its reader's
-  threads), so a page that asks for 500 meshes starts one job; a read whose every piece is still being made waits up
+  threads), so a page that asks for 500 meshes starts one job. A part's element table is made at its first asking,
+  not with the rest: the tables asked of a version while its reader makes others are asked of it together next. A
+  read whose every piece is still being made waits up
   to a second for one before it answers, and the page asks again, a little later each time, up to a second apart. A
   part the version does not hold, or a version the file is no longer in, is none and starts nothing (the page opens
   the document again); a document its reader cannot read is a 422 (`{"error", "hint"}`, the reader's words, which
@@ -179,7 +184,8 @@ The pieces are kept as the command line keeps a part's mesh (`parts/` in the cac
 piece, written whole and moved into place, a file that is not whole no piece, each read a use), in this install's
 reader's folder, named by its mesher's numbers (**Mesh**), which every install on the computer that meshes the same
 bytes shares, whatever its release. A mesh is read by the part's geometry key at the reader's tessellation (a mesh at
-any other is none), so a page draws the very mesh a still, an export or an inspection meshed, and one a script's worker
+any other is none), and a part's element table beside it, under the rules facts are made by
+(`mesh_format.FACTS_VERSION`, `giving.kept_elements`), so a page draws the very mesh a still, an export or an inspection meshed, and one a script's worker
 meshed behind its run. A structure is read under what decides its bytes, the structure's number, the OCCT release and
 the tessellation (`mesh_format.structured_by`, `giving.structure_name`), as a reader made it or a script's worker
 wrote it of each `.xbf` its run wrote ([workers.md](workers.md) **What a page reads of a run's document**), so a page

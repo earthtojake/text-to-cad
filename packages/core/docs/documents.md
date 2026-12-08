@@ -66,7 +66,8 @@ interface CadDocumentParameters {
   and `local` are an engine's.
 - **`derived`** is there only for a kernel document (an `.xbf`, a STEP) whose backend keeps what pages draw of one:
   a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`), and a hosted revision's;
-  a preview has none. It is bytes by name: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`),
+  a preview has none. It is bytes by name: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
+  `elements`: a part's whole element table, which a pick reads),
   undefined for one not held (`producer`, the view core's module by its SHA-256, names the page's pieces to the hosted
   service). A local viewer's `makes` them: its document's reader makes what the store lacks of the document's
   version (`of(id, version)`), the page asks again while they are made, reads all it draws of the document from it

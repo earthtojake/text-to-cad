@@ -274,22 +274,23 @@ class MadeOnAMissTestCase(unittest.TestCase):
                 return found
             self.assertLess(time.monotonic(), until, f"still being made: {found}")
 
-    def expected(self, path: Path) -> tuple[bytes, dict[str, bytes]]:
-        """What libcad makes of the file: its structure, and each part's mesh by its key."""
+    def expected(self, path: Path) -> tuple[bytes, dict[str, bytes], dict[str, bytes]]:
+        """What libcad makes of the file: its structure, and each part's mesh and whole element table by its key."""
         import cad._libcad
 
         with cad._libcad.open(path.read_bytes(), "xbf", path.stem) as document:
             structure = document.structure()
-            meshes = {}
+            meshes, tables = {}, {}
             for prototype in json.loads(structure)["prototypes"]:
                 meshes.setdefault(prototype["key"], document.mesh(prototype["index"]))
-        return structure, meshes
+                tables.setdefault(prototype["key"], document.elements(prototype["index"]))
+        return structure, meshes, tables
 
     def check_made(self) -> None:
         from cad._engine.mesh_format import TESSELLATION
 
         path, ident, version = self.document("xbf9_plate.xbf", "plate.xbf")
-        structure, meshes = self.expected(path)
+        structure, meshes, tables = self.expected(path)
         named = f"xbf:{version}:plate"
         self.assertEqual(self.made("structure", [named], ident, version), [structure])
         names = [f"{key}@{TESSELLATION}" for key in meshes]
@@ -298,6 +299,12 @@ class MadeOnAMissTestCase(unittest.TestCase):
         # Kept: a read that names no document finds them in the store, as it finds a worker's.
         self.assertEqual(self.served.held("structure", [named]), [structure])
         self.assertEqual(self.served.held("mesh", names), list(meshes.values()))
+        # A part's element table, made when it is first asked for (a page's first pick in the part), and kept.
+        self.assertEqual(self.made("elements", names + [f"{'0' * 32}@{TESSELLATION}"], ident, version),
+                         list(tables.values()) + [None], "a part the version does not hold is none")
+        self.assertEqual(self.served.held("elements", names), list(tables.values()))
+        face = json.loads(tables[next(iter(tables))])["faces"]["1"]
+        self.assertEqual({key: face[key] for key in ("kind", "ordinal")}, {"kind": "face", "ordinal": 1})
         maker = self.served.app._maker
         started = maker.started
         # A name that is not the version's structure, or a version the file is no longer in: none, and nothing made.
@@ -401,6 +408,56 @@ class MadeOnAMissTestCase(unittest.TestCase):
         self.assertEqual(running[1], 2)
         # Made, a key the version does not hold is none.
         self.assertFalse(making.Asked(maker, files[0], "v", "v").later("mesh", f"{'f' * 32}@0.25-28.5"))
+
+    def test_a_part_s_element_table_is_made_at_its_first_asking_with_the_others_asked_meanwhile(self) -> None:
+        from cad._viewer import making
+
+        held = threading.Event()
+        let_go = threading.Event()
+        asked: list[list[str]] = []
+        keys = [f"{n:032x}" for n in range(4)]
+
+        def asking(path, request, told):
+            if "elements" not in request:
+                return {"done": {"version": request["version"], "keys": keys, "claimed": {}}}, b""
+            asked.append(request["elements"])
+            if len(asked) == 1:
+                held.set()
+                let_go.wait(10)
+            return {"done": {"version": request["version"], "keys": keys, "claimed": {}}}, b""
+
+        maker = making.Maker(asking, jobs=2)
+        path = self.served.base / "arm.xbf"
+        path.write_bytes(b"x")
+        first = making.Asked(maker, path, "v", "v")
+        import time
+
+        until = time.monotonic() + 10
+        while first.made is None or first.made.keys is None:  # the version's parts known first
+            first.later("structure", "xbf:v:arm")
+            self.assertLess(time.monotonic(), until)
+            maker.wait(time.monotonic() + 0.1)
+        self.assertTrue(first.later("elements", f"{keys[0]}@0.25-28.5"))
+        self.assertTrue(held.wait(10))
+        # Asked while the first is being made: all asked of the reader together, next.
+        for key in keys[1:]:
+            self.assertTrue(making.Asked(maker, path, "v", "v").later("elements", f"{key}@0.25-28.5"))
+        self.assertTrue(making.Asked(maker, path, "v", "v").later("elements", f"{keys[0]}@0.25-28.5"),
+                        "being made: later")
+        self.assertFalse(making.Asked(maker, path, "v", "v").later("elements", f"{'f' * 32}@0.25-28.5"),
+                         "a part the version does not hold is none, and asks nothing")
+        let_go.set()
+        while maker.tables[(str(path), "v")].under_way:
+            self.assertLess(time.monotonic(), until)
+            maker.wait(time.monotonic() + 0.1)
+        self.assertEqual(asked, [[keys[0]], keys[1:]])
+        # Made, and gone from the store since (a cache pruned): made once more, then none.
+        self.assertTrue(making.Asked(maker, path, "v", "v").later("elements", f"{keys[0]}@0.25-28.5"))
+        while maker.tables[(str(path), "v")].under_way:
+            self.assertLess(time.monotonic(), until)
+            maker.wait(time.monotonic() + 0.1)
+        self.assertFalse(making.Asked(maker, path, "v", "v").later("elements", f"{keys[0]}@0.25-28.5"))
+        self.assertEqual(asked[-1], [keys[0]])
 
 
 if __name__ == "__main__":

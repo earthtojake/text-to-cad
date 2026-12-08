@@ -233,8 +233,11 @@ test("a piece its backend has none of is the version moved, one that does not re
   await assert.rejects(read(engineWith(refusing)), error => error === refusal);
 });
 
-test("an element's facts and an export of a document its backend made are the core's, which opens it at the first", async () => {
-  const backend = madeStore({ held: heldFor() });
+test("an element's facts of a document its backend made are read from it, a part's whole table at its first pick; an export is the core's", async () => {
+  const held = heldFor();
+  const table = { faces: { 1: { kind: "face", ordinal: 1, area: 40 } }, edges: { 2: { kind: "edge", ordinal: 2, length: 5 } }, vertices: {} };
+  held.set(`elements/${meshId(PEG.key)}`, json(table));
+  const backend = madeStore({ held });
   const first = engineWith(backend);
   const v1 = await read(first);
   const stop = v1.onCoreFailure(() => {});
@@ -242,9 +245,15 @@ test("an element's facts and an export of a document its backend made are the co
   assert.deepEqual([first.asked, first.core.held], [[], 0], "listening for the core's failure opens nothing");
   stop();
   const picks = await Promise.all([v1.facts(PEG.key, "edge", 2), v1.facts(PEG.key, "edge", 2), v1.facts(PEG.key, "face", 1)]);
-  assert.deepEqual(picks[0], { kind: "edge", ordinal: 2, area: 12.5 });
+  assert.deepEqual(picks, [table.edges[2], table.edges[2], table.faces[1]]);
+  assert.deepEqual(backend.asked.filter(([, kind]) => kind === "elements"), [["", "elements", [meshId(PEG.key)]]],
+    "the part's table asked once, as its mesh is named");
+  assert.deepEqual([first.asked, first.core.opened.length, first.core.asked], [[], 0, []], "its file not read, the core asked nothing");
+  await assert.rejects(v1.facts(PEG.key, "vertex", 9), error => error.status === 404, "an element its table has none of");
+  await assert.rejects(v1.facts(PLATE.key, "face", 1), error => error.code === "cad-document-moved", "a part its backend has no table of");
+  // An export still needs the document: the core opens it.
+  await v1.exportBytes("stl");
   assert.deepEqual([first.asked, first.core.opened.length], [["abc123.xbf"], 1], "the file read once, for the core");
-  assert.deepEqual(first.core.asked, [["fact", 1, "edge", 2], ["fact", 1, "face", 1]], "each element asked once");
   v1.release();
   assert.equal(first.core.held, 0);
 });

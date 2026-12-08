@@ -48,7 +48,9 @@ whose every piece is held is shown without its file being read. The viewport rea
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).
 Every part is drawn at the engine's tessellation, by the engine's rule (the core's `cad_mesh`). A DXF is opened the
 same way and drawn by the same core (`cad_drawing`, core's `lib/drawing2d/drawingDocument.js`); the viewport reads "Reading drawing". What the
-kernel measures of an element is asked of the core when a person asks (the document's `facts`), never
+kernel measures of an element is asked when a person asks (the document's `facts`: of an engine's document, its
+part's whole table read from the viewer's store at the first pick in the part, which its reader makes; else of the
+core), never
 extracted ahead.
 
 ## 2. Following the file a build writes

@@ -4,7 +4,7 @@ The cache is what cad makes again when it needs it, in its cache folder (``place
 else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad run`` makes (``base/``, one per release
 and set of integrations, ``cad._envs.base``), the engine's bytecode, hulls, MJCF assets, integrations'
 homes, kept interference measurements, the software stills' light, each part's mesh the stills and a viewer's pages
-read back by its geometry key with each document's structure a page reads (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
+read back by its geometry key with each document's structure and each part's element table a page reads (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
 and picture, a KiCad board's kept exports, kept checks).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.

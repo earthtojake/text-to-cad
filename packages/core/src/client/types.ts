@@ -153,7 +153,8 @@ export interface CadDocument {
   readonly derived?: CadDerivedStore;
 }
 /**
- * A server's pieces of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh): a local viewer, which makes
+ * A server's pieces of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, a part's whole element
+ * table): a local viewer, which makes
  * what its store lacks of a document by the document's reader (`makes`; `of(id, version)` is its store of one
  * document's version, which a page reads all it draws of the document from), or the hosted service's pieces of a
  * revision, which its machine made as it built it (`lib/xbf/derivedStore.js` looks in it before the page derives a

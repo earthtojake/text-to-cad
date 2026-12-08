@@ -236,7 +236,7 @@ through the MCP server's `cad_http` (below) count in `LIMIT_ACCOUNT` instead, by
 (`/api/derived`, docs/design/wire-format.md), through the one client of both (`@cad/core`'s `createDerivedClient`),
 and both servers are held to one table (`packages/core/src/lib/xbf/derived-wire.json`): `producer`, the page's module,
 which must be the one this release serves (the Worker knows the numbers of its own page's module alone, so a page of
-an earlier deploy, refused `409`, derives what it reads); `kind`, `structure`, `mesh` or `fact` (a fact is never held);
+an earlier deploy, refused `409`, derives what it reads); `kind`, `structure`, `mesh`, `fact` or `elements` (a fact and a part's element table are never held);
 up to 256 names. A structure is found where the index's `structurer` is the one this release's machine makes
 structures by, a mesh where its `mesher` is the one it meshes by (`builder/pieces.generated.json`), whatever module
 it was made beside: a page of this deploy reads a revision an earlier deploy built while the numbers are the same. The

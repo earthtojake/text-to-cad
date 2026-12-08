@@ -285,8 +285,8 @@ renumbers the list and every citation in the same change.
     process (the one process in the kernel's environment that reader starts, keeps warm while it is asked and holds
     to the limits its caller sends), or in the command that asked, never in the viewer and never in a reader's own
     process. A document's file (an `.xbf`, a STEP) is read for a still, an
-    inspection, an export at the default mesh or what a page draws of it (its structure and its parts' meshes, which
-    the viewer service asks for where its store holds none) by its reader, one process per file and no kernel, else
+    inspection, an export at the default mesh or what a page draws and measures of it (its structure, its parts'
+    meshes and a part's element table, which the viewer service asks for where its store holds none) by its reader, one process per file and no kernel, else
     by the command that asked (the viewer service's: a process that reads the file once), never in the viewer service's
     own process; never by a build's
     worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where

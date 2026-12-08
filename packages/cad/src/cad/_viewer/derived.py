@@ -1,8 +1,8 @@
 """What a page draws of a kernel document, as the viewer service answers it: the store behind ``/api/derived``.
 
 A page asks the viewer service for each piece it draws of a kernel document it shows (an ``.xbf``, a STEP) -- the
-document's structure, each part's mesh -- by the names it gives them (``@cad/core``'s ``derivedId``), and derives
-none of them itself. This is the store of those pieces: bytes by name, read where the document's reader keeps its
+document's structure, each part's mesh -- and what it measures of one (a part's whole element table, at its first
+pick in the part), by the names it gives them (``@cad/core``'s ``derivedId``), and derives none of them itself. This is the store of those pieces: bytes by name, read where the document's reader keeps its
 parts (``render.kept.Parts()``, this install's reader's folder of the cache, ``parts/<reader>/``); it opens no document
 and holds nothing of a reader. What it lacks of a document a read names is made by that document's reader
 (``making``: ``answer``'s ``making``) and kept there, where the next read finds it. What a piece's bytes are is the
@@ -17,8 +17,10 @@ the reader kept by their own geometry; a key a file's claims made of several geo
 made that document's meshes says it is kept by (``claimed``). A document's structure is kept by the name a page asks
 for it by and what decides its bytes (``giving.kept_structure``), as a script's worker writes it behind each run's
 answer (``cad._engine.giving``) and as a reader writes it when a page asks (``holding``'s ``pieces``), so a page that
-opens a model a run built finds it at once. The library makes a structure and a mesh the same bytes as the page's
-module would (they are built from one core); a page checks a structure as it reads it either way.
+opens a model a run built finds it at once. A part's element table is kept by what its mesh is kept by and the
+rules facts are made by (``giving.kept_elements``), and named by a page as the mesh is. The library makes a structure
+and a mesh the same bytes as the page's module would (they are built from one core); a page checks a structure as it
+reads it either way.
 
 **Whose pieces.** The hosted service names the module that reads a piece (``producer``) and answers a page of another
 none; here every piece is the one library's, whatever page reads it, so ``producer`` is not looked at.
@@ -33,8 +35,9 @@ from typing import Any
 __all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "Store", "answer", "answer_bytes",
            "answered"]
 
-#: The pieces a page reads, each with the most bytes one may be: a document's structure and a part's mesh.
-KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20}
+#: The pieces a page reads, each with the most bytes one may be: a document's structure, a part's mesh and a part's
+#: whole element table.
+KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "elements": 256 * 2**20}
 #: The most pieces one read may ask for, and the longest name one may have.
 IDS = 256
 ID_LENGTH = 512
@@ -97,9 +100,14 @@ class Store:
         key, mark, tessellation = ident.rpartition("@")
         # A name with a ``~`` is the reader's own for a claimed key's mesh, never a page's: it finds none here; nor
         # does one with a ``/``, which is a piece of another kind kept there, never a part's key.
-        if not mark or "~" in key or "/" in key or tessellation != reader[1]:
+        if not mark or "~" in key or "/" in key or not key or tessellation != reader[1]:
             return None
-        found = reader[0].get((claimed or {}).get(key, key))
+        kept_by = (claimed or {}).get(key, key)
+        if kind == "elements":
+            from cad._engine.giving import kept_elements
+
+            kept_by = kept_elements(kept_by)
+        found = reader[0].get(kept_by)
         return None if found is None else found[0]
 
 

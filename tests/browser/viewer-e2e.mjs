@@ -498,7 +498,8 @@ function fromStore(load) {
  * what the page draws -- its structure and every part's mesh -- is read from the viewer's store (`/api/derived`,
  * only ever `GET`), which has the document's reader make what it lacks; the page derives nothing and opens nothing in
  * its view core. The same document opened again in another page of the browser, the first closed the moment it drew,
- * and in another browser (a context of its own), is read the same way.
+ * and in another browser (a context of its own), is read the same way, and a pick there is measured from the part's
+ * element table the viewer's reader makes.
  */
 async function kernelReadGate(fixture, context, page, routes) {
   const asked = [...routes].filter((route) => route !== "read" && route !== "derived GET");
@@ -523,11 +524,22 @@ async function kernelReadGate(fixture, context, page, routes) {
     const url = new URL(request.url());
     if (/\/api\/documents\/[^/]+\/file$/.test(url.pathname) || (url.pathname === "/api/derived" && request.method() !== "GET")) files.push(`${request.method()} ${url.pathname}`);
   });
+  const tables = [];
+  other.page.on("request", (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === "/api/derived" && url.searchParams.get("kind") === "elements") tables.push(url.searchParams.getAll("id").length);
+  });
   try {
     await openFile(other.page, fixture.file);
     const load = await other.page.evaluate(kernelLoad);
     if (!fromStore(load) || load.cached !== first?.cached || files.length) {
       failures.push(`${fixture.format}: another browser did not read it from the viewer's store alone: ${JSON.stringify({ load, files })}`);
+    }
+    // A pick measures from the part's element table, which the viewer's reader makes: the page's core opens nothing.
+    const measured = await pickFace(other.page);
+    const after = await other.page.evaluate(kernelLoad);
+    if (!measured || !tables.length || after.opens || files.length) {
+      failures.push(`${fixture.format}: a pick was not measured from the viewer's element table alone: ${JSON.stringify({ measured, tables, opens: after.opens, files })}`);
     }
     if (other.errors.length) failures.push(`${fixture.format}: ${other.errors.join(" | ")}`);
   } finally {
@@ -1575,11 +1587,10 @@ async function kicadGate() {
 //   2 GB device) is "too large for this device", and the page lives on;
 // - a read that runs long (its reader's Worker held from starting) says how long and offers Stop after 10 s; Stop ends
 //   the Worker; Retry reads the document;
-// - a read close to the device's memory says why it is slow, beside Stop.
-// An engine's document is drawn from what its reader makes of it (`kernelReadGate`), and asked of the page's core only
-// what it measures:
+// - a read close to the device's memory says why it is slow, beside Stop;
 // - a trap on a pick (the Worker's answer to it made a trap's, as the module's would be) says the model can't be
-//   measured now; Retry reads it afresh and picks measure again;
+//   measured now; Retry reads it afresh and picks measure again.
+// An engine's document is drawn and measured from what its reader makes of it (`kernelReadGate`):
 // - a damaged file its reader cannot read says it could not be read, Retry asks once more and no more, and the good
 //   one, back on screen, measures;
 // - a later version whose pieces do not arrive says the latest version couldn't be read over the version on screen;
@@ -1685,12 +1696,10 @@ async function failuresGate() {
 
     // A trap on a pick, then Retry.
     {
-      const { context, page } = await newPage();
+      const { context, page } = await localPage("smoke.xbf");
       try {
-        await openFile(page, "smoke.xbf");
-        // The page draws it from the viewer's store and opens it in its core for what a pick measures: opened now, so
-        // its Workers are up to be trapped.
-        await page.evaluate(() => window.__cadXbfLoad.ready());
+        await drawn(page);
+        await painted(page);
         for (const worker of page.workers().filter(each => READER.test(each.url()))) {
           await worker.evaluate(() => {
             const post = self.postMessage.bind(self);

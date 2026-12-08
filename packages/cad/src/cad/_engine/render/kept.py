@@ -575,6 +575,26 @@ class Kept:
                 self.facts.popitem(last=False)
         return {key: found[key] for key in wanted}
 
+    def elements(self, key: str) -> bytes:
+        """Part ``key``'s whole element table as libcad answers it (``Document.elements``, JSON: every face's, edge's
+        and vertex's facts, by kind and ordinal), of the document the version was read into, else of the part's shape
+        bytes opened alone (``open_shape``); the part is meshed for it where libcad holds no mesh of it. A part the
+        version does not hold is a ``KeyError``."""
+        shapes = self.shapes
+        if not isinstance(shapes, Shapes):
+            import cad._libcad
+
+            alone = cad._libcad.open_shape(shapes[key])
+            try:
+                return alone.elements(0)
+            finally:
+                alone.close()
+        at = shapes.index[key]
+        with shapes.lock:
+            if shapes.document is None:
+                raise KeyError(key)
+            return shapes.document.elements(at)
+
     def fact(self, key: str, kind: str, ordinal: int, version: str | None = None) -> dict[str, Any]:
         """What libcad measures of one face, edge or vertex of part ``key`` now (``serve._topology_fact``), with,
         of an ``.xbf``, ``made_by``: what made the element, as the

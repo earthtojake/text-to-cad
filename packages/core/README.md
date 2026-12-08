@@ -301,13 +301,15 @@ and an element's facts. Where it comes from is the document's backend's (`CadDoc
 
 Every server of pieces answers one read alike, held to one table (`lib/xbf/derived-wire.json`). A piece is named by
 its kind and what it is of: a structure by its file's version and the name it is read under, a part's buffer by its
-geometry key and tessellation, a fact by its part's key, its kind and its ordinal (`derivedId`). The file is read and
-the core opened only at the first piece nothing holds, at an element's facts, or at an export, which needs the
-document: a document whose every piece is held is on screen without its file being read, and one read again meshes
+geometry key and tessellation, a part's whole element table (every face's, edge's and vertex's facts, which a backend
+that makes pieces makes at the page's first pick in the part) as its buffer is, a fact by its part's key, its kind and
+its ordinal (`derivedId`). The file is read and the core opened only at the first piece nothing holds, at an
+element's facts of a document no backend makes, or at an export, which needs the document: a document whose every piece is held is on screen without its file being read, and one read again meshes
 nothing it meshed before. A DXF is read alike
 (`loadDrawingDocument(document, { core })`): its own file's `read`, then the core opens it in an instance of its own (`cad_open_dxf`, its
 budget the module's for a DXF's read) and answers its drawing (`cad_drawing`, schema 4), and lets it go. An element's facts are asked
-of the core when a person asks (the document's `facts(key, kind, ordinal)`). The
+when a person asks (the document's `facts(key, kind, ordinal)`): of the backend that made the document, its part's
+table read once; else of the core. The
 core runs in Workers (`libcad.js`): the first holds every open document and answers picks; a document's parts
 are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
 device of 2 GB or less) and only while every copy of the document together takes no more than a quarter of the

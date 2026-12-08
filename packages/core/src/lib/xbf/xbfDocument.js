@@ -6,7 +6,8 @@
 //
 // WHERE IT COMES FROM. A document whose backend makes what a page draws of it (a local viewer's, `CadDerivedStore`'s
 // `makes`: the document's reader makes it, `client/derivedClient.js`) is read from its backend alone: its structure,
-// then each part's mesh, asked again while the backend is still making it, and nothing of it is derived here. Any
+// then each part's mesh, asked again while the backend is still making it, and, at the first pick in a part, the
+// part's whole element table, which answers every pick in it; nothing of it is derived here. Any
 // other -- a parameter preview, a hosted share, files in hand -- is derived in this page by the view core
 // (`libcad.js`), each piece looked for first in the document's own store where it has one (`derivedStore.js`: a
 // hosted revision's pieces).
@@ -34,6 +35,8 @@ import { VIEW_CORE_UNREADABLE } from "./libcad.js";
 
 // Parts are looked for this many at a time, so a document of thousands says how far it is as they come.
 const FIND_BATCH = 128;
+// Where a part's whole table (libcad's `elements`) holds each kind of element's facts, by ordinal.
+const ELEMENTS = { face: "faces", edge: "edges", vertex: "vertices" };
 // A document whose backend has none of the version the page holds: it moved, and is opened again
 // (`client/engineDocuments.js`'s `DOCUMENT_MOVED`).
 const DOCUMENT_MOVED = "cad-document-moved";
@@ -53,13 +56,15 @@ export function xbfStem(name) {
 
 /**
  * The names a page asks a server for each piece of a kernel document by: a document's structure by its format, its
- * file's version (`CadDocumentFile.version`) and the stem it is read under (`xbfStem`); a part's mesh by its geometry
- * key and the tessellation it was made at; an element's facts by its part's key, their kind and the element's
- * ordinal. Every server of them names them alike (`lib/xbf/derived-wire.json` holds every one to these).
+ * file's version (`CadDocumentFile.version`) and the stem it is read under (`xbfStem`); a part's mesh, and its whole
+ * element table, by its geometry key and the tessellation it was made at; an element's facts by its part's key, their
+ * kind and the element's ordinal. Every server of them names them alike (`lib/xbf/derived-wire.json` holds every one
+ * to these).
  */
 export const derivedId = {
   structure: (format, version, stem) => `${format}:${version}:${stem}`,
   mesh: (key, tessellation) => `${key}@${tessellation}`,
+  elements: (key, tessellation) => `${key}@${tessellation}`,
   fact: (key, kind, ordinal) => `${key}/${kind}/${Number(ordinal)}`,
 };
 
@@ -187,8 +192,8 @@ class OtherStructure extends Error {
  *   signal?: AbortSignal, look?: (() => Promise<object>) | null,
  *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,
  *   onRead?: (read: { version: string, bytes: number }) => void }} options
- *   `core`: the page's view core, which reads it where its backend does not make it, and answers an element's facts
- *   and its exports; `look`: the look, where it is not the page's
+ *   `core`: the page's view core, which reads it where its backend does not make it (and then answers an element's
+ *   facts), and answers its exports; `look`: the look, where it is not the page's
  *   (`xbfPageLook`), null for none; `onProgress`: `read` while the file's bytes come (bytes done and to come), where
  *   the core is to open it, `geometry` with the parts in and to come; `onRead`: the file was read for the core.
  * @returns {Promise<XbfDocument>}
@@ -453,7 +458,7 @@ async function madeDocument(document, { own, stem, format, inCore, previous, sig
   }
   return heldDocument({
     source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
-    structure, parts, look, indexOf, inCore,
+    structure, parts, look, indexOf, inCore, tables: { derived, tessellation, stem },
     load: { derived: [], cached, kept: keptKeys, fetched: [...cached], from: { disk: 0, service: 0, core: 0, [derived.name]: cached.length },
       opened: false, sourceMs: 0, sourceBytes: 0, structureMs: Math.round(structureMs),
       partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes, structureCached: true, structureFrom: derived.name },
@@ -524,12 +529,27 @@ function coreDocument(core, document, own, { stem, format }) {
 /**
  * The document the page holds once it is read (`XbfDocument`), made apart from its read so that it keeps nothing the
  * read alone needed (the read's progress, the `previous` it kept parts of): a page that holds one version holds no
- * earlier one through it. Let go, it holds neither its parts nor the facts it was asked.
+ * earlier one through it. Let go, it holds neither its parts nor the facts it was asked. `tables`, of a document read
+ * from a backend that makes what it lacks (`madeDocument`): an element's facts are read from that backend, the whole
+ * table of its part at the part's first pick (`derivedId.elements`), never asked of the core.
  */
-function heldDocument({ source, structure, parts, look, load, indexOf, inCore }) {
+function heldDocument({ source, structure, parts, look, load, indexOf, inCore, tables = null }) {
   const open = () => inCore.open();
   // Facts, by geometry key: an element's facts are the same in every document that holds its part.
   const facts = new Map();
+  // A part's whole table of its elements' facts, by its geometry key, read from the backend at its first pick.
+  const tablesOf = new Map();
+  const decoder = new TextDecoder();
+  /** Part `key`'s table, read from the backend that makes it (`tables`). */
+  async function tableOf(key) {
+    const [bytes] = await tables.derived.read("", "elements", [derivedId.elements(key, tables.tessellation)]);
+    if (!(bytes instanceof ArrayBuffer)) throw moved(tables.stem, `elements of its part ${key}`);
+    try {
+      return JSON.parse(decoder.decode(bytes));
+    } catch (error) {
+      throw unreadable(tables.stem, `its part ${key}'s elements are not a table (${error.message})`, error);
+    }
+  }
   let released = false;
   /** One asking of `id` at a time, held while the document is; a failure is asked again. */
   function once(asked, id, ask) {
@@ -552,6 +572,14 @@ function heldDocument({ source, structure, parts, look, load, indexOf, inCore })
       if (!["face", "edge", "vertex"].includes(kind)) return Promise.reject(new Error(`no ${kind} facts: an element is a face, an edge or a vertex`));
       if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
       const id = derivedId.fact(key, kind, ordinal);
+      if (tables) {
+        return once(facts, id, async () => {
+          const table = await once(tablesOf, String(key), () => tableOf(String(key)));
+          const found = table?.[ELEMENTS[kind]]?.[String(Number(ordinal))];
+          if (!found) throw Object.assign(new Error(`no ${kind} ${ordinal} in part ${key}`), { status: 404 });
+          return found;
+        });
+      }
       return once(facts, id, async () => (await open()).fact(indexOf.get(String(key)), kind, Number(ordinal)));
     },
     async exportBytes(format) { return (await open()).exportBytes(format); },
@@ -568,6 +596,7 @@ function heldDocument({ source, structure, parts, look, load, indexOf, inCore })
       for (const part of parts.values()) part.release();
       parts.clear();
       facts.clear();
+      tablesOf.clear();
       inCore.letGo();
     }
   };
