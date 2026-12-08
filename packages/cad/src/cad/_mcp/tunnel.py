@@ -15,9 +15,8 @@ page inflates it before the client sees it, and the headers describe the inflate
 body. A JSON body always does: a listing (Recents, a project's folder, a robot's structure) is its keys again
 and again, and 300 rows of Recents, 166 kB, are 37 kB gzipped, for about a millisecond of level-1 compression.
 Any other body travels gzipped where that saves a tenth of it (``GZIP_SAVING``): a document's file, which the page
-reads itself (a STEP, an ``.xbf``, a drawing, a board), most often does, as does the view core's module (13.6 MB
-in four parts, 5.0 MB gzipped, about 45 ms a part) and the CAD app's own code (``/app``, 2.0 MB, one part, 1.5 MB
-gzipped); a mesh, an image or an archive does not, and travels as it is. A part of a long body is compressed on its
+reads itself (a board, a schematic, a robot's description), most often does, as does the CAD app's own code
+(``/app``, 2.0 MB, one part, 1.5 MB gzipped); a mesh, an image or an archive does not, and travels as it is. A part of a long body is compressed on its
 own, its range the inflated body's.
 
 A reply is one message on the host's channel, and a host reads that channel with
@@ -33,11 +32,6 @@ own ``etag`` -- a document's export too (``GET /api/documents/<id>/export``), ma
 read of the kept file, and a preview's file, which the engine writes where it keeps it --; a body held in memory, a
 part at a time from what the engine holds. The page checks each part's ``etag`` against its first's: a body that
 changed between two parts is read again.
-
-The view core's files (``/libcad/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
-and STEP in the page and draws every DXF, and the texts that go with it) are files of the viewer's build, which the
-router serves beside its page as it serves the web viewer's (``CadApp._serve_dist``): the CAD app's page reads them
-through the call as it reads the API, the module a range at a time as any long body, and keeps the module itself.
 
 What the viewer has of the kernel documents a page draws (``GET /api/derived``: each one's structure and meshes, made
 by the document's reader where its disk store lacks them) the CAD app's page reads through the call as the web page
@@ -66,8 +60,6 @@ _DERIVED_ROUTE = "/api/derived"
 _DERIVED_READS = ("GET", "HEAD")
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
-# And the view core's files, the viewer's build's beside its page (the module docstring).
-_VIEW_CORE_PREFIX = "/libcad/"
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
 _HOST_EFFECT_ROUTES = frozenset({"/api/local/clipboard"})
@@ -89,8 +81,8 @@ def _result(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]
         body = gzip.compress(body, compresslevel=1, mtime=0)
         reply["encoding"] = "gzip"
     elif len(body) > GZIP_JSON_MIN_BYTES and "content-encoding" not in headers:
-        # Any other body travels gzipped where that saves a tenth of it (the module docstring): the view core's module and
-        # most documents' files do; a mesh, an image, an archive does not, and travels as it is.
+        # Any other body travels gzipped where that saves a tenth of it (the module docstring): most documents' files
+        # do; a mesh, an image, an archive does not, and travels as it is.
         packed = gzip.compress(body, compresslevel=1, mtime=0)
         if len(packed) <= len(body) * GZIP_SAVING:
             body = packed
@@ -125,12 +117,10 @@ class ViewerTunnel:
         path = url_norm.request_pathname(url)
         if method not in _ALLOWED_METHODS:
             return _result(405, {"allow": ", ".join(sorted(_ALLOWED_METHODS)), "content-length": "0"}, b"")
-        if path.startswith(_VIEW_CORE_PREFIX) and method not in ("GET", "HEAD"):
-            return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
         if path == _DERIVED_ROUTE and method not in _DERIVED_READS:
             # Read only (the module docstring).
             return _result(405, {"allow": ", ".join(_DERIVED_READS), "content-length": "0"}, b"")
-        if not (path.startswith((_API_PREFIX, _VIEW_CORE_PREFIX)) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
+        if not (path.startswith(_API_PREFIX) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
             return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
         if len(body) > MAX_REQUEST_BODY_BYTES:
             return _result(400, {"content-type": "application/json; charset=utf-8"}, b'{"ok":false,"error":"request body too large"}')

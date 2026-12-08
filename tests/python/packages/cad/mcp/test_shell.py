@@ -5,9 +5,7 @@ read through the call a card's host carries back (``cad_http``) as any viewer ro
 from __future__ import annotations
 
 import base64
-import gzip
 import hashlib
-import json
 import os
 import tempfile
 import unittest
@@ -61,63 +59,18 @@ class ShellTest(unittest.TestCase):
         self.assertEqual(missing["status"], 404)
 
 
-    def test_the_view_core_reaches_the_card_through_its_call_a_range_at_a_time(self) -> None:
-        # The view core of the viewer's build (its ``libcad/``), its module longer than one reply carries.
-        module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
+    def test_the_card_reaches_no_file_of_the_viewer_s_build_through_its_call(self) -> None:
+        # The viewer's build is the web page's: the card reads its API and its own module (``/app``), never a file
+        # beside the web page, whatever the build holds.
         build = Path(self.page) / "viewer"
-        folder = build / "libcad"
-        folder.mkdir(parents=True)
+        (build / "assets").mkdir(parents=True)
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
-        name = f"libcad.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
-        (folder / name).write_bytes(module)
-        (folder / "manifest.json").write_text(json.dumps({"module": {"wasm": name, "sha256": hashlib.sha256(module).hexdigest(),
-                                                                     "bytes": len(module)}}), encoding="utf-8")
-        for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
-            (folder / text).write_text(f"{text}\n", encoding="utf-8")
-        # The router's own files of the viewer's build, which it serves the web viewer's page and the card alike.
+        (build / "assets" / "app.js").write_text("export {};\n", encoding="utf-8")
         self.app.dist_dir = os.path.abspath(build)
         tunnel = self.tunnel()
-        manifest = tunnel.serve(method="GET", url="http://cad.invalid/libcad/manifest.json",
-                                headers={"Range": f"bytes=0-{tunnel_max() - 1}"}, body=b"")
-        self.assertEqual(manifest["status"], 200, manifest)
-        self.assertEqual(json.loads(base64.b64decode(manifest["body"]))["module"],
-                         {"wasm": name, "sha256": hashlib.sha256(module).hexdigest(), "bytes": len(module)})
-        # The page asks for every GET a range at a time (its tunnel's 4 MiB), and puts the parts together.
-        parts, offset, etag = [], 0, None
-        while offset < len(module):
-            last = min(len(module), offset + tunnel_max()) - 1
-            part = tunnel.serve(method="GET", url=f"http://cad.invalid/libcad/{name}",
-                                headers={"Range": f"bytes={offset}-{last}"}, body=b"")
-            self.assertEqual(part["status"], 206, part["headers"])
-            self.assertEqual(part["headers"]["content-type"], "application/wasm")
-            self.assertEqual(part["headers"]["cache-control"], "public, max-age=31536000, immutable",
-                             "named by its content, as the web viewer is sent it")
-            self.assertEqual(part["headers"]["content-range"], f"bytes {offset}-{last}/{len(module)}")
-            etag = etag or part["headers"]["etag"]
-            self.assertEqual(part["headers"]["etag"], etag, "every part of one file")
-            body = base64.b64decode(part["body"])
-            parts.append(gzip.decompress(body) if part.get("encoding") == "gzip" else body)
-            self.assertEqual(part.get("encoding"), "gzip", "a module travels gzipped")
-            self.assertLess(len(body), (last - offset + 1) // 2)
-            offset = last + 1
-        self.assertEqual(len(parts), 2)
-        self.assertEqual(b"".join(parts), module)
-        for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
-            answer = tunnel.serve(method="GET", url=f"http://cad.invalid/libcad/{text}", headers={}, body=b"")
-            self.assertEqual((answer["status"], base64.b64decode(answer["body"])),
-                             (200, (folder / text).read_bytes()), text)
-        for refused in ("libcad.wasm", "missing.wasm", "../index.html", "sub/libcad.wasm", ".hidden"):
-            answer = tunnel.serve(method="GET", url=f"http://cad.invalid/libcad/{refused}", headers={}, body=b"")
-            self.assertEqual(answer["status"], 404, refused)
-        self.assertEqual(tunnel.serve(method="POST", url=f"http://cad.invalid/libcad/{name}", headers={}, body=b"")["status"], 405)
-
-    def test_without_a_module_the_card_s_view_core_is_not_found(self) -> None:
-        build = Path(self.page) / "bare"
-        build.mkdir()
-        (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
-        self.app.dist_dir = os.path.abspath(build)
-        answer = self.tunnel().serve(method="GET", url="http://cad.invalid/libcad/manifest.json", headers={}, body=b"")
-        self.assertEqual(answer["status"], 404)
+        for path in ("/assets/app.js", "/index.html", "/libcad/manifest.json"):
+            answer = tunnel.serve(method="GET", url=f"http://cad.invalid{path}", headers={}, body=b"")
+            self.assertEqual(answer["status"], 404, path)
 
 
 def tunnel_max() -> int:

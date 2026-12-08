@@ -9,7 +9,7 @@ its document's read, or the home with its lists -- and the page renders it; a vi
 so nothing says where it may browse. Once open, a view makes ONE call each second, ``cad_sync``: it says what it
 shows (its model, whether a person just touched it) and what it watches (documents by id, places of the home), and
 gets back the agent's shows and the router's events since its cursor.
-Everything else -- its model's files, the view core's module, the library and the home's Open, Reveal, the person's
+Everything else -- its model's files, what the viewer makes of them, the library and the home's Open, Reveal, the person's
 analytics answer and language -- it reaches through ``cad_http``, the one router of the process serving the app,
 which every session there shares. No call is held open (``views.py``). Agents name models by absolute path only.
 The CAD app is never offered an update: its release is the one the agent app's plugin pins.

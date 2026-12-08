@@ -98,11 +98,6 @@ _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
 _LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
-# The page's view core beside it, a file of its build (``libcad/``): its module, named by its content.
-_VIEW_CORE_MODULE = re.compile(r"/libcad/libcad\.[0-9a-f]{16}\.wasm")
-VIEW_CORE_IMMUTABLE = "public, max-age=31536000, immutable"
-
-
 def _release() -> str:
     from cad import __version__
 
@@ -690,12 +685,9 @@ class CadApp:
         if not (file_path == self.dist_dir or file_path.startswith(self.dist_dir + os.sep)):
             response.send_plain(403, "Forbidden")
             return
-        # The view core's module is named by its content (``libcad/libcad.<16 hex>.wasm``), so the browser keeps
-        # it, and the code it compiled from it, for good; its manifest, which names it, is read afresh.
-        kept = VIEW_CORE_IMMUTABLE if _VIEW_CORE_MODULE.fullmatch(request_path) else "no-store"
-        if self._serve_file(response, file_path, content_type_for_static_asset(file_path), cache_control=kept):
+        if self._serve_file(response, file_path, content_type_for_static_asset(file_path), cache_control="no-store"):
             return
-        if request_path.startswith(("/assets/", "/libcad/")):
+        if request_path.startswith("/assets/"):
             response.send_plain(404, "Not found")
             return
         index_html = os.path.join(self.dist_dir, "index.html")

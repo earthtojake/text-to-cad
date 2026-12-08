@@ -330,8 +330,7 @@ class Response:
         a rewrite changes it, even one that keeps the file's time and size.
         ``version_of``, where given, says the version of a document those bytes
         are (from that ``fstat``), in ``x-cad-version``, and the ``etag`` is sent
-        on a 200 too. ``cache_control`` is ``no-store``
-        but for a file named by its content, which never changes (the view core's modules: immutable).
+        on a 200 too. ``cache_control`` is ``no-store`` unless the caller names another.
 
         On Windows the file is held open while a part of it is read, never while the client takes that part
         (``WINDOWS``): a page that takes it slowly -- a download paused -- would hold a build's rename onto it past
