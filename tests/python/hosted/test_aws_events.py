@@ -12,7 +12,7 @@ import unittest
 from typing import Any
 
 from tests.python.hosted.aws_fakes import MESSAGE_BYTES, ClientError, FakeSockets
-from tests.python.hosted.aws_service import FACTS, Service, payload
+from tests.python.hosted.aws_service import FACTS, VOUCH, Service, payload
 
 from cad._viewer.home import parse_place
 from cad_fun import events
@@ -41,13 +41,16 @@ class Sockets(Service):
         self.made = 0
 
     def connect(self, *, token: str | None = None, query: dict[str, str] | None = None,
-                headers: dict[str, str] | None = None, host: str = HOST) -> tuple[str, dict[str, Any]]:
+                headers: dict[str, str] | None = None, host: str = HOST,
+                direct: bool = False) -> tuple[str, dict[str, Any]]:
         """A handshake as API Gateway hands it over, come through CloudFront (the host it was asked for in
-        ``X-Forwarded-Host``): the connection's id and the function's answer. One it admits is open from then on."""
+        ``X-Forwarded-Host``, the origin secret beside it), or with ``direct`` to the WebSocket API's own address: the
+        connection's id and the function's answer. One it admits is open from then on."""
         self.made += 1
         connection = f"connection-{self.made}="
         sent = {"Host": "abc.execute-api.us-east-2.amazonaws.com", "X-Forwarded-Host": host,
-                "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==", **(headers or {})}
+                "Sec-WebSocket-Version": "13", "Sec-WebSocket-Key": "AAAAAAAAAAAAAAAAAAAAAA==",
+                **({} if direct else {"X-Cad-Origin-Secret": VOUCH}), **(headers or {})}
         if token is not None:
             sent["Authorization"] = f"Bearer {token}"
         answered = self.socket.route({
@@ -180,10 +183,21 @@ class HandshakeTest(unittest.TestCase):
         asked = service.app.who.ask
         service.app.who.ask = lambda request: seen.append(dict(request.headers)) or asked(request)
         connection, answered = service.connect(token=service.token("alice"), headers={
-            "X-Viewer-Address": "192.0.2.99", "X-Cad-Origin-Secret": "anything"})
+            "X-Viewer-Address": "192.0.2.99"})
         self.assertEqual(answered, {"statusCode": 200})
         self.assertNotIn("x-viewer-address", seen[0])
         self.assertNotIn("x-cad-origin-secret", seen[0])
+
+    def test_a_handshake_that_did_not_come_through_cloudfront_is_refused_first(self) -> None:
+        service = Sockets()
+        token = service.token("alice")
+        for headers in ({}, {"X-Cad-Origin-Secret": "guessed"}):
+            with self.subTest(headers=headers):
+                _, answered = service.connect(token=token, direct=True, headers=headers)
+                self.assertEqual(answered["statusCode"], 403)
+                self.assertIn("not the service's", json.loads(answered["body"])["error"])
+        self.assertEqual(service.connect(direct=True)[1]["statusCode"], 403)  # before who is asking
+        self.assertEqual(service.api.open, set())
 
     def test_an_address_names_nothing_but_the_token(self) -> None:
         service = Sockets()
@@ -202,7 +216,7 @@ class HandshakeTest(unittest.TestCase):
                 _, answered = service.connect(query={"token": token}, headers={"Origin": origin})
                 self.assertEqual(answered["statusCode"], 403)
                 self.assertIn(f"a page of {origin} may not open", json.loads(answered["body"])["error"])
-        # Its own: the host CloudFront was asked for, or the API's own where it is asked directly; and no page at all.
+        # Its own: the host CloudFront was asked for, or the API's own (as Host); and no page at all.
         for headers in ({"Origin": f"https://{HOST}"}, {"Origin": f"https://{HOST}:443"},
                         {"Origin": "https://abc.execute-api.us-east-2.amazonaws.com"}, {}):
             with self.subTest(headers=headers):
