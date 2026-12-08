@@ -70,12 +70,12 @@ LOCAL = {"urdf": "a robot description", "srdf": "a robot description", "mjcf": "
 
 
 def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
-    from cad._cli.engine_verbs import _LINKED
+    from cad._cli.engine_verbs import _OWN_PAGE
     from cad._cli.parser import parser as command_parser
 
     parser = command_parser(prog=prog, description=DESCRIPTION)
     parser.add_argument("files", nargs="+", metavar="FILE",
-                        help="a document's file: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF" + _LINKED)
+                        help="a document's file: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF" + _OWN_PAGE)
     parser.add_argument("--name", metavar="NAME",
                         help="its name in the account (parts/bracket.xbf), of one FILE; by default its path under its "
                              "project, after the project folder's name")
@@ -132,15 +132,20 @@ def _retry(prog: str, words: list[str]) -> str:
 
 
 def _target(target: str) -> tuple[str, str]:
-    """What FILE names, as ``(the file's canonical path, its type's id)``: a link this computer's copy of what it
-    names (``engine_verbs.linked``), else a path read from this folder. Refused by the failure contract, as ``cad viewer`` refuses a FILE, where it is no file the
-    remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
+    """What FILE names, as ``(the file's canonical path, its type's id)``: a link to a page of this computer's viewer
+    the file it shows (``engine_verbs.linked``), else a path read from this folder. A document's link is refused: it
+    is in the account already, and a push takes a file of this computer's. Refused by the failure contract, as
+    ``cad viewer`` refuses a FILE, where it is no file the remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
     file of no document type, a robot description and a KiCad file (``LOCAL``)."""
     from cad._engine.ids import canonical
     from cad.registry import type_of
     from cad._cli.errors import Failure
+    from cad._cli import remote
     from cad._cli.engine_verbs import linked
 
+    if remote.names(target):
+        raise remote.here(target, "cad push", "a file of this computer's, and makes it the document's next version "
+                          "by its name (--name)")
     target = str(linked(target))
     script = target.partition("::")[0]
     if script.lower().endswith(".py"):

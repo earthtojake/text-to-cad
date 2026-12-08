@@ -146,8 +146,12 @@ FILE`, `cad snapshot FILE OUT.png`, `cad dfm FILE`, `cad fea FILE`. A verb a typ
 naming the types that have it. A tool's own checks are its integration's: `cad kicad drc BOARD`, `cad kicad erc
 SCHEMATIC`, `cad mujoco check MODEL.xml`. A model builds by `cad build MODEL.py::model`, and is given by its `.xbf`,
 which its build writes and prints. Wherever a
-command takes a document it takes a file or a link (a page of the viewer, a cad.fun page), never a bare id, and no
-text asks for one.
+command takes a document it takes a file or a link, never a bare id, and no text asks for one. A path is on this
+computer and a document's link is on cad.fun: a link to a page of this computer's viewer is the file that page
+shows, and a document's link (`https://cad.fun/p/<id>`) is the document there, where `cad inspect`, `cad snapshot`,
+`cad export` and `cad dfm` given one then run, as the signed-in account, and answer here; it never stands for a file
+of this computer's, and `cad clone LINK` writes its files here. `cad build --remote FILE.py` builds a script
+there.
 
 A spelling 0.11 had runs nothing now: it answers in one line with the one that does it, and exits 2
 (`'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`).
@@ -174,6 +178,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad delete <id> [--yes] [--dry-run]`: cad's own copy of a document deleted, asked first | `cad delete PATH`: what this computer keeps of the file (or of the project whose folder it is) forgotten, no file touched and nothing asked. An id is no path, and is refused as a path this computer keeps nothing of; `--dry-run` is an unrecognized argument, and `--yes` with a path is refused in one line (it is `cad delete LINK`'s, which deletes an account's document on `cad.fun`) |
 | none: the home's lists were the page's alone | `cad list [recents\|starred\|projects\|FOLDER] [-q WORDS] [--json]`: what the viewer's home lists, read with no viewer running; `--remote`: the signed-in account's documents on `cad.fun` |
+| none: every build and every read ran on this computer | `cad build --remote FILE.py[::MODEL] [--name NAME]`: one script built on `cad.fun`, its document committed to the signed-in account and its link printed; and `cad inspect\|snapshot\|export\|dfm LINK ...`: the command run on `cad.fun` for the document the link names, its answer and its files here. Ctrl-C cancels either there |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step`: a bare id is refused as any word that is no file is |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
@@ -343,7 +348,8 @@ It never signs in. `cad_view` and `cad_screenshot` are gone.
 | `cad_inspect {"source", "ref"?, "query"?}`, its answer `{"inspection": ...}` with the summary's `text` | The same three, and every other option of `cad inspect` (`interference`, `pose`, `sweep`, `fit`, `min_volume`, `ranges`, `step`, `clearance`, `joint`, `verbose`, `strict`, `packages`, `urdf`); its answer is `cad inspect --json`'s object, no `text` |
 | `cad_snapshot {"source", "output"}` or `{"packet"}` (an object or its path), with `display`, `camera` and `pose` an object or a string, `annotation` and `measurements` an object, a list or a path | `{"source", "dst"}` (`output` is `dst`) or `{"job"}` (`packet` is `job`, its JSON or its path; `out` the folder its outputs go to), with `cad snapshot`'s options, each a string as the command takes it (an object as its JSON); `preview` is new |
 | `cad_export {"source", "destinations": [...]}`, up to 32 at once | `{"source", "dst"}`: one destination a call, as `cad export`; `as`, `tolerance`, `angle` and `zero` as its options |
-| No build tool | `cad_build {"source": "/abs/arm.py::arm"}`, which is `cad build` |
+| No build tool | `cad_build {"source": "/abs/arm.py::arm"}`, which is `cad build`; with `remote` (and `name`), `cad build --remote` |
+| No tool ran CAD work anywhere but on this computer | `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm` given a document's link as `source` run on `cad.fun`, as their commands do; `dst` stays a path of this computer's |
 | No manufacturing check | `cad_dfm {"source"}` with `cad dfm`'s options (`process`, `material`, `strict` and each process's) |
 | No tool listed what the home shows | `cad_list {"place"?, "search"?, "remote"?}`, which is `cad list`: Recents, Starred, the projects or a project's folder, as the home reads it; with `remote`, the signed-in account's documents |
 | No tool forgot a file | `cad_delete {"source"}`, which is `cad delete`: what this computer keeps of the file or the project forgotten; it deletes no file. Given a document's link and `yes`, it deletes that document of the account's instead, so its annotations say the most it does (`destructiveHint` true) |

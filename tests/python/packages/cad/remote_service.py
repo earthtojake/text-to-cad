@@ -3,7 +3,12 @@ stand-ins for its clients (``tests.python.hosted.aws_service``, ``aws_fakes``), 
 computer -- its API's, each request handed to the function as the HTTP API hands it one, and one standing in for the
 store its signed links name, at another origin (another port), as the real one is. So ``cad push``, ``cad clone``,
 ``cad list --remote``, ``cad delete LINK`` and ``cad login`` are held to what the service answers, not to a copy of
-it.
+it. So are the tasks a command starts there (``cad build --remote``, a verb on a document's link): the service's
+own tasks over the stand-ins (``tests.python.hosted.aws_tasks.TaskService``), and the CAD functions' side run by
+their own handler (``cad_fun.work.function.handle``) while a request waits on a task, as a function would run it
+meanwhile -- with a command that stands in for ``cad`` where a test wants no kernel (``stand_in``: it answers each
+verb as the command does, its JSON's shape the command's own), or with this Python itself (``Remote.real``), which
+runs the command. ``hold`` keeps the functions from running, as a remote too busy to start one, until ``release``.
 
 Both servers keep every request they saw, with its headers (``seen``, ``stored``): a test reads there that the
 account's bearer never reached the store. ``fault`` makes the next matching request answer as a test says, once: a
@@ -17,15 +22,19 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import stat
+import sys
+import tempfile
 import threading
 import uuid
 import time
 from collections.abc import Callable
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urlencode, urlsplit
 
-from tests.python.hosted import aws_service
+from tests.python.hosted import aws_service, aws_tasks
 
 FORM = "application/x-www-form-urlencoded"
 #: A fault's answer: its status, its headers and its body.
@@ -79,9 +88,153 @@ class _Http:
         self.http.server_close()
 
 
+# What a stood-in run starts in place of Python where it runs a verb (``python -P -m cad._cli <verb> ...``): the
+# verb's own answer, in the shape the command gives it, and the files it writes; a build is the service's own
+# stand-in's (``aws_tasks.stub_python``). What a verb's words say picks the answer a test asks for.
+_VERBS = r'''
+import json, os, runpy, sys
+from pathlib import Path
+
+args = sys.argv[1:]
+assert args[:2] == ["-P", "-m"], args
+module, rest = args[2], args[3:]
+if module != "cad._cli":
+    sys.argv = [UPSTREAM, *args]
+    runpy.run_path(UPSTREAM, run_name="__main__")
+    raise SystemExit(0)
+here = Path.cwd()
+with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as out:
+    out.write(json.dumps({"module": module, "argv": rest, "cwd": os.getcwd(),
+                          "found": sorted(path.relative_to(here).as_posix() for path in here.rglob("*")
+                                          if path.is_file())}) + "\n")
+verb, source = rest[0], rest[1]
+assert rest[-1] == "--json", rest
+options = {word.partition("=")[0]: word.partition("=")[2] for word in rest[2:-1] if word.startswith("--")}
+flags = [word for word in rest[2:-1] if word.startswith("--")]
+positional = [word for word in rest[2:-1] if not word.startswith("--")]
+document = str(here / source)
+
+def say(found, code=0, compact=False):
+    print(json.dumps(found, separators=(",", ":")) if compact else json.dumps(found), flush=True)
+    sys.exit(code)
+
+def check(ok, summary, findings=(), status=None, measurements=None):
+    return {"ok": ok, "path": document, "findings": list(findings), "summary": summary,
+            "measurements": measurements or {}, "status": status or ("ok" if ok else "failed"), "reason": None}
+
+def drawn(output, camera="iso"):
+    Path(output).parent.mkdir(parents=True, exist_ok=True)
+    Path(output).write_bytes(PNG)
+    return {"document": document, "ok": True, "output": str(Path(output).resolve()),
+            "width": int(options.get("--width") or 1600), "height": int(options.get("--height") or 1200),
+            "camera": camera, "projection": "orthographic", "displayMode": options.get("--display") or "solid",
+            "preview": "--preview" in flags, "parts": 1, "instances": 1, "unmeshed": {}, "pose": None,
+            "exploded": None, "renderer": "software", "samples": 8, "timings": {"totalMs": 250}, "bytes": len(PNG)}
+
+if not (here / source).is_file():
+    say({"ok": False, "error": f"no such file: {source}", "reason": "not_found"}, 2)
+if verb == "inspect":
+    if "--interference" in flags:
+        print("the interference check said this on stderr", file=sys.stderr)
+        say(check(True, f"OK {Path(source).stem}: no two parts share volume (1 part at 1 pose)",
+                  measurements={"parts": 1, "fits": options.get("--fit")}), compact=True)
+    if "--ranges" in flags:
+        say(check(True, "1 joint swept against the parts' surfaces at 1 deg or mm a step, 0.3 mm clearance, in 0.1 s: "
+                        "nothing written",
+                  measurements={"joints": [{"joint": "elbow", "unit": "deg", "lower": -90.0, "upper": 45.0,
+                                            "range": [-90.0, 45.0], "swept": True}], "step": 1.0,
+                                "clearance": 0.3}), compact=True)
+    if positional:
+        ref = positional[0]
+        if ref == "#none":
+            say({"ok": False, "error": f"{source} has nothing {ref} names", "reason": "invalid_argument"}, 2)
+        say({"ref": ref.lstrip("#"), "parts": 1, "volume": 4800.0, "query": options.get("--query")})
+    name = Path(source).stem
+    say({"summary": {"name": name, "state": {"state": "file", "path": document},
+                     "parts": {"occurrences": 1, "distinct": 1, "root": name},
+                     "bounds": {"min": [-20.0, -10.0, -3.0], "max": [20.0, 10.0, 3.0], "size": [40.0, 20.0, 6.0]},
+                     "volume": 4800.0, "inverted": [], "materials": [], "mass": None, "unweighed": [],
+                     "untextured": [], "joints": [], "couplings": [], "states": [], "sequences": [],
+                     "animations": [], "parameters": [], "files": [document]},
+         "closure": {"schema": "cadgen.engine closure/4", "source": {"kind": "script", "path": name + ".py"}}})
+if verb == "snapshot":
+    if "--job" in options:
+        job = json.loads(options["--job"])
+        jobs = job if isinstance(job, list) else job.get("jobs") or [job]
+        pictures = []
+        for each in jobs:
+            assert "input" not in each, each
+            for output in each.get("outputs") or [{}]:
+                assert "path" not in output, output
+                label = output.get("label") or "picture"
+                pictures.append(drawn(here / ".out" / f"{Path(source).stem}-{label}.png", output.get("camera", "iso")))
+        say({"ok": True, "pictures": pictures, "timings": {"totalMs": 500}})
+    say(drawn(positional[0], options.get("--camera") or "iso"))
+if verb == "export":
+    Path(positional[0]).parent.mkdir(parents=True, exist_ok=True)
+    Path(positional[0]).write_bytes(STEP)
+    say({"ok": True, "source": document,
+         "files": [{"path": str(Path(positional[0]).resolve()), "kind": options["--as"], "bytes": len(STEP),
+                    "seconds": 0.02, "written": True}]})
+if verb == "dfm":
+    process = options.get("--process")
+    if options.get("--tools") == "nonsense":
+        say({"ok": False, "error": "--tools is end mill diameters in millimetres, comma separated (3,6,10), not "
+                                   "'nonsense'", "reason": "invalid_argument", "status": "usage"}, 2, True)
+    if options.get("--material") == "glass":
+        finding = {"severity": "error", "code": "cnc.wall_thin", "message": "a wall of 0.2 mm is under the 0.8 mm a "
+                   "mill leaves standing", "location": "walls", "hint": "thicken it", "items": [], "rule": None,
+                   "value": 0.2, "limit": 0.8, "unit": "mm", "op": None, "source": None, "refs": []}
+        say(check(False, f"FAILED {document}: cnc 3-axis milling: 1 blocking finding(s)", [finding]), 1, True)
+    if process is None:
+        say({"ok": False, "error": "the part declares no process: give --process", "reason": "not_measured",
+             "status": "not_checked"}, 3, True)
+    say(check(True, f"OK {document}: {process} 3-axis milling: 1 part(s), 4800 mm3",
+              measurements={"process": process}), compact=True)
+raise SystemExit(f"no stand-in for cad {verb}")
+'''
+
+
+def stand_in(folder: Path) -> tuple[str, Path]:
+    """A command that stands in for Python where a run starts ``cad``, made in ``folder``: the service's own stand-in
+    for a build (``aws_tasks.stub_python``), and for a verb one that answers as the command does (``_VERBS``); and
+    the log each start is appended to (``aws_tasks.starts``)."""
+    _upstream, log = aws_tasks.stub_python(folder)
+    program = folder / "verbs.py"
+    program.write_text(f"PNG = {aws_tasks.PNG!r}\nSTEP = {aws_tasks.STEP!r}\nUPSTREAM = {str(folder / 'stub.py')!r}\n"
+                       + _VERBS, encoding="utf-8")
+    command = folder / "python-verbs"
+    command.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{program}" "$@"\n', encoding="utf-8")
+    command.chmod(command.stat().st_mode | stat.S_IXUSR)
+    return str(command), log
+
+
+class _Carry(aws_tasks.FakeCarry):
+    """The functions' reads of a task's links, which this remote signs at its own store's address: asked of the
+    stand-in bucket as the link it stands for."""
+
+    def __init__(self, s3: Any, store: str) -> None:
+        super().__init__(s3)
+        self.store = store
+
+    def _signed(self, url: str) -> str:
+        if not url.startswith(self.store + "/"):
+            return url
+        parts = urlsplit(url)
+        bucket, _, key = parts.path.lstrip("/").partition("/")
+        return f"https://{bucket}.s3.example/{key}?{parts.query}"
+
+    def fetch(self, url: str, path: Path) -> int:
+        return super().fetch(self._signed(url), path)
+
+    def exists(self, url: str) -> bool:
+        return super().exists(self._signed(url))
+
+
 class Remote:
-    """The service (``service``: ``aws_service.Service``, its origin this remote's ``url``) and the store its links
-    name (``store_url``), each behind a server of this computer's."""
+    """The service (``service``: ``aws_tasks.TaskService``, its origin this remote's ``url``) and the store its links
+    name (``store_url``), each behind a server of this computer's; and the CAD functions' side, run while a request
+    waits on a task (``_meanwhile``) by the stand-in command, or by Python itself once ``real`` is set."""
 
     def __init__(self) -> None:
         self.lock = threading.Lock()
@@ -96,7 +249,16 @@ class Remote:
         self._api = _Http(self._answer)
         self._store = _Http(self._stored)
         self.url, self.store_url = self._api.url, self._store.url
-        self.service = aws_service.Service(origin=self.url)
+        self.service = aws_tasks.TaskService(origin=self.url)
+        self.service.carry = _Carry(self.service.s3, self.store_url)
+        self.service.sleeping.append(self._meanwhile)
+        #: Whether the functions are kept from running (``hold``), and what each run that ended answered.
+        self.held = False
+        self.ran: list[dict[str, Any]] = []
+        #: Whether a run starts Python itself, the command and its kernel, in place of the stand-in.
+        self.real = False
+        self._work: tuple[Any, str, Path] | None = None
+        self._folder = tempfile.TemporaryDirectory(prefix="remote-work-")
         signed = self.service.s3.generate_presigned_url
 
         def presigned(operation: str, **given: Any) -> str:
@@ -109,6 +271,44 @@ class Remote:
     def close(self) -> None:
         self._api.close()
         self._store.close()
+        if self._work is not None:
+            self._work[0].kill()
+        self._folder.cleanup()
+
+    # -- the CAD functions' side -----------------------------------------------------------------------------------
+
+    def work(self) -> tuple[Any, str, Path]:
+        """The scratch folder a function runs in, the command it starts as Python, and the stand-in's log."""
+        if self._work is None:
+            from cad_fun.work.runs import Scratch
+
+            root = Path(self._folder.name)
+            (root / "stub").mkdir()
+            python, log = stand_in(root / "stub")
+            source = str(Path(__file__).resolve().parents[4] / "packages" / "cad" / "src")
+            self._work = (Scratch(root / "scratch", extra={"STUB_LOG": str(log), "PYTHONPATH": source}), python, log)
+        return self._work
+
+    def starts(self) -> list[dict[str, Any]]:
+        """Each start of the stand-in command: ``{"module", "argv", "found"}`` (the files it found placed)."""
+        return aws_tasks.starts(self.work()[2])
+
+    def hold(self) -> None:
+        """No function runs a task from now, as on a remote too busy to start one: each stays as it is."""
+        self.held = True
+
+    def release(self) -> None:
+        self.held = False
+
+    def _meanwhile(self) -> None:
+        """What happens while a request waits on a task: each task a function was asked to run is run, to its end,
+        unless they are held -- then a moment passes, so that a client that asks again does not spin."""
+        if self.held or not self.service.invoked:
+            time.sleep(0.005)
+            return
+        scratch, python, _log = self.work()
+        while self.service.invoked:
+            self.ran.append(self.service.run(scratch, sys.executable if self.real else python))
 
     # -- what a test sets up ---------------------------------------------------------------------------------------
 

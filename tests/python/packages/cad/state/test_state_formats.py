@@ -141,8 +141,7 @@ class LibraryFormatTest(_Folders):
         (self.state / "library.json").write_text(json.dumps(golden), encoding="utf-8")
         self.assertEqual(sharing.pushed(str(self.names["plate"]), "https://cad.fun"), before)
         self.assertIsNone(sharing.link_of(before["share"]["link"]))
-        with self.assertRaises(sharing.NoCopy):
-            sharing.copy_of(sharing.Link("https://cad.fun", PUSHED))
+        self.assertEqual(sharing.pushed_as(sharing.Link("https://cad.fun", PUSHED)), [])
         # This release's push of the file keeps its own record in the entry's place, every other field as it was.
         with mock.patch.object(sharing.time, "time", lambda: NOW):
             self.assertEqual(sharing.change({"remote": sharing.remote_record(
@@ -164,9 +163,9 @@ class LibraryFormatTest(_Folders):
                          {"id": PUSHED, "name": "plate.xbf", "version": "5" * 64})
         self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["origin"],
                          {"link": f"https://cad.fun/p/{CLONED}", "owned": True, "id": CLONED, "name": "copy.xbf"})
-        # A link names the copy this computer keeps of it: the file pushed, and the file a clone wrote.
-        self.assertEqual([sharing.copy_of(sharing.link_of(f"https://cad.fun/p/{ident}")) for ident in (PUSHED, CLONED)],
-                         [str(self.names["plate"]), str(self.names["copy"])])
+        # The file this computer pushed as a document is found by the document's link: what a delete of it drops.
+        self.assertEqual([sharing.pushed_as(sharing.link_of(f"https://cad.fun/p/{ident}")) for ident in (PUSHED, CLONED)],
+                         [[str(self.names["plate"])], []])
         # A change that leaves it as it is writes nothing; another keeps every field it does not change.
         before = (self.state / "library.json").stat().st_mtime_ns
         library.update(lambda data: None)

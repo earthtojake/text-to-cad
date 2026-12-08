@@ -132,6 +132,28 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         self.assertFalse(local["cad_export"]["annotations"]["readOnlyHint"])
         self.assertTrue(local["cad_inspect"]["annotations"]["readOnlyHint"])
 
+    def test_a_local_tool_runs_on_the_remote_where_its_call_asks_and_says_it_may(self) -> None:
+        """A verb given a document's link runs on the remote, and a build with ``remote`` builds there: the same
+        tools, their command's own words, each saying that it may reach past this computer; hosted, a tool reads the
+        account's files and reaches nowhere else."""
+        local = {tool["name"]: tool for tool in catalog.listed("local")}
+        hosted = {tool["name"]: tool for tool in catalog.listed("hosted")}
+        build = local["cad_build"]["inputSchema"]["properties"]
+        self.assertEqual((build["remote"]["type"], build["name"]["type"]), ("boolean", "string"))
+        self.assertEqual(command_line("cad_build", {"source": "/models/arm.py::arm", "remote": True,
+                                                    "name": "parts/arm.py"}),
+                         ["build", "/models/arm.py::arm", "--remote", "--name=parts/arm.py", "--json"])
+        self.assertIn("With remote true the script is built on cad.fun", local["cad_build"]["description"])
+        link = "https://cad.fun/p/0a1b2c3d-0000-4000-8000-00000000000a"
+        self.assertEqual(command_line("cad_export", {"source": link, "dst": "/models/arm.step"}),
+                         ["export", link, "/models/arm.step", "--json"])
+        for name in ("cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"):
+            self.assertTrue(local[name]["annotations"]["openWorldHint"], name)
+            if name in hosted:
+                self.assertFalse(hosted[name]["annotations"]["openWorldHint"], name)
+                self.assertIn("a document's link (https://cad.fun/p/<id>)",
+                              local[name]["inputSchema"]["properties"]["source"]["description"])
+
     def test_cad_list_reads_the_home_or_the_account_and_cad_delete_forgets_a_path_and_deletes_a_link(self) -> None:
         local = {tool["name"]: tool for tool in catalog.listed("local")}
         self.assertEqual(local["cad_list"]["inputSchema"]["properties"].keys(), {"place", "remote", "search"})

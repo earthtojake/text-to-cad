@@ -156,7 +156,7 @@ def _seconds(after: str | None) -> float:
 
 
 def _once(origin: str, method: str, path: str, data: bytes | None, headers: dict[str, str],
-          timeout: float) -> Answer:
+          timeout: float, most: int = ANSWER_BYTES) -> Answer:
     import http.client
     import urllib.error
     import urllib.request
@@ -165,9 +165,10 @@ def _once(origin: str, method: str, path: str, data: bytes | None, headers: dict
     try:
         try:
             with opened(request, timeout) as answer:
-                return Answer(answer.status, _parsed(answer.read(ANSWER_BYTES)), answer.headers)
+                return Answer(answer.status, _parsed(answer.read(most)), answer.headers)
         except urllib.error.HTTPError as refusal:
-            return Answer(refusal.code, _parsed(refusal.read(ANSWER_BYTES)), refusal.headers)
+            with refusal:  # its connection closed here, not whenever the refusal is collected
+                return Answer(refusal.code, _parsed(refusal.read(most)), refusal.headers)
     except TimeoutError:
         raise Unreachable(f"{host(origin)} did not answer within {timeout:g} seconds") from None
     except urllib.error.URLError as error:
@@ -186,11 +187,12 @@ def _parsed(raw: bytes) -> dict[str, Any] | None:
 
 def call(origin: str, method: str, path: str, *, form: dict[str, str] | None = None, body: Any = None,
          data: bytes | None = None, headers: dict[str, str] | None = None, token: str | None = None,
-         timeout: float | None = None, waits: int = WAITS, sleep: Callable[[float], None] = time.sleep) -> Answer:
+         timeout: float | None = None, waits: int = WAITS, sleep: Callable[[float], None] = time.sleep,
+         most: int = ANSWER_BYTES) -> Answer:
     """One request of the remote, at ``<origin><path>``: a form (``form``), JSON (``body``) or bytes (``data``, with
     the ``headers`` that say them) sent, with ``token`` as its bearer; asked again after each 429's ``Retry-After``,
     ``waits`` times at most and never past ``LONGEST_WAIT``. A refusal whose answer is no JSON object, as a proxy's
-    is, is ``Unreachable``."""
+    is, is ``Unreachable``. An answer is read to ``most`` bytes."""
     headers = {"Accept": "application/json", **(headers or {})}
     if form is not None:
         data = urlencode(form).encode("ascii")
@@ -201,7 +203,7 @@ def call(origin: str, method: str, path: str, *, form: dict[str, str] | None = N
     if token:
         headers["Authorization"] = f"Bearer {token}"
     for attempt in range(waits + 1):
-        answer = _once(origin, method, path, data, headers, TIMEOUT_SECONDS if timeout is None else timeout)
+        answer = _once(origin, method, path, data, headers, TIMEOUT_SECONDS if timeout is None else timeout, most)
         wait = _seconds(answer.headers.get("Retry-After") if answer.headers is not None else None)
         if answer.status != 429 or attempt == waits or wait > LONGEST_WAIT:
             break
@@ -294,15 +296,16 @@ def credential(origin: str, *, timeout: float | None = None, now: Callable[[], f
 def request(method: str, path: str, *, origin: str | None = None, body: Any = None, data: bytes | None = None,
             headers: dict[str, str] | None = None, timeout: float | None = None,
             sleep: Callable[[float], None] = time.sleep, now: Callable[[], float] = time.time,
-            under: str = "/v1") -> Answer:
+            under: str = "/v1", waits: int = WAITS, most: int = ANSWER_BYTES) -> Answer:
     """A request of the remote as the signed-in account: ``path`` under ``<origin>/v1``, the account's own routes, or
     under another root of it (``under``: ``/api``, the documents' API), JSON (``body``) or bytes (``data``, with their
-    ``headers``) sent (``call``)."""
+    ``headers``) sent (``call``); a 429 waited out ``waits`` times at most (none: the refusal is the answer)."""
     from cad._state.services import remote_url
 
     origin = origin or remote_url()
     given = credential(origin, timeout=timeout, now=now)
-    sent = {"body": body, "data": data, "headers": headers, "timeout": timeout, "sleep": sleep}
+    sent = {"body": body, "data": data, "headers": headers, "timeout": timeout, "sleep": sleep, "waits": waits,
+            "most": most}
     answer = call(origin, method, f"{under}{path}", token=given.token, **sent)
     if answer.status != 401:
         return answer
@@ -317,7 +320,7 @@ def request(method: str, path: str, *, origin: str | None = None, body: Any = No
 
 
 def account(origin: str, token: str, *, timeout: float | None = None) -> dict[str, Any]:
-    """``GET /v1/account`` as ``token``: the account and its usage. Raises ``Unreachable``, and the
+    """``GET /v1/account`` as ``token``: the account, who it is and how it signs in. Raises ``Unreachable``, and the
     ``signin_required`` failure for a token the remote refuses."""
     answer = call(origin, "GET", "/v1/account", token=token, timeout=timeout)
     if answer.status == 401:
@@ -338,13 +341,14 @@ def via(found: dict[str, Any]) -> str | None:
 
 def summary(*, seconds: float = STATUS_SECONDS) -> tuple[dict[str, Any], str | None]:
     """``cad status``'s account: the remote, whether a sign-in is kept or ``CAD_TOKEN`` set, the account, its store,
-    and its usage as the remote says it (``{"plan", "limits", "usage"}``; None where it was not read, beside why).
-    Who is signed in is read from ``account.json``; the remote is asked within ``seconds`` at most, on a thread of its
-    own, so a keychain or a network that hangs never holds the command. Never raises."""
+    and whether the remote answered for it (``confirmed``; where it did not, beside it why). Who is signed in is read
+    from ``account.json``; the remote is asked within ``seconds`` at most, on a thread of its own, so a keychain or
+    a network that hangs never holds the command. Never raises. The remote keeps no plan, limit or usage of an
+    account, and none is said."""
     from cad._state.services import remote_url
 
     origin = remote_url()
-    found: dict[str, Any] = {"remote": origin, "signedIn": False, "store": None, "usage": None}
+    found: dict[str, Any] = {"remote": origin, "signedIn": False, "store": None, "confirmed": False}
     env = env_token(origin)
     if env:
         found.update(signedIn=True, store="env")
@@ -367,7 +371,7 @@ def summary(*, seconds: float = STATUS_SECONDS) -> tuple[dict[str, Any], str | N
             asked["account"] = account(origin, given.token, timeout=timeout)
         except Failure as failure:
             asked["why"] = str(failure)
-        except Exception as error:  # noqa: BLE001 - said as usage not read, never as a failure of the command
+        except Exception as error:  # noqa: BLE001 - said as not confirmed, never as a failure of the command
             asked["why"] = str(error) or type(error).__name__
         asked["seconds"] = time.monotonic() - started
 
@@ -382,5 +386,5 @@ def summary(*, seconds: float = STATUS_SECONDS) -> tuple[dict[str, Any], str | N
     remote = asked["account"]
     if env:
         found.update(id=remote.get("id"), email=remote.get("email"), via=via(remote))
-    found["usage"] = {"plan": remote.get("plan"), "limits": remote.get("limits"), "usage": remote.get("usage")}
+    found["confirmed"] = True
     return found, None

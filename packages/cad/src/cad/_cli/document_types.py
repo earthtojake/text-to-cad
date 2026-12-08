@@ -894,18 +894,19 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
     if document_type == "urdf":
         return linked_source(_urdf_parser(prog))
     if operation == "interference":
-        return linked_source(_interference_parser(document_type, prog))
+        return linked_source(_interference_parser(document_type, prog), remote=True)
     from cad._cli.from_function import generated_parser
 
     return linked_source(flagged(generated_parser((document_type, operation), prog=prog),
-                                 "ranges" if operation == "ranges" else None))
+                                 "ranges" if operation == "ranges" else None), remote=operation in ("dfm", "ranges"))
 
 
 def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[str], None], *,
                  documents: bool = True) -> argparse.ArgumentParser:
     """``parser`` reading its source (``named``) as it was typed, then, where its files are a document type's
-    (``documents``), as the file a link names (``engine_verbs.linked``): ``refuse`` is given it as a refusal says it,
-    never by a link's query (``web_link``), and the operation the path."""
+    (``documents``), as the file a link to a page of this computer's viewer shows (``engine_verbs.linked``, which
+    refuses a document's link: it names no file here): ``refuse`` is given it as a refusal says it, never by a link's
+    query (``web_link``), and the operation the path."""
     from cad._cli.engine_verbs import linked
     from cad._engine.addresses import web_link
 
@@ -916,7 +917,7 @@ def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, named, None)
         if source is not None:
-            source = str(linked(str(source)) if documents else source)
+            source = str(linked(str(source), command=parser.prog) if documents else source)
             refuse(web_link(source) or source)
             setattr(parsed, named, Path(source))
 
@@ -924,14 +925,16 @@ def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[
     return parser
 
 
-def linked_source(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+def linked_source(parser: argparse.ArgumentParser, *, remote: bool = False) -> argparse.ArgumentParser:
     """``parser`` with its source, its first positional, said as every command that takes a document says it: after
-    the files it takes, a link (``engine_verbs._LINKED``)."""
-    from cad._cli.engine_verbs import _LINKED
+    the files it takes, a link to a page of this computer's viewer (``engine_verbs._OWN_PAGE``), and, of a verb that
+    runs on the remote for one (``remote``), a document's link (``engine_verbs._LINKED``)."""
+    from cad._cli.engine_verbs import _LINKED, _OWN_PAGE
 
+    said = _LINKED if remote else _OWN_PAGE
     source = next(action for action in parser._actions if not action.option_strings)  # noqa: SLF001
-    if source.help and _LINKED not in source.help:
-        source.help = source.help.rstrip(". ") + _LINKED
+    if source.help and _OWN_PAGE not in source.help:
+        source.help = source.help.rstrip(". ") + said
     return parser
 
 
@@ -944,8 +947,8 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
     """``parser`` (the command's, ``cad._cli.parser``) with the check that the source it reads
     as ``attribute`` is the type's and is there (``_refuse_other_type``): a source of another type, and a file
     that is not there, are the command line's failures, said the same for every type before anything runs. A source
-    that is a link is the file it names from then on, and refused where this computer has none
-    (``engine_verbs.linked``)."""
+    that is a link to a page of this computer's viewer is the file it shows from then on; a document's link, which
+    names no file here, is refused (``engine_verbs.linked``)."""
 
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, attribute, None)
@@ -953,14 +956,14 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
         from cad._engine.addresses import web_link
 
         if isinstance(source, str):
-            # A link: the file it names on this computer (``engine_verbs.linked``).
-            source = linked(source)
+            # A page of this computer's viewer: the file it shows (``engine_verbs.linked``).
+            source = linked(source, command=parser.prog)
             setattr(parsed, attribute, source)
         if source is not None:
             _refuse_other_type(document_type, operation, web_link(str(source)) or str(source))
 
     parser.checks.append(check)  # type: ignore[attr-defined]
-    return linked_source(parser)
+    return linked_source(parser, remote=operation in ("export", "inspect", "snapshot", "dfm", "interference", "ranges"))
 
 
 def _refuse_other_type(document_type: str, operation: str, source: str) -> None:

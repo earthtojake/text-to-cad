@@ -22,10 +22,11 @@ written as the document's read lists them, each by the redirect its file route a
 model's ``.xbf`` alone, the file it is of and the step that shows it said, nothing run, a folder that holds files
 refused, a document gone said, every name refused that would land outside its folder, a file that arrives as other
 bytes writing nothing, the file kept in the library with the link it came from, and a link of another origin cloned
-with none of the account's credentials sent there. A link wherever cad takes a document: the file this computer
-pushed as it, else its clone's copy of it, else refused in one line naming the clone to make. ``cad list --remote``
-prints the account's home as the local list prints this computer's, and ``cad delete LINK`` deletes the account's
-document once it has a yes. The fixtures are made in a temporary folder.
+with none of the account's credentials sent there. A link is on the remote, on the computer that pushed its
+document and on one that cloned it too: what works on a file of this computer's refuses it, naming the clone
+(``test_remote_work.py`` holds the verbs that run there). ``cad list --remote`` prints the account's home as the
+local list prints this computer's, and ``cad delete LINK`` deletes the account's document once it has a yes, and
+drops this computer's record of the push. The fixtures are made in a temporary folder.
 """
 
 from __future__ import annotations
@@ -481,7 +482,7 @@ class PushTest(unittest.TestCase):
         self.assertEqual(sharing.answer({"op": "share", "token": "t", "set": "off"})["ok"], True)
         self.assertEqual(sharing.settings()["on"], False)
         self.assertEqual(sharing.answer({"op": "share", "set": "on", "agree": True}),
-                         {"failed": "a change of what sharing keeps is one of set, agree, remote or origin"})
+                         {"failed": "a change of what sharing keeps is one of set, agree, remote, origin or forget"})
         self.assertEqual(sharing.answer({"op": "share", "remote": {"path": "/a.stl", "origin": "https://cad.fun",
                                                                    "id": "A" * 22, "name": "a.stl", "revision": 1}}),
                          {"failed": "not a push's record"})  # an earlier protocol's: no document's id, no version
@@ -720,37 +721,28 @@ class PushTest(unittest.TestCase):
         self.assertEqual(here.returncode, 0, here.stdout + here.stderr)
         self.assertEqual(json.loads(here.stdout)["file"], str(place / "tetra" / "tetra.stl"))
 
-    def test_a_link_names_the_file_pushed_else_the_copy_its_clone_wrote(self) -> None:
-        """Wherever cad takes a document, a document's link is this computer's copy of it: the file it pushed as that
-        document; else, its record gone and the link cloned here, the copy the clone wrote; a ref's selector the same
-        in either. A link this computer has no copy of, its clone's folder since gone too, is refused in one line
-        naming the clone to make."""
-        import build123d as bd
-
-        step = self.base / "parts" / "block.step"
-        bd.export_step(bd.Box(10, 6, 4), str(step))
-        link = self.shared(target="parts/block.step")["link"]
-
-        def cad(*args: str) -> Any:
-            return viewer_service.run([sys.executable, "-m", "cad._cli", *args, "--json"], env=self.env(), cwd=self.base)
-
-        pushed = cad("inspect", link)
-        self.assertEqual(pushed.returncode, 0, pushed.stdout + pushed.stderr)
-        summary = json.loads(pushed.stdout)["summary"]
-        self.assertEqual((summary["state"]["path"], summary["volume"]), (str(step), 240.0))
-        _library(self.state, [])
+    def test_a_link_is_no_file_of_the_computer_that_pushed_or_cloned_it(self) -> None:
+        """A document's link is on the remote, on the computer that pushed the document and on one that cloned it
+        too: a command that works on a file of this computer's refuses it in one line naming the clone, and reads
+        nothing of this computer's in its place."""
+        link = self.shared()["link"]
         place = Path(tempfile.mkdtemp(prefix="linked-", dir=self.base))
         cloned = self.clone(link, "copy", cwd=place)
         self.assertEqual(cloned.returncode, 0, cloned.stdout + cloned.stderr)
-        inspected = cad("inspect", link)
-        self.assertEqual(inspected.returncode, 0, inspected.stdout + inspected.stderr)
-        summary = json.loads(inspected.stdout)["summary"]
-        self.assertEqual((summary["state"]["path"], summary["volume"]), (str(place / "copy" / "block.step"), 240.0))
-        shutil.rmtree(place / "copy")
-        missing = cad("inspect", link)
-        self.assertEqual((missing.returncode, json.loads(missing.stdout)), (2, {
-            "ok": False, "reason": "not_found", "next": [f"cad clone {link}"],
-            "error": f"{link} is a document this computer has no copy of: run `cad clone {link}`."}))
+        self.remote.clear()
+        for words, takes in ((("push", link), "cad push takes a file of this computer's"),
+                             (("fea", link), "cad fea takes a file of this computer's, which it solves here")):
+            with self.subTest(words=words):
+                refused = self.cad(*words, "--json")
+                found = json.loads(refused.stdout)
+                self.assertEqual((refused.returncode, found["reason"], found["next"]),
+                                 (2, "wrong_type", [f"cad clone {link}"]), refused.stdout + refused.stderr)
+                self.assertIn(f"{link} is a document on {self.host}, not a file of this computer's: {takes}",
+                              found["error"])
+        self.assertEqual(self.storage(), [])
+        # The viewer of a link is the link, as it is: its page on the remote, and no page of this computer's.
+        shown = self.cad("viewer", link, "--json")
+        self.assertEqual((shown.returncode, json.loads(shown.stdout)["url"]), (0, link), shown.stderr)
 
     # --- the account's home, and a delete ------------------------------------------------------------------------
 
@@ -825,11 +817,14 @@ class PushTest(unittest.TestCase):
         done = self.cad("delete", link, "--yes")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(done.stdout, f"deleted {self.name} from {self.host}: {link} opens nothing now, for anyone it "
-                                      f"was shared with too; this computer's copy, {tetra}, is untouched, and a push "
-                                      "of it makes a new document\n")
+                                      f"was shared with too; this computer's record of pushing {tetra} as it is "
+                                      "dropped (the file is untouched, and a push of it makes a new document)\n")
         self.assertEqual(self.remote.documents(self.account), [])
         self.assertEqual(self.read(found["id"], None), {"status": 401})
         self.assertEqual(tetra.read_bytes(), STL.encode())
+        # The library's record of that push went with the document; the file's entry, and all else in it, stays.
+        entry = self.entry(tetra)
+        self.assertEqual((entry["path"], "remote" in entry), (str(tetra), False))
         again = self.cad("delete", link, "--yes", "--json")
         self.assertEqual((again.returncode, json.loads(again.stdout)["reason"]), (2, "not_found"))
         # A push of the file makes a new document, of another link.
@@ -838,7 +833,11 @@ class PushTest(unittest.TestCase):
         self.assertNotEqual(anew["link"], link)
         told = json.loads(self.cad("delete", anew["link"], "--yes", "--json").stdout)
         self.assertEqual(told, {"ok": True, "deleted": "document", "remote": self.remote.url, "id": anew["id"],
-                                "link": anew["link"], "name": self.name, "shared": False, "copy": str(tetra)})
+                                "link": anew["link"], "name": self.name, "shared": False, "forgot": [str(tetra)]})
+        # A document this computer pushed no file as: nothing of this computer's to say.
+        other = self.remote.service.document(self.account, {"loose.stl": STL.encode()}, location="loose.stl")
+        told = json.loads(self.cad("delete", f"{self.remote.url}/p/{other['id']}", "--yes", "--json").stdout)
+        self.assertEqual((told["ok"], told["forgot"]), (True, []))
 
     def test_a_delete_of_a_path_forgets_it_here_and_says_the_document_stays(self) -> None:
         found = self.push()
@@ -966,6 +965,7 @@ class PushProtocolTest(unittest.TestCase):
                                               "size": len(files["robot/arm.glb"])})
         self.assertNotIn("shared", commit)  # as the account has it: a new one's is not
         self.assertNotIn("source", commit)
+        self.assertEqual(set(commit), {"name", "kind", "files"})  # no facts and no parameters of the document's go
         read = self.remote.read(pushed.read["id"], self.token)
         self.assertEqual({entry["name"]: entry["version"] for entry in read["files"]},
                          {name: _sha(data) for name, data in files.items()})
@@ -1544,57 +1544,35 @@ class CloneTest(unittest.TestCase):
         self.assertEqual(mine.returncode, 0, mine.stdout + mine.stderr)
         self.assertEqual((json.loads(mine.stdout)["owned"], json.loads(mine.stdout)["shared"]), (True, False))
 
-    def test_a_link_names_the_copy_this_computer_keeps_and_is_refused_where_it_keeps_none(self) -> None:
-        """Wherever cad takes a document, a link of this remote or of cad.fun names this computer's copy of it, as the
-        library holds it: the file it pushed as the document, a selector after it kept; else the file a clone of it
-        wrote, the latest clone of it; and with neither, or a clone whose file is gone, refused in one line naming the
-        clone. Another origin's link names no document."""
+    def test_a_documents_link_is_one_of_this_remote_or_of_cad_fun_and_a_delete_forgets_its_push(self) -> None:
+        """A document's link wherever cad takes a document: of the remote this computer uses or of cad.fun, a
+        selector after it kept; any other text is none. It names no file of this computer's: the library says only
+        which files were pushed as it, which is what a delete of the document drops, every other field kept."""
         from cad._share import sharing
 
         link = self.link
-        refusal = (f"{link} is a document this computer has no copy of: run `cad clone {link}`.",
-                   (f"cad clone {link}",))
         with mock.patch.dict(os.environ, {"CAD_REMOTE_URL": self.remote.url, "CAD_STATE_DIR": str(self.state)}):
-            with self.assertRaises(sharing.NoCopy) as none:
-                sharing.local(f"{link}#plate")
-            self.assertEqual((str(none.exception), none.exception.next), refusal)
+            parsed = sharing.link_of(link)
+            self.assertEqual((sharing.document_link(link), sharing.document_link(f"{link}#plate/face 1")),
+                             ((parsed, None), (parsed, "plate/face 1")))
+            self.assertEqual(sharing.document_link(f"https://cad.fun/p/{self.ident}#plate"),
+                             (sharing.Link("https://cad.fun", self.ident), "plate"))
             for named in (f"https://elsewhere.example/p/{self.ident}", f"{link}.zip", "plate.step#plate", NOBODY,
-                          f"{self.remote.url}/p/{'A' * 22}"):
-                self.assertEqual(sharing.local(named), named)
-            self.assertEqual(sharing.document_link(f"https://cad.fun/p/{self.ident}#plate/face 1"),
-                             (sharing.Link("https://cad.fun", self.ident), "plate/face 1"))
+                          f"{self.remote.url}/p/{'A' * 22}", None):
+                self.assertIsNone(sharing.document_link(named), named)
 
-            # Pushed from here: the file it pushed, by its path; a ref's file JSON-quoted where its path holds a '#'.
             xbf = self.project / "plate.xbf"
             self.recorded(xbf)
-            self.assertEqual((sharing.local(link), sharing.local(f"{link}#plate/face 1", ref=True)),
-                             (str(xbf), f"{xbf}#plate/face 1"))
-            mesh = _write(self.base / "parts#1", {"tetra.stl": STL}) / "tetra.stl"
-            self.recorded(mesh)
-            self.assertEqual((sharing.local(link), sharing.local(f"{link}#tetra", ref=True)),
-                             (str(mesh), f"{json.dumps(str(mesh), ensure_ascii=False)}#tetra"))
-
-            # Cloned: the file of the clone's that the link is of, the .xbf there with nothing run; the latest clone
-            # of a link the one entry that holds it; a clone whose file is gone, no copy.
-            _library(self.state, [])
-            parsed = sharing.link_of(link)
+            self.assertEqual(sharing.pushed_as(parsed), [str(xbf)])
+            self.assertEqual(sharing.pushed_as(sharing.Link("https://cad.fun", self.ident)), [])  # another remote's
             copy = _write(self.here / "copy", self.files)
             sharing.change({"origin": sharing.origin_record(parsed, copy / "plate.xbf")})
-            self.assertEqual(sharing.local(f"{link}#plate"), f"{copy / 'plate.xbf'}#plate")
-            sharing.change({"origin": sharing.origin_record(parsed, mesh)})
-            self.assertEqual(sharing.local(link), str(mesh))
-            self.assertEqual(self.origins(), [{"path": str(mesh), "link": link, "owned": False}])
-            mesh.unlink()
-            with self.assertRaises(sharing.NoCopy) as gone:
-                sharing.local(link)
-            self.assertEqual((str(gone.exception), gone.exception.next), refusal)
-            sharing.change({"origin": sharing.origin_record(parsed, copy / "plate.xbf", name="project/plate.xbf")})
-            self.assertEqual(self.origins(), [{"path": str(copy / "plate.xbf"), "link": link, "owned": True,
-                                               "id": self.ident, "name": "project/plate.xbf"}])
-            shutil.rmtree(copy)
-            with self.assertRaises(sharing.NoCopy) as moved:
-                sharing.local(link)
-            self.assertEqual((str(moved.exception), moved.exception.next), refusal)
+            self.assertEqual(sharing.pushed_as(parsed), [str(xbf)])  # a clone is no push
+            self.assertEqual(sharing.change({"forget": "not a link"}), {"failed": "not a document's link"})
+            self.assertEqual(sharing.change({"forget": link})["ok"], True)
+            self.assertEqual((sharing.pushed_as(parsed), sharing.pushed(str(xbf), self.remote.url)), ([], None))
+            self.assertEqual(self.origins(), [{"path": str(copy / "plate.xbf"), "link": link, "owned": False}])
+            self.assertEqual(sharing.change({"forget": link})["ok"], True)  # nothing kept of it: nothing to drop
 
     def test_a_file_that_arrives_as_other_bytes_or_not_at_all_writes_nothing(self) -> None:
         data = self.files["plate.xbf"].encode()

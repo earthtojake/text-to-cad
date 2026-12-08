@@ -467,16 +467,16 @@ class TheCredentialsOrigin(_Signing):
 class StatusLine(_Signing):
     def test_not_signed_in_it_says_so_and_asks_nothing(self) -> None:
         found, why = client.summary()
-        self.assertEqual(({"remote": self.remote.url, "signedIn": False, "store": None, "usage": None}, None),
+        self.assertEqual(({"remote": self.remote.url, "signedIn": False, "store": None, "confirmed": False}, None),
                          (found, why))
         self.assertEqual(f"account   not signed in to {self.remote.url} (cad login)", account_text(found, why))
         self.assertEqual([], self.remote.log)
 
-    def test_signed_in_it_says_the_account_and_its_usage(self) -> None:
+    def test_signed_in_it_says_the_account_the_remote_confirmed(self) -> None:
         self.signed_in()
         found, why = client.summary()
-        self.assertEqual("account   ada@example.com (GitHub) at " + self.remote.url
-                         + " · free · builder 1.2 of 5 h this month · 34 MB of 1 GB", account_text(found, why))
+        self.assertEqual((found["confirmed"], why), (True, None))
+        self.assertEqual("account   ada@example.com (GitHub) at " + self.remote.url, account_text(found, why))
 
     def test_the_remote_is_waited_on_for_the_bound_alone(self) -> None:
         self.signed_in()
@@ -484,8 +484,8 @@ class StatusLine(_Signing):
         started = time.monotonic()
         found, why = client.summary(seconds=0.3)
         self.assertLess(time.monotonic() - started, 1.5)
-        self.assertEqual((True, None, "no answer in 0.3 s"), (found["signedIn"], found["usage"], why))
-        self.assertTrue(account_text(found, why).endswith("· usage not read (no answer in 0.3 s)"))
+        self.assertEqual((True, False, "no answer in 0.3 s"), (found["signedIn"], found["confirmed"], why))
+        self.assertTrue(account_text(found, why).endswith("· not confirmed by the remote (no answer in 0.3 s)"))
 
     def test_by_cad_token_it_says_so(self) -> None:
         # A refused connection is said at once on Linux and macOS, after about 2 s of retries on Windows: the bound is
@@ -493,7 +493,8 @@ class StatusLine(_Signing):
         with mock.patch.dict(os.environ, {"CAD_TOKEN": "cad_pt_1", "CAD_REMOTE_URL": "http://127.0.0.1:9"}):
             found, why = client.summary(seconds=10)
         self.assertTrue(account_text(found, why).startswith(
-            "account   by CAD_TOKEN at http://127.0.0.1:9 · usage not read (127.0.0.1:9 could not be reached"))
+            "account   by CAD_TOKEN at http://127.0.0.1:9 · not confirmed by the remote (127.0.0.1:9 could not be "
+            "reached"))
         self.assertEqual("env", found["store"])
 
     def test_cad_status_says_the_line_and_its_json_the_object(self) -> None:
@@ -503,9 +504,8 @@ class StatusLine(_Signing):
         self.assertIn("\naccount   ada@example.com (GitHub) at ", said)
         found = answered(("status", "--json"))["account"]
         self.assertEqual({"remote": self.remote.url, "signedIn": True, "store": "keychain", "id": "acct_ada",
-                          "email": "ada@example.com", "via": "github",
-                          "usage": {"plan": "free", "limits": remote_stub.ACCOUNT["limits"],
-                                    "usage": remote_stub.ACCOUNT["usage"]}}, found)
+                          "email": "ada@example.com", "via": "github", "confirmed": True}, found)
+        self.assertNotIn("usage", found)  # the remote keeps no plan, limit or usage of an account
 
 
 class TheService(unittest.TestCase):
@@ -559,7 +559,7 @@ class TheService(unittest.TestCase):
         self.assertEqual((found["signedIn"], found["id"], found["email"], found["remote"]),
                          (True, account, "ada@example.com", self.remote.url))
         # The service says who the account is and how it signs in, and no plan or usage: it has no quotas.
-        self.assertEqual(found["usage"], {"plan": None, "limits": None, "usage": None})
+        self.assertEqual((found["confirmed"], "usage" in found), (True, False))
         code, said, err = run("status")
         self.assertEqual(code, 0, err)
         self.assertIn(f"\naccount   ada@example.com (GitHub) at {self.remote.url}\n", said)
