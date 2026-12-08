@@ -60,7 +60,13 @@ statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"
             call("GET", f"/api/documents/{ident}/file", "name=arm.step"), call("GET", f"/api/documents/{ident}/thumbnail"),
             call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}"),
             call("GET", "/.well-known/oauth-authorization-server"), call("GET", "/signin"),
-            call("POST", "/oauth/device", body="client_id=cad-cli&scope=cad%3Aread"), call("GET", "/v1/account")]
+            call("POST", "/oauth/device", body="client_id=cad-cli&scope=cad%3Aread"), call("GET", "/v1/account"),
+            call("GET", "/api/settings"), call("POST", "/api/uploads", body=json.dumps({"files": [
+                {"sha256": record["files"][0]["version"], "size": record["files"][0]["size"]}]})),
+            call("POST", "/api/documents", body=json.dumps({"name": "parts/arm.step", "kind": "step", "files": [
+                {"name": "arm.step", "sha256": record["files"][0]["version"]}]})),
+            call("POST", f"/api/documents/{ident}/share", body=json.dumps({"shared": True})),
+            call("POST", "/api/home", body=json.dumps({"action": "star", "id": ident}))]
 # The event socket: a handshake, a watch, and the document's next version said by the publisher.
 sockets = FakeSockets()
 connections = Connections(dynamodb, "n")
@@ -107,7 +113,8 @@ class PackageTest(unittest.TestCase):
     def test_the_package_is_the_service_and_the_cad_it_imports_alone(self) -> None:
         names = set(zipfile.ZipFile(self.zip).namelist())
         self.assertLessEqual({"cad_fun/function.py", "cad_fun/event_socket.py", "cad_fun/events.py",
-                              "cad_fun/publisher.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
+                              "cad_fun/publisher.py", "cad_fun/documents.py", "cad_fun/preferences.py",
+                              "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py"}, names)
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
@@ -120,7 +127,8 @@ class PackageTest(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertEqual(served.returncode, 0, served.stderr)
         answered = json.loads(served.stdout)
-        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 426, 200, 200, 200, 200, 200, 200])
+        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 426, 200, 200, 200, 200, 200,
+                                                200, 200, 201, 200, 200, 200])
         self.assertEqual(answered["said"], [["engine", "document", "home"], ["document", "home"]])
         self.assertEqual(answered["outside"], [])
         self.assertFalse(answered["numpy"])

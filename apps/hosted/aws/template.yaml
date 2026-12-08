@@ -85,10 +85,11 @@ Resources:
           - Id: unfinished-uploads-a-week
             Status: Enabled
             AbortIncompleteMultipartUpload: {DaysAfterInitiation: 7}
-      # A file's bytes are read by a link the function signs (GET /api/documents/<id>/file), from the page's origin.
+      # A file's bytes are read by a link the function signs (GET /api/documents/<id>/file), from the page's origin,
+      # and written by one (POST /api/uploads), from wherever a client sends them.
       CorsConfiguration:
         CorsRules:
-          - AllowedMethods: [GET, HEAD]
+          - AllowedMethods: [GET, HEAD, PUT]
             AllowedOrigins: ["*"]
             AllowedHeaders: ["*"]
             ExposedHeaders: [Content-Length, Content-Range, ETag]
@@ -223,6 +224,15 @@ Resources:
                   - !Sub "${Documents.Arn}/index/account-updated"
                   - !GetAtt Feed.Arn
                   - !GetAtt Tokens.Arn
+              # An account's documents changed: a commit, a star, a share, a delete, each one transaction of the
+              # account's number, the document (and its name) and the change in its feed; its settings kept.
+              - Effect: Allow
+                Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
+                Resource: [!GetAtt Accounts.Arn, !GetAtt Documents.Arn, !GetAtt Feed.Arn]
+              # A file's bytes written by a link the function signs (POST /api/uploads), once, at their digest.
+              - Effect: Allow
+                Action: s3:PutObject
+                Resource: !Sub "${Bucket.Arn}/accounts/*/blobs/*"
 
   Api:
     Type: AWS::Lambda::Function

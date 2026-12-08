@@ -23,6 +23,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import io
+import json
 import re
 import time
 from typing import Any
@@ -98,11 +99,38 @@ class FakeS3:
         return {"Body": _Body(found["Body"]), "ContentLength": len(found["Body"]), "ContentType": found["ContentType"]}
 
     def generate_presigned_url(self, operation: str, *, Params: dict[str, Any], ExpiresIn: int) -> str:
-        assert operation == "get_object", operation
+        assert operation in ("get_object", "put_object"), operation
         query = f"X-Amz-Expires={ExpiresIn}&expires-at={time.time() + ExpiresIn}"
         if "ResponseContentType" in Params:
             query += "&response-content-type=" + quote(Params["ResponseContentType"], safe="")
+        if operation == "put_object":
+            # What a signature binds: the headers the PUT must be sent with, and their values.
+            signed = {"content-length": str(Params["ContentLength"]), "content-type": Params["ContentType"],
+                      "x-amz-checksum-sha256": Params["ChecksumSHA256"], "if-none-match": Params["IfNoneMatch"]}
+            query += "&method=PUT&signed=" + quote(json.dumps(signed, sort_keys=True), safe="")
         return f"https://{Params['Bucket']}.s3.example/{quote(Params['Key'])}?{query}"
+
+    def put(self, url: str, body: bytes, headers: dict[str, str]) -> int:
+        """A PUT of ``body`` with ``headers`` to a link this stand-in gave: S3's status (``200``, ``403`` for a
+        header that is not the one signed or a link expired, ``400`` for bytes that are not their checksum or length,
+        ``412`` for a key that holds bytes already)."""
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query)
+        if query.get("method") != ["PUT"] or float(query["expires-at"][0]) < time.time():
+            return 403
+        signed = json.loads(query["signed"][0])
+        given = {key.lower(): value for key, value in headers.items()}
+        if any(given.get(key) != value for key, value in signed.items()):
+            return 403
+        if int(signed["content-length"]) != len(body):
+            return 400
+        try:
+            self.put_object(Bucket=parsed.hostname.split(".")[0], Key=parsed.path.lstrip("/"), Body=body,
+                            ContentType=signed["content-type"], IfNoneMatch=signed["if-none-match"],
+                            ChecksumSHA256=signed["x-amz-checksum-sha256"])
+        except ClientError as error:
+            return 412 if error.response["Error"]["Code"] == "PreconditionFailed" else 400
+        return 200
 
     def list_objects_v2(self, *, Bucket: str, Prefix: str = "", ContinuationToken: str | None = None,
                         MaxKeys: int = 1000) -> dict[str, Any]:
@@ -337,17 +365,22 @@ class FakeDynamoDB:
         if self.before_transaction is not None:
             hook, self.before_transaction = self.before_transaction, None
             hook(TransactItems)
-        reasons, writes = [], []
+        reasons, writes, touched = [], [], set()
         for each in TransactItems:
             (operation, spec), = each.items()
-            assert operation in ("Put", "Update"), operation
+            assert operation in ("Put", "Update", "Delete", "ConditionCheck"), operation
             table = spec["TableName"]
             names, values = spec.get("ExpressionAttributeNames") or {}, spec.get("ExpressionAttributeValues") or {}
             key = self._key(table, spec["Item"] if operation == "Put" else spec["Key"])
+            # DynamoDB refuses a transaction that names one item twice (a ValidationException).
+            assert (table, key) not in touched, f"a transaction names {table} {key} twice"
+            touched.add((table, key))
             held = self.items[table].get(key)
             ok = self._holds(held, spec.get("ConditionExpression"), names, values)
             reasons.append({"Code": "None" if ok else "ConditionalCheckFailed"})
-            item = spec["Item"] if operation == "Put" else (
+            if operation == "ConditionCheck":
+                continue
+            item = spec["Item"] if operation == "Put" else None if operation == "Delete" else (
                 self._updated(held, spec["Key"], spec["UpdateExpression"], names, values) if ok else {})
             writes.append((table, key, item))
         if any(reason["Code"] != "None" for reason in reasons):

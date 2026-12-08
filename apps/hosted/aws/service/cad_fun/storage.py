@@ -6,12 +6,17 @@ same bytes for good. Nothing is shared between accounts.
 
 **A document** is one item of the documents table, by its id (a random UUID, the shape of a local document's id, so
 the page reads both alike): its ``account``, ``kind`` and ``name`` (its own file's, as a local read names it),
-``files`` (``{"name", "size", "version"}`` each, its own first, a file's version the SHA-256 of its bytes), its
-``version`` (the files' together, by the local service's formula, ``document_files.together``), what a page needs
-beside the files (``facts``) and the parameters the document records (``parameters``), when it was made and last
-changed (``created``, ``updated``), whether its owner starred it (``starred``) and the number of the change that last
-changed it in the account's feed (``seq``). The account's documents, the last changed first, are the table's index
-``account-updated``.
+``files`` (``{"name", "size", "version"}`` each, its own first, then the assets its viewing reads, a file's name its
+path among them and its version the SHA-256 of its bytes), ``source`` (a model's source, the same way, never a page's
+to read), its ``version`` (its files and its source together, by the local service's formula,
+``document_files.together``), what a page needs beside the files (``facts``) and the parameters the document records
+(``parameters``), the account's name of it (``location``, ``parts/arm.xbf``: a folder and a name), whether anyone
+with its link reads it (``shared``), when it was made and last changed (``created``, ``updated``), whether its owner
+starred it (``starred``) and the number of the change that last changed it in the account's feed (``seq``). Only its
+current version is kept. The account's documents, the last changed first, are the table's index ``account-updated``.
+A document the account names (``location``) has a second item beside it, its name's claim (``name:<account>:<the
+name's SHA-256>`` → ``document``), which a commit of that name finds the document by, and which makes one name one
+document however many commits of it come at once (it has no ``updated``, so the index never lists it).
 
 **The change feed.** Every change to a document or to what an account's home lists is numbered in that account's
 feed: the accounts table holds the last number (``seq``) and the feed's ``epoch`` (a random token of the account's,
@@ -26,7 +31,17 @@ and the change written at that number. Two commits of one account at once take t
 reads it again. Every file it names must be held already (``put_blob``): ``Missing`` names those that are not. It
 changes the account's item only where it numbers the feed: who the account is is sign-in's.
 
-**Forgetting an account** (``forget``) deletes its documents, its feed and its bytes, one after another.
+A change that is no commit -- a document starred, shared, deleted (``change``, ``delete``) -- is numbered the same
+way, so a page watching the document or a place it is listed in hears it. A deleted document's change names it with
+no version (``gone``). Its bytes are left where they are: another document of the account may name them, and a
+document's last version's bytes stay until a sweep takes those no document names (not built yet).
+
+**Uploads** (``upload``): a short-lived link that PUTs one file's bytes at their key, which S3 takes only with the
+SHA-256 and the length it was made for, and only where the key holds nothing yet: one PUT, which S3 takes up to
+5 GB and whose whole bytes it checks against the digest (a multipart upload's checksum is its parts', never the
+file's digest), for files of at most ``FILE_BYTES``.
+
+**Forgetting an account** (``forget``) deletes its documents, their names, its feed and its bytes, one after another.
 
 The clients are boto3's low-level ``s3`` and ``dynamodb`` clients, given, so a test gives its own.
 """
@@ -35,9 +50,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import json
 import secrets
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
@@ -45,7 +62,8 @@ from cad._engine.ids import is_id
 from cad._viewer.document_files import together
 from cad._viewer.kinds import file_kind
 
-__all__ = ["Conflict", "FEED_DAYS", "Missing", "Store", "Tables", "blob_key"]
+__all__ = ["Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "RECORD_BYTES", "Store", "Tables",
+           "TooLarge", "UPLOAD_SECONDS", "blob_key", "claim_key"]
 
 # How long the feed keeps a change: a cursor older than this reads the current state again.
 FEED_DAYS = 30
@@ -55,6 +73,15 @@ _TURNS = 8
 LINK_SECONDS = 300
 # Where the page's own files are kept: the static site (CloudFront's default origin).
 SITE = "site/"
+# The ceilings, technical ones, no quota: a file's bytes and a document's together (what a push sends at most, under
+# the 5 GB one PUT takes); a document's files and source together, and its item, its names, facts and parameters with
+# it (one item of the table, which holds 400 KB at most); and how long an upload's link may be started.
+FILE_BYTES = 4 * 1024 ** 3
+DOCUMENT_FILES = 1000
+RECORD_BYTES = 300_000
+UPLOAD_SECONDS = 15 * 60
+# How many of the account's bytes are asked after at once (one HEAD each).
+_ASKED_TOGETHER = 16
 
 
 class Missing(Exception):
@@ -67,6 +94,15 @@ class Missing(Exception):
 
 class Conflict(Exception):
     """A commit of a document that changed since it was read, or that is not the account's."""
+
+
+class TooLarge(ValueError):
+    """A document past a ceiling (``DOCUMENT_FILES``, ``RECORD_BYTES``, ``FILE_BYTES``)."""
+
+
+def claim_key(account: str, location: str) -> str:
+    """The id of the item that holds which document the account names ``location``."""
+    return f"name:{account}:{hashlib.sha256(location.encode('utf-8')).hexdigest()}"
 
 
 @dataclass(frozen=True)
@@ -182,9 +218,33 @@ class Store:
             raise
         return int(found["ContentLength"])
 
+    def sizes(self, account: str, shas: Iterable[str]) -> dict[str, int | None]:
+        """The size of each of ``shas`` the account holds (None for one it does not), each asked once, together."""
+        wanted = list(dict.fromkeys(shas))
+        if len(wanted) <= 1:
+            return {sha: self.held(account, sha) for sha in wanted}
+        with ThreadPoolExecutor(max_workers=min(_ASKED_TOGETHER, len(wanted))) as pool:
+            return dict(zip(wanted, pool.map(lambda sha: self.held(account, sha), wanted), strict=True))
+
     def missing(self, account: str, shas: Iterable[str]) -> list[str]:
         """Which of ``shas`` the account does not hold, each once, in the order given."""
-        return [sha for sha in dict.fromkeys(shas) if self.held(account, sha) is None]
+        return [sha for sha, size in self.sizes(account, shas).items() if size is None]
+
+    def upload(self, account: str, sha: str, size: int, seconds: int = UPLOAD_SECONDS) -> dict[str, Any]:
+        """A link that PUTs the bytes of ``sha`` (``size`` bytes) among the account's for ``seconds``, and the headers
+        it must be sent with: S3 takes the bytes only of that length and digest, and only where it holds none at the
+        key yet (``412`` then: they are held)."""
+        if type(size) is not int or not 0 <= size <= FILE_BYTES:
+            raise TooLarge(f"a file is at most {FILE_BYTES} bytes")
+        checksum = base64.b64encode(bytes.fromhex(_sha(sha))).decode("ascii")
+        headers = {"content-type": "application/octet-stream", "content-length": str(size),
+                   "x-amz-checksum-sha256": checksum, "if-none-match": "*"}
+        url = self.s3.generate_presigned_url(
+            "put_object", Params={"Bucket": self.bucket, "Key": blob_key(account, sha), "ContentLength": size,
+                                  "ContentType": headers["content-type"], "ChecksumSHA256": checksum,
+                                  "IfNoneMatch": "*"},
+            ExpiresIn=seconds)
+        return {"sha256": sha, "url": url, "method": "PUT", "headers": headers}
 
     def link(self, account: str, sha: str, content_type: str, seconds: int = LINK_SECONDS) -> str:
         """A link that reads the bytes of ``sha`` for ``seconds``, answered as ``content_type``."""
@@ -229,88 +289,189 @@ class Store:
                 break
         return rows[:most], len(rows) > most
 
+    def claimed(self, account: str, location: str) -> str | None:
+        """The id of the account's document named ``location``, or None."""
+        found = plain(self.dynamodb.get_item(TableName=self.tables.documents, Key=item({"id": claim_key(account, location)}),
+                                             ConsistentRead=True).get("Item"))
+        return found["document"] if found else None
+
+    def _number(self, account: str) -> tuple[int, float, dict[str, Any]]:
+        """The account's next number in its feed, now, and the transaction's update that takes it (conditional on
+        the number read: none, before its first change); the rest of the account (who it is, sign-in's) is left."""
+        held = plain(self.dynamodb.get_item(TableName=self.tables.accounts, Key=item({"id": account}),
+                                            ConsistentRead=True).get("Item"))
+        seq = (held or {}).get("seq", 0) + 1
+        now = self.clock()
+        return seq, now, {"Update": {
+            "TableName": self.tables.accounts, "Key": item({"id": account}),
+            "UpdateExpression": "SET #seq = :seq, #epoch = if_not_exists(#epoch, :epoch), "
+                                "#created = if_not_exists(#created, :now)",
+            "ConditionExpression": "attribute_not_exists(#seq) OR #seq = :prior",
+            "ExpressionAttributeNames": {"#seq": "seq", "#epoch": "epoch", "#created": "created"},
+            "ExpressionAttributeValues": item({":seq": seq, ":prior": seq - 1, ":epoch": secrets.token_hex(8),
+                                               ":now": now})}}
+
+    def _change(self, account: str, seq: int, now: float, ident: str, version: str | None,
+                places: list[str]) -> dict[str, Any]:
+        """The transaction's write of the change numbered ``seq`` (``version`` None: the document is gone)."""
+        change = {"account": account, "seq": seq, "document": ident, "version": version, "places": places,
+                  "at": now, "expires": int(now) + FEED_DAYS * 86400}
+        return {"Put": {"TableName": self.tables.feed, "ConditionExpression": "attribute_not_exists(#seq)",
+                        "ExpressionAttributeNames": {"#seq": "seq"}, "Item": item(change)}}
+
+    def _transact(self, writes: list[dict[str, Any]]) -> list[str | None] | None:
+        """Write ``writes`` together; None where they were, else why each was refused (a condition's
+        ``ConditionalCheckFailed``, ``None`` for one that was not)."""
+        try:
+            self.dynamodb.transact_write_items(TransactItems=writes)
+        except Exception as error:  # noqa: BLE001 -- only a transaction a condition cancelled is taken
+            if error_code(error) != "TransactionCanceledException":
+                raise
+            reasons = getattr(error, "response", {}).get("CancellationReasons") or []
+            said = [reason.get("Code") if reason.get("Code") not in (None, "None") else None for reason in reasons]
+            return said + [None] * (len(writes) - len(said))
+        return None
+
     def commit(self, account: str, files: Iterable[tuple[str, str]], *, document: str | None = None,
-               expect: str | None = None, facts: dict[str, Any] | None = None,
-               parameters: list[dict[str, Any]] | None = None) -> dict[str, Any]:
-        """A version of a document: ``files`` (``(name, sha256)`` each, the document's own file first), every one's
-        bytes held by the account already. A new document where ``document`` is None, else a new version of the
-        account's document of that id, refused (``Conflict``) where its version is not ``expect`` (where given) or
-        moved while this commit was made. Its record as written, its change numbered in the account's feed."""
+               location: str | None = None, source: Iterable[tuple[str, str]] = (), expect: str | None = None,
+               facts: dict[str, Any] | None = None, parameters: list[dict[str, Any]] | None = None,
+               shared: bool | None = None, said: dict[str, int] | None = None) -> dict[str, Any]:
+        """A version of a document: ``files`` (``(name, sha256)`` each, the document's own file first, then the
+        assets its viewing reads) and its ``source`` (the same way), every one's bytes held by the account already.
+        The account's document of id ``document``; else the one it names ``location``, a new one where it names none;
+        else (neither) a new one. Refused (``Conflict``) where its version is not ``expect`` (where given) or moved
+        while this commit was made. ``shared`` None keeps the document's (a new one's is not). ``said``: the size the
+        client said of each of some files' bytes, refused (``ValueError``) where the bytes held are of another. Its
+        record as written, its change numbered in the account's feed."""
         listed = [(_name(name), _sha(sha)) for name, sha in files]
+        sourced = [(_name(name), _sha(sha)) for name, sha in source]
         if not listed:
             raise ValueError("a document has at least one file: its own")
-        if len({name for name, _ in listed}) != len(listed):
+        named = [name for name, _ in listed + sourced]
+        if len(set(named)) != len(named):
             raise ValueError("a document names each of its files once")
+        if len(named) > DOCUMENT_FILES:
+            raise TooLarge(f"a document has at most {DOCUMENT_FILES} files, its source with them")
         kind = file_kind(listed[0][0])
         if kind is None:
             raise ValueError(f"{listed[0][0]} is no document CAD opens")
-        sizes = {sha: self.held(account, sha) for _, sha in dict.fromkeys(listed)}
+        if location is not None:
+            _name(location)
+        sizes = self.sizes(account, (sha for _, sha in listed + sourced))
         missing = [sha for sha, size in sizes.items() if size is None]
         if missing:
             raise Missing(missing)
+        for sha, size in (said or {}).items():
+            if sizes.get(sha, size) != size:
+                raise ValueError(f"the bytes of {sha} are {sizes[sha]} bytes, not {size}")
+        if sum(sizes[sha] for _, sha in listed + sourced) > FILE_BYTES:
+            raise TooLarge(f"a document's files are at most {FILE_BYTES} bytes together")
         entries = [{"name": name, "size": sizes[sha], "version": sha} for name, sha in listed]
-        version = together([(name, None, sha) for name, sha in listed])
+        kept_source = [{"name": name, "size": sizes[sha], "version": sha} for name, sha in sourced]
+        version = together([(name, None, sha) for name, sha in listed + sourced])
         for _turn in range(_TURNS):
-            prior = None
-            if document is not None:
-                prior = self.document(document)
+            prior, ident = None, document
+            if ident is None and location is not None:
+                ident = self.claimed(account, location)
+            if ident is not None:
+                prior = self.document(ident)
                 if prior is None or prior["account"] != account:
+                    if document is None:
+                        continue  # a name whose document went as it was read: read it again
                     raise LookupError(f"no document {document}")
                 if expect is not None and prior["version"] != expect:
-                    raise Conflict(f"{document} is at {prior['version']} now, not {expect}")
-            held = plain(self.dynamodb.get_item(TableName=self.tables.accounts, Key=item({"id": account}),
-                                                ConsistentRead=True).get("Item"))
-            seq = (held or {}).get("seq", 0) + 1
-            now = self.clock()
+                    raise Conflict(f"{ident} is at {prior['version']} now, not {expect}")
+            if prior is not None and prior["version"] == version and prior.get("facts") == (facts or None) \
+                    and prior.get("parameters") == parameters and shared in (None, bool(prior.get("shared"))):
+                return prior  # this version, committed already (a commit sent again): nothing changes
+            seq, now, number = self._number(account)
             ident = prior["id"] if prior else self.new_id()
+            where = prior.get("location") if prior else location
             record = {"id": ident, "account": account, "kind": kind, "name": listed[0][0].rsplit("/", 1)[-1],
-                      "version": version, "files": entries, "facts": facts or None, "parameters": parameters,
+                      "location": where, "version": version, "files": entries, "source": kept_source or None,
+                      "facts": facts or None, "parameters": parameters,
+                      "shared": bool(prior and prior.get("shared")) if shared is None else bool(shared),
                       "created": prior["created"] if prior else now, "updated": now,
                       "starred": bool(prior and prior.get("starred")), "seq": seq}
+            if len(json.dumps(record, separators=(",", ":"))) > RECORD_BYTES:
+                raise TooLarge(f"a document's names, facts and parameters are at most {RECORD_BYTES} bytes together")
             places = ["recents", "starred"] if record["starred"] else ["recents"]
-            change = {"account": account, "seq": seq, "document": ident, "version": version, "places": places,
-                      "at": now, "expires": int(now) + FEED_DAYS * 86400}
-            mine = {"#id": "id"}
-            # The account's number, moved on where it is still the one read (none, before its first change); the
-            # rest of the account (who it is, sign-in's) is left as it is.
-            account_update = {
-                "Key": item({"id": account}),
-                "UpdateExpression": "SET #seq = :seq, #epoch = if_not_exists(#epoch, :epoch), "
-                                    "#created = if_not_exists(#created, :now)",
-                "ConditionExpression": "attribute_not_exists(#seq) OR #seq = :prior",
-                "ExpressionAttributeNames": {"#seq": "seq", "#epoch": "epoch", "#created": "created"},
-                "ExpressionAttributeValues": item({":seq": seq, ":prior": seq - 1, ":epoch": secrets.token_hex(8),
-                                                   ":now": now})}
             if prior is None:
-                document_put = {"ConditionExpression": "attribute_not_exists(#id)", "ExpressionAttributeNames": mine}
+                document_put = {"ConditionExpression": "attribute_not_exists(#id)", "ExpressionAttributeNames": {"#id": "id"}}
             else:
                 document_put = {"ConditionExpression": "#account = :account AND #version = :version",
                                 "ExpressionAttributeNames": {"#account": "account", "#version": "version"},
                                 "ExpressionAttributeValues": item({":account": account, ":version": prior["version"]})}
-            try:
-                self.dynamodb.transact_write_items(TransactItems=[
-                    {"Update": {"TableName": self.tables.accounts, **account_update}},
-                    {"Put": {"TableName": self.tables.documents, **document_put, "Item": item(record)}},
-                    {"Put": {"TableName": self.tables.feed, "ConditionExpression": "attribute_not_exists(#seq)",
-                             "ExpressionAttributeNames": {"#seq": "seq"}, "Item": item(change)}},
-                ])
-            except Exception as error:  # noqa: BLE001 -- only a transaction a condition cancelled is taken
-                if error_code(error) != "TransactionCanceledException":
-                    raise
-                reasons = [reason.get("Code") for reason in getattr(error, "response", {}).get("CancellationReasons", [])]
-                if len(reasons) > 1 and reasons[1] == "ConditionalCheckFailed":
-                    if prior is None:
-                        continue  # an id taken already: another one
-                    raise Conflict(f"{ident} changed while this version was committed") from None
-                continue  # the account's number was taken by another commit: read it again
-            return plain(item(record)) or {}
+            writes = [number, {"Put": {"TableName": self.tables.documents, **document_put, "Item": item(record)}},
+                      self._change(account, seq, now, ident, version, places)]
+            if prior is None and where is not None:
+                writes.append({"Put": {"TableName": self.tables.documents, "ConditionExpression": "attribute_not_exists(#id)",
+                                       "ExpressionAttributeNames": {"#id": "id"},
+                                       "Item": item({"id": claim_key(account, where), "account": account,
+                                                     "document": ident})}})
+            refused = self._transact(writes)
+            if refused is None:
+                return plain(item(record)) or {}
+            if refused[1] == "ConditionalCheckFailed" and prior is not None:
+                raise Conflict(f"{ident} changed while this version was committed")
+            # The account's number taken by another change, an id taken already, or the name claimed by another
+            # commit of it: read again.
         raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: commit it again")
 
+    def change(self, account: str, ident: str, values: dict[str, Any], places: list[str]) -> dict[str, Any]:
+        """Set ``values`` of the account's document ``ident`` (``starred``, ``shared``), its version kept, the change
+        numbered in the account's feed as moving ``places``; the record as written. ``LookupError`` for a document
+        that is not the account's."""
+        for _turn in range(_TURNS):
+            prior = self.document(ident)
+            if prior is None or prior["account"] != account:
+                raise LookupError(f"no document {ident}")
+            seq, now, number = self._number(account)
+            record = {**prior, **values, "seq": seq}
+            names = {f"#v{index}": key for index, key in enumerate([*values, "seq"])}
+            given = {f":v{index}": value for index, value in enumerate([*values.values(), seq])}
+            writes = [number, {"Update": {
+                "TableName": self.tables.documents, "Key": item({"id": ident}),
+                "UpdateExpression": "SET " + ", ".join(f"{name} = {name.replace('#', ':')}" for name in names),
+                "ConditionExpression": "#account = :account AND #version = :version",
+                "ExpressionAttributeNames": {**names, "#account": "account", "#version": "version"},
+                "ExpressionAttributeValues": item({**given, ":account": account, ":version": prior["version"]})}},
+                self._change(account, seq, now, ident, prior["version"], places)]
+            if self._transact(writes) is None:
+                return record
+        raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: make it again")
+
+    def delete(self, account: str, ident: str) -> dict[str, Any]:
+        """Delete the account's document ``ident`` and its name's claim, the change (the document gone) numbered in
+        the account's feed; the record it was. Its bytes are kept (the module). ``LookupError`` for a document that
+        is not the account's."""
+        for _turn in range(_TURNS):
+            prior = self.document(ident)
+            if prior is None or prior["account"] != account:
+                raise LookupError(f"no document {ident}")
+            seq, now, number = self._number(account)
+            places = ["recents", "starred"] if prior.get("starred") else ["recents"]
+            writes = [number, {"Delete": {
+                "TableName": self.tables.documents, "Key": item({"id": ident}),
+                "ConditionExpression": "#account = :account AND #version = :version",
+                "ExpressionAttributeNames": {"#account": "account", "#version": "version"},
+                "ExpressionAttributeValues": item({":account": account, ":version": prior["version"]})}},
+                self._change(account, seq, now, ident, None, places)]
+            if prior.get("location") is not None:
+                writes.append({"Delete": {"TableName": self.tables.documents,
+                                          "Key": item({"id": claim_key(account, prior["location"])})}})
+            if self._transact(writes) is None:
+                return prior
+        raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: delete it again")
+
     def forget(self, account: str) -> None:
-        """Deletes what the account holds: its documents, its feed and its bytes (the account's own item is sign-in's
+        """Deletes what the account holds: its documents and their names, its feed and its bytes (the account's own item is sign-in's
         to delete)."""
         found, _more = self.documents(account, 1 << 30)
         for record in found:
+            if record.get("location") is not None:
+                self.dynamodb.delete_item(TableName=self.tables.documents,
+                                          Key=item({"id": claim_key(account, record["location"])}))
             self.dynamodb.delete_item(TableName=self.tables.documents, Key=item({"id": record["id"]}))
         for change in self.changes(account, 0):
             self.dynamodb.delete_item(TableName=self.tables.feed, Key=item({"account": account, "seq": change["seq"]}))

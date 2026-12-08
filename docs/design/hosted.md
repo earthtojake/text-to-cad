@@ -1031,7 +1031,7 @@ written) and `tmp/` (deleted a day after it is written).
 | Table | Key | What it holds |
 | --- | --- | --- |
 | accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names |
-| documents | `id` | `account`, `kind`, `name` (its own file's), `version`, `files`, `facts`, `parameters` (what the document records), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first |
+| documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
 | identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
@@ -1064,19 +1064,26 @@ rest for the next read. No route holds a request open on work. Routes:
 | Route | What it answers |
 | --- | --- |
 | `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false: none names the event socket, which a page finds as it finds the local one |
-| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `path` the document's link, `project` null; `projects` none; a project's place 404 |
-| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker` |
-| `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
+| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`) and `shared`; a search matches the name, the link and the location; `projects` none; a project's place 404 |
+| `POST /api/home` | a change to what the home shows, the local wire (**The account's documents**) |
+| `GET`, `PUT /api/settings` | the account's settings, the local wire (**The account's documents**) |
+| `POST /api/uploads` | links to PUT the bytes of files the account does not hold (**The account's documents**) |
+| `POST /api/documents` | a commit: the next version of the account's document of a name, or a new one (**The account's documents**) |
+| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker`; `source`, a model's sent with its source; and, to its owner alone, `location`, `shared` and `link` |
+| `DELETE /api/documents/<id>` | the document gone (**The account's documents**) |
+| `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
+| `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
 | `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
 | `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
 
-`/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
+`/api/derived`, `/api/projects`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
 a suspended account, and for a credential without the scope the request needs (`cad:read` to read, `cad:build` to
-change something); another account's document is a 404, as one that is not there. Sign-in's routes are answered
+change something); another account's document is a 404, as one that is not there, but where it is shared (**A
+shared document**, below). Sign-in's routes are answered
 first, behind one line of `HostedApp.handle` (`auth.answers(request, response)`). The function is made once an
 instance as it starts, boto3's clients with it.
 
@@ -1184,7 +1191,8 @@ answers the local 426.
 changes with the code alone); `document`, `{"id", "version", "files", "facts"?}`, the read's, or `{"id", "gone":
 true}`; `home`, `{"place", "revision"}`, the revision the home's read of the place answers at the address the socket
 was asked at (a row names its document by its link), null for a place that names nothing. A first answer says the
-service's facts, then each document, each place. There is no `settings` event: the service keeps no settings. A
+service's facts, then each document, each place. There is no `settings` event yet: a page reads the account's
+settings when it loads (`GET /api/settings`), and a change in another page is not said to it. A
 name is refused as locally, alone, in `refused`: an id that is no document id, a place that is none; and a document
 that is not there or is another account's, in the same words for both (a preview's id among them). One reader
 names at most 200 documents (every one is read for each answer, since whose it is must be known), and one more is
@@ -1246,6 +1254,111 @@ connections, its feed's epoch, the document, and the place's revision, which rea
 account of a few dozen documents, more for a longer home), and CloudFront's bytes (a few cents). Each further socket
 that hears the same change adds its message. Nothing is paid while no socket is open and nothing changes.
 
+**The account's documents** (`cad_fun/documents.py`, `preferences.py`, `app.py`, over `storage.py`): everything a
+client needs to put documents in an account, change them and share them, with no CAD work. Only a document's current
+version is kept; a file's bytes once an account, by their SHA-256, whatever names them; no packs, no quotas.
+
+*An upload*, `POST /api/uploads` `{"files": [{"sha256", "size", "name"?}]}` (at most 1,000), is answered `{"uploads":
+[{"sha256", "url", "method": "PUT", "headers"}], "held": [<sha256>], "expires"}`: for each file whose bytes the
+account does not hold, a link that PUTs them to their key, signed with the headers given (`content-type`
+`application/octet-stream`, `content-length`, `x-amz-checksum-sha256`, `if-none-match: *`), which the client sends as
+they are; for each it holds, its digest alone. S3 takes the bytes only of that length and SHA-256 (400 for others,
+403 for other headers) and only once (412 to a PUT of bytes held since: done). A link may be started for 15 minutes
+(S3 checks that as a request starts; the bytes may take longer). A file is one signed PUT, not a multipart upload: S3
+checks a single PUT's whole bytes against their SHA-256, where a multipart upload's checksum is a digest of its parts'
+digests, never the file's, so its bytes could not be held to the key that names them without reading them again; one
+PUT takes up to 5 GB, past the 4 GiB a document holds in all. A size said of bytes held that is not theirs is refused
+(400).
+
+*A commit*, `POST /api/documents` `{"name", "kind", "files", "source"?, "facts"?, "parameters"?, "shared"?,
+"expect"?}`, commits a document's next version of bytes the account holds:
+
+* `name`, the account's name of the document, a path (`parts/arm.xbf`): the account's document of that name is
+  found, or made (one name is one document, however many commits of it come at once: the name's claim is written in
+  the commit's transaction, on condition that none is there). A row's `name` is its own file's (`arm.xbf`), as a local
+  row's is; the name, and so its folder (`parts`), is the read's and the row's `location`;
+* `kind`, its type's id, one the service keeps (`xbf`, `step`, `stl`, `threemf`, `glb`, `dxf`; the read's `3mf` too);
+* `files`, `[{"name", "sha256", "size"?}]`: what its page draws, its own file first (of its kind's suffix), then the
+  assets its viewing reads (`sharing.asset`): what a page fetches;
+* `source`, a model's alone, the same shape: what a clone writes beside its files to build it again, each a name a
+  source takes (`sharing.source_name`: never a hidden file, settings, compiled code or a library). A page never
+  fetches it; the read lists it apart (`source`);
+* every name a path a share takes (`sharing.sharable`); no two of them one file where a system compares names
+  without their case (`sharing.collision_key`), none that would make a command in a clone's folder read a version
+  control's settings (`sharing.controlled`): as `cad push` and `cad clone` judge them;
+* `facts` (an object) and `parameters` (a list), where the client knows them; `shared`, where it says (else a new
+  document is not shared, and a next version keeps what it was); `expect`, the version it read last.
+
+It is answered with the owner's read and the document's `link`, `<origin>/p/<id>`: 201 for a new document, 200 for a
+next version, and 200, nothing written, for the version it holds (a commit sent again). Refused 409 `code`
+`missing`, `missing` the digests, where the account does not hold some file's bytes (upload them, commit again); 409
+`code` `conflict` where the document is at another version than `expect`, or moved while the commit was made; 413
+past a ceiling; 400 for anything else, saying what. A commit is the storage's transaction (**A commit**, above): the
+document's change in the account's feed, which a page watching it, or its home, hears.
+
+*Ceilings*, technical, no quota: a file at most 4 GiB (what a push sends in all, under one PUT's 5 GB); a document's
+files and source at most 1,000 together and 4 GiB together; its item at most 300 KB (its names, facts and parameters:
+a table's item holds 400 KB); a request's body 4 MiB (an upload's or a commit's); an upload's link 15 minutes; a file's
+read link 5 minutes.
+
+*A delete*, `DELETE /api/documents/<id>`, its owner's alone, answered `{"id", "gone": true}`: one transaction of the
+document, its name's claim and its change in the feed, which names it with no version, so a page watching it hears
+`{"id", "gone": true}` and its home's places move; its link answers no one after (404 to its owner, as to anyone).
+Its bytes are left: another document of the account may name them, and the index the account's documents are read
+by follows its table by a moment, so a delete of bytes no document names now could take those a commit of the same
+moment names. A sweep takes bytes no document names a day after they were written (not built yet).
+
+*A share*, `POST /api/documents/<id>/share` `{"shared": true|false}`, its owner's alone, answered with the owner's
+read: a document is shared by a flag on it. Its link is its own, `<origin>/p/<id>`; anyone with it reads the document
+as it is now, and a later commit changes what they see; unshared, it is refused them at once. No share ids, no
+version pinned, no zip. The change is numbered in the feed as any other (its version unchanged); said again it
+changes nothing.
+
+*A shared document* is read without a credential, or with any credential that is not its owner's; nothing else of
+its account answers a visitor. The routes that answer one, and nothing else:
+
+| Route | To a visitor of a shared document |
+| --- | --- |
+| `GET /p/<id>` | the page (public for any id, as before: it holds nothing of the account) |
+| `GET /api/server` | the service's facts (public, as before) |
+| `GET /api/documents/<id>` | the read, without what only its owner reads (`location`, `shared`, `link`) |
+| `GET /api/documents/<id>/file?name=` | a file of its `files` or its `source`, as its owner reads it |
+| `GET /api/documents/<id>/thumbnail` | its answer: no picture yet (404) |
+
+Any other route, and these for a document that is not shared or whose account is suspended, answer a visitor as a
+document that is not there: 401 with no credential (sign in), 404 with another account's. A visitor reaches no home,
+no other document, no change (a delete, a share, a star, a preview, a commit) and no event socket. The page of a
+shared document a visitor opens therefore reads it once: the socket admits accounts alone, and a watch names only the
+account's own documents. A visitor's watch of the one shared document would need an anonymous connection, admitted
+by the document's id alone, held under the owner's account (so the publisher reaches it), metered nowhere: a public
+surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
+push is seen by a visitor when the page is loaded again.
+
+*The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`;
+413 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving
+`recents` and `starred`); `opened`, `picture` (`png`, `version`) and `count` (`parts`, `version`) checked as the local
+service checks them and kept nowhere yet: the hosted home has no pictures or counts of parts, and orders by when a
+document changed. A document that is not the account's is the local 404 ("no document <id> is here").
+
+*The account's settings*, `GET` and `PUT /api/settings`, the local wire, kept per account (the `settings` map of the
+account's item, a section a setting, as the local settings file keeps them), checked by the local modules' own rules
+(`background`, `grid`, `language`, `navigation`, `theme`; What's new's `seen` and the notices' `dismissed` added to,
+never taken from), the whole change checked before any of it is kept, 413 over 4,096 bytes. What only a computer does
+answers as the local service answers where it cannot: `telemetry` null and a change of it 409 ("this viewer keeps no
+usage stats"), `auto_update` null and a change 409 ("this cad does not update itself"); `share` null too, the local
+switch being whether a computer pushes at all, and a change of it 409, naming a document's share. What's new's
+`release` is the minor of the release the service answers as; an account with no section yet is a new person's, who
+has seen everything up to it, which its first read keeps, so the next release's notes show.
+
+*A clone* needs a document's files with what each is, and its source: its read lists both (`files`, its own first,
+then its assets; `source`), each with its size and SHA-256, and its file route reads each of either, to its owner and
+to a visitor of a shared document alike. Nothing is missing for it; `cad clone` itself still reads the Worker's zip.
+
+*How long it takes* (measured on staging, through CloudFront, from us-east, with a personal token, the function
+warm): an upload's answer 0.14 to 0.18 s, a PUT of a few KB to S3 by its link about 0.15 s, a commit 0.15 to 0.2 s,
+a read, a share, a star or a settings change about 0.1 s each, and a page's socket hears a commit, or a delete,
+0.3 to 0.4 s after it returns.
+
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
 bytes depend on its contents alone (about 470 KB): no numpy, no kernel, no page. It is imported with nothing beside
@@ -1253,8 +1366,9 @@ it before it is used. The three functions run the one package, each from its own
 
 **The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
 `cad-fun-production`, or a trial's own name, deleted when the trial is done): the bucket (private, TLS only, its
-lifecycle rules, CORS for reads), the tables (deletion protection and point-in-time recovery in production), the API
-function, its log (two weeks), its role (it reads the accounts' bytes and the site and the tables, and nothing else)
+lifecycle rules, CORS for reads and uploads), the tables (deletion protection and point-in-time recovery in production), the API
+function, its log (two weeks), its role (it reads the accounts' bytes, the site and the tables; it writes the
+accounts' bytes, by the links it signs, and their documents, feed and settings, and nothing else)
 and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address answers as
 CloudFront's does, every route asking who calls); the sign-in section, marked apart: sign-in's four tables, what the
 API function may do beside its reads (write sign-in's tables and the tokens table, delete an account's documents,
@@ -1292,8 +1406,8 @@ route, a watch and a change in a process with nothing but itself and the stand-i
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
 and country of a device flow's address on its page; the push and clone
-routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD functions;
-the CAD app's sync over `events.since`, and the page's client opening the event socket;
-the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
-the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes no
-document names.
+client over the documents API (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD
+functions; the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
+of a shared document; the `settings` event; the artifact store (`/api/derived`); a document's pictures and counts of
+parts; the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes
+no document names.

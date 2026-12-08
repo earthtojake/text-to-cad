@@ -41,7 +41,7 @@ class ServerTest(unittest.TestCase):
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()
         token = service.token("alice")
-        for path in ("/api/derived", "/api/settings", "/api/projects", "/api/local/link",
+        for path in ("/api/derived", "/api/projects", "/api/local/link",
                      "/api/look/environment"):
             with self.subTest(path=path):
                 answered = service.call("GET", path, token=token)
@@ -97,12 +97,12 @@ class HomeTest(unittest.TestCase):
                          ("glb", "arm.glb", len(GLB), hashlib.sha256(GLB).hexdigest()))
         self.assertEqual((arm["folder"], arm["gone"], arm["project"], arm["starred"], arm["picture"]),
                          (False, False, None, False, None))
-        # A row has the local row's keys, every one.
+        # A row has the local row's keys, every one, and the account's name of the document and whether it is shared.
         with temporary_directory(prefix="cad-hosted-row-") as folder:
             path = os.path.join(folder, "bracket.step")
             with open(path, "wb") as written:
                 written.write(STEP)
-            self.assertEqual(set(arm), set(local_row(path, self.bracket["id"], os.stat(path))))
+            self.assertEqual(set(arm), {*local_row(path, self.bracket["id"], os.stat(path)), "location", "shared"})
         self.assertEqual(self.home("recents")["revision"], read["revision"])
         self.service.document("alice", {"parts/bracket.step": STEP + b"\n"}, document=self.bracket["id"])
         moved = self.home("recents")
@@ -157,7 +157,9 @@ class DocumentTest(unittest.TestCase):
         answered = self.get(f"/api/documents/{self.model['id']}")
         self.assertEqual(answered["statusCode"], 200)
         read = payload(answered)
-        self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "parameters"})
+        # The local read's keys, and beside them what only its owner reads: the account's name of it, whether it is
+        # shared, its link.
+        self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "parameters", "location", "shared", "link"})
         self.assertEqual((read["id"], read["kind"], read["name"], read["version"]),
                          (self.model["id"], "step", "bracket.step", self.model["version"]))
         self.assertEqual(read["files"], [{"name": "bracket.step", "size": len(STEP), "version": hashlib.sha256(STEP).hexdigest()},
