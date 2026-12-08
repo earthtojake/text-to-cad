@@ -200,7 +200,8 @@ class Limits(unittest.TestCase):
         for _ in range(ACCOUNT_A_MINUTE):
             self.assertEqual(self.alice.send("GET", "/api/settings")["statusCode"], 200)
         refused = self.alice.send("GET", "/api/settings")
-        self.assertEqual((refused["statusCode"], refused["headers"]["retry-after"]), (429, "60"))
+        self.assertEqual((refused["statusCode"], refused["headers"]["retry-after"], payload(refused)["code"]),
+                         (429, "60", "rate_limited"))
         mcp = self.service.call("POST", "/mcp", token=self.alice.token, headers={
             "content-type": "application/json", "accept": "application/json"},
             body=b'{"jsonrpc":"2.0","id":1,"method":"ping"}')

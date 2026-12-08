@@ -50,20 +50,22 @@ written once (`If-None-Match: *`, S3 checking the SHA-256 as it takes them), nev
 accounts. A file's version is its SHA-256, so the bytes a key names are that version for good; bytes no document
 names are swept a day after they were written (**Deletion and the sweep**, below). The bucket also holds
 `site/` (the static site CloudFront serves), `deploy/` (the function's packages, deleted a month after they are
-written) and `tmp/` (deleted a day after it is written).
+written), `held/` (a document's files a takedown keeps, deleted a year after they are written: **Moderation**, below)
+and `tmp/` (deleted a day after it is written).
 
 **Tables** (DynamoDB, on demand: nothing is paid while nothing is read or written):
 
 | Table | Key | What it holds |
 | --- | --- | --- |
 | accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
-| documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
+| documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `taken_down` (`{"reason", "at"}` while an operator's takedown is in force), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
 | identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
 | sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires`; the index `account` lists an account's, which its deletion deletes |
-| codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window: both until they expire |
+| codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window (an address or an account named by its SHA-256 alone, so a deleted account leaves no row naming it): both until they expire |
 | oauth | `pk`, `sk` | the authorization server's records, each JSON in `data` until it expires: clients (`client:<id>`), an account's grants and access tokens (`account:<account>`: `grant:<id>`, `token:<grant>:<digest>`), consents, device flows, sign-in round trips and the refresh tokens used once |
+| moderation | `pk`, `sk` | reports (`report`), takedowns (`takedown`, by document), the digests a takedown blocks (`blocked`, by SHA-256) and the record of every operator's act (`action`): **Moderation**, below; until they expire, where they do |
 | connections | `connection` | an open event socket, by API Gateway's id of it: its `account`, the credential that admitted it (`via`: `bearer` or `cookie`), the address it asked (`origin`), `connected`, `expires` (the table's TTL, 2 hours and 10 minutes on), and what it watches: `documents`, `places`, their digest (`named`) and the feed's `cursor` when it said so; the index `account` lists an account's |
 
 **A commit** (`Store.commit`), which a push and a build will call: every file's bytes held already (`Missing` names
@@ -94,12 +96,12 @@ rest for the next read. No route holds a request open on work. Routes:
 | Route | What it answers |
 | --- | --- |
 | `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys ([wire-format.md](wire-format.md)): `account` true (its documents are a signed-in account's), every other false (`pick`, `pickAny`, `reveal`, `link`, `activity`; `projects`, the home has none; `openIn`, it opens nothing in an app of the asker's): none names the event socket, which a page finds as it finds the local one |
-| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`) and `shared`; a search matches the name, the link and the location; `projects` none; a project's place 404 |
+| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`), `shared` and, for one taken down, `takenDown` (`{"reason", "at"}`); a search matches the name, the link and the location; `projects` none; a project's place 404 |
 | `POST /api/home` | a change to what the home shows, the local wire (**The account's documents**) |
 | `GET`, `PUT /api/settings` | the account's settings, the local wire (**The account's documents**) |
 | `POST /api/uploads` | links to PUT the bytes of files the account does not hold (**The account's documents**) |
 | `POST /api/documents` | a commit: the next version of the account's document of a name, or a new one (**The account's documents**) |
-| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker`; `source`, a model's sent with its source; and, to its owner alone, `location`, `shared` and `link` |
+| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker`; `source`, a model's sent with its source; and, to its owner alone, `location`, `shared`, `link` and, where it was taken down, `takenDown` |
 | `DELETE /api/documents/<id>` | the document gone (**The account's documents**) |
 | `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
@@ -107,6 +109,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET .../export?format=&version=` | asked as locally (`x-cad-viewer`, else 403) of a document the asker reads, then 501, naming `GET /api/server`'s capabilities: the hosted service writes no exports yet, and its pages write their own |
 | `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/signin?next=/home` |
 | `GET /p/<id>` | the viewer's page, where the asker owns the document or it is shared (and its account not suspended); any other id, one `404` page, the same whether a document of it exists, which to a browser signed in to no one carries the link to sign in and come back (`/signin?next=/p/<id>`) |
+| `GET`, `POST /report` | the report form, anyone's (**Moderation**, below) |
 | `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
 
 `/api/derived`, `/api/projects`, `/api/local/...` and `/api/look/environment`
@@ -357,12 +360,12 @@ its account answers a visitor. The routes that answer one, and nothing else:
 | --- | --- |
 | `GET /p/<id>` | the viewer's page (any other id: the one `404` page, the same for a document that is not there) |
 | `GET /api/server` | the service's facts (public, as before) |
-| `GET /api/documents/<id>` | the read, without what only its owner reads (`location`, `shared`, `link`) |
+| `GET /api/documents/<id>` | the read, without what only its owner reads (`location`, `shared`, `link`, `takenDown`) |
 | `GET /api/documents/<id>/file?name=` | a file of its `files` or its `source`, as its owner reads it |
 | `GET /api/documents/<id>/thumbnail` | its answer: no picture yet (404) |
 
-Any other route, and these for a document that is not shared or whose account is suspended, answer a visitor as a
-document that is not there: 401 with no credential (sign in), 404 with another account's. A visitor reaches no home,
+Any other route, and these for a document that is not shared, taken down, or whose account is suspended, answer a
+visitor as a document that is not there: 401 with no credential (sign in), 404 with another account's. A visitor reaches no home,
 no other document, no change (a delete, a share, a star, a preview, a commit) and no event socket. The page of a
 shared document a visitor opens therefore reads it once: the socket admits accounts alone (its handshake is refused,
 and the page closes it for good and shows the document as it read it, not live), and a watch names only the
@@ -528,6 +531,78 @@ tenth of a cent; the rule is free. Each queued account's run is a query of its d
 free). The two indexes add a write to
 each change of an account's queue fields and to each session made or ended (on demand, $0.625 a million writes).
 
+## Moderation
+
+What the acceptable use rules (`/acceptable-use`) promise, kept by the function and by commands an operator runs; how
+an operator uses them is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
+
+**Reports** (`cad_fun/reports.py`). `GET /report` is the form, anyone's, no account needed, its page the static
+site's (`site/pages/report.ts`) with marks the function fills in: `?link=` fills in the document's link (the viewer's
+page opens it so, from a document's ⋯ menu: Report). `POST /report` (a form, 16 KiB at most, else 413) takes the
+document's `link` (one that names `/p/<id>`), a `reason` of the closed list (`illegal`, `copyright`, `malware`,
+`harassment`, `csam`, `other`: `cad_fun/moderation.py`'s `REASONS`, which a test holds the form and the rules to),
+`words` (2,000 characters kept) and an optional `address`; a report not taken is the form again, saying why, with
+what was given (400). A report taken is kept (the moderation table's `report`, a year), the operator is told, and the
+answer is `303` to `/report-sent`, the same whatever the link names: the reporter learns nothing of the document or
+its owner. Reports are counted by the client's address (5 an hour) and all together (200 a day), each over its limit
+answered 429 with `Retry-After`. The operator is told by an SNS topic (`ReportsTopic`), which mails the address the
+stack's `ReportsTo` names (SNS asks it once to confirm): the first 50 reports of a day, the 50th saying it is the
+day's last, so the form cannot be used to flood that mailbox; a notice that fails is logged, its report kept. SES is
+not used: the topic needs nothing always on and its first thousand mails a month cost nothing.
+
+**A takedown** (`Moderation.takedown`) of one document: its files (its own and its assets) copied under `held/<id>/`
+(the bucket keeps them a year, whatever happens to the account), then in one change numbered in its account's feed
+(`Store.change`) its share ended and `taken_down` set (`{"reason", "at"}`), so its page hears it; then its record
+(`takedown`, with its files' digests) and a `blocked` item for each digest. From then its link answers a visitor and
+any other account as a document that is not there; its owner still reads it, and their home's row and its read carry
+`takenDown`, which the viewer's page says (Taken down, and why, with where to contest it). A share of any document,
+of any account, is refused (403, `code` `taken_down`) where the document is taken down or any of its files' digests
+is blocked: the store asks (`Store.share_check`, `Moderation.check_share`, one BatchGetItem) whenever a commit or a
+share would leave a document shared. Deleting the document or its account deletes none of the moderation table's
+items or the held files. **A restore** undoes it: the digests unblocked (each only where this takedown blocked it),
+the held copies deleted, the document, where it is still there, shared again as it was and unmarked, and the record
+marked restored, kept a year more. **A suspension** is the account's `suspended` and `suspended_reason`, as before
+(**Who is asking**), now set and lifted by a command.
+
+**The operator's commands** are the deploy script's (`hosted_aws.py reports`, `reports --show`, `actions`, `takedown`,
+`restore`, `suspend`, `unsuspend`), run on AWS credentials: no route of the service reaches any of it, and there is no
+admin token. Each act writes an `action` record: what, to what, why, when, and who (the caller's ARN, `sts
+get-caller-identity`), kept a year. The stack's managed policy (its output `OperatorPolicy`) is what they
+need, and nothing more: `DescribeStacks` on the stack; `GetItem`, `PutItem`, `DeleteItem`, `Query` and
+`BatchGetItem` on the moderation table; `GetItem`, `UpdateItem`, `PutItem` and `ConditionCheckItem` on the accounts,
+documents and feed tables; `s3:GetObject` on `accounts/*/blobs/*`; `s3:PutObject` and `s3:DeleteObject` on `held/*`.
+
+**Limits.** No firewall product (WAF is a standing cost): API Gateway's own throttling, and counters in the codes
+table (`cad_fun/limits.py`, `auth.store.count`: one conditional update a request, its window's row expiring).
+
+| What | Limit | Where it came from |
+| --- | --- | --- |
+| The HTTP API, every route together | 50 requests a second, bursts of 100 (the stack's `ThrottleRate`, `ThrottleBurst`) | with the API function's 50 reserved instances (of the account's 400), what one stage may hold; well above a person's use and a few agents' |
+| `POST /report`, `POST /oauth/register` | 1 a second, bursts of 5 | the cheapest to abuse: no account, a write each |
+| `POST /signin/email`, `POST /signin/email/verify`, `GET /signin/github`, `GET /signin/google`, `POST /oauth/device` | 2 a second, bursts of 10 | no account; an email code or a device flow written each (the email code keeps its own counts by address) |
+| An account | 600 requests a minute, API and MCP server together | the service this one replaced |
+| A visitor's read of a shared document (its read, files and page) | 120 a minute by the client's address | the replaced service's public limit |
+| A client registration | 10 an hour by address | the replaced service's sign-ins: 10 |
+| A report | 5 an hour by address, 200 a day all together | a person reports a few things; 200 a day is past any honest day and bounds the table |
+| The operator's notices | 50 a day | a mailbox a person reads |
+
+Over a counter's limit the answer is 429 with `Retry-After` (its window's length, in seconds), `code` `rate_limited`
+where it is JSON. The HTTP API's own throttle answers 429 `{"message":"Too Many Requests"}` with no `Retry-After`:
+API Gateway adds no header to its own answers. A request inside an MCP call is counted once, as the call. The
+replaced service's 30 builds an account is the CAD functions' to keep (not built yet).
+
+*What an attacker can still cost, an hour, at the limits* (us-east-2's prices). Through the HTTP API, at its
+throttle of 50 a second, 180,000 requests: API Gateway $0.18, CloudFront's requests $0.18 and its bytes out (the
+function's answers are a few KB; at 50 KB each) $0.77, Lambda's requests $0.04 and its time at most $2.40 (50
+reserved instances of 1 GiB on arm64 busy the whole hour; about $0.25 at a tenth of a second each), DynamoDB about
+$0.35 (two writes and five reads a request, on demand), CloudWatch's logs a few cents: about **$1.80 an hour
+typically, $4 at worst**, under $100 a day, while honest callers share the same 50 a second. The event socket's
+API (100 a second) adds about $1 an hour. Not bounded by any of this: what CloudFront serves without the function (the
+static site and the viewer's files, cached: $0.085 a GB out, so a flood of the viewer's largest file costs what its
+bytes do) and the bucket's own links, each good for five minutes and reusable ($0.09 a GB out). AWS Shield Standard,
+included, absorbs floods at the network's layers, not requests that look real; the answer to a flood of those is a
+WAF rate rule, a standing cost, or a smaller throttle, a stack parameter.
+
 ## The front pages and the static site
 
 The service's front pages are its own words and drawing (`apps/hosted/site`), written into the site by its build:
@@ -560,13 +635,14 @@ fact not settled yet, `null`, which the documents then leave out), rendered when
 (`site/pages/legal.ts`). texttocad.dev's own terms and policy do not cover the service. *The acceptable use rules*
 (`/acceptable-use`, `site/pages/rules.ts`) say what may not be shared, how to report and contest a removal, what a
 copyright notice must hold, and that apparent CSAM is reported to NCMEC; the address for all of it is
-`contact@cad.fun` (`ABUSE_ADDRESS`). What an operator does is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md):
-a suspension, set by hand, is built; the report form and takedowns the rules name are not (**Not built yet**).
+`contact@cad.fun` (`ABUSE_ADDRESS`), and the report form (`/report`, **Moderation**, above), which every page's
+footer links to. What an operator does is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
 
 **The static site** (`apps/hosted/aws/site.mjs`, which `hosted_aws.py site` runs and puts in the bucket's `site/`,
 CloudFront's default origin): the front pages, each a whole page of the service's frame (above), the
-landing page (`landing.html`, at `/`), the guide to connecting an agent (`/install`), `/terms`, `/privacy` and
-`/acceptable-use`, with their stylesheet and script (`site/cad-fun.<hash>.css|js`), the guide as JSON
+landing page (`landing.html`, at `/`), the guide to connecting an agent (`/install`), `/terms`, `/privacy`,
+`/acceptable-use`, the report form's page (`report`, which the function fills in and answers at `/report`) and what a
+report sent is answered with (`/report-sent`), with their stylesheet and script (`site/cad-fun.<hash>.css|js`), the guide as JSON
 (`/site/connect.json`, which the viewer's empty home shows), the agents' pictures (`agents/`) and the logo's files
 (`brand/`, `favicon.ico`). What they say of connecting an agent names the stage's own origin: its MCP server at
 `<origin>/mcp`. Beside them the viewer's page (`index.html`, `assets/`, and `libcad/` where its build carries the
@@ -598,7 +674,9 @@ referrer to another site; a `no-referrer` page's changes would carry `Origin: nu
 `nosniff`; `Cache-Control: private, no-cache` and `Vary: Cookie`. What it does on this service, told by `GET
 /api/server`'s `account` ([apps/web](../../apps/web/README.md#on-a-hosted-service)): the home at `/home`, a read the
 service answers 401 sending the browser to sign in and back, the account and Sign out in the panel's foot, a home row's
-Share and copy link, Copy share link, Stop sharing and Delete, the guide when the home is empty, a document named in a
+Share and copy link, Copy share link, Stop sharing and Delete (a document taken down: Taken down on its line, and
+why, in place of sharing it), Report in a document's ⋯ menu (the form, its link filled in, in a new tab), the guide
+when the home is empty, a document named in a
 prompt by its link, and a visitor's page not live. No drawing of a model is made here yet (`/api/derived` and a
 document's exports answer 501): the page says so where it would draw one, and everything else of it works.
 
@@ -700,8 +778,11 @@ use); no test reaches AWS.
   .../export`), so the viewer's page draws no model yet, and says so; a document's pictures and counts of parts; the
   MCP server's CAD tools (`cad_build` and the verbs: the seam is built, no task mechanism yet).
 - The CAD app's sync over `events.since`, a visitor's watch of a shared document, and the `settings` event.
-- Reports and takedowns: the report form and a shared document's Report link, a takedown of one document, and the
-  operator's routes and records ([ABUSE.md](../../apps/hosted/ABUSE.md) says what an operator does meanwhile).
+- A takedown of the copies shared before it: another account's document shared earlier with the same bytes stays
+  shared (no index from bytes to documents); reporting to NCMEC is by hand; and mail to a reporter or an owner
+  ([ABUSE.md](../../apps/hosted/ABUSE.md)).
+- A rate limit in front of CloudFront: what CloudFront serves from its cache or the bucket (the static site, the
+  viewer's files) and the bucket's own links are limited by nothing of the service's (**Moderation**, its cost).
 - A custom domain.
 - An index of the documents that name each byte, which a sweep of an account of very many documents would need (each
   run reads all of an account's documents).

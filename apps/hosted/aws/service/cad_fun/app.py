@@ -503,7 +503,7 @@ class HostedApp:
 
 def _too_many(wait: int, who: str) -> ApiError:
     return ApiError(429, f"too many requests from {who}: wait {wait} seconds", "slow down, then ask again",
-                    [("retry-after", str(wait))])
+                    [("retry-after", str(wait))], code="rate_limited")
 
 
 def _withheld(withheld: Withheld) -> ApiError:

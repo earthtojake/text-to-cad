@@ -407,8 +407,10 @@ and prints its addresses, `delete --stage <stage>` empties its bucket and delete
 `token`, `session` and `seed`, run with boto3 (`uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...`),
 put sign-in's secrets in SSM from the environment (never printed), write a personal token of an email's account to a
 file, write a browser's session cookie to a file (any stage but production), and commit files as one document of an
-account, or as a document's next version (`--document`), through the service's storage. The AWS credentials and
-region are the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
+account, or as a document's next version (`--document`), through the service's storage; and the operator's
+commands, `reports` (`--show <id>`), `actions`, `takedown`, `restore`, `suspend` and `unsuspend`, each act recorded
+with the AWS identity that ran it (`apps/hosted/ABUSE.md`). `deploy --reports-to <address>` names where a new report
+is mailed. The AWS credentials and region are the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
 package is tested by `tests/python/hosted/test_aws_package.py`.
 
 `git-hooks/pre-commit` — the body `.githooks/pre-commit` runs: `bundle.sh --check`
