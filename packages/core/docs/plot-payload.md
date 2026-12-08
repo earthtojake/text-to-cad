@@ -3,7 +3,7 @@
 A KiCad board is drawn from one payload, which the page makes itself from the board's text and its project's
 (`.kicad_pro`): `@cad/core/lib/kicad`'s `plotBoard({ name, board, project })`, the one reader of a board (first
 ported from the engine's Python plotter, which 0.12 removed), run in a Worker of the page's
-(`lib/kicad/plotWorkerClient.js`) on its document's files, whatever holds them (an engine's, a share's, the files in
+(`lib/kicad/plotWorkerClient.js`) on its document's files, whatever holds them (an engine's, the files in
 hand: `lib/kicad/kicadDocument.js`'s `plotKicadDocument`, [documents.md](documents.md)), and drawn by
 `@cad/core/lib/plot2d` on a 2D canvas. No host makes a plot for a page. `lib/kicad/harness` holds the reader to its
 goldens (the same structure and key order, every number the same double), which

@@ -1,6 +1,6 @@
 # Documents: how a page reads a document
 
-Every document a page draws reaches it through ONE interface, whatever holds it: a local engine, a share, files in
+Every document a page draws reaches it through ONE interface, whatever holds it: a local engine or files in
 the page's hands. A host gives its CAD service's `documents` (`CadDocuments`); a renderer opens its file through it and
 hands the `CadDocument` it gets to its type's ONE reader, which turns the document's files into what it draws and
 never knows the backend. The page parses no address and builds none: every one is the backend's.
@@ -49,14 +49,13 @@ interface CadDocumentParameters {
 - **A document is addressed** by its id, or by its absolute path where the backend has paths (an engine's; files in
   hand answer their one document by its id, `/<its name>` or its path among them). One that is not there is refused
   with `status` 404 and `code` `cad-file-missing` (`path`: the file it was, where the backend knows it).
-- **Versions are opaque** and compared only for equality: a file's is its state (an engine's `stat`, a share's
-  SHA-256), the document's of its files together.
+- **Versions are opaque** and compared only for equality: a file's is its state (an engine's `stat`, a file in
+  hand's SHA-256), the document's of its files together.
 - **`read(name)`** answers one listed file's bytes at the version listed, LENT: the page's own bytes for that version,
   shared by every reader of them. A reader never writes them and never transfers them: one that hands bytes to a
   Worker copies them first (the view core does). A file that moved since is refused (`code` `cad-document-moved`),
   and the caller opens the document again.
-- **`watch`** is there only where the document can change: a share's and files in hand have none; a hosted
-  document's page has it (its revisions).
+- **`watch`** is there only where the document can change: files in hand have none.
 - **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
   worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
   nowhere; `preview({})` lets the page's previews go); a preview is a document of its own id that never changes, with
@@ -64,11 +63,10 @@ interface CadDocumentParameters {
   (`ExportService & { formats, bytes? }`), of the document's version: its backend's, where it writes them (`bytes(format)`
   the bytes alone), else the page's view core's. `build` and `local` are an engine's.
 - **`derived`** is there only for a kernel document (an `.xbf`, a STEP), or a DXF, whose backend keeps what pages draw of one:
-  a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`), and a hosted revision's;
+  a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`);
   a preview has none. It is bytes by name: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
   `elements`: a part's whole element table, which a pick reads; `drawing`: a DXF's),
-  undefined for one not held (`producer`, the view core's module by its SHA-256, names the page's pieces to the hosted
-  service). A local viewer's `makes` them: its document's reader makes what the store lacks of the document's
+  undefined for one not held (`producer`, the view core's module by its SHA-256, names the page's pieces). A local viewer's `makes` them: its document's reader makes what the store lacks of the document's
   version (`of(id, version)`), the page asks again while they are made, reads all it draws of the document from it
   and derives none of it, and a document the reader cannot read fails the read. Any other never fails a document:
   one that cannot answer answers nothing, and the page derives the piece; the reader looks in it before it opens the
@@ -93,21 +91,10 @@ interface CadDocumentParameters {
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
   in the page by the view core (`client/libcad.js`); a model's parameters are its file's own, read only, which its
   reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
-- **A hosted document or share** (`openHosted`, `client/share.js`; both at `/p/<id>`, an account's own document or a
-  share as the service says, `readHostedAddress`): a revision is a manifest (`cad-file/1`) and the packs it names, read by
-  the pack reader and opened as files in hand are (`openFilesDocument`), its files through the page's memory of
-  files (below) by the page's id for the document (its kind and id alone, the same in every revision) and each file's
-  SHA-256, so a file a later revision names unchanged is never fetched or inflated again; the packs are the browser's
-  HTTP cache's (immutable). A share pins its revision: no `watch`. A document's page has `watch`: while it is watched
-  and visible, its manifest is asked for every `HOSTED_POLL_MS` (3 s) with the revision held (a 304 where it is
-  current), and once as soon as the page is seen again; a new revision is opened behind the one on screen, its own
-  file fetched ahead, and said (`version`) once open; one that does not open is `refused`, once; a 404 is `gone`; a
-  failure to ask is `connection`. The revision replaced is let go, not disposed: the viewer may still read from it
-  while it reads the new one.
 
 ## The page's memory of files, and the store behind it
 
-Every file an engine backend or a hosted page reads goes through ONE bounded cache (`createFileCache`, `client/fileCache.js`) keyed by
+Every file an engine backend reads goes through ONE bounded cache (`createFileCache`, `client/fileCache.js`) keyed by
 (document id, file name, file version). A version is a state, so nothing in it is ever stale, and it holds ONE version
 of a file: a new version replaces the one held (a file under edit is one entry). Past its budget (256 MB) the bytes
 used longest ago go first, and a file larger than the budget is read through. A body read with its progress is read

@@ -1,9 +1,9 @@
 # Hosted on AWS
 
-The hosted service rebuilt on AWS in Python, beside the Cloudflare Worker (`apps/hosted`) it replaces: the local
-viewer service's API, answered from accounts' documents kept in S3 and DynamoDB, by a Lambda function behind
-CloudFront, with two more functions, of one container image, that run an account's builds and the command's verbs. What it does and how is [docs/design/hosted.md](../../../docs/design/hosted.md#the-service-on-aws); this
-page is how to work on it.
+The hosted service on AWS, in Python: the local viewer service's API, answered from accounts' documents kept in S3
+and DynamoDB, by a Lambda function behind CloudFront, with two more functions, of one container image, that run an
+account's builds and the command's verbs. What it does and how is
+[docs/design/hosted.md](../../../docs/design/hosted.md); this page is how to work on it.
 
 **MAY DEPEND ON** — the `cad` package's source (`packages/cad/src`), whose modules it imports where the local
 service has the same code (its request and answer, its refusals, its document version, its home's places and
@@ -19,7 +19,7 @@ service/cad_fun/            # the API function's code (the package the function 
   page.py                   # the viewer's page at /home and /p/<id>: its headers, sign-in, the page of nothing
   storage.py                # an account's bytes (S3, by SHA-256), documents and change feed (DynamoDB); commits
   who.py                    # who is asking: a personal token, an access token or the browser's session
-  auth/                     # sign-in and the account, the Worker's routes and wire kept (routes.py: all of them)
+  auth/                     # sign-in and the account (routes.py: all of their routes)
   function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
   events.py                 # what changed of what a reader names since its cursor, from the account's feed
   event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds
@@ -110,7 +110,8 @@ From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) d
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
 (`hosted-aws-staging`, `hosted-aws-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
 role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored. It deploys the stack, then
-builds the viewer's page and the CAD app's page and puts the static site (`site`).
+builds the viewer's page (with the view core's module, which it reads every model with) and the CAD app's page and
+puts the static site (`site`).
 
 `site` builds `site.mjs` for the stage's address (`--origin` names another) from the builds in `apps/web/dist` and
 `apps/mcp/dist`, and puts each file with its type and `Cache-Control` (a file named by its content a year, the pictures

@@ -10,7 +10,7 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed), the API's handler's and the share service's tests run on every
+LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's handler's tests run on every
 change, so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
@@ -116,7 +116,7 @@ PACKAGES = ("packages/cad/**", "packages/aliases/**", "scripts/bundle/**")
 # with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender). Those three are
 # minutes together and never the longest job, so every package change
 # runs them: a list of the modules each one reaches was the table's most intricate part, and
-# the one a new import silently outgrew. The hosted service's machine runs them too: its runner's tests build on them.
+# the one a new import silently outgrew. The hosted service runs them too: its service on AWS is cad's own code.
 PACKAGE_CONSUMERS = select(
     flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "hosted"],
     packages=[PACKAGES_SUITE], policy=[POLICY_SUITE], skills=[SKILL_SUITES],
@@ -216,18 +216,12 @@ RULES: tuple[Rule, ...] = (
     # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
     # tested in workerd.
     Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
-    Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
-    # The hosted service: its tests in workerd, which hold its names to the share service's table of them and its zips
-    # to that service's Worker's; and its machine's runner's.
-    # Its service on AWS too: the deploy script's package is tested there.
-    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
-          "apps/share/src/worker.mjs", "tests/python/hosted/**", "scripts/deploy/**"),
+    # The hosted service: its front pages' tests and its site's build's, and its service on AWS's, the deploy script's
+    # package among them.
+    Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "tests/python/hosted/**", "scripts/deploy/**"),
          select(flags=["hosted"])),
-    # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
-    Rule(("apps/hosted/src/mcp/tools.generated.json",),
-         select(packages=[f"{PACKAGES_SUITE}/cad/mcp/test_catalog.py"])),
     # ...and its front pages, which its build renders from the docs site's components, styles and agents' pictures and
-    # the install guide's routes, and the palette every page of it wears (apps/hosted/site.mjs).
+    # the install guide's routes, and the palette every page of it wears (apps/hosted/site/render.mjs).
     Rule(("apps/docs/src/cad-fun/**", "apps/docs/src/components/**", "apps/docs/src/lib/*", "apps/docs/src/app/globals.css",
           "apps/docs/public/agents/**", "apps/docs/package.json", "docs/install.md", "packages/ui/src/styles/palette.css"),
          select(flags=["hosted"])),
@@ -320,12 +314,12 @@ RULES: tuple[Rule, ...] = (
     # manifests, configs and root prose, the manual benchmarks, and the sample models, whose tracked
     # sources a light contract alone reads.
     Rule((
-        "scripts/test/test-api.sh", "scripts/test/test-share.sh", "scripts/test/test.sh",
+        "scripts/test/test-api.sh", "scripts/test/test.sh",
         "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
-        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
-        ".github/workflows/deploy-hosted.yml", ".github/workflows/deploy-hosted-aws.yml",
+        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",
+        ".github/workflows/deploy-hosted-aws.yml",
         ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
