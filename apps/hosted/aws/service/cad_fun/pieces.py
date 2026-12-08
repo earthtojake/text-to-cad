@@ -326,27 +326,38 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
     s3, bucket = tasks.store.s3, tasks.store.bucket
     base = folder(account, own["version"], own["name"]) + what
 
-    def left(name: str, most: int) -> tuple[str, int]:
+    def left(name: str, most: int) -> tuple[str, int, str]:
         key = temporary_key(account, ident, OUT + name)
-        size = _there(tasks.store, key)
-        if size is None:
-            raise _Unread(f"it wrote no {name}")
+        try:
+            found = s3.head_object(Bucket=bucket, Key=key)
+        except Exception as error:  # noqa: BLE001 -- only S3's word for an object that is not there is taken
+            if error_code(error) not in ("404", "NoSuchKey", "NotFound"):
+                raise
+            raise _Unread(f"it wrote no {name}") from None
+        size = int(found["ContentLength"])
         if size > most:
             raise _Refused({"reason": "too_large", "message": f"what a page reads of {PurePosixPath(own['name']).name} "
                             f"is {size} bytes: {most} bytes at most are kept"})
-        return key, size
+        return key, size, str(found.get("ETag") or "")
 
-    def keep(source: str, key: str, content_type: str) -> None:
-        s3.copy_object(Bucket=bucket, Key=key, CopySource={"Bucket": bucket, "Key": source},
-                       ContentType=content_type, MetadataDirective="REPLACE")
+    def keep(source: str, etag: str, key: str, content_type: str) -> None:
+        # The object as it was when its size was read, and no other: the task's form may write its key again for
+        # as long as the form lasts, and what is kept is what was checked (412 else, and nothing is kept).
+        try:
+            s3.copy_object(Bucket=bucket, Key=key, CopySource={"Bucket": bucket, "Key": source},
+                           CopySourceIfMatch=etag, ContentType=content_type, MetadataDirective="REPLACE")
+        except Exception as error:  # noqa: BLE001 -- only S3's word for a source that changed is taken
+            if error_code(error) not in ("PreconditionFailed", "412"):
+                raise
+            raise _Unread("what it wrote was written again after it answered") from None
 
     if what.startswith("export-"):
-        source, size = left("export", MAX_DOCUMENT)
-        keep(source, base, exporting.TYPES[what.partition("-")[2]])
+        source, size, etag = left("export", MAX_DOCUMENT)
+        keep(source, etag, base, exporting.TYPES[what.partition("-")[2]])
         tasks.store.dirty(account)
         return {"what": what, "bytes": size}
-    pack, size = left(f"{what}.pack", 2**62)
-    index, _ = left(f"{what}.json", MAX_INDEX)
+    pack, size, etag = left(f"{what}.pack", 2**62)
+    index, _, _ = left(f"{what}.json", MAX_INDEX)
     try:
         listed = json.loads(s3.get_object(Bucket=bucket, Key=index)["Body"].read())["pieces"]
     except (ValueError, KeyError, TypeError):
@@ -360,7 +371,7 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
                 and _LENGTH.size <= each[2] and 0 <= each[3] < derived.LATER and each[2] + each[3] <= size):
             raise _Unread("its index names what is no piece of its pack")
         pieces[f"{each[0]}/{each[1]}"] = [each[2], each[3]]
-    keep(pack, base + ".pack", "application/octet-stream")
+    keep(pack, etag, base + ".pack", "application/octet-stream")
     s3.put_object(Bucket=bucket, Key=base + ".json", ContentType="application/json",
                   Body=json.dumps({"made": MADE, "pieces": pieces}, separators=(",", ":")).encode("utf-8"))
     tasks.store.dirty(account)  # named by bytes a later commit may leave behind: the sweep takes them with those

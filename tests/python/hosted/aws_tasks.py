@@ -11,6 +11,7 @@ import dataclasses
 import hashlib
 import io
 import json
+import re
 import stat
 import sys
 import time
@@ -61,12 +62,25 @@ def _with_forms(s3: Any) -> None:
             found.update({"ChecksumSHA256": held["Checksum"], "ChecksumType": "FULL_OBJECT"})
         return found
 
-    def copy_object(*, Bucket: str, Key: str, CopySource: dict[str, str], ContentType: str,
-                    MetadataDirective: str) -> dict[str, Any]:
-        assert MetadataDirective == "REPLACE"
+    def copy_object(*, Bucket: str, Key: str, CopySource: dict[str, str], ContentType: str, MetadataDirective: str,
+                    CopySourceIfMatch: str | None = None, ChecksumAlgorithm: str | None = None) -> dict[str, Any]:
+        assert MetadataDirective == "REPLACE" and ChecksumAlgorithm in (None, "SHA256")
         source = s3._object(CopySource["Bucket"], CopySource["Key"], "NoSuchKey")
-        s3.objects[(Bucket, Key)] = {"Body": source["Body"], "ContentType": ContentType, "LastModified": s3.clock()}
-        return {}
+        # What a task's form can write (``tmp/tasks/<account>/<task>/...``) is copied as it was when it was read,
+        # which S3 holds a copy to by the ETag it is told.
+        if re.match(r"tmp/tasks/[^/]+/[^/.]+/", CopySource["Key"]):
+            assert CopySourceIfMatch, "a file a form can write is copied by the ETag it was read with"
+        if CopySourceIfMatch is not None and CopySourceIfMatch != head(Bucket=CopySource["Bucket"],
+                                                                         Key=CopySource["Key"])["ETag"]:
+            raise ClientError("PreconditionFailed", "At least one of the pre-conditions you specified did not hold")
+        body = source["Body"]
+        s3.objects[(Bucket, Key)] = {"Body": body, "ContentType": ContentType, "LastModified": s3.clock()}
+        answer = {"ETag": head(Bucket=Bucket, Key=Key)["ETag"]}
+        if ChecksumAlgorithm or source.get("Checksum"):  # S3's own SHA-256 of the copy, as it answers one
+            checksum = base64.b64encode(hashlib.sha256(body).digest()).decode()
+            s3.objects[(Bucket, Key)]["Checksum"] = checksum
+            answer.update({"ChecksumSHA256": checksum, "ChecksumType": "FULL_OBJECT"})
+        return {"CopyObjectResult": answer}
 
     # An object written in parts, as a read's long answer is (``cad_fun.pieces``): a part copied out of another
     # object, by its range, must be 5 MiB at least unless it is the last, as S3 has it.

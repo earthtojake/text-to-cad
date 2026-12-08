@@ -46,11 +46,18 @@ def kind_of(format_: str) -> str | None:
     return FILE_KINDS.get(f".{format_}")
 
 
+def operand(placed: str) -> str:
+    """The file at ``placed`` in the run's folder as a command reads it, whatever it is named: a document's file may
+    be named ``--out=x.step`` (or be in a folder so named), which a command would read as an option, and
+    ``./--out=x.step`` is the same file and no option."""
+    return f"./{placed}" if placed.startswith("-") else placed
+
+
 def words(verb: str, arguments: dict[str, Any], placed: str) -> list[str]:
     """The command line of ``cad <verb>`` on the document whose own file is at ``placed`` in the run's folder, for a
     task's ``arguments`` (the hosted tool's, but its source): ``[verb, placed, where it writes, options...,
-    "--json"]``. ``Refused`` in words for an argument the verb does not take, a required one missing, or a value of
-    another type."""
+    "--json"]``, ``placed`` as ``operand`` has it. ``Refused`` in words for an argument the verb does not take, a
+    required one missing, or a value of another type."""
     if verb not in VERBS:
         raise Refused(f"no verb {verb}: {', '.join(VERBS)}")
     if "source" in arguments or "dst" in arguments:
@@ -58,7 +65,7 @@ def words(verb: str, arguments: dict[str, Any], placed: str) -> list[str]:
     for name in _NO_STANDARD_INPUT:
         if arguments.get(name) == "-":
             raise Refused(f"{name} is -: give the JSON itself: a task has no standard input")
-    line = command_line(f"cad_{verb}", {**arguments, "source": placed}, "hosted")
+    line = command_line(f"cad_{verb}", {**arguments, "source": operand(placed)}, "hosted")
     stem = posixpath.splitext(posixpath.basename(placed))[0]
     written: list[str] = []
     if verb == "snapshot":

@@ -50,7 +50,7 @@ def _verb(verb: str) -> Callable[[str, dict[str, Any], str], list[str]]:
 
 
 def _pieces(python: str, request: dict[str, Any], placed: str) -> list[str]:
-    return [python, "-P", str(Path(__file__).with_name("pieces.py")), placed,
+    return [python, "-P", str(Path(__file__).with_name("pieces.py")), verbs.operand(placed),
             json.dumps(request["arguments"], separators=(",", ":"))]
 
 

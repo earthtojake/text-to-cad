@@ -161,8 +161,6 @@ MAX_BYTES = 500 * 2**20
 #: The most files of a document a read places (each is a link in its invocation), and the most bytes of them.
 MAX_PLACED = 64
 MAX_PLACED_BYTES = 2**30
-#: The largest file whose SHA-256 the service works out itself, where S3 kept none for it.
-MAX_HASHED = 64 * 2**20
 #: How long one settling of a task holds it before another may take it over.
 SETTLE_SECONDS = 120
 #: What a task's file is sent as where it is no document's (a document's file by ``content_type_for_path``).
@@ -172,9 +170,37 @@ _HINT = "a task's routes are POST /api/tasks, GET /api/tasks/<id> and DELETE /ap
 
 
 def temporary_key(account: str, task: str, name: str) -> str:
-    """Where a task's file is kept until the bucket's temporary prefix lets it go: its result too long for an item,
-    a picture, an exported file."""
+    """Where a task's file is kept until the bucket's temporary prefix lets it go: a picture, an exported file, what
+    its function answered. Everything under a task's prefix (``tmp/tasks/<account>/<task>/``) is its function's to
+    write, by the form the task carries, for as long as the form lasts: the account's own code holds that form, so
+    nothing here is believed for more than the task's own word about itself."""
     return f"tmp/tasks/{account}/{task}/{name}"
+
+
+def kept_result_key(account: str, task: str) -> str:
+    """Where the service keeps a task's result too long for an item: beside the task's prefix, never under it, so the
+    task's form (which writes ``<task>/...`` alone) cannot write it; under ``tmp/tasks/<account>/``, which an
+    account's deletion lists and the bucket lets go in a day."""
+    return f"tmp/tasks/{account}/{task}.kept-result.json"
+
+
+def kept_file_key(account: str, task: str, name: str) -> str:
+    """Where the service keeps its own copy of the file ``name`` a task's function wrote, while it reads which bytes
+    they are: beside the task's prefix, as ``kept_result_key`` is, where no form writes."""
+    return f"tmp/tasks/{account}/{task}.kept/{hashlib.sha256(name.encode('utf-8')).hexdigest()}"
+
+
+def builds(request: dict[str, Any], name: str) -> bool:
+    """Whether a build of ``request`` may commit the document ``name`` (its name in the account): held to what the
+    request says, never to what its code answers (the code may be anyone's: a clone rebuilt, a module an agent was
+    handed). The module's own document, beside it (its folder, and its stem or the model the request names, of any
+    kind a document is), or the one the request names (``out``)."""
+    if request.get("out") == name:
+        return True
+    folder, _, module = request["name"].rpartition("/")
+    there, _, file = name.rpartition("/")
+    stem = file.rpartition(".")[0]
+    return there == folder and stem in (module.removesuffix(".py"), request.get("model") or module.removesuffix(".py"))
 
 
 def _script(name: str) -> str:
@@ -264,7 +290,7 @@ class Tasks:
         if result is not None:
             text = json.dumps(result, separators=(",", ":"))
             if len(text.encode("utf-8")) > INLINE_RESULT:
-                key = temporary_key(task["account"], task["id"], "kept-result.json")
+                key = kept_result_key(task["account"], task["id"])
                 self.store.s3.put_object(Bucket=self.store.bucket, Key=key, Body=text.encode("utf-8"),
                                          ContentType="application/json")
                 names["#key"], values[":key"] = "result_key", key
@@ -388,35 +414,46 @@ class Tasks:
                    if isinstance(name, str) and len(name) <= 24 and (value is None or isinstance(value, (int, float)))}
         return said["state"], result, error, timings
 
-    def _sha(self, key: str, most: int) -> tuple[str, int]:
-        """The SHA-256 and the size of the object ``key``, one a task's function wrote: as S3 took it, or worked
-        out here for a small one S3 kept none for. Refused where it is not there, or larger than ``most``."""
+    def _kept(self, account: str, ident: str, name: str, most: int) -> tuple[str, Callable[[], None]]:
+        """The file ``name`` a task's function wrote, kept among the account's bytes by its SHA-256: which, and what
+        copies it there again (a sweep may take bytes no document names yet: the commit that finds them gone asks
+        for them once more). Bytes copied are marked for the sweep (``Store.dirty``), which takes them later where
+        the commit that would name them never happens. Refused where the file is not there, or larger than
+        ``most``.
+
+        The task's form may write the file's key again at any moment, so nothing read of that key is believed past
+        the read. The file is first copied to where the service alone writes (``kept_file_key``), as it was when its
+        size was read (the copy is of that ETag: 412 else); the SHA-256 is S3's own of that copy, which no form
+        writes; and the account's bytes are a copy of the copy. So the bytes kept are the bytes named, whatever is
+        written meanwhile, and whatever two files an ETag (an MD5) can be made to say alike."""
+        s3, bucket, key = self.store.s3, self.store.bucket, temporary_key(account, ident, OUT + name)
         found = self._head(key)
         if found is None:
-            raise _Unread(f"it names {key.rpartition('/' + OUT)[2]}, and wrote no such file")
-        size = int(found.get("ContentLength") or 0)
+            raise _Unread(f"it names {name}, and wrote no such file")
+        size, etag = int(found.get("ContentLength") or 0), found.get("ETag")
         if size > most:
-            raise _Refused({"reason": "too_large", "message": f"{key.rpartition('/' + OUT)[2]} is {size} bytes: "
-                            f"{most} bytes at most are kept"})
-        checksum = found.get("ChecksumSHA256")
-        if isinstance(checksum, str) and found.get("ChecksumType", "FULL_OBJECT") == "FULL_OBJECT":
-            return base64.b64decode(checksum).hex(), size
-        if size > MAX_HASHED:
-            raise _Unread("S3 kept no SHA-256 for a file it wrote")
-        body = self.store.s3.get_object(Bucket=self.store.bucket, Key=key)["Body"].read()
-        return hashlib.sha256(body).hexdigest(), len(body)
-
-    def _kept(self, account: str, key: str, most: int) -> tuple[str, Callable[[], None]]:
-        """The object ``key`` kept among the account's bytes (copied within the bucket, by its SHA-256): which, and
-        what copies it there again (a sweep may take bytes no document names yet: the commit that finds them gone
-        asks for them once more). Bytes copied are marked for the sweep (``Store.dirty``), which takes them later
-        where the commit that would name them never happens."""
-        sha, _size = self._sha(key, most)
+            raise _Refused({"reason": "too_large", "message": f"{name} is {size} bytes: {most} bytes at most are kept"})
+        if not etag:
+            raise _Unread("S3 said no ETag for a file it wrote")
+        held = kept_file_key(account, ident, name)
+        try:
+            copied = s3.copy_object(Bucket=bucket, Key=held, CopySource={"Bucket": bucket, "Key": key},
+                                    CopySourceIfMatch=etag, ChecksumAlgorithm="SHA256",
+                                    ContentType="application/octet-stream", MetadataDirective="REPLACE")
+        except Exception as error:  # noqa: BLE001 -- only S3's word for a source that changed is taken
+            if error_code(error) not in ("PreconditionFailed", "412"):
+                raise
+            raise _Refused({"reason": "failed", "message": f"{name} was written again after the task answered: "
+                            "nothing of it is kept"}) from None
+        said = copied.get("CopyObjectResult") or {}
+        checksum = said.get("ChecksumSHA256")
+        if not isinstance(checksum, str) or said.get("ChecksumType", "FULL_OBJECT") != "FULL_OBJECT":
+            raise _Unread("S3 said no SHA-256 for a file it copied")
+        sha = base64.b64decode(checksum).hex()
 
         def copy() -> None:
-            self.store.s3.copy_object(Bucket=self.store.bucket, Key=blob_key(account, sha),
-                                      CopySource={"Bucket": self.store.bucket, "Key": key},
-                                      ContentType="application/octet-stream", MetadataDirective="REPLACE")
+            s3.copy_object(Bucket=bucket, Key=blob_key(account, sha), CopySource={"Bucket": bucket, "Key": held},
+                           ContentType="application/octet-stream", MetadataDirective="REPLACE")
             self.store.dirty(account)
 
         if self.store.held(account, sha) is None:
@@ -465,7 +502,12 @@ class Tasks:
             raise _Unread("a build names the document it made") from None
         if file_kind(name) is None or name == request["name"]:
             raise _Unread(f"{name} is no document")
-        kept = self._kept(account, temporary_key(account, ident, OUT + name), MAX_DOCUMENT)
+        if not builds(request, name):
+            raise _Refused({"reason": "failed", "message": f"{request['name']} built {name}: a build commits its "
+                            "module's own document (beside the module, named as the module or as the model its "
+                            'request names) or the one its request names ("out"), and no other of the account',
+                            "hint": f'send the build with "out": "{name}" where that is the document it makes'})
+        kept = self._kept(account, ident, name, MAX_DOCUMENT)
         report = said.get("report") if isinstance(said.get("report"), dict) else {}
         try:
             parameters = recorded(parameters_record(report.get("parameters"))) or None
@@ -495,7 +537,7 @@ class Tasks:
                 raise _Unread("a read names each file it wrote") from None
         dst = request.get("dst")
         if dst is not None and len(names) == 1:
-            kept = self._kept(account, temporary_key(account, ident, OUT + names[0]), MAX_DOCUMENT)
+            kept = self._kept(account, ident, names[0], MAX_DOCUMENT)
             result["document"] = self._committed(account, dst, kept)
             return result
         total = 0
@@ -506,7 +548,7 @@ class Tasks:
                 raise _Unread(f"it names {name}, and wrote no such file")
             size = int(found.get("ContentLength") or 0)
             total += size
-            result["files"].append({"name": name, "bytes": size, "key": key})
+            result["files"].append({"name": name, "bytes": size})
         if total > MAX_BYTES:
             raise _Refused({"reason": "too_large", "message": f"the task wrote {total} bytes: it answers {MAX_BYTES} "
                             "at most"})
@@ -636,14 +678,26 @@ class Tasks:
         if task.get("result"):
             result = json.loads(task["result"])
         elif task.get("result_key"):
-            held = self.store.s3.get_object(Bucket=self.store.bucket, Key=task["result_key"])
+            # Where the service itself wrote it (``kept_result_key``), named from the task alone.
+            kept = kept_result_key(task["account"], task["id"])
+            held = self.store.s3.get_object(Bucket=self.store.bucket, Key=kept)
             if int(held.get("ContentLength") or 0) > MAX_RESULT:
-                result = {"link": self._link(task["result_key"], "result.json")}
+                result = {"link": self._link(kept, "result.json")}
             else:
                 result = json.loads(held["Body"].read())
         if result is not None:
+            # A file's link is signed for the key this task's own account, id and the file's name make, and no
+            # other: never for a key a stored result names.
+            files = []
             for file in result.get("files") or []:
-                file["url"] = self._link(file.pop("key"), file["name"])
+                try:
+                    name = _name(file.get("name") if isinstance(file, dict) else None)
+                except ValueError:
+                    continue
+                files.append({"name": name, "bytes": file.get("bytes"),
+                              "url": self._link(temporary_key(task["account"], task["id"], OUT + name), name)})
+            if "files" in result:
+                result["files"] = files
             if isinstance(result.get("document"), dict):
                 result["document"]["link"] = origin + document_page(result["document"]["id"])
             answer["result"] = result
@@ -658,13 +712,21 @@ class Tasks:
     # --- what a request asks ---------------------------------------------------------------------------------------
 
     def build_request(self, account: str, given: dict[str, Any]) -> tuple[dict[str, Any], list[tuple[str, str]]]:
-        """A build's request (``{"name", "code"?, "model"?}``), checked, its code kept among the account's bytes:
-        ``{"name", "model", "code"}``, ``code`` its SHA-256; and the file its function places, the module. With no
-        code, the module is the bytes its name was last built from."""
-        unknown = sorted(set(given) - {"name", "code", "model"})
+        """A build's request (``{"name", "code"?, "model"?, "out"?}``), checked, its code kept among the account's
+        bytes: ``{"name", "model", "code", "out"?}``, ``code`` its SHA-256; and the file its function places, the
+        module. With no code, the module is the bytes its name was last built from. ``out`` names the document the
+        build commits where it is not the module's own (``builds``)."""
+        unknown = sorted(set(given) - {"name", "code", "model", "out"})
         if unknown:
-            raise ValueError(f"a build takes name, code and model, not {', '.join(unknown)}")
-        name, code, model = given.get("name"), given.get("code"), given.get("model")
+            raise ValueError(f"a build takes name, code, model and out, not {', '.join(unknown)}")
+        name, code, model, out = given.get("name"), given.get("code"), given.get("model"), given.get("out")
+        if out is not None:
+            try:
+                _name(out)
+            except ValueError:
+                raise ValueError('"out" is the document the build makes, by its name in the account') from None
+            if file_kind(out) is None or any(part.startswith(".") for part in out.split("/")):
+                raise ValueError(f'"out" names a document the build makes ("parts/plate.xbf"), and {out} is none')
         if not isinstance(name, str) or not name.endswith(".py"):
             raise ValueError('a build names its module, a .py file: "name": "arm.py" (in a folder: "robots/arm.py")')
         _name(name)
@@ -682,7 +744,7 @@ class Tasks:
         else:
             sha = self.store.put_blob(account, code.encode("utf-8"))
             self.table.put({"account": account, "sk": _script(name), "name": name, "code": sha, "at": self.clock()})
-        return {"name": name, "model": model, "code": sha}, [(name, sha)]
+        return {"name": name, "model": model, "code": sha, **({"out": out} if out is not None else {})}, [(name, sha)]
 
     def read_request(self, account: str, kind: str, arguments: dict[str, Any], record: dict[str, Any],
                      dst: Any = None) -> tuple[dict[str, Any], list[tuple[str, str]]]:
