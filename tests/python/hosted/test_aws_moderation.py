@@ -186,6 +186,21 @@ class Takedown(unittest.TestCase):
         with self.assertRaises(LookupError):
             moderation.restore(self.ident, OPERATOR)
 
+    def test_its_owner_still_reads_exports_commits_to_and_deletes_a_document_taken_down(self) -> None:
+        self.service.moderation.takedown(self.ident, "copyright", OPERATOR)
+        path = f"/api/documents/{self.ident}"
+        self.assertEqual(self.alice.send("GET", f"{path}/file", query={"name": "arm.xbf"})["statusCode"], 307)
+        exported = self.alice.send("GET", f"{path}/export", query={"format": "stl", "version": self.made["version"]})
+        self.assertEqual(exported["statusCode"], 501)  # as any document's: not withheld, not offered yet
+        # Its next version, not shared: kept, and still taken down; the same bytes too.
+        for data in (XBF + b"2", XBF):
+            committed = payload(self.alice.commit("arm.xbf", {"arm.xbf": data}))
+            self.assertEqual((committed["id"], committed["shared"]), (self.ident, False))
+        self.assertEqual(payload(self.alice.send("GET", path))["takenDown"]["reason"], "copyright")
+        self.assertEqual(self.visit(path), 401)
+        self.assertEqual(self.alice.send("DELETE", path)["statusCode"], 200)
+        self.assertEqual(self.service.moderation.takedown_of(self.ident)["reason"], "copyright")  # the record stays
+
     def test_deleting_the_document_and_its_account_keeps_the_takedown_and_its_held_files(self) -> None:
         taken = self.service.moderation.takedown(self.ident, "illegal", OPERATOR)
         # Held for a reason the law asks it kept for: its files copied, apart from the account's.
