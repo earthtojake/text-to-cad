@@ -1707,9 +1707,9 @@ therefore ends by asking each function to run once (`hosted_aws.py warm`, a sync
 under a tenant no account has (`warm`; an account's id is 22 characters): it builds a model the image carries with the
 command's own program, the read function reads it back with `cad inspect`, and everything it started and wrote is gone
 before it answers how long it took. It is given no task, no link and no account's data, and an invocation that says
-`warm` under any other tenant runs nothing. Measured on a trial stage: the build function's warm-up took 75.5 s (71 s
-of it the build) and the read function's 35.4 s (31 s its build, 1.3 s its inspect), and an account's first build
-after it 7.2 s, an instance's start and no more, where with no warm-up it waited 75 s.
+`warm` under any other tenant runs nothing. Measured on a trial stage, twice: the build function's warm-up took 75 s
+(70 s of it the build) and the read function's 9 to 35 s (6 to 31 s its build, 1 s its inspect), and an account's
+first build after it 7 to 10 s, an instance's start and a worker's and no more, where with no warm-up it waited 75 s.
 
 **The CAD functions' image** (`apps/hosted/aws/Dockerfile`) is `python:3.13-slim` (Debian) for Linux x86_64 with the
 kernel's OpenGL library and the stills' font, cad's wheel of the commit with its `build123d` and `trimesh` extras,
@@ -1779,7 +1779,7 @@ the client's whole wait and the task's own `timings`:
 | a build, its module built before in this instance (its worker warm) | 0.9 s | 0.22 s | 0.16-0.18 s | 0.34 s | 0.09-0.15 s | 0.54 s |
 | a build, a module new to a warm instance (its worker started, the kernel loaded) | 4 s | 0.22 s | 2.5-3.0 s | 2.7-3.3 s | 0.13 s | 2.9-3.5 s |
 | a build, an account's first in a while (an instance started) | 5.7-9.4 s | 0.9-1.5 s (0.5-1.0 s) | 4.1-6.8 s | 4.3-6.9 s | 0.1 s | 4.9-8.1 s |
-| a build, the first of any account after an image is deployed and warmed | 7.2 s | 1.0 s (0.5 s) | 4.1 s | 4.2 s | 0.17 s | 5.3 s |
+| a build, the first of any account after an image is deployed and warmed | 7.2-10.2 s | 1.0 s (0.4-0.5 s) | 4.1-7.0 s | 4.2-7.2 s | 0.2 s | 5.3-8 s |
 | a build with no warm-up after an image is deployed (Lambda fetches the image as it is read) | 75 s | 5.1 s (4.4 s) | 69 s | 69 s | 0.15 s | 73 s |
 | an inspect, the instance warm | 0.8-1.1 s | 0.2 s | 0.25 s | 0.35-0.4 s | 0 | 0.51-0.6 s |
 | an inspect, an instance started | 1.6 s | 0.8 s (0.3 s) | 0.34 s | 0.46 s | 0 | 0.99 s |
@@ -1853,12 +1853,12 @@ domain (CloudFront's aliases and certificate) beside these, behind a parameter.
 *The template's size.* CloudFormation takes a template of 51,200 bytes with a request, and of 1 MB from a bucket. The
 template is 71.5 KB as it is read, a quarter of it the comments that say what each resource is for, and 53.4 KB
 without them (`compact`: without its comment lines, the comments at its lines' ends and its blank lines, a block
-scalar's lines untouched; what CloudFormation reads is the same): over what a request takes. So the size is taken
-off the path altogether, with no resource standing for it: a new stage's stack is first made of the template's
-bucket alone (`first`: the template cut to that one resource and its output, 3.8 KB, in the template's own words,
-so the whole template then changes nothing of it), and from then on the template is sent, compact, through that
-bucket's `deploy/` prefix, where the packages are (tried on a trial stage: the template was read from
-`deploy/templates/` and the stack changed as it does otherwise).
+scalar's lines untouched; what CloudFormation reads is the same): over what a request takes. So the size is taken off
+the path altogether, with no resource standing for it: a new stage's stack is first made of the template's bucket
+alone (`first`: the template cut to that one resource and its output, 3.8 KB, in the template's own words, so the
+whole template then changes nothing of it), and from then on the template is sent, compact, through that bucket's
+`deploy/` prefix, where the packages are (as a trial stage was made from nothing: its bucket alone, then the template
+read from `deploy/templates/`).
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
 pushed, deployed and warmed too; `--sweep-grace <seconds>` the stack's `SweepGraceSeconds`, a day unless a trial
