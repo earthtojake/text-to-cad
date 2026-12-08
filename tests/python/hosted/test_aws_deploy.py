@@ -1,5 +1,5 @@
 """Who may change a stage of the hosted service on AWS, and with what: the deploy workflow's jobs
-(.github/workflows/deploy-hosted-aws.yml), the role they take (apps/hosted/aws/deploy-role.yaml), the boundary every
+(.github/workflows/deploy-hosted-aws.yml), the role they take (apps/hosted/deploy-role.yaml), the boundary every
 role of the stack is held within, and the deploy script's forms that build nothing
 (scripts/deploy/hosted_aws.py). Read as text, as the files are written: no AWS call is made."""
 
@@ -17,8 +17,8 @@ from tests.python.support.paths import REPO_ROOT
 from tests.python.support.tmp_root import temporary_directory
 
 WORKFLOW = REPO_ROOT / ".github" / "workflows" / "deploy-hosted-aws.yml"
-ROLE = REPO_ROOT / "apps" / "hosted" / "aws" / "deploy-role.yaml"
-TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+ROLE = REPO_ROOT / "apps" / "hosted" / "deploy-role.yaml"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "template.yaml"
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
 
 # What gives a role its powers: each is the deploy role's only on a role held within the stage's boundary.

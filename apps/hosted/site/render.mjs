@@ -7,7 +7,7 @@
 // class, is the system's here, in CSS. What the pages say of connecting an agent is the one guide's
 // (apps/docs/src/cad-fun/connect-guide.ts), made here from the install guide's routes and the service's origin (its
 // MCP server at `<origin>/mcp`, and the command that signs a computer in to it), and written out beside them
-// (`connect`) for the viewer's home, which shows the same. The site's build (../aws/site.mjs) shows each page inside
+// (`connect`) for the viewer's home, which shows the same. The site's build (../site.mjs) shows each page inside
 // the service's header and footer (pages/page.ts), with its logo (pages/logo.ts); the logo's files are brand/'s,
 // served at /brand/, and the hero's is in the page itself. That frame's colours are the same palette's, written out
 // for it (`paletteModule`, pages/palette.ts: `node apps/hosted/site/render.mjs --palette` writes it again).

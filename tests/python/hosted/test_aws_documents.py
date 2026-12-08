@@ -1,4 +1,4 @@
-"""The account's documents API on AWS (apps/hosted/aws/service/cad_fun/documents.py, preferences.py and app.py's
+"""The account's documents API on AWS (apps/hosted/service/cad_fun/documents.py, preferences.py and app.py's
 changes): uploads by signed links, commits, a delete, a share and what a visitor of a shared document reaches, the
 home's changes and the account's settings, over the stand-ins for S3 and DynamoDB."""
 
@@ -261,7 +261,7 @@ class BudgetTest(unittest.TestCase):
         self.assertEqual(ask(10)["statusCode"], 200)
 
     def test_the_budget_is_a_stack_parameter_given_to_every_function_that_commits(self) -> None:
-        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        template = (REPO_ROOT / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
         self.assertRegex(template, r"\n  AccountBytes:\n    Type: Number\n    Default: 5368709120\n")
         self.assertEqual(ACCOUNT_BYTES, 5 * 1024 ** 3)
         for function in ("Api", "Finish"):

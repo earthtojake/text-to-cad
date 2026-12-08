@@ -2,7 +2,7 @@
 
 `cad.fun` (`apps/hosted`): accounts, the documents they keep and share by link, the viewer's page of them, builds
 of their models and the command's verbs on their documents, and an MCP server agent apps reach over HTTP, on AWS: a
-Python function behind CloudFront over S3 and DynamoDB, and two more that run CAD (`apps/hosted/aws`), with front
+Python function behind CloudFront over S3 and DynamoDB, and two more that run CAD (`apps/hosted/service`), with front
 pages of its own (`apps/hosted/site`). This page holds what is built; **Not built
 yet** lists what is not.
 
@@ -736,7 +736,7 @@ copyright notice must hold, and that apparent CSAM is reported to NCMEC; the add
 `contact@cad.fun` (`ABUSE_ADDRESS`), and the report form (`/report`, **Moderation**, above), which every page's
 footer links to. What an operator does is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
 
-**The static site** (`apps/hosted/aws/site.mjs`, which `hosted_aws.py site` runs and puts in the bucket's `site/`,
+**The static site** (`apps/hosted/site.mjs`, which `hosted_aws.py site` runs and puts in the bucket's `site/`,
 CloudFront's default origin): the front pages, each a whole page of the service's frame (above), the
 landing page (`landing.html`, at `/`), the guide to connecting an agent (`/install`), `/terms`, `/privacy`,
 `/acceptable-use`, the report form's page (`report`, which the function fills in and answers at `/report`) and what a
@@ -1134,7 +1134,7 @@ before it answers how long it took. It is given no task, no link and no account'
 (70 s of it the build) and the read function's 9 to 35 s (6 to 31 s its build, 1 s its inspect), and an account's
 first build after it 7 to 10 s, an instance's start and a worker's and no more, where with no warm-up it waited 75 s.
 
-**The CAD functions' image** (`apps/hosted/aws/Dockerfile`) is `python:3.13-slim` (Debian) for Linux x86_64 with the
+**The CAD functions' image** (`apps/hosted/Dockerfile`) is `python:3.13-slim` (Debian) for Linux x86_64 with the
 kernel's OpenGL library and the stills' font, cad's wheel of the commit with its `build123d` and `trimesh` extras,
 Lambda's runtime interface client (and no AWS SDK: a CAD function has no credential to call with), and the
 service's package at `/var/task`; every module is compiled at
@@ -1268,7 +1268,7 @@ verbs and the MCP server's verb tools are read off): no numpy, no kernel, no pag
 imported with nothing beside it before it is used. The API function, the events function, the publisher, the
 sweeper and the `finish` function run the one package, each from its own entry.
 
-**The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
+**The stack** (`apps/hosted/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
 `cad-fun-production`, or a trial's own name, deleted when the trial is done): the bucket (private, TLS only, its
 lifecycle rules, CORS for reads and uploads), the tables (deletion protection and point-in-time recovery in production), the API
 function, its log (two weeks), its role (it reads the accounts' bytes, the site and the tables; it writes the
@@ -1315,7 +1315,7 @@ MCP call are made again at the domain, never carried there with their credential
 the domain's, and `DistributionAddress` CloudFront's own (its DNS record's target). The deploy script's `certificate`
 requests the certificate (DNS validation) and prints its record, `mail` makes the domain's SES identity (Easy DKIM)
 and prints its three records, and `deploy --domain` names both to the stack once the certificate is issued; none of
-them creates a DNS record, which is the DNS host's ([apps/hosted/aws/README.md](../../apps/hosted/aws/README.md), **A
+them creates a DNS record, which is the DNS host's ([apps/hosted/README.md](../../apps/hosted/README.md), **A
 stage on its own domain**, is the runbook). Moving a stage from CloudFront's address to its domain: a browser's
 session (`cad_session`, its host's alone, no `Domain` attribute) is not sent to the new host, so a browser signs in
 again there (its session at the old one ends as it would); a personal token works at either; an OAuth grant is bound
@@ -1345,7 +1345,7 @@ built for the stage and put in the bucket (**The static site**), `end`, a sessio
 and, on any stage but production, `session`, a browser's cookie for a test where no provider is set up).
 
 *From GitHub*, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
-`apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
+`apps/hosted/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-aws-<stage>` alone: no AWS key is stored. **What builds holds no credential, and what holds one
 builds nothing.** A build runs other people's code (npm's and PyPI's packages, their install scripts, a container's
 base image), and a job that holds the role while it does hands the role to all of it. So the workflow is four jobs:
@@ -1381,7 +1381,7 @@ principal within the boundary it gives no more than the stage's own). The role f
 account's whole (making such a resource, and reads and lists). **One AWS account for two stages** means the wall
 between staging and production is these names and that boundary, not the account's edge: the account's limits
 (Lambda's concurrency, CloudFront's and IAM's quotas) and its bill are shared, and anyone who administers the
-account administers both ([apps/hosted/aws/README.md](../../apps/hosted/aws/README.md), **Who may deploy**).
+account administers both ([apps/hosted/README.md](../../apps/hosted/README.md), **Who may deploy**).
 
 *Checked against AWS.* The role was proven on a trial stage: the stack first made without it, by the account's
 owner, its roles carrying no boundary; then the role file's stack made, the role taken, and with it alone `deploy
@@ -1445,7 +1445,7 @@ stream and what each connection was told), the standard library and cad's source
 route, a watch and a change in a process with nothing but itself and the stand-ins on its path. No test reaches AWS.
 The front pages and the site are held by `apps/hosted/site/render.test.mjs` (the docs site's components rendered as a
 deploy renders them: what they say and link, their stylesheet and script, the palette the frame wears) and
-`apps/hosted/aws/site.test.mjs` (a stage's site as its deploy writes it: each page naming the stage's origin, each
+`apps/hosted/site.test.mjs` (a stage's site as its deploy writes it: each page naming the stage's origin, each
 file's type and how long it is kept); `scripts/test/test-hosted.sh` runs them all.
 
 ## The account on a computer

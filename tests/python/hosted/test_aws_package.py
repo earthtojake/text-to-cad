@@ -1,5 +1,5 @@
 """The hosted service's function package (scripts/deploy/hosted_aws.py's ``package``) and its stack's template
-(apps/hosted/aws/template.yaml): the package answers every route, and its event socket a watch and a change, with
+(apps/hosted/template.yaml): the package answers every route, and its event socket a watch and a change, with
 nothing beside it, and the template's tables are the ones the service's storage, sign-in and event socket read."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from tests.python.support.paths import REPO_ROOT
 from tests.python.support.tmp_root import temporary_directory
 
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
-TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "template.yaml"
 FAKES = Path(__file__).resolve().parent
 
 # Run in a process of its own with the package and the stand-ins alone on its path (no site-packages: -S).

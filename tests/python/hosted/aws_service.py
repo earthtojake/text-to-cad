@@ -1,4 +1,4 @@
-"""The hosted service's function (apps/hosted/aws/service) over the stand-ins for its clients (``aws_fakes``), called
+"""The hosted service's function (apps/hosted/service) over the stand-ins for its clients (``aws_fakes``), called
 as its HTTP API calls it: one event in, one answer out. The standard library and cad alone."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 
 from tests.python.support.paths import add_repo_path
 
-SERVICE = add_repo_path("apps", "hosted", "aws", "service")
+SERVICE = add_repo_path("apps", "hosted", "service")
 
 from cad_fun.app import Facts, HostedApp  # noqa: E402
 from cad_fun.auth.accounts import Identity  # noqa: E402

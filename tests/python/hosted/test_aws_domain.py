@@ -1,4 +1,4 @@
-"""A stage on its own domain (apps/hosted/aws/template.yaml, scripts/deploy/hosted_aws.py): the template's alias and
+"""A stage on its own domain (apps/hosted/template.yaml, scripts/deploy/hosted_aws.py): the template's alias and
 certificate, the one canonical address CloudFront's functions hold every request to, and the deploy script's
 ``certificate``, ``deploy --domain`` and ``mail`` over a stand-in for the AWS CLI. Nothing here asks AWS."""
 
@@ -20,8 +20,8 @@ from unittest import mock
 
 from tests.python.support.paths import REPO_ROOT
 
-TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
-DEPLOY_ROLE = REPO_ROOT / "apps" / "hosted" / "aws" / "deploy-role.yaml"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "template.yaml"
+DEPLOY_ROLE = REPO_ROOT / "apps" / "hosted" / "deploy-role.yaml"
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
 HOST = "cad.example"
 ARN = "arn:aws:acm:us-east-1:000000000000:certificate/0f0e0d0c-0000-4000-8000-000000000001"

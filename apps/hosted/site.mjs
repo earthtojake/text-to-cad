@@ -3,12 +3,12 @@
 // origin, template.yaml), built from the repository's own sources and written into --out with a list of what each
 // file is (`site.json`: its path, its type and how long it is kept), which `scripts/deploy/hosted_aws.py site` uploads:
 //
-//   * the front pages, whole pages of the service's own frame (../site/pages/page.ts: its header, footer and palette):
+//   * the front pages, whole pages of the service's own frame (site/pages/page.ts: its header, footer and palette):
 //     the landing page (`landing.html`, which CloudFront shows at /), the guide to connecting an agent (`install`),
 //     the terms (`terms`), the privacy policy (`privacy`), the rules (`acceptable-use`), the report form (`report`,
 //     which the function serves at /report, filling it in) and its answer (`report-sent`) -- the first two rendered
-//     from the docs site's components (../site/render.mjs), the others from their own text (../site/legal/,
-//     ../site/pages/rules.ts, ../site/pages/report.ts) -- with
+//     from the docs site's components (site/render.mjs), the others from their own text (site/legal/,
+//     site/pages/rules.ts, site/pages/report.ts) -- with
 //     the stylesheet and the script the first two load (`site/cad-fun.<hash>.css|js`), the guide they show as JSON
 //     (`site/connect.json`, which the viewer's home shows too), the agents' pictures (`agents/`) and the logo's files
 //     (`brand/`, `favicon.ico`). What the pages say of connecting an agent names this stage's origin: its MCP server
@@ -21,17 +21,17 @@
 // that keeps its name across deploys, is asked again each time (`no-cache`: a browser and CloudFront revalidate it).
 // Source maps stay behind.
 //
-//   node apps/hosted/aws/site.mjs --origin https://<host> --out DIR [--viewer apps/web/dist] [--app apps/mcp/dist]
+//   node apps/hosted/site.mjs --origin https://<host> --out DIR [--viewer apps/web/dist] [--app apps/mcp/dist]
 
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { load, PICTURES, renderSite } from "../site/render.mjs";
+import { load, PICTURES, renderSite } from "./site/render.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const SITE = resolve(here, "..", "site");
+const SITE = resolve(here, "site");
 const PAGES = join(SITE, "pages");
 const BRAND = join(SITE, "brand");
 
@@ -59,7 +59,7 @@ export function keptFor(path) {
   return HASHED.test(path) ? FOR_GOOD : /^(?:agents|brand)\/|^favicon\.ico$/.test(path) ? A_DAY : AGAIN;
 }
 
-/** The front pages' frame and texts, the service's own (../site/pages/). */
+/** The front pages' frame and texts, the service's own (site/pages/). */
 function pages() {
   const loaded = new Map();
   return { page: load(join(PAGES, "page.ts"), loaded), legal: load(join(PAGES, "legal.ts"), loaded),
@@ -139,14 +139,14 @@ export async function buildSite({ origin, out, viewer, app }) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const root = resolve(here, "..", "..", "..");
+  const root = resolve(here, "..", "..");
   const { values } = parseArgs({ options: {
     origin: { type: "string" }, out: { type: "string" },
     viewer: { type: "string", default: join(root, "apps", "web", "dist") },
     app: { type: "string", default: join(root, "apps", "mcp", "dist") },
   } });
   if (!values.origin || !values.out) {
-    console.error("usage: node apps/hosted/aws/site.mjs --origin https://<host> --out DIR [--viewer DIR] [--app DIR]");
+    console.error("usage: node apps/hosted/site.mjs --origin https://<host> --out DIR [--viewer DIR] [--app DIR]");
     process.exit(2);
   }
   try {

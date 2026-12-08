@@ -1,4 +1,4 @@
-"""What the hosted service asks of the internet (apps/hosted/aws/service/cad_fun/auth/settings.py, ``Fetcher``): an
+"""What the hosted service asks of the internet (apps/hosted/service/cad_fun/auth/settings.py, ``Fetcher``): an
 app's client metadata document and the sign-in providers' endpoints, each held to https, to a public address, to no
 redirect and to one deadline for the whole exchange. Over a server on this machine, the address check and TLS
 replaced where the test says so."""

@@ -1,4 +1,4 @@
-"""Sign-in on AWS (apps/hosted/aws/service/cad_fun/auth), called through the function's adapter as its HTTP API calls
+"""Sign-in on AWS (apps/hosted/service/cad_fun/auth), called through the function's adapter as its HTTP API calls
 it: who is asking, the router's refusals, the authorization server (its metadata, registration, authorization with
 PKCE, tokens, refresh and revocation), the device flow, email codes, GitHub, sessions, personal tokens and the
 account, each answer held to the Worker's wire."""

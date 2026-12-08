@@ -26,7 +26,7 @@
 # with a request. docs/design/hosted.md says what each part is for.
 
 AWSTemplateFormatVersion: "2010-09-09"
-Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
+Description: cad-fun, the hosted service, on AWS (apps/hosted)
 
 Parameters:
   Stage:
@@ -471,7 +471,7 @@ Resources:
 
   # --- sign-in -------------------------------------------------------------------------------------------------------
   # Accounts and how they sign in (GitHub, Google, an email code), the browser's sessions, the device flow cad login
-  # uses, personal tokens and the OAuth authorization server agent apps connect through (apps/hosted/aws/service/
+  # uses, personal tokens and the OAuth authorization server agent apps connect through (apps/hosted/service/
   # cad_fun/auth). Its tables, each on demand, each item kept until it expires (the table's TTL; every read checks it
   # too). Its secrets (the providers' client ids and secrets, the email codes' key) are SecureString parameters under
   # /cad-fun/<stage>/, put by scripts/deploy/hosted_aws.py secrets: nothing secret is in this template.

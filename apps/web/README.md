@@ -174,7 +174,7 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 
 ## On a hosted service
 
-A hosted service (`apps/hosted/aws`, [hosted.md](../../docs/design/hosted.md)) serves this same page at its `/home`
+A hosted service (`apps/hosted`, [hosted.md](../../docs/design/hosted.md)) serves this same page at its `/home`
 and a document's `/p/<id>` (with `<base href="/">`, as the engine gives a document's page), and answers it on the same
 wire: `/api/server`, the home, the documents, the settings, the event socket at `/api/events`. What it is, the page
 reads from `/api/server` as it reads an engine's ([wire-format.md](../../docs/design/wire-format.md)): no chooser, no

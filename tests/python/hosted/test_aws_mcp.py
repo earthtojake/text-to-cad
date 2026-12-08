@@ -1,4 +1,4 @@
-"""The MCP server at /mcp on AWS (apps/hosted/aws/service/cad_fun/mcp.py, views.py, tunnel.py, tools.py): its
+"""The MCP server at /mcp on AWS (apps/hosted/service/cad_fun/mcp.py, views.py, tunnel.py, tools.py): its
 transport, its tools with the local server's names and shapes, the views an agent shows documents in, the CAD app's
 page and its requests, and the CAD tools over the service's tasks."""
 

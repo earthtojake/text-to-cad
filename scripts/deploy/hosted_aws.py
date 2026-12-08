@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
+"""Package and deploy a stage of the hosted service on AWS (apps/hosted), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
     scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME] [--save FILE]
@@ -25,12 +25,12 @@
     scripts/deploy/hosted_aws.py unsuspend --stage S --account ID
     scripts/deploy/hosted_aws.py actions --stage S [--most N]
 
-``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
+``package`` builds the API function's package: the service (``apps/hosted/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
 written as a zip whose bytes depend on its contents alone (the verb tools' catalogue is cad's own module, read off
 the command's parsers, which the package carries as it imports it); it is then imported with nothing beside it, so a module it
 needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
-``apps/hosted/aws/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
+``apps/hosted/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
@@ -63,7 +63,7 @@ stack is first made of the template's bucket alone (``first``: the template cut 
 bytes), and from then on the template is sent through that bucket's ``deploy/``, where the packages are, compact
 (``compact``: without its comments and blank lines).
 
-``image`` builds the CAD functions' container image (``apps/hosted/aws/Dockerfile``) with docker, for Linux x86_64:
+``image`` builds the CAD functions' container image (``apps/hosted/Dockerfile``) with docker, for Linux x86_64:
 cad's wheel is built first, by ``scripts/release/wheel_contents.py``, around the native library ``--library`` names
 (else ``packages/libcad/dist/libcad.so``, where the package's ``scripts/library.sh`` leaves it: for the image it is
 linked in the manylinux_2_28 container, as the workflows' ``libcad-native`` action links it), then the image from that
@@ -86,7 +86,7 @@ AWS credential and deploys in jobs that run nothing but this script, the AWS CLI
 run on a computer does.
 
 **The roles' boundary.** Where the account holds the managed policy ``cad-fun-<stage>-boundary`` (made with the
-stage's deploy role, ``apps/hosted/aws/deploy-role.yaml``), ``deploy`` names it to the stack (its ``Boundary``) and
+stage's deploy role, ``apps/hosted/deploy-role.yaml``), ``deploy`` names it to the stack (its ``Boundary``) and
 every role of the stack is held within it; a stage with no such policy has roles with no boundary.
 
 ``secrets``, ``token``, ``session`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project
@@ -100,7 +100,7 @@ reads them as it first needs them: one already running keeps what it read. ``tok
 as a browser would and writes the session's cookie (``cad_session=...``) to ``--out``: a test's way in where no
 provider is set up. ``end`` ends the session or the personal token a file of ``session`` or ``token`` holds, and
 deletes the file: a test's credential lives no longer than the test. ``site`` builds the stage's static site
-(``apps/hosted/aws/site.mjs``, with Node: the front pages naming the stage's origin, ``--origin`` else the stack's
+(``apps/hosted/site.mjs``, with Node: the front pages naming the stage's origin, ``--origin`` else the stack's
 ``Origin``; the viewer's page and its files from ``--viewer``, ``apps/web/dist``; the CAD app's page the MCP server
 mounts from ``--app``, ``apps/mcp/dist``) and puts it in the bucket's ``site/``, each file with its type and how long
 it is kept, the files a page names before the pages: nothing is deleted, so a page loaded before keeps its files.
@@ -141,19 +141,19 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SERVICE = ROOT / "apps" / "hosted" / "aws" / "service"
-TEMPLATE = ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+SERVICE = ROOT / "apps" / "hosted" / "service"
+TEMPLATE = ROOT / "apps" / "hosted" / "template.yaml"
 CAD = ROOT / "packages" / "cad" / "src"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
 # The static site's build (Node), which writes the files and their list.
-SITE_BUILD = ROOT / "apps" / "hosted" / "aws" / "site.mjs"
+SITE_BUILD = ROOT / "apps" / "hosted" / "site.mjs"
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
            "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper", "cad_fun.tasks",
            "cad_fun.verbs")
 # The CAD functions' image: its recipe, the native library cad's wheel is built around, and that wheel's platform.
-DOCKERFILE = ROOT / "apps" / "hosted" / "aws" / "Dockerfile"
+DOCKERFILE = ROOT / "apps" / "hosted" / "Dockerfile"
 LIBRARY = ROOT / "packages" / "libcad" / "dist" / "libcad.so"
 IMAGE_PLATFORM = "manylinux_2_28_x86_64"
 # Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
@@ -970,7 +970,7 @@ def _stage(name: str) -> str:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0], epilog="Usage and behaviour: the module's "
-                                     "docstring, and apps/hosted/aws/README.md.")
+                                     "docstring, and apps/hosted/README.md.")
     commands = parser.add_subparsers(dest="command", required=True)
     packaged = commands.add_parser("package", help="build the function's package")
     packaged.add_argument("--out", type=Path, default=ROOT / "tmp" / "hosted-aws")

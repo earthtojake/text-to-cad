@@ -1,4 +1,4 @@
-"""The hosted service's CAD functions (apps/hosted/aws/service/cad_fun/work): a task started through the API, run as
+"""The hosted service's CAD functions (apps/hosted/service/cad_fun/work): a task started through the API, run as
 its function's invocation runs it, and read back through the API. The command a run starts is a stand-in that
 answers as ``cad`` does (``aws_tasks.stub_python``), so what is held here is the handlers' own: what they place, how
 they start and stop a run, what they leave under the task's prefix and what the service makes of it. Where this

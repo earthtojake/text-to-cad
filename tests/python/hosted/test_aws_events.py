@@ -1,4 +1,4 @@
-"""The hosted service's event socket (apps/hosted/aws/service/cad_fun/event_socket.py, events.py, publisher.py),
+"""The hosted service's event socket (apps/hosted/service/cad_fun/event_socket.py, events.py, publisher.py),
 called as API Gateway's WebSocket API and the feed table's stream call its functions: the handshake's gates, a
 watch's answer, a change said to the sockets that watch it, and a cursor read again, each held to the local
 socket's messages."""
@@ -239,7 +239,7 @@ class HandshakeTest(unittest.TestCase):
         self.assertEqual((settings.origin_secret, settings.github, settings.code_key), ("vouched", False, None))
         self.assertEqual(ssm.asked, [(name, True)])
         self.assertIsNone(_settings({"ORIGIN_SECRET_PARAMETER": name}, lambda: Ssm({}))().origin_secret)
-        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        template = (REPO_ROOT / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
         function = re.search(r"\n  Events:\n.*?\n  (?=\S)", template, re.S).group(0)
         self.assertIn("ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret", function)
         self.assertNotIn("SECRETS_PATH", function)

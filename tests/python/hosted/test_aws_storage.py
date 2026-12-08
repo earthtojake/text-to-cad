@@ -1,4 +1,4 @@
-"""The hosted service's storage (apps/hosted/aws/service/cad_fun/storage.py): bytes by digest, a document's versions
+"""The hosted service's storage (apps/hosted/service/cad_fun/storage.py): bytes by digest, a document's versions
 committed with their change numbered in the account's feed, over the stand-ins for S3 and DynamoDB."""
 
 from __future__ import annotations
