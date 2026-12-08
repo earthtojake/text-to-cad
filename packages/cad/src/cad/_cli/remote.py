@@ -24,10 +24,21 @@ command prints it (``--json``), with each file's path the one it has here, or sa
 
 **A build** (``build``) sends one module: the text of ``FILE.py``, under its name in the account (``--name``, else
 its path under its project, as ``cad push`` names a file), and the model to build. It prints what ``cad build``
-prints, the run line and what is under it (``--json``: the report), then the document the build committed and its
-link. The remote builds in its own environment: it takes none of the options that make one here, and a module that
-imports another file of its own folder is refused before anything is sent, since no other file goes with it
-(``beside``); a package the remote does not hold is its refusal, said with what it holds.
+prints -- what the module printed itself, on the stream it printed it on, then the run line and what is under it
+(``--json``: the report, the one object on the standard output, what the module printed said on stderr) -- then the
+document the build committed and its link. A build that fails is said as a build here says it
+(``_build_failed``): the module's own prints, Python's words and the line that names what failed, and under
+``--json`` the build's own failure document. The remote builds in its own environment: it takes none of the options
+that make one here, and a module that imports another file of its own folder is refused before anything is sent,
+since no other file goes with it (``beside``); a package the remote does not hold is its refusal, said with what it
+holds.
+
+**The document a build keeps** is the script's own: named as the script, or as the model the command names
+(``::MODEL``), beside it. The remote keeps no other on the word of the script's code, which may be anyone's (a
+clone's): a model whose file is named otherwise (``out="plate.xbf"``, or a function not named as its script) is
+kept only where the command names it, ``--out NAME``, the document's name in the account. The command never reads
+that name off the script's text, which would be the code naming it again; the remote's refusal names it, and the
+command line that keeps it (``_unkept``).
 
 A refusal before any task (no sign-in, a scope the credential lacks, the account's limit of running tasks, a
 document being built, a remote with no CAD functions) and a task's failure are the command's failure, by its
@@ -40,6 +51,8 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
+import shlex
 import sys
 from pathlib import Path
 from typing import Any
@@ -59,6 +72,9 @@ _LOCAL = {"inspect": {"--packages": "folders of this computer's", "--urdf": "a f
           "dfm": {"--printer": "a printer's settings file of this computer's"}}
 # The options of a snapshot whose value is JSON or a file of it, read here: a path is this computer's.
 _JSON_FILES = ("job", "annotation", "measurements")
+# A build's request's field for the document it makes, as the remote's words name it: the command's ``--out``.
+_OUT_FIELD = '"out"'
+_OUT_NAMED = re.compile(r'"out": "([^"]+)"')
 #: The formats an export writes on the remote, by the suffix of the file that takes it.
 FORMATS = {".step": "step", ".stp": "step", ".glb": "glb", ".stl": "stl", ".3mf": "3mf", ".dxf": "dxf", ".xbf": "xbf"}
 
@@ -147,13 +163,21 @@ def _refusal(refusal: Any, origin: str, doing: str, link: str | None = None) -> 
         return Remote(f"{link or 'it'} names no document {host} lets this account read: `cad list --remote` lists "
                       "the account's own, and a document of another account's is read once it is shared",
                       "not_found", **more)
-    if status == 400:
-        return Remote(f"{host} refused {doing}: {refusal.error}", "invalid_argument", **more)
+    if status == 400:  # the remote's words for a request's field, as the command names its option
+        return Remote(f"{host} refused {doing}: {refusal.error.replace(_OUT_FIELD, '--out')}", "invalid_argument",
+                      **more)
     if status == 403 and "scope" in refusal.error:
         return Remote(f"{host} refused {doing}: {refusal.error}. `cad login` signs in again with it; a token "
                       "(CAD_TOKEN) is made with it", "signin_required", next=("cad login",), **more)
     if status == 429:
-        again = f" in about {refusal.after:.0f} seconds" if refusal.after else ""
+        again = f" in {_about(refusal.after)}" if refusal.after else ""
+        if isinstance(found.get("seconds"), (int, float)) and "running" not in found:
+            # The account's seconds of this hour are spent: said with when the hour ends, never waited out.
+            here_ = (f"read it on this computer (`cad clone {link}` writes its files here)" if link
+                     else "build on this computer")
+            return Remote(f"{host} did not start {doing}: {refusal.error}. Run it again when the hour ends"
+                          f"{',' + again if again else ''}, or {here_}, where there is no such limit",
+                          retry_after=refusal.after, seconds=found.get("seconds"), **more)
         if "running" not in found:  # asked too often, whatever runs: the remote's limit of requests a minute
             return Remote(f"{host} did not start {doing}: {refusal.error}. Run it again{again}",
                           retry_after=refusal.after, **more)
@@ -171,6 +195,13 @@ def _refusal(refusal: Any, origin: str, doing: str, link: str | None = None) -> 
                       retry_after=refusal.after, **more)
     return Remote(f"{host} refused {doing} ({status}): {refusal.error}"
                   + (f"; {refusal.hint}" if refusal.hint else ""), **more)
+
+
+def _about(seconds: float) -> str:
+    """How long to wait, as a person reads it: seconds, or minutes where it is long."""
+    if seconds >= 120:
+        return f"about {round(seconds / 60)} minutes"
+    return f"about {seconds:.0f} seconds"
 
 
 def _asked(origin: str, body: dict[str, Any], doing: str, prog: str, link: str | None = None,
@@ -227,6 +258,8 @@ def _failed(task: dict[str, Any], origin: str, doing: str) -> Remote:
     error = task.get("error") if isinstance(task.get("error"), dict) else {}
     reason = error.get("reason") if isinstance(error.get("reason"), str) else "failed"
     message = str(error.get("message") or f"it ended as {task.get('state')}")
+    if reason == "timeout" and "hour" in str(error.get("hint") or ""):  # it had what the hour had left
+        message += ". Run it again when the hour ends, or on this computer, where there is no such limit"
     return Remote(f"{doing} on {client.host(origin)} did not end well: {message}",
                   "failed" if reason == "canceled" else reason, task=task.get("id"), remote=origin, detail=error)
 
@@ -292,8 +325,53 @@ def _module_name(script: str, given: str | None) -> str:
     return _named(canonical(script), "py", sharing.project_roots())
 
 
+def _document_name(given: str | None) -> str | None:
+    """``--out``: the document the build makes, by its name in the account."""
+    if given is None:
+        return None
+    parts = given.split("/")
+    if (given.endswith(".py") or "." not in parts[-1].strip(".") or given.startswith("/") or "\\" in given
+            or any(part in ("", ".", "..") for part in parts)):
+        raise Failure(f"--out {given}: the document the build makes, by its name in the account (parts/plate.xbf): "
+                      "the file its model declares, under the folders the account keeps it in", "invalid_argument")
+    return given
+
+
+def _apart(text: str) -> tuple[str, list[dict[str, Any]]]:
+    """What a run of ``cad build --json`` wrote on its standard output, apart: what the module printed itself, and
+    each JSON object the command printed (its report, or its failure). A text cut at its front (``...``) starts
+    with the end of a line, which is neither."""
+    lines = text.splitlines()
+    if text.startswith("...") and len(lines) > 1:
+        lines = lines[1:]
+    printed: list[str] = []
+    objects: list[dict[str, Any]] = []
+    for line in lines:
+        found: Any = None
+        if line.startswith("{"):
+            try:
+                found = json.loads(line)
+            except ValueError:
+                found = None
+        if isinstance(found, dict) and "ok" in found:
+            objects.append(found)
+        else:
+            printed.append(line)
+    return "\n".join(printed).strip("\n"), objects
+
+
+def _shown(printed: Any, told: Any, as_json: bool) -> None:
+    """What a build's run wrote, on the streams it wrote it on: what the module printed (stdout), as a build here
+    shows it before the build's own lines, and what the run said beside it (stderr). Under ``--json`` the command's
+    standard output is its one JSON object, so what the module printed is said on stderr too."""
+    if str(told or "").strip():
+        print(str(told).rstrip(), file=sys.stderr, flush=True)
+    if str(printed or "").strip():
+        print(str(printed).rstrip("\n"), file=sys.stderr if as_json else sys.stdout, flush=True)
+
+
 def build(args: argparse.Namespace, prog: str) -> int:
-    """``cad build --remote FILE.py[::MODEL] [--name NAME] [--json]`` (the module)."""
+    """``cad build --remote FILE.py[::MODEL] [--name NAME] [--out NAME] [--json]`` (the module)."""
     try:
         return _build(args, prog)
     except Failure as failure:
@@ -343,12 +421,14 @@ def _build(args: argparse.Namespace, prog: str) -> int:
                      f"other file goes with it. Build it on this computer (`{local}`) and push the file it writes "
                      "(`cad push`)", "invalid_argument", next=(local,), missing=[name for name, _where in lacking])
     named = _module_name(script, args.name)
+    out = _document_name(args.out)
     doing = f"the build of {named}"
-    body = {"kind": "build", "name": named, "code": code, **({"model": model} if model is not None else {})}
+    body = {"kind": "build", "name": named, "code": code, **({"model": model} if model is not None else {}),
+            **({"out": out} if out is not None else {})}
     task = _asked(origin, body, doing, prog, running=f"building {named}")
     more = {"task": task.get("id"), "remote": origin}
     if task.get("state") != "done":
-        raise _build_failed(task, origin, named, script, args, host)
+        return _build_failed(task, origin, named, script, args, host, prog)
     result = tasks.result(task)
     from cad._engine.ids import is_id
     from cad._share import sharing
@@ -357,8 +437,7 @@ def _build(args: argparse.Namespace, prog: str) -> int:
     if not isinstance(report, dict) or not isinstance(document, dict) or not is_id(document.get("id")):
         raise Remote(f"{host} built {named} and answered no report of it", **more)
     document = {**document, "link": sharing.Link(origin, document["id"]).view}  # as this computer names the remote
-    if str(result.get("stderr") or "").strip():
-        print(str(result["stderr"]).rstrip(), file=sys.stderr, flush=True)
+    _shown(result.get("stdout"), result.get("stderr"), args.json)
     left = [each for each in result.get("left_out") or () if isinstance(each, dict)]
     if args.json:
         print(json.dumps({**report, **more, "document": document, "left_out": left,
@@ -374,42 +453,90 @@ def _build(args: argparse.Namespace, prog: str) -> int:
     return 0
 
 
+def _unkept(error: dict[str, Any]) -> str | None:
+    """The document a build made that the remote did not keep, since it is not the script's own and the command
+    named none (the module): its name in the account, as the remote's refusal names it."""
+    if error.get("reason") != "failed" or "exit" in error or not isinstance(error.get("hint"), str):
+        return None
+    found = _OUT_NAMED.search(error["hint"])
+    return found.group(1) if found else None
+
+
 def _build_failed(task: dict[str, Any], origin: str, named: str, script: str, args: argparse.Namespace,
-                  host: str) -> Remote:
-    """A build that ended and built nothing, as the command says it: Python's own words first (stderr), as a build
-    here prints them, then the line that says what failed."""
+                  host: str, prog: str) -> int:
+    """A build that ended and built nothing, said as a build here says it, and the command's exit status: what the
+    module printed (stdout), what its run said and Python's own words (stderr), then the line that names what
+    failed -- the build's own where the model failed (``said.describe``), else the command's; under ``--json`` the
+    build's own failure document, where it answered one, with the task beside it."""
+    from cad._engine import said
+
     error = task.get("error") if isinstance(task.get("error"), dict) else {}
     reason = error.get("reason") if isinstance(error.get("reason"), str) else "failed"
     more = {"task": task.get("id"), "remote": origin, "detail": error}
     local = f"cad build {args.target}"
+
+    def failed(failure: Failure) -> int:
+        return write(failure, prog=prog, as_json=args.json)
+
+    built = _unkept(error)
+    if built is not None:
+        folder, _, module = named.rpartition("/")
+        suffix = os.path.splitext(built)[1]
+        own = f"{folder + '/' if folder else ''}{module.removesuffix('.py')}{suffix}"
+        again = " ".join(shlex.quote(word) for word in (
+            "cad", "build", "--remote", args.target, *(("--name", args.name) if args.name else ()), "--out", built))
+        return failed(Remote(
+            f"{named} built {built} on {host}, and it was not kept: a build there keeps the document named as its "
+            f"script ({own}) or as the model the command names (FILE.py::MODEL), and another only where the "
+            f"command names it. If {built} is the document to make, run it again with --out: `{again}`",
+            "failed", next=(again,), out=built, **more))
+    ran = isinstance(error.get("exit"), int)  # the module ran there, and ended by itself
+    printed, objects = _apart(str(error.get("stdout") or ""))
+    first = next((each for each in objects if each.get("ok") is False), None)
     missing = [name for name in error.get("missing") or () if isinstance(name, str)]
     if missing:
         held = _packages(error.get("packages"))
-        ran = isinstance(error.get("exit"), int)  # met only as the module ran: Python's own words first
-        if ran and str(error.get("error") or "").strip() and not args.json:
-            print(str(error["error"]).rstrip(), file=sys.stderr, flush=True)
-        return Remote(f"{named} imports {', '.join(missing)}, which a build on {host} does not have: it has cad, "
-                      f"the standard library{' and ' + held if held else ''}, and one module, with no other file "
-                      f"of its folder. Build it on this computer (`{local}`) and push the file it writes (`cad "
-                      "push`)", "failed" if ran else "invalid_argument", next=(local,),
-                      missing=missing, packages=error.get("packages"), **more)
+        if ran:  # met only as the module ran: Python's own words first
+            _shown(printed, error.get("stderr") or error.get("error"), args.json)
+        return failed(Remote(
+            f"{named} imports {', '.join(missing)}, which a build on {host} does not have: it has cad, the standard "
+            f"library{' and ' + held if held else ''}, and one module, with no other file of its folder. Build it "
+            f"on this computer (`{local}`) and push the file it writes (`cad push`)",
+            "failed" if ran else "invalid_argument", next=(local,), missing=missing,
+            packages=error.get("packages"), **more))
     if reason in ("usage", "invalid_argument"):
         # The module's own refusal (several models and none named; a name that is none of them): the addresses it
-        # lists are the script's here.
+        # lists are the script's here, and the command it names the one that was run.
         models = [f"{script}::{each.rpartition('::')[2]}" for each in error.get("models") or ()
                   if isinstance(each, str)]
-        words = str(error.get("message") or "the module was refused").replace(named, script)
+        words = (str(error.get("message") or "the module was refused").replace(named, script)
+                 .replace(f"cad build {script}", f"cad build --remote {script}"))
         if models and not args.json:
             print("\n".join(models), flush=True)
-        return Remote(words, reason, models=models or None, **more)
-    if reason == "failed":
-        if not args.json:
-            for text in (error.get("stdout"), error.get("error") or error.get("stderr")):
-                if str(text or "").strip():
-                    print(str(text).rstrip(), file=sys.stderr, flush=True)
-        return Remote(f"the build of {named} on {host} failed: {error.get('message') or 'it built nothing'}",
-                      "failed", **more)
-    return _failed(task, origin, f"the build of {named}")
+        return failed(Remote(words, reason, models=models or None, **more))
+    if reason != "failed":
+        return failed(_failed(task, origin, f"the build of {named}"))
+    told = str(error.get("stderr") or "").strip()
+    if first is not None and args.json:
+        # The build's own failure document, as ``cad build --json`` prints it here.
+        _shown(printed, told, True)
+        print(json.dumps({**first, "reason": "failed", "task": task.get("id"), "remote": origin},
+                         ensure_ascii=False), flush=True)
+        return 1
+    if first is not None and first.get("model") and not args.json:
+        # The model failed: its frames, then the line that names what failed, as a build here says them.
+        _shown(printed, told, False)
+        print(first.get("error", ""), file=sys.stderr)
+        print(said.describe(first, float(first.get("wall") or 0.0), first.get("fresh")), file=sys.stderr, flush=True)
+        return 1
+    if ran and told and not args.json:
+        # The module failed as it was imported: Python's own words are all a build here says of it.
+        _shown(printed, told, False)
+        return 1
+    if not args.json:
+        _shown(printed, told or error.get("error"), False)
+    return failed(Remote(f"the build of {named} on {host} failed: {error.get('message') or 'it built nothing'}",
+                         "failed", **more))
 
 
 # --- a verb on a link -----------------------------------------------------------------------------------------------

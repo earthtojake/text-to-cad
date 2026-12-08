@@ -45,11 +45,11 @@ on the remote (the CLI's **Work on the remote**), and the tools follow the comma
 same arguments and the same answer, `dst` still an absolute path of this computer's, where the file is downloaded;
 `cad_open` and `cad_show` show a file of this computer's and refuse such a link, saying which tools take it. A call
 waits for its task as the command does, and a call the client stops cancels the task (above). `cad_build` is `cad
-build`: one model of a
-script of this computer's built in the environment `cad run` makes for it, its report (or the addresses of a script's
-models, where it declares several and the call names none) answered as its JSON; with `remote` true it is `cad build
---remote` (`name`, its `--name`): the script's text built on the remote, the report answered with the document the
-build committed (`document`: its id, name, version and link) and its `task`. `cad_list` is `cad list`: the
+build`: one model of a script of this computer's built in the environment `cad run` makes for it, its report (or the
+addresses of a script's models, where it declares several and the call names none) answered as its JSON; with
+`remote` true it is `cad build --remote` (`name`, its `--name`; `out`, its `--out`, the document the build keeps
+where that is not the script's own): the script's text built on the remote, the report answered with the document
+the build committed (`document`: its id, name, version and link) and its `task`. `cad_list` is `cad list`: the
 home's read of a place of this computer (`place`, Recents where none is named; `search`, its `-q`), answered as the
 read's own JSON, what the viewer's `GET /api/home` answers; it reads, and starts no viewer; with `remote` true it
 is `cad list --remote`, the signed-in account's documents on the remote by the same read, each row's `path` its

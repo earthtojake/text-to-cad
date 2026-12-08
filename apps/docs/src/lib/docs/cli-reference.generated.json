@@ -804,7 +804,7 @@
   {
    "command": "cad build",
    "summary": "build one model of a script (FILE.py::MODEL), in the environment cad run makes for it",
-   "usage": "cad build [--json] [--remote] [--name NAME] [--with REQUIREMENT] [--with-editable PATH] [--with-requirements FILE] [--python PYTHON] [--project PATH] [--no-project] [--extra EXTRA] [--all-extras] [--locked | --frozen] [--env-file FILE] FILE.py[::MODEL]",
+   "usage": "cad build [--json] [--remote] [--name NAME] [--out NAME] [--with REQUIREMENT] [--with-editable PATH] [--with-requirements FILE] [--python PYTHON] [--project PATH] [--no-project] [--extra EXTRA] [--all-extras] [--locked | --frozen] [--env-file FILE] FILE.py[::MODEL]",
    "description": 77,
    "arguments": [
     {
@@ -834,11 +834,18 @@
     },
     {
      "flags": [
+      "--out"
+     ],
+     "metavar": "NAME",
+     "help": 82
+    },
+    {
+     "flags": [
       "-w",
       "--with"
      ],
      "metavar": "REQUIREMENT",
-     "help": 82,
+     "help": 83,
      "repeatable": true
     },
     {
@@ -846,7 +853,7 @@
       "--with-editable"
      ],
      "metavar": "PATH",
-     "help": 83,
+     "help": 84,
      "repeatable": true
     },
     {
@@ -854,7 +861,7 @@
       "--with-requirements"
      ],
      "metavar": "FILE",
-     "help": 84,
+     "help": 85,
      "repeatable": true
     },
     {
@@ -863,53 +870,53 @@
       "--python"
      ],
      "metavar": "PYTHON",
-     "help": 85
+     "help": 86
     },
     {
      "flags": [
       "--project"
      ],
      "metavar": "PATH",
-     "help": 86
+     "help": 87
     },
     {
      "flags": [
       "--no-project"
      ],
-     "help": 87
+     "help": 88
     },
     {
      "flags": [
       "--extra"
      ],
      "metavar": "EXTRA",
-     "help": 88,
+     "help": 89,
      "repeatable": true
     },
     {
      "flags": [
       "--all-extras"
      ],
-     "help": 89
+     "help": 90
     },
     {
      "flags": [
       "--locked"
      ],
-     "help": 90
+     "help": 91
     },
     {
      "flags": [
       "--frozen"
      ],
-     "help": 91
+     "help": 92
     },
     {
      "flags": [
       "--env-file"
      ],
      "metavar": "FILE",
-     "help": 92,
+     "help": 93,
      "repeatable": true
     }
    ]
@@ -918,7 +925,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what no file and no release needs), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 93,
+   "description": 94,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -934,19 +941,19 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 94
+   "description": 95
   },
   {
    "command": "cad cache prune",
    "summary": "remove what no file and no release of cad needs",
    "usage": "cad cache prune [--json]",
-   "description": 95,
+   "description": 96,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 96
+     "help": 97
     }
    ]
   },
@@ -954,21 +961,21 @@
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 97
+   "description": 98
   },
   {
    "command": "cad clone",
    "summary": "write a cad.fun document's files (your own, or one shared with you) into a folder, running nothing",
    "usage": "cad clone [--json] LINK [FOLDER]",
-   "description": 98,
+   "description": 99,
    "arguments": [
     {
      "name": "LINK",
-     "help": 99
+     "help": 100
     },
     {
      "name": "FOLDER",
-     "help": 100,
+     "help": 101,
      "optional": true
     }
    ],
@@ -977,7 +984,7 @@
      "flags": [
       "--json"
      ],
-     "help": 101
+     "help": 102
     }
    ]
   },
@@ -985,11 +992,11 @@
    "command": "cad delete",
    "summary": "forget a file or a project here, the file untouched; a link: delete that cad.fun document",
    "usage": "cad delete [--yes] [--json] PATH|LINK",
-   "description": 102,
+   "description": 103,
    "arguments": [
     {
      "name": "PATH|LINK",
-     "help": 103
+     "help": 104
     }
    ],
    "options": [
@@ -998,13 +1005,13 @@
       "-y",
       "--yes"
      ],
-     "help": 104
+     "help": 105
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 105
+     "help": 106
     }
    ]
   },
@@ -1012,19 +1019,19 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the viewer; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 106,
+   "description": 107,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 107
+     "help": 108
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 108
+     "help": 109
     }
    ]
   },
@@ -1032,11 +1039,11 @@
    "command": "cad list",
    "summary": "what the viewer's home lists of this computer; --remote: of your cad.fun account",
    "usage": "cad list [--remote] [--search WORDS] [--json] [PLACE]",
-   "description": 109,
+   "description": 110,
    "arguments": [
     {
      "name": "PLACE",
-     "help": 110,
+     "help": 111,
      "optional": true
     }
    ],
@@ -1045,7 +1052,7 @@
      "flags": [
       "--remote"
      ],
-     "help": 111
+     "help": 112
     },
     {
      "flags": [
@@ -1053,13 +1060,13 @@
       "--search"
      ],
      "metavar": "WORDS",
-     "help": 112
+     "help": 113
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 113
+     "help": 114
     }
    ]
   },
@@ -1067,11 +1074,11 @@
    "command": "cad login",
    "summary": "sign in to cad.fun, by a code you allow in a browser",
    "usage": "cad login [--wait] [--json] [URL]",
-   "description": 114,
+   "description": 115,
    "arguments": [
     {
      "name": "URL",
-     "help": 115,
+     "help": 116,
      "optional": true
     }
    ],
@@ -1080,13 +1087,13 @@
      "flags": [
       "--wait"
      ],
-     "help": 116
+     "help": 117
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 117
+     "help": 118
     }
    ]
   },
@@ -1094,13 +1101,13 @@
    "command": "cad logout",
    "summary": "sign out of cad.fun, the token removed from this computer",
    "usage": "cad logout [--json]",
-   "description": 118,
+   "description": 119,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 119
+     "help": 120
     }
    ]
   },
@@ -1108,13 +1115,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 120
+   "description": 121
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 121,
+   "description": 122,
    "arguments": [
     {
      "name": "{install} ...",
@@ -1129,7 +1136,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 122
+   "description": 123
   },
   {
    "command": "cad plugin update",
@@ -1148,7 +1155,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 123,
+   "description": 124,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1165,11 +1172,11 @@
    "command": "cad push",
    "summary": "upload a file (a model by its .xbf) to your cad.fun account; --share: anyone with its link can open it",
    "usage": "cad push [--name NAME] [--share] [--no-source] [--yes] [--json] FILE [FILE ...]",
-   "description": 124,
+   "description": 125,
    "arguments": [
     {
      "name": "FILE",
-     "help": 125,
+     "help": 126,
      "repeatable": true
     }
    ],
@@ -1179,32 +1186,32 @@
       "--name"
      ],
      "metavar": "NAME",
-     "help": 126
+     "help": 127
     },
     {
      "flags": [
       "--share"
      ],
-     "help": 127
+     "help": 128
     },
     {
      "flags": [
       "--no-source"
      ],
-     "help": 128
+     "help": 129
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 129
+     "help": 130
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 101
+     "help": 102
     }
    ]
   },
@@ -1212,7 +1219,7 @@
    "command": "cad server",
    "summary": "kept for earlier releases: `cad server start` starts the viewer",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 130,
+   "description": 131,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -1228,14 +1235,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 131
+     "help": 132
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 132
+     "help": 133
     }
    ]
   },
@@ -1243,20 +1250,20 @@
    "command": "cad server start",
    "summary": "start the viewer where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 133,
+   "description": 134,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 134
+     "help": 135
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 135
+     "help": 136
     }
    ]
   },
@@ -1288,13 +1295,13 @@
    "command": "cad status",
    "summary": "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun",
    "usage": "cad status [--json]",
-   "description": 136,
+   "description": 137,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 137
+     "help": 138
     }
    ]
   },
@@ -1307,13 +1314,13 @@
      "flags": [
       "--workers"
      ],
-     "help": 138
+     "help": 139
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 139
+     "help": 140
     }
    ]
   },
@@ -1321,7 +1328,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 140,
+   "description": 141,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1338,7 +1345,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 141,
+   "description": 142,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1352,7 +1359,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 142,
+   "description": 143,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1369,11 +1376,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page, starting the viewer where it is not running",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 143,
+   "description": 144,
    "arguments": [
     {
      "name": "FILE",
-     "help": 144,
+     "help": 145,
      "optional": true,
      "repeatable": true
     }
@@ -1384,39 +1391,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 145
+     "help": 146
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 146
+     "help": 147
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 147
+     "help": 148
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 148
+     "help": 149
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 149
+     "help": 150
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 150
+     "help": 151
     }
    ]
   }
@@ -1504,6 +1511,7 @@
   "the report (or the failure) as one JSON object",
   "build it on cad.fun, as the signed-in account (cad login): the script's text is sent and built there, its report said here, and the model's document committed to the account, with its link. One module, with no other file of its folder, and the packages cad.fun holds: it takes none of the environment's options. Ctrl-C cancels the build there",
   "with --remote, the module's name in the account (parts/arm.py), which names its document beside it; by default its path under its project, as cad push names a file",
+  "with --remote, the document the build makes, by its name in the account (parts/plate.xbf): for a model that names its own file (out=\"plate.xbf\") or is named otherwise than its script. Without it a build there keeps the document named as the script, or as ::MODEL, beside it, and no other",
   "a package more, as `uv run --with` takes it",
   "a local package more, installed editable",
   "the packages a requirements file names, more",

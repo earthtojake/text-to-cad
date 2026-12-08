@@ -10,13 +10,15 @@ cad build FILE.py[::MODEL] [--json] [--with REQ] [--python PY] [--project DIR] [
                                              its report the run's lines (--json: one object); with
                                              several models and none named, each one's address
                                              FILE.py::name a line, nothing built, exit 2
-cad build --remote FILE.py[::MODEL] [--name NAME] [--json]
+cad build --remote FILE.py[::MODEL] [--name NAME] [--out NAME] [--json]
                                              the same model built on cad.fun, as the signed-in account:
                                              the script's text sent, the build's report said here, then
                                              the document it committed and its link; one module, with no
                                              other file of its folder and the packages cad.fun holds, so
-                                             none of the environment's options; Ctrl-C cancels the build
-                                             there (Work on the remote)
+                                             none of the environment's options; it keeps the script's own
+                                             document (named as the script or ::MODEL), another where
+                                             --out names it; Ctrl-C cancels the build there (Work on the
+                                             remote)
 cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
                                              (unlisted)
                                              uv run, cad pinned at this release with the integrations
@@ -388,22 +390,36 @@ task's id (`cad build: building parts/arm.py on cad.fun (task <id>); Ctrl-C canc
   computer's, never a place of the account's: `cad push` puts a file there. The answer is the command's own, as the
   remote ran it with `--json`: printed as that JSON with each file's path the one it has here, or said in the
   command's own words; its exit status is the command's there (a check's 1 and 3, a refused command line's 2).
-- **A build** sends `{"kind": "build", "name", "code", "model"?}`: the text of `FILE.py`, under its name in the
-  account (`--name`, else its path under its project, as `cad push` names a file). It prints what `cad build`
-  prints, then `Built on cad.fun as <location> (a new document | its next version).`, what the build wrote that is
-  no document (`left out`), and `Link: <link>`; `--json` is the report with `task`, `remote`, `document` (`id`,
-  `kind`, `name`, `location`, `version`, `new`, `link`), `left_out` and `warm` beside it. The remote builds in its
-  own environment: `--with`, `--python`, `--project` and the rest are refused with `--remote` (`usage`), a script
-  that imports another file of its own folder is refused before anything is sent, naming each (`invalid_argument`,
+- **A build** sends `{"kind": "build", "name", "code", "model"?, "out"?}`: the text of `FILE.py`, under its name in
+  the account (`--name`, else its path under its project, as `cad push` names a file). It prints what `cad build`
+  prints (what the script printed itself on stdout, what its run said on stderr, the run line and what is under
+  it), then `Built on cad.fun as <location> (a new document | its next version).`, what the build wrote that is no
+  document (`left out`), and `Link: <link>`; `--json` is the report with `task`, `remote`, `document` (`id`, `kind`,
+  `name`, `location`, `version`, `new`, `link`), `left_out` and `warm` beside it, the one object on stdout: what the
+  script printed is on stderr then, where a build here prints it before its object. The remote builds in its own
+  environment: `--with`, `--python`, `--project` and the rest are refused with `--remote` (`usage`), a script that
+  imports another file of its own folder is refused before anything is sent, naming each (`invalid_argument`,
   `missing`), and a package the remote does not hold is its refusal, said with what it holds (`missing`,
-  `packages`); each names the build on this computer and `cad push`. Several models and none named, a name that is
-  none of them and a model that raises are said as a build here says them.
+  `packages`); each names the build on this computer and `cad push`. A build that fails is said as a build here
+  says it: several models and none named (each address a line, exit 2), a name that is none of them, and a script
+  or a model that raises (what it printed, Python's words, and for a model its frames and the `failed <model>` line;
+  `--json`: the build's own failure document with `task` and `remote`; exit 1), the script named as the account
+  names it.
+- **The document a build keeps** is the script's own: named as the script, or as `::MODEL`, beside it (`parts/arm.py`
+  keeps `parts/arm.xbf`, and `parts/arm.py::left` `parts/left.xbf`). The remote keeps no other on the word of the
+  script's code, which may be anyone's: a model that names its own file (`out="plate.xbf"`), or is named otherwise
+  than its script with no `::MODEL`, is refused (`failed`, exit 1) in one line that names the document it made and
+  the command that keeps it, `--out NAME`, the document's name in the account (`--json`: `out`, `next`). The
+  command never reads that name off the script's text, which would be the code naming it again. `--out` and
+  `--name` are refused without `--remote`.
 - **Refused before any task**: no sign-in, or a credential without the scope (`signin_required`, `cad login`); a
   link that names no document the account may read (`not_found`); the account's limit of tasks at once (429: said
   with `running` and `retry_after`, and not waited out, since it lasts until one of the account's tasks ends), or of
-  requests a minute (429 with no `running`: said the same, with when to run it again); the
-  same module being built (409, with its `task`); a remote with no CAD functions (501: `runs no CAD work`). Under
-  `--json` the failure carries what the remote said beside it (`remote`, `status`, `task`, `detail`).
+  requests a minute (429 with no `running`: said the same, with when to run it again); the account's seconds of
+  builds or of reads in the hour spent (429 with `seconds`: said with when the hour ends, and that this computer
+  has no such limit; never waited out); the same module being built (409, with its `task`); a remote with no CAD
+  functions (501: `runs no CAD work`). Under `--json` the failure carries what the remote said beside it (`remote`,
+  `status`, `task`, `detail`).
 - **What takes no link**: `cad fea`, `cad push` and a snapshot's or an export's destination work on files of this
   computer's, and refuse a document's link in one line naming `cad clone LINK` (`wrong_type`). `cad viewer LINK` is
   the link itself: printed, and opened in the browser, with no viewer started here (`--json`: `{"ok", "url",

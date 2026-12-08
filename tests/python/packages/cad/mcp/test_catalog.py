@@ -139,10 +139,12 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         local = {tool["name"]: tool for tool in catalog.listed("local")}
         hosted = {tool["name"]: tool for tool in catalog.listed("hosted")}
         build = local["cad_build"]["inputSchema"]["properties"]
-        self.assertEqual((build["remote"]["type"], build["name"]["type"]), ("boolean", "string"))
+        self.assertEqual((build["remote"]["type"], build["name"]["type"], build["out"]["type"]),
+                         ("boolean", "string", "string"))
         self.assertEqual(command_line("cad_build", {"source": "/models/arm.py::arm", "remote": True,
-                                                    "name": "parts/arm.py"}),
-                         ["build", "/models/arm.py::arm", "--remote", "--name=parts/arm.py", "--json"])
+                                                    "name": "parts/arm.py", "out": "parts/left.xbf"}),
+                         ["build", "/models/arm.py::arm", "--remote", "--name=parts/arm.py", "--out=parts/left.xbf",
+                          "--json"])
         self.assertIn("With remote true the script is built on cad.fun", local["cad_build"]["description"])
         link = "https://cad.fun/p/0a1b2c3d-0000-4000-8000-00000000000a"
         self.assertEqual(command_line("cad_export", {"source": link, "dst": "/models/arm.step"}),
