@@ -426,6 +426,42 @@ class Mesh(unittest.TestCase):
         self.assertEqual({"compile_failed"}, self.codes(result))
         self.assertIn("nothing_named_this", " ".join(finding.message for finding in result.findings))
 
+    def test_a_gsl_that_stops_before_it_answers_is_said_as_such_and_not_as_the_model_s_fault(self) -> None:
+        import omega_core
+
+        from cad.omega import _mesh
+
+        stopped = omega_core.EvalError("gsl eval stopped: fatal error: runtime: cannot allocate memory")
+        with mock.patch.object(_mesh, "_meshed", side_effect=stopped):
+            result = _mesh.mesh(self.model("ball", BALL))
+        self.assertFalse(result.ok)
+        self.assertEqual({"mesher_stopped"}, self.codes(result))
+        (finding,) = [finding for finding in result.findings if finding.code == "mesher_stopped"]
+        self.assertIn("ran out of memory", finding.message)
+        self.assertIn("cannot allocate memory", finding.message)
+        self.assertIn("--depth below", finding.hint)
+
+    def test_every_hint_names_cad_s_own_options_and_a_seam_says_how_to_mend_it(self) -> None:
+        from cad.omega._check import Bracket, _judge, _judge_volume
+        from cad._internal.findings import FindingsReport
+
+        findings = FindingsReport()
+        _judge(findings, {"triangles": 0}, 20.0, "part.gsl")
+        _judge(findings, {"triangles": 8, "open_edges": 2, "non_manifold_edges": 3, "degenerate_triangles": 0,
+                          "volume_mm3": 10.0, "bbox_min": [-1, -1, -1], "bbox_max": [1, 1, 1]}, 20.0, "part.gsl")
+        _judge_volume(findings, {"volume_mm3": 5.0}, Bracket(9.0, 11.0, True, None), "part.gsl")
+        _judge_volume(findings, {"volume_mm3": 10.0}, Bracket(8.0, 12.0, False, "time"), "part.gsl")
+        hints = {finding.code: finding.hint for finding in findings.all_findings()}
+        self.assertEqual({"empty_mesh", "open_edges", "non_manifold", "volume_mismatch", "volume_unproven"},
+                         set(hints))
+        for code, hint in hints.items():
+            self.assertIn("--depth", hint, code)
+            self.assertNotIn("subdivision", hint, code)
+            self.assertNotIn("cad run gsl", hint, code)
+        self.assertIn("round blend", hints["open_edges"])
+        self.assertIn("round blend", hints["non_manifold"])
+        self.assertIn("cad gsl snapshot", hints["volume_unproven"])
+
 
 if __name__ == "__main__":
     unittest.main()

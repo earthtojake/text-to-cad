@@ -8,6 +8,8 @@ person sees none of it in a viewer. So the mesh is measured here, from the STL's
 held to the field through omega's own evaluator (``omega_core.Session``, the extra's client):
 
 - ``compile_failed``: ``gsl`` refused the model, in its words.
+- ``mesher_stopped``: ``gsl`` stopped before it answered (out of memory, or stopped from outside): no word on the
+  model, which may well be sound.
 - ``no_scene``: the model has no ``@scene``. Without one ``gsl`` searches for the box the field fills
   (``--bbox auto``), and that search misses features thinner than its cells, so the mesh is cut off with no word.
   ``@scene(size)`` names the box: an edge of ``size`` mm centred on the origin.
@@ -204,20 +206,33 @@ def measure(triangles) -> dict:
             "bbox_min": [float(v) for v in points.min(axis=0)], "bbox_max": [float(v) for v in points.max(axis=0)]}
 
 
+#: What mends a mesh with holes or with edges three triangles share: where a lattice or another body meets its skin
+#: only along a line, the mesher cannot tell one solid there.
+SEAMS = ("where a lattice or another body meets the part's skin, overlap the two and join them with a round blend, "
+         "then mesh finer (--depth)")
+
+
+def _depth() -> int:
+    """The octree depth ``gsl`` meshes at when none is named, as ``--depth`` says it."""
+    from cad.omega._mesh import DEFAULT_DEPTH
+
+    return DEFAULT_DEPTH
+
+
 def _judge(findings, measured: dict, half: float, where: str) -> None:
     """The findings a mesh's own measurements make (``measure``), against its ``@scene`` box's half-edge."""
     if measured["triangles"] == 0:
         findings.add("error", "empty_mesh", "gsl wrote no triangles: every wall is thinner than a mesh cell, or the "
                      "field is empty inside @scene", path=where,
-                     hint="thicken the walls or mesh finer (gsl compile --subdivision)")
+                     hint=f"thicken the walls, or mesh finer: --depth above {_depth()}")
         return
     if measured["open_edges"]:
         findings.add("error", "open_edges", f"{measured['open_edges']} edges belong to one triangle: the mesh has "
-                     "holes, so it is no solid", path=where)
+                     "holes, so it is no solid", path=where, hint=SEAMS)
     if measured["non_manifold_edges"]:
         findings.add("error", "non_manifold", f"{measured['non_manifold_edges']} edges are shared by three or more "
                      "triangles: the mesh is no single solid there (bodies touching along an edge, or a mesher "
-                     "fault)", path=where)
+                     "fault)", path=where, hint=SEAMS)
     if measured["volume_mm3"] <= 0:
         findings.add("error", "inside_out", f"the triangles enclose {measured['volume_mm3']:.6g} mm3: their faces "
                      "point inward", path=where)
@@ -272,7 +287,7 @@ def _judge_volume(findings, measurements: dict, proved: Bracket, where: str) -> 
                else "the mesh holds more than the field")
         findings.add("error", "volume_mismatch", f"the mesh holds {volume:.6g} mm3 and the field {low:.6g} to "
                      f"{high:.6g} mm3: {why}",
-                     path=where, hint="mesh finer (gsl compile --subdivision) or thicken the thin walls")
+                     path=where, hint=f"mesh finer (--depth above {_depth()}) or thicken the thin walls")
         return
     # How far the bracket reaches either side of its middle, as a share of the middle. A bracket that narrow proves
     # the tolerance whether or not the evaluator also stopped on its time: what it proved is what is judged.
@@ -286,4 +301,5 @@ def _judge_volume(findings, measurements: dict, proved: Bracket, where: str) -> 
     findings.add("warning", "volume_unproven", f"omega's evaluator bracketed the field's volume only {said}, "
                  f"{low:.6g} to {high:.6g} mm3{stopped}, wider than the +-{100 * VOLUME_TOLERANCE:g}% the check asks: "
                  f"the mesh's {volume:.6g} mm3 lies inside it, so a wall the mesh lost is not ruled out", path=where,
-                 hint="look at the part's picture (cad run gsl render) for a missing wall, or mesh finer")
+                 hint=f"look at the part's picture (cad gsl snapshot) for a missing wall, or mesh finer "
+                      f"(--depth above {_depth()})")

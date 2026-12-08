@@ -48,7 +48,9 @@ def validate(path: Path, *, mesh: Path | None = None, define: tuple[str, ...] = 
     ``@scene`` box (not cut off: a model needs ``@scene``); and its volume lies within the bracket omega's
     evaluator proves for the field (nothing thinner than a cell lost). Zero-area triangles are a warning, and so
     is a bracket the evaluator could not narrow to 1% either side of its middle (``volume_unproven``: a
-    lattice, a blend), which proves no lost wall absent. Errors always block; under ``strict`` warnings do too.
+    lattice, a blend), which proves no lost wall absent. A gsl that stops before it answers (out of memory) is
+    said as such (``mesher_stopped``), not as a fault of the model. Errors always block; under ``strict``
+    warnings do too.
     A mesh that passed is kept, so ``export`` and ``snapshot`` of the same model and values mesh nothing again.
 
     path: the .gsl model to check.

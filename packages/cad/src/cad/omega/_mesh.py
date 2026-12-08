@@ -132,6 +132,19 @@ def digest(made: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(made, sort_keys=True).encode()).hexdigest()
 
 
+def _refused_by(findings, error: Exception, where: str) -> None:
+    """The finding ``gsl``'s failure makes: ``mesher_stopped`` where it stopped before it answered (``gsl eval
+    stopped``: out of memory, or stopped from outside), which says nothing of the model; else ``compile_failed``,
+    gsl's refusal of the model, in its words."""
+    said = str(error)
+    if said.startswith("gsl eval stopped"):
+        why = said.partition(":")[2].strip()
+        findings.add("error", "mesher_stopped", "gsl stopped before it answered: it ran out of memory or was "
+                     f"stopped, so this says nothing of the model ({why or 'it said nothing'})", path=where,
+                     hint=f"mesh coarser (--depth below {DEFAULT_DEPTH}), or free memory and run it again")
+        return
+    findings.add("error", "compile_failed", f"gsl refused the model: {said}", path=where)
+
 def bound(entries: list[Path], keep: int, remove) -> None:
     """The ``keep`` most recently used of ``entries`` (by ``mtime``: a use touches its entry) left, ``remove``
     called with each of the others. One that is gone meanwhile, or will not go, is passed over."""
@@ -334,7 +347,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
         try:
             declared = _declared(gsl, target)
         except omega_core.EvalError as error:
-            findings.add("error", "compile_failed", f"gsl refused the model: {error}", path=where)
+            _refused_by(findings, error, where)
             return refused()
         unknown = [name for name in _named(define) if name not in declared]
         if unknown:
@@ -372,7 +385,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
             try:
                 answer = _meshed(gsl, target, defs, depth, half, making)
             except omega_core.EvalError as error:
-                findings.add("error", "compile_failed", f"gsl refused the model: {error}", path=where)
+                _refused_by(findings, error, where)
                 return refused()
             try:
                 triangles = read_glb(making)
