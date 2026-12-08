@@ -215,6 +215,15 @@ def measure_part(shape: bytes) -> Any:
         return json.loads(part.measure(0))
 
 
+def part_elements(shape: bytes) -> bytes:
+    """A part's whole element table (libcad's ``elements``: every face's, edge's and vertex's facts, by kind and
+    ordinal, JSON), from its shape bytes, in a part of its own (``Kept.elements`` of a version held by its parts)."""
+    import cad._libcad
+
+    with cad._libcad.open_shape(shape) as part:
+        return part.elements(0)
+
+
 def meshed_structure(structure: dict[str, Any], made: dict[str, tuple[bytes, dict[str, str]]]) -> dict[str, Any]:
     """``structure`` (``read_shapes``'s) with each part's faces its mesher left without triangles (``made``: each
     part's mesh and those faces, by key), as a page reads it."""

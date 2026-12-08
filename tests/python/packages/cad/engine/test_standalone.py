@@ -30,8 +30,8 @@ LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "
 # By module, what one imports beyond those: ezdxf, build123d's own DXF library, which the DXF
 # export writes and checks a drawing with (the viewer's DXF pane draws in the page, by libcad's module); and
 # libcad, a required dependency, whose library the server's pools read kernel files and a still's DXF through
-# (``serve.py``'s jobs, in those processes alone), a file's still is read, meshed and drawn by in software
-# (``render/stills.py``, ``render/core.py``), a verb's default STEP, STL, 3MF and GLB are written by (``api.py``), and
+# (``serve.py``'s jobs, in those processes alone), a file's still is read, meshed and drawn by in software, and a
+# part's element table made of its shape bytes alone (``render/stills.py``, ``render/core.py``), a verb's default STEP, STL, 3MF and GLB are written by (``api.py``), and
 # a mesh file is written as another by (``export/__init__.py``), a 3MF is zipped by, whichever writes it
 # (``export/threemf.py``), a build's parts are keyed and its ``.xbf`` saved by (``document.py``), and a version a
 # build wrote is handed to its file's reader in the parts' canonical form, meshed and opened for its structure by

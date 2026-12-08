@@ -582,13 +582,9 @@ class Kept:
         version does not hold is a ``KeyError``."""
         shapes = self.shapes
         if not isinstance(shapes, Shapes):
-            import cad._libcad
+            from cad._engine.render.stills import part_elements
 
-            alone = cad._libcad.open_shape(shapes[key])
-            try:
-                return alone.elements(0)
-            finally:
-                alone.close()
+            return part_elements(shapes[key])
         at = shapes.index[key]
         with shapes.lock:
             if shapes.document is None:
