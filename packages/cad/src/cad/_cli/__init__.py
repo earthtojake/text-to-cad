@@ -5,7 +5,8 @@ Three kinds of command. The verbs on a file: ``cad <verb> FILE``, its type by it
 robot.urdf``), each running what the file's type does for it (``cad.registry.VERBS``). An integration's, a tool's own
 operations on its files: ``cad <integration> <operation> FILE`` (``cad._cli.integrations``: ``cad kicad drc
 board.kicad_pcb``, ``cad mujoco check robot.xml``), only for the integrations the registry gives operations. And the
-commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``run``, the remote's (``login``,
+commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``build`` (a model of a script),
+``run`` (a program, unlisted), the remote's (``login``,
 ``logout``, ``push`` and ``clone``),
 the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent app starts (``mcp``), and the
 installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``, ``update``, whose ``update auto`` is
@@ -71,8 +72,9 @@ del _observers
 # exit code. Keep this list grouped as below and the help text under ~60 chars so
 # ``cad --help`` stays a single readable column.
 #
-# A model script builds by running it (``cad run <model>.py``: ``uv run``, cad pinned, in the environment that
-# command makes for it): no command takes its place.
+# A model builds by ``cad build <script>.py::<model>``, in the environment ``cad run`` makes for its script (``uv run``,
+# cad pinned), the script imported and the one model called; running the script (``cad run``, unlisted, or a Python of
+# its own) builds the models its program calls.
 _COMMANDS: dict[str, tuple[str, str]] = {
     # The verbs on a file, its type by its suffix (``cad._cli.verbs``).
     "export": ("cad._cli.export", "write a file to DST: a file by its suffix, a folder or a .zip"),
@@ -90,7 +92,9 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # plugin starts, which this process serves over MCP on stdio.
     "server": ("cad._cli.server", "kept for earlier releases: `cad server start` starts the viewer"),
     "mcp": ("cad._mcp.stdio.transport", "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout"),
-    # Generic / services
+    # A model of a script built; and a program run, as uv run runs it (unlisted).
+    "build": ("cad._cli.build", "build one model of a script (FILE.py::MODEL), in the environment cad run "
+                                "makes for it"),
     "run": ("cad._cli.run", "run a script (or -m, -c) as uv run does, cad pinned at this device's release "
                                   "with the integrations its imports use"),
     # The installation: the requirement a Python of a program's own installs this device's cad by.
@@ -116,9 +120,10 @@ _COMMANDS: dict[str, tuple[str, str]] = {
                                         "`update auto`: whether cad's updates update it too"),
 }
 # Run, never listed: commands for programs, not people. `setup`, what the updaters of releases 0.10.0 to 0.11.11 run
-# of the release they bring (and their `cad update`, the install command in install mode), gone with the bridge; and
-# `requirement` (the cad requirement a Python of a program's own installs), whose output a program reads.
-_UNLISTED = frozenset({"setup", "requirement"})
+# of the release they bring (and their `cad update`, the install command in install mode), gone with the bridge;
+# `requirement` (the cad requirement a Python of a program's own installs), whose output a program reads; and `run`,
+# which runs a program as it did, kept for the programs and skills that run one (`cad build` builds a model).
+_UNLISTED = frozenset({"setup", "requirement", "run"})
 #: The verbs on a file (``cad._cli.verbs``), in the order ``cad --help`` lists them.
 VERB_COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea")
 

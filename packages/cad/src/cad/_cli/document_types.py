@@ -978,8 +978,9 @@ def _refuse_other_type(document_type: str, operation: str, source: str) -> None:
         # A model's script where its document is wanted: what builds the document.
         import shlex
 
-        raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its "
-                      "models, writes each one's .xbf and prints its path", "wrong_type")
+        model = given if "::" in given else f"{script}::MODEL"
+        raise Failure(f"{source} is a model's script, not a document: `cad build {shlex.quote(model)}` builds the "
+                      "model, writes its .xbf and prints its path", "wrong_type")
     suffix = Path(given).suffix
     found = by_extension(suffix) if suffix else None
     if found is not None and found.id != document_type:

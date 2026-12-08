@@ -76,6 +76,23 @@ verbosity) key nothing. What it adds is two things:
   `CAD_KICAD_CLI` names. The environment of the build123d integration
   alone, with nothing else, is the base.
 
+**`cad build FILE.py::MODEL` builds one model** (`cad._cli.build`) in the environment `cad run` makes for the
+script, made by the same code (`run.environment`), from the options of `uv run`'s that say what it holds
+(`--with`, `--with-editable`, `--with-requirements`, `--python`, `--project`, `--no-project`, `--extra`,
+`--all-extras`, `--locked`, `--frozen`, `--env-file`; uv's settings and configuration as for a run). Its
+Python then imports the script as a module, never as `__main__` (`build.import_script`: named as a build's
+load names it, no kernel loaded), so a block under `if __name__ == "__main__":` does not run, and calls the
+model named as the program's own call is (`cad._internal.program --build`, `Model._called`): built in the
+script's worker, which stays as after a run, its report said as a run says it, or under `--json` as one
+object, the report with its `wall` and `fresh`, a failed one's `reason` `failed`. `::MODEL` is the function's
+name, and may be left out where the script declares one model; where it declares several, each one's
+address (`FILE.py::name`, relative to the working folder) is printed a line each and nothing is built (exit
+2, `usage`; `--json`: their list, `models`), and a name that is none of them is refused in one line naming
+them (`invalid_argument`). One model a call. The program is a child of the command, never in its place, so
+the command's exit status is the build's (0, 1 for a failed build, 2 for the command line, 130 interrupted)
+and a caller that ends the command's process group ends the build with it. `cad run` stays, unlisted, for a
+program and a command: a script run so builds what its program calls.
+
 **What an environment holds** (`extras.Spec`): the pin, and beside it the packages the program names.
 A script with a header runs in an environment of its header's `dependencies`, and any project around
 it is not read, as `uv run` reads none. Without one, inside a uv project -- a `pyproject.toml` with a

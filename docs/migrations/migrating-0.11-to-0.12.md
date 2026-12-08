@@ -139,7 +139,8 @@ line naming that release.
 Every command is a verb, then a file, and the file's suffix says its type: `cad export SRC DST`, `cad inspect
 FILE`, `cad snapshot FILE OUT.png`, `cad dfm FILE`, `cad fea FILE`. A verb a type lacks is refused in one line
 naming the types that have it. A tool's own checks are its integration's: `cad kicad drc BOARD`, `cad kicad erc
-SCHEMATIC`, `cad mujoco check MODEL.xml`. A model is given by its `.xbf`, which its run writes and prints. Wherever a
+SCHEMATIC`, `cad mujoco check MODEL.xml`. A model builds by `cad build MODEL.py::model`, and is given by its `.xbf`,
+which its build writes and prints. Wherever a
 command takes a document it takes a file or a link (a page of the viewer, a cad.fun page), never a bare id, and no
 text asks for one.
 
@@ -148,6 +149,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 
 | 0.11 | 0.12 |
 | --- | --- |
+| `cad run MODEL.py` | `cad build MODEL.py::model`: one model a call, in the environment `cad run` makes, the script imported as a module (its `__main__` block does not run); `cad build MODEL.py` builds a script's one model, and of a script with several prints each one's address and builds nothing. `cad run MODEL.py` still works, and runs the program as before |
 | `cad xbf export arm.xbf arm.step arm.stl`, `cad step export ...`, any `cad <type> export` | `cad export arm.xbf arm.step`, then `cad export arm.xbf arm.stl`: one destination a command, its format by its suffix |
 | `cad <type> snapshot FILE OUT.png` | `cad snapshot FILE OUT.png` |
 | `cad <type> inspect FILE [REF]` | `cad inspect FILE [REF]` |

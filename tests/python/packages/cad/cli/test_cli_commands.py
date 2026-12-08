@@ -35,11 +35,13 @@ TYPES = {
     "kicad_pcb": ("export",),
     "kicad_sch": ("export",),
 }
-COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "run", "requirement", "doctor",
-            "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login", "logout", "push", "clone")
-# Run, never listed by `cad --help`: the bridge's (0.10.0 to 0.11.11's updaters run `cad setup`), and the command
-# for programs rather than people (`requirement`, whose output a program reads).
-UNLISTED = ("setup", "requirement")
+COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "build", "run", "requirement",
+            "doctor", "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login", "logout", "push",
+            "clone")
+# Run, never listed by `cad --help`: the bridge's (0.10.0 to 0.11.11's updaters run `cad setup`), and the commands
+# for programs rather than people (`requirement`, whose output a program reads, and `run`, which runs a program;
+# `cad build` builds a model).
+UNLISTED = ("setup", "requirement", "run")
 
 
 def _run(argv: list[str]) -> tuple[int, str, str]:
@@ -219,24 +221,25 @@ class TheCommandTable(unittest.TestCase):
                 _refuse_other_type("step", operation, f"{part}#arm")
             self.assertEqual(("step", "inspect", None), resolve("inspect", [f"{part}#arm"]))
 
-    def test_a_script_where_a_document_is_wanted_says_cad_run_builds_it(self) -> None:
-        """A model's script is never a source: the refusal says the command that builds it and writes its .xbf,
-        the skills' own form, and the help says the same -- never ``python SCRIPT.py``."""
+    def test_a_script_where_a_document_is_wanted_says_cad_build_builds_it(self) -> None:
+        """A model's script is never a source: the refusal says the command that builds the model and writes its
+        .xbf, the skills' own form, and the help says the same -- never ``python SCRIPT.py``."""
         for argv, said in (
-                (["inspect", "part.py"], "part.py is a model's script, not a document: `cad run part.py` builds its "
-                                         "models, writes each one's .xbf and prints its path, which cad inspect "
+                (["inspect", "part.py"], "part.py is a model's script, not a document: `cad build part.py::MODEL` "
+                                         "builds the model, writes its .xbf and prints its path, which cad inspect "
                                          "takes"),
                 (["snapshot", "src/my part.py::part", "out.png"],
-                 "src/my part.py::part is a model's script, not a document: `cad run 'src/my part.py'` builds its "
-                 "models, writes each one's .xbf and prints its path, which cad snapshot takes")):
+                 "src/my part.py::part is a model's script, not a document: `cad build 'src/my part.py::part'` builds "
+                 "the model, writes its .xbf and prints its path, which cad snapshot takes")):
             with self.subTest(argv=argv):
                 code, out, err = _run(argv)
                 self.assertEqual((code, out), (2, ""))
                 self.assertEqual(err, f"cad {argv[0]}: {said}\n")
         # And the command that takes a file but is no verb's: the page it opens.
         code, out, err = _run(["viewer", "part.py"])
-        self.assertEqual((code, out, err), (2, "", "cad viewer: part.py is a model's script, not a CAD file: `cad run "
-                                                   "part.py` builds its models and prints each one's .xbf, and `cad viewer FILE.xbf` opens one\n"))
+        self.assertEqual((code, out, err), (2, "", "cad viewer: part.py is a model's script, not a CAD file: `cad build "
+                                                   "part.py::MODEL` builds the model and prints its .xbf, and `cad viewer "
+                                                   "FILE.xbf` opens it\n"))
         from cad._cli.document_types import OPERATIONS, build_parser
         from cad._cli.verbs import build_parser as verb_parser
 

@@ -173,14 +173,19 @@ def _verified(found: dict[str, Any] | None) -> str:
 
 
 def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_json: bool) -> int:
-    """Each report on stdout, described or as JSON; a failed one's error and the line naming it on
-    stderr, and nothing more of it; 1 if any failed. Each also goes to the sink, where one is set (``sink``)."""
+    """Each report on stdout, described -- a failed one's error and the line naming it on stderr, and nothing more of
+    it -- or ``as_json`` one JSON object each: the report, its ``wall`` time and whether its worker was ``fresh``
+    (None: built in this process), and a failed one's ``reason``, ``failed``, as every ``cad`` command's failure
+    says it (``cad build --json``); 1 if any failed. Each also goes to the sink, where one is set (``sink``)."""
     sink(reports, wall, fresh)
     failed = False
     for report in reports:
         if as_json:
-            print(json.dumps({**report, "wall": round(wall, 4)}))
-        elif not report.get("ok"):
+            failed = failed or not report.get("ok")
+            print(json.dumps({**report, "wall": round(wall, 4), "fresh": fresh,
+                              **({} if report.get("ok") else {"reason": "failed"})}))
+            continue
+        if not report.get("ok"):
             # The model's frames, once, then the line that names what failed: nothing else.
             failed = True
             if sys.stdout is not None:  # None: a process started with it closed
@@ -188,15 +193,11 @@ def reported(reports: list[dict[str, Any]], wall: float, fresh: bool | None, as_
             print(report.get("error", ""), file=sys.stderr)
             print(describe(report, wall, fresh), file=sys.stderr)
             continue
-        else:
-            print(describe(report, wall, fresh))
-            if report.get("profile"):
-                from cad._engine.profiling import describe as profiled
+        print(describe(report, wall, fresh))
+        if report.get("profile"):
+            from cad._engine.profiling import describe as profiled
 
-                print(profiled(report["profile"]))
-        if not report.get("ok"):
-            failed = True
-            print(report.get("error", ""), file=sys.stderr)
+            print(profiled(report["profile"]))
     # The call's answer is read now: a pipe (an agent's shell)
     # would hold it until the script exits, after whatever the script does next -- a self-check that
     # loads the CAD kernel here takes seconds. A process started with its standard output closed has none (None).

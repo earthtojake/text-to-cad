@@ -228,7 +228,6 @@ class Model:
         if build is not None:
             return build.child(self)
         from cad._engine import api
-        from cad._engine.said import log, reported
 
         # Decoration only declares. The caller's control flow reaches this build,
         # and resumes after it; importing the engine never runs or exits a script.
@@ -236,20 +235,7 @@ class Model:
         # model is defined: ``caller.py`` calling ``parts.cube()`` prints the .xbf cube's build wrote.
         caller = sys._getframe(1)
         program = caller.f_globals.get("__name__") == "__main__"
-        previous = getattr(_CONTEXT, "program", False)
-        _CONTEXT.program = program
-        try:
-            built = self.build(log=log if program else None)
-        except (ConnectionError, api.EngineError) as error:
-            # The worker gone under the build, or refusing the call before any build (``api._in_worker``): one
-            # line, said only if nothing catches it (``_told``).
-            _told(error, f"cad: {error}")
-            raise
-        finally:
-            _CONTEXT.program = previous
-        if program:
-            reported(built.models, built.wall, built.fresh, False)
-            _unlike(self, built.models[0])
+        built = self._called(program)
         if not built.ok:
             error = api.EngineError(next(row.get("error", "model failed") for row in built.models if not row.get("ok")))
             if program:
@@ -260,6 +246,29 @@ class Model:
                                                                     if _calls_after(caller) else ""))
             raise error
         return api.Document(self.name, self.script, built.models[0], Path.cwd())
+
+    def _called(self, program: bool, *, as_json: bool = False) -> Any:
+        """This model built as a call builds it, in its script's worker (``build``), its ``Report``: said where the call
+        is the program's own (``program``) -- the run line and what is under it on stdout, or with ``as_json`` the
+        report as one JSON object (``said.reported``) -- as ``cad build``'s program calls it (``cad._internal.program``).
+        The worker gone under the build, or refusing the call before any build (``api._in_worker``), raises, its one
+        line said only if nothing catches it (``_told``)."""
+        from cad._engine import api
+        from cad._engine.said import log, reported
+
+        previous = getattr(_CONTEXT, "program", False)
+        _CONTEXT.program = program
+        try:
+            built = self.build(log=log if program else None)
+        except (ConnectionError, api.EngineError) as error:
+            _told(error, f"cad: {error}")
+            raise
+        finally:
+            _CONTEXT.program = previous
+        if program:
+            reported(built.models, built.wall, built.fresh, as_json)
+            _unlike(self, built.models[0])
+        return built
 
     def _path(self, kind: str, out: Any) -> Path:
         if out is None:

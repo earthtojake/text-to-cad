@@ -53,7 +53,7 @@ from typing import Any, Callable, Iterator
 
 from cad._engine.ids import canonical, file_id
 
-__all__ = ["BuildError", "Unsettled", "build", "load_script"]
+__all__ = ["BuildError", "Unsettled", "build", "import_script", "load_script"]
 
 # What the library's aliases say of an earlier spelling (``cad.read_step is deprecated; use cad.step.read``,
 # ``cadgen is deprecated; use cad``).
@@ -311,14 +311,13 @@ def _plan_said(model: Any, plan: list) -> None:
 SCRIPTS = "__cad_script__"
 
 
-def _names_another(name: str) -> bool:
+def _names_another(name: str, script: Path | None = None) -> bool:
     """Whether a loose script's stem names a module that is no model's: one imported still, once every module of
     the model's own is forgotten (the standard library's, an installed package's, one built into the interpreter),
     one of the standard library, or one the import system finds that is no ``.py`` file of a model's
     (``trace.first_party_file``: the script itself, whose folder is last on the search path, ``model.seat``, is one).
-    A stem with a dot (``json.v2``) is asked by its first name, which no finding imports."""
-    from cad._engine.kernel.trace import first_party_file
-
+    A stem with a dot (``json.v2``) is asked by its first name, which no finding imports. Given the ``script``, a
+    module found is another unless it is that file (``import_script``'s: no module of the kernel is imported to tell)."""
     top = name.partition(".")[0]
     if name in sys.modules or top in sys.modules or top in sys.builtin_module_names or top in sys.stdlib_module_names:
         return True
@@ -326,7 +325,12 @@ def _names_another(name: str) -> bool:
         spec = importlib.util.find_spec(top)
     except (ImportError, ValueError):
         return False
-    return spec is not None and not first_party_file(spec.origin if spec.has_location and spec.origin else "")
+    origin = spec.origin if spec is not None and spec.has_location and spec.origin else ""
+    if script is not None:
+        return spec is not None and (not origin or Path(origin).resolve() != Path(script).resolve())
+    from cad._engine.kernel.trace import first_party_file
+
+    return spec is not None and not first_party_file(origin)
 
 
 def load_script(script: Path) -> Any:
@@ -343,8 +347,6 @@ def load_script(script: Path) -> Any:
     compiled from its source on disk (``_from_source``): no bytecode is written or read. A script
     whose module would bear the library's own name (``cad.py``, a package folder named ``cad``) is
     refused: importing it would replace the library in the worker."""
-    from cad._engine.model import module_of, seat
-
     from cad._engine import previous
 
     _from_source()
@@ -352,6 +354,22 @@ def load_script(script: Path) -> Any:
         sys.modules.pop(name, None)
     previous.forget_loaded()
     importlib.invalidate_caches()
+    return _imported(script, source_only=True)
+
+
+def import_script(script: Path) -> Any:
+    """The script imported once, as ``load_script`` names it, by a program that calls its models and builds none
+    itself (``cad build``'s: ``cad._internal.program``): its top level runs, and the block under ``if __name__ ==
+    "__main__":`` does not, for it is no program's main module. Nothing is forgotten first and no module of the
+    CAD kernel is imported to name it: the build loads the script again, in its worker (``load_script``)."""
+    return _imported(script, source_only=False)
+
+
+def _imported(script: Path, *, source_only: bool) -> Any:
+    """The script's module, named and imported as ``load_script`` says; ``source_only``: compiled from its bytes on
+    disk, as a build compiles every module of the model's own."""
+    from cad._engine.model import module_of, seat
+
     name, package, root = module_of(script)
     if name.partition(".")[0] in LIBRARY_NAMES:
         top = name.partition(".")[0]
@@ -364,12 +382,13 @@ def load_script(script: Path) -> Any:
         if not found or Path(found).resolve() != Path(script).resolve():
             raise BuildError(f"{script} is module {name} of its package, but importing {name} finds {found}")
         return module
-    if _names_another(name):
+    if _names_another(name, None if source_only else script):
         # ``platform.py``, ``json.py``, ``build123d.py``: under its stem it would stand for that module in this
         # process, for every import of it after; ``cad run``'s program finds the script's folder last, so the
         # module is the library's there too.
         name = f"{SCRIPTS}.{name}"
-    spec = importlib.util.spec_from_file_location(name, script, loader=_SourceOnlyLoader(name, str(script)))
+    loader = _SourceOnlyLoader(name, str(script)) if source_only else None
+    spec = importlib.util.spec_from_file_location(name, script, loader=loader)
     if spec is None or spec.loader is None:
         raise BuildError(f"cannot load {script}")
     module = importlib.util.module_from_spec(spec)

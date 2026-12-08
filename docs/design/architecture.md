@@ -102,7 +102,7 @@ line runs it from uvx's cache) starts the installed cad's by that cad's own `cad
 releases are, so the viewer is always the one that updates itself (`cad._mcp.stdio.transport.viewer_command`). Where no global
 cad is installed, one run from uv's cache installs it first (`cad._update.tool_install`: `uv tool install
 cad`, PyPI's newest, never `--force`).
-Every other command, `cad run` and a model run directly among them, needs no viewer: a build runs in its script's
+Every other command, `cad build`, `cad run` and a model run directly among them, needs no viewer: a build runs in its script's
 worker, and a command reads its file itself. A model's own process -- the library -- starts none. No client starts
 another release's viewer beside the device's: a viewer runs on until `cad stop`, an update, or its door going. Each installation's bytecode is its own (`places.bytecode_tag`).
 

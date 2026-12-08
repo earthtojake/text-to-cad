@@ -200,8 +200,8 @@ class LauncherTest(unittest.TestCase):
         (self.root / 'model.py').write_text('print(1)\n', encoding='utf-8')
         (self.root / 'notes.txt').write_text('x\n', encoding='utf-8')
         self.assertEqual(self.launch('model.py', ok=False, reason='wrong_type'),
-                         "model.py is a model's script, not a CAD file: `cad run model.py` builds its models and prints "
-                         "each one's .xbf, and `cad viewer FILE.xbf` opens one")
+                         "model.py is a model's script, not a CAD file: `cad build model.py::MODEL` builds the model and "
+                         "prints its .xbf, and `cad viewer FILE.xbf` opens it")
         self.assertIn('no CAD file at', self.launch('notes.txt', ok=False, reason='wrong_type'))
         self.assertEqual(self.launch('gone.step', ok=False, reason='not_found'), 'no such file: gone.step')
         self.assertEqual(self.launch('6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab', ok=False, reason='not_found'),

@@ -195,9 +195,11 @@ renumbers the list and every citation in the same change.
     `cad.export(shape, "crate.step")`, each path relative to the script too.
 11. **A model script is Python, and decoration only declares.** *Models.* Decorated functions declare
     models, explicit calls build them, and `python script.py` or `cad run script.py` runs the program.
+    `cad build script.py::model` makes one explicit call, the one named: it imports the script as a
+    module (its `__main__` block does not run) and calls that model, as a program's own call does.
     Importing the library or defining a decorated function builds nothing, writes nothing and starts
-    nothing. Python decides which calls run and in what order; no command imports, builds or watches a
-    script, and the library consumes no script arguments.
+    nothing. Python decides which calls run and in what order; no command builds a model it was not named,
+    none watches a script, and the library consumes no script arguments.
 12. **The document's kinematics are AP242's.** *Models.* Every entity and attribute of the mechanism
     subtree is ISO 10303-105's as Part 21 writes it, and the library stores no kinematic fact the
     standard cannot name: what it cannot say is dropped or refused by name, never patched with an
@@ -272,7 +274,7 @@ renumbers the list and every citation in the same change.
 19. **A worker per script, one viewer per computer; a tab selects a document at `/p/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
     where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
-    `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run (`cad run` is headless); a newer release's
+    `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run or build (`cad run` and `cad build` are headless); a newer release's
     start replaces an older viewer, forward only. Kernel work runs in a worker, in a document's reader's kernel
     process (the one process in the kernel's environment that reader starts, keeps warm while it is asked and holds
     to the limits its caller sends), or in the command that asked, never in the viewer and never in a reader's own

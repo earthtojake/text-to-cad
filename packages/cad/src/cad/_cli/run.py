@@ -50,6 +50,7 @@ import re
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any, Callable
 
 PROG = "cad run"
 # The library's runner of a program: ``python ARGS``, the program's folder last on its module search path.
@@ -519,12 +520,57 @@ def description() -> str:
             "used again. uv run's options are taken as uv takes them.")
 
 
+class Unparsed(Exception):
+    """A script Python cannot compile (``_unparsed``): its ``SyntaxError`` (``error``), said before anything is made."""
+
+    def __init__(self, error: SyntaxError) -> None:
+        super().__init__(str(error))
+        self.error = error
+
+
+def environment(plan: Plan, said: Callable[[str], None]) -> Any:
+    """The environment ``plan`` runs in (``extras.ensure``: a ``base.Environment``), made where it is not, each line
+    of its making said (``said``), once the folder ``--directory`` names is entered, ``--env-file``'s variables set and
+    the plan checked: a script its scan could not read raises ``Unparsed`` where this process's Python can judge it,
+    with nothing made; a header's ``requires-python`` the environment's Python does not meet, or one whose
+    integration runs on another Python line, ``base.Refused``. The private settings folders of the tools of its
+    integrations are set in this process's environment, which the program and its script's worker start with
+    (``_homes``). ``cad run`` and ``cad build`` alike (``cad._cli.build``)."""
+    from cad._envs import base, extras
+    from cad._update.launch import PYTHON
+
+    if plan.directory:
+        os.chdir(plan.directory)
+    _env_file(plan.env_file)
+    installation = base.Installation.here()
+    prepared = prepare(plan, installation.release, PYTHON)
+    spec = prepared.spec
+    assert isinstance(spec, extras.Spec)
+    stopped = _unparsed(plan, spec.python or base.kernel_python(installation)[2]) if prepared.unparsed else None
+    if stopped is not None:
+        raise Unparsed(stopped)
+    env = extras.ensure(installation, spec, told=said)
+    # Its Python's version as the environment's marker says it (this process's own, where its own environment is the
+    # base), checked against the script's ``requires-python`` and the line an integration is built for.
+    version = str(extras.marker(env).get("python_version") or platform.python_version())
+    script = Path(plan.target).name if plan.kind == "script" else "the program"
+    line = prepared.line
+    whose = ("cad's" if spec.python is None else f"the environment's (--python {spec.python})"
+             if plan.python or line is None else f"cad's {line[1]} integration's")
+    _admitted(prepared.wanted, version, script, whose)
+    if line is not None and not extras.admits(f"=={line[0]}.*", version):
+        raise base.Refused(f"{script} uses cad's {line[1]} integration, which runs on Python {line[0]} "
+                           f"alone, and {whose} is {version}")
+    os.environ.update(_homes(spec.integrations, dict(os.environ)))
+    return env
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if args[:1] in (["-h"], ["--help"]):
         sys.stdout.write(USAGE + "\n" + description() + "\n")
         return 0
-    from cad._envs import base, extras
+    from cad._envs import base
 
     def said(line: str) -> None:
         print(f"{PROG}: {line}", file=sys.stderr, flush=True)
@@ -544,34 +590,12 @@ def main(argv: list[str] | None = None) -> int:
         said(missing)
         return 2
     try:
-        if plan.directory:
-            os.chdir(plan.directory)
-        _env_file(plan.env_file)
-        from cad._update.launch import PYTHON
-
-        installation = base.Installation.here()
-        prepared = prepare(plan, installation.release, PYTHON)
-        spec = prepared.spec
-        assert isinstance(spec, extras.Spec)
-        stopped = _unparsed(plan, spec.python or base.kernel_python(installation)[2]) if prepared.unparsed else None
-        if stopped is not None:
-            # A script its scan could not read, said in Python's own words before anything is made for a program
-            # that cannot start: no environment of none of its imports, and no worker.
-            sys.__excepthook__(SyntaxError, stopped, None)
-            return 1
-        env = extras.ensure(installation, spec, told=said)
-        # Its Python's version as the environment's marker says it (this process's own, where its own environment
-        # is the base), checked against the script's ``requires-python`` and the line an integration is built for.
-        version = str(extras.marker(env).get("python_version") or platform.python_version())
-        script = Path(plan.target).name if plan.kind == "script" else "the program"
-        line = prepared.line
-        whose = ("cad's" if spec.python is None else f"the environment's (--python {spec.python})"
-                 if plan.python or line is None else f"cad's {line[1]} integration's")
-        _admitted(prepared.wanted, version, script, whose)
-        if line is not None and not extras.admits(f"=={line[0]}.*", version):
-            raise base.Refused(f"{script} uses cad's {line[1]} integration, which runs on Python {line[0]} "
-                               f"alone, and {whose} is {version}")
-        os.environ.update(_homes(spec.integrations, dict(os.environ)))
+        env = environment(plan, said)
+    except Unparsed as stopped:
+        # A script its scan could not read, said in Python's own words before anything is made for a program
+        # that cannot start: no environment of none of its imports, and no worker.
+        sys.__excepthook__(SyntaxError, stopped.error, None)
+        return 1
     except (base.Refused, OSError) as refused:
         said(str(refused) if isinstance(refused, base.Refused) else f"{refused.strerror or refused}")
         return 1

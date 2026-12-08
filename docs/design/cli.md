@@ -3,7 +3,15 @@
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 ```
+cad build FILE.py[::MODEL] [--json] [--with REQ] [--python PY] [--project DIR] [...]
+                                             one model of a script built, in the environment cad run
+                                             makes for it: the script imported as a module (its
+                                             __main__ block does not run) and the model named called,
+                                             its report the run's lines (--json: one object); with
+                                             several models and none named, each one's address
+                                             FILE.py::name a line, nothing built, exit 2
 cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
+                                             (unlisted)
                                              uv run, cad pinned at this release with the integrations
                                              the program's imports use: the models the script
                                              explicitly calls (and python SCRIPT.py in an environment
@@ -208,7 +216,7 @@ snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot an
 holds them (`cad._cli._hint`: `_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`,
 and `_GONE`).
 
-Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,
+Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad build SCRIPT.py::MODEL` writes,
 printing its id and the files it wrote. The id a document is named by (`ids`), which the viewer's pages and the CAD
 app pass, is its file, found in the library, where a live worker lists it or where its build recorded it
 (`api.LOCATE`), and read as it is, never built: one
@@ -225,7 +233,7 @@ and need nothing running. An `.xbf` an earlier release wrote in
 writes over the file, saying so in one line on stderr, and leaves in memory alone only where the file cannot be
 written (**Document compatibility**). `cad viewer`, `cad mcp`
 and the kept `cad server start` start the viewer where none runs, detached: `cad mcp` never waits on it and says
-nothing where it cannot start. `cad run` starts none: it is headless. `cad status` and `cad stop` never start one, nor does an MCP host closing its
+nothing where it cannot start. `cad build` and `cad run` start none: they are headless. `cad status` and `cad stop` never start one, nor does an MCP host closing its
 session.
 `daemon=False` on the Python functions (`Model.build`, `snapshot`) is a seam for tests
 and debugging only: it runs in this process, cold, in no worker.
@@ -340,8 +348,9 @@ verb that reads the failed model's `.xbf` says so once on stderr (`the last run 
 previous good build; fix parts.py and run it again`) and goes on, and `cad inspect` says its state `failed`. A body that fails in a kernel call with an OCCT exception (often bare: `Standard_Failure`,
 `Standard_DomainError`, by OCCT build) has that call named on its failure line, as the memo saw it --
 `failed plate.py::plate at Solid.make_box(0, 60, 5): the kernel refused it` -- and in its report
-(`failedAt`; `memo.refused_call`). Put executable model calls under
-`if __name__ == "__main__":` so other models can import their definitions.
+(`failedAt`; `memo.refused_call`). `cad build SCRIPT.py::MODEL` makes one such call, the program's own, with
+the script imported as a module (**Running a model**), so a call under `if __name__ == "__main__":` is not made;
+put executable model calls there, so `cad build` and the models that import a script's definitions make none.
 `Model.build(verify=, profile=, daemon=)`, the debug seam, explicitly requests a build and returns its report.
 No watcher selects, suppresses or introduces calls in a Python script.
 
