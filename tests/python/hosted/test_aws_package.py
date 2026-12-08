@@ -88,14 +88,19 @@ def rpc(method, params):
     return json.loads(call("POST", "/mcp", body=sent, content_type="application/json", whole=True)["body"])["result"]
 tools = [each["name"] for each in rpc("tools/list", {})["tools"]]
 pushed = rpc("tools/call", {"name": "cad_push", "arguments": {"name": "m.step", "text": "ISO-10303-21;"}})
-from cad_fun.work import catalogue
-verbs = [each["name"] for each in catalogue() if "hosted" in each["servers"]]
+# With the tasks (a stack with the CAD functions), the CAD tools too: the command's catalogue, read as it is carried.
+from cad_fun import verbs
+from cad_fun.tasks import Functions, Tasks
+app = HostedApp(store, auth, Facts("i", "d", __version__), auth=auth, views=Views(dynamodb, "w"),
+                work=Tasks(store, "k", Functions("build", "read"), lambda *sent: None))
+worked = [each["name"] for each in rpc("tools/list", {})["tools"]]
+verbs = [each["name"] for each in verbs.listed()]
 stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
 outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
                  and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
 print(json.dumps({"statuses": statuses, "said": said, "release": __version__, "outside": outside,
                   "numpy": "numpy" in sys.modules, "tools": tools, "pushed": pushed["structuredContent"]["location"],
-                  "verbs": verbs}))
+                  "verbs": verbs, "worked": worked}))
 """
 
 
@@ -127,8 +132,13 @@ class PackageTest(unittest.TestCase):
                               "cad_fun/publisher.py", "cad_fun/documents.py", "cad_fun/preferences.py",
                               "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py", "cad_fun/mcp.py", "cad_fun/views.py", "cad_fun/tunnel.py",
-                              "cad_fun/work.py", "cad_fun/catalogue.json", "cad_fun/sweeper.py"}, names)
-        self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
+                              "cad_fun/tasks.py", "cad_fun/verbs.py", "cad_fun/tools.py", "cad/_mcp/catalog.py",
+                              "cad_fun/sweeper.py"}, names)
+        # Not the kernel's side, the page, or the CAD functions' own code (the command's parsers are there: a task's
+        # arguments and the MCP server's verb tools are read off them, cad_fun/verbs.py), and no copy of the
+        # catalogue beside them.
+        self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad_fun/work"))
+                          or name.endswith(".json")])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
         self.assertLess(self.zip.stat().st_size, 2 * 2**20)
         again, digest = self.script.package(self.out / "again", python=sys.executable)
@@ -149,6 +159,8 @@ class PackageTest(unittest.TestCase):
                                              "cad_sync", "cad_http"])
         self.assertEqual(answered["pushed"], "m.step")
         self.assertEqual(answered["verbs"], ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
+        self.assertEqual(answered["worked"], ["cad_open", "cad_show", "cad_build", *answered["verbs"], "cad_wait",
+                                              "cad_list", "cad_push", "cad_clone", "cad_delete", "cad_sync", "cad_http"])
 
 
 class TemplateTest(unittest.TestCase):
@@ -178,6 +190,72 @@ class TemplateTest(unittest.TestCase):
             self.assertIn(f"Handler: {entry}", template)
             self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
 
+    def test_the_template_is_sent_without_what_only_a_reader_needs(self) -> None:
+        """``compact``: comments and blank lines gone, a block scalar's lines as they were; and ``first``, the
+        template cut to its bucket, small enough for CloudFormation to take with the request (a new stage has no
+        bucket yet to send its template through)."""
+        script = self.script()
+        sent = script.compact('''# a template
+Resources:
+
+  Site:  # the site
+    Type: AWS::CloudFront::Function  # one function
+    Properties:
+      Name: !Sub "cad-fun-${Stage} # not a comment"
+      Comment: 'it''s # not one either'
+      Url: http://example.com/#fragment
+      FunctionCode: |
+        // a comment of the code's own
+
+        var mark = '#';  # kept
+      Description: >-
+        Two lines,
+
+        folded.
+      After: true  # gone
+''')
+        self.assertEqual(sent, '''Resources:
+  Site:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "cad-fun-${Stage} # not a comment"
+      Comment: 'it''s # not one either'
+      Url: http://example.com/#fragment
+      FunctionCode: |
+        // a comment of the code's own
+
+        var mark = '#';  # kept
+      Description: >-
+        Two lines,
+
+        folded.
+      After: true
+''')
+        template = TEMPLATE.read_text(encoding="utf-8")
+        compact = script.compact(template)
+        self.assertEqual(script.compact(compact), compact)
+        self.assertIn("        function handler(event) {", compact)  # a function's code, as it is
+        self.assertLess(len(compact.encode("utf-8")), 2**20)  # what CloudFormation takes from a bucket
+        # A new stage's stack is first its bucket alone, which a request carries whatever the template grows to:
+        # the template's own words for it, with the parameters and conditions as they are.
+        first = script.first(compact)
+        self.assertLess(len(first.encode("utf-8")), script.TEMPLATE_BYTES // 4)
+        self.assertEqual(re.findall(r"^  (\w+):$", first.split("\nResources:\n")[1], re.M), ["Bucket", "Bucket"])
+        self.assertEqual(re.findall(r"Type: (AWS::\S+)", first.split("\nResources:\n")[1]), ["AWS::S3::Bucket"])
+        bucket = re.search(r"\n  Bucket:\n.*?\n(?=  \S)", compact.split("\nResources:\n")[1], re.S).group(0)
+        self.assertIn(bucket, first)
+        self.assertTrue(first.endswith("Outputs:\n  Bucket:\n    Value: !Ref Bucket\n"))
+        for section in ("Parameters", "Conditions"):
+            whole = re.search(rf"^{section}:\n(?:  .*\n)+", compact, re.M).group(0)
+            self.assertIn(whole, first)
+        self.assertNotIn("\n\n  ", compact.split("FunctionCode")[0])
+        # Every line that is the template's own is there, in its order.
+        code = [line.rstrip() for line in template.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+        kept = iter(compact.splitlines())
+        for line in code:
+            self.assertTrue(any(line.startswith(each) and (line == each or line[len(each):].lstrip().startswith("#"))
+                                for each in kept), line)
+
     def test_the_api_reads_the_documents_a_sync_watches_together(self) -> None:
         """The API's sync (cad_sync) reads the documents a view watches by BatchGetItem, as the event socket does:
         each function's role allows it on the documents."""
@@ -186,17 +264,6 @@ class TemplateTest(unittest.TestCase):
             with self.subTest(role=role):
                 section = re.search(rf"\n  {role}:.*?\n  (?=\S)", template, re.S).group(0)
                 self.assertRegex(section, r"Action: dynamodb:BatchGetItem[^\n]*\n\s*Resource: !GetAtt Documents\.Arn")
-
-    def test_the_template_sent_is_the_template_less_its_comments_and_fits_a_call(self) -> None:
-        """What the deploy sends CloudFormation is the template with its whole-line comments left out, a block's
-        text (a function's code) kept whole, and small enough to send in the call (51,200 bytes) before the stack's
-        bucket is there to send it through."""
-        template = TEMPLATE.read_text(encoding="utf-8")
-        sent = self.script().uncommented(template)
-        self.assertLess(len(sent.encode("utf-8")), 51_200)
-        self.assertEqual(sent.splitlines(), [line for line in template.splitlines() if not line.lstrip().startswith("#")])
-        self.assertIn("        function handler(event) {", sent)
-        self.assertEqual(self.script().uncommented("a: |\n  # kept\n  x\n# gone\nb: 1\n"), "a: |\n  # kept\n  x\nb: 1\n")
 
     def runtime(self) -> str:
         return self.script().RUNTIME

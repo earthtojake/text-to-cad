@@ -16,6 +16,12 @@ draws: its own file first, of that kind's suffix, then the assets its viewing re
 no two of them one file where a system compares names without their case (``sharing.collision_key``), and none that
 would make a later command in a clone's folder read a version control's settings (``sharing.controlled``), as ``cad
 push`` and ``cad clone`` judge them. ``expect``: the version the client read last (a commit of another is refused).
+Every commit takes this one path (``commit``): the route's, the MCP server's ``cad_push`` and ``cad_clone``, and what
+a task made (``tasks.py``: a build's document, an export's), so each is checked the same way, found by its name's
+claim, and numbered in the account's feed, which its watchers hear.
+
+**A source** (``named``) is how a caller names a document it reads: its id, its page's link (``<origin>/p/<id>``, this
+service's or cad.fun's), or the account's name of it (``parts/arm.xbf``); the account's own, or a share's.
 """
 
 from __future__ import annotations
@@ -23,18 +29,24 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from urllib.parse import urlsplit
+
+from cad._engine.ids import is_id
 from cad._share import sharing
 from cad._viewer.http_app import ApiError
 from cad._viewer.kinds import file_kind
+from cad._viewer.pages import PAGE_PREFIX
 
 from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, Store, _sha
 
-__all__ = ["BODY_LIMIT", "TYPES", "checked_commit", "type_of", "uploads"]
+__all__ = ["BODY_LIMIT", "HOSTS", "TYPES", "checked_commit", "commit", "named", "type_of", "uploads"]
 
 # A request's body at most: a thousand files' names and digests, and a document's facts and parameters.
 BODY_LIMIT = 4 * 1024 * 1024
 # The kinds the service keeps, by their types' ids, and the read's id of each (its own file's kind).
 TYPES = {kind: file_kind("x" + suffixes[0]) for kind, suffixes in sharing.KINDS.items()}
+# The hosts a document's link names beside the origin a request was asked at.
+HOSTS = ("cad.fun", "www.cad.fun")
 
 
 def body(request: Any, limit: int = BODY_LIMIT) -> Any:
@@ -155,3 +167,35 @@ def checked_commit(payload: Any) -> dict[str, Any]:
     return {"location": location, "kind": kind, "files": [(name, sha) for name, sha, _size in files],
             "source": [(name, sha) for name, sha, _size in source], "facts": facts, "parameters": parameters,
             "shared": shared, "expect": expect, "sizes": sizes}
+
+
+def commit(store: Store, account: str, given: dict[str, Any]) -> dict[str, Any]:
+    """A checked commit (``checked_commit``'s) committed as the account's: its record. The store's refusals are
+    the caller's to word (``Missing``, ``Conflict``, ``TooLarge``)."""
+    return store.commit(account, given["files"], location=given["location"], source=given["source"],
+                        expect=given["expect"], facts=given["facts"], parameters=given["parameters"],
+                        shared=given["shared"], said=given["sizes"])
+
+
+def named(app: Any, account: str, source: str, origin: str, *, own: bool = False) -> dict[str, Any] | None:
+    """The document ``source`` names that ``account`` reads (the module's **A source**), asked at ``origin``: its
+    own, or, unless ``own``, a share whose account is not suspended. None for none, and for another account's that
+    is not shared; ``ValueError`` for a link that is no document's."""
+    ident: str | None
+    if source.startswith(("http://", "https://")):
+        parts = urlsplit(source)
+        path = parts.path.rstrip("/")
+        if parts.hostname not in {urlsplit(origin).hostname, *HOSTS} or not path.startswith(PAGE_PREFIX) \
+                or "/" in path[len(PAGE_PREFIX):]:
+            raise ValueError(f"{source} is no document's link: a cad.fun page, https://cad.fun/p/<id>")
+        ident = path[len(PAGE_PREFIX):]
+    elif is_id(source):
+        ident = source
+    else:
+        location = source.strip().lstrip("/")
+        ident = app.store.claimed(account, location) if sharing.sharable(location) else None
+    record = app.store.document(ident) if ident and is_id(ident) else None
+    if record is not None and record.get("account") != account and (
+            own or not record.get("shared") or app._suspended(record["account"])):
+        return None
+    return record

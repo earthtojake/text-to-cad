@@ -1,6 +1,6 @@
-"""The MCP server at /mcp on AWS (apps/hosted/aws/service/cad_fun/mcp.py, views.py, tunnel.py, work.py): its
+"""The MCP server at /mcp on AWS (apps/hosted/aws/service/cad_fun/mcp.py, views.py, tunnel.py, tools.py): its
 transport, its tools with the local server's names and shapes, the views an agent shows documents in, the CAD app's
-page and its requests, and the CAD work's adapters over a stand-in for the task mechanism."""
+page and its requests, and the CAD tools over the service's tasks."""
 
 from __future__ import annotations
 
@@ -9,13 +9,17 @@ import gzip
 import hashlib
 import json
 import unittest
+from pathlib import Path
 from typing import Any
 
 from tests.python.hosted.aws_service import BUCKET, ORIGIN, Service, payload
+from tests.python.hosted.aws_tasks import PNG, TaskService, stub_python
+from tests.python.support.tmp_root import temporary_directory
 
+from cad._mcp import catalog
 from cad_fun import mcp, tunnel, views  # noqa: E402 -- the service is on the path once aws_service is imported
 from cad_fun.storage import blob_key  # noqa: E402
-from cad_fun.work import KINDS, Task, catalogue  # noqa: E402
+from cad_fun.work.runs import Scratch  # noqa: E402
 
 STEP = "ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 XBF = b"xbf model bytes"
@@ -449,121 +453,193 @@ class TunnelTest(unittest.TestCase):
         self.assertEqual(reply["status"], 502)
 
 
-class StandInWork:
-    """The task mechanism as a test drives it: each task started is kept, ended where ``answers`` has its answer."""
-
-    def __init__(self, answers: dict[str, dict[str, Any]] | None = None) -> None:
-        self.answers = answers or {}
-        self.tasks: dict[str, tuple[str, Task, dict[str, Any]]] = {}
-        self.waits: list[float] = []
-
-    def start(self, account: str, kind: str, arguments: dict[str, Any]) -> Task:
-        assert kind in KINDS, kind
-        ident = f"task-{len(self.tasks) + 1}"
-        task = Task(ident, kind, "running", 1.0, 1.0)
-        self.tasks[ident] = (account, task, arguments)
-        return task
-
-    def wait(self, account: str, task: str, seconds: float) -> Task | None:
-        self.waits.append(seconds)
-        held = self.tasks.get(task)
-        if held is None or held[0] != account:
-            return None
-        answer = self.answers.get(held[1].kind)
-        if answer is None:
-            return held[1]
-        return Task(task, held[1].kind, answer.get("state", "done"), 1.0, 2.0, answer.get("result"),
-                    tuple(answer.get("images", ())), answer.get("message"))
-
-    def cancel(self, account: str, task: str) -> Task | None:
-        held = self.tasks.get(task)
-        if held is None or held[0] != account:
-            return None
-        return Task(task, held[1].kind, "cancelled", 1.0, 3.0)
-
-
-PNG = b"\x89PNG\r\n\x1a\n" + b"picture"
-
-
 class WorkTest(unittest.TestCase):
+    """The CAD tools over the service's one task mechanism (``aws_tasks.TaskService``): a call's task is taken by
+    its function as an invocation runs it, the command a stand-in that answers as ``cad`` does."""
+
     def setUp(self) -> None:
-        self.work = StandInWork({"inspect": {"result": {"ok": True, "parts": 2}},
-                                 "snapshot": {"result": {"ok": True, "pictures": ["a.png"]},
-                                              "images": [{"name": "a.png", "data": base64.b64encode(PNG).decode()}]},
-                                 "dfm": {"result": {"ok": False, "error": "no such process", "reason": "usage"}}})
-        self.service = Service(work=self.work)
+        folder = temporary_directory(prefix="mcp-work-")
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        (root / "stub").mkdir()
+        self.python, self.log = stub_python(root / "stub")
+        self.scratch = Scratch(root / "scratch", extra={"STUB_LOG": str(self.log)})
+        self.addCleanup(self.scratch.kill)
+        self.service = TaskService()
         self.alice = Agent(self.service, self.service.account("alice"))
         self.made = self.alice.push("parts/motor.step")
+        self.service.sleeping.append(self.runs)  # the functions, while a call waits
+
+    def runs(self) -> None:
+        while self.service.invoked:
+            self.service.run(self.scratch, self.python)
 
     def test_the_work_is_offered_where_the_mechanism_is(self) -> None:
         tools = {tool["name"]: tool for tool in self.alice.result("tools/list")["tools"]}
         self.assertEqual(list(tools), ["cad_open", "cad_show", "cad_build", "cad_inspect", "cad_snapshot", "cad_export",
                                        "cad_dfm", "cad_wait", "cad_list", "cad_push", "cad_clone", "cad_delete",
                                        "cad_sync", "cad_http"])
-        hosted = {entry["name"]: entry for entry in catalogue() if "hosted" in entry["servers"]}
-        for name, entry in hosted.items():
-            listed = tools[name]
-            self.assertEqual(set(listed["inputSchema"]["properties"]),
-                             {each["name"] for each in entry["arguments"] if "hosted" in each["servers"]})
-            self.assertEqual(listed["execution"], {"taskSupport": "optional"})
+        # The verbs are the command's own catalogue's for the hosted server, whole: no copy of a schema is kept.
+        hosted = catalog.listed("hosted")
+        self.assertEqual([entry["name"] for entry in hosted], ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
+        for entry in hosted:
+            self.assertEqual(tools[entry["name"]], {**entry, "execution": {"taskSupport": "optional"}})
+        self.assertNotIn("dst", tools["cad_export"]["inputSchema"]["properties"])
         self.assertEqual(set(tools["cad_build"]["inputSchema"]["properties"]), {"name", "code", "model"})
+        self.assertNotIn("execution", tools["cad_wait"])
         said = self.alice.result("initialize", {"protocolVersion": "2025-11-25"})
         self.assertIn("tasks", said["capabilities"])
         self.assertIn("cad_build", said["instructions"])
 
-    def test_a_verb_starts_its_task_on_the_document_and_answers_its_json(self) -> None:
+    def test_a_verb_is_a_task_on_the_document_answered_as_the_command_answers(self) -> None:
         result = self.alice.tool("cad_inspect", {"source": "parts/motor.step", "verbose": True})
-        self.assertEqual((result["structuredContent"], json.loads(result["content"][0]["text"])),
-                         ({"ok": True, "parts": 2}, {"ok": True, "parts": 2}))
-        account, task, arguments = self.work.tasks["task-1"]
-        self.assertEqual((account, task.kind), (self.alice.account, "inspect"))
-        self.assertEqual(arguments, {"document": {"id": self.made["id"], "version": self.made["version"],
-                                                  "account": self.alice.account}, "arguments": {"verbose": True}})
-        self.assertEqual(self.work.waits, [20.0])
-
-    def test_pictures_and_refusals(self) -> None:
-        snapshot = self.alice.tool("cad_snapshot", {"source": "parts/motor.step"})
-        self.assertEqual(snapshot["content"][1], {"type": "image", "data": base64.b64encode(PNG).decode(),
-                                                  "mimeType": "image/png"})
-        refused = self.alice.tool("cad_dfm", {"source": "parts/motor.step"})
-        self.assertTrue(refused["isError"])
-        self.assertEqual(refused["structuredContent"]["reason"], "usage")
-        for arguments in ({"source": "parts/motor.step", "nope": 1}, {"source": "parts/motor.step", "verbose": 3},
-                          {"source": "none.step"}, {}):
-            with self.subTest(arguments=arguments):
-                result = self.alice.tool("cad_inspect", arguments)
-                self.assertTrue(result["isError"])
-                self.assertFalse(result["structuredContent"]["ok"])
-        self.assertEqual(len(self.work.tasks), 2)
-
-    def test_a_task_still_running_is_waited_for_with_cad_wait(self) -> None:
-        running = self.alice.tool("cad_build", {"name": "parts/arm.py", "code": "print(1)", "model": "arm"})
-        self.assertEqual(running["structuredContent"], {"task": "task-1", "state": "running"})
-        self.assertIn('cad_wait with {"task": "task-1"}', running["content"][0]["text"])
-        self.assertEqual(self.work.tasks["task-1"][2], {"name": "parts/arm.py", "code": "print(1)", "model": "arm"})
-        self.work.answers["build"] = {"result": {"ok": True, "files": ["arm.xbf"]}}
-        self.assertEqual(self.alice.tool("cad_wait", {"task": "task-1"})["structuredContent"],
-                         {"ok": True, "files": ["arm.xbf"]})
+        said = result["structuredContent"]
+        self.assertEqual((said["ok"], said["verb"], said["file"], said["argv"]),
+                         (True, "inspect", "motor.step", ["inspect", "motor.step", "--verbose", "--json"]))
+        self.assertEqual(json.loads(result["content"][0]["text"]), said)
+        self.assertNotIn("isError", result)
+        # It was a task of the one mechanism: the API reads it by its id, as it reads one it started itself.
+        task = self._task("inspect")
+        self.assertEqual((task["state"], task["scope"]), ("done", "cad:read"))
+        read = self.service.read(self.alice.token, task["id"])
+        self.assertEqual(read["result"]["json"], said)
+        # A share is read by its link, and by nothing else.
         bob = Agent(self.service, self.service.account("bob"))
-        self.assertEqual(bob.tool("cad_wait", {"task": "task-1"})["structuredContent"]["reason"], "not_found")
-        self.assertTrue(self.alice.tool("cad_build", {"name": "arm.step"})["isError"])
+        self.assertEqual(bob.tool("cad_inspect", {"source": self.made["link"]})["structuredContent"]["reason"],
+                         "not_found")
+        self.service.store.change(self.alice.account, self.made["id"], {"shared": True}, ["recents"])
+        self.assertEqual(bob.tool("cad_inspect", {"source": self.made["link"]})["structuredContent"]["file"],
+                         "motor.step")
+        self.assertEqual(bob.tool("cad_inspect", {"source": "parts/motor.step"})["structuredContent"]["reason"],
+                         "not_found")
+
+    def test_pictures_are_images_and_files_are_downloads(self) -> None:
+        snapshot = self.alice.tool("cad_snapshot", {"source": "parts/motor.step"})
+        [text, image] = snapshot["content"]
+        self.assertEqual(image, {"type": "image", "data": base64.b64encode(PNG).decode(), "mimeType": "image/png"})
+        [file] = snapshot["structuredContent"]["downloads"]
+        self.assertEqual((file["name"], file["bytes"]), ("motor.png", len(PNG)))
+        self.assertEqual(self.service.s3.fetch(file["url"]), (PNG, "image/png"))
+        self.assertEqual(json.loads(text["text"]), snapshot["structuredContent"])
+        # An export's file is a link: no image, and nothing committed.
+        export = self.alice.tool("cad_export", {"source": "parts/motor.step", "format": "stl"})
+        [file] = export["structuredContent"]["downloads"]
+        self.assertEqual((file["name"], len(export["content"])), ("motor.stl", 1))
+        self.assertNotIn("document", export["structuredContent"])
+        # A picture larger than an answer's room is named, and is among the downloads all the same.
+        tight = self.service.app.mcp.work.answer(self._task("snapshot"), ORIGIN, 1024)
+        self.assertEqual([each["type"] for each in tight["content"]], ["text", "text"])
+        self.assertIn("motor.png", tight["content"][1]["text"])
+
+    def _task(self, kind: str) -> dict[str, Any]:
+        """The account's task of ``kind``, as the mechanism holds it (the ids a test's tasks are given count up)."""
+        held = [self.service.tasks.get(self.alice.account, f"00000000-0000-4000-8000-{count:012d}")
+                for count in range(1, self.service.count + 1)]
+        return next(task for task in held if task is not None and task["kind"] == kind)
+
+    def test_refusals(self) -> None:
+        refused = self.alice.tool("cad_inspect", {"source": "parts/motor.step", "ref": "#refused"})
+        self.assertTrue(refused["isError"])
+        self.assertEqual((refused["structuredContent"]["ok"], refused["structuredContent"]["reason"],
+                          refused["structuredContent"]["exit"]), (False, "invalid_argument", 2))
+        count = len(self.service.dynamodb.items["t-tasks"])
+        for name, arguments, reason in (
+                ("cad_inspect", {"source": "parts/motor.step", "nope": 1}, "usage"),
+                ("cad_inspect", {"source": "parts/motor.step", "verbose": 3}, "usage"),
+                ("cad_inspect", {"source": "none.step"}, "not_found"),
+                ("cad_inspect", {"source": "https://example.com/p/x"}, "invalid_argument"),
+                ("cad_inspect", {}, "usage"),
+                ("cad_export", {"source": "parts/motor.step"}, "usage"),
+                ("cad_build", {"name": "arm.step", "code": "x = 1\n"}, "invalid_argument"),
+                ("cad_build", {"name": "never/built.py"}, "invalid_argument"),
+                ("cad_wait", {"task": "00000000-0000-4000-8000-999999999999"}, "not_found")):
+            with self.subTest(name=name, arguments=arguments):
+                result = self.alice.tool(name, arguments)
+                self.assertTrue(result["isError"])
+                self.assertEqual((result["structuredContent"]["ok"], result["structuredContent"]["reason"]),
+                                 (False, reason), result)
+        self.assertEqual(len(self.service.dynamodb.items["t-tasks"]), count)  # none of them started a task
         reader = Agent(self.service, self.alice.account, ["cad:read"])
         self.assertEqual(reader.post({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
-            "name": "cad_build", "arguments": {"name": "a.py"}}})["statusCode"], 403)
+            "name": "cad_build", "arguments": {"name": "a.py", "code": "x = 1\n"}}})["statusCode"], 403)
+        self.assertFalse(reader.tool("cad_inspect", {"source": "parts/motor.step"}).get("isError"))
+
+    def test_a_build_commits_the_document_and_builds_again_without_its_text(self) -> None:
+        built = self.alice.tool("cad_build", {"name": "robots/arm.py", "code": "# a module\n", "model": "arm"})
+        said = built["structuredContent"]
+        document = said["document"]
+        self.assertEqual((said["ok"], said["model"], document["name"], document["location"], document["new"],
+                          document["link"]),
+                         (True, "arm", "arm.xbf", "robots/arm.xbf", True, f"{ORIGIN}/p/{document['id']}"))
+        self.assertEqual(said["source"], {"script": "robots/arm.py", "name": "arm", "xbf": "robots/arm.xbf"})
+        # What it committed is the account's document, to read by its location with the other tools.
+        self.assertEqual(self.alice.tool("cad_inspect", {"source": "robots/arm.xbf"})["structuredContent"]["file"],
+                         "arm.xbf")
+        again = self.alice.tool("cad_build", {"name": "robots/arm.py"})["structuredContent"]
+        self.assertEqual((again["document"]["id"], again["document"]["new"], again["document"]["version"]),
+                         (document["id"], False, document["version"]))
+        other = Agent(self.service, self.service.account("bob"))
+        self.assertTrue(other.tool("cad_build", {"name": "robots/arm.py"})["isError"])
+
+    def test_an_account_at_its_limit_is_told_what_to_wait_for(self) -> None:
+        self.service.sleeping.clear()
+        self.service.app.mcp.work.wait_seconds = 0.0
+        started = [self.alice.tool("cad_build", {"name": f"parts/arm{count}.py", "code": "# a module\n"})
+                   for count in range(2)]
+        refused = self.alice.tool("cad_build", {"name": "parts/arm9.py", "code": "# a module\n"})
+        self.assertTrue(refused["isError"])
+        said = refused["structuredContent"]
+        self.assertEqual(said["reason"], "busy")
+        self.assertIn("runs 2 builds at once", said["error"])
+        self.assertTrue(said["error"].endswith("wait for one to end with cad_wait: " + ", ".join(
+            sorted(each["structuredContent"]["task"] for each in started))), said["error"])
+
+    def test_a_task_still_running_is_waited_for_with_cad_wait(self) -> None:
+        self.service.sleeping.clear()  # no function takes it while the call waits
+        began = self.service.clock.now
+        running = self.alice.tool("cad_build", {"name": "parts/arm.py", "code": "# a module\n", "model": "arm"})
+        ident = running["structuredContent"]["task"]
+        self.assertEqual(running["structuredContent"], {"task": ident, "state": "queued"})
+        self.assertIn(f'cad_wait with {{"task": "{ident}"}}', running["content"][0]["text"])
+        self.assertGreaterEqual(self.service.clock.now - began, 20.0)
+        self.assertLess(self.service.clock.now - began, 21.0)
+        self.assertTrue(self.service.took(self.alice.account, ident))
+        self.assertEqual(self.alice.tool("cad_wait", {"task": ident})["structuredContent"],
+                         {"task": ident, "state": "running"})
+        bob = Agent(self.service, self.service.account("bob"))
+        self.assertEqual(bob.tool("cad_wait", {"task": ident})["structuredContent"]["reason"], "not_found")
+        self.service.sleeping.append(lambda: self.service.built(self.alice.account, ident, "parts/arm.xbf"))
+        waited = self.alice.tool("cad_wait", {"task": ident})["structuredContent"]
+        self.assertEqual((waited["ok"], waited["document"]["location"]), (True, "parts/arm.xbf"))
+        # Once ended it answers the same, however often it is asked.
+        self.service.sleeping.clear()
+        self.assertEqual(self.alice.tool("cad_wait", {"task": ident})["structuredContent"], waited)
 
     def test_mcp_tasks(self) -> None:
-        created = self.alice.tool("cad_build", {"name": "arm.py"}, task={"ttl": 60000})
-        self.assertEqual((created["task"]["taskId"], created["task"]["status"]), ("task-1", "working"))
-        self.assertEqual(self.alice.result("tasks/get", {"taskId": "task-1"})["status"], "working")
-        self.assertEqual(self.alice.rpc("tasks/result", {"taskId": "task-1"})["error"]["code"], -32000)
-        self.work.answers["build"] = {"result": {"ok": True}}
-        result = self.alice.result("tasks/result", {"taskId": "task-1"})
-        self.assertEqual((result["structuredContent"], result["_meta"]),
-                         ({"ok": True}, {"io.modelcontextprotocol/related-task": {"taskId": "task-1"}}))
-        self.assertEqual(self.alice.result("tasks/cancel", {"taskId": "task-1"})["status"], "cancelled")
+        self.service.sleeping.clear()
+        created = self.alice.tool("cad_build", {"name": "arm.py", "code": "# a module\n"}, task={"ttl": 60000})
+        ident = created["task"]["taskId"]
+        self.assertEqual((created["task"]["status"], created["task"]["statusMessage"]), ("working", "queued"))
+        self.assertEqual(self.alice.result("tasks/get", {"taskId": ident})["status"], "working")
+        self.assertEqual(self.alice.rpc("tasks/result", {"taskId": ident})["error"]["code"], -32000)
+        self.service.sleeping.append(self.runs)
+        result = self.alice.result("tasks/result", {"taskId": ident})
+        self.assertEqual((result["structuredContent"]["document"]["location"], result["_meta"]),
+                         ("arm.xbf", {"io.modelcontextprotocol/related-task": {"taskId": ident}}))
+        self.assertEqual(self.alice.result("tasks/get", {"taskId": ident})["status"], "completed")
+        self.assertEqual(self.alice.result("tasks/cancel", {"taskId": ident})["status"], "completed")
+        # One canceled while it waits is MCP's "cancelled", the API's "canceled", and its result an error.
+        self.service.sleeping.clear()
+        other = self.alice.tool("cad_inspect", {"source": "parts/motor.step"}, task={})["task"]["taskId"]
+        self.assertEqual(self.alice.result("tasks/cancel", {"taskId": other})["status"], "cancelled")
+        self.assertEqual(self.service.read(self.alice.token, other)["state"], "canceled")
+        canceled = self.alice.result("tasks/result", {"taskId": other})
+        self.assertEqual((canceled["isError"], canceled["structuredContent"]["reason"]), (True, "canceled"))
         self.assertEqual(self.alice.rpc("tasks/get", {"taskId": "task-9"})["error"]["code"], -32602)
         self.assertEqual(self.alice.rpc("tools/call", {"name": "cad_list", "arguments": {}, "task": {}})["error"]["code"],
                          -32601)
+        reader = Agent(self.service, self.alice.account, ["cad:read"])
+        self.assertEqual(reader.result("tasks/get", {"taskId": ident})["status"], "completed")
 
 
 if __name__ == "__main__":

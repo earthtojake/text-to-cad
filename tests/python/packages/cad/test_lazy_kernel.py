@@ -88,6 +88,14 @@ class FinderTest(unittest.TestCase):
         self.assertEqual(standin_kernel.Box, "a box")
         self.assertEqual(self.runs(), 1, "loaded once")
 
+    def test_finding_a_scripts_models_loads_nothing(self) -> None:
+        import standin_kernel as kernel
+
+        from cad._engine.model import models_in
+
+        self.assertEqual(models_in({"kernel": kernel, "width": 4.0}, self.folder / "script.py"), [])
+        self.assertEqual(self.runs(), 0)
+
     def test_a_from_import_loads_it_there_and_a_submodule_imports(self) -> None:
         from standin_kernel import Box
 

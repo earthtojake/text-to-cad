@@ -34,8 +34,9 @@ take); one past either is left out of the result, said in its text by its path, 
 
 ``command_line`` turns a call's arguments into the command line the tool runs (``cad inspect SOURCE ... --json``),
 refusing what the tool does not take in words (``Refused``); ``listed`` is a server's ``tools/list`` entries. ``python
--m cad._mcp.catalog --json`` prints the hosted server's tools as JSON (``as_json``), which the hosted service's
-package carries, made as it is packaged (``scripts/deploy/hosted_aws.py``), and its MCP server reads.
+-m cad._mcp.catalog --json`` prints the hosted server's tools as JSON (``as_json``). The hosted service's package
+carries this module as it imports it, and its MCP server and its tasks read the tools off it (``listed("hosted")``,
+``command_line``): there is no copy.
 """
 
 from __future__ import annotations
