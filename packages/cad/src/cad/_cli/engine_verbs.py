@@ -534,7 +534,10 @@ live worker holds of a model (``api.LIVE``, from the workers' record) and the Py
     def kernel() -> str:
         from cad._envs import base
 
-        return str(base.ensure(told=lambda line: print(line, file=sys.stderr, flush=True)).python)
+        try:
+            return str(base.ensure(told=lambda line: print(line, file=sys.stderr, flush=True)).python)
+        except base.Refused as refused:  # the work's failure, in the line that says what to do: no mistake of cad's
+            raise Failed(str(refused)) from None
 
     def wrote(row: dict[str, Any]) -> None:
         # An .xbf written is counted in the cache's note of it (``library.Notes.count``), as the engine counted the

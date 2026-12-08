@@ -476,6 +476,21 @@ class RunTest(unittest.TestCase):
         execv.assert_not_called()
         self.assertEqual(err.getvalue(), "cad run: the CAD kernel environment needs the network once: dns error\n")
 
+    def test_an_engine_verb_says_a_base_that_cannot_be_made_as_its_failure(self) -> None:
+        # An export only the kernel writes, or a check (`cad export`, `cad dfm`), asks for the base as it needs it
+        # (``api.KERNEL``): one that cannot be made, or that another process is still making, is the work's failure in
+        # the line that says what to do (``failed``), never a mistake of cad's reported as a crash.
+        from cad._cli import engine_verbs
+        from cad._engine import api
+
+        words = "another process is making the CAD kernel environment, and it was not made within 30 s: try again"
+        with mock.patch.multiple(api, LOCATE=None, LIVE=None, KERNEL=None, WROTE=None), \
+                mock.patch.object(base, "ensure", side_effect=base.Refused(words, "files")):
+            engine_verbs.found_here()
+            with self.assertRaises(engine_verbs.Failed) as failed:
+                api.KERNEL()
+        self.assertEqual((str(failed.exception), failed.exception.reason), (words, "failed"))
+
 
 if __name__ == "__main__":
     unittest.main()
