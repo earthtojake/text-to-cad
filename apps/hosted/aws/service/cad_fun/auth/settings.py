@@ -25,8 +25,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-__all__ = ["Fetcher", "Http", "Mailer", "SECRET_NAMES", "SesMailer", "Settings", "origins_of", "secrets_of",
-           "settings_of"]
+__all__ = ["Fetcher", "Http", "Mailer", "SECRET_NAMES", "SesMailer", "Settings", "origins_of", "secret_of",
+           "secrets_of", "settings_of"]
 
 # The secrets' names under the stage's path.
 SECRET_NAMES = ("github-client-id", "github-client-secret", "google-client-id", "google-client-secret",
@@ -67,6 +67,14 @@ def secrets_of(ssm: Any, path: str) -> dict[str, str]:
         token = page.get("NextToken")
         if not token:
             return found
+
+
+def secret_of(ssm: Any, name: str) -> str | None:
+    """The SecureString parameter ``name``, decrypted; None where there is none."""
+    try:
+        return ssm.get_parameter(Name=name, WithDecryption=True)["Parameter"]["Value"]
+    except ssm.exceptions.ParameterNotFound:
+        return None
 
 
 def origins_of(environ: Mapping[str, str]) -> tuple[str, str]:

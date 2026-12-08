@@ -600,61 +600,47 @@ class AdapterTest(unittest.TestCase):
             failed = asked({"x-viewer-address": "203.0.113.7", "x-cad-origin-secret": VOUCH}, unreadable)
         self.assertNotIn("x-viewer-address", failed.headers)
 
-    def test_a_direct_caller_names_no_viewer(self) -> None:
-        service = Service()
+    def test_a_request_that_did_not_come_through_cloudfront_is_refused_on_every_route(self) -> None:
+        service = Service(origin="https://cad.example")
         alice = service.account("alice")
         session = service.session(alice)
         through = payload(service.call("POST", "/oauth/device", headers=FORM,
                                        body=form(client_id="cad-cli", scope="cad:read")))
         page = service.call("GET", "/device", query={"code": through["user_code"]}, cookies=[session])
         self.assertIn("203.0.113.7", page["body"])  # CloudFront's, vouched for
-        direct = payload(service.call("POST", "/oauth/device", headers=FORM, direct=True, viewer="192.0.2.99",
-                                      body=form(client_id="cad-cli", scope="cad:read")))
-        page = service.call("GET", "/device", query={"code": direct["user_code"]}, cookies=[session])
-        self.assertNotIn("192.0.2.99", page["body"])  # the forged one
-        self.assertIn("198.51.100.1", page["body"])  # the HTTP API's own
-        # A direct caller's limit is its own address's, whatever viewer it names.
-        for each in range(9):
-            service.call("POST", "/oauth/device", headers=FORM, direct=True, viewer=f"192.0.2.{each}",
-                         body=form(client_id="cad-cli", scope="cad:read"))
-        limited = service.call("POST", "/oauth/device", headers=FORM, direct=True, viewer="192.0.2.200",
-                               body=form(client_id="cad-cli", scope="cad:read"))
-        self.assertEqual(limited["statusCode"], 429)
+        token = service.token(alice)
+        for method, path in (("POST", "/oauth/device"), ("GET", "/.well-known/oauth-authorization-server"),
+                             ("GET", "/api/home"), ("POST", "/mcp"), ("GET", "/report"), ("GET", "/p/x"),
+                             ("GET", "/signin"), ("GET", "/nowhere")):
+            for headers in ({}, {"x-cad-origin-secret": "guessed"}):
+                with self.subTest(path=path, headers=headers):
+                    refused = service.call(method, path, token=token, headers=headers, direct=True, viewer="192.0.2.99")
+                    self.assertEqual((refused["statusCode"], payload(refused)["hint"]), (403, "ask https://cad.example"))
+        # A stage that keeps no origin secret (a stand-in's) refuses nothing.
+        bare = Service(secrets={"origin-secret": ""})
+        self.assertEqual(bare.call("GET", "/signin", direct=True)["statusCode"], 200)
 
 
 class UnreadableSecretsTest(unittest.TestCase):
-    """SSM does not answer: only what needs a secret fails; the origins are the environment's."""
+    """SSM does not answer: the origin secret every request is checked against cannot be read, so nothing is answered
+    unchecked: every route is 503, to be asked again."""
 
     class Down:
         def get_parameters_by_path(self, **_asked):
             raise OSError("SSM did not answer")
 
-    def setUp(self) -> None:
-        self.service = Service(ssm=self.Down(), origin="https://cad.example")
-        self.alice = self.service.account("alice")
-        self.quiet = contextlib.redirect_stderr(io.StringIO())
-        self.quiet.__enter__()
-        self.addCleanup(self.quiet.__exit__, None, None, None)
-
-    def test_the_metadata_and_token_checks_answer(self) -> None:
-        found = self.service.call("GET", "/.well-known/oauth-authorization-server")
-        self.assertEqual((found["statusCode"], payload(found)["issuer"]), (200, "https://cad.example"))
-        self.assertEqual(self.service.call("GET", "/.well-known/oauth-protected-resource/mcp")["statusCode"], 200)
-        self.assertEqual(self.service.call("GET", "/v1/account", token=self.service.token(self.alice))["statusCode"],
-                         200)
-        self.assertEqual(self.service.call("GET", "/v1/account", cookies=[self.service.session(self.alice)])[
-            "statusCode"], 200)
-        self.assertEqual(self.service.call("GET", "/v1/account", token="a:b:c")["statusCode"], 401)
-        self.assertEqual(self.service.call("POST", "/mcp")["statusCode"], 401)
-        self.assertEqual(self.service.call("GET", "/signin")["statusCode"], 200)  # offering no provider
-        started = self.service.call("POST", "/oauth/device", headers=FORM, body=form(client_id="cad-cli", scope="cad:read"))
-        self.assertEqual(started["statusCode"], 200)
-
-    def test_what_needs_a_secret_fails(self) -> None:
-        self.assertEqual(self.service.call("GET", "/signin/github")["statusCode"], 500)
-        mailed = self.service.call("POST", "/signin/email", headers={**FORM, "origin": "https://cad.example"},
-                                   body=form(email="bob@example.com"), host="cad.example")
-        self.assertEqual(mailed["statusCode"], 500)
+    def test_every_route_answers_503(self) -> None:
+        service = Service(ssm=self.Down(), origin="https://cad.example")
+        alice = service.account("alice")
+        with contextlib.redirect_stderr(io.StringIO()) as logged:
+            for method, path, options in (("GET", "/.well-known/oauth-authorization-server", {}),
+                                          ("GET", "/v1/account", {"token": service.token(alice)}),
+                                          ("POST", "/mcp", {}), ("GET", "/signin", {}), ("GET", "/signin/github", {})):
+                with self.subTest(path=path):
+                    answered = service.call(method, path, **options)
+                    self.assertEqual((answered["statusCode"], payload(answered)["hint"]),
+                                     (503, "send it again in a moment"))
+        self.assertIn("SSM did not answer", logged.getvalue())
 
 
 if __name__ == "__main__":

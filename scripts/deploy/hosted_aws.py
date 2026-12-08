@@ -5,7 +5,9 @@
     scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME]
     scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE]] [--origin URL] [--mail-from ADDRESS]
                                         [--sweep-grace SECONDS] [--api-concurrency N]
-                                        [--reports-to ADDRESS]
+                                        [--reports-to ADDRESS] [--domain HOST | --no-domain]
+    scripts/deploy/hosted_aws.py certificate --stage S --domain HOST
+    scripts/deploy/hosted_aws.py mail --stage S --domain HOST
     scripts/deploy/hosted_aws.py warm --stage S
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
@@ -35,7 +37,16 @@ sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`
 API function's reserved concurrency (the stack's ``ApiConcurrency``: 50 unless given, 0 for none, kept as it was where
 not given), from which the function counts the waits it holds (``cad_fun/limits.py``). ``--reports-to`` is the
 address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once to confirm; kept as it was where not
-given). The stage's origin secret, which CloudFront sends
+given). ``--domain`` puts the stage on its own host (the stack's ``Domain`` and ``CertificateArn``: CloudFront's alias
+and certificate), its origin ``https://<host>`` unless ``--origin`` says another: the host's certificate must be
+issued already (``certificate``), else it refuses, saying what is missing; ``--no-domain`` takes the stage back to
+CloudFront's own address; neither, the domain is kept as it was.
+
+``certificate`` finds the host's certificate in us-east-1 (where CloudFront reads them), or requests one, validated by
+DNS, and prints its status and the validation record to create at the DNS host; it creates no DNS record. ``mail``
+makes the host's SES identity in the stage's region (Easy DKIM), and prints its three DKIM records to create at the
+DNS host, whether it is verified, and whether the account may yet mail anyone (SES's sandbox); it creates no DNS
+record either. Both are run once, by the owner, on their own credentials; run again, each says where things stand. The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
 a file, never a command's argument. ``delete`` empties the stack's bucket and its image repository, deletes the
@@ -436,9 +447,134 @@ def warm(stage: str) -> None:
               + f"; a {'new' if answer.get('cold') is not False else 'running'} instance)", flush=True)
 
 
+# --- a stage's own domain ----------------------------------------------------------------------------------------
+
+# Where CloudFront reads certificates from, whatever the stage's region.
+CERTIFICATE_REGION = "us-east-1"
+# The certificates' key types a lookup lists (ACM lists RSA_2048 alone unless asked), each one CloudFront takes.
+_KEY_TYPES = "keyTypes=RSA_2048,EC_prime256v1"
+# What a certificate's status says to do next.
+_LIVE = ("ISSUED", "PENDING_VALIDATION")
+
+
+def _host(name: str) -> str:
+    """A stage's own host: one DNS name, lower-case, no scheme, no path (the template's ``Domain``)."""
+    name = name.strip().lower().rstrip(".")
+    if not re.fullmatch(r"([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", name):
+        raise argparse.ArgumentTypeError(f"{name!r} is no host's name: say it as example.com, with no scheme or path")
+    return name
+
+
+def _json(found: subprocess.CompletedProcess) -> dict:
+    return json.loads(found.stdout) if found.stdout.strip() else {}
+
+
+def certificates(domain: str) -> list[dict]:
+    """The account's certificates of ``domain`` in us-east-1 (ACM's summaries), the issued first, then the pending."""
+    found = _json(aws("acm", "list-certificates", "--region", CERTIFICATE_REGION, "--includes", _KEY_TYPES,
+                      "--output", "json"))
+    mine = [each for each in found.get("CertificateSummaryList", []) if each.get("DomainName") == domain]
+    return sorted(mine, key=lambda each: (_LIVE + (each.get("Status"),)).index(each.get("Status")))
+
+
+def _described_certificate(arn: str) -> dict:
+    return _json(aws("acm", "describe-certificate", "--region", CERTIFICATE_REGION, "--certificate-arn", arn,
+                     "--output", "json")).get("Certificate", {})
+
+
+def issued_certificate(stage: str, domain: str) -> str:
+    """The ARN of ``domain``'s issued certificate; refuses, saying what is missing, where it has none."""
+    found = certificates(domain)
+    issued = next((each for each in found if each.get("Status") == "ISSUED"), None)
+    if issued is not None:
+        return issued["CertificateArn"]
+    asked = f"scripts/deploy/hosted_aws.py certificate --stage {stage} --domain {domain}"
+    pending = next((each for each in found if each.get("Status") == "PENDING_VALIDATION"), None)
+    if pending is not None:
+        raise SystemExit(f"the certificate of {domain} is not issued yet: ACM waits for its validation record at the "
+                         f"DNS host ({asked} prints it and says when it is issued); deploy again once it is")
+    raise SystemExit(f"there is no certificate of {domain} in {CERTIFICATE_REGION}: {asked} requests one")
+
+
+def certificate(stage: str, domain: str, *, wait: float = 60.0, sleep=time.sleep) -> dict:
+    """``domain``'s certificate (the module), requested where the account has none that is issued or pending: what
+    it is, and the records to create."""
+    found = [each for each in certificates(domain) if each.get("Status") in _LIVE]
+    requested = not found
+    if requested:
+        token = re.sub(r"[^a-z0-9]", "", f"cadfun{stage}{domain}")[:32]
+        arn = _json(aws("acm", "request-certificate", "--region", CERTIFICATE_REGION, "--domain-name", domain,
+                        "--validation-method", "DNS", "--key-algorithm", "RSA_2048", "--idempotency-token", token,
+                        "--tags", "Key=service,Value=cad-fun", f"Key=stage,Value={stage}",
+                        "--output", "json"))["CertificateArn"]
+    else:
+        arn = found[0]["CertificateArn"]
+    # ACM names the validation record a few seconds after a request: asked again until it does.
+    until = time.monotonic() + wait
+    while True:
+        described = _described_certificate(arn)
+        options = described.get("DomainValidationOptions") or []
+        named = bool(options) and all(each.get("ResourceRecord") for each in options)
+        if named or described.get("Status") != "PENDING_VALIDATION" or time.monotonic() >= until:
+            break
+        sleep(2)
+    status = described.get("Status", "unknown")
+    records = [{"type": each["ResourceRecord"]["Type"], "name": each["ResourceRecord"]["Name"].rstrip("."),
+                "value": each["ResourceRecord"]["Value"].rstrip(".")}
+               for each in options if each.get("ResourceRecord")]
+    if status == "ISSUED":
+        then = (f"issued: deploy --stage {stage} --domain {domain}; keep the validation record, which ACM renews the "
+                "certificate by")
+    elif status == "PENDING_VALIDATION":
+        then = ("create each record at the DNS host, as given and DNS only (not proxied), then run this again: it "
+                "says ISSUED once ACM has seen it, usually within minutes")
+    else:
+        then = f"{status}: this certificate will not be issued; delete it in ACM ({CERTIFICATE_REGION}) and run this again"
+    said = {"domain": domain, "certificate": arn, "region": CERTIFICATE_REGION, "status": status,
+            "requested": requested, "records": records, "next": then}
+    print(json.dumps(said, indent=2))
+    return said
+
+
+def mail(stage: str, domain: str) -> dict:
+    """``domain``'s SES identity in the stage's region (the module), made where there is none, with Easy DKIM: its
+    records, whether it is verified, and whether the account is still in SES's sandbox."""
+    found = aws("sesv2", "get-email-identity", "--email-identity", domain, "--output", "json", check=False)
+    made = False
+    if found.returncode != 0:
+        if "NotFoundException" not in found.stderr:
+            raise SystemExit(f"SES's identity of {domain} could not be read: {found.stderr.strip()[-400:]}")
+        aws("sesv2", "create-email-identity", "--email-identity", domain, "--tags", "Key=service,Value=cad-fun",
+            f"Key=stage,Value={stage}", "--output", "json")
+        made = True
+        found = aws("sesv2", "get-email-identity", "--email-identity", domain, "--output", "json")
+    identity = _json(found)
+    dkim = identity.get("DkimAttributes") or {}
+    records = [{"type": "CNAME", "name": f"{token}._domainkey.{domain}", "value": f"{token}.dkim.amazonses.com"}
+               for token in dkim.get("Tokens") or ()]
+    account = _json(aws("sesv2", "get-account", "--output", "json"))
+    sandbox = not account.get("ProductionAccessEnabled", False)
+    verified = bool(identity.get("VerifiedForSendingStatus"))
+    then = []
+    if not verified:
+        then.append("create each record at the DNS host, as given and DNS only (not proxied), then run this again: "
+                    "SES verifies the domain once it sees them, usually within an hour")
+    if sandbox:
+        then.append("the account is in SES's sandbox, which mails verified addresses alone: the owner asks AWS for "
+                    "production access before anyone else is mailed a code")
+    if verified and not sandbox:
+        then.append(f"ready: deploy --stage {stage} --mail-from login@{domain}")
+    said = {"domain": domain, "made": made, "verified": verified, "dkim": dkim.get("Status", "unknown"),
+            "records": records, "sandbox": sandbox, "next": "; ".join(then)}
+    print(json.dumps(said, indent=2))
+    return said
+
+
 def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, with_image: bool = False,
            library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None,
-           api_concurrency: int | None = None) -> None:
+           api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False) -> None:
+    # The domain first: a deploy that names one whose certificate is not issued stops before anything is changed.
+    certificate_arn = issued_certificate(stage, domain) if domain else None
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
@@ -454,12 +590,19 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
         key = f"deploy/function-{digest}.zip"
         print(f"the function's package: {target.stat().st_size} bytes, {digest}", flush=True)
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
+    host = None  # the domain as the stack has it
+    if domain:
+        host, origin = domain, origin or f"https://{domain}"
+    elif no_domain:  # back to CloudFront's own address
+        host, certificate_arn = "", ""
+        origin = origin or found.get("DistributionAddress") or found.get("Address", "")
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
     grace = str(sweep_grace) if sweep_grace is not None else None
     concurrency = str(api_concurrency) if api_concurrency is not None else None
     _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
-                  SweepGraceSeconds=grace, ReportsTo=reports_to, ApiConcurrency=concurrency)
+                  SweepGraceSeconds=grace, ReportsTo=reports_to, ApiConcurrency=concurrency, Domain=host,
+                  CertificateArn=certificate_arn)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
@@ -721,6 +864,8 @@ def main(argv: list[str] | None = None) -> int:
                        ("session", "sign an email in as a browser, its cookie written to a file (not production)"),
                        ("end", "end the session or personal token a file holds, and delete the file"),
                        ("site", "build the static site and put it in the stage's bucket"),
+                       ("certificate", "find or request a host's certificate (us-east-1), and print its DNS record"),
+                       ("mail", "make a host's SES identity (Easy DKIM), and print its DNS records and standing"),
                        ("seed", "commit files as one document of an account, or as its next version"),
                        ("reports", "list the newest reports, or show one"),
                        ("actions", "list what operators did"),
@@ -741,6 +886,12 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--api-concurrency", type=int, metavar="N",
                                  help="the API function's reserved concurrency (50 by default; 0 reserves none)")
             command.add_argument("--reports-to", metavar="ADDRESS", help="the address a new report is mailed to")
+            placed = command.add_mutually_exclusive_group()
+            placed.add_argument("--domain", type=_host, metavar="HOST",
+                                help="put the stage on its own host, whose certificate is issued (certificate)")
+            placed.add_argument("--no-domain", action="store_true", help="take the stage back to CloudFront's address")
+        if name in ("certificate", "mail"):
+            command.add_argument("--domain", required=True, type=_host, metavar="HOST", help="the stage's own host")
         if name in ("reports", "actions"):
             command.add_argument("--most", type=int, default=50, help="how many, the newest first")
         if name == "reports":
@@ -782,7 +933,12 @@ def main(argv: list[str] | None = None) -> int:
         image(arguments.tag, arguments.library)
     elif arguments.command == "deploy":
         deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
-               arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency)
+               arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency, arguments.domain,
+               arguments.no_domain)
+    elif arguments.command == "certificate":
+        certificate(arguments.stage, arguments.domain)
+    elif arguments.command == "mail":
+        mail(arguments.stage, arguments.domain)
     elif arguments.command == "warm":
         warm(arguments.stage)
     elif arguments.command == "delete":

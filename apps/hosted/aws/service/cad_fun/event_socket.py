@@ -33,10 +33,10 @@ page's other requests do.
 
 **What CloudFront adds.** A handshake through CloudFront carries the host the viewer asked for
 (``x-forwarded-host``), which a page's ``Origin`` is held to and the links the socket's events name are made from,
-and no viewer's address and no origin secret: the socket counts no limit by address, so it has nothing for the
-secret to vouch for, and reads neither (``connect`` drops both, should a caller send them). A caller of the WebSocket
-API's own address is held to the same gates: a browser's page there sends no cookie of the service's (the address is
-another site) and cannot name the host it is not.
+and the stage's origin secret (the events origin's custom header), and no viewer's address: the socket counts no
+limit by address. A handshake without the secret did not come through CloudFront (the WebSocket API's own
+``execute-api`` address) and is refused, ``403``, before any other gate (``function.through_cloudfront``); the
+secret and any viewer's address are then dropped, and read no further.
 
 **Limits.** API Gateway carries text alone (it closes a connection that sends a binary message, 1003, before this
 module is asked) of at most 128 KiB a message, either way (1009 past it); it drops a connection that said and heard
@@ -301,7 +301,19 @@ class EventSocket:
 
     def connect(self, connection: str, event: dict[str, Any]) -> dict[str, Any]:
         """``$connect``: 200 for a handshake every gate admits, which API Gateway then answers as the upgrade; else
-        the gate's refusal, its status the handshake's answer."""
+        the gate's refusal, its status the handshake's answer. A handshake that did not come through CloudFront (no
+        origin secret: the WebSocket API's own address) is refused first, as the API function refuses such a request."""
+        from .function import refused_direct, through_cloudfront  # the API function's own gate
+
+        auth = getattr(self.app, "auth", None)
+        secret = auth.origin_secret if auth is not None else None
+        try:
+            through = through_cloudfront(event.get("headers"), secret)
+        except Exception:  # noqa: BLE001 -- logged whole; no handshake is admitted unchecked
+            traceback.print_exc(file=sys.stderr)
+            return refused_direct(None)
+        if not through:
+            return refused_direct(auth.origin if auth is not None else "")
         headers = {str(name).lower(): str(value) for name, value in (event.get("headers") or {}).items()
                    if str(name).lower() not in _UNREAD}
         query = [(str(name), str(value)) for name, values in (event.get("multiValueQueryStringParameters") or {}).items()

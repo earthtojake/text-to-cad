@@ -257,6 +257,17 @@ Resources:
                   - cloudfront:DeleteResponseHeadersPolicy
                   - cloudfront:GetResponseHeadersPolicy
                 Resource: "*"
+              # A stage on its own domain: its certificate (in us-east-1, where CloudFront reads them) found by
+              # deploy --domain and named to the distribution, read alone. Requesting one (certificate) and the mail
+              # identity (mail) are the owner's, once, on their own credentials: not this role's.
+              - Sid: TheCertificate
+                Effect: Allow
+                Action: acm:ListCertificates
+                Resource: "*"
+              - Sid: TheCertificatesDetails
+                Effect: Allow
+                Action: acm:DescribeCertificate
+                Resource: !Sub "arn:${AWS::Partition}:acm:us-east-1:${AWS::AccountId}:certificate/*"
         # --- the CAD functions (template.yaml's section of that name): their image's repository and its pushes, their
         # role, their settings and the network they run in.
         - PolicyName: deploy-cad-functions
