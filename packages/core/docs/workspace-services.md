@@ -18,8 +18,8 @@ and neither asks anything on a timer.
   The engine's description (`server`, `GET /api/server`) and what it does for this page, as data
   (`server.capabilities`: a chooser, one that takes either, Reveal, the page's link, usage counted), never a host's
   method checked for; the home (`home(place, { q })`, `GET /api/home`: one read of a place, its rows the engine's, its
-  revision; `star`, `opened`, `keepPicture`, `count`: `POST /api/home`, a picture and a count by the version of the
-  document's own file, the token its row carries), the projects (`projects.add`, `projects.remove`), this computer's
+  revision; `star`, `opened`: `POST /api/home`, the engine drawing an opened document's picture and counting its
+  parts itself), the projects (`projects.add`, `projects.remove`), this computer's
   actions (`pick`, `reveal`, `openIn`, `link`, `activity`), the person's settings (`settings.read`, `settings.write`,
   each asked as it is called: the page's one holder of them is `@cad/ui`'s shell) and the engine itself (`engine.read`,
   `engine.update`, `engine.dismissUpdate`). `watch({ places }, onChange)` says what changed: every revision of the

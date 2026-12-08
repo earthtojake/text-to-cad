@@ -112,10 +112,9 @@ share this browser opens, as the server's is for every view.
 
 ## The library's pictures
 
-The home's card pictures are not browser storage: the page takes one when a file's view settles
-(`useModelThumbnail`, once per revision) and hands it to the server, which keeps it in its cache folder, one picture
-a file, replaced in place by the next and shown only while the file is the version it was taken of. The home draws
-none of its own. The page asks for a picture by the row's token (`?v=`), so a new picture is never hidden by an older
+The home's card pictures are not browser storage, nor the page's: the server draws one of a file when a page shows it,
+once per version, and keeps it in its cache folder, one picture a file, replaced in place by the next and shown only
+while the file is the version it was drawn of. The page draws none. The page asks for a picture by the row's token (`?v=`), so a new picture is never hidden by an older
 one in a cache.
 
 ## Projects

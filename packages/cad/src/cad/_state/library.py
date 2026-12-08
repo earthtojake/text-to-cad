@@ -35,7 +35,8 @@ no file. The file is this user's alone to read or write (0600 where the system h
 library: ``cad cache prune`` removes the folder of a file that is gone (a note an earlier build wrote names none).
 ``version`` is the file's (``state.file_version``) when the note was written, and a note is read only while it
 is the file's version now: a file that changed has no count and no picture until one is in hand again (a page
-opens it, a run builds it), which replaces the note whole. Nothing is read to fill one. The cache folder
+shows it, and the viewer draws and counts it: ``cad._viewer.pictures``; a run builds it), which replaces the note
+whole. Nothing is read to fill one. The cache folder
 deleted loses nothing that is not made again, and a file forgotten loses its folder there (``Notes.forget``).
 
 Several processes write the library (the viewer, each CAD app's server, a command that pushes or clones a
@@ -412,8 +413,8 @@ class Notes:
 
     def picture(self, path: str | os.PathLike, png: bytes, version: str | None = None) -> None:
         """``png`` kept as the picture of the file at ``path`` at ``version`` (its version now, by default). The
-        picture already kept of that version, byte for byte, is kept as it is, with when it was taken: a page sends
-        one each time it shows the file, and only another picture is news."""
+        picture already kept of that version, byte for byte, is kept as it is, with when it was taken: only another
+        picture is news."""
         self._fill(path, version, {"pictured": time.time()}, png)
 
     def _fill(self, path: str | os.PathLike, version: str | None, fields: dict[str, Any],

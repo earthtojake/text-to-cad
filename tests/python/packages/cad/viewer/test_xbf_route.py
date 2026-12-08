@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -226,6 +227,24 @@ finally:
         """The bytes of the document's own file, as its page reads them (``read``: the document's read)."""
         return self.request(f"/api/documents/{read['id']}/file?name={quote(read['files'][0]['name'])}", headers)
 
+    def structure(self, read: dict, version: str) -> bytes:
+        """The document's structure as its page asks for it (``/api/derived``, naming the document and its file's
+        version), asked again while its reader makes it."""
+        from cad._viewer import derived
+
+        named = quote(f"xbf:{version}:{Path(read['files'][0]['name']).stem}", safe="")
+        until = time.monotonic() + 120
+        while True:
+            status, _headers, body = self.request(f"/api/derived?kind=structure&id={named}&doc={quote(read['id'])}"
+                                                  f"&version={quote(version)}")
+            self.assertEqual(status, 200, body[:300])
+            (length,) = struct.unpack_from("<I", body)
+            if length not in (derived.LATER, derived.NONE):
+                return body[4:4 + length]
+            self.assertNotEqual(length, derived.NONE)
+            self.assertLess(time.monotonic(), until, "still being made")
+            time.sleep(0.1)
+
     def held(self, path: Path) -> bool:
         """Whether this process holds a read of the file at ``path`` (``api._held_here``, as `cad inspect` holds one
         where no reader can be had): the viewer reads none."""
@@ -406,8 +425,8 @@ finally:
         self.assertFalse(self.held(exported), "the engine never read it")
         self.assertNotIn(exported.as_posix(), [row["path"] for row in self.rows().values()],
                          "counted, not opened: not in Recents")
-        # Any other xbf, once its page has read it and said what it counted, of the bytes it read (their x-cad-version):
-        # one a page opened. The engine reads nothing to count it.
+        # Any other xbf, once a page has read what it draws of it (its structure, made by its reader): counted from that
+        # structure, by its file's version, and pictured by the engine. A page says neither.
         folder = self.base / "counted"
         folder.mkdir()
         opened_, pictured = folder / "opened.xbf", folder / "pictured.xbf"
@@ -417,27 +436,25 @@ finally:
         ident = read["id"]
         self.assertEqual(self.send("POST", "/api/home", {"action": "opened", "id": ident})[0], 200)
         self.assertIsNone(self.rows()["opened.xbf"]["parts"], "not counted yet: no count")
-        self.assertFalse(self.held(opened_))
         version = self.file(read)[1]["x-cad-version"]
-        self.assertIsNone(self.rows()["opened.xbf"]["parts"], "read, the engine reads nothing to count it")
-        count = {"action": "count", "id": ident}
-        self.assertEqual(self.send("POST", "/api/home", {**count, "parts": 2, "version": '"1-2"'})[0], 200)
-        self.assertIsNone(self.rows()["opened.xbf"]["parts"], "a count of other bytes is no note of this file")
-        for refused in ({"parts": -1, "version": version}, {"parts": "2", "version": version}, {"parts": 2}):
-            status, said = self.send("POST", "/api/home", {**count, **refused})
+        self.assertIsNone(self.rows()["opened.xbf"]["parts"], "its file read: nothing counted")
+        for refused in ({"action": "count", "parts": 2, "version": version},
+                        {"action": "picture", "png": "iVBORw0KGgo=", "version": version}):
+            status, said = self.send("POST", "/api/home", {**refused, "id": ident})
             self.assertEqual(status, 400, said)
-        self.assertEqual(self.send("POST", "/api/home", {**count, "parts": 2, "version": version})[0], 200)
+        self.structure(read, version)
         self.assertEqual(self.rows()["opened.xbf"]["parts"], 2)
-        self.assertFalse(self.held(opened_), "counted by its page, never read by the engine")
+        self.assertFalse(self.held(opened_), "counted by the viewer's reader, never read here")
         # A project's file no page put in Recents, read by a page: its count is the cache's note, with no entry, and
         # so is its picture.
         place = f"project/{self.project(folder)}"
         self.assertIsNone(self.rows(place)["pictured.xbf"]["parts"], "no read: no count")
         read = self.read(pictured)
         version = self.file(read)[1]["x-cad-version"]
-        self.send("POST", "/api/home", {"action": "count", "id": read["id"], "parts": 2, "version": version})
-        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\x00" * 16).decode("ascii")
-        self.send("POST", "/api/home", {"action": "picture", "id": read["id"], "png": png, "version": version})
+        self.structure(read, version)
+        until = time.monotonic() + 120
+        while self.rows(place)["pictured.xbf"]["picture"] is None and time.monotonic() < until:
+            time.sleep(0.2)
         row = self.rows(place)["pictured.xbf"]
         self.assertEqual((row["parts"], row["opened"], row["picture"] is not None, self.rows(place)["opened.xbf"]["parts"]),
                          (2, None, True, 2))

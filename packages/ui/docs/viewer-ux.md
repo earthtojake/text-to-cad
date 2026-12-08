@@ -1256,7 +1256,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
   lost where each file was; a tree is a second way to see one folder; a switch asks the person to choose how to look
   before they look. A project's page is one folder of it, and the search is where levels are flattened.
 - **Pictures drawn out of sight for cards.** The home read and drew files nobody had opened, on a timer. A card shows
-  the picture a page took of its file, or its format's tile.
+  the picture the engine drew of its file when a page showed it, or its format's tile.
 - **Delete on a card, and Remove from Recents.** A viewer that reads files never deletes one, and the list of what was
   opened needs no pruning by hand: the item was one more line in every card's menu.
 - **A place of the documents in no project (Standalone).** Drive has no place of files in no folder: such a document is

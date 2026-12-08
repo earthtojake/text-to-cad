@@ -542,9 +542,9 @@ unavailable) and `picture` -- and reads it again only when its event socket says
 is asked while nothing changes. A read listed only in part (`truncated`) says so under its last row. It stars and
 unstars a file over `POST /api/home` (`star`, `unstar`), and shows each card's picture from
 `GET /api/documents/<id>/thumbnail?v=<picture>` where its row names one; the home draws none. The document on screen
-is recorded as opened by the view (`opened`: a file joins Recents, as an `.xbf` does), and its picture once it has
-settled -- the model framed whole from the default direction, whatever the camera (`picture`, with the version it is
-of). The engine keeps the library in the user's state directory, shared with the CAD app, and the pictures in its
+is recorded as opened by the view (`opened`: a file joins Recents, as an `.xbf` does); its picture -- the model
+framed whole from the default direction -- is drawn by the engine as it serves the page the document, once per
+version of its file. The engine keeps the library in the user's state directory, shared with the CAD app, and the pictures in its
 cache.
 
 ### What's new
@@ -659,8 +659,8 @@ page opening that `.xbf` by its path opens. The page reads the document by id (`
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
 ([Export](#export)), and it is in the project its `.xbf` is in, if any, whose page
 lists it, once, with the folder's files. It is in the
-library by its `.xbf`, and its picture is taken by
-its id as a file's is: on screen once it settles, once per build. Once its worker retires or
+library by its `.xbf`, and its picture is drawn by
+the engine as a file's is: once per build a page shows. Once its worker retires or
 the engine restarts, its page shows its `.xbf`, read as a file is (no parameters to edit, no provenance); once
 that file is gone its id names nothing, and its page says the model is no longer held. The page shows the engine's last
 build and says nothing of the script it came from: an edit not yet built, a build running and a build that failed are

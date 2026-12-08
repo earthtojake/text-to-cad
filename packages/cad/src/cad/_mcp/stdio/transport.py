@@ -245,6 +245,7 @@ class App:
         router = CadApp(server, host="127.0.0.1", port=0, dist_dir=resolve_dist_dir(""))
         router.analytics = self.analytics
         router.updates = False  # the CAD app's release is the plugin's: no update button
+        router.draws_pictures = True  # its home's cards show what its pages showed, as the viewer's do
         router.issue_link = self.link
         server.locate = lambda ident: locate(ident, server, router.library, router.projects)
         self.router = router

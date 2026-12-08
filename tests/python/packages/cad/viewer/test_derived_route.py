@@ -293,6 +293,8 @@ class MadeOnAMissTestCase(unittest.TestCase):
         structure, meshes, tables = self.expected(path)
         named = f"xbf:{version}:plate"
         self.assertEqual(self.made("structure", [named], ident, version), [structure])
+        # The home's count of its part occurrences, read from the structure made for the page, by its file's version.
+        self.assertEqual(self.served.app.notes.read(ident, version).get("parts"), len(json.loads(structure)["instances"]))
         names = [f"{key}@{TESSELLATION}" for key in meshes]
         self.assertEqual(self.made("mesh", names + [f"{'0' * 32}@{TESSELLATION}"], ident, version),
                          list(meshes.values()) + [None], "a part the version does not hold is none")
@@ -539,6 +541,152 @@ class MadeOnAMissTestCase(unittest.TestCase):
             maker.wait(time.monotonic() + 0.1)
         self.assertFalse(making.Asked(maker, path, "v", "v").later("elements", f"{keys[0]}@0.25-28.5"))
         self.assertEqual(asked[-1], [keys[0]])
+
+
+# A tetrahedron, as a mesh file a page shows.
+TETRAHEDRON = b"""solid t
+facet normal 0 0 -1
+outer loop
+vertex 0 0 0
+vertex 10 0 0
+vertex 0 10 0
+endloop
+endfacet
+facet normal 0 -1 0
+outer loop
+vertex 0 0 0
+vertex 0 0 10
+vertex 10 0 0
+endloop
+endfacet
+facet normal -1 0 0
+outer loop
+vertex 0 0 0
+vertex 0 10 0
+vertex 0 0 10
+endloop
+endfacet
+facet normal 1 1 1
+outer loop
+vertex 10 0 0
+vertex 0 0 10
+vertex 0 10 0
+endloop
+endfacet
+endsolid t
+"""
+
+
+def png_size(png: bytes) -> tuple[int, int]:
+    """A PNG's width and height, from its header."""
+    assert png.startswith(b"\x89PNG"), png[:8]
+    return struct.unpack(">II", png[16:24])
+
+
+class PicturedTestCase(unittest.TestCase):
+    """The home's picture of a document a page shows, drawn by the engine (``pictures``): once a version, kept while
+    the file is that version, never by a page."""
+
+    def test_a_picture_is_asked_once_a_version_and_kept_only_of_the_bytes_drawn(self) -> None:
+        from cad._viewer.pictures import Pictures
+
+        base = Path(os.path.realpath(tempfile.mkdtemp()))
+        self.addCleanup(shutil.rmtree, base, True)
+        path = base / "part.stl"
+        path.write_bytes(TETRAHEDRON)
+        kept, told, drawn = [], [], []
+        done = threading.Event()
+
+        class Notes:
+            def read(self, _ident, _version):
+                return {"pictured": 1.0} if kept else {}
+
+            def picture(self, at, png, version):
+                kept.append((at, png, version))
+
+        def drawing(at, kind):
+            drawn.append((at, kind))
+            if len(drawn) == 2:
+                path.write_bytes(TETRAHEDRON + b"\n")  # written again while it is drawn: kept of none
+            done.set()
+            return b"\x89PNG picture"
+
+        from cad._state.folder import file_version
+
+        pictures = Pictures(Notes(), lambda: told.append(1), drawing, settle=0)
+        version = file_version(path)
+        self.assertFalse(pictures.want("id", str(base / "board.kicad_pcb"), "kicad_pcb", version), "the stills draw none")
+        self.assertTrue(pictures.want("id", str(path), "stl", version))
+        self.assertFalse(pictures.want("id", str(path), "stl", version), "once a version")
+        self.assertTrue(done.wait(30))
+        for _ in range(100):
+            if kept:
+                break
+            threading.Event().wait(0.05)
+        self.assertEqual((kept, told), ([(str(path), b"\x89PNG picture", version)], [1]))
+        # The note holds one of that version now; another version is asked, and drawn, but not kept: it changed.
+        kept.clear()
+        path.write_bytes(TETRAHEDRON + b"solid")
+        done.clear()
+        self.assertTrue(pictures.want("id", str(path), "stl", file_version(path)))
+        self.assertTrue(done.wait(30))
+        threading.Event().wait(0.3)
+        self.assertEqual((kept, len(told), len(drawn)), ([], 1, 2))
+
+    def test_the_engine_draws_a_mesh_file_and_a_kernel_document_the_size_of_a_card(self) -> None:
+        from cad._viewer import pictures
+
+        served = Served()
+        self.addCleanup(served.close)
+        mesh = served.base / "part.stl"
+        mesh.write_bytes(TETRAHEDRON)
+        plate = served.base / "plate.xbf"
+        shutil.copyfile(FIXTURES / "xbf9_plate.xbf", plate)
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            for path, kind in ((mesh, "stl"), (plate, "xbf")):
+                with self.subTest(kind=kind):
+                    png = pictures.draw(path, kind)
+                    self.assertIsNotNone(png)
+                    self.assertEqual(png_size(png), pictures.SIZE)
+
+    def test_a_page_that_shows_a_file_has_its_picture_drawn_and_served_and_takes_none(self) -> None:
+        from cad._viewer.pictures import Pictures
+        import time
+
+        served = Served()
+        self.addCleanup(served.close)
+        app = served.app
+        app.draws_pictures = True
+        drawn = []
+
+        def drawing(path, kind):
+            drawn.append((Path(path).name, kind))
+            return b"\x89PNG\r\n\x1a\n" + bytes(32)
+
+        app._pictures = Pictures(app.notes, app.watcher.refresh_home, drawing, settle=0)
+        mesh = served.base / "part.stl"
+        mesh.write_bytes(TETRAHEDRON)
+        status, _headers, body = served.request("GET", f"/api/documents?path={quote(str(mesh))}", guard=False)
+        read = json.loads(body)
+        self.assertEqual(served.request("GET", f"/api/documents/{read['id']}/thumbnail", guard=False)[0], 404)
+        status, _headers, _body = served.request("GET", f"/api/documents/{read['id']}/file?name=part.stl", guard=False)
+        self.assertEqual(status, 200)
+        until = time.monotonic() + 30
+        while True:
+            status, headers, png = served.request("GET", f"/api/documents/{read['id']}/thumbnail", guard=False)
+            if status == 200 or time.monotonic() > until:
+                break
+            time.sleep(0.05)
+        self.assertEqual((status, headers["content-type"], png[:4]), (200, "image/png", b"\x89PNG"))
+        # Opened, read again: the version is pictured already. A page's own picture or count is no change of the home.
+        self.assertEqual(served.request("POST", "/api/home", json.dumps({"action": "opened", "id": read["id"]}).encode())[0], 200)
+        served.request("GET", f"/api/documents/{read['id']}/file?name=part.stl", guard=False)
+        time.sleep(0.3)
+        self.assertEqual(drawn, [("part.stl", "stl")])
+        for body in ({"action": "picture", "id": read["id"], "png": "iVBORw0KGgo=", "version": read["files"][0]["version"]},
+                     {"action": "count", "id": read["id"], "parts": 3, "version": read["files"][0]["version"]}):
+            with self.subTest(action=body["action"]):
+                self.assertEqual(served.request("POST", "/api/home", json.dumps(body).encode())[0], 400)
 
 
 class NothingOutlivesTheViewerTestCase(unittest.TestCase):

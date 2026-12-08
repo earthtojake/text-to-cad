@@ -294,6 +294,7 @@ class EngineApp:
                                        dist_dir=dist or resolve_dist_dir(''))
                 self._default.analytics = self.viewer_analytics  # the browser viewer's page
                 self._default.page = True
+                self._default.draws_pictures = True  # the home's pictures of what its pages show
                 self._default.issue_link = self.fresh_link
             elif dist:
                 self._default.dist_dir = os.path.abspath(dist)

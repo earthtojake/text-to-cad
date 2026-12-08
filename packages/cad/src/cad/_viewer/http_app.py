@@ -86,12 +86,11 @@ class Caller:
 _CALLER: contextvars.ContextVar[Caller | None] = contextvars.ContextVar("cad_caller", default=None)
 
 POST_GUARD_HEADER = "x-cad-viewer"
-# A thumbnail travels as base64 in the change's JSON: 512 KiB of PNG, and room for the rest, an earlier
-# release's page's second picture included (its dark theme's, which is not read).
-_LIBRARY_BODY_LIMIT = 1536 * 1024
+# A change to what the home shows is a small JSON body: an action and an id (a picture and a count are the
+# viewer's own: ``pictures.py``).
+_LIBRARY_BODY_LIMIT = 64 * 1024
 # The changes a page makes to what the home shows (``POST /api/home``), each with what it takes beside its id.
-_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "version"),
-                 "count": ("parts", "version")}
+_HOME_ACTIONS = {"star": (), "unstar": (), "opened": ()}
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
@@ -512,6 +511,10 @@ class CadApp:
         self._derived_store = None
         # What is made of a document where that store holds none (``making.Maker``), once a read asks for it.
         self._maker = None
+        # Whether the home's pictures of the documents pages show are drawn here (``pictures.Pictures``, made once
+        # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
+        self.draws_pictures = False
+        self._pictures = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -1120,6 +1123,8 @@ class CadApp:
             found = None
         if found is None or not stat.S_ISREG(found.st_mode):
             raise ApiError(404, f"{name} is no file of document {ident} now", "read the files its read lists")
+        if os.path.normcase(os.path.abspath(where)) == os.path.normcase(os.path.abspath(path)):
+            self._shown(ident, path, kind, stamp(found))  # a page reads the document's own file: it shows it
         try:
             response.stream_file(where, found, content_type_for_path(where), RAW_FILE_HEADERS, version_of=stamp)
         except PermissionError as error:
@@ -1268,8 +1273,32 @@ class CadApp:
             except making.Unmade as unmade:
                 raise ApiError(422, unmade.error, unmade.hint) from None
             if pieces or not coming or time.monotonic() >= until:
+                if pieces and kind in ("structure", "drawing") and current is not None and version == current:
+                    self._shown(ident, path, doc_kind, current, store.get(kind, idents[0]) if kind == "structure" else None)
                 return body
             self._maker.wait(until)
+
+    def _shown(self, ident, path, kind, version=None, structure=None) -> None:
+        """A page shows document ``ident`` (its file at ``path``, of ``kind``) at ``version`` (its file's now, by
+        default): its picture asked for (``pictures.Pictures``, where this application draws them), and, with ``structure`` (the bytes of the structure
+        its reader made of that version), its count of part occurrences kept (``pictures.count``) -- each once a
+        version, in the cache's note of the file. A preview is none of it: it is no file of the home's."""
+        from cad._state.folder import file_version
+
+        from . import pictures
+
+        if PREVIEW_MARK in str(ident):
+            return
+        version = version or file_version(path)
+        if version is None:
+            return
+        if structure is not None:
+            pictures.count(self.notes, ident, path, version, structure)
+        if not self.draws_pictures:
+            return
+        if self._pictures is None:
+            self._pictures = pictures.Pictures(self.notes, self.watcher.refresh_home)
+        self._pictures.want(ident, path, kind, version)
 
     # --- the event socket: /api/events ---------------------------------------------------
 
@@ -1450,14 +1479,11 @@ class CadApp:
     def _change_home(self, request) -> dict:
         """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
-        entry, made where it had none, and counted), ``picture`` (``png``) and ``count`` (``parts``), each with the
-        ``version`` of the file it was read at (its state token, its bytes' ``x-cad-version``) and kept only while the
-        file is that version. A file that is gone is unstarred all the same. Every page's socket says each place as it
-        is now, at once."""
+        entry, made where it had none, and counted, and its picture asked for: ``_shown``). A file that is gone is
+        unstarred all the same. Every page's socket says each place as it is now, at once."""
         from cad._state.library import reaching
-        from cad._state.folder import file_version
 
-        from .home import picture_png, present, row_of
+        from .home import present, row_of
 
         self._limit(request, _LIBRARY_BODY_LIMIT)
         payload = json.loads(request.body() or b"{}")
@@ -1475,27 +1501,13 @@ class CadApp:
             named = path or self._named(ident)
             raise ApiError(404, f"no document {ident} is here", "open the file from where it is now",
                            **({"path": to_posix_path(named)} if named else {}))
-        version = payload.get("version")
-        if "version" in _HOME_ACTIONS[action]:
-            if not isinstance(version, str) or not version:
-                raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
-            version = version.strip('"')
         if action == "star":
             self.library.pin(path, True)
         elif action == "unstar":
             self.library.pin(path, False)
-        elif action == "picture":
-            png = picture_png(payload.get("png"))
-            if version == file_version(path):  # a picture of other bytes than the file's now is none of it
-                self.notes.picture(path, png, version)
-        elif action == "count":
-            parts = payload.get("parts")
-            if type(parts) is not int or parts < 0:
-                raise ValueError("a count's parts is a whole number")
-            if version == file_version(path):  # a count of other bytes than the file's now is no note of it
-                self.notes.count(path, parts, version)
         else:
             self.library.opened(path, reached=self._reached_by.get(ident))
+            self._shown(ident, path, file_kind(path))
             if self.analytics is not None:
                 from cad._viewer.live import LIVE
 
@@ -1784,7 +1796,7 @@ class CadApp:
         path = self._file_of(ident) if is_id(ident) else None
         png = self.notes.png(ident, file_version(path)) if path is not None else None
         if png is None:
-            raise ApiError(404, f"no picture of {ident}", "a document's picture is taken when its page shows it")
+            raise ApiError(404, f"no picture of {ident}", "a document's picture is drawn when a page shows it")
         response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
 
     def _handle_pick(self, request, response):

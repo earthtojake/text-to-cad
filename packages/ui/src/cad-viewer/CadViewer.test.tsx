@@ -145,27 +145,19 @@ test('a document gone from under the page keeps its name and its project, and it
   expect([gone.getByText('File does not exist'), gone.getByText('/models/real/a.step')].every(Boolean)).toBe(true);
 });
 
-test("a document on screen is pictured once it settles, at each version its view draws, kept by its own file's version, never of a version not shown", async () => {
+test("a document on screen is said opened once, and the page takes no picture of it nor counts it: the engine draws and counts what it serves", async () => {
   const a = documentOf(A, '/models/a.step');
   const workspace = fakeWorkspace();
   const live = createLiveRegistry();
   render(<CadViewer client={cadClient([a]) as never} workspace={workspace} history={createMemoryHistory({ document: A, place: RECENTS })} host={ports()}
     tabStore={createTabStore(memoryTabRecord())} live={live} />);
   await opened();
-  let drawn = 'v1';
   const shot = vi.fn(async () => new Blob(['png']));
-  await act(async () => { live.binding.bind({ readState: () => ({ active: true, loading: false, resource: { kind: 'workspace-file', path: '/models/a.step' }, revision: drawn }),
+  await act(async () => { live.binding.bind({ readState: () => ({ active: true, loading: false, resource: { kind: 'workspace-file', path: '/models/a.step' }, revision: 'v1' }),
     capture: async () => new Blob(), thumbnail: shot }); });
-  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'file-v1']));
-  // A new version heard: pictured again, once it is drawn, by its file's new version.
-  drawn = 'v2';
   await act(async () => a.say({ type: 'version', version: 'v2', files: [{ name: 'a.step', size: 4, version: 'file-v2' }] }));
-  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'file-v2']));
-  expect(shot).toHaveBeenCalledTimes(2);
-  // A version heard while the view still draws the one before: its picture is of that one, and is not kept.
-  await act(async () => a.say({ type: 'version', version: 'v3', files: [{ name: 'a.step', size: 4, version: 'file-v3' }] }));
-  await vi.waitFor(() => expect(shot).toHaveBeenCalledTimes(3));
-  expect(workspace.changed.filter(([what]) => what === 'picture')).toEqual([['picture', A, 'file-v1'], ['picture', A, 'file-v2']]);
+  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['opened', A]));
+  expect([shot.mock.calls.length, workspace.changed]).toEqual([0, [['opened', A]]]);
 });
 
 test("the person's settings and the host's links go to the file viewer for Settings; the home has no links of its own", async () => {
