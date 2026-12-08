@@ -333,6 +333,8 @@ test('a model that reads its clock plays in the panel\'s Animation tab, its fiel
   await ready(still.pane);
   await openParameters(still.pane);
   assert.equal(await still.pane.locator('[data-animation-section]').count(), 0, 'a still model has no Animation tab');
+  assert.deepEqual(still.errors, []);
+  await still.page.close();
 
   served = { status: 200, body: GSL_PULSE };
   const { page, errors, pane } = await open(t);
@@ -355,7 +357,7 @@ test('a model that reads its clock plays in the panel\'s Animation tab, its fiel
   // Let go (the tab's Reset), it is drawn at time 0 again.
   await pane.locator('[data-animation-reset]').click();
   await waitFor(async () => Math.abs((await radius()) - rest) <= 2, 'the ball is back at its radius at time 0');
-  assert.deepEqual([...still.errors, ...errors], []);
+  assert.deepEqual(errors, []);
 });
 
 test('a model gsl does not compile says why, in gsl\'s words', async (t) => {
