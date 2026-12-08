@@ -342,6 +342,16 @@ class FieldRoute(unittest.TestCase):
         self.assertIn("nothing_named_this", reply["error"])
         self.assertTrue(reply.get("hint"))
 
+    def test_a_shader_gsl_cannot_write_is_said_to_be_gsl_s_fault_not_the_model_s(self) -> None:
+        self.shader.refuses = ("shader: WGSL to GLSL ES 3.00 (-61): error: invalid type for constructor component "
+                               "at index [0]")
+        status, _, body = self.request("GET", f"{self.opened()}/field")
+        self.assertEqual(status, 400)
+        reply = json.loads(body)
+        self.assertIn("WGSL to GLSL", reply["error"])
+        self.assertNotIn("fix the model", reply["hint"])
+        self.assertIn("cad gsl validate", reply["hint"])
+
     def test_a_gsl_that_cannot_run_here_is_said_as_such_held_and_never_a_crash(self) -> None:
         from cad_server._internal import fields, integration_env
 
