@@ -1,4 +1,4 @@
-// The engine under the web page, as its event stream says it: gone and back, refused, restarted, replaced by another
+// The engine under the web page, as its event socket says it: gone and back, refused, restarted, replaced by another
 // process -- against a stand-in workspace whose watch a test speaks through. Nothing is asked on a timer.
 import assert from 'node:assert/strict';
 import test from 'node:test';

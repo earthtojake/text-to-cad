@@ -61,7 +61,7 @@ export interface Launch {
 }
 /** What the agent asks of a view, which its sync hands it: a model to show. */
 export interface ViewRequest { seq: number; type: 'show'; launch: Launch }
-/** One of the engine's events, as a page's event stream carries it (`engine`, `document`, `build`, `home`, `export`, `settings`). */
+/** One of the engine's events, as a page's event socket carries it (`engine`, `document`, `build`, `home`, `export`, `settings`). */
 export interface EngineEvent { event: string; data: Record<string, unknown> }
 export interface HttpReply { status: number; headers: Record<string, string>; body: string }
 /** A view's sync (`cad_sync`): what it says, and what comes back. */

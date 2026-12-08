@@ -5,7 +5,7 @@ reads a kernel file answers by; and the memory a process keeps and the system's 
 the one listener the pages read over) and the CAD app's (``cad._mcp.stdio.transport``, with no listener): each knows every file
 a page or a launcher opened by its id (``add``, ``remember``, ``file_of``: ``ids.file_id``, a model's its
 ``.xbf``'s), each preview a page asked for (``keep_preview``, ``preview_source``) and each document a page shows
-(``watch``, ``in_page``), and wakes the pages' streams when any of it moves (``changed``, ``generation``). It reads,
+(``watch``, ``in_page``), and wakes the pages' sockets when any of it moves (``changed``, ``generation``). It reads,
 meshes and holds no document: a page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's
 ``.xbf``: ``cad._viewer``'s document routes) and derives what it draws from them. The engine's own reads of a
 document's file -- an inspection, a still, an export -- are its reader's (``cad._engine.readers``: one process per
@@ -44,7 +44,7 @@ __all__ = ["MeshCache", "NotHeld", "Pressure", "Server"]
 from cad._engine.addresses import document_id, key as document_key
 from cad._engine.ids import canonical, file_id
 
-# How long a document stays watched after its last watch ended or its last sync: a page's stream reconnecting, an
+# How long a document stays watched after its last watch ended or its last sync: a page's socket reconnecting, an
 # app's view between two syncs.
 LIVE = 90.0
 # How long a browser opened on a document's page counts as showing it before the page reads it.
@@ -545,8 +545,8 @@ class Server:
         # A person's update of cad from the viewer's update button (the viewer's ``Service.update``, as ``cad update``
         # asks it; ``False``: begun nothing, where one waits to begin), None for a server of its own (a test's).
         self.update: Callable[[bool], dict[str, Any]] | None = None
-        # What looks at this server's documents for the pages' event streams, its application's (the server's
-        # ``viewer.watcher``), held here so it goes with the server; None until a page's stream needs one.
+        # What looks at this server's documents for the pages' event sockets, its application's (the server's
+        # ``viewer.watcher``), held here so it goes with the server; None until a page's socket needs one.
         self.watcher: Any = None
         self.previews: dict[str, str] = {}
         self.preview_xbf: dict[str, bytes] = {}
@@ -564,8 +564,8 @@ class Server:
         self.watch_lock = threading.Lock()
         self.watchers: dict[str, int] = {}
         self.synced: dict[str, float] = {}
-        # Per document, when a browser page's stream last named it, and when one was opened on it; and how many
-        # browser pages watch it now (``watch``: a page's event stream).
+        # Per document, when a browser page's socket last named it, and when one was opened on it; and how many
+        # browser pages watch it now (``watch``: a page's event socket).
         self.paged: dict[str, float] = {}
         self.opening: dict[str, float] = {}
         self.shown: dict[str, int] = {}
@@ -754,7 +754,7 @@ class Server:
             self.touch()
 
     def watched(self) -> set[str]:
-        """The ids of documents watched now (``watch``: a page's event stream, an app's view) or in the last LIVE
+        """The ids of documents watched now (``watch``: a page's event socket, an app's view) or in the last LIVE
         seconds, or synced in them.
 
         This lock is independent of the documents' (``load_lock``) and the workers': retirement must not wait for either, nor

@@ -570,7 +570,7 @@ class TabServerTest(_Session):
         def sync(**extra) -> dict:
             return self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch, **extra})["structuredContent"]
 
-        # The first answer is what each thing watched is now, as a page's event stream says first: the engine, the
+        # The first answer is what each thing watched is now, as a page's event socket says first: the engine, the
         # document's files (the listing its read carries), the place's revision, the settings.
         first = sync()
         said = {event["event"]: event["data"] for event in first["events"]}

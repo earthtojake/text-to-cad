@@ -68,7 +68,7 @@ pin written), ``cad --version`` saying it and, where a server runs, the server a
   plugin install`` once; then with no server running and PyPI out of reach, it updates to the newest release uv
   finds and starts no server: nothing of the computer runs after it.
 - ``self-waits``: with automatic updates off, the check an hour on reads the next release and begins nothing, the
-  button offering it; on, the check begins the update, which waits while a page is in view (its event stream open):
+  button offering it; on, the check begins the update, which waits while a page is in view (its event socket open):
   ten tendings, the same server, the environment as it was, the button offering it (``idle``); the page hidden, it
   waits while a command runs (a hold of the commands' lock); the command ended, it switches, an agent's ``cad status``
   every 3 s going on.

@@ -52,7 +52,7 @@ else startEngine(element);
 
 /** The engine's page: one document at a time by its id, or the home, read from the engine that served it. */
 function startEngine(element: HTMLElement) {
-  // The tab's one stream of the engine's events, the page's documents and its workspace (`host/cadClient.js`): nothing
+  // The tab's one socket of the engine's events, the page's documents and its workspace (`host/cadClient.js`): nothing
   // is asked on a timer, and a hidden tab holds no connection.
   const engine = createWebEngine({ release: viewerPackage.version });
   const { client, workspace } = engine;

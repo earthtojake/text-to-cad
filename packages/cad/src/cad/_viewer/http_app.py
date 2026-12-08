@@ -788,7 +788,7 @@ class CadApp:
 
     def _api(self, request, response) -> None:
         """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
-        refuses: a document's read, its files, its preview and the event stream (``_document_routes``,
+        refuses: a document's read, its files, its preview and the event socket (``_document_routes``,
         ``_events``), the home's read of a place and its changes (``home_read``, ``_change_home``, the projects opened
         and forgotten), who the viewer service is (``server_read``), the person's settings, this computer's
         actions (``_local``) and the look's environment image; and the hand-over to an earlier release's open page

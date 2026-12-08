@@ -11,7 +11,8 @@ export const SYNC_MAX_MS = 60_000;
 export const LOST_AFTER = 4;
 /**
  * How often a view no one sees syncs where its server cannot be told it is unseen (the hosted service's, which forgets
- * a view it has not heard from in a minute): inside that minute, so the agent's shows still reach it.
+ * a view it has not heard from in a minute): inside that minute, so the agent's shows still reach it. It exists only for
+ * such a server: one that takes `seen: false` keeps an unseen view, and the view asks nothing until it is seen.
  */
 export const HIDDEN_SYNC_MS = 30_000;
 
