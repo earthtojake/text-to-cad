@@ -181,6 +181,18 @@ Resources:
           Projection: {ProjectionType: ALL}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 
+  Views:  # (account, key): view:<id> -> surface, thread, model, seen, focused, hidden, requests; opened -> at, pending
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: key, AttributeType: S}
+      KeySchema:
+        - {AttributeName: account, KeyType: HASH}
+        - {AttributeName: key, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
   # --- the API function ----------------------------------------------------------------------------------------------
   ApiLog:
     Type: AWS::Logs::LogGroup
@@ -229,10 +241,18 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:ConditionCheckItem]
                 Resource: [!GetAtt Accounts.Arn, !GetAtt Documents.Arn, !GetAtt Feed.Arn]
-              # A file's bytes written by a link the function signs (POST /api/uploads), once, at their digest.
+              - Effect: Allow
+                Action: dynamodb:BatchGetItem  # the documents a view's sync watches (cad_sync), read together
+                Resource: !GetAtt Documents.Arn
+              # A file's bytes written by a link the function signs (POST /api/uploads), once, at their digest, or by
+              # the MCP server (cad_push, and cad_clone's copy of a share's).
               - Effect: Allow
                 Action: s3:PutObject
                 Resource: !Sub "${Bucket.Arn}/accounts/*/blobs/*"
+              # The MCP server's views of the account's documents, and the agent's requests waiting for them.
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:Query]
+                Resource: !GetAtt Views.Arn
 
   Api:
     Type: AWS::Lambda::Function
@@ -263,6 +283,7 @@ Resources:
           SESSIONS_TABLE: !Ref Sessions
           CODES_TABLE: !Ref Codes
           OAUTH_TABLE: !Ref OAuth
+          VIEWS_TABLE: !Ref Views
           ORIGIN: !Ref Origin
           MCP_ORIGIN: !Ref Origin
           SECRETS_PATH: !Sub /cad-fun/${Stage}/
@@ -901,6 +922,8 @@ Outputs:
     Value: !Ref OAuth
   ConnectionsTable:
     Value: !Ref Connections
+  ViewsTable:
+    Value: !Ref Views
   EventsEndpoint:
     Condition: HasCode
     Description: The event socket's own address (CloudFront's /api/events is the one a page opens)

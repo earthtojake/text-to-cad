@@ -34,9 +34,10 @@ from cad_fun.event_socket import Connections, EventSocket
 from cad_fun.function import answer
 from cad_fun.publisher import Publisher
 from cad_fun.storage import Store, Tables
+from cad_fun.views import Views
 tables = Tables("a", "d", "f", "t")
 dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t", "identities": "i",
-                         "sessions": "s", "codes": "c", "oauth": "o", "connections": "n"})
+                         "sessions": "s", "codes": "c", "oauth": "o", "connections": "n", "views": "w"})
 s3 = FakeS3()
 store = Store(s3, dynamodb, "b", tables)
 auth = Auth(dynamodb=dynamodb, tables=tables, auth=AuthTables("i", "s", "c", "o"), store=store,
@@ -49,12 +50,13 @@ record = store.commit(alice, [("arm.step", store.put_blob(alice, b"ISO-10303-21;
                                    "unit": None}])
 s3.put_object(Bucket="b", Key="site/index.html", Body=b"<html><head></head></html>")
 from cad import __version__
-app = HostedApp(store, auth, Facts("i", "d", __version__), auth=auth)
-def call(method, path, query="", body=""):
-    return answer(app, {"rawPath": path, "rawQueryString": query, "body": body,
-                        "requestContext": {"http": {"method": method, "sourceIp": "192.0.2.1"}},
-                        "headers": {"authorization": f"Bearer {secret}", "x-cad-viewer": "1", "host": "h",
-                                    "content-type": "application/x-www-form-urlencoded"}})["statusCode"]
+app = HostedApp(store, auth, Facts("i", "d", __version__), auth=auth, views=Views(dynamodb, "w"))
+def call(method, path, query="", body="", content_type="application/x-www-form-urlencoded", whole=False):
+    answered = answer(app, {"rawPath": path, "rawQueryString": query, "body": body,
+                            "requestContext": {"http": {"method": method, "sourceIp": "192.0.2.1"}},
+                            "headers": {"authorization": f"Bearer {secret}", "x-cad-viewer": "1", "host": "h",
+                                        "content-type": content_type}})
+    return answered if whole else answered["statusCode"]
 ident = record["id"]
 statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"), call("GET", f"/api/documents/{ident}"),
             call("GET", f"/api/documents/{ident}/file", "name=arm.step"), call("GET", f"/api/documents/{ident}/thumbnail"),
@@ -80,11 +82,20 @@ dynamodb.stream("f")
 store.commit(alice, [("arm.step", store.put_blob(alice, b"ISO-10303-21; 2"))], document=ident)
 Publisher(app, connections, sockets).publish(dynamodb.stream("f"))
 said = [[each["event"] for each in batch["events"]] for batch in (watched, *map(json.loads, sockets.sent["one"]))]
+# The MCP server: its tools, a push, and the verb tools' catalogue as the package carries it.
+def rpc(method, params):
+    sent = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+    return json.loads(call("POST", "/mcp", body=sent, content_type="application/json", whole=True)["body"])["result"]
+tools = [each["name"] for each in rpc("tools/list", {})["tools"]]
+pushed = rpc("tools/call", {"name": "cad_push", "arguments": {"name": "m.step", "text": "ISO-10303-21;"}})
+from cad_fun.work import catalogue
+verbs = [each["name"] for each in catalogue() if "hosted" in each["servers"]]
 stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
 outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
                  and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
 print(json.dumps({"statuses": statuses, "said": said, "release": __version__, "outside": outside,
-                  "numpy": "numpy" in sys.modules}))
+                  "numpy": "numpy" in sys.modules, "tools": tools, "pushed": pushed["structuredContent"]["location"],
+                  "verbs": verbs}))
 """
 
 
@@ -115,7 +126,8 @@ class PackageTest(unittest.TestCase):
         self.assertLessEqual({"cad_fun/function.py", "cad_fun/event_socket.py", "cad_fun/events.py",
                               "cad_fun/publisher.py", "cad_fun/documents.py", "cad_fun/preferences.py",
                               "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
-                              "cad/_engine/parameters.py"}, names)
+                              "cad/_engine/parameters.py", "cad_fun/mcp.py", "cad_fun/views.py", "cad_fun/tunnel.py",
+                              "cad_fun/work.py", "cad_fun/catalogue.json"}, names)
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
         self.assertLess(self.zip.stat().st_size, 2 * 2**20)
@@ -133,6 +145,10 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(answered["outside"], [])
         self.assertFalse(answered["numpy"])
         self.assertEqual(answered["release"], self.script._version())
+        self.assertEqual(answered["tools"], ["cad_open", "cad_show", "cad_list", "cad_push", "cad_clone", "cad_delete",
+                                             "cad_sync", "cad_http"])
+        self.assertEqual(answered["pushed"], "m.step")
+        self.assertEqual(answered["verbs"], ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
 
 
 class TemplateTest(unittest.TestCase):
@@ -140,7 +156,8 @@ class TemplateTest(unittest.TestCase):
         template = TEMPLATE.read_text(encoding="utf-8")
         for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
                               ("tokens", "Tokens"), ("identities", "Identities"), ("sessions", "Sessions"),
-                              ("codes", "Codes"), ("oauth", "OAuth"), ("connections", "Connections")):
+                              ("codes", "Codes"), ("oauth", "OAuth"), ("connections", "Connections"),
+                              ("views", "Views")):
             with self.subTest(table=name):
                 section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
                 hash_key, range_key = TABLES[name]["key"]
@@ -159,6 +176,15 @@ class TemplateTest(unittest.TestCase):
         for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler"):
             self.assertIn(f"Handler: {entry}", template)
             self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
+
+    def test_the_api_reads_the_documents_a_sync_watches_together(self) -> None:
+        """The API's sync (cad_sync) reads the documents a view watches by BatchGetItem, as the event socket does:
+        each function's role allows it on the documents."""
+        template = TEMPLATE.read_text(encoding="utf-8")
+        for role in ("ApiRole", "EventsRole"):
+            with self.subTest(role=role):
+                section = re.search(rf"\n  {role}:.*?\n  (?=\S)", template, re.S).group(0)
+                self.assertRegex(section, r"Action: dynamodb:BatchGetItem[^\n]*\n\s*Resource: !GetAtt Documents\.Arn")
 
     def runtime(self) -> str:
         return self.script().RUNTIME

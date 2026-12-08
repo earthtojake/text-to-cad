@@ -19,11 +19,13 @@ from cad_fun.auth.settings import SesMailer, origins_of, secrets_of, settings_of
 from cad_fun.auth.store import AuthTables  # noqa: E402
 from cad_fun.function import answer  # noqa: E402
 from cad_fun.storage import Store, Tables  # noqa: E402
+from cad_fun.views import Views  # noqa: E402
 
 from tests.python.hosted.aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSes, FakeSsm  # noqa: E402
 
 TABLES = Tables(accounts="t-accounts", documents="t-documents", feed="t-feed", tokens="t-tokens")
 AUTH = AuthTables(identities="t-identities", sessions="t-sessions", codes="t-codes", oauth="t-oauth")
+VIEWS = "t-views"
 HOST = "d123.cloudfront.example"
 ORIGIN = f"https://{HOST}"
 SECRETS = "/cad-fun/test/"
@@ -49,11 +51,12 @@ class Service:
     stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names."""
 
     def __init__(self, *, secrets: dict[str, str] | None = None, origin: str = "", mail: bool = True,
-                 ssm: FakeSsm | None = None) -> None:
+                 ssm: FakeSsm | None = None, work: Any = None) -> None:
         self.s3 = FakeS3()
         self.dynamodb = FakeDynamoDB({"accounts": TABLES.accounts, "documents": TABLES.documents,
                                       "feed": TABLES.feed, "tokens": TABLES.tokens, "identities": AUTH.identities,
-                                      "sessions": AUTH.sessions, "codes": AUTH.codes, "oauth": AUTH.oauth})
+                                      "sessions": AUTH.sessions, "codes": AUTH.codes, "oauth": AUTH.oauth,
+                                      "views": VIEWS})
         given = {"origin-secret": VOUCH, **(secrets or {})}
         self.ssm = ssm or FakeSsm({SECRETS + name: value for name, value in given.items()})
         self.ses = FakeSes()
@@ -70,7 +73,8 @@ class Service:
         self.auth = Auth(dynamodb=self.dynamodb, tables=TABLES, auth=AUTH, store=self.store, settings=settings,
                          mailer=SesMailer(self.ses, "login@cad.example") if mail else None, http=self.http,
                          origins=origins_of({"ORIGIN": origin}), clock=self.clock)
-        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth)
+        self.views = Views(self.dynamodb, VIEWS, clock=self.clock)
+        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views, work=work)
 
     def account(self, name: str, email: str | None = None) -> str:
         """The account a GitHub identity named ``name`` signs in to (made the first time)."""

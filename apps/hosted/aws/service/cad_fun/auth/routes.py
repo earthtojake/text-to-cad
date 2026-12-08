@@ -20,7 +20,7 @@ for every route of the service.
 | ``/v1/account`` | GET, DELETE | the account, read by a token or the browser; deleted by the browser |
 | ``/v1/tokens`` | GET, POST | personal tokens, listed and made by the browser signed in |
 | ``/v1/tokens/<id>`` | DELETE | a personal token revoked by the browser signed in |
-| ``/mcp`` | any | the MCP server's resource: a caller without its token is challenged; the server is not built yet (501) |
+| ``/mcp`` | any | the MCP server's resource: a caller without its token is challenged; the rest is the MCP server's (``mcp.py``) |
 
 The router answers a method no route of the path takes (405, with ``Allow``), asks who calls where a route needs an
 account (401 with ``WWW-Authenticate: Bearer`` for no one; 403 for a suspended account, and for a credential that is
@@ -82,6 +82,8 @@ class Auth:
                  origins: tuple[str, str] = ("", ""), clock: Callable[[], float] = time.time) -> None:
         self.settings, self.store, self.clock = settings, store, clock
         self.origin, self.mcp_origin = origins
+        # The MCP server, which the route table gives (``mcp.py``): ``serve_mcp(request, response, asker, challenge)``.
+        self.serve_mcp: Callable[..., None] | None = None
         self.accounts = Accounts(dynamodb, tables.accounts, auth.identities, clock=clock)
         self.sessions = Sessions(dynamodb, auth.sessions, self.accounts, clock=clock)
         self.tokens = Tokens(dynamodb, tables.tokens, clock=clock)
@@ -518,29 +520,39 @@ class Auth:
 
     def mcp(self, request: Any, response: Any) -> None:
         """``/mcp``: the MCP server's resource. A call without a token it takes (a personal token, or an access token
-        for this resource, of an account not suspended) is challenged, naming the resource's metadata; the server
-        itself is not built on this deployment yet (501)."""
+        for this resource, of an account not suspended) is challenged, naming the resource's metadata; any other is
+        the MCP server's (``serve_mcp(request, response, asker, challenge)``, given by the route table: ``mcp.py``),
+        with the token's account and scopes and the challenge a call that needs a scope it lacks is answered with;
+        501 where there is none."""
         if request.method == "OPTIONS":  # a browser's preflight
             return send(response, 204, b"", "", cors(request))
         site = self.site(request)
         found = re.fullmatch(r"Bearer[\t ]+([^\s,]+)[\t ]*", request.header("authorization"), re.IGNORECASE)
         token = found.group(1) if found else None
-        account = None
+        held: tuple[str, frozenset[str]] | None = None
         if token and token.startswith(PREFIX):
-            account = (self.tokens.caller(token) or (None,))[0]
+            held = self.tokens.caller(token)
         elif token:
-            account = (self.provider.validate(site, site.mcp_resource, token) or {}).get("account")
-        if account and self.accounts.suspension(account):
-            account = None
-        if not account:
-            metadata = f"{site.mcp_origin}/.well-known/oauth-protected-resource/mcp"
-            challenge = (f'Bearer realm="OAuth", resource_metadata="{metadata}"'
-                         + (', error="invalid_token"' if token else "") + f', scope="{" ".join(SCOPES)}"')
+            given = self.provider.validate(site, site.mcp_resource, token)
+            held = (given["account"], frozenset(given["scope"])) if given else None
+        if held and self.accounts.suspension(held[0]):
+            held = None
+        metadata = f"{site.mcp_origin}/.well-known/oauth-protected-resource/mcp"
+
+        def challenge(error: str | None, scopes: Any = SCOPES) -> str:
+            return (f'Bearer realm="OAuth", resource_metadata="{metadata}"' + (f', error="{error}"' if error else "")
+                    + f', scope="{" ".join(scopes)}"')
+
+        if not held:
             return refuse(response, "unauthorized",
                           "Sign in to cad.fun: this MCP server needs a token its authorization server issued.", {},
-                          cors(request, [*_NO_CACHE, ("www-authenticate", challenge)]))
-        json_answer(response, 501, {"error": "not_implemented",
-                                    "hint": "The MCP server is not built on this deployment yet."})
+                          cors(request, [*_NO_CACHE, ("www-authenticate", challenge("invalid_token" if token else None))]))
+        if self.serve_mcp is None:
+            return json_answer(response, 501, {"error": "not_implemented",
+                                               "hint": "The MCP server is not built on this deployment yet."})
+        account, scopes = held
+        asker = Asker(account, "bearer", frozenset(each for each in SCOPES if each in scopes))
+        self.serve_mcp(request, response, asker, challenge)
 
 
 def _json_of(request: Any) -> Any:
