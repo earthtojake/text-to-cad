@@ -137,7 +137,8 @@ src/
                    #   eventFeed.js: eventSocket.js is the web's), localFiles.js (one document read from a set of
                    #   files, with no engine: files in hand or a share's), share.js (a
                    #   share opened by its link; a hosted document or share by its
-                   #   page); libcad.js: a kernel document's exports made in the page
+                   #   page); exports.js: a stored document's exports, written by its
+                   #   backend; libcad.js: a document's exports made in the page
                    #   (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
@@ -304,8 +305,9 @@ its kind and what it is of: a structure by its file's version and the name it is
 geometry key and tessellation, a part's whole element table (every face's, edge's and vertex's facts, which a backend
 that makes pieces makes at the page's first pick in the part) as its buffer is, a fact by its part's key, its kind and
 its ordinal (`derivedId`). The file is read and the core opened only at the first piece nothing holds, at an
-element's facts of a document no backend makes, or at an export, which needs the document: a document whose every piece is held is on screen without its file being read, and one read again meshes
-nothing it meshed before. A DXF is read alike
+element's facts of a document no backend makes, or at an export of one no backend writes, which needs the document
+(a backend that makes pieces writes its document's exports too: `exportBytes` asks it): a document whose every piece
+is held is on screen without its file being read, and one read again meshes nothing it meshed before. A DXF is read alike
 (`loadDrawingDocument(document, { core })`): its drawing (`cad_drawing`, schema 4) read from a backend that makes
 pieces (kind `drawing`, of its file's version), which opens nothing in the page; else its own file's `read`, then the
 core opens it in an instance of its own (`cad_open_dxf`, its budget the module's for a DXF's read) and answers its

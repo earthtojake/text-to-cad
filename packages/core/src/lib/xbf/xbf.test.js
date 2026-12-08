@@ -233,12 +233,14 @@ test("a piece its backend has none of is the version moved, one that does not re
   await assert.rejects(read(engineWith(refusing)), error => error === refusal);
 });
 
-test("an element's facts of a document its backend made are read from it, a part's whole table at its first pick; an export is the core's", async () => {
+test("an element's facts of a document its backend made are read from it, a part's whole table at its first pick, and an export is its backend's", async () => {
   const held = heldFor();
   const table = { faces: { 1: { kind: "face", ordinal: 1, area: 40 } }, edges: { 2: { kind: "edge", ordinal: 2, length: 5 } }, vertices: {} };
   held.set(`elements/${meshId(PEG.key)}`, json(table));
   const backend = madeStore({ held });
   const first = engineWith(backend);
+  const exported = [];
+  first.served.exports = { formats: ["stl"], async bytes(format) { exported.push(format); return Uint8Array.of(7); } };
   const v1 = await read(first);
   const stop = v1.onCoreFailure(() => {});
   await new Promise(resolve => setTimeout(resolve, 5));
@@ -251,9 +253,9 @@ test("an element's facts of a document its backend made are read from it, a part
   assert.deepEqual([first.asked, first.core.opened.length, first.core.asked], [[], 0, []], "its file not read, the core asked nothing");
   await assert.rejects(v1.facts(PEG.key, "vertex", 9), error => error.status === 404, "an element its table has none of");
   await assert.rejects(v1.facts(PLATE.key, "face", 1), error => error.code === "cad-document-moved", "a part its backend has no table of");
-  // An export still needs the document: the core opens it.
-  await v1.exportBytes("stl");
-  assert.deepEqual([first.asked, first.core.opened.length], [["abc123.xbf"], 1], "the file read once, for the core");
+  // An export is written by the backend: the page opens nothing for it.
+  assert.deepEqual([...await v1.exportBytes("stl")], [7]);
+  assert.deepEqual([exported, first.asked, first.core.opened.length], [["stl"], [], 0], "its file not read, the core asked nothing");
   v1.release();
   assert.equal(first.core.held, 0);
 });

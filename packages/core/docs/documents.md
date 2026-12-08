@@ -60,10 +60,9 @@ interface CadDocumentParameters {
 - **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
   worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
   nowhere; `preview({})` lets the page's previews go); a preview is a document of its own id that never changes, with
-  no parameters or exports of its own. `exports` is the formats its Export offers and the jobs that make them
-  (`ExportService & { formats, follow? }`), at the document's version: where the backend hears events, `follow(job,
-  onJob)` hears a job's state as it changes, the first its state now, so the page waits on no status route. `build`
-  and `local` are an engine's.
+  no parameters or exports of its own. `exports` is the formats its Export offers and what writes them
+  (`ExportService & { formats, bytes? }`), of the document's version: its backend's, where it writes them (`bytes(format)`
+  the bytes alone), else the page's view core's. `build` and `local` are an engine's.
 - **`derived`** is there only for a kernel document (an `.xbf`, a STEP), or a DXF, whose backend keeps what pages draw of one:
   a local viewer's, over its disk cache (`createEngineDerived`, `client/derivedClient.js`), and a hosted revision's;
   a preview has none. It is bytes by name: `read` answers each of `ids`' pieces of `kind` (`structure`, `mesh`,
@@ -81,8 +80,9 @@ interface CadDocumentParameters {
   read (`GET /api/documents/<id>`, or `?path=`), `read` the bytes route (`GET /api/documents/<id>/file?name=`, its
   `x-cad-version` checked against the listing), with the fetch the host sends every request with (the CAD app's
   through its tunnel). `watch` hears the host's **events port**; `parameters.preview` is `POST .../preview` with the
-  backend's page token; `exports` are the engine's export jobs (`POST /api/documents/<id>/exports`, refused where the
-  files are not the version asked at; read at `/api/exports`). A host may hand it reads it holds already (`given`: the
+  backend's page token; `exports` are the engine's (`createBackendExports`, `client/exports.js`: `GET
+  /api/documents/<id>/export?format=&version=` with the viewer's header, the bytes `cad export` writes of the version
+  of its own file the page read, refused where the file is another now, 409). A host may hand it reads it holds already (`given`: the
   CAD app's launch carries its document's read), each taken by the first open of its document; an open asked to
   `keep` its read (`open(ref, { keep: true })`: the web page's boot, a home's open of a row) leaves it for the next
   open of that document, by its id or its file's path, so the view that shows it opens it by that ONE read. It keeps

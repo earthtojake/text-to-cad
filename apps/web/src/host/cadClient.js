@@ -23,11 +23,10 @@ export function pageVisibility(page) {
  * socket. Nothing is asked on a timer.
  * What the page draws of a kernel document it reads from its viewer, which makes what its disk store lacks
  * (`createEngineDerived`).
- * `release`: the release the page was built from, which an `.xbf` it writes of a STEP names as its writer.
  */
-export function createWebEngine({ document: page = globalThis.document, WebSocket = globalThis.WebSocket, fetch = globalThis.fetch, release = "" } = {}) {
+export function createWebEngine({ document: page = globalThis.document, WebSocket = globalThis.WebSocket, fetch = globalThis.fetch } = {}) {
   const events = typeof WebSocket === "function" ? createEventSocket({ origin: "", WebSocket, fetch, visibility: pageVisibility(page) }) : null;
-  const client = createCadClient({ origin: "", fetch, events, derived: createEngineDerived({ origin: "", fetch }), release });
+  const client = createCadClient({ origin: "", fetch, events, derived: createEngineDerived({ origin: "", fetch }) });
   const workspace = createWorkspace({ origin: "", fetch, events });
   return {
     client,

@@ -1,5 +1,5 @@
-// A document's exports, every page's (a share's, a local file's, the viewer's): the `ExportService` the viewer's
-// Export asks, each file written in the page by the view core (`lib/xbf/libcad.js`) as `cad export` writes it. A
+// A document's exports where no backend writes them (a share's, a local file's; an engine's are its own,
+// `exports.js`): the `ExportService` the viewer's Export asks, each file written in the page by the view core (`lib/xbf/libcad.js`) as `cad export` writes it. A
 // kernel document's: a STEP, an STL, a 3MF or a GLB of the whole document (`cad_step`, `cad_stl`, `cad_3mf`, `cad_glb`),
 // a STEP's `.xbf` (`cad_xbf`), or an `.xbf` itself. A mesh file's (an STL, a 3MF, a GLB): each of the other two mesh
 // kinds (`cad_convert_mesh`, by `lib/xbf/meshConversion.js`'s `convertMesh` in the core's Worker).

@@ -102,9 +102,14 @@ export interface CadDocumentParameters {
   rows: CadDocumentParameter[];
   preview(values: Record<string, number>, options?: CadRequestOptions): Promise<CadDocumentPreview>;
 }
-/** The formats a document's Export offers and what makes them (`ExportService`), in the page, by the view core. */
+/**
+ * The formats a document's Export offers and what makes them (`ExportService`): a stored document's backend (an
+ * engine's, `createBackendExports`, whose `bytes` answers an export's bytes alone), or the page's view core (files in
+ * hand, a share's).
+ */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
+  bytes?(format: string, options?: { signal?: AbortSignal }): Promise<Uint8Array>;
 }
 /** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
 export interface CadDocumentLocal {
@@ -344,8 +349,6 @@ export interface CadClientOptions {
   viewCore?: import('../lib/xbf/libcad.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
   keepViewCore?: boolean;
-  /** The cad release the page was built from, which an `.xbf` it writes of a STEP names as its writer ("" for none). */
-  release?: string;
   origin?: string;
   fetch?: typeof globalThis.fetch;
 }

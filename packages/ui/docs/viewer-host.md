@@ -115,8 +115,9 @@ file URL (`ExportService.fileUrl`, a blob of the page) as a plain download, so t
 decides where it goes. No shared UI detects a browser or writes to the host filesystem.
 
 `CadViewer` combines that port with the displayed document's own exports (`CadDocument.exports`, which a renderer
-that reads a `CadDocument` publishes in its export view: the formats the page writes it as, each written in the page
-by the view core). Both are required to show Export. A host whose page cannot make a browser download omits the
+that reads a `CadDocument` publishes in its export view: the formats it is written as, each written by the document's
+backend where it has one, an engine's, as `cad export` writes it, else in the page by the view core). Both are required
+to show Export. A host whose page cannot make a browser download omits the
 port: the MCP host has no HTTP origin (every request is a `cad_http` call), so it has no Export. The XBF renderer
 publishes only the displayed document, its version and its exports: Export writes the document as its code built it,
 so the menu offers formats alone, never a selection or a pose, and the formats follow from the file's kind

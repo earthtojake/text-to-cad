@@ -267,7 +267,7 @@ PREVIEW_MARK = "~preview-"
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 # What a document's routes under /api are, said with a 404 among them.
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                  "POST .../preview")
+                  "GET .../export?format=&version=, POST .../preview")
 # How long an event socket with nothing to say waits before it pings its page (``_event_socket``): well inside the
 # minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
@@ -1012,6 +1012,8 @@ class CadApp:
                 return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
             if tail == ["preview"]:
                 return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
+            if tail == ["export"]:
+                return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
@@ -1160,6 +1162,54 @@ class CadApp:
                                 "memo": made.get("memo")}}
 
         self._parameter_answer(response, answer)
+
+    def _export(self, request, response, ident) -> None:
+        """``GET /api/documents/<id>/export?format=<format>&version=<version>``, with the ``x-cad-viewer`` header: the
+        document's file written as ``format`` (``exporting.FORMATS``: of an ``.xbf`` or a STEP ``step``, ``stl``,
+        ``threemf``, ``glb`` and ``xbf``; of a mesh file the other two mesh kinds), the bytes ``cad export`` writes,
+        of the ``version`` of its file the page holds (``x-cad-version`` says it), sent as any file is (a range at a
+        time where the page asks so) and named to be saved (``content-disposition``). Made by the document's reader
+        and kept (``exporting``); the viewer's own process reads no document. Asked with the header alone, as a
+        change is, though it changes nothing a page reads: a page of another site cannot have this computer write a
+        model as a file. A format the kind is not exported as is a 400; a file in another version now a 409
+        (``code`` ``moved``, the ``version`` it is in); an export its reader refuses a 422."""
+        from . import exporting
+
+        if not request.header(POST_GUARD_HEADER):
+            raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
+                           f"send '{POST_GUARD_HEADER}: 1'")
+        path, kind = self._document_path(ident)
+        format = request.query.get("format") or ""  # noqa: A001 - the route's word
+        version = request.query.get("version") or ""
+        if format not in exporting.FORMATS.get(kind, ()):
+            known = ", ".join(exporting.FORMATS.get(kind, ())) or "nothing"
+            raise ApiError(400, f"a {kind} is exported as {known}, not {format or 'nothing'}", "ask for one of those")
+        if not version:
+            raise ValueError("an export names the version of the file it is of: ?version=<version>")
+        named = (("content-disposition", f'attachment; filename="{Path(path).stem}{exporting.SUFFIXES[format]}"'),)
+        try:
+            if exporting.own(kind, format):
+                found = os.stat(path)
+                if stamp(found) != version:
+                    raise exporting.Moved(stamp(found))
+                return response.stream_file(path, found, exporting.TYPES[format], (*RAW_FILE_HEADERS, *named),
+                                            version_of=stamp)
+            kept, data = exporting.export(ident, Path(path), format, version)
+        except exporting.Moved as moved:
+            raise ApiError(409, f"{node_basename(path)} changed: it is no longer the version asked of",
+                           "export it again from the version on screen", code="moved", version=moved.version) from None
+        except exporting.Refused as refused:
+            raise ApiError(422, refused.error, refused.hint) from None
+        except PermissionError as error:
+            refused = _unreadable(path, error)
+            if refused is None:
+                raise
+            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
+        headers = (*RAW_FILE_HEADERS, *named, (VERSION_HEADER, version))
+        if kept is None:
+            return response.send_bytes(200, data, exporting.TYPES[format], headers,
+                                       etag=f'"{hashlib.blake2b(data, digest_size=16).hexdigest()}"')
+        response.stream_file(kept, os.stat(kept), exporting.TYPES[format], headers)
 
     # --- what a page draws of a kernel document: /api/derived -------------------------------
 
@@ -1315,7 +1365,7 @@ class CadApp:
                 refuse("place", place, str(error))
                 continue
             checked.append(place)
-        for job in dict.fromkeys(exports):  # the page writes its exports itself: the viewer runs no export job
+        for job in dict.fromkeys(exports):  # an export is a read of its route (``_export``): the viewer runs no export job
             refuse("export", job, f"{job!r} is no export job of this viewer's")
         return documents, checked, fixed
 

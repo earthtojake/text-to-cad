@@ -391,13 +391,15 @@ async function formatGate() {
       if (fixture.parts) {
         for (const item of presentTree) if (!menu.includes(item)) failures.push(`${fixture.format}: parts menu missing ${item}`);
       }
-      // A mesh file's Export: the other two mesh kinds, each converted from it in the page by the view core.
+      // A mesh file's Export: the other two mesh kinds, each written by the viewer service (its export route).
       if (fixture.format === "stl") await meshExportGate(page, fixture);
       if (fixture.format === "urdf") robotReadGate(robotReads, routes);
       else if (!fixture.kernel && !fixture.drawn) {
-        // A mesh file is its document's read and its file, nothing of its kind's routes and no file by an address.
-        const asked = [...routes].filter((route) => route !== "read" && route !== "file");
+        // A mesh file is its document's read and its file, and its exports the viewer's, nothing of its kind's routes
+        // and no file by an address.
+        const asked = [...routes].filter((route) => route !== "read" && route !== "file" && route !== "export");
         if (asked.length || !routes.has("file")) failures.push(`${fixture.format}: the page asked the engine for ${[...routes].join(", ")}: it reads its file alone`);
+        if (fixture.format === "stl" && !routes.has("export")) failures.push(`${fixture.format}: its exports were not the viewer's`);
       }
       if (errors.length) failures.push(`${fixture.format}: ${errors.join(" | ")}`);
       results.push({ format: fixture.format, coverage: drawn });
@@ -411,9 +413,21 @@ async function formatGate() {
   }
 }
 
+/** The file on screen exported as `format` through its Export menu: the formats offered, and the download's name and bytes. */
+async function exported(page, format) {
+  await page.getByTestId("file-actions").click();
+  await page.locator("[data-export-menu]").click();
+  await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
+  const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
+  const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
+  const bytes = fs.readFileSync(await download.path());
+  await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
+  return { offered, name: download.suggestedFilename(), bytes };
+}
+
 /**
- * A mesh file's Export offers the other two mesh kinds and nothing else, each file converted from the mesh in the page by
- * the view core (cad_convert_mesh) and checked by its bytes: a 3MF's package, a GLB's container.
+ * A mesh file's Export offers the other two mesh kinds and nothing else, each file written by the viewer service (its
+ * export route, as `cad export` converts it) and checked by its bytes: a 3MF's package, a GLB's container.
  */
 async function meshExportGate(page, fixture) {
   const check = {
@@ -421,20 +435,12 @@ async function meshExportGate(page, fixture) {
     glb: bytes => bytes.toString("latin1", 0, 4) === "glTF" && bytes.length === bytes.readUInt32LE(8),
   };
   for (const format of Object.keys(check)) {
-    await page.getByTestId("file-actions").click();
-    await page.locator("[data-export-menu]").click();
-    await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
-    if (format === "threemf") {
-      const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-      if (JSON.stringify(offered) !== JSON.stringify(["threemf", "glb"])) failures.push(`${fixture.format}: Export offers ${JSON.stringify(offered)}`);
-    }
-    const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
-    const bytes = fs.readFileSync(await download.path());
+    const { offered, name, bytes } = await exported(page, format);
+    if (format === "threemf" && JSON.stringify(offered) !== JSON.stringify(["threemf", "glb"])) failures.push(`${fixture.format}: Export offers ${JSON.stringify(offered)}`);
     const suffix = format === "threemf" ? ".3mf" : ".glb";
-    if (!download.suggestedFilename().endsWith(suffix) || !check[format](bytes)) {
-      failures.push(`${fixture.format}: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`);
+    if (!name.endsWith(suffix) || !check[format](bytes)) {
+      failures.push(`${fixture.format}: the ${format} export (${JSON.stringify(name)}, ${bytes.length} bytes) is not one`);
     }
-    await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
   }
 }
 
@@ -498,8 +504,8 @@ function fromStore(load) {
  * what the page draws -- its structure and every part's mesh -- is read from the viewer's store (`/api/derived`,
  * only ever `GET`), which has the document's reader make what it lacks; the page derives nothing and opens nothing in
  * its view core. The same document opened again in another page of the browser, the first closed the moment it drew,
- * and in another browser (a context of its own), is read the same way, and a pick there is measured from the part's
- * element table the viewer's reader makes.
+ * and in another browser (a context of its own), is read the same way, a pick there is measured from the part's
+ * element table the viewer's reader makes, and its STEP is the viewer service's (its export route).
  */
 async function kernelReadGate(fixture, context, page, routes) {
   const asked = [...routes].filter((route) => route !== "read" && route !== "derived GET");
@@ -525,9 +531,11 @@ async function kernelReadGate(fixture, context, page, routes) {
     if (/\/api\/documents\/[^/]+\/file$/.test(url.pathname) || (url.pathname === "/api/derived" && request.method() !== "GET")) files.push(`${request.method()} ${url.pathname}`);
   });
   const tables = [];
+  const exports = [];
   other.page.on("request", (request) => {
     const url = new URL(request.url());
     if (url.pathname === "/api/derived" && url.searchParams.get("kind") === "elements") tables.push(url.searchParams.getAll("id").length);
+    if (/\/api\/documents\/[^/]+\/export$/.test(url.pathname)) exports.push(url.searchParams.get("format"));
   });
   try {
     await openFile(other.page, fixture.file);
@@ -540,6 +548,13 @@ async function kernelReadGate(fixture, context, page, routes) {
     const after = await other.page.evaluate(kernelLoad);
     if (!measured || !tables.length || after.opens || files.length) {
       failures.push(`${fixture.format}: a pick was not measured from the viewer's element table alone: ${JSON.stringify({ measured, tables, opens: after.opens, files })}`);
+    }
+    // An export is the viewer service's, as `cad export` writes it: the page's core opens nothing, its file is not read.
+    const step = await exported(other.page, "step");
+    const written = await other.page.evaluate(kernelLoad);
+    if (!step.bytes.toString("latin1", 0, 12).startsWith("ISO-10303-21") || !step.name.endsWith(".step")
+      || !exports.length || written.opens || files.length) {
+      failures.push(`${fixture.format}: its STEP was not the viewer's alone: ${JSON.stringify({ name: step.name, bytes: step.bytes.length, exports, opens: written.opens, files })}`);
     }
     if (other.errors.length) failures.push(`${fixture.format}: ${other.errors.join(" | ")}`);
   } finally {

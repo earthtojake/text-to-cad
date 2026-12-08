@@ -285,10 +285,12 @@ renumbers the list and every citation in the same change.
     process (the one process in the kernel's environment that reader starts, keeps warm while it is asked and holds
     to the limits its caller sends), or in the command that asked, never in the viewer and never in a reader's own
     process. A document's file (an `.xbf`, a STEP) is read for a still, an
-    inspection, an export at the default mesh or what a page draws and measures of it (its structure, its parts'
+    inspection, an export at the default mesh (a page's download among them, which the viewer service asks for and
+    keeps) or what a page draws and measures of it (its structure, its parts'
     meshes and a part's element table, which the viewer service asks for where its store holds none) by its reader, one process per file and no kernel, else
     by the command that asked (the viewer service's: a process that reads the file once, which draws a DXF a page
-    shows too), never in the viewer service's own process; never by a build's
+    shows and converts a mesh file a page downloads too), never in the viewer service's own process; a page derives
+    and writes none of it; never by a build's
     worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where
     none runs and there is room. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).

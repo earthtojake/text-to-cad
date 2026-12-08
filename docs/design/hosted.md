@@ -1077,6 +1077,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
 | `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
+| `GET .../export?format=&version=` | asked as locally (`x-cad-viewer`, else 403) of a document the asker reads, then 501, naming `GET /api/server`'s capabilities: the hosted service writes no exports yet, and its pages write their own |
 | `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
 | `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
 
@@ -1548,7 +1549,7 @@ route, a watch and a change in a process with nothing but itself and the stand-i
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
 and country of a device flow's address on its page; builds and reads on the CAD
 functions; the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
-of a shared document; the `settings` event; the artifact store (`/api/derived`); a document's pictures and counts of
+of a shared document; the `settings` event; the artifact store (`/api/derived`) and a document's exports (`GET .../export`); a document's pictures and counts of
 parts; the viewer's page on the static site; the MCP server's CAD tools (`cad_build` and the verbs: the seam is built, no task mechanism yet); reports and takedowns; a custom domain; an
 index of the documents that name each byte, which a sweep of an account of very many documents would need (each run
 reads all of an account's documents).

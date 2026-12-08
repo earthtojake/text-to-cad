@@ -29,7 +29,8 @@ longer body answers with its first part, ``content-range`` and an ``etag``
 the same body. Any reply still longer is not sent: that request fails (502).
 
 A file is read a range at a time from the file itself (``Response.stream_file``), each part named by the file's
-own ``etag``; a preview's ``.xbf``, which the engine holds in memory, a part at a time from what the engine holds,
+own ``etag`` -- a document's export too (``GET /api/documents/<id>/export``), made once and kept, each later range a
+read of the kept file --; a preview's ``.xbf``, which the engine holds in memory, a part at a time from what the engine holds,
 each part named by its token. The page checks each part's ``etag`` against its first's: a body that changed between
 two parts is read again.
 

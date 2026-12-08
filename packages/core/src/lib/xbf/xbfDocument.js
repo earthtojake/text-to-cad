@@ -168,7 +168,8 @@ class OtherStructure extends Error {
  * @property {object} look  The look of the regular display modes (`xbfLookOf`).
  * @property {(key: string, kind: "face" | "edge" | "vertex", ordinal: number) => Promise<object>} facts
  *   What the kernel measures of one element of a part (`placeXbfFacts` places them).
- * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
+ * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB:
+ *   of a document its backend makes, the backend's (its `exports`), else the core's.
  * @property {() => Promise<void>} ready  Opens the document in the core, and settles once the core holds it.
  * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[],
  *   from: { disk: number, service: number, core: number }, opened: boolean, sourceMs: number,
@@ -461,6 +462,8 @@ async function madeDocument(document, { own, stem, format, inCore, previous, sig
   return heldDocument({
     source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
     structure, parts, look, indexOf, inCore, tables: { derived, tessellation, stem },
+    // Its files written as others by the backend that made it, of the version read: the page writes none.
+    exported: typeof document.exports?.bytes === "function" ? format => document.exports.bytes(format) : null,
     load: { derived: [], cached, kept: keptKeys, fetched: [...cached], from: { disk: 0, service: 0, core: 0, [derived.name]: cached.length },
       opened: false, sourceMs: 0, sourceBytes: 0, structureMs: Math.round(structureMs),
       partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes, structureCached: true, structureFrom: derived.name },
@@ -535,7 +538,7 @@ function coreDocument(core, document, own, { stem, format }) {
  * from a backend that makes what it lacks (`madeDocument`): an element's facts are read from that backend, the whole
  * table of its part at the part's first pick (`derivedId.elements`), never asked of the core.
  */
-function heldDocument({ source, structure, parts, look, load, indexOf, inCore, tables = null }) {
+function heldDocument({ source, structure, parts, look, load, indexOf, inCore, tables = null, exported = null }) {
   const open = () => inCore.open();
   // Facts, by geometry key: an element's facts are the same in every document that holds its part.
   const facts = new Map();
@@ -584,7 +587,7 @@ function heldDocument({ source, structure, parts, look, load, indexOf, inCore, t
       }
       return once(facts, id, async () => (await open()).fact(indexOf.get(String(key)), kind, Number(ordinal)));
     },
-    async exportBytes(format) { return (await open()).exportBytes(format); },
+    async exportBytes(format) { return exported ? exported(format) : (await open()).exportBytes(format); },
     /**
      * `listener(error)` if the page's reader of this document fails (its bytes trapped it, it stopped twice), from
      * when the core holds it: nothing is opened to listen.

@@ -474,8 +474,8 @@ class Kept:
         """The file's version now (``read``) written as each of ``destinations`` (``api.occt_exports``) from the
         document it read, no second read: a mesh file (STL, 3MF, GLB) from the parts' meshes (``mesh``: those held,
         the new ones meshed now), given to libcad's writers (``Document.give_mesh``), so they mesh nothing; a STEP
-        from the document alone. Each one's bytes and row, and what ``mesh`` did (None where nothing was meshed for
-        it)."""
+        from the document alone, and a STEP's ``.xbf`` too. Each one's bytes and row, and what ``mesh`` did (None where
+        nothing was meshed for it)."""
         from cad._engine.api import occt_exports
         from cad._engine.export import kind_of
 
@@ -483,7 +483,7 @@ class Kept:
         if self.document is None:
             raise RuntimeError("no document is kept open: hold it with open_document")
         done = None
-        if any(kind_of(target) != "step" for target in destinations):
+        if any(kind_of(target) not in ("step", "xbf") for target in destinations):
             done = self.mesh()
             assert self.made is not None
             for prototype in self.read_structure["prototypes"]:

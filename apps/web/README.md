@@ -20,7 +20,7 @@ persistence, the file menu's reveal route, and the links Settings and the panel'
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
 workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event socket
-(`src/host/cadClient.js`). The engine serves CAD artifacts only. The page writes its exports itself.
+(`src/host/cadClient.js`). The engine serves CAD artifacts only, its documents' exports among them.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
 The [shared Model tab](../../packages/ui/docs/cad-renderer.md#engine-document-panels)
@@ -296,13 +296,15 @@ source's, each export's as "App (file name)", then Default app; a choice is `POS
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
-XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the release the page was
-built from as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
+XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the viewer's release
+as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
 nothing else. A board, a schematic, a drawing or a robot has no Export in the menu (`cad export` writes theirs): the
 menu holds the file's other actions alone. Source and outputs stay separate.
 
-Every export is written in the page by the view core (`@cad/core/client`'s `createViewCoreExports`), from the
-document's file: nothing is asked but the file's bytes. Choosing a format starts it at once. When the file
+Every export is written by the viewer service, as `cad export` writes it, of the version of the file the page shows
+(`GET /api/documents/<id>/export?format=&version=`, `@cad/core/client`'s `createBackendExports`): made by the
+document's reader, kept, and read into a blob of the page. The page writes none itself. Choosing a format starts it
+at once. When the file
 is written the page hands it to the browser as a plain download (`src/host/downloads.ts`: a link with `download` to a
 blob of the page), once, in every browser: where it goes is the browser's own setting (its download bubble and folder,
 or its Save dialog for a person who asked for one), and the page never claims it was saved.
@@ -310,9 +312,9 @@ or its Save dialog for a person who asked for one), and the page never claims it
 Each export has one small single-line toast (Sonner, at the view's top right under the navbar):
 a spinner while it is written, **Preparing part.step…**, dismissed the moment the file is handed to the browser's
 download (the toast shows the prepare, never a download; there is no success toast); or the one-line reason it was
-refused (the view core's, or that it needs CAD where the file could not be read), which stays until dismissed. Exports
-run independently; choosing a format again starts another. A file written in the page is gone with it: nothing is
-picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
+refused (the viewer service's words: a file that changed since it was shown, one its reader cannot write; or that it
+needs CAD where nothing answers), which stays until dismissed. Exports run independently; choosing a format again
+starts another, which the viewer service answers from what it kept. Nothing is picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
 effect.
 
 ## Shared interface

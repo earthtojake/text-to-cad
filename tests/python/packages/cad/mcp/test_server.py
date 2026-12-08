@@ -1555,6 +1555,68 @@ class TunnelDerivedTest(_Session):
         self.assertEqual(reply["status"], 200)
         self.assertEqual(base64.b64decode(reply["body"])[4:], b"a mesh")
 
+class TunnelExportTest(_Session):
+    """A document's export (``GET /api/documents/<id>/export``) reaches the CAD app's page through ``cad_http`` as the
+    web page downloads it: made once by the backend and kept, then read a range at a time, each part of the one kept
+    file, none longer than one message; asked with the viewer's header alone."""
+
+    sized = TunnelBoundTest.sized
+
+    def setUp(self) -> None:
+        super().setUp()
+        patched = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.tmp / "cache"), "CAD_READER": "0"})
+        patched.start()
+        self.addCleanup(patched.stop)
+
+    def test_an_export_longer_than_one_reply_arrives_whole_in_parts_of_one_file(self) -> None:
+        import gzip
+        import struct
+
+        import cad._libcad
+        from cad._viewer import exporting
+
+        import random
+
+        # A dense mesh file whose GLB is longer than one reply: triangles at points that do not repeat.
+        shuffled = random.Random(7)
+        triangles = 200_000
+        stl = b"\0" * 80 + struct.pack("<I", triangles) + b"".join(
+            struct.pack("<12fH", 0, 0, 1, *(shuffled.uniform(0, 100) for _ in range(9)), 0) for _ in range(triangles))
+        model = self.workspace / "parts" / "dense.stl"
+        model.write_bytes(stl)
+        reply, _size = self.sized("GET", f"http://cad.invalid/api/documents?path={quote(str(model), safe='')}")
+        read = json.loads(base64.b64decode(reply["body"]) if reply.get("encoding") != "gzip"
+                          else gzip.decompress(base64.b64decode(reply["body"])))
+        ident, version = read["id"], read["files"][0]["version"]
+        expected = cad._libcad.convert(stl, "stl", "glb", name="dense.stl")
+        self.assertGreater(len(expected), MAX_REPLY_BYTES)
+        url = f"http://cad.invalid/api/documents/{ident}/export?format=glb&version={quote(version)}"
+        reply, _size = self.sized("GET", url, {"range": f"bytes=0-{MAX_REPLY_BYTES - 1}"})
+        self.assertEqual(reply["status"], 403, "asked with the viewer's header alone")
+        whole, sizes, etag = b"", [], ""
+        made = exporting._made
+        with mock.patch.object(exporting, "_made", side_effect=made) as making:
+            while True:
+                headers = {"x-cad-viewer": "1", "range": f"bytes={len(whole)}-{len(whole) + MAX_REPLY_BYTES - 1}",
+                           **({"if-range": etag} if etag else {})}
+                reply, size = self.sized("GET", url, headers)
+                sizes.append(size)
+                self.assertIn(reply["status"], (200, 206), reply.get("body", "")[:200])
+                body = base64.b64decode(reply["body"])
+                whole += gzip.decompress(body) if reply.get("encoding") == "gzip" else body
+                self.assertEqual(reply["headers"]["x-cad-version"], version)
+                if reply["status"] == 200:
+                    break
+                self.assertEqual(reply["headers"]["etag"], etag or reply["headers"]["etag"], "one file, part after part")
+                etag = reply["headers"]["etag"]
+                if len(whole) == int(reply["headers"]["content-range"].rsplit("/", 1)[1]):
+                    break
+        self.assertEqual(whole, expected)
+        self.assertGreater(len(sizes), 1)
+        self.assertLessEqual(max(sizes), MESSAGE_BOUND)
+        self.assertEqual(making.call_count, 1, "made once: each later part read of the kept file")
+
+
 class TunnelBodyTest(unittest.TestCase):
     """A large JSON body crosses the host's channel gzipped and says so; nothing else changes."""
 

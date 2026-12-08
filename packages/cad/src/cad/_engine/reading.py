@@ -1,6 +1,7 @@
 """A document's reader, at its door: ``python -P -m cad._engine.reading --serve KEY PATH``, started by
 ``cad._engine.readers`` (which says who asks it, and when); or, for one request where no reader can be had,
-``--once PATH`` (``once``: of a DXF, which no reader holds, its drawing, ``drawn``). One process per document file --
+``--once PATH`` (``once``: of a DXF, which no reader holds, its drawing, ``drawn``; of a mesh file, which none holds
+either, the file as another mesh kind, ``converted``). One process per document file --
 an ``.xbf`` or a STEP --,
 holding it for reading (``cad._engine.holding``: ``render.kept.Kept``, libcad alone: no kernel is loaded here) between
 its versions, in the record as a script's worker is (``cad._engine.record``, its ``READERS``): its entry's lock taken
@@ -636,12 +637,37 @@ def drawn(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
     return {"done": {"version": version, "keys": [], "claimed": {}}}, b""
 
 
+def converted(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+    """``export`` (``{"destinations"}``) of the mesh file (an STL, a 3MF, a GLB) at ``path``: the file written as each
+    destination's mesh kind as ``cad export`` writes it (``cad._libcad.convert``, no document opened and no kernel
+    used), answered as a reader answers an export (``holding``'s ``export``): each one's row (``kind``, ``seconds``,
+    ``told``, ``length``), the bytes end to end after it. A file libcad will not convert is refused in its words."""
+    import cad._libcad
+    from cad._engine.export import kind_of
+
+    source = Path(path)
+    named = {"threemf": "3mf"}
+    data = source.read_bytes()
+    rows: list[dict[str, Any]] = []
+    made: list[bytes] = []
+    for target in request.get("destinations") or []:
+        clock = time.perf_counter()
+        kind = kind_of(target)
+        try:
+            written = cad._libcad.convert(data, source.suffix.lower()[1:], named.get(kind, kind), name=source.name)
+        except (cad._libcad.Refused, ValueError) as error:
+            return {"failed": str(error), "code": "refused"}, b""
+        rows.append({"kind": kind, "told": [], "seconds": time.perf_counter() - clock, "length": len(written)})
+        made.append(written)
+    return {"done": {"rows": rows}}, b"".join(made)
+
+
 def once(path: str) -> int:
     """``python -P -m cad._engine.reading --once PATH``: one request (a frame on standard input, one of
     ``holding.READS``) answered of the file ``PATH`` on standard output, as a reader answers it at its door, and gone:
     what the viewer service asks where no reader can be had (``cad._viewer.making``). It holds the document as a
     reader does, its parts kept where a reader keeps them; it is in no record and takes no lock. A DXF, which no
-    reader holds, is asked its drawing alone (``drawn``). What libcad says on its standard output goes to its standard
+    reader holds, is asked its drawing alone (``drawn``), and a mesh file an export alone (``converted``). What libcad says on its standard output goes to its standard
     error, so the frames are its output's alone."""
     os.environ["CAD_ENGINE_READER"] = "1"
     from cad._engine import frames
@@ -663,11 +689,16 @@ def once(path: str) -> int:
         with sending:
             frames.write(out, message, data)
 
-    if Path(path).suffix.lower() == ".dxf":
-        if request.get("op") != "drawing":
-            answer, data = {"failed": f"a DXF is asked its drawing alone, not {request.get('op')!r}", "code": "error"}, b""
+    alone = {".dxf": ("drawing", drawn, "a DXF is asked its drawing alone"),
+             ".stl": ("export", converted, "a mesh file is asked an export alone"),
+             ".3mf": ("export", converted, "a mesh file is asked an export alone"),
+             ".glb": ("export", converted, "a mesh file is asked an export alone")}.get(Path(path).suffix.lower())
+    if alone is not None:
+        op, answering, refusal = alone
+        if request.get("op") != op:
+            answer, data = {"failed": f"{refusal}, not {request.get('op')!r}", "code": "error"}, b""
         else:
-            answer, data = drawn(path, request)
+            answer, data = answering(path, request)
         send(answer, data)
         out.close()
         return 0

@@ -358,7 +358,7 @@ list CAD twice in the Code tab.
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
 - **The view core comes through the call too.** What the viewer service makes nothing of for a page (a
-  preview's `.xbf`) and a kernel document's exports are read in the page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
+  preview's `.xbf`) is read in the page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
   viewer service's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
   notice and licence texts beside it, which the viewer service serves from the libcad package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
