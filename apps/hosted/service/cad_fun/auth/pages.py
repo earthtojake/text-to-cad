@@ -42,23 +42,28 @@ def _signed_in_as(who: dict[str, str], next_path: str) -> str:
             f"</form></div>")
 
 
-def signin_page(response: Any, *, next_path: str, github: bool, google: bool, refusal: str | None = None,
+def signin_page(response: Any, *, next_path: str, github: bool, google: bool, mail: bool, refusal: str | None = None,
                 note: str | None = None, email_only: bool = False, email: str = "", status: int = 200,
                 headers: list[tuple[str, str]] | None = None) -> None:
-    """The ways to sign in: GitHub and Google where they are set up, then an email code, always."""
+    """The ways to sign in set up here: GitHub and Google, then an email code where one is mailed (``mail``). Where
+    none is, the page says so, and offers nothing to fill in."""
     nxt = quote(next_path, safe="")
     github, google = github and not email_only, google and not email_only
+    notice = _notice(e(refusal) if refusal else None) or _notice(e(note) if note else None, 'note')
+    if not (github or google or mail):
+        body = f'<h1>Sign in</h1>\n{notice}\n<p class="lead">Signing in is not set up here.</p>\n{_FOOTER}'
+        return page(response, "Sign in", body, status=status, headers=headers or [])
     providers = ""
     if github or google:
         providers = ("<div>" + (f'<a class="btn" href="/signin/github?next={nxt}">Continue with GitHub</a>' if github else "")
                      + (f'<a class="btn" href="/signin/google?next={nxt}">Continue with Google</a>' if google else "")
-                     + "</div><hr>")
-    body = (f"<h1>Sign in</h1>\n{_notice(e(refusal) if refusal else None) or _notice(e(note) if note else None, 'note')}\n"
-            f'{providers}\n<form method="post" action="/signin/email">\n'
+                     + "</div>" + ("<hr>" if mail else ""))
+    form = (f'<form method="post" action="/signin/email">\n'
             f'  <input type="hidden" name="next" value="{e(next_path)}">\n'
             f'  <label for="email">Email</label>\n  <input id="email" type="email" name="email" required '
             f'autocomplete="email" placeholder="you@example.com" value="{e(email)}">\n'
-            f'  <button class="btn">Email me a code</button>\n</form>\n'
+            f'  <button class="btn">Email me a code</button>\n</form>\n') if mail else ""
+    body = (f"<h1>Sign in</h1>\n{notice}\n{providers}\n{form}"
             + (f'<p class="others"><a href="/signin?next={nxt}">Sign in another way</a></p>\n' if email_only else "")
             + '<p class="fine">By continuing you agree to the <a href="/terms">Terms</a> and acknowledge the '
               f'<a href="/privacy">Privacy Policy</a>.</p>\n{_FOOTER}')

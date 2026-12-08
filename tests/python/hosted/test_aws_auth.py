@@ -537,6 +537,36 @@ class EmailTest(unittest.TestCase):
         answered = service.call("POST", "/signin/email", headers=SAME, body=form(email="bob@example.com"))
         self.assertEqual(answered["statusCode"], 503)
 
+    def test_the_page_offers_the_form_only_where_codes_are_mailed(self) -> None:
+        form_shown = 'action="/signin/email"'
+        self.assertIn(form_shown, self.service.call("GET", "/signin")["body"])
+        # No mailer (no MAIL_FROM): GitHub alone, and nothing to fill in.
+        unmailed = Service(secrets=SECRETS_SET, mail=False).call("GET", "/signin")["body"]
+        self.assertNotIn(form_shown, unmailed)
+        self.assertIn("Continue with GitHub", unmailed)
+        # No way at all: said plainly.
+        for mailer in (False, True):
+            with self.subTest(mailer=mailer):
+                service = Service(mail=mailer)
+                bare = service.call("GET", "/signin")
+                self.assertEqual(bare["statusCode"], 200)
+                self.assertNotIn(form_shown, bare["body"])
+                self.assertIn("Signing in is not set up here.", bare["body"])
+
+    def test_a_provider_with_no_address_ends_where_no_code_is_mailed(self) -> None:
+        service = Service(secrets=SECRETS_SET, mail=False)
+        started = service.call("GET", "/signin/github", query={"next": "/account"})
+        state = parse_qs(urlsplit(started["headers"]["location"]).query)["state"][0]
+        service.http.answers[("POST", "https://github.com/login/oauth/access_token")] = (
+            200, {}, b'{"access_token": "gho_x"}')
+        service.http.answers[("GET", "https://api.github.com/user")] = (200, {}, b'{"id": 42, "login": "dana"}')
+        service.http.answers[("GET", "https://api.github.com/user/emails")] = (200, {}, b"[]")
+        back = service.call("GET", "/signin/github/callback", query={"code": "c", "state": state},
+                            cookies=[cookies(started)["cad_signin"].split(";")[0]])
+        self.assertNotIn('action="/signin/email"', back["body"])
+        self.assertIn("signing in by email is not set up here", back["body"])
+        self.assertNotIn("cad_session", cookies(back))
+
     def test_the_secrets_are_read_once(self) -> None:
         self.send()
         self.send("carol@example.com")
