@@ -22,6 +22,10 @@ asked for, not with the rest (``Tables``): the parts asked of a version while it
 together next, one job at a time a version. **Bounded**: at most ``JOBS`` jobs run at once, the rest wait in turn; a
 document's parts are meshed on its reader's threads, as a still's are (``stills.mesh_parts``), so a page that asks for
 500 meshes starts one job. The jobs remembered are the last ``RECORDS``.
+
+**Nothing outlives the viewer** (``halt``, as it stops): a process of its own reading a file once is ended, and no
+reader or process is started for it from then on -- a reader it started before is the record's, which ``cad stop``
+stops as it stops every reader.
 """
 
 from __future__ import annotations
@@ -35,7 +39,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["JOBS", "Asked", "Made", "Maker", "Tables", "Unmade", "WAIT_SECONDS", "ask", "once"]
+__all__ = ["JOBS", "Asked", "Made", "Maker", "Tables", "Unmade", "WAIT_SECONDS", "ask", "halt", "once"]
 
 #: The most jobs run at once; the rest wait their turn. Each document's parts are meshed on its reader's threads.
 JOBS = max(1, min(3, (os.cpu_count() or 1) // 2))
@@ -43,6 +47,25 @@ JOBS = max(1, min(3, (os.cpu_count() or 1) // 2))
 RECORDS = 64
 #: How long a read whose every piece is still being made waits for one before it answers them all for later.
 WAIT_SECONDS = 1.0
+
+
+# The processes of the viewer's own reading a file once now (``once``), and whether it is stopping (``halt``).
+_running: set[subprocess.Popen] = set()
+_running_lock = threading.Lock()
+_halted = threading.Event()
+
+
+def halt() -> None:
+    """The viewer stopping: every process of its own reading a file once ended, and none started from now on, nor a
+    reader (``ask`` answers each request as failed)."""
+    _halted.set()
+    with _running_lock:
+        running = list(_running)
+    for process in running:
+        try:
+            process.kill()
+        except OSError:
+            pass
 
 
 class Unmade(Exception):
@@ -370,8 +393,14 @@ def ask(path: Path, request: dict[str, Any],
     frame given to ``on_progress`` first."""
     from cad._engine import readers
 
+    if _halted.is_set():
+        return _stopping()
     found = readers.ask(path, request, on_progress) if path.suffix.lower() in readers.DOCUMENTS else None
     return found if found is not None else once(path, request, on_progress)
+
+
+def _stopping() -> tuple[dict[str, Any], bytes]:
+    return {"failed": "the viewer is stopping: nothing is read for it now", "code": "error"}, b""
 
 
 def once(path: Path, request: dict[str, Any],
@@ -383,9 +412,13 @@ def once(path: Path, request: dict[str, Any],
 
     python, _prefix, env = readers.interpreter()
     with tempfile.TemporaryFile() as said:
-        process = subprocess.Popen([python, "-P", "-m", "cad._engine.reading", "--once", str(path)],
-                                   stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, env=env,
-                                   cwd=tempfile.gettempdir())
+        with _running_lock:
+            if _halted.is_set():
+                return _stopping()
+            process = subprocess.Popen([python, "-P", "-m", "cad._engine.reading", "--once", str(path)],
+                                       stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=said, env=env,
+                                       cwd=tempfile.gettempdir())
+            _running.add(process)
         try:
             assert process.stdin is not None and process.stdout is not None
             frames.write(process.stdin, request)
@@ -407,6 +440,8 @@ def once(path: Path, request: dict[str, Any],
             if process.poll() is None:
                 process.kill()
             process.wait()
+            with _running_lock:
+                _running.discard(process)
         said.seek(0)
         last = said.read().decode("utf-8", "replace").strip().splitlines()[-1:] or [f"it exited {process.returncode}"]
     return {"failed": f"the document's reader went before it answered: {last[0]}", "code": "error"}, b""

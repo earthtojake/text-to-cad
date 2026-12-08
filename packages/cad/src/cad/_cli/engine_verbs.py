@@ -994,8 +994,8 @@ def _told_swept(swept: dict[str, list[str]]) -> None:
 def _stop(args: argparse.Namespace, prog: str) -> int:
     """``cad stop``: every script's worker and every document's reader asked to retire (each finishes what it is
     doing, then exits), each one still there after the grace period (``workers.STOP_GRACE_SECONDS``) or that does not
-    answer ended, with its children (``workers.stop_all``), and the viewer stopped, whatever release runs it;
-    ``--workers``, the workers and the readers alone. What was ended by force is said, a line each, and so is each
+    answer ended, with its children (``workers.stop_all``), and the viewer stopped, whatever release runs it, then
+    any reader it started for a page meanwhile; ``--workers``, the workers and the readers alone. What was ended by force is said, a line each, and so is each
     one it could not end, which is the command's failure (exit 1): something of cad's still runs. Where the record's
     lock cannot be had (``record.refusal``: another process holds it, or its file cannot be opened), each member is
     found and stopped without it, and why is said: a failure too, since no run reaches a worker until it is had."""
@@ -1012,6 +1012,9 @@ def _stop(args: argparse.Namespace, prog: str) -> int:
         except ConnectionError as error:
             raise Failed(str(error)) from None
         _told_swept(swept)
+        # A reader the viewer started for a page's read while the readers were stopped (``cad._viewer.making``): the
+        # viewer is gone now, and starts none again.
+        read += readers.stop_all()
     left = [stop_line(noun, row) for noun, found in (("worker", stopped), ("document reader", read))
             for row in found if row["left"]]
     if locked:

@@ -504,5 +504,32 @@ class MadeOnAMissTestCase(unittest.TestCase):
         self.assertEqual(asked[-1], [keys[0]])
 
 
+class NothingOutlivesTheViewerTestCase(unittest.TestCase):
+    """The viewer stopping (``making.halt``, at its ``Service.shutdown``): a process of its own reading a file once is
+    ended, and nothing is started for it from then on, neither such a process nor a reader."""
+
+    def test_a_process_reading_once_is_ended_and_none_is_started_after(self) -> None:
+        import subprocess
+        import sys
+        import threading
+
+        from cad._engine import readers
+        from cad._viewer import making
+
+        with mock.patch.object(making, "_halted", threading.Event()), mock.patch.object(making, "_running", set()):
+            running = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"])
+            self.addCleanup(running.kill)
+            making._running.add(running)
+            making.halt()
+            self.assertIsNotNone(running.wait(timeout=30), "ended with the viewer")
+            with mock.patch.object(readers, "ask", side_effect=AssertionError("no reader is asked")), \
+                    mock.patch.object(subprocess, "Popen", side_effect=AssertionError("no process is started")):
+                for path in (Path("plate.xbf"), Path("plan.dxf")):
+                    answer, data = making.ask(path, {"op": "pieces"}, lambda _frame: None)
+                    self.assertEqual((answer["code"], data), ("error", b""))
+                    self.assertIn("stopping", answer["failed"])
+                    self.assertEqual(making.once(path, {"op": "pieces"}, lambda _frame: None)[0]["code"], "error")
+
+
 if __name__ == "__main__":
     unittest.main()
