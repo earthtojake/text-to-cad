@@ -934,11 +934,10 @@ test('every view draws through the one GPU device: a view that goes leaves it an
   assert.deepEqual(errors, []);
 });
 
-// WebKit hands a page a context already lost when its GPU process cannot make one (short of memory, or restarting),
-// and can lose one again as it restores it: three's renderer throws on either (it reads the context's precision, which
-// a lost context answers null), once as the view starts and once in its own listener, uncaught. The view takes both
-// for the loss they are: it says so, throws nothing, and draws once it has a context.
-test('a context lost as it is made, or lost again as it is restored, is a loss the view waits out: no error escapes, and it draws again', async (t) => {
+// WebKit can lose a context again as it restores it (its GPU process short of memory, or restarting), and three's own
+// restore listener throws on it, uncaught: it reads the context's precision, which a lost context answers null. That is
+// no restoration: the view stays lost, nothing throws, and it draws again once the context is restored for good.
+test('a context lost again as it is restored throws nothing, and the view draws once it is restored for good', async (t) => {
   const origin = await serve(t, (url, root, response) => {
     if (url.pathname.endsWith('/api/v1/documents')) {
       response.setHeader('Content-Type', 'application/json');
@@ -951,52 +950,42 @@ test('a context lost as it is made, or lost again as it is restored, is a loss t
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => {
     window.Worker = undefined;
-    // Every WebGL context the page makes; the first is handed over lost.
     const contexts = [];
     window.cadContexts = contexts;
     for (const Canvas of [HTMLCanvasElement, OffscreenCanvas]) {
       const getContext = Canvas.prototype.getContext;
       Canvas.prototype.getContext = function (type, ...rest) {
         const context = getContext.call(this, type, ...rest);
-        if (context && /webgl/.test(type) && !contexts.includes(context)) {
-          contexts.push(context);
-          if (contexts.length === 1) context.getExtension('WEBGL_lose_context').loseContext();
-        }
+        if (context && /webgl/.test(type) && !contexts.includes(context)) contexts.push(context);
         return context;
       };
     }
-    // Once asked (`cadLoseOnRestore`), the device's context is lost again as it is restored: by a listener ahead of
-    // every other on its canvas, three's included.
+    // Once asked (`cadLoseOnRestore`), the context is lost again as it is restored: by a listener ahead of every
+    // other on its canvas, three's included.
     const { addEventListener } = EventTarget.prototype;
     const hooked = new WeakSet();
     EventTarget.prototype.addEventListener = function (type, ...rest) {
-      if (type === 'webglcontextrestored' && this instanceof OffscreenCanvas && !hooked.has(this)) {
+      if (type === 'webglcontextrestored' && !hooked.has(this)) {
         hooked.add(this);
         addEventListener.call(this, type, () => {
           if (!window.cadLoseOnRestore) return;
           window.cadLoseOnRestore = false;
-          this.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext();
+          window.cadLoseExtension.loseContext();
         });
       }
       return addEventListener.call(this, type, ...rest);
     };
   });
   await page.goto(`${origin}/`);
-  const pane = page.getByTestId('one');
-  const lost = pane.getByText('WebGL context was lost. Restoring the viewer...');
+  const lost = page.getByTestId('one').getByText('WebGL context was lost. Restoring the viewer...');
   const shown = () => page.waitForFunction(() => window.cadHarness?.a?.controller?.readState().loading === false
     && !!document.querySelector('[data-testid="one"] [aria-busy="false"] canvas'));
-
-  // Handed a lost context, the view says it lost it, and asks for another: a new device, which draws.
-  await lost.waitFor();
   await shown();
-  await lost.waitFor({ state: 'detached' });
-  assert.deepEqual(await page.evaluate(() => window.cadContexts.map(context => context.isContextLost())), [true, false]);
-  assert.equal(await page.evaluate(() => window.__cadGpuDevice().views), 1);
+  assert.equal(await page.evaluate(() => window.cadContexts.length), 1);
 
-  // The device's context lost, and lost again as it is restored: the view says so, and nothing throws.
+  // Lost, then lost again as it is restored: the view says it is lost, and nothing throws.
   await page.evaluate(() => new Promise(resolve => {
-    const context = window.cadContexts[1];
+    const context = window.cadContexts[0];
     // A lost context hands out no extension: the one taken now restores it later.
     const extension = window.cadLoseExtension = context.getExtension('WEBGL_lose_context');
     window.cadLoseOnRestore = true;
@@ -1004,18 +993,18 @@ test('a context lost as it is made, or lost again as it is restored, is a loss t
     context.canvas.addEventListener('webglcontextlost', () => {
       losses += 1;
       if (losses === 1) setTimeout(() => extension.restoreContext());
-      else resolve();
+      else setTimeout(resolve, 100);
     });
     extension.loseContext();
   }));
   await lost.waitFor();
   assert.deepEqual(errors, []);
 
-  // Restored for good: the same device draws the view again.
+  // Restored for good: the same context draws the view again.
   await page.evaluate(() => window.cadLoseExtension.restoreContext());
   await lost.waitFor({ state: 'detached' });
   await shown();
-  assert.equal(await page.evaluate(() => window.cadContexts.length), 2, 'no context is made for a restoration');
+  assert.equal(await page.evaluate(() => window.cadContexts.length), 1, 'no context is made for a restoration');
   assert.deepEqual(errors, []);
 });
 

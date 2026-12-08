@@ -51,22 +51,3 @@ test('superseding an environment terminates only pending work and permits a new 
   all[1].finish(); assert.equal((await next).identity, 'b');
   cache.dispose();
 });
-
-// A worker that could not make a WebGL context (a browser that gives a worker none, or one already lost: three's
-// renderer throws as it is made) costs the page nothing: it prepares the map itself, as a browser without worker WebGL
-// does, and asks no worker again.
-test('a worker that cannot prepare a map leaves it to the page, which asks no worker again', async t => {
-  const all = workers(t), cache = createStudioEnvironmentCache();
-  const made = [];
-  const page = { ...studio, createEnvironmentResource(renderer, configuration) {
-    made.push(configuration.key);
-    return { identity: configuration.key, texture: new THREE.Texture(), dispose() {} };
-  } };
-  const pending = cache.prepare(page, {}, { key: 'a' }, 256, new AbortController().signal);
-  all[0].onmessage({ data: { error: "null is not an object (evaluating 'e.getShaderPrecisionFormat(e.VERTEX_SHADER,e.HIGH_FLOAT).precision')" } });
-  assert.equal((await pending).identity, 'a');
-  assert.equal((await cache.prepare(page, {}, { key: 'b' }, 256)).identity, 'b');
-  assert.deepEqual(made, ['a', 'b']);
-  assert.equal(all.length, 1, 'no worker is asked after one failed');
-  cache.dispose();
-});

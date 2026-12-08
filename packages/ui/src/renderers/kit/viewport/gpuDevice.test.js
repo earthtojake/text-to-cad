@@ -102,18 +102,3 @@ test('a released view leaves the device and is never handed a frame', async () =
   assert.equal(canvas.shown.length, 0);
   assert.equal(device.viewCount, count - 1);
 });
-
-// A device whose context was lost as it was made is no browser without one: the view waits for the GPU
-// (`useViewerRuntime.js`) rather than make a second context of its own on it. Any other failure is such a browser.
-test('a device context lost as it is made is the caller\'s error; any other failure means no device', async () => {
-  const { webGlContextLostError } = await import('@cad/core/lib/viewer/webglSupport.js');
-  // A page with no device yet: this module's own (the tests above keep theirs through its grace).
-  const { acquireGpuDevice } = await import('./gpuDevice.js?no-device');
-  assert.throws(() => acquireGpuDevice(THREE, () => { throw webGlContextLostError(new TypeError('precision')); }),
-    { name: 'WebGlContextLostError' });
-  assert.equal(acquireGpuDevice(THREE, () => { throw new Error('no WebGL on an OffscreenCanvas'); }), null);
-  const device = acquireGpuDevice(THREE, fakeRenderer);
-  assert.ok(device, 'and a later device is made afresh');
-  device.createView(viewCanvas()).dispose();
-  await tick();
-});

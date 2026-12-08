@@ -19,9 +19,6 @@
 //
 // Where the browser cannot draw WebGL into an OffscreenCanvas or show a bitmap on a canvas, there
 // is no device (`acquireGpuDevice` returns null) and each viewport creates a renderer of its own.
-// A device whose context was lost as it was made is no such browser: that error is the caller's.
-
-import { isWebGlContextLostError } from "@cad/core/lib/viewer/webglSupport.js";
 
 const SWAPPED_FIELDS = [
   "toneMapping", "toneMappingExposure", "outputColorSpace", "localClippingEnabled", "clippingPlanes",
@@ -54,9 +51,7 @@ export function acquireGpuDevice(THREE, createRenderer) {
   let device;
   try {
     device = createGpuDevice(THREE, createRenderer);
-  } catch (error) {
-    // A GPU that could not make the device's context makes no other: the view waits for it (`useViewerRuntime.js`).
-    if (isWebGlContextLostError(error)) throw error;
+  } catch {
     return null;
   }
   shared = device;

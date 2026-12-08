@@ -5,9 +5,7 @@
 // change the cache key; size/fill/quality do.
 export function createStudioEnvironmentCache({ maxEntries = 3 } = {}) {
   const entries = new Map();
-  // Whether a worker here could not prepare one (a browser that gives a worker no WebGL context, or a lost one):
-  // the page prepares them itself from then on.
-  let worker = null, disposed = false, pending = null, workerFailed = false;
+  let worker = null, disposed = false, pending = null;
   function stop(error) {
     worker?.terminate(); worker = null;
     pending?.reject(error); pending = null;
@@ -48,20 +46,15 @@ export function createStudioEnvironmentCache({ maxEntries = 3 } = {}) {
       const identity = studio.environmentResourceIdentity(configuration, { size });
       if (entries.has(identity)) return entries.get(identity);
       let resource;
-      let read = null;
-      if (typeof OffscreenCanvas !== 'undefined' && typeof Worker !== 'undefined' && !workerFailed) {
-        try {
-          read = await pixels(configuration, size, signal);
-        } catch (error) {
-          if (signal?.aborted || error?.name === 'AbortError' || disposed) throw error;
-          workerFailed = true;
-        }
+      if (typeof OffscreenCanvas === 'undefined' || typeof Worker === 'undefined') {
+        // Compatibility path for browsers without worker WebGL. Still runs
+        // after the settings paint, but PMREM itself is synchronous there.
+        resource = studio.createEnvironmentResource(renderer, configuration, { size });
+      } else {
+        const read = await pixels(configuration, size, signal);
         signal?.throwIfAborted();
+        resource = studio.environmentResourceFromPixels(renderer, identity, read);
       }
-      // Compatibility path for browsers without worker WebGL, or whose worker could not prepare one. Still runs
-      // after the settings paint, but PMREM itself is synchronous there.
-      resource = read ? studio.environmentResourceFromPixels(renderer, identity, read)
-        : studio.createEnvironmentResource(renderer, configuration, { size });
       if (disposed || signal?.aborted) { resource.dispose(); throw new DOMException('Viewer closed', 'AbortError'); }
       entries.set(identity, resource);
       for (const [key, cached] of entries) {

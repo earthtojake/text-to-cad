@@ -1705,12 +1705,8 @@ however many views draw them. Pixels read back right after drawing (a screenshot
 `screenshotCapture.js`; a thumbnail, `kit/viewport/thumbnail.js`) come from the handle's
 `drawingCanvas`, the device's buffer. A released view that drew last shrinks that buffer to
 1×1, and the next view to draw sizes it. A lost device context is dispatched to every view's
-canvas, and a view made while it is lost says so until it is restored. A context lost again as
-it is restored is no restoration: three's own listener, which would throw on it, and every one
-after it skip it until the next. A context the browser hands over already lost (WebKit's, when its
-GPU process cannot make one) is a loss too, not a browser without a device: `useViewerRuntime`
-shows its lost state and asks again 1, 2 and 4 s apart, on a fresh device, before its card says
-the 3D view lost its graphics context, with Retry (core's `webGlContextLostError`). Render's environment cache is the device's (`look/studioEnvironmentCache.js`,
+canvas. A context lost again as it is restored is no restoration (WebKit's, its GPU process short of
+memory): a listener ahead of three's own, which would throw on it, stops it until the next. Render's environment cache is the device's (`look/studioEnvironmentCache.js`,
 `studioEnvironmentCacheFor`), released with it, so what the editor prepares is what Preview
 draws; a runtime never disposes an environment the device owns. Where the browser has no
 OffscreenCanvas WebGL or `bitmaprenderer`, there is no device and each viewport makes its own
