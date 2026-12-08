@@ -10,6 +10,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -315,6 +316,32 @@ class VersionTest(Drawn):
         self.service.scheduled()
         self.assertEqual(self.held(pieces.prefix(self.alice)), [])
 
+    def test_what_a_sweep_took_is_made_again_though_an_instance_still_knows_its_index(self) -> None:
+        first = self.commit("bracket.step", MODEL, shared=True)
+        self.make()
+        self.assertEqual(self.read("mesh", [mesh("part-a")], first), [b"mesh of part-a" + MODEL[:8]])  # its index read
+        self.service.call("DELETE", f"/api/documents/{first['id']}", token=self.token, headers=GUARD)
+        self.service.clock.now += self.service.store.grace + 60
+        self.service.scheduled()
+        self.assertEqual(self.held(pieces.prefix(self.alice)), [])
+        # The same bytes committed again, in an instance that read their index before the sweep: made again.
+        again = self.commit("bracket.step", MODEL, shared=True)
+        self.assertEqual([sent["request"]["arguments"]["what"] for _f, _a, sent in self.service.making],
+                         ["draw", "elements"])
+        self.assertEqual(self.read("mesh", [mesh("part-a")], again), [LATER])
+        self.make()
+        self.assertEqual(self.read("mesh", [mesh("part-a")], again), [b"mesh of part-a" + MODEL[:8]])
+        # And where nothing was committed since: a read that meets the pack gone asks again how things stand, so a
+        # visitor is told as of any document nothing was made of, and its owner's read starts it.
+        for key in self.held(pieces.prefix(self.alice)):
+            del self.service.s3.objects[(BUCKET, key)]
+        self.assertEqual(self.ask("mesh", [mesh("part-a")], again, token=None)["statusCode"], 501)
+        self.assertEqual(self.service.making, [])
+        self.assertEqual(self.read("elements", [mesh("part-a")], again), [LATER])
+        self.assertEqual(len(self.service.making), 2)
+        self.make()
+        self.assertEqual(self.read("mesh", [mesh("part-a")], again, token=None), [b"mesh of part-a" + MODEL[:8]])
+
     def test_an_accounts_deletion_takes_its_pieces_and_their_rows(self) -> None:
         self.commit("bracket.step", MODEL)
         self.make()
@@ -522,6 +549,33 @@ class SameTest(unittest.TestCase):
         self.assertEqual(pieces.kept(f"{'a' * 64}/{pieces.maker()}/0123/draw.pack"), ("a" * 64, True))
         self.assertEqual(pieces.kept(f"{'a' * 64}/{'0' * 16}/0123/draw.pack"), ("a" * 64, False))
         self.assertIsNone(pieces.kept("something/else"))
+
+
+class TemplateTest(unittest.TestCase):
+    def test_the_stack_lets_the_service_keep_and_read_what_it_draws_and_no_function_of_an_accounts_code(self) -> None:
+        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+
+        def resource(logical: str) -> str:
+            return re.search(rf"\n  {logical}:.*?\n(?=  \S|\S)", template, re.S).group(0)
+
+        policy = resource("TasksPolicy")
+        self.assertIn('Action: [s3:GetObject, s3:PutObject]\n            Resource: [!Sub '
+                      '"${Bucket.Arn}/accounts/*/derived/*", !Sub "${Bucket.Arn}/tmp/answers/*"]', policy)
+        self.assertIn('Action: s3:AbortMultipartUpload\n            Resource: !Sub "${Bucket.Arn}/tmp/answers/*"',
+                      policy)
+        self.assertTrue(pieces.prefix("a").startswith("accounts/a/derived/") and pieces.COMPOSED == "tmp/answers/")
+        # A build's document is committed by the finish function, which starts what its page draws: it knows the
+        # CAD functions as the API does.
+        finish = resource("Finish")
+        self.assertIn('BUILD_FUNCTION: !Sub "cad-fun-${Stage}-build"', finish)
+        self.assertIn('READ_FUNCTION: !Sub "cad-fun-${Stage}-read"', finish)
+        # The sweeper, which deletes them, lists and deletes under an account; a CAD function's one way out reaches
+        # none of them (it leaves what it made under its task's prefix, test_aws_tasks.py).
+        sweeper = resource("SweeperRole")
+        self.assertIn('Action: s3:DeleteObject\n                Resource: !Sub "${Bucket.Arn}/accounts/*"', sweeper)
+        self.assertNotIn("derived", resource("WorkBucketEndpoint"))
+        # A link's answer is read by a page from another origin, as a file's bytes are.
+        self.assertIn("AllowedMethods: [GET, HEAD, PUT]", resource("Bucket"))
 
 
 @unittest.skipUnless(LINUX and _libcad.library() is not None, "this checkout has no native library")

@@ -7,13 +7,16 @@ watched as every run is (``runs``): it is killed where the task is canceled or i
 it started. Then:
 
 * **built**: the model's ``.xbf`` (a model that declares none: the first document it declares) is written under the
-  task's prefix (``carry``), and the answer is ``{"built", "report", "left_out", "warm", "stderr"}``: ``built`` names
+  task's prefix (``carry``), and the answer is ``{"built", "report", "left_out", "warm", "stdout", "stderr"}``:
+  ``built`` names
   that file (``{"name", "bytes"}``), which the service commits with the module's code in one change, as the next
   version of the account's document of that name or as a new one (``tasks.Tasks.settle``: the task's result then
   says ``document`` in its place); ``report`` is what ``cad build --json`` printed for the model, each path of the
   run's folder by its name in the account (``runs``: a run's words name no place of the machine); ``left_out``
   names what else the build wrote (a file the model derives beside its ``.xbf``, a child model's document), which
-  this build does not keep;
+  this build does not keep; ``stdout`` is what the module printed as ``cad build`` shows it on a computer (the
+  run's output less the command's own JSON lines, which are ``report``), and ``stderr`` what the run wrote there
+  (its worker's words, and what the model's own call printed), each its end where it is long (``runs.tail``);
 * **failed**: the task's error is ``{"reason", "message", "error", "exit", "stdout", "stderr"}``: ``message`` is
   Python's own last line (``ValueError: Box width must be positive``), ``error`` the build's own words in full (the
   model's frames), ``stdout`` and ``stderr`` the end of what the run wrote. ``reason`` is ``failed``, or
@@ -127,20 +130,25 @@ def program(python: str, name: str, model: str | None) -> list[str]:
     return [python, "-P", "-m", "cad._internal.program", "--build", "--json", name, *([model] if model else [])]
 
 
+def _object(line: str) -> dict[str, Any] | None:
+    if not line.startswith("{"):
+        return None
+    try:
+        value = json.loads(line)
+    except ValueError:
+        return None
+    return value if isinstance(value, dict) and "ok" in value else None
+
+
 def _objects(text: str) -> list[dict[str, Any]]:
     """Each line of a run's output that is one JSON object: what ``cad build --json`` prints, among whatever a
     module prints itself."""
-    found = []
-    for line in text.splitlines():
-        if not line.startswith("{"):
-            continue
-        try:
-            value = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(value, dict) and "ok" in value:
-            found.append(value)
-    return found
+    return [value for value in map(_object, text.splitlines()) if value is not None]
+
+
+def _printed(text: str) -> str:
+    """What a module printed itself: a run's output less the lines ``cad build --json`` prints (``_objects``)."""
+    return "".join(line for line in text.splitlines(keepends=True) if _object(line.rstrip("\r\n")) is None)
 
 
 def _refusal(name: str, missing: list[str]) -> dict[str, Any]:
@@ -222,5 +230,5 @@ def run(scratch: Scratch, carry: Any, grant: Grant, request: dict[str, Any], *, 
         "built": {"name": own, "bytes": size},
         "report": report, "warm": report.get("fresh") is False,
         "left_out": [{"name": scratch.named(found), "bytes": found.stat().st_size} for found in left_out],
-        "stderr": tail(ran.stderr),
+        "stdout": tail(_printed(ran.stdout)), "stderr": tail(ran.stderr),
     }, None

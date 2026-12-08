@@ -185,6 +185,23 @@ def _index(store: Store, key: str) -> dict[str, Any] | None:
     return found
 
 
+class _Gone(Exception):
+    """A pack this instance read the index of is in the bucket no more (a sweep took it, with the bytes it was made
+    of, and a document names those bytes again): the index is forgotten, and the read asks again how things stand."""
+
+
+def _ranged(store: Store, pack: str, offset: int, length: int) -> bytes:
+    """``length`` bytes at ``offset`` of the pack; ``_Gone`` where the pack is none."""
+    try:
+        held = store.s3.get_object(Bucket=store.bucket, Key=pack, Range=f"bytes={offset}-{offset + length - 1}")
+    except Exception as error:  # noqa: BLE001
+        if error_code(error) not in ("404", "NoSuchKey", "NotFound"):
+            raise
+        _INDEXES.pop((store.bucket, pack.removesuffix(".pack") + ".json"), None)
+        raise _Gone(pack) from None
+    return held["Body"].read()
+
+
 def _words(error: dict[str, Any], name: str) -> tuple[str, str]:
     """A making's failure as a read refusing its document says it: ``error`` and ``hint``."""
     reason, said = error.get("reason"), error.get("json") if isinstance(error.get("json"), dict) else {}
@@ -201,11 +218,14 @@ def _words(error: dict[str, Any], name: str) -> tuple[str, str]:
     return f"{name} could not be read here: {error.get('message') or 'its reader failed'}", "open it again in a moment"
 
 
-def state(tasks: Any, account: str, sha: str, name: str, what: str) -> tuple[str, Any]:
+def state(tasks: Any, account: str, sha: str, name: str, what: str, sure: bool = False) -> tuple[str, Any]:
     """How ``what`` of the bytes ``sha`` read under ``name`` stands: ``("done", its index)`` (of an export, its
     key), ``("making", its task)``, ``("failed", (error, hint))`` or ``("none", None)``, where nothing makes it and
-    another making may be started."""
+    another making may be started. ``sure``: an index this instance read before is looked for again, since a sweep
+    may have taken it (what starts a making asks so; a read finds out as it reads the pack, ``_Gone``)."""
     key = folder(account, sha, name) + what
+    if sure and not what.startswith("export-") and _there(tasks.store, key + ".json") is None:
+        _INDEXES.pop((tasks.store.bucket, key + ".json"), None)
 
     def held() -> Any:
         return (key if _there(tasks.store, key) is not None else None) if what.startswith("export-") \
@@ -269,7 +289,7 @@ def ensure(tasks: Any, record: dict[str, Any]) -> list[str]:
     the tasks started."""
     own, started = record["files"][0], []
     for what in _drawn(record):
-        if state(tasks, record["account"], own["version"], own["name"], what)[0] == "none":
+        if state(tasks, record["account"], own["version"], own["name"], what, sure=True)[0] == "none":
             task = begin(tasks, record, what)
             if task is not None:
                 started.append(task["id"])
@@ -426,9 +446,7 @@ class _View:
                 list(pool.map(run, runs))
 
     def _range(self, pack: str, offset: int, length: int) -> bytes:
-        held = self.tasks.store.s3.get_object(Bucket=self.tasks.store.bucket, Key=pack,
-                                              Range=f"bytes={offset}-{offset + length - 1}")
-        return held["Body"].read()
+        return _ranged(self.tasks.store, pack, offset, length)
 
     # What ``derived.answered`` asks of a store.
 
@@ -498,11 +516,11 @@ def _composed(store: Store, pack: str, offset: int, length: int, after: int) -> 
     of the ``after`` names asked after it (the module's **An answer's size**)."""
     s3, bucket, key = store.s3, store.bucket, f"{COMPOSED}{uuid.uuid4().hex}"
     first, last, tail = offset - _LENGTH.size, offset + length - 1, _LATER * after
-    frame = s3.get_object(Bucket=bucket, Key=pack, Range=f"bytes={first}-{offset - 1}")["Body"].read()
+    frame = _ranged(store, pack, first, _LENGTH.size)
     if frame != _LENGTH.pack(length):
         raise RuntimeError("a pack's piece is not in its frame")
     if _LENGTH.size + length < _PART:
-        body = s3.get_object(Bucket=bucket, Key=pack, Range=f"bytes={first}-{last}")["Body"].read()
+        body = _ranged(store, pack, first, _LENGTH.size + length)
         s3.put_object(Bucket=bucket, Key=key, Body=body + tail, ContentType="application/octet-stream")
     else:
         upload = s3.create_multipart_upload(Bucket=bucket, Key=key, ContentType="application/octet-stream")["UploadId"]
@@ -552,20 +570,25 @@ def read(app: Any, request: Any, response: Any) -> None:
         return response.send_bytes(200, derived.answer(_Nothing(), kind, idents, most), "application/octet-stream")
     tasks = _tasks(app, "/api/derived")
     version = request.query.get("version") or own["version"]
-    until = tasks.clock() + making.WAIT_SECONDS
+    until, gone = tasks.clock() + making.WAIT_SECONDS, 0
     while True:
         view = _View(tasks, record, owner, version == own["version"])
         asked = making.Asked(view, Path(own["name"]), version, own["version"])
-        first = view.where(kind, idents[0]) if idents else None
-        long = first is not None and _LENGTH.size * len(idents) + first[2] > ANSWER_BYTES
-        if long and app.inline is None:
-            link = _composed(tasks.store, *first, len(idents) - 1)
-            return response.send_empty(307, [("location", link), ("cache-control", "no-store")])
         try:
+            first = view.where(kind, idents[0]) if idents else None
+            long = first is not None and _LENGTH.size * len(idents) + first[2] > ANSWER_BYTES
+            if long and app.inline is None:
+                link = _composed(tasks.store, *first, len(idents) - 1)
+                return response.send_empty(307, [("location", link), ("cache-control", "no-store")])
             view.fetch(kind, idents, most)
             body, carried, coming = derived.answered(view, kind, idents, most, asked)
         except making.Unmade as unmade:
             raise ApiError(422, unmade.error, unmade.hint) from None
+        except _Gone:
+            gone += 1
+            if gone > 2:  # an index whose pack is not there, written again meanwhile: not this read's to mend
+                raise
+            continue
         if carried or not coming or tasks.clock() >= until:
             return response.send_bytes(200, body, "application/octet-stream")
         tasks.sleep(0.25)

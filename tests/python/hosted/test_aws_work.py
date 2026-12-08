@@ -114,6 +114,10 @@ class BuildTest(Stubbed):
         self.assertEqual(sorted(report["files"]), ["robots/arm.step", "robots/arm.xbf"])
         self.assertNotIn(str(self.scratch.work), json.dumps(task))
         self.assertEqual(result["warm"], False)
+        # What the module printed is the build's stdout, as cad build shows it on a computer, less the command's
+        # own JSON lines, which are the report.
+        self.assertEqual(result["stdout"], "the module printed this\n")
+        self.assertEqual(result["stderr"], "")
         # A file the model derives beside its document is named, and not kept; what is no document is neither.
         self.assertEqual(result["left_out"], [{"name": "robots/arm.step", "bytes": 13}])
         self.assertEqual(set(task["timings"]), {"queued", "cold", "prepare", "run", "keep", "work", "settle"})

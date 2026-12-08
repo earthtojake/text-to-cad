@@ -107,8 +107,9 @@ Conditions:
 
 Resources:
   # --- the bucket ----------------------------------------------------------------------------------------------------
-  # accounts/<account>/blobs/<sha256>: each file's bytes, written once. site/: the static site CloudFront serves.
-  # deploy/: the function's packages. tmp/: what is kept a day (exports, uploads in a later stage).
+  # accounts/<account>/blobs/<sha256>: each file's bytes, written once. accounts/<account>/derived/: what a page draws
+  # of them (service/cad_fun/pieces.py). site/: the static site CloudFront serves. deploy/: the function's packages.
+  # tmp/: what is kept a day (what a task's function reads and leaves; an answer written for a link).
   Bucket:
     Type: AWS::S3::Bucket
     Properties:
@@ -1155,9 +1156,20 @@ Resources:
           - Effect: Allow
             Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
             Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+          # What a page draws of a document, and a document written as another file (service/cad_fun/pieces.py):
+          # kept under the account from what a task of the read function left, read by the API for a page's reads
+          # and by the links it signs; an answer too long for a function written for a day, in parts where it is
+          # copied out of what is kept. The sweeper deletes them, with the bytes they were made of.
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject]
+            Resource: [!Sub "${Bucket.Arn}/accounts/*/derived/*", !Sub "${Bucket.Arn}/tmp/answers/*"]
+          - Effect: Allow
+            Action: s3:AbortMultipartUpload
+            Resource: !Sub "${Bucket.Arn}/tmp/answers/*"
 
   # What settles a task as its invocation ends (cad_fun.tasks.finished): the API's own package and role, asked by
-  # Lambda alone, with each invocation's end. A task read meanwhile is settled by the API itself.
+  # Lambda alone, with each invocation's end. A task read meanwhile is settled by the API itself. It knows the CAD
+  # functions by their names, as the API does: a build's document committed here has what its page draws started.
   Finish:
     Type: AWS::Lambda::Function
     Condition: HasWork
@@ -1184,6 +1196,8 @@ Resources:
           FEED_TABLE: !Ref Feed
           TOKENS_TABLE: !Ref Tokens
           TASKS_TABLE: !Ref Tasks
+          BUILD_FUNCTION: !Sub "cad-fun-${Stage}-build"
+          READ_FUNCTION: !Sub "cad-fun-${Stage}-read"
           CODE_DIGEST: !Ref CodeDigest
 
   # The network: no gateway to the internet and no NAT, so nothing in it has a route out; the gateway endpoint for

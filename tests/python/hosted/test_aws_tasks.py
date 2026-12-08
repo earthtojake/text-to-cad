@@ -305,6 +305,7 @@ class LifeTest(unittest.TestCase):
         ident = self.service.started(self.token, BUILD)
         self.service.left(self.alice, ident, "done", files={"robots/arm.xbf": XBF}, result={
             "built": {"name": "robots/arm.xbf", "bytes": 3}, "warm": True, "stderr": "said",
+            "stdout": "..." + "p" * 20_000 + "\n",
             "report": {"ok": True, "parameters": "none"}, "left_out": [{"name": "robots/arm.step", "bytes": 13}, 7]})
         done = self.service.read(self.token, ident)
         self.assertEqual(done["state"], "done", done)
@@ -316,6 +317,8 @@ class LifeTest(unittest.TestCase):
         self.assertEqual({key: result[key] for key in ("report", "warm", "left_out", "stderr")},
                          {"report": {"ok": True, "parameters": "none"}, "warm": True, "stderr": "said",
                           "left_out": [{"name": "robots/arm.step", "bytes": 13}]})
+        # What the module printed, its end where it is long, and said cut where it was.
+        self.assertEqual(result["stdout"], "..." + "p" * 19_999 + "\n")
         # The document, committed as POST /api/documents commits one: the account's name of it, its file as the
         # bucket took it, by its SHA-256, and the module's code the API kept, its source.
         held = self.service.store.document(document["id"])

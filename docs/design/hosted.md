@@ -739,9 +739,11 @@ task starts (400, in the catalogue's words). `dst`, on an export, is a name in t
 exported file is then committed there as a document.
 
 *A result.* A build's is `{"document": {"id", "kind", "name", "location", "version", "new", "link"}, "report",
-"warm", "left_out", "stderr"}`: `document` is what it committed (`name` its own file's, `location` the account's
+"warm", "left_out", "stdout", "stderr"}`: `document` is what it committed (`name` its own file's, `location` the account's
 name of it, `new` whether the account named no document so before, `link` its page), and `report` is what `cad build
---json` prints for the model, its files by their names in the account. A verb's is `{"json", "files", "document"?,
+--json` prints for the model, its files by their names in the account.
+`stdout` is what the module printed, as `cad build` shows it on a computer on a build that succeeds (the run's output less the command's own JSON lines, which are `report`); it and `stderr` are each the last 20,000 characters of their stream, and begin with `...` where they were cut.
+A verb's is `{"json", "files", "document"?,
 "stderr"}`: `json` is the command's own answer, and each file it wrote (a snapshot's PNG, an export) is `{"name",
 "bytes", "url"}`, `url` a link that reads it from the bucket's temporary prefix for five minutes (signed at each
 read of the task, for a day); an export with a `dst` answers its `document` instead. A failure's `error` is `{"reason", "message", ...}`: `message` is Python's own last line or the

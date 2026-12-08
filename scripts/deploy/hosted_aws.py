@@ -36,8 +36,8 @@ address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once t
 given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
-a file, never a command's argument. ``delete`` empties the stack's bucket and its image repository and deletes the
-stack (never production's: its tables refuse it). A stage is ``staging``, ``production``, or a trial's own name, a
+a file, never a command's argument. ``delete`` empties the stack's bucket and its image repository, deletes the
+stack (never production's: its tables refuse it) and then the stage's origin secret. A stage is ``staging``, ``production``, or a trial's own name, a
 stack of its own that is deleted when the trial is done.
 
 CloudFormation takes 51,200 bytes of a template sent with a request (``TEMPLATE_BYTES``) and 1 MB of one read from
@@ -469,12 +469,20 @@ def delete(stage: str) -> None:
     found = outputs(stage)
     if found is None:
         print(f"there is no stack {stack(stage)}")
-        return
-    aws("s3", "rm", f"s3://{found['Bucket']}", "--recursive", "--only-show-errors")
-    _empty_repository(stage)
-    aws("cloudformation", "delete-stack", "--stack-name", stack(stage))
-    aws("cloudformation", "wait", "stack-delete-complete", "--stack-name", stack(stage))
-    print(f"deleted {stack(stage)}")
+    else:
+        aws("s3", "rm", f"s3://{found['Bucket']}", "--recursive", "--only-show-errors")
+        _empty_repository(stage)
+        aws("cloudformation", "delete-stack", "--stack-name", stack(stage))
+        aws("cloudformation", "wait", "stack-delete-complete", "--stack-name", stack(stage))
+        print(f"deleted {stack(stage)}")
+    # The origin secret the deploy made, which no stack owns: gone with the stage, and where a stack was deleted
+    # without it. What ``secrets`` put under the stage's path is the operator's, and stays.
+    name = f"/cad-fun/{stage}/origin-secret"
+    gone = aws("ssm", "delete-parameter", "--name", name, check=False)
+    if gone.returncode == 0:
+        print(f"deleted {name}")
+    elif "ParameterNotFound" not in gone.stderr:
+        raise SystemExit(f"{name} was not deleted (ssm delete-parameter refused)")
 
 
 def _boto3():

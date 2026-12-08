@@ -77,7 +77,7 @@ curl -H "Authorization: Bearer $(cat tmp/token)" "<Address>/api/home?place=recen
 $operator seed --stage staging --account <account> --document <id> part.step    # its next version
 npm run build:web && npm run build -w @cad/mcp
 $operator site --stage staging                           # the static site built for the stage, put in its bucket
-scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack deleted
+scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack and its origin secret deleted
 ```
 
 An operator's commands (reports, takedowns, suspensions, and the record of each), on credentials with the stack's

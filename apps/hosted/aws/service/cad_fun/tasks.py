@@ -205,6 +205,13 @@ def _text(value: Any, most: int = 20_000) -> str:
     return value[-most:] if isinstance(value, str) else ""
 
 
+def _wrote(value: Any, most: int = 20_000) -> str:
+    """The end of what a run wrote on a stream, as its function bounded it (``work.runs.tail``: ``...`` leads
+    where it was cut), and bounded again here, the same way, whatever a function says."""
+    text = value if isinstance(value, str) else ""
+    return text if len(text) <= most + 3 else "..." + text[-most:]
+
+
 class Tasks:
     """The tasks of every account (the module): started, read and settled by the service, run by the CAD functions.
     ``invoke(function, account, payload)`` asks a CAD function to run a task, without waiting for it."""
@@ -465,7 +472,7 @@ class Tasks:
                 "report": report, "warm": said.get("warm") is True,
                 "left_out": [{"name": _text(each.get("name"), 500), "bytes": each.get("bytes")} for each in left[:100]
                              if isinstance(each, dict) and isinstance(each.get("bytes"), int)],
-                "stderr": _text(said.get("stderr"))}
+                "stdout": _wrote(said.get("stdout")), "stderr": _wrote(said.get("stderr"))}
 
     def _read(self, account: str, ident: str, request: dict[str, Any], said: dict[str, Any]) -> dict[str, Any]:
         """A read's result: the command's answer, and each file it names, as S3 holds it under the task's prefix
@@ -474,7 +481,7 @@ class Tasks:
         if len(listed) > MAX_FILES:
             raise _Refused({"reason": "too_large", "message": f"the {request.get('kind', 'task')} wrote "
                             f"{len(listed)} files: a task answers {MAX_FILES} at most"})
-        result: dict[str, Any] = {"json": said.get("json"), "files": [], "stderr": _text(said.get("stderr"))}
+        result: dict[str, Any] = {"json": said.get("json"), "files": [], "stderr": _wrote(said.get("stderr"))}
         names = []
         for each in listed:
             try:
