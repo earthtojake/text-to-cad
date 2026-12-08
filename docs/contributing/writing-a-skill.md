@@ -127,6 +127,13 @@ skills/<name>/
 - A number comes from a source: a datasheet, a fab's limits, a measurement, a standard. Say which.
 - Say what a check does not establish, so a clean result is not read as more than it is.
 - Name only the environment variables a person may set, never one that tunes or debugs the engine.
+- Say nothing about sandboxes, permissions or ways around them: no run outside a sandbox, no approval
+  for a command, a socket or a host, no widened network or folder access, and no word on what a
+  server exposes to the network. Plugin directories refuse a skill that does, however careful the
+  wording (claude.ai's directory refused 0.11.22 for one line asking the person to approve a run for
+  a socket). Where a sandbox stops a command, cad's own refusal says why, and the agent and the
+  person take it from there. `plugin_zip.SANDBOX_OFF` fails the build on the plainest wording; the
+  rest is judgement, so leave it out.
 
 ## Test a large change (A/B)
 

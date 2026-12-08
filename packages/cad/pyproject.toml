@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cad"
-version = "0.11.22"
+version = "0.11.23"
 description = "CAD models as Python: the library a model imports, built into documents (.xbf) and the STEP, GLB, STL, 3MF and DXF they declare, with the CAD kernel as its build123d extra; and the cad command, its server and the viewer."
 readme = "README.md"
 license = "MIT"
@@ -57,7 +57,8 @@ build123d = [
   # `Vertex.__hash__`, and its memo wraps the kernel's constructors and reads their arguments BY
   # POSITION. A minor release is free to reorder those signatures or rename those choke points, and
   # the failure mode is silent: a patch that no longer matches simply stops applying. Raise the
-  # ceiling deliberately, after re-running the suite against the new minor.
+  # ceiling deliberately, after re-running the suite against the new minor, with the line the memo
+  # refuses any other than (`cad.engine.kernel.memo.BUILD123D`: a build123d installed past this pin).
   "build123d>=0.13.0,<0.14",
   # The library imports OCP directly for STEP/XCAF, topology and BREP work. Match build123d's
   # non-VTK provider: the library does not import VTK or cadquery, and this keeps the optional

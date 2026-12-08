@@ -33,6 +33,8 @@ function abortError() {
 const DRAWING_RETRY_MAX_MS = 5000;
 // The longest an engine document's 202 (the engine still reading it) may have the client wait.
 const ENGINE_RETRY_MAX_MS = 5000;
+// The longest an unchanged catalog goes unread by the poll; a change, or the page shown again, brings it back to the interval.
+const POLL_BACKOFF_MAX_MS = 30_000;
 
 /** `ms` of waiting that `signal` ends early, as an AbortError. */
 function pause(ms, signal) {
@@ -285,20 +287,27 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     if (pollTimer !== null) clearTimeout(pollTimer);
     pollTimer = null;
   }
+  // The wait before the next poll: the interval while the catalog changes, doubled (up to a cap) by each poll that
+  // finds it as it was, and the interval again when it changes, a view asks for a read, or a subscriber arrives.
+  let pollDelay = pollIntervalMs;
+  const pollCap = Math.max(pollIntervalMs, POLL_BACKOFF_MAX_MS);
   function schedulePoll() {
     if (disposed || !listeners.size || pollTimer !== null || !(pollIntervalMs > 0)) return;
     pollTimer = setTimeout(async () => {
       pollTimer = null;
-      // Keep the original interval cadence; a slow request is shared by refresh.
-      schedulePoll();
-      if (!shouldPoll()) return;
+      // The next poll is set once this one has read what it reads (a request is bounded by its timeout).
+      if (!shouldPoll()) { schedulePoll(); return; }
+      const before = { entries: snapshot.entries, catalogRevision: snapshot.catalogRevision };
       // Read again the files on screen.
       const files = activeFiles.size ? [...activeFiles.keys()] : [preferredFile];
       for (const file of files) {
         if (disposed || !listeners.size) break;
         try { await refresh({ file, markRefreshing: false }); } catch { /* snapshot reports connection failures */ }
       }
-    }, pollIntervalMs);
+      const unchanged = snapshot.entries === before.entries && snapshot.catalogRevision === before.catalogRevision;
+      pollDelay = unchanged ? Math.min(pollDelay * 2, pollCap) : pollIntervalMs;
+      schedulePoll();
+    }, pollDelay);
   }
 
   // Where each document a view reads is read (its kind's API, `/api/v1/documents/<kind>/<id>`), by
@@ -329,12 +338,18 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       if (disposed) throw new Error('This CAD client has been disposed.');
       listeners.add(listener);
       if (listeners.size === 1) {
+        pollDelay = pollIntervalMs;
         void refresh().catch(() => {});
         schedulePoll();
       }
       return () => { listeners.delete(listener); if (!listeners.size) stopPolling(); };
     },
-    refresh,
+    // A read a view asks for (the page shown again, a build ended) starts the poll's cadence over.
+    refresh(options) {
+      pollDelay = pollIntervalMs;
+      if (pollTimer !== null) { stopPolling(); schedulePoll(); }
+      return refresh(options);
+    },
     async resolveEntry(path, { signal } = {}) {
       preferredFile = path;
       let entry = rowOf(snapshot.entries, path);
