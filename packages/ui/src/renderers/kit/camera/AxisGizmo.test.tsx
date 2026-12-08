@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AxisGizmo from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
 import { useNavigationGizmo, useShowGrid } from '../../../../dist/renderers/kit/camera/useNavigationGizmo.js';
-import { displaySections, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
+import { displaySections, keptInSettings, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
 import { ViewerMobileContext } from '../../../../dist/file-viewer/responsive.js';
 import { createViewPlaneOrientationStore } from './viewportCameraKit.js';
 
@@ -160,4 +160,11 @@ it('the grid: off until the person\'s settings say otherwise, a change shown at 
   act(() => result.current!.onChange(false));
   expect([result.current?.value, grid.update.mock.calls.at(-1)]).toEqual([false, [false]]);
   expect(renderHook(() => useShowGrid(undefined)).result.current).toBeNull();
+});
+
+test('Display leaves to Settings the person\'s rows the host keeps', () => {
+  expect([...keptInSettings(null)]).toEqual([]);
+  expect([...keptInSettings({ background: { value: 'system' } })]).toEqual([]);
+  expect([...keptInSettings({ background: { value: 'system', update() {} }, navigationGizmo: { value: 'axes', onChange() {} },
+    showGrid: { value: true, onChange() {} } })]).toEqual(['background', 'navigation', 'grid']);
 });

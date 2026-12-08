@@ -293,6 +293,11 @@ The person's own settings, in one dialog (`navigation/SettingsDialog.jsx`, its r
   file's view in this tab, put back by Reset. **Below it, the person's**: the same in every file and every CAD view,
   kept in their settings (`settings.json`, beside the language), never touched by Reset, in the order Background,
   Navigation, Show grid. Why: a person can tell at a glance which choices follow them and which stay with the file.
+- **Where the host keeps a person's row, Settings holds it and the card leaves it out** (`keptInSettings`): Settings'
+  Model view has the Background, Navigation and Show grid the host keeps, and a setting is never in two places. With a
+  host that keeps all three (`CadViewer`: the viewer and the CAD app), the card is the file's own rows alone, and a file
+  with none (a drawing, a schematic) has no Display button. The table below is the card without such a host. Why: one
+  place for each choice, and the card stays about the file.
 
   | File | The file's rows | The person's rows |
   |---|---|---|

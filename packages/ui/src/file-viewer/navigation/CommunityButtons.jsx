@@ -15,9 +15,9 @@ import { useFollow } from "./NavbarLinks.jsx";
 export function DonateMark(props) {
   return <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"
     strokeLinejoin="round" aria-hidden="true" data-donate-mark="" {...props}>
-    <path d="M3 8h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z" />
-    <path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16" />
-    <path d="M9.5 16.5s-2.75-1.6-2.75-3.35a1.45 1.45 0 0 1 2.75-.75 1.45 1.45 0 0 1 2.75.75c0 1.75-2.75 3.35-2.75 3.35Z" fill="currentColor" strokeWidth={1} />
+    <path d="M3 6h13v7a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5Z" />
+    <path d="M16 8h1.5a2.5 2.5 0 0 1 0 5H16" />
+    <path d="M9.5 14.5s-2.75-1.6-2.75-3.35a1.45 1.45 0 0 1 2.75-.75 1.45 1.45 0 0 1 2.75.75c0 1.75-2.75 3.35-2.75 3.35Z" fill="currentColor" strokeWidth={1} />
   </svg>;
 }
 
