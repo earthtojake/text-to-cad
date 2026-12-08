@@ -114,6 +114,10 @@ test("a field is cut through its own planes and caps its own cut: no stencil ove
   assert.equal(field.material.uniforms.uClipCount.value, 1);
   assert.equal(field.children.length, 0, "no stencil");
   assert.equal(stage.getObjectByName("Section fill"), undefined);
+  // Its cap takes the view's Part colours as a stencilled cap does.
+  assert.equal(scene.capColors(), "section");
+  clip.sync(scene, { enabled: true, axis: "z", at: 2, partColors: true });
+  assert.equal(scene.capColors(), "parts");
   clip.dispose();
   scene.dispose();
 });

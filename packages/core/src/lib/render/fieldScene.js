@@ -22,6 +22,7 @@
 
 import { PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_HIGHLIGHT_BLEND } from "../viewer/partHighlight.js";
 import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
+import { SECTION_CAP_COLOR } from "../viewer/sectionCaps.js";
 import { SURFACE_BRDFS } from "../viewer/surfaceBrdf.js";
 import { resolveMaterialFillBaseColor } from "../viewer/surfaceMaterials.js";
 import { selectionColorsFor } from "../viewportTheme.js";
@@ -234,6 +235,8 @@ uniform float uLift;
 uniform float uFlat;
 uniform float uEdges;
 uniform vec3 uEdgeColor;
+uniform float uCapSection;
+uniform vec3 uCapColor;
 ${EDGE}`;
 export const FIELD_LIT_FRAGMENT = Object.freeze([
   // The view position is the marched point's, not a varying of the triangle that covers the view.
@@ -247,7 +250,9 @@ export const FIELD_LIT_FRAGMENT = Object.freeze([
   float fieldInk = uEdges > 0.5 ? fieldEdge(fieldPoint, fieldNormal) : 0.0;
   vViewPosition = -(uSceneToView * vec4(fieldPoint, 1.0)).xyz;
   fieldNormal = normalize(mat3(uSceneToView) * fieldNormal);`],
-  ["vec4 diffuseColor = vec4( diffuse, opacity );", `vec4 diffuseColor = vec4( uSurface[fieldShape % ${FIELD_SURFACE_SLOTS}], opacity );`],
+  // A cut (Clip's cap) in the one section colour, unless Part colours are on: then in its body's, as every surface is.
+  ["vec4 diffuseColor = vec4( diffuse, opacity );",
+    `vec4 diffuseColor = vec4( fieldCut && uCapSection > 0.5 ? uCapColor : uSurface[fieldShape % ${FIELD_SURFACE_SLOTS}], opacity );`],
   // A section cuts the field along its ray (`fieldClipped`), never the triangle.
   ["#include <clipping_planes_fragment>", ""],
   // The look's lift: a trace of the surface's own colour (`surfaceLook.js`).
@@ -435,6 +440,8 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uFlat: { value: 0 },
     uEdges: { value: 0 },
     uEdgeColor: { value: new THREE.Color(EDGE_INK) },
+    uCapSection: { value: 1 },
+    uCapColor: { value: new THREE.Color(SECTION_CAP_COLOR) },
     uSurface: { value: SURFACES.map((rgb) => new THREE.Vector3(...rgb)) },
     uFieldHidden: { value: 0 },
     ...fieldClipUniforms(THREE)
@@ -678,9 +685,18 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       clock.uniform.value = seconds;
       return true;
     },
-    /** A section's planes (three's, the scene's coordinates): the field is cut by them, and capped where one cuts its solid. */
-    setClipPlanes(planes) {
+    /**
+     * A section's planes (three's, the scene's coordinates): the field is cut by them, and capped where one cuts its
+     * solid, the cap in the one section colour unless the view's `clip` has Part colours on (then in its body's).
+     * @param {object[]} planes @param {{ partColors?: boolean } | null} [clip]
+     */
+    setClipPlanes(planes, clip = null) {
       clipPlanes = Array.isArray(planes) ? planes : [];
+      uniforms.uCapSection.value = clip?.partColors === true ? 0 : 1;
+    },
+    /** Whether the cut is drawn in its body's colour (Part colours) or the section colour. */
+    capColors() {
+      return uniforms.uCapSection.value > 0.5 ? "section" : "parts";
     },
     /**
      * Wear the look the host resolved (`viewer/surfaceLook.js`'s, as a mesh file's bodies wear it): each body the

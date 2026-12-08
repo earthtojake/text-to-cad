@@ -437,6 +437,18 @@ test('Clip cuts gsl\'s ball by one plane, and the field caps its own cut', async
   const box = drawnBox(cut);
   assert.ok(covered(cut) > whole * 0.3, `the lower half and its cap are drawn: ${covered(cut)} of ${whole}`);
   assert.notDeepEqual(pixel(cut, box.x, box.y), pixel(cut, 12, 12), 'the middle of what is left is the cap, not the stage');
+  // The cap takes Clip's Part colours as a stencilled cap does, the setting the menu shows: on, its body's colour (the
+  // neutral grey of a body with none); off, the one section colour, orange.
+  await pane.getByRole('button', { name: 'Clip', exact: true }).click();
+  await pane.locator('[data-clip-axis]').click();
+  const shown = await page.locator('[data-clip-part-colors]').getAttribute('aria-checked');
+  await page.keyboard.press('Escape');
+  const orange = image => { const [red, , blue] = pixel(image, box.x, box.y); return red > blue + 60; };
+  assert.equal(orange(cut), shown === 'false', `the cap is drawn as the menu says (${shown}): ${pixel(cut, box.x, box.y)}`);
+  for (const partColors of [false, true]) {
+    await page.evaluate(next => window.cadHarness.a.controller.setDisplaySettings(next), { clip: { enabled: true, axis: 'z', partColors } });
+    await waitFor(async () => orange(await capture(page)) === !partColors, `Part colours ${partColors ? 'on' : 'off'}`);
+  }
   assert.deepEqual(errors, []);
 });
 

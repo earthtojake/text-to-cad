@@ -53,6 +53,13 @@ test("a field takes a section and is capped only where its library can say what 
   assert.equal(drawn(scene).material.uniforms.uClipCount.value, 0);
   const older = buildFieldScene(THREE, payload({ entry: { march: "gsl_march" } }));
   assert.doesNotMatch(drawn(older).userData.depthMaterial.fragmentShader, /#define FIELD_CAPS/);
+  // The cap: the one section colour (sectionCaps.js's) unless the view's Part colours are on.
+  const plane = [new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)];
+  assert.equal(scene.capColors(), "section", "as built");
+  assert.equal(`#${drawn(scene).material.uniforms.uCapColor.value.getHexString(THREE.SRGBColorSpace)}`, "#e9a451");
+  const capped = clip => { scene.setClipPlanes(plane, clip); return scene.capColors(); };
+  assert.deepEqual([capped({ partColors: true }), capped({ partColors: false }), capped({ enabled: true }), capped(null)],
+    ["parts", "section", "section", "section"]);
 });
 
 // A renderer as a pick meets it: what it was asked to draw, and the two texels the pick shader would write
@@ -231,7 +238,7 @@ test("a field is three's physical material over the marched surface: every repla
   assert.ok(shader.fragmentShader.startsWith("precision highp sampler3D;\n#define FIELD_CAPS\n// the library"));
   assert.match(shader.fragmentShader, /fieldSurface\(fieldPoint, fieldNormal, fieldDirection, fieldShape\);/);
   assert.match(shader.fragmentShader, /vec3 normal = fieldNormal;/);
-  assert.match(shader.fragmentShader, /vec4 diffuseColor = vec4\( uSurface\[fieldShape % 32\], opacity \);/);
+  assert.match(shader.fragmentShader, /vec4 diffuseColor = vec4\( fieldCut && uCapSection > 0\.5 \? uCapColor : uSurface\[fieldShape % 32\], opacity \);/);
   assert.doesNotMatch(shader.fragmentShader, /#include <(clipping_planes_fragment|normal_fragment_begin)>/);
   assert.doesNotMatch(shader.fragmentShader, /varying vec3 vViewPosition;/);
   assert.match(shader.vertexShader, /gl_Position = vec4\( position\.xy, 0\.0, 1\.0 \);/);
