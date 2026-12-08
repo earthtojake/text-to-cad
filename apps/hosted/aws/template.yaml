@@ -903,8 +903,9 @@ Resources:
       RetentionInDays: 14
 
   # What a handshake and a watch read (who is asking: a personal token, whose last use it notes, an access token, a
-  # session, an account's suspension; the account's documents and its feed), the connections it keeps, and a message
-  # said to a connection of this API's. No secret: a handshake needs none.
+  # session, an account's suspension; the account's documents and its feed), the account's requests it counts (the
+  # codes table, as the API function does), the connections it keeps, and a message said to a connection of this
+  # API's. Of the stage's secrets, the origin secret alone: a handshake without it did not come through CloudFront.
   EventsRole:
     Type: AWS::IAM::Role
     Condition: HasCode
@@ -936,6 +937,12 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:UpdateItem  # a personal token's last use
                 Resource: !GetAtt Tokens.Arn
+              - Effect: Allow
+                Action: [dynamodb:UpdateItem, dynamodb:PutItem]  # the account's requests counted (limits)
+                Resource: !GetAtt Codes.Arn
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/origin-secret"
               - Effect: Allow
                 Action: dynamodb:BatchGetItem  # the documents a watch names, read together
                 Resource: !GetAtt Documents.Arn
@@ -977,6 +984,7 @@ Resources:
           SESSIONS_TABLE: !Ref Sessions
           CODES_TABLE: !Ref Codes
           OAUTH_TABLE: !Ref OAuth
+          ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret
           ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
           MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
 

@@ -186,15 +186,16 @@ credential of it is taken; the sweeper deletes the rest (**Deletion and the swee
 **Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
 `github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
 `scripts/deploy/hosted_aws.py secrets` from the environment, and `origin-secret`, a random value the deploy makes once a
-stage and passes to the stack as the `NoEcho` parameter `OriginSecret`, which CloudFront sends the HTTP API as
-`x-cad-origin-secret`. The function reads them once an instance, at its first need of them; a provider without both of
-its secrets is not offered, and no code is mailed without the key. Nothing secret is in the stack's outputs, the
-function's environment, the package, a log or the repository. A failed read breaks only what needs a secret (a
-provider's round trip, a code mailed: `500`), but the origin secret every request is checked against is one of them,
-so while they cannot be read every route answers 503, to be asked again. The service's origins (`ORIGIN`, the
-authorization server's issuer, and `MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`,
-which the deploy script sets to CloudFront's address, or to `https://<Domain>` with `--domain` (the stack's own
-default, where `Origin` is empty: **A stage's own domain**).
+stage and passes to the stack as the `NoEcho` parameter `OriginSecret`, which CloudFront sends both APIs as
+`x-cad-origin-secret`. The function reads them once an instance, at its first need of them (the events function, which
+signs no one in, reads `origin-secret` alone, `ORIGIN_SECRET_PARAMETER`); a provider without both of its secrets is not
+offered, and no code is mailed without the key. Nothing secret is in the stack's outputs, the function's environment,
+the package, a log or the repository. A failed read breaks only what needs a secret (a provider's round trip, a code
+mailed: `500`), but the origin secret every request is checked against is one of them, so while they cannot be read
+every route answers 503, to be asked again. The service's origins (`ORIGIN`, the authorization server's issuer, and
+`MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`, which the deploy script sets to
+CloudFront's address, or to `https://<Domain>` with `--domain` (the stack's own default, where `Origin` is empty: **A
+stage's own domain**).
 
 ## The event socket
 
@@ -997,7 +998,8 @@ and deletes an account's rows, each table by its key or index, its bytes under `
 calls itself again, and nothing else), and the hourly rule that calls it; the event socket's section: the WebSocket
 API, its three routes and its stage, the events function, the connections table, the feed table's stream and the
 publisher it calls, each function with a log and a role of its own (the events function's reads who is asking as the
-API function does, and holds no secret); the CAD functions' section, marked apart: the image's repository and the
+API function does, counts the account's requests as it does, and holds the origin secret alone); the CAD functions'
+section, marked apart: the image's repository and the
 tasks table (both there from the first step), what the API function may do for a task (ask either function, and
 sign, read and clear what is under a task's prefix; a task's commit is the API's own), and, once the stack is given
 an image (`ImageUri`): the `finish` function, the network (a VPC, two private subnets, one route table, the gateway

@@ -55,7 +55,7 @@ from cad._viewer.url_norm import request_pathname, request_query
 from . import tasks
 from .app import Facts, HostedApp
 from .auth.routes import Auth
-from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secrets_of, settings_of
+from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secret_of, secrets_of, settings_of
 from .auth.store import AuthTables, Table
 from .limits import Limits
 from .moderation import Moderation
@@ -229,14 +229,18 @@ def deletion_of(function: Any, name: str) -> Callable[[str], None]:
 
 
 def _settings(environ, ssm_of):
-    """Sign-in's settings, its secrets read from SSM once, at their first need (none where ``SECRETS_PATH`` is not
-    set)."""
+    """Sign-in's settings, its secrets read from SSM once, at their first need: those under ``SECRETS_PATH``; else
+    (the events function, which signs no one in) the origin secret alone, ``ORIGIN_SECRET_PARAMETER``; else none."""
     held: list[Settings] = []  # an instance answers one request at a time
 
     def settings() -> Settings:
         if not held:
-            path = environ.get("SECRETS_PATH", "")
-            held.append(settings_of(secrets_of(ssm_of(), path) if path else {}))
+            path, origin_secret = environ.get("SECRETS_PATH", ""), environ.get("ORIGIN_SECRET_PARAMETER", "")
+            if path:
+                held.append(settings_of(secrets_of(ssm_of(), path)))
+            else:
+                held.append(Settings(origin_secret=(secret_of(ssm_of(), origin_secret) or None) if origin_secret
+                                     else None))
         return held[0]
 
     return settings

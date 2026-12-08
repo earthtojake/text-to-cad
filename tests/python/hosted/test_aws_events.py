@@ -8,16 +8,19 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import re
 import unittest
 from typing import Any
 
 from tests.python.hosted.aws_fakes import MESSAGE_BYTES, ClientError, FakeSockets
 from tests.python.hosted.aws_service import FACTS, VOUCH, Service, payload
+from tests.python.support.paths import REPO_ROOT
 
 from cad._viewer.home import parse_place
 from cad_fun import events
 from cad_fun.app import Facts, HostedApp
 from cad_fun.event_socket import LIFE, SOCKET_SAYS, Connections, EventSocket, messages
+from cad_fun.function import _settings
 from cad_fun.publisher import Publisher
 
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
@@ -198,6 +201,40 @@ class HandshakeTest(unittest.TestCase):
                 self.assertIn("not the service's", json.loads(answered["body"])["error"])
         self.assertEqual(service.connect(direct=True)[1]["statusCode"], 403)  # before who is asking
         self.assertEqual(service.api.open, set())
+
+    def test_the_events_function_reads_the_origin_secret_alone_and_may_count_what_it_admits(self) -> None:
+        # Its environment names the one parameter, not sign-in's path: the handshake's gate has the secret to hold
+        # it to, and nothing else of the stage's secrets is the function's.
+        class Ssm:
+            class exceptions:
+                class ParameterNotFound(Exception):
+                    pass
+
+            def __init__(self, held: dict[str, str]) -> None:
+                self.held, self.asked = held, []
+
+            def get_parameter(self, Name: str, WithDecryption: bool) -> dict[str, Any]:
+                self.asked.append((Name, WithDecryption))
+                if Name not in self.held:
+                    raise self.exceptions.ParameterNotFound(Name)
+                return {"Parameter": {"Name": Name, "Value": self.held[Name]}}
+
+        name = "/cad-fun/staging/origin-secret"
+        ssm = Ssm({name: "vouched"})
+        settings = _settings({"ORIGIN_SECRET_PARAMETER": name}, lambda: ssm)()
+        self.assertEqual((settings.origin_secret, settings.github, settings.code_key), ("vouched", False, None))
+        self.assertEqual(ssm.asked, [(name, True)])
+        self.assertIsNone(_settings({"ORIGIN_SECRET_PARAMETER": name}, lambda: Ssm({}))().origin_secret)
+        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        function = re.search(r"\n  Events:\n.*?\n  (?=\S)", template, re.S).group(0)
+        self.assertIn("ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret", function)
+        self.assertNotIn("SECRETS_PATH", function)
+        role = re.search(r"\n  EventsRole:\n.*?\n  (?=\S)", template, re.S).group(0)
+        self.assertEqual(re.findall(r"ssm:\w+", role), ["ssm:GetParameter"])
+        self.assertRegex(role, r"Action: ssm:GetParameter\n\s+Resource: .*"
+                               r":parameter/cad-fun/\$\{Stage\}/origin-secret\"")
+        # What admits a handshake counts the account's requests, as the API function does, in the codes table.
+        self.assertRegex(role, r"Action: \[dynamodb:UpdateItem, dynamodb:PutItem\].*\n\s+Resource: !GetAtt Codes.Arn")
 
     def test_an_address_names_nothing_but_the_token(self) -> None:
         service = Sockets()
