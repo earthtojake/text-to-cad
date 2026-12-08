@@ -344,11 +344,11 @@ class Stopped(unittest.TestCase):
                       f"open({str(told)!r}, 'w').write(str(g.pid)); time.sleep(600)")
             with self.assertRaises(subprocess.TimeoutExpired):
                 run([sys.executable, "-c", script], 5.0)
-            grandchild = int(told.read_text())
+            grandchild = int(told.read_text(encoding="utf-8"))
 
             def gone() -> bool:
                 try:
-                    state = Path(f"/proc/{grandchild}/stat").read_text().split(")")[-1].split()[0]
+                    state = Path(f"/proc/{grandchild}/stat").read_text(encoding="utf-8").split(")")[-1].split()[0]
                     return state in ("Z", "X")
                 except OSError:
                     try:

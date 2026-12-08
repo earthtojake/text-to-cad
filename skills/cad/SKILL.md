@@ -1,6 +1,6 @@
 ---
 name: cad
-description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. Also writes GSL implicit models (`.gsl`) and answers questions about one (mass, walls, clearances, interference, slider ranges) by querying the field. Not for robot descriptions, which the robot-simulation skill writes.
+description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. Not for robot descriptions, which the robot-simulation skill writes.
 license: MIT
 metadata:
   repository: earthtojake/text-to-cad
@@ -28,7 +28,6 @@ Files are exports, written when asked.
 | See a model, a view or a pose | `cad model snapshot <id> out.png` | [Snapshots](references/snapshot-review.md) |
 | Articulate a mechanism, find joint limits | build123d joints in the body; `cad model ranges <id>` | [Kinematics](references/kinematics.md) |
 | Explode, reveal or showcase a model | `animation()` in the body | [Animation](references/animation.md) |
-| Write or change a GSL implicit model (`.gsl`), where one is asked for; or a lattice, an infill or a blended organic shape | A `.gsl` with `@scene(size)`; after every edit its picture, `bounds` and a few `eval` points (`cad run gsl render`, `cad run gsl eval`); `cad gsl mesh part.gsl part.glb` only when a file is wanted | [GSL](references/omega-gsl.md) |
 | Can it be machined, bent, molded or printed? | `cad model dfm <id> --process ...` | [Can it be made?](#can-it-be-made) |
 | Open an existing CAD file | Show it | [Show the model](#show-the-model) |
 
