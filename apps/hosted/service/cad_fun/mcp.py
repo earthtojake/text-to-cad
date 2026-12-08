@@ -60,12 +60,7 @@ import traceback
 from collections.abc import Callable
 from typing import Any
 
-from cad._engine.ids import is_id
-from cad._share import sharing
-from cad._viewer import url_norm
-from cad._viewer.home import parse_place
-from cad._viewer.http_app import ApiError
-from cad._viewer.pages import PAGE_PREFIX
+from cad.hosted import PAGE_PREFIX, ApiError, is_id, parse_place, request_pathname, sharing
 
 from . import documents, events
 from .auth.basics import origin_of, said_length
@@ -700,7 +695,7 @@ class McpServer:
         headers = {str(name).lower(): str(value) for name, value in given.items()}
         method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
         token = headers.pop(_APP_TOKEN_HEADER, None)
-        if not (method.upper() == "GET" and url_norm.request_pathname(url) == _APP_CODE):
+        if not (method.upper() == "GET" and request_pathname(url) == _APP_CODE):
             self._app_only(asker, token)
         return _data(self.tunnel.serve(request, asker, method=method, url=url, headers=headers, body=body))
 

@@ -15,16 +15,16 @@ Two parts:
   frame they are shown in (header, footer, palette) and the logo's files. `site.mjs` writes them into the site a
   stage's deploy puts in its bucket.
 
-**MAY DEPEND ON** — for the service: the `cad` package's source (`packages/cad/src`), whose modules it imports
-where the local service has the same code (its request and answer, its refusals, its document version, its home's
-places and revision, a model's parameters, the command's catalogue of verbs); the Python standard library; and, in
-the API's functions alone, boto3, which Lambda's Python runtime carries. The CAD functions' image holds the `cad`
-package itself, as its wheel, with its `build123d` and `trimesh` extras, and no AWS SDK. For `site/`: the docs site's
-components, styles and agents' pictures (`apps/docs/src/cad-fun/`, `apps/docs/src/components/`,
-`apps/docs/public/agents/`), rendered with the docs workspace's React and Tailwind; the install guide's routes
-(`docs/install.md`), which the guide to connecting an agent is made from (`apps/docs/src/cad-fun/connect-guide.ts`,
-its shape and reader `@cad/core/connect`'s, taken from source); the project's palette
-(`packages/ui/src/styles/palette.css`), which every page wears; and the logo's letters
+**MAY DEPEND ON** — for the service: the `cad` package's source (`packages/cad/src`), through `cad.hosted` alone (and
+the root's `__version__`), which names what it uses of the local service's code (its request and answer, its
+refusals, its document version, its home's places and revision, a model's parameters, the command's catalogue of
+verbs); the Python standard library; and, in the API's functions alone, boto3, which Lambda's Python runtime carries.
+The CAD functions' image holds the `cad` package itself, as its wheel, with its `build123d` and `trimesh` extras, and
+no AWS SDK. For `site/`: the docs site's components, styles and agents' pictures (`apps/docs/src/cad-fun/`,
+`apps/docs/src/components/`, `apps/docs/public/agents/`), rendered with the docs workspace's React and Tailwind; the
+install guide's routes (`docs/install.md`), which the guide to connecting an agent is made from
+(`apps/docs/src/cad-fun/connect-guide.ts`, its shape and reader `@cad/core/connect`'s, taken from source); the
+project's palette (`packages/ui/src/styles/palette.css`), which every page wears; and the logo's letters
 (`models/branding/src/profiles.json`). The render and its tests need the `apps/docs` workspace installed beside this
 one. Nothing of any other app.
 

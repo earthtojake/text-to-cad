@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from cad._viewer.http_app import ApiError
+from cad.hosted import ApiError
 
 from . import verbs
 from .tasks import BUILD as BUILD_KIND

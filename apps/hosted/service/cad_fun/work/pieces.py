@@ -58,7 +58,7 @@ def maker(dxf: bool = False) -> str:
     """What decides the bytes of the pieces made here (``cad_fun.pieces.maker`` is the same): what a mesh's, a
     structure's and an element table's bytes follow (``cad._engine.mesh_format``); of a DXF's drawing, which no
     number of its own names, the release of cad."""
-    from cad._engine.mesh_format import FACTS_VERSION, meshed_by, structured_by
+    from cad.hosted import FACTS_VERSION, meshed_by, structured_by
 
     if dxf:
         from cad import __version__
@@ -83,7 +83,7 @@ def _refuse(reason: str, error: str, hint: str) -> NoReturn:
 def _job(path: Path, stamp: str, what: str) -> Any:
     """The viewer's job of the file's version (``making.Maker``), asked of a process that reads the file once: of
     ``elements``, every part's table in place of what a page draws."""
-    from cad._viewer import making
+    from cad.hosted import making
 
     def asking(asked: Path, request: dict[str, Any], told: Any) -> Any:
         if what == "elements":
@@ -100,9 +100,7 @@ def _job(path: Path, stamp: str, what: str) -> Any:
 def _pieces(path: Path, stamp: str, version: str, what: str, job: Any) -> Any:
     """Each piece of ``what`` the job made, ``(kind, the name a page of the service asks for it by, its bytes)``, read
     where the reader kept it by the name a computer's page asks for it by."""
-    from cad._engine import giving
-    from cad._engine.mesh_format import TESSELLATION
-    from cad._viewer import derived
+    from cad.hosted import TESSELLATION, derived, giving
 
     store = derived.Store()
     if path.suffix.lower() == ".dxf":
@@ -124,7 +122,7 @@ def _pieces(path: Path, stamp: str, version: str, what: str, job: Any) -> Any:
 
 
 def _made(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
-    from cad._engine.ids import stamp as stamp_of
+    from cad.hosted import stamp as stamp_of
 
     what, version = asked["what"], asked["version"]
     began = time.monotonic()
@@ -152,8 +150,8 @@ def _made(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
 
 
 def _exported(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
-    from cad._engine.ids import stamp as stamp_of
-    from cad._viewer import exporting
+    from cad.hosted import exporting
+    from cad.hosted import stamp as stamp_of
 
     began = time.monotonic()
     try:
@@ -175,8 +173,7 @@ def _exported(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
 def _drawn(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
     """The file's picture, as a computer's viewer has one drawn where the file has no reader: by a process that
     reads it once."""
-    from cad._viewer import making, pictures
-    from cad._viewer.kinds import file_kind
+    from cad.hosted import file_kind, making, pictures
 
     began = time.monotonic()
     answer, data = making.once(path, pictures.asked(file_kind(path.name)), lambda _frame: None)

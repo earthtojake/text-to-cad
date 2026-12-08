@@ -40,7 +40,10 @@ target read as the local server reads it (`_viewer/url_norm.py`), the refusal (`
 (`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
 place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
 document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker
-(`_engine/parameters.served`). What is the computer's -- its folders, projects, library, settings, workers and
+(`_engine/parameters.served`). It imports all of it, and what its pieces, settings, sharing and verbs use of cad
+besides, through one module, `cad.hosted`, which names each thing the service uses and keeps it where the local
+service has it; no module of the service imports a private package of cad (`cad._viewer`, `cad._engine`, ...), and a
+policy test holds it to that. What is the computer's -- its folders, projects, library, settings, workers and
 watcher -- is the local backend's, and none of it is imported.
 
 **Ids and links.** A document's id is a random UUID (version 4: 122 random bits, unguessable), the shape of a local

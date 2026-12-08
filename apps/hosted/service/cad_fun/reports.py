@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from cad._engine.ids import is_id
+from cad.hosted import is_id
 
 from .auth.accounts import plausible_email
 from .auth.basics import escape, form_pairs, origin_of, said_length, send

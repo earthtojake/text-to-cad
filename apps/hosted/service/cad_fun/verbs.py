@@ -13,31 +13,31 @@ from __future__ import annotations
 import posixpath
 from typing import Any
 
-from cad._mcp import catalog as catalogue
-from cad._mcp.catalog import HOSTED_FORMATS, Refused, catalog, command_line
-from cad._viewer.kinds import FILE_KINDS
+from cad.hosted import FILE_KINDS, catalog
 
 __all__ = ["FORMATS", "OUT", "Refused", "VERBS", "images", "kind_of", "listed", "words"]
 
 #: The folder of a run's scratch its verb writes into.
 OUT = ".out"
 #: The formats an export writes: the document kinds an account keeps.
-FORMATS = HOSTED_FORMATS
+FORMATS = catalog.HOSTED_FORMATS
+#: An argument a verb does not take, refused in words.
+Refused = catalog.Refused
 # The arguments that take JSON or a file of it and, on a command line, - for standard input: a task has none.
 _NO_STANDARD_INPUT = ("job", "annotation")
 
 #: The verbs the service runs: the command's that its catalogue offers hosted (a build is no verb on a document).
-VERBS = tuple(entry["command"] for entry in catalog() if "hosted" in entry["servers"])
+VERBS = tuple(entry["command"] for entry in catalog.catalog() if "hosted" in entry["servers"])
 
 
 def listed() -> list[dict[str, Any]]:
     """The verb tools as the hosted server lists them (``tools/list``): the catalogue's own entries."""
-    return catalogue.listed("hosted")
+    return catalog.listed("hosted")
 
 
 def images(verb: str) -> dict[str, Any] | None:
     """The pictures the verb's tool answers as image content (the catalogue's ``IMAGES``), or None for none."""
-    entry = catalogue.tool(f"cad_{verb}")
+    entry = catalog.tool(f"cad_{verb}")
     return entry["images"] if entry is not None else None
 
 
@@ -65,7 +65,7 @@ def words(verb: str, arguments: dict[str, Any], placed: str) -> list[str]:
     for name in _NO_STANDARD_INPUT:
         if arguments.get(name) == "-":
             raise Refused(f"{name} is -: give the JSON itself: a task has no standard input")
-    line = command_line(f"cad_{verb}", {**arguments, "source": operand(placed)}, "hosted")
+    line = catalog.command_line(f"cad_{verb}", {**arguments, "source": operand(placed)}, "hosted")
     stem = posixpath.splitext(posixpath.basename(placed))[0]
     written: list[str] = []
     if verb == "snapshot":

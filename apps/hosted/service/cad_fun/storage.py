@@ -9,7 +9,7 @@ the page reads both alike): its ``account``, ``kind`` and ``name`` (its own file
 ``files`` (``{"name", "size", "version"}`` each, its own first, then the assets its viewing reads, a file's name its
 path among them and its version the SHA-256 of its bytes), ``source`` (a model's source, the same way, never a page's
 to read), its ``version`` (its files and its source together, by the local service's formula,
-``document_files.together``), what a page needs beside the files (``facts``) and the parameters the document records
+``cad.hosted.files_version``), what a page needs beside the files (``facts``) and the parameters the document records
 (``parameters``), the account's name of it (``location``, ``parts/arm.xbf``: a folder and a name), whether anyone
 with its link reads it (``shared``), whether an operator took it down (``taken_down``, ``moderation.py``: a document
 taken down is shared no more, and a store given the moderation table, ``Tables.moderation``, refuses to share it or its
@@ -95,9 +95,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-from cad._engine.ids import is_id
-from cad._viewer.document_files import together
-from cad._viewer.kinds import file_kind
+from cad.hosted import file_kind, files_version, is_id
 
 __all__ = ["ACCOUNT_BYTES", "Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "OverBudget",
            "OverMade", "RECORD_BYTES", "SWEEP_GRACE", "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS",
@@ -659,7 +657,7 @@ class Store:
             raise ValueError(f"{listed[0][0]} is no document CAD opens")
         if location is not None:
             _name(location)
-        version = together([(name, None, sha) for name, sha in listed + sourced])
+        version = files_version([(name, None, sha) for name, sha in listed + sourced])
         for _turn in range(_TURNS):
             # The sweep's generation is read before the bytes are asked after, and the commit is written only where
             # it is still that one: no sweep took bytes between the asking and the writing (the module).
