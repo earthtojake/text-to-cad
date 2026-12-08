@@ -260,6 +260,14 @@ class Mesh(unittest.TestCase):
         self.assertTrue(mesh(model, out, depth=6).ok)
         self.assertEqual([path.name for path in out.parent.iterdir()], ["ball.glb"])
 
+    def test_a_mesh_is_written_as_a_glb_and_no_other_name(self) -> None:
+        from cad.gsl import mesh
+
+        result = mesh(self.model("ball", BALL), self.folder / "ball.stl", depth=6)
+        self.assertFalse(result.ok)
+        self.assertIn("cad glb export", " ".join(finding.message for finding in result.findings))
+        self.assertFalse((self.folder / "ball.stl").exists())
+
     def test_the_same_model_and_values_are_meshed_once(self) -> None:
         from cad.gsl import mesh
         from cad.omega import _mesh

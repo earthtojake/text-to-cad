@@ -66,7 +66,7 @@ def _mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), 
     kept (``measurements["cached"]``). The file is ``measurements["glb"]``.
 
     path: the .gsl model to mesh.
-    out: where to write the GLB; without it the mesh is left where cad keeps it, and named in the result.
+    out: the .glb to write (cad glb export converts it); without it the mesh is left where cad keeps it, and named.
     define: a value for one of the model's top-level names, as name=number (r=6.5); repeat it for several.
     depth: the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about four times as long.
     strict: treat warnings as blocking.

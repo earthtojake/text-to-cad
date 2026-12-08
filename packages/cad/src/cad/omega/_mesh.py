@@ -237,6 +237,9 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
         return failed(target, f"target must be a {' or '.join(SUFFIXES)} file")
     if not target.is_file():
         return failed(target, "file not found")
+    if out is not None and Path(out).suffix.lower() != ".glb":
+        return failed(target, f"the mesh is written as a GLB, so out is a .glb, not {Path(out).name} "
+                              "(cad glb export converts the GLB to STL or 3MF)")
     if depth is not None and depth < 1:
         return failed(target, f"depth is the mesher's octree depth, 1 or more (gsl's own is {DEFAULT_DEPTH}), "
                               f"not {depth}")

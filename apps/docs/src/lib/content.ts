@@ -145,7 +145,7 @@ export const features = [
     id: "implicits",
     name: "Implicit models",
     path: "skills/implicits/SKILL.md",
-    summary: "Lattices, gyroid infill and smooth blended forms written in GSL as signed-distance fields, drawn live in the viewer with a slider for each of the model's parameters, and meshed into a checked GLB, STL or 3MF when a file is wanted.",
+    summary: "Lattices, gyroid infill and smooth blended forms written in GSL as signed-distance fields, drawn live in the viewer with a slider for each of the model's parameters, and meshed into a checked GLB when a file is wanted.",
     file: "lattice.gsl",
     page: "/docs/implicits",
   },

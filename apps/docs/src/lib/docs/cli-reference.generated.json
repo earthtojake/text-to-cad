@@ -4016,7 +4016,7 @@
   "an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).",
   "Mesh one GSL model into a GLB with omega's ``gsl``, checked against the model's field, and keep it.",
   "the .gsl model to mesh.",
-  "where to write the GLB; without it the mesh is left where cad keeps it, and named in the result.",
+  "the .glb to write (cad glb export converts it); without it the mesh is left where cad keeps it, and named.",
   "a value for one of the model's top-level names, as name=number (r=6.5); repeat it for several.",
   "the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about four times as long.",
   "Compile one MuJoCo model with MuJoCo and check it.",
