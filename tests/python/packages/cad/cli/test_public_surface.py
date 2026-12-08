@@ -125,9 +125,10 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # cad's cache: where it is, what this release cannot use removed, all of it removed.
     "cache": frozenset({"command", "dir", "prune", "clean"}),
     # One model of a script built, in the environment `cad run` makes for it: the script and the model, --json, and
-    # the options of uv run's that make the environment, which mirror no function.
-    "build": frozenset({"target", "json", "with_", "with_editable", "with_requirements", "python", "project",
-                        "no_project", "extra", "all_extras", "locked", "frozen", "env_file"}),
+    # the options of uv run's that make the environment, which mirror no function; or built on the remote
+    # (--remote, under --name there), which takes none of those.
+    "build": frozenset({"target", "json", "remote", "name", "with_", "with_editable", "with_requirements", "python",
+                        "project", "no_project", "extra", "all_extras", "locked", "frozen", "env_file"}),
     # The exact cad requirement for a Python of a program's own: its integrations, and --json.
     "requirement": frozenset({"integrations", "json"}),
     # One read-only report of this cad.

@@ -125,6 +125,9 @@ Resources:
                   - lambda:TagResource
                   - lambda:UntagResource
                   - lambda:ListTags
+                  - lambda:PutFunctionConcurrency
+                  - lambda:DeleteFunctionConcurrency
+                  - lambda:GetFunctionConcurrency
                 Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
               # The feed's stream as the publisher's source: a mapping is named by an id Lambda gives, so it cannot be
               # named here before it is made; the function it may call is the stage's.
@@ -186,6 +189,19 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
+              # The reports' topic and its mail subscription, and the operator's managed policy (ABUSE.md).
+              - Sid: TheReportsTopic
+                Effect: Allow
+                Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe,
+                         sns:Unsubscribe, sns:GetSubscriptionAttributes, sns:ListSubscriptionsByTopic, sns:TagResource,
+                         sns:UntagResource, sns:ListTagsForResource]
+                Resource: !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:cad-fun-${Stage}-reports"
+              - Sid: TheOperatorPolicy
+                Effect: Allow
+                Action: [iam:CreatePolicy, iam:DeletePolicy, iam:GetPolicy, iam:CreatePolicyVersion,
+                         iam:DeletePolicyVersion, iam:GetPolicyVersion, iam:ListPolicyVersions, iam:TagPolicy,
+                         iam:UntagPolicy]
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/cad-fun-${Stage}-OperatorPolicy-*"
               - Sid: TheOriginSecret  # made once a stage, read at each deploy to give CloudFront
                 Effect: Allow
                 Action: [ssm:GetParameter, ssm:PutParameter]
@@ -219,6 +235,17 @@ Resources:
                   - cloudfront:DeleteResponseHeadersPolicy
                   - cloudfront:GetResponseHeadersPolicy
                 Resource: "*"
+              # A stage on its own domain: its certificate (in us-east-1, where CloudFront reads them) found by
+              # deploy --domain and named to the distribution, read alone. Requesting one (certificate) and the mail
+              # identity (mail) are the owner's, once, on their own credentials: not this role's.
+              - Sid: TheCertificate
+                Effect: Allow
+                Action: acm:ListCertificates
+                Resource: "*"
+              - Sid: TheCertificatesDetails
+                Effect: Allow
+                Action: acm:DescribeCertificate
+                Resource: !Sub "arn:${AWS::Partition}:acm:us-east-1:${AWS::AccountId}:certificate/*"
         # --- the CAD functions (template.yaml's section of that name): their image's repository and its pushes, their
         # role, their settings and the network they run in.
         - PolicyName: deploy-cad-functions

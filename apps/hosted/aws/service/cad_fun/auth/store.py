@@ -5,7 +5,7 @@
 * ``sessions`` (``digest``, a session token's SHA-256) → its account, until it ``expires`` (the table's TTL);
 * ``codes`` (``id``): ``code:<id>`` → an email code (its HMAC, never the code), and ``count:<what>:<digest>`` → a
   count within its window: both until they ``expire``;
-* ``oauth`` (``pk``, ``sk``): what the Worker kept in KV, each record JSON in ``data`` until it ``expires``: the
+* ``oauth`` (``pk``, ``sk``): a key-value store, each record JSON in ``data`` until it ``expires``: the
   authorization server's clients (``client:<id>``), an account's grants and access tokens (``account:<account>``,
   ``grant:<grant>`` and ``token:<grant>:<digest>``), consent transactions, device flows, a provider's sign-in round
   trips, and the refresh tokens used once.
@@ -120,7 +120,7 @@ class Table:
 
 
 class Kv:
-    """The ``oauth`` table as the Worker's KV: a record (JSON) under a key (``pk``, and ``sk`` where one key holds
+    """The ``oauth`` table as a key-value store: a record (JSON) under a key (``pk``, and ``sk`` where one key holds
     several), each until it expires."""
 
     def __init__(self, table: Table, clock: Callable[[], float] = time.time) -> None:

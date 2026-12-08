@@ -67,6 +67,12 @@ scripts/deploy/hosted_aws.py deploy --stage staging      # the stack cad-fun-sta
 scripts/deploy/hosted_aws.py image                       # the CAD functions' image, built here with docker
 scripts/deploy/hosted_aws.py deploy --stage staging --image   # the same, the image pushed and its functions deployed
 scripts/deploy/hosted_aws.py deploy --stage trial --sweep-grace 120   # a trial's sweep: unnamed bytes go at 2 minutes
+scripts/deploy/hosted_aws.py deploy --stage staging --reports-to ops@example.com   # where new reports are mailed (kept)
+scripts/deploy/hosted_aws.py deploy --stage trial --api-concurrency 0   # an account too small to reserve the API's 50
+scripts/deploy/hosted_aws.py certificate --stage staging --domain <host>  # its certificate (us-east-1), and its record
+scripts/deploy/hosted_aws.py mail --stage staging --domain <host>         # its SES identity, and its three records
+scripts/deploy/hosted_aws.py deploy --stage staging --domain <host>       # the stage on its own host (kept)
+scripts/deploy/hosted_aws.py deploy --stage staging --no-domain           # back to CloudFront's address
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
 CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
 $operator token --stage staging --email me@example.com --out tmp/token    # a personal token, written to the file
@@ -77,6 +83,23 @@ $operator seed --stage staging --account <account> --document <id> part.step    
 npm run build:web && npm run build -w @cad/mcp
 $operator site --stage staging                           # the static site built for the stage, put in its bucket
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack deleted
+```
+
+The API function's reserved concurrency is one number, the stack's `ApiConcurrency` (50; `--api-concurrency`, kept
+as it was where not given): the function is given it too (`API_CONCURRENCY`) and counts from it how many waits for a
+task's end may hold an instance, 60% of it at most (`cad_fun/limits.py`), so the rest always answers. `0` reserves
+none, for an account whose own concurrency is too small to reserve 50 from; its waits are then counted as of 50.
+
+An operator's commands (reports, takedowns, suspensions, and the record of each), on credentials with the stack's
+`OperatorPolicy`, are in [ABUSE.md](../ABUSE.md):
+
+```bash
+$operator reports --stage staging [--show <report>]      # the newest reports, or one with its document's state
+$operator takedown --stage staging --document <id|link> --reason copyright [--report <report>]
+$operator restore --stage staging --document <id|link>
+$operator suspend --stage staging --account <account> --reason "Breaks the acceptable use rules"
+$operator unsuspend --stage staging --account <account>
+$operator actions --stage staging                        # who did what, and when
 ```
 
 The event socket is `wss://<Address's host>/api/events` (the bearer header from a program, `?token=<token>` or the
@@ -94,17 +117,19 @@ image they have; a stack that never had one has no CAD functions: a task is refu
 lists no CAD tool. Deleting a stack that has them waits for Lambda to give up their network interfaces, which can
 take half an hour.
 
-A stack is made in two steps, since the function's package is kept in its own bucket: its bucket first (the
-template cut to that one resource), then everything, the template sent without its comments through the bucket
-(it is larger than CloudFormation takes with a request); a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
-CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the address codes are
-mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from the environment
-(its `--help` names the variables) and never printed, beside `origin-secret`, which `deploy` makes once a stage and
-hands the stack (CloudFront sends it to the HTTP API, so the function believes only CloudFront's `x-viewer-address`);
-a function instance reads them once, so one already running keeps what it read until it is replaced. Its outputs are
-its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own; `EventsEndpoint`, its WebSocket API's
-own), its bucket, its tables, its image repository and, once it has them, its CAD functions. Nothing in it costs
-anything while it is not used but what its bucket and its repository keep.
+A stack is made in two steps, since the function's package is kept in its own bucket: its bucket first (the template cut
+to that one resource), then everything, the template sent without its comments through the bucket (it is larger than
+CloudFormation takes with a request); a stack made new is deployed once more with its `Origin` (the authorization
+server's issuer) set to CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the
+address codes are mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from
+the environment (its `--help` names the variables) and never printed, beside `origin-secret`, which `deploy` makes once
+a stage and hands the stack (CloudFront sends it to both APIs: the functions answer nothing without it, and believe
+CloudFront's `x-viewer-address` beside it alone); a function instance reads them once, so one already running keeps what
+it read until it is replaced. Its outputs are its addresses (`Address`, the service's: its domain's where it has one,
+else CloudFront's; `DistributionAddress`, CloudFront's own; `ApiEndpoint` and `EventsEndpoint`, its HTTP and WebSocket
+APIs' own, which refuse every request that did not come through CloudFront), its bucket, its tables, its image
+repository and, once it has them, its CAD functions. Nothing in it costs anything while it is not used but what its
+bucket and its repository keep.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
@@ -128,3 +153,69 @@ Nothing of it is set up by the stack: each is made once a stage, by hand, and it
 * **Email**: SES's identity for the domain of `--mail-from` (its DKIM records in the domain's DNS, and a custom MAIL
   FROM domain if wanted), and SES's production access for the account (out of the sandbox, which mails verified
   addresses alone); the codes' key is `CAD_EMAIL_CODE_KEY`, or made by `--new-code-key`.
+
+## A stage on its own domain
+
+Without a domain a stage answers at CloudFront's address (`Address`, `https://<id>.cloudfront.net`). With one
+(`Domain`, one host: no `www`, no other) it answers there alone: CloudFront's own address sends a read there (308, the
+same path and query) and refuses anything else (403), and, with or without a domain, neither the HTTP API's nor the
+WebSocket API's own `execute-api` address answers anything (403: a request that did not come through CloudFront
+carries no origin secret). Nothing below creates a DNS record: each record is created by whoever holds the domain, at
+the DNS host, **DNS only** (not proxied: CloudFront must see the viewer, and ACM and SES the record as given). The
+certificate and the mail identity are made once, on the owner's own credentials; the deploy role reads the
+certificate alone. In order (`<host>` the stage's host, `$operator` as above):
+
+1. **Request the certificate**: `scripts/deploy/hosted_aws.py certificate --stage <stage> --domain <host>`. It finds
+   or requests the host's certificate in us-east-1 (where CloudFront reads them), validated by DNS. Check: `status`
+   `PENDING_VALIDATION`, and one record in `records`: a `CNAME` named `_<token>.<host>` whose value is
+   `_<token>.acm-validations.aws`.
+2. **Its validation record**: created at the DNS host exactly as printed, DNS only. Keep it for as long as the stage
+   has the domain: ACM renews the certificate by it.
+3. **Issued**: the same `certificate` command again, until `status` is `ISSUED` (usually minutes; ACM stops waiting
+   after 72 hours, and the certificate is then requested again).
+4. **The mail identity**, beside the certificate: `scripts/deploy/hosted_aws.py mail --stage <stage> --domain <host>`
+   makes the host's SES identity in the stage's region with Easy DKIM, and prints three `CNAME` records
+   (`<token>._domainkey.<host>` → `<token>.dkim.amazonses.com`), whether the identity is `verified`, and whether the
+   account is still in SES's `sandbox` (which mails verified addresses alone). Create the three records at the DNS
+   host, DNS only; run `mail` again until `verified`; while `sandbox` is true, the owner asks AWS for SES production
+   access (the SES console's account dashboard) before anyone else is mailed a code. A `_dmarc.<host>` `TXT` record
+   (`v=DMARC1; p=none`) is the DNS host's to add if the owner wants one; SES needs none.
+5. **The sign-in providers' callbacks**: the GitHub OAuth app's callback URL becomes
+   `https://<host>/signin/github/callback` (GitHub takes one: sign-in by GitHub at the old address ends here, which
+   step 7 makes moot), and the Google OAuth client gets `https://<host>/signin/google/callback` beside its current
+   redirect URI (remove the old one once step 9 passes).
+6. **The host's record**: at the DNS host, `<host>` → the stack's `DistributionAddress` host (`<id>.cloudfront.net`,
+   `outputs` of the stack): at the apex, a `CNAME` flattened by the DNS host (an `ALIAS` or `ANAME` record, or CNAME
+   flattening), DNS only, not proxied; it answers IPv4 and IPv6 alike. Until step 7, CloudFront answers that host with
+   an error of its own; nobody is sent there yet.
+7. **Deploy**: `scripts/deploy/hosted_aws.py deploy --stage <stage> --domain <host>` (with `--mail-from
+   login@<host>` once step 4 says `verified` and the account is out of the sandbox). It refuses, saying why, while the
+   certificate is not issued; then the distribution takes `<host>` as its alias with that certificate (SNI, TLS 1.2 at
+   least) and the stack's `Origin` becomes `https://<host>`. Check: the printed `Address` is `https://<host>` and
+   `DistributionAddress` CloudFront's own. CloudFront takes some minutes to carry the change everywhere; meanwhile
+   some requests still reach the service at its old address unredirected.
+8. **The site for the origin**: `$operator site --stage <stage>` (its origin is now the stack's): the front pages name
+   `https://<host>/mcp` and the command that signs a computer in there. Pages are `no-cache`, so the next read has it.
+9. **Smoke checks**:
+   * `curl -sv https://<host>/ -o /dev/null` answers 200, the certificate's subject `<host>`, TLS 1.2 or 1.3;
+   * `curl -s https://<host>/.well-known/oauth-authorization-server` names `"issuer": "https://<host>"`, and
+     `curl -s https://<host>/.well-known/oauth-protected-resource/mcp` the resource `https://<host>/mcp`;
+   * `curl -sI 'https://<id>.cloudfront.net/p/x?a=1'` answers 308 to `https://<host>/p/x?a=1`, and
+     `curl -s -o /dev/null -w '%{http_code}' -X POST https://<id>.cloudfront.net/mcp` 403;
+   * the stack's `ApiEndpoint`, asked directly (`curl -s <ApiEndpoint>/api/home`), answers 403, as does a WebSocket
+     handshake at its `EventsEndpoint`;
+   * `$operator session --stage <stage> --email <address> --out <file>` (not production), then `/home`, a document's
+     page `/p/<id>`, `/mcp`'s metadata and the event socket (`wss://<host>/api/events`) with that cookie, and `$operator
+     end` after; in a browser, sign-in by GitHub, by Google and by a mailed code; an MCP client added at
+     `https://<host>/mcp` authorizes and lists its tools.
+10. **Going back**: `scripts/deploy/hosted_aws.py deploy --stage <stage> --no-domain` (the alias removed, the origin
+    CloudFront's address again), `$operator site --stage <stage>`, and the providers' callbacks as they were. The
+    certificate, the identity and the records may stay: none costs anything, and step 7 puts the domain back.
+
+What moving changes for those already using the stage: a browser's session belongs to the host it was made at, so a
+browser signs in again at `<host>` (a page at the old address is sent there, signed out). A personal token works at
+either. An OAuth grant (an MCP client's, `cad login`'s) is bound to its origin's resources: its access token is
+refused at the new host (401, naming the new metadata), its refresh token answers `invalid_grant`, and the client
+authorizes again; an MCP client registered at the old address is added again at `https://<host>/mcp` (its calls to
+the old one are refused), and a `cad` pointed at the old address (`CAD_REMOTE_URL`, or its `remote` setting) is
+pointed at the new one and signed in again. A document's link at the old host is sent to the new one.

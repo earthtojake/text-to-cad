@@ -37,6 +37,7 @@ from cad._viewer.http_app import ApiError
 from cad._viewer.kinds import file_kind
 from cad._viewer.pages import PAGE_PREFIX
 
+from .auth.basics import said_length
 from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, Store, _sha
 
 __all__ = ["BODY_LIMIT", "HOSTS", "TYPES", "checked_commit", "commit", "named", "type_of", "uploads"]
@@ -51,7 +52,10 @@ HOSTS = ("cad.fun", "www.cad.fun")
 
 def body(request: Any, limit: int = BODY_LIMIT) -> Any:
     """The request's JSON body; 413 over ``limit`` bytes, as the local service refuses it."""
-    if int(request.header("content-length") or 0) > limit or len(request.body() or b"") > limit:
+    said = said_length(request)
+    if said is None:
+        raise ApiError(400, "the request's Content-Length is not a number", "send the body's length in bytes")
+    if said > limit or len(request.body() or b"") > limit:
         raise ApiError(413, f"the request's body is over {limit} bytes", "send less", [("connection", "close")])
     return json.loads(request.body() or b"{}")
 

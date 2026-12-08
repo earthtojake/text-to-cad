@@ -29,15 +29,27 @@ stopped, its command ended at once and the call answered that it was; and should
 (killed), the leash's end ends the command. On macOS and Linux the command runs in a session of its own, which ends
 with it, every process it started in it too; on Windows each process the command keeps on its standard input (a
 check's process, a STEP's parsing process) ends as that input does. What a command starts for everyone, the viewer, a document's
-reader, a script's worker, is never the call's, and is left as a command run in a shell leaves it. A cancellation of a
+reader, a script's worker, is never the call's, and is left as a command run in a shell leaves it. A command that
+waits for work on the remote (a build there, a verb on a document's link) is let go first: its standard input is
+closed, and its leash cancels the task it waits for (`cad._share.tasks.abandon`: `DELETE /api/tasks/<id>`, 5 s at
+most) before it ends; one that has not ended 8 s later is ended as any other. So a call stopped leaves no build
+running on the remote to commit a document nobody reads. A cancellation of a
 call that is not running is nothing, and is not kept. `cad_snapshot` answers beside its JSON each picture the
 command wrote, read from the file its answer names (`output`, or each of `pictures`'), as MCP image content (base64,
 `image/png`), so an agent that cannot open a file of this computer still sees it: at most 8 pictures, each at most 3
 MiB of PNG (its base64 under the 5 MB an image most hosts take, `catalog.IMAGES`); one past either, gone or no PNG is
 named by its path in a text item after the images, and is still its file. `source` and `dst` are absolute paths, as every tool
-names a model; a model's id or a document's link is the command's to read. `cad_build` is `cad build`: one model of a
+names a model; a model's id or a link is the command's to read. A path is on this computer and a document's link is
+on the remote (the CLI's **Work on the remote**), and the tools follow the commands: `cad_inspect`, `cad_snapshot`,
+`cad_export` and `cad_dfm` given a document's link as `source` run on the remote, as the signed-in account, with the
+same arguments and the same answer, `dst` still an absolute path of this computer's, where the file is downloaded;
+`cad_open` and `cad_show` show a file of this computer's and refuse such a link, saying which tools take it. A call
+waits for its task as the command does, and a call the client stops cancels the task (above). `cad_build` is `cad
+build`: one model of a
 script of this computer's built in the environment `cad run` makes for it, its report (or the addresses of a script's
-models, where it declares several and the call names none) answered as its JSON. `cad_list` is `cad list`: the
+models, where it declares several and the call names none) answered as its JSON; with `remote` true it is `cad build
+--remote` (`name`, its `--name`): the script's text built on the remote, the report answered with the document the
+build committed (`document`: its id, name, version and link) and its `task`. `cad_list` is `cad list`: the
 home's read of a place of this computer (`place`, Recents where none is named; `search`, its `-q`), answered as the
 read's own JSON, what the viewer's `GET /api/home` answers; it reads, and starts no viewer; with `remote` true it
 is `cad list --remote`, the signed-in account's documents on the remote by the same read, each row's `path` its
@@ -52,8 +64,8 @@ uploaded to the signed-in account as its document's next version, or a new docum
 held and may make it readable by anyone (`destructiveHint` true), and the first share on a computer is refused with
 what would go (`confirmation_required`) until `yes` says the person agreed (**Sharing**). `cad_clone` is `cad clone`:
 a document's `link` and the folder its files are written into, `dst`, which the tool requires, since a call has no
-folder of its own for the command's default; it writes a folder that is not there yet and runs nothing. The four
-that reach the remote say so (`openWorldHint` true). There is no sign-in tool, and `cad mcp` never signs in: a tool
+folder of its own for the command's default; it writes a folder that is not there yet and runs nothing. Each of the
+nine reaches the remote where its call asks it to, and says so (`openWorldHint` true). There is no sign-in tool, and `cad mcp` never signs in: a tool
 that needs the account and has none answers the command's `signin_required`, naming `cad login`, which a person
 runs. The remote's MCP server lists its tools from the same catalogue, where each argument says
 which server offers it (`dst` and the options that name a path of the computer's locally alone, an export's `format`

@@ -185,6 +185,9 @@ class CommandRefused(ToolFailed):
 # command runs, its leash: at its end -- the call stopped, or this process gone, however it went, killed too -- the
 # command ends at once, and on macOS and Linux every process of its group with it (``_verb`` gives it a session of its
 # own; what it starts for everyone, the viewer, a reader, a worker, starts in a session of its own and is left).
+# A command that waits for work on the remote (a build there, a verb on a document's link) first cancels it
+# (``cad._share.tasks.abandon``, where that module was loaded): the remote would run on for a call nobody reads, and
+# a build would commit its document.
 _LEASHED = ("import json, os, signal, sys, threading\n"
             "from cad._state.places import standard_input_aside\n"
             "given, line = standard_input_aside(), b''\n"
@@ -200,6 +203,12 @@ _LEASHED = ("import json, os, signal, sys, threading\n"
             "            pass\n"
             "    except OSError:\n"
             "        pass\n"
+            "    try:\n"
+            "        remote = sys.modules.get('cad._share.tasks')\n"
+            "        if remote is not None:\n"
+            "            remote.abandon()\n"
+            "    except BaseException:\n"
+            "        pass\n"
             "    if os.name != 'nt' and os.getpgrp() == os.getpid():\n"
             "        os.killpg(0, signal.SIGKILL)\n"
             "    os._exit(1)\n"
@@ -212,12 +221,13 @@ class _Call:
     client cancelled it, or the session ended (``Server.close``) -- and the verb tool's command it runs, while it
     runs (``_verb``)."""
 
-    __slots__ = ("context", "stopped", "process")
+    __slots__ = ("context", "stopped", "process", "remote")
 
     def __init__(self, context: Any) -> None:
         self.context = context
         self.stopped = False
         self.process: subprocess.Popen[bytes] | None = None
+        self.remote = False  # its command waits for work on the remote, which a stop cancels first (``_release``)
 
 
 def _spawned(folder: str | None) -> subprocess.Popen[bytes]:
@@ -241,6 +251,31 @@ def _stop(process: subprocess.Popen[bytes]) -> None:
             os.killpg(process.pid, signal.SIGKILL)
     except OSError:
         pass  # it ended already
+
+
+#: How long a command that waits for work on the remote is given to cancel it, once its call is stopped.
+RELEASE_SECONDS = 8.0
+
+
+def _release(process: subprocess.Popen[bytes]) -> None:
+    """A verb tool's command that waits for work on the remote, let go: its standard input closed, which its leash
+    reads as the call's end -- it cancels the task it waits for and ends (``_LEASHED``) -- and, where it has not
+    ended ``RELEASE_SECONDS`` later, ended as any other is (``_stop``). Never reaped here."""
+    try:
+        process.stdin.close()  # type: ignore[union-attr]
+    except OSError:
+        pass
+
+    def end() -> None:
+        until = time.monotonic() + RELEASE_SECONDS
+        while time.monotonic() < until:
+            if process.returncode is not None:
+                return
+            time.sleep(0.05)
+        if process.returncode is None:
+            _stop(process)
+
+    threading.Thread(target=end, name="cad-mcp-release", daemon=True).start()
 
 
 def _answered(process: subprocess.Popen[bytes], line: bytes) -> tuple[bytes, bytes]:
@@ -269,9 +304,9 @@ def _object(properties: dict[str, Any] | None = None, required: list[str] | None
 
 # What names a model, the one argument name every tool that takes one gives it (cad_show, cad_open).
 def _source_said() -> str:
-    from cad._cli.engine_verbs import _LINKED
+    from cad._cli.engine_verbs import _OWN_PAGE
 
-    return f"A CAD file's absolute path: a model's .xbf, which building it writes, or any CAD file{_LINKED}."
+    return f"A CAD file's absolute path: a model's .xbf, which building it writes, or any CAD file{_OWN_PAGE}."
 
 
 _SOURCE = {"type": "string", "description": _source_said()}
@@ -562,9 +597,9 @@ class Server:
             stopping = [call for call in self._calls if which(call)]
             for call in stopping:
                 call.stopped = True
-            running = [call.process for call in stopping if call.process is not None]
-        for process in running:
-            _stop(process)
+            running = [(call.process, call.remote) for call in stopping if call.process is not None]
+        for process, remote in running:
+            (_release if remote else _stop)(process)
 
     def _dispatch(self, method: str, params: dict[str, Any], context: RequestContext) -> Any:
         if method == "initialize":
@@ -874,24 +909,29 @@ class Server:
         launch["browser"] = link
 
     def _model_path(self, value: Any) -> str:
-        """An existing CAD file, from the absolute path a caller named, or from a link: the file it names on this
-        computer, as every command reads one (``engine_verbs.linked``). Nothing is built."""
+        """An existing CAD file, from the absolute path a caller named, or from a link to a page of this computer's
+        viewer: the file it shows, as every command reads one (``engine_verbs.linked``). A document's link
+        (``https://cad.fun/p/<id>``) is on the remote, not a file here, and is refused saying so. Nothing is built."""
         if not isinstance(value, str) or not value.strip():
             raise ToolFailed('Name the model in "source": a CAD file\'s absolute path (a model\'s .xbf, which running '
-                             "its script writes), or a link to one.", "no_path")
+                             "its script writes), or a link to its page of this computer's viewer.", "no_path")
         if value.startswith(("http://", "https://")):
+            from cad._cli import remote
             from cad._cli.engine_verbs import linked
             from cad._engine.addresses import web_link
             from cad._cli.errors import Failure
 
+            if remote.names(value):
+                refused = remote.here(value, "CAD", "a file of this computer's to show")
+                raise ToolFailed(f"{refused}; the link itself opens in a browser, and cad_inspect, cad_snapshot, "
+                                 "cad_export and cad_dfm take it as their source.", "not_cad")
             try:
                 named = str(linked(value))
             except Failure as failure:
                 raise ToolFailed(str(failure), "no_file") from None
             if named == value:
                 raise ToolFailed(f"{web_link(value)} is a web link, not a CAD file's: name the model by its "
-                                 "absolute path, or by a link to it: a page of this computer's viewer, or a cad.fun "
-                                 "page (https://cad.fun/p/<id>).", "not_cad")
+                                 "absolute path, or by a link to its page of this computer's viewer.", "not_cad")
             value = named
         path = local_path(value)
         if not os.path.isabs(path):
@@ -1192,10 +1232,13 @@ class Server:
         text, and after it, where the tool answers its pictures (``cad_snapshot``), each picture the command wrote as
         image content (``pictures``). A refusal of the command's own (``{"ok": false, "error", "reason"}``, its failure contract) is an
         error result with that JSON. The source and the file it writes are named by absolute path, as every tool of
-        this server names a model; a link is the command's to read, as ``cad_open``'s (``engine_verbs.linked``). The command's words go on
+        this server names a model; a link is the command's to read: a page of this computer's viewer is the file it
+        shows, and a document's link runs the verb on the remote (``cad._cli.remote``), as ``cad_build`` with
+        ``remote`` builds there. The command's words go on
         its standard input (``_COMMAND``), so an argument of any length reaches it whole; a process that cannot be
         started is the call's error, in words that say why. A call stopped (cancelled, or its session ended:
-        ``_stop_calls``) ends its command at once, and answers that it was."""
+        ``_stop_calls``) ends its command at once, and answers that it was; one whose command waits for work on the
+        remote is let go first, so that the work is canceled there too (``_release``)."""
         from cad._cli.errors import REASONS
 
         from .catalog import Refused, command_line, tool
@@ -1226,6 +1269,8 @@ class Server:
         with self._calls_lock:
             call = next((call for call in self._calls if call.context is context), None) if context else None
         call = call or _Call(context)
+        call.remote = given.get("remote") is True or (isinstance(given.get("source"), str)
+                                                      and given["source"].startswith(("http://", "https://")))
         stopped = f"cad {words[0]} was stopped before it answered: its call was cancelled, or CAD is closing."
         if call.stopped:
             raise ToolFailed(stopped, "other")

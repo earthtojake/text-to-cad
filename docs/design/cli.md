@@ -10,6 +10,13 @@ cad build FILE.py[::MODEL] [--json] [--with REQ] [--python PY] [--project DIR] [
                                              its report the run's lines (--json: one object); with
                                              several models and none named, each one's address
                                              FILE.py::name a line, nothing built, exit 2
+cad build --remote FILE.py[::MODEL] [--name NAME] [--json]
+                                             the same model built on cad.fun, as the signed-in account:
+                                             the script's text sent, the build's report said here, then
+                                             the document it committed and its link; one module, with no
+                                             other file of its folder and the packages cad.fun holds, so
+                                             none of the environment's options; Ctrl-C cancels the build
+                                             there (Work on the remote)
 cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
                                              (unlisted)
                                              uv run, cad pinned at this release with the integrations
@@ -51,9 +58,7 @@ cad snapshot SRC OUT.png [--display MODE|exploded=A|JSON] [--grid] [--camera C|a
                 [--width W --height H | --size-profile P] [--json]
 cad snapshot --job PACKET|JSON|- [SRC] [--out DIR] [the same flags, each over every job]
                                              every picture a Quick Edit packet (or a job file) names, one
-                                             that names no path in DIR as <input's stem>-<label>.png; SRC,
-                                             a packet's input and inspect's FILE or a ref's FILE may be a
-                                             share's link: this computer's copy of it (Sharing)
+                                             that names no path in DIR as <input's stem>-<label>.png
 cad snapshot BOARD|SCHEMATIC ...             refused in one line naming KiCad's own plot of it: cad run
                                              kicad-cli pcb export png ... (sch export png for a schematic)
 cad inspect FILE [REF] [--query Q] [--json]  a model's .xbf, a .step or a .glb: what the document holds,
@@ -107,6 +112,12 @@ cad dfm FILE [--process sheet] [--thickness T] [--k-factor K] [--bend-radius R] 
                                              (OrcaSlicer, Bambu Studio); --strict, a warning fails it too;
                                              a KiCad file is refused, naming its
                                              check (cad kicad drc, cad kicad erc)
+cad inspect|snapshot|export|dfm LINK ...     a document's link (https://cad.fun/p/<id>) in place of the
+                                             file: the command runs on cad.fun, on the document as the
+                                             account holds it, with its own options, and answers here as
+                                             it answers of a file; OUT.png, a job's pictures and DST are
+                                             paths of this computer's, where the files are downloaded;
+                                             Ctrl-C cancels it there (Work on the remote)
 cad fea SRC [--occurrence PART] [--json]
                                              a stress study's setup, the kernel's: the parts, the pairs
                                              that touch and a part's faces by ref; writes nothing
@@ -128,8 +139,9 @@ cad mujoco check FILE [--strict] [--verbose] [--json]
 cad viewer [FILE|FOLDER ...] [--port N] [--host HOST] [--json] [--no-open]
                                              the viewer's page, the viewer started where none runs: each
                                              file's, a folder opened as a project, or the home (The viewer
-                                             and the snapshot); --dist and --api-only, the web client's
-                                             development seams
+                                             and the snapshot); a document's link is its page on cad.fun,
+                                             opened in the browser; --dist and --api-only, the web
+                                             client's development seams
 cad list [--remote] [PLACE] [-q WORDS] [--json]
                                              what the viewer's home lists of this computer, a place at a
                                              time: recents (the default), starred, projects or a project's
@@ -146,12 +158,13 @@ cad delete PATH [--json]                     what this computer keeps of a file 
                                              nothing of refused (The home's commands)
 cad delete LINK [--yes] [--json]             the account's document the link names deleted on the remote,
                                              with its link, asked first: nothing without --yes where no one
-                                             can be asked; no file of this computer's touched (Listing
-                                             and deleting)
+                                             can be asked; no file of this computer's touched, and its
+                                             record of a push as that document dropped (Listing and
+                                             deleting)
 cad status [--json]                          what runs: the viewer and each script's worker, read from
                                              the record; starts nothing (The workers and the viewer);
-                                             then who is signed in to the remote and the account's usage,
-                                             asked of it for 2 s at most (The account)
+                                             then who is signed in to the remote, asked of it for 2 s at
+                                             most (The account)
 cad stop [--workers] [--json]                the viewer stopped and every worker and reader asked to retire,
                                              each still there after the grace period ended, the process its
                                              record names by its id and its start, never by its id alone;
@@ -317,7 +330,7 @@ installing is what was asked. The first share on a computer (`cad push --share`,
 document that is shared already) asks for its own yes, once a computer, by the same `--yes` (**Sharing**).
 
 **The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push`, `cad clone`,
-`cad list --remote` and `cad delete LINK` alone). The remote is one origin, which serves the sign-in (`/oauth`), the
+`cad list --remote`, `cad delete LINK`, `cad build --remote` and a verb given a link alone). The remote is one origin, which serves the sign-in (`/oauth`), the
 account (`/v1/account`) and the documents (`/api`), and is named in three places, the first that says one:
 `CAD_REMOTE_URL` where it is an http(s) URL (one command's, or a shell's: a staging remote, a test's), else the
 `remote` setting `cad login URL` keeps for every later command (`cad/_state/remote.py`), else `https://cad.fun`, the
@@ -343,12 +356,59 @@ origin's alone. No credential goes over plain http but to this computer itself (
 `signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`) and never signs in itself: only
 `cad login` starts the device flow; a refused `CAD_TOKEN` names the
 account page that makes a new one. `cad status` adds one line, `account   ada@example.com (GitHub) at
-https://cad.fun`, with the plan and what is used of its limits after it where the remote says them (`· free · builder
-1.2 of 5 h this month · 34 MB of 1 GB`; a remote with no quotas says none, and `usage` holds nulls), or `not signed in
-to <remote> (cad login)`, or `usage not read (<why>)` after 2 s without an answer; `--json` adds `"account": {"remote", "signedIn", "id"?,
-"email"?, "via"?, "store": "keychain"|"file"|"env"|null, "usage": {"plan", "limits", "usage"}|null}`. A
+https://cad.fun`, or `not signed in to <remote> (cad login)`, with `· not confirmed by the remote (<why>)` after it
+where the remote did not answer for the sign-in within 2 s; `--json` adds `"account": {"remote", "signedIn", "id"?,
+"email"?, "via"?, "store": "keychain"|"file"|"env"|null, "confirmed": true|false}`. The remote keeps no plan, limit
+or usage of an account, and none is said. A
 second line says sharing's setting (`sharing   on; the first share asks the person's yes (--yes)`, `... agreed to on
 this computer`, or `off on this computer`), and `--json` adds `"sharing": {"on", "agreed"}`.
+
+**Work on the remote** (`cad._cli.remote`, over `cad._share.tasks`). A path is on this computer; a document's link
+(`https://cad.fun/p/<id>`, or the configured remote's) is on the remote. So `cad inspect`, `cad snapshot`, `cad
+export` and `cad dfm` given a link run there, on the document as the account holds it now, and nothing of this
+computer's is read in its place; `cad build --remote` sends one script's text and builds it there. Each is a task of
+the signed-in account ([hosted.md](hosted.md), **Tasks**): `POST /api/tasks?wait=0`, which answers its id at once,
+then `GET /api/tasks/<id>?wait=20` until it has ended: the remote holds each read for the task's end, a read it
+answers sooner (an account that holds all the waits it may) is asked again a second later, and one refused for
+asking too often (429) after the `Retry-After` it names. The command says once on stderr that it runs there, with the
+task's id (`cad build: building parts/arm.py on cad.fun (task <id>); Ctrl-C cancels it`), and an interrupt cancels it
+(`DELETE /api/tasks/<id>`) and says what became of it (`canceled`, exit 130): stopped before it began, asked to stop
+(what it started is killed, and a build commits nothing), or ended already.
+
+- **A verb on a link** takes the command's own options, read by its own parser and sent as the arguments of their
+  names (the tools' one catalogue, `cad._mcp.catalog`), the document by its id. `--job`, `--annotation`,
+  `--measurements` and a `--display` file are files of this computer's, read here and sent as their JSON; a job's
+  outputs keep their paths here, and a job whose inputs are one document's link needs no SRC. An option only this
+  computer's run takes is refused by name, with the `cad clone LINK` that writes the files here (`--printer`, a robot
+  description's `--packages` and `--urdf`, `--strict` of `inspect`; `invalid_argument`). What the command writes is
+  written here, where the same command on a file writes it: `OUT.png` or the folder it names, a job's pictures at
+  their paths or in `--out`, an export's `DST`, its format the one `DST`'s suffix or `--as` says (step, glb, stl,
+  3mf, dxf, xbf). Each is downloaded from the task's short link, at another origin, with no credential of the
+  account's, and a file that arrives as other bytes is not written. `DST` and `OUT.png` are paths of this
+  computer's, never a place of the account's: `cad push` puts a file there. The answer is the command's own, as the
+  remote ran it with `--json`: printed as that JSON with each file's path the one it has here, or said in the
+  command's own words; its exit status is the command's there (a check's 1 and 3, a refused command line's 2).
+- **A build** sends `{"kind": "build", "name", "code", "model"?}`: the text of `FILE.py`, under its name in the
+  account (`--name`, else its path under its project, as `cad push` names a file). It prints what `cad build`
+  prints, then `Built on cad.fun as <location> (a new document | its next version).`, what the build wrote that is
+  no document (`left out`), and `Link: <link>`; `--json` is the report with `task`, `remote`, `document` (`id`,
+  `kind`, `name`, `location`, `version`, `new`, `link`), `left_out` and `warm` beside it. The remote builds in its
+  own environment: `--with`, `--python`, `--project` and the rest are refused with `--remote` (`usage`), a script
+  that imports another file of its own folder is refused before anything is sent, naming each (`invalid_argument`,
+  `missing`), and a package the remote does not hold is its refusal, said with what it holds (`missing`,
+  `packages`); each names the build on this computer and `cad push`. Several models and none named, a name that is
+  none of them and a model that raises are said as a build here says them.
+- **Refused before any task**: no sign-in, or a credential without the scope (`signin_required`, `cad login`); a
+  link that names no document the account may read (`not_found`); the account's limit of tasks at once (429: said
+  with `running` and `retry_after`, and not waited out, since it lasts until one of the account's tasks ends), or of
+  requests a minute (429 with no `running`: said the same, with when to run it again); the
+  same module being built (409, with its `task`); a remote with no CAD functions (501: `runs no CAD work`). Under
+  `--json` the failure carries what the remote said beside it (`remote`, `status`, `task`, `detail`).
+- **What takes no link**: `cad fea`, `cad push` and a snapshot's or an export's destination work on files of this
+  computer's, and refuse a document's link in one line naming `cad clone LINK` (`wrong_type`). `cad viewer LINK` is
+  the link itself: printed, and opened in the browser, with no viewer started here (`--json`: `{"ok", "url",
+  "documents": [{"url", "id", "remote"}]}`). A link to a page of this computer's own viewer (`http://127.0.0.1:
+  <port>/p/<id>`, the link `cad viewer` prints) is still the file that page shows, for every verb.
 
 **The failure contract**, every command's alike (`cad._cli.errors`). A failure's class
 sets the exit status, the same with `--json` and without: 2 for the command line and its input -- a

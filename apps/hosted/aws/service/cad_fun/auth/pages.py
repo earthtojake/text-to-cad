@@ -1,6 +1,6 @@
 """Sign-in's pages, each one card: the ways to sign in, the email code's two, a sign-in that ended without one, the
-device flow's question and its answer, an app's consent, and the account page. Each carries the Worker's forms (the
-same actions, fields and buttons), its lines and its status; how they look is the site's.
+device flow's question and its answer, an app's consent, and the account page. Each carries its form (its action,
+fields and buttons), its lines and its status; how they look is the site's.
 """
 
 from __future__ import annotations
@@ -16,7 +16,8 @@ from .tokens import DAYS
 __all__ = ["account_page", "code_page", "confirm_page", "consent_failed", "consent_page", "dead_code_page",
            "deleted_page", "device_done", "device_page", "signin_failed", "signin_page"]
 
-_FOOTER = f'<footer class="muted">Report abuse: <a href="mailto:{ABUSE_ADDRESS}">{ABUSE_ADDRESS}</a></footer>'
+_FOOTER = (f'<footer class="muted">Report abuse: <a href="/report">the report form</a> or '
+           f'<a href="mailto:{ABUSE_ADDRESS}">{ABUSE_ADDRESS}</a></footer>')
 
 # What each scope lets an app do, as the consent page says it.
 _SAYS = {"cad:read": "See your files: list, inspect, snapshot, export and check them",

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { accountChanges, readAccount, readGuideText, signinFor, signinOnRefusal, signOut } from './account.js';
+import { accountChanges, readAccount, readGuideText, reportFor, signinFor, signinOnRefusal, signOut } from './account.js';
 
 const ORIGIN = 'https://cad.example';
 const answer = (status, body = {}) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
@@ -55,4 +55,9 @@ test('a share, its end and a deletion are changes of this origin with the change
 test('the guide to connecting an agent is the static site\'s; none where it keeps none', async () => {
   assert.equal(await readGuideText({ fetch: async url => (url === '/site/connect.json' ? new Response('{"apps":[]}') : answer(404)) }), '{"apps":[]}');
   assert.equal(await readGuideText({ fetch: async () => new Response('', { status: 404 }) }), null);
+});
+
+test('a document is reported by the service\'s form, its page\'s link filled in', () => {
+  assert.equal(reportFor('0e5a2c4e-9d7c-4a1e-8f0b-2b3c4d5e6f70', ORIGIN),
+    '/report?link=https%3A%2F%2Fcad.example%2Fp%2F0e5a2c4e-9d7c-4a1e-8f0b-2b3c4d5e6f70');
 });

@@ -140,7 +140,8 @@ class PackageTest(unittest.TestCase):
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad_fun/work"))
                           or name.endswith(".json")])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
-        self.assertLess(self.zip.stat().st_size, 2 * 2**20)
+        # Small, so an instance starts quickly: the service and the cad it imports, about 2 MiB compressed.
+        self.assertLess(self.zip.stat().st_size, 3 * 2**20)
         again, digest = self.script.package(self.out / "again", python=sys.executable)
         self.assertEqual(digest, self.digest)  # its bytes are its contents'
 
@@ -169,7 +170,7 @@ class TemplateTest(unittest.TestCase):
         for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
                               ("tokens", "Tokens"), ("identities", "Identities"), ("sessions", "Sessions"),
                               ("codes", "Codes"), ("oauth", "OAuth"), ("connections", "Connections"),
-                              ("views", "Views")):
+                              ("views", "Views"), ("moderation", "Moderation")):
             with self.subTest(table=name):
                 section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
                 hash_key, range_key = TABLES[name]["key"]

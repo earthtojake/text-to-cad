@@ -1,4 +1,4 @@
-"""Sign-in's routes, each path and wire as the Worker answers it, and who is asking (``Auth.ask``, ``who.Credentials``)
+"""Sign-in's routes, each path and its wire, and who is asking (``Auth.ask``, ``who.Credentials``)
 for every route of the service.
 
 | Path | Methods | What |
@@ -99,6 +99,8 @@ class Auth:
         # Starts the deletion of an account just marked as being deleted (the sweeper, called without waiting for
         # it; ``function`` gives it): where it is none, or fails, the sweeper's schedule finds the account queued.
         self.start_deletion: Callable[[str], None] | None = None
+        # The service's limits (``limits.py``), which the route table gives: a client registration counted by address.
+        self.limits: Any = None
         s = self.signin
         provider_metadata = {"GET": _Route(self.metadata), "OPTIONS": _Route(self.preflight)}
         resource_metadata = {"GET": _Route(self.resource_metadata), "OPTIONS": _Route(self.preflight)}
@@ -265,7 +267,11 @@ class Auth:
         self._oauth(request, response, lambda: self.provider.token(site, request))
 
     def register(self, request: Any, response: Any) -> None:
-        """``POST /oauth/register``: RFC 7591's registration."""
+        """``POST /oauth/register``: RFC 7591's registration; 429 past an address's registrations an hour."""
+        wait = self.limits.registration(request) if self.limits is not None else None
+        if wait is not None:
+            return refuse(response, "rate_limited", "Too many client registrations from here: wait an hour.", {},
+                          cors(request, [("retry-after", str(wait))]))
         self._oauth(request, response,
                     lambda: (*self.provider.register(request.body(), request.header("content-length")), []))
 

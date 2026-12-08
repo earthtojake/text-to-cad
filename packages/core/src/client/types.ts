@@ -355,6 +355,12 @@ export interface HomeRow {
   shared?: boolean;
   /** An account's document's: the account's name of it (`parts/arm.xbf`), null for none; absent elsewhere. */
   location?: string | null;
+  /**
+   * An account's document the people who run the service took down: why (a key of their closed list: `illegal`,
+   * `copyright`, `malware`, `harassment`, `csam` or `other`) and when (seconds). Its link works for its owner alone,
+   * and it is not shared again until they restore it. Absent for any other.
+   */
+  takenDown?: { reason: string; at: number };
 }
 /** A folder a person opened as a project: when it was first and last opened as one (seconds), and whether its folder is gone. */
 export interface HomeProject {

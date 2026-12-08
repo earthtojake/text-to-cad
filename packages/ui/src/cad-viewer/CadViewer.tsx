@@ -27,6 +27,7 @@ import { DocumentSearch, useDocumentSearch } from '../search/DocumentSearch.js';
 import { hostAlertSlot } from './hostAlert.js';
 import { sayUnreachable, UnreachableLine } from '../file-viewer/unreachable.jsx';
 import { NotLiveMark } from '../file-viewer/navigation/NotLiveMark.jsx';
+import { DropdownMenuItem } from '../primitives/dropdown-menu.jsx';
 
 /**
  * The kinds whose home picture the page makes and sends (`Workspace.keepPicture`): a board and a schematic, which the
@@ -347,12 +348,16 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     title: t('alert.actionFailed'), message: failed.message }, dismissed: false, onDismiss: () => setFailed(null), onReopen: () => {} } : alert),
   [failed, alert, t]);
   const hostAlert = useMemo(() => hostAlertSlot(shownAlert, t), [shownAlert, t]);
+  // Report, in the document's ⋯ menu, where the host takes reports of its documents: its form, in a new tab.
+  const reportHref = file && host.report ? host.report(file) : null;
+  const report = useMemo(() => (reportHref ? <DropdownMenuItem data-report-document="" onSelect={() => { window.open(reportHref, '_blank', 'noopener'); }}>
+    {t('file.report')}</DropdownMenuItem> : null), [reportHref, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`).
   return <I18nProvider locale={locale}>
     <WorkspaceContext.Provider value={workspace}>
     <ControlUsageProvider report={host.usage?.controls}>
     <ExportControls downloads={host.downloads} file={shownPath ?? file}>{({ menu, overlay }) => <FileViewer update={update} alert={hostAlert}
-      fileMenuItems={menu}
+      fileMenuItems={menu || report ? <>{menu}{report}</> : null}
       overlay={<>{overlay}{homed && workspace ? <DocumentSearch search={search} workspace={workspace} onOpen={open} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={homed ? search.show : null} file={file || null} name={name} filePath={shownPath} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={homed ? history : undefined} project={project} onImportFolder={onImportFolder} notice={notice} onError={onError} presentation={presentation}

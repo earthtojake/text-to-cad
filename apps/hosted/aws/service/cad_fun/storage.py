@@ -11,12 +11,15 @@ path among them and its version the SHA-256 of its bytes), ``source`` (a model's
 to read), its ``version`` (its files and its source together, by the local service's formula,
 ``document_files.together``), what a page needs beside the files (``facts``) and the parameters the document records
 (``parameters``), the account's name of it (``location``, ``parts/arm.xbf``: a folder and a name), whether anyone
-with its link reads it (``shared``), when it was made and last changed (``created``, ``updated``), whether its owner
-starred it (``starred``) and the number of the change that last changed it in the account's feed (``seq``). Only its
-current version is kept. The account's documents, the last changed first, are the table's index ``account-updated``.
-A document the account names (``location``) has a second item beside it, its name's claim (``name:<account>:<the
-name's SHA-256>`` → ``document``), which a commit of that name finds the document by, and which makes one name one
-document however many commits of it come at once (it has no ``updated``, so the index never lists it).
+with its link reads it (``shared``), whether an operator took it down (``taken_down``, ``moderation.py``: a document
+taken down is shared no more, and a store given the moderation table, ``Tables.moderation``, refuses to share it or its
+bytes, ``Withheld``, whoever commits or shares), when it was made and last changed (``created``, ``updated``), whether
+its owner starred it (``starred``) and the number of the change that last changed it in the account's feed (``seq``).
+Only its current version is kept. The account's documents, the last changed first, are the table's index
+``account-updated``. A document the account names (``location``) has a second item beside it, its name's claim
+(``name:<account>:<the name's SHA-256>`` → ``document``), which a commit of that name finds the document by, and which
+makes one name one document however many commits of it come at once (it has no ``updated``, so the index never lists
+it).
 
 **The change feed.** Every change to a document or to what an account's home lists is numbered in that account's
 feed: the accounts table holds the last number (``seq``) and the feed's ``epoch`` (a random token of the account's,
@@ -74,7 +77,8 @@ from cad._viewer.document_files import together
 from cad._viewer.kinds import file_kind
 
 __all__ = ["Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "RECORD_BYTES", "SWEEP_GRACE",
-           "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS", "blob_key", "blobs_prefix", "claim_key"]
+           "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS", "Withheld", "blob_key", "blobs_prefix",
+           "claim_key", "tables_of_environment"]
 
 # How long the feed keeps a change: a cursor older than this reads the current state again.
 FEED_DAYS = 30
@@ -117,6 +121,10 @@ class Conflict(Exception):
     """A commit of a document that changed since it was read, or that is not the account's."""
 
 
+class Withheld(Exception):
+    """A share refused: the document, or bytes of it, were taken down (``moderation.Moderation.check_share``)."""
+
+
 class TooLarge(ValueError):
     """A document past a ceiling (``DOCUMENT_FILES``, ``RECORD_BYTES``, ``FILE_BYTES``)."""
 
@@ -132,12 +140,22 @@ def claim_key(account: str, location: str) -> str:
 
 @dataclass(frozen=True)
 class Tables:
-    """The tables' names, as the stack named them."""
+    """The tables' names, as the stack named them; ``moderation`` where the stack has it, which every share the store
+    makes is held to (``Store``)."""
 
     accounts: str
     documents: str
     feed: str
     tokens: str
+    moderation: str = ""
+
+
+def tables_of_environment(environ: Any) -> Tables:
+    """The tables as a function's environment names them (``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``, ``FEED_TABLE``,
+    ``TOKENS_TABLE`` and, where the stack gives it, ``MODERATION_TABLE``): every function's store is made of this,
+    so none shares what a takedown withholds."""
+    return Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"], environ["TOKENS_TABLE"],
+                  environ.get("MODERATION_TABLE", ""))
 
 
 def blob_key(account: str, sha: str) -> str:
@@ -223,6 +241,14 @@ class Store:
                  grace: float = SWEEP_GRACE, sleep: Callable[[float], None] = time.sleep) -> None:
         self.s3, self.dynamodb, self.bucket, self.tables = s3, dynamodb, bucket, tables
         self.clock, self.new_id, self.grace, self.sleep = clock, new_id, grace, sleep
+        # What a document about to be shared is held to: the takedowns of the moderation table, where the tables name
+        # it (``moderation.Moderation.check_share``, which raises ``Withheld``), whoever commits or shares through
+        # this store. None: every document may be.
+        self.share_check: Callable[[dict[str, Any]], None] | None = None
+        if tables.moderation:
+            from .moderation import Moderation  # it reads documents through a store: imported here, not above
+
+            self.share_check = Moderation(dynamodb, tables.moderation, self, clock=clock).check_share
 
     # --- the sweep's marks ---------------------------------------------------------------------------------------
 
@@ -535,7 +561,10 @@ class Store:
                       "facts": facts or None, "parameters": parameters,
                       "shared": bool(prior and prior.get("shared")) if shared is None else bool(shared),
                       "created": prior["created"] if prior else now, "updated": now,
-                      "starred": bool(prior and prior.get("starred")), "seq": seq}
+                      "starred": bool(prior and prior.get("starred")), "seq": seq,
+                      "taken_down": prior.get("taken_down") or None if prior else None}
+            if record["shared"] and self.share_check is not None:
+                self.share_check(record)
             if len(json.dumps(record, separators=(",", ":"))) > RECORD_BYTES:
                 raise TooLarge(f"a document's names, facts and parameters are at most {RECORD_BYTES} bytes together")
             places = ["recents", "starred"] if record["starred"] else ["recents"]
@@ -569,6 +598,8 @@ class Store:
             prior = self.document(ident)
             if prior is None or prior["account"] != account:
                 raise LookupError(f"no document {ident}")
+            if values.get("shared") and self.share_check is not None:
+                self.share_check({**prior, **values})
             seq, now, number = self._number(account)
             record = {**prior, **values, "seq": seq}
             names = {f"#v{index}": key for index, key in enumerate([*values, "seq"])}

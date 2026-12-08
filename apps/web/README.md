@@ -121,7 +121,7 @@ cad viewer --host 127.0.0.1 --json [FILE ...]
 
 The launcher reaches the engine and its one page (starting the viewer where none runs; a start that fails
 is said in one line), registers each FILE (an
-on-disk CAD file, or a share's link, this computer's copy of it) by its id, prints its page's URL
+on-disk CAD file; a document's link is its page on the remote, printed and opened as it is) by its id, prints its page's URL
 (`/p/<id>`, a line each; the home's, `/`, with none), opens the first in the browser, and exits. `--json` prints the launch
 record without opening a browser; `--no-open` prints only the URL. A FILE that is not there (`not_found`), or that is
 no CAD file -- a model's script among them, which `cad run` builds and prints the `.xbf` of (`wrong_type`) -- is refused

@@ -242,6 +242,23 @@ test("Export is the file menu's, never the navbar's, and not there without downl
   expect(screen.getByRole('dialog')).toBeTruthy();
 });
 
+test("a host that takes reports offers Report in a document's ⋯ menu, opening its form for that document in a new tab", async () => {
+  const opens: unknown[][] = [];
+  vi.stubGlobal('open', (...args: unknown[]) => { opens.push(args); return null; });
+  const history = createMemoryHistory({ document: A, place: RECENTS });
+  const host = ports({ report: (id: string) => `/report?link=${id}` });
+  render(<CadViewer client={cadClient([documentOf(A, '/models/a.step')]) as never} workspace={fakeWorkspace()} history={history} host={host}
+    tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} />);
+  const items = props().fileMenuItems as ReactElement<{ children: (ReactElement<{ onSelect(): void; children: unknown }> | null)[] }>;
+  const report = items.props.children.find(child => child?.props && 'data-report-document' in (child.props as object))!;
+  expect(report.props.children).toBe('Report…');
+  act(() => report.props.onSelect());
+  expect(opens).toEqual([[`/report?link=${A}`, '_blank', 'noopener']]);
+  // The home has no document to report, and a host with no reports offers none.
+  act(() => history.go({ document: '', place: RECENTS }));
+  expect(props().fileMenuItems ?? null).toBeNull();
+});
+
 test("a failure handed on is the host's where it takes them, else the alert card's, over the host's own alert until put away; one the backend did not answer is neither", () => {
   const notice = { alert: { severity: 'warning' as const, title: 'A notice' }, dismissed: false, onDismiss: vi.fn(), onReopen: vi.fn() };
   const view = (onError?: (error: Error) => void) => <CadViewer client={cadClient([documentOf(A, '/models/a.step')]) as never} workspace={fakeWorkspace()}

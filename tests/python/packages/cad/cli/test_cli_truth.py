@@ -207,7 +207,7 @@ class VerbsTest(unittest.TestCase):
                 done = command("export", text, str(self.folder / "refused.glb"))
                 self.assertEqual((done.returncode, done.stdout), (2, ""))
                 self.assertRegex(done.stderr, r"^cad export: http://[^?\s]+ is a web link, not a file cad export takes: it takes "
-                                              r"a file \(.xbf, [^\n]*\) or a link \(a cad\.fun page, "
+                                              r"a file \(.xbf, [^\n]*\) or a link \(a document's, "
                                               r"https://cad\.fun/p/<id>, or a page of this computer's viewer\)\n$")
         unheld = "01234567-89ab-cdef-0123-456789abcdef"
         done = command("export", link.replace(ident, unheld), str(self.folder / "refused.glb"))
