@@ -262,7 +262,7 @@ class ReadTest(Stubbed):
         self.assertEqual((start["module"], start["cwd"]), ("cad._cli", str(self.scratch.work)))
         self.assertEqual(start["environ"]["CAD_READER"], "0")  # the document is read in the command's own process
         self.assertEqual(self.scratch.marked(), [])
-        self.assertEqual(set(reading.KINDS), {"inspect", "snapshot", "export", "dfm"})
+        self.assertEqual(set(reading.KINDS), {"inspect", "snapshot", "export", "dfm", "pieces"})
 
     def test_a_snapshots_picture_is_answered_as_a_link(self) -> None:
         task = self.verb({"kind": "snapshot", "source": self.document["id"], "camera": "iso"})

@@ -8,6 +8,7 @@ import base64
 import gzip
 import hashlib
 import json
+import struct
 import unittest
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from tests.python.hosted.aws_service import BUCKET, ORIGIN, Service, payload
 from tests.python.hosted.aws_tasks import PNG, TaskService, stub_python
 from tests.python.support.tmp_root import temporary_directory
 
+from cad._engine.mesh_format import TESSELLATION
 from cad._mcp import catalog
 from cad_fun import mcp, tunnel, views  # noqa: E402 -- the service is on the path once aws_service is imported
 from cad_fun.storage import blob_key  # noqa: E402
@@ -640,6 +642,27 @@ class WorkTest(unittest.TestCase):
                          -32601)
         reader = Agent(self.service, self.alice.account, ["cad:read"])
         self.assertEqual(reader.result("tasks/get", {"taskId": ident})["status"], "completed")
+
+    def test_the_cad_apps_page_draws_a_document_and_writes_it_as_another_file_through_cad_http(self) -> None:
+        # What a push committed is made by the read function (cad_fun/pieces.py); the page, which reaches no link,
+        # is answered the pieces and the written file themselves.
+        page(self.service)
+        _result, app = self.alice.opened("parts/motor.step")
+        version = self.made["files"][0]["version"]
+        asked = f"/api/derived?kind=mesh&id=part-a%40{TESSELLATION}&doc={self.made['id']}&version={version}"
+        waiting = self.alice.http(app, "GET", asked)
+        self.assertEqual((waiting["status"], body_of(waiting)), (200, struct.pack("<I", 0xFFFFFFFE)))
+        while self.service.making:
+            self.service.run(self.scratch, self.python, making=True)
+        drawn = self.alice.http(app, "GET", asked)
+        mesh = b"mesh of part-a" + STEP.encode()[:8]
+        self.assertEqual((drawn["status"], body_of(drawn)), (200, struct.pack("<I", len(mesh)) + mesh))
+        self.service.sleeping[:] = [lambda: [self.service.run(self.scratch, self.python, making=True)
+                                             for _ in list(self.service.making)]]
+        written = self.alice.http(app, "GET", f"/api/documents/{self.made['id']}/export?format=stl&version={version}",
+                                  {"x-cad-viewer": "1"})
+        self.assertEqual((written["status"], body_of(written), written["headers"]["x-cad-version"]),
+                         (200, b"written as stl: " + STEP.encode(), version))
 
 
 if __name__ == "__main__":

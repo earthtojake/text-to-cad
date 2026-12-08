@@ -627,8 +627,11 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(self.service.sweeper.run({"delete": self.alice}, self.service.clock() + 300),
                          {self.alice: "settling"})
         self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if self.alice in repr(key)], [])
+        making = [sent["task"] for _function, _account, sent in self.service.making]  # of the model a build left
+        self.assertEqual(len(making), 2)
         self.assertEqual(sorted(key for _bucket, key in self.service.s3.objects if key.startswith(prefix)),
-                         sorted(temporary_key(self.alice, each, tasks_module.CANCEL) for each in (running, waiting)))
+                         sorted(temporary_key(self.alice, each, tasks_module.CANCEL)
+                                for each in (running, waiting, *making)))
         self.assertTrue(self.service.stopping(self.alice, running))
         self.assertFalse(self.service.took(self.alice, waiting))  # one that had not begun never does
         # An invocation that ends afterwards settles nothing: there is no task to believe it by.

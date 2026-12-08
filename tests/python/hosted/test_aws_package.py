@@ -140,7 +140,7 @@ class PackageTest(unittest.TestCase):
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad_fun/work"))
                           or name.endswith(".json")])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
-        self.assertLess(self.zip.stat().st_size, 2 * 2**20)
+        self.assertLess(self.zip.stat().st_size, 3 * 2**20)
         again, digest = self.script.package(self.out / "again", python=sys.executable)
         self.assertEqual(digest, self.digest)  # its bytes are its contents'
 

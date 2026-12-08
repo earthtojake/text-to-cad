@@ -223,6 +223,9 @@ class Store:
                  grace: float = SWEEP_GRACE, sleep: Callable[[float], None] = time.sleep) -> None:
         self.s3, self.dynamodb, self.bucket, self.tables = s3, dynamodb, bucket, tables
         self.clock, self.new_id, self.grace, self.sleep = clock, new_id, grace, sleep
+        # What follows every commit, told its record (``documents.commit``): none, until a deployment with the CAD
+        # functions gives the making of what the document's page draws (``pieces.committed``).
+        self.committed: Callable[[dict[str, Any]], None] | None = None
 
     # --- the sweep's marks ---------------------------------------------------------------------------------------
 

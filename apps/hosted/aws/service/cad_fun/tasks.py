@@ -61,6 +61,13 @@ settled again.
 * ``script:<the name's SHA-256>``: the bytes a module's name was last built from (``code``, their SHA-256), kept
   with no end: what a build that sends no code builds, where the account still holds them.
 
+**The service's own kind**, ``pieces`` (``pieces.py``): what a page draws of a document, and a document written as
+another file, each made by the ``read`` function as a task no caller starts here (``POST /api/tasks`` knows the kinds
+of ``KINDS`` alone). A commit and a read by the document's owner start them, one for each version (the rows
+``pieces:<what>:<the bytes' SHA-256>:...``, each the task that makes it, and ``drawn:<document>``, what the
+document's last commit started); they take no place among what the account runs at once (no ``run:`` row), and
+their results are kept under the account (``pieces.settled``), not committed as documents.
+
 **An account being deleted** starts no task (who is asking refuses its every credential) and commits nothing (a
 task of it that settles meanwhile fails: ``Store.commit`` refuses the account). Its deletion takes its tasks with it
 (``sweeper.Sweeper._tasks``): each one not ended is asked to stop, every item of the account's here is deleted, and
@@ -104,15 +111,20 @@ from .auth.basics import origin_of
 from .auth.store import Table
 from .storage import LINK_SECONDS, Conflict, Missing, Store, Tables, TooLarge, _name, blob_key, error_code
 
-__all__ = ["ACCOUNT_BUILDS", "ACCOUNT_TASKS", "BUILD", "CANCEL", "ENDED", "Functions", "KINDS", "MAX_DOCUMENT",
-           "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "READS", "RESULT", "SECONDS", "STARTED",
-           "STATES", "TASK_SECONDS", "Tasks", "answer", "finished", "of_environment", "settled", "temporary_key"]
+__all__ = ["ACCOUNT_BUILDS", "ACCOUNT_TASKS", "BUILD", "CANCEL", "ENDED", "FUNCTIONS", "Functions", "KINDS",
+           "MAX_DOCUMENT", "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "PIECES", "READS", "RESULT",
+           "SECONDS", "STARTED", "STATES", "TASK_SECONDS", "Tasks", "answer", "finished", "of_environment", "settled",
+           "temporary_key"]
 
 BUILD = "build"
 #: The verbs that are tasks: the command's own (``cad._mcp.catalog.VERBS``), which ``verbs`` reads.
 READS = ("inspect", "snapshot", "export", "dfm")
-#: Every kind of task, and the CAD function that runs it.
+#: Every kind of task a caller starts, and the CAD function that runs it.
 KINDS = {BUILD: "build", **{verb: "read" for verb in READS}}
+#: The service's own kind beside them: the pieces a page draws a document from, and a document's exports
+#: (``pieces.py``), which no caller starts here.
+PIECES = "pieces"
+FUNCTIONS = {**KINDS, PIECES: "read"}
 STATES = ("queued", "running", "done", "failed", "canceled")
 ENDED = frozenset(STATES[2:])
 #: The longest a request waits for a task's end, in seconds: under the API function's own time.
@@ -318,8 +330,13 @@ class Tasks:
             if state == "done":
                 began = self.clock()
                 request = json.loads(claimed["request"])
-                result = (self._built(account, ident, request, said) if claimed["kind"] == BUILD
-                          else self._read(account, ident, request, said))
+                if claimed["kind"] == PIECES:
+                    from . import pieces  # what a page draws of a document, kept where its reads find it
+
+                    result = pieces.settled(self, account, ident, request, said)
+                else:
+                    result = (self._built(account, ident, request, said) if claimed["kind"] == BUILD
+                              else self._read(account, ident, request, said))
                 timings["settle"] = round(self.clock() - began, 3)
         except _Unread as unread:
             state, result = "failed", None
@@ -504,24 +521,28 @@ class Tasks:
     # --- the API's side ------------------------------------------------------------------------------------------
 
     def start(self, account: str, kind: str, request: dict[str, Any], scope: str,
-              files: list[tuple[str, str]]) -> dict[str, Any]:
+              files: list[tuple[str, str]], *, counted: bool = True, ident: str | None = None) -> dict[str, Any]:
         """A task of ``account`` queued and its function asked to run it on ``files`` (``(name, sha256)`` each, the
         bytes it places: the account's, or those of the account ``request`` names, a share's): its item. Refused
         (``ApiError``) where the account runs as many as it may, where the module is being built already, or where
-        no function takes it."""
+        no function takes it. One not ``counted`` is the service's own (``pieces.py``, which gives it its
+        ``ident``): it takes no place among what the account runs at once, and is refused for none."""
         now = self.clock()
-        function = KINDS[kind]
-        running = [each for each in self.table.query("#account = :account AND begins_with(#sk, :run)",
-                                                     {"#account": "account", "#sk": "sk"},
-                                                     {":account": account, ":run": "run:"})
-                   if each["expires"] > now]
-        builds = sum(each["kind"] == BUILD for each in running)
-        if len(running) >= ACCOUNT_TASKS or (kind == BUILD and builds >= ACCOUNT_BUILDS):
-            most = f"{ACCOUNT_BUILDS} builds" if kind == BUILD and builds >= ACCOUNT_BUILDS else f"{ACCOUNT_TASKS} tasks"
-            raise ApiError(429, f"this account runs {most} at once, and that many have not ended",
-                           "wait for one to end (GET /api/tasks/<id>?wait=20), or cancel one (DELETE /api/tasks/<id>)",
-                           [("retry-after", "10")], running=[each["sk"][len("run:"):] for each in running])
-        ident = self.new_id()
+        function = FUNCTIONS[kind]
+        if counted:
+            running = [each for each in self.table.query("#account = :account AND begins_with(#sk, :run)",
+                                                         {"#account": "account", "#sk": "sk"},
+                                                         {":account": account, ":run": "run:"})
+                       if each["expires"] > now]
+            builds = sum(each["kind"] == BUILD for each in running)
+            if len(running) >= ACCOUNT_TASKS or (kind == BUILD and builds >= ACCOUNT_BUILDS):
+                most = (f"{ACCOUNT_BUILDS} builds" if kind == BUILD and builds >= ACCOUNT_BUILDS
+                        else f"{ACCOUNT_TASKS} tasks")
+                raise ApiError(429, f"this account runs {most} at once, and that many have not ended",
+                               "wait for one to end (GET /api/tasks/<id>?wait=20), or cancel one (DELETE "
+                               "/api/tasks/<id>)", [("retry-after", "10")],
+                               running=[each["sk"][len("run:"):] for each in running])
+        ident = ident or self.new_id()
         deadline = now + QUEUE_SECONDS + SECONDS[function] + 60
         word = secrets.token_urlsafe(32)
         task = {"account": account, "sk": f"task:{ident}", "id": ident, "kind": kind, "function": function,
@@ -538,7 +559,8 @@ class Tasks:
                                "wait for that build to end (GET /api/tasks/<id>?wait=20), or cancel it "
                                "(DELETE /api/tasks/<id>)", task=held.get("task"))
         self.table.put(task)
-        self.table.put({"account": account, "sk": f"run:{ident}", "kind": kind, "expires": int(deadline) + 1})
+        if counted:
+            self.table.put({"account": account, "sk": f"run:{ident}", "kind": kind, "expires": int(deadline) + 1})
         try:
             asked = {key: value for key, value in request.items() if key in ("name", "model", "arguments")}
             self.invoke(getattr(self.functions, function), account, {
@@ -725,7 +747,7 @@ _FINISHER: Tasks | None = None
 
 
 def _refuse_invoke(function: str, account: str, payload: dict[str, Any]) -> None:
-    raise RuntimeError("the finish function starts no task")
+    raise RuntimeError("no CAD function is named here: nothing is started")
 
 
 def settled(tasks: Tasks, event: dict[str, Any]) -> dict[str, Any]:
@@ -764,7 +786,12 @@ def finished(event: dict[str, Any], context: Any) -> dict[str, Any]:
         store = Store(s3, boto3.client("dynamodb", region_name=region), environ["BUCKET"],
                       Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"],
                              environ["TOKENS_TABLE"]))
-        _FINISHER = Tasks(store, environ["TASKS_TABLE"], Functions("", ""), _refuse_invoke)
+        _FINISHER = of_environment(store, environ) or Tasks(store, environ["TASKS_TABLE"], Functions("", ""),
+                                                            _refuse_invoke)
+        if _FINISHER.invoke is not _refuse_invoke:
+            from . import pieces  # a build's document settled here has what its page draws started, as any commit's
+
+            store.committed = lambda record: pieces.committed(_FINISHER, record)
     answered = settled(_FINISHER, event)
     print(json.dumps(answered), flush=True)
     return answered

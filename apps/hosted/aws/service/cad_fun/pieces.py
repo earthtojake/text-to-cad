@@ -1,0 +1,626 @@
+"""What a page draws of a document, and a document written as another file: ``GET /api/derived`` and ``GET
+/api/documents/<id>/export``, answered as a computer's viewer answers them (``cad/_viewer/http_app.py``,
+``docs/design/wire-format.md``'s **What a page draws**), from pieces the ``read`` function makes and the bucket keeps.
+
+**The same code as a computer's.** An answer's bytes are ``cad._viewer.derived.answered``'s, and whether a piece the
+store lacks is being made, is none or cannot be made is ``cad._viewer.making.Asked``'s: the two are given this
+service's store and its maker (``_View``) where a computer's viewer gives them its disk cache and its reader. The
+pieces themselves are made by the viewer's own code in a CAD function (``work/pieces.py``). What differs is where
+they are kept, who makes them, and the version in a piece's name: the SHA-256 of the file's bytes, where a computer
+says its file's time and size.
+
+**Where they are kept**: under the account, beside its bytes and never among them,
+``accounts/<account>/derived/<the file's SHA-256>/<maker>/<stem>/``:
+
+* ``draw.pack`` and ``draw.json``: what a page draws (a model's structure and each part's mesh; a DXF's drawing),
+  every piece end to end in the pack, each after its length, and where each is (``{"pieces": {"<kind>/<name>":
+  [offset, length]}}``);
+* ``elements.pack`` and ``elements.json``: every part's whole element table, what a pick in the part asks;
+* ``export-<format>``: the file written as another.
+
+They are named by the bytes they were made of, so a new version of a document never reads a piece of the last one,
+and two documents of the same bytes read the same pieces; by ``maker`` (what decides a piece's bytes: the mesh's,
+the structure's and the facts' numbers, ``cad._engine.mesh_format``; the release, for a DXF's drawing), so a build of
+the service that makes other bytes reads none an earlier one made; and by the name the file is read under (its stem,
+which a STEP's unnamed roots are named by). An index is written last and never changed: a read finds every piece of
+a version or none.
+
+**When they are made** (``committed``, ``_View``): every commit of a model or a drawing starts the making of what
+its page draws and of its parts' element tables, two tasks of the ``read`` function at once, so the first page that
+opens it finds them or waits for no more than is left of them; a miss by its owner starts them where nothing did (a
+document committed before the service drew any, pieces a sweep took, a build of the service that makes other
+bytes). A visitor of a shared document starts nothing: where its owner's commit or page started none, the read is
+refused (501, which the page shows as a model not drawn here yet). An export is made when its owner first asks for
+it, and kept. **One making a version**: a row of the tasks table (``pieces:<what>:...`` → its task) is written only
+where there is none, so however many pages ask at once, one task runs; the making of a version a newer commit
+replaced is canceled (``drawn:<document>`` says which tasks a document's last commit started). These tasks are the
+service's own: they are not counted among what the account runs at once (``tasks.ACCOUNT_TASKS``). A making that
+failed is answered as a computer's viewer answers a document its reader cannot read (422, its words), for as long as
+its task is kept; one the service lost (never started, an internal failure) is started again after
+``RETRY_SECONDS``. A file larger than ``MAX_SOURCE`` is not read at all: 422, saying so.
+
+**An answer's size.** A function answers at most about 6 MB, so one answer here carries ``ANSWER_BYTES`` at most (a
+computer's carries 32 MiB): the rest of a read is ``LATER``, which the page asks for next, as it does of any server.
+A read's first piece is carried whatever its size (the wire's rule), so one larger than that is answered by a
+``307`` to a link that reads the same answer from the bucket (``_composed``: the piece's frame copied out of its
+pack, then ``LATER`` for each name after it), kept a day; the CAD app's page, which reaches no link, is answered the
+bytes.
+
+**What removes them** (``sweeper.py``): the sweep of an account takes the pieces of bytes no document of it names
+any more (a version a commit left behind, a deleted document's) when it takes those bytes, a grace after the commit
+or the delete, and those an earlier build of the service made (``kept``); an account's deletion takes everything
+under ``accounts/<account>/``, and its rows here.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import struct
+import sys
+import traceback
+import uuid
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path, PurePosixPath
+from typing import Any
+
+from cad import __version__
+from cad._engine import giving  # noqa: F401 -- what ``making.Asked`` names a piece by: in the function's package
+from cad._engine.mesh_format import FACTS_VERSION, meshed_by, structured_by
+from cad._viewer import derived, exporting, making
+from cad._viewer.http_app import POST_GUARD_HEADER, ApiError
+from cad._viewer.kinds import file_kind
+from cad._viewer.response import VERSION_HEADER
+
+from .storage import LINK_SECONDS, Store, blob_key, error_code
+from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, _Refused, _Unread, temporary_key
+
+__all__ = ["ANSWER_BYTES", "DRAWN", "MADE", "MAX_SOURCE", "RETRY_SECONDS", "WHATS", "committed", "export", "folder",
+           "kept", "maker", "prefix", "read", "settled"]
+
+#: The number of what ``work/pieces.py`` leaves (its ``MADE``): moved on when that changes.
+MADE = 1
+#: What is made of a document a page draws, each a task of its own.
+WHATS = ("draw", "elements")
+#: The kinds of document a page draws from pieces, as a computer's viewer makes them.
+DRAWN = ("xbf", "step", "dxf")
+#: The most bytes one answer carries: a function's answer is at most about 6 MB, and its bytes travel as base64.
+ANSWER_BYTES = 4 * 2**20
+#: The largest file pieces are made of, in bytes: what the ``read`` function reads within its memory and its time.
+MAX_SOURCE = 256 * 2**20
+#: How long after a making the service lost another may be started.
+RETRY_SECONDS = 60.0
+#: How long an export's request waits for it to be written before it says to ask again.
+EXPORT_WAIT = 20.0
+#: The most an index is, in bytes and in pieces.
+MAX_INDEX = 32 * 2**20
+MAX_PIECES = 250_000
+#: Where an answer too long for a function is written for its link (the bucket keeps ``tmp/`` a day).
+COMPOSED = "tmp/answers/"
+# The kinds of piece each making leaves; a making's failures another may be started after.
+_LEAVES = {"draw": ("structure", "mesh", "drawing"), "elements": ("elements",)}
+_LOST = ("not_started", "internal_error", "error", "other_build", "failed")
+# S3 copies a part of an object into another only where the part is at least this long (but an object's last).
+_PART = 5 * 2**20
+# Pieces of a pack this near are read as one range, of at most this many bytes; so many ranges at once.
+_GAP, _RANGE, _READS = 256 * 1024, 8 * 2**20, 8
+_LENGTH = struct.Struct("<I")
+_LATER = _LENGTH.pack(derived.LATER)
+_ELSEWHERE = "open it with cad on a computer"
+# The indexes this instance read, by their keys: an index never changes. The pieces of them all, at most.
+_INDEXES: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+_HELD = 400_000
+
+
+def maker(dxf: bool = False) -> str:
+    """What decides the bytes of the pieces a CAD function makes (``work/pieces.py``'s ``maker`` is the same, and one
+    of another build's makes nothing): what a mesh's, a structure's and an element table's bytes follow; of a DXF's
+    drawing, which no number of its own names, the release of cad."""
+    named: list[Any] = [MADE, "drawing", __version__] if dxf else [MADE, meshed_by("native"), structured_by(),
+                                                                   FACTS_VERSION]
+    return hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
+
+
+def prefix(account: str) -> str:
+    """Where the pieces of an account's documents are kept."""
+    return f"accounts/{account}/derived/"
+
+
+def _stem(name: str) -> str:
+    return hashlib.blake2b(PurePosixPath(name).stem.encode("utf-8"), digest_size=8).hexdigest()
+
+
+def folder(account: str, sha: str, name: str) -> str:
+    """Where the pieces of the file ``name`` whose bytes are ``sha`` are kept (the module)."""
+    return f"{prefix(account)}{sha}/{maker(file_kind(name) == 'dxf')}/{_stem(name)}/"
+
+
+def kept(key: str) -> tuple[str, bool] | None:
+    """Of an object of an account's pieces, by its key after ``prefix``: the SHA-256 of the bytes it was made of, and
+    whether this build of the service made it (one of an earlier build's is read by nothing); None for a key that is
+    no piece's."""
+    sha, _, rest = key.partition("/")
+    made_by = rest.partition("/")[0]
+    if len(sha) != 64 or not made_by:
+        return None
+    return sha, made_by in (maker(), maker(True))
+
+
+def _row(what: str, sha: str, name: str) -> str:
+    """The sort key of the row that says which task makes ``what`` of those bytes read under that name."""
+    return f"pieces:{what}:{sha}:{maker(file_kind(name) == 'dxf')}:{_stem(name)}"
+
+
+def _there(store: Store, key: str) -> int | None:
+    """The size of the object ``key``, or None for none."""
+    try:
+        return int(store.s3.head_object(Bucket=store.bucket, Key=key)["ContentLength"])
+    except Exception as error:  # noqa: BLE001 -- only S3's word for an object that is not there is taken
+        if error_code(error) in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise
+
+
+def _index(store: Store, key: str) -> dict[str, Any] | None:
+    """The index at ``key`` (``{"pieces": {"<kind>/<name>": [offset, length]}, "keys"}``), or None for none: read
+    once an instance."""
+    at = (store.bucket, key)
+    found = _INDEXES.get(at)
+    if found is not None:
+        _INDEXES.move_to_end(at)
+        return found
+    try:
+        held = store.s3.get_object(Bucket=store.bucket, Key=key)
+    except Exception as error:  # noqa: BLE001
+        if error_code(error) in ("404", "NoSuchKey", "NotFound"):
+            return None
+        raise
+    pieces = {name: (int(where[0]), int(where[1])) for name, where in json.loads(held["Body"].read())["pieces"].items()}
+    found = {"pieces": pieces, "keys": frozenset(name[len("mesh/"):].rpartition("@")[0] for name in pieces
+                                                 if name.startswith("mesh/"))}
+    _INDEXES[at] = found
+    while len(_INDEXES) > 1 and sum(len(each["pieces"]) for each in _INDEXES.values()) > _HELD:
+        _INDEXES.popitem(last=False)
+    return found
+
+
+def _words(error: dict[str, Any], name: str) -> tuple[str, str]:
+    """A making's failure as a read refusing its document says it: ``error`` and ``hint``."""
+    reason, said = error.get("reason"), error.get("json") if isinstance(error.get("json"), dict) else {}
+    if reason == "unreadable" and isinstance(said.get("error"), str):
+        return said["error"], str(said.get("hint") or "fix the file, or build its model again")
+    if reason == "timeout":
+        return (f"{name} takes longer to read than the hosted service gives a document ({SECONDS['read']} seconds)",
+                _ELSEWHERE)
+    if reason == "lost":
+        return f"{name} could not be read here: its reader ran out of memory or of time", _ELSEWHERE
+    if reason == "too_large":
+        return str(error.get("message") or f"what a page draws of {name} is more than the hosted service keeps"), \
+            _ELSEWHERE
+    return f"{name} could not be read here: {error.get('message') or 'its reader failed'}", "open it again in a moment"
+
+
+def state(tasks: Any, account: str, sha: str, name: str, what: str) -> tuple[str, Any]:
+    """How ``what`` of the bytes ``sha`` read under ``name`` stands: ``("done", its index)`` (of an export, its
+    key), ``("making", its task)``, ``("failed", (error, hint))`` or ``("none", None)``, where nothing makes it and
+    another making may be started."""
+    key = folder(account, sha, name) + what
+
+    def held() -> Any:
+        return (key if _there(tasks.store, key) is not None else None) if what.startswith("export-") \
+            else _index(tasks.store, key + ".json")
+
+    found = held()
+    if found is not None:
+        return "done", found
+    row = tasks.table.get(account=account, sk=_row(what, sha, name))
+    task = tasks.get(account, row["task"]) if row is not None else None  # settled, where its function answered
+    if task is None:
+        return "none", None
+    if task["state"] == "done":
+        found = held()
+        return ("done", found) if found is not None else ("none", None)
+    if task["state"] in ("queued", "running"):
+        return "making", task
+    error = json.loads(task["error"]) if task.get("error") else {}
+    if task["state"] == "canceled" or (error.get("reason") in _LOST
+                                       and tasks.clock() - float(task.get("ended") or 0) >= RETRY_SECONDS):
+        return "none", None
+    return "failed", _words(error, PurePosixPath(name).name)
+
+
+def begin(tasks: Any, record: dict[str, Any], what: str) -> dict[str, Any] | None:
+    """The making of ``what`` of the document's own file started, a task of the ``read`` function's, where no other
+    makes it: its task, or None where another began it meanwhile."""
+    account, own = record["account"], record["files"][0]
+    sk = _row(what, own["version"], own["name"])
+    ident, now = tasks.new_id(), tasks.clock()
+    row = {"account": account, "sk": sk, "task": ident, "document": record["id"], "expires": int(now) + TASK_SECONDS}
+    held = tasks.table.get(account=account, sk=sk)
+    if not (tasks.table.put(row, "attribute_not_exists(#sk)", {"#sk": "sk"}) if held is None else
+            tasks.table.put(row, "#task = :was", {"#task": "task"}, {":was": held["task"]})):
+        return None
+    arguments = {"what": what.partition("-")[0], "version": own["version"],
+                 "maker": maker(file_kind(own["name"]) == "dxf")}
+    if what.startswith("export-"):
+        arguments.update(format=what.partition("-")[2], document=record["id"])
+    request = {"kind": PIECES, "what": what, "document": record["id"], "account": account, "name": own["name"],
+               "version": record["version"], "arguments": arguments}
+    try:
+        return tasks.start(account, PIECES, request, "cad:read", [(own["name"], own["version"])], counted=False,
+                           ident=ident)
+    except BaseException:
+        tasks.table.delete({"account": account, "sk": sk}, "#task = :task", {"#task": "task"}, {":task": ident})
+        raise
+
+
+def _drawn(record: dict[str, Any]) -> tuple[str, ...]:
+    """What is made of the document for its page: nothing of one no page draws from pieces, or too large to read."""
+    own = record["files"][0]
+    kind = file_kind(own["name"])
+    if kind not in DRAWN or int(own.get("size") or 0) > MAX_SOURCE:
+        return ()
+    return WHATS[:1] if kind == "dxf" else WHATS
+
+
+def ensure(tasks: Any, record: dict[str, Any]) -> list[str]:
+    """What a page draws and asks of the document's version, each started where nothing makes it and it is not made:
+    the tasks started."""
+    own, started = record["files"][0], []
+    for what in _drawn(record):
+        if state(tasks, record["account"], own["version"], own["name"], what)[0] == "none":
+            task = begin(tasks, record, what)
+            if task is not None:
+                started.append(task["id"])
+    return started
+
+
+def committed(tasks: Any, record: dict[str, Any]) -> None:
+    """A commit's making (the module): the pieces of the document's new version started, and what its last commit
+    started for another version asked to stop. Whatever fails here is logged and no more: the commit stands, and the
+    page of its owner starts what this did not."""
+    try:
+        account, own = record["account"], record["files"][0]
+        key = {"account": account, "sk": f"drawn:{record['id']}"}
+        last = tasks.table.get(**key)
+        if last is not None and last.get("sha") != own["version"]:
+            for ident in last.get("tasks") or []:
+                tasks.cancel(account, ident)
+        started = ensure(tasks, record)
+        if started or last is not None:
+            tasks.table.put({**key, "sha": own["version"], "tasks": started,
+                             "expires": int(tasks.clock()) + TASK_SECONDS})
+    except Exception:  # noqa: BLE001
+        traceback.print_exc(file=sys.stderr)
+
+
+# --- what a task left -------------------------------------------------------------------------------------------
+
+
+def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said: dict[str, Any]) -> dict[str, Any]:
+    """A making's result (``tasks.Tasks.settle``): what its function left under the task's prefix, checked as the
+    account's own word (an index names pieces of its kind alone, each inside its pack) and kept where a read finds
+    it, the index last."""
+    what, own = str(request["what"]), {"name": request["name"], "version": request["arguments"]["version"]}
+    s3, bucket = tasks.store.s3, tasks.store.bucket
+    base = folder(account, own["version"], own["name"]) + what
+
+    def left(name: str, most: int) -> tuple[str, int]:
+        key = temporary_key(account, ident, OUT + name)
+        size = _there(tasks.store, key)
+        if size is None:
+            raise _Unread(f"it wrote no {name}")
+        if size > most:
+            raise _Refused({"reason": "too_large", "message": f"what a page reads of {PurePosixPath(own['name']).name} "
+                            f"is {size} bytes: {most} bytes at most are kept"})
+        return key, size
+
+    def keep(source: str, key: str, content_type: str) -> None:
+        s3.copy_object(Bucket=bucket, Key=key, CopySource={"Bucket": bucket, "Key": source},
+                       ContentType=content_type, MetadataDirective="REPLACE")
+
+    if what.startswith("export-"):
+        source, size = left("export", MAX_DOCUMENT)
+        keep(source, base, exporting.TYPES[what.partition("-")[2]])
+        tasks.store.dirty(account)
+        return {"what": what, "bytes": size}
+    pack, size = left(f"{what}.pack", 2**62)
+    index, _ = left(f"{what}.json", MAX_INDEX)
+    try:
+        listed = json.loads(s3.get_object(Bucket=bucket, Key=index)["Body"].read())["pieces"]
+    except (ValueError, KeyError, TypeError):
+        raise _Unread("its index is none") from None
+    if type(listed) is not list or len(listed) > MAX_PIECES:
+        raise _Unread("its index lists no pieces")
+    pieces: dict[str, list[int]] = {}
+    for each in listed:
+        if not (type(each) is list and len(each) == 4 and each[0] in _LEAVES[what] and isinstance(each[1], str)
+                and 0 < len(each[1]) <= derived.ID_LENGTH and type(each[2]) is int and type(each[3]) is int
+                and _LENGTH.size <= each[2] and 0 <= each[3] < derived.LATER and each[2] + each[3] <= size):
+            raise _Unread("its index names what is no piece of its pack")
+        pieces[f"{each[0]}/{each[1]}"] = [each[2], each[3]]
+    keep(pack, base + ".pack", "application/octet-stream")
+    s3.put_object(Bucket=bucket, Key=base + ".json", ContentType="application/json",
+                  Body=json.dumps({"made": MADE, "pieces": pieces}, separators=(",", ":")).encode("utf-8"))
+    tasks.store.dirty(account)  # named by bytes a later commit may leave behind: the sweep takes them with those
+    return {"what": what, "pieces": len(pieces), "bytes": size}
+
+
+# --- a read -------------------------------------------------------------------------------------------------------
+
+
+class _Sized:
+    """A piece an answer has no room for: its length, which is all ``derived.answered`` asks of it."""
+
+    def __init__(self, length: int) -> None:
+        self.length = length
+
+    def __len__(self) -> int:
+        return self.length
+
+
+class _View:
+    """One read's store and maker (the module): what ``derived.answered`` reads a document's pieces from, and what
+    ``making.Asked`` asks whether one the store lacks is being made. Of the document's version now alone: a read of
+    another finds none, and starts nothing."""
+
+    def __init__(self, tasks: Any, record: dict[str, Any], owner: bool, fresh: bool) -> None:
+        self.tasks, self.record, self.owner, self.fresh = tasks, record, owner, fresh
+        self.own = record["files"][0]
+        self.base = folder(record["account"], self.own["version"], self.own["name"])
+        self.states: dict[str, tuple[str, Any]] = {}
+        self.read: dict[str, Any] = {}
+
+    def state(self, what: str) -> tuple[str, Any]:
+        if what not in self.states:
+            self.states[what] = state(self.tasks, self.record["account"], self.own["version"], self.own["name"], what)
+        return self.states[what]
+
+    def where(self, kind: str, ident: str) -> tuple[str, int, int] | None:
+        """Where piece ``ident`` of ``kind`` is: its pack, its offset there and its length; None for none."""
+        derived.named(kind, ident)
+        if not self.fresh:
+            return None
+        what = "elements" if kind == "elements" else "draw"
+        found, index = self.state(what)
+        entry = index["pieces"].get(f"{kind}/{ident}") if found == "done" else None
+        return None if entry is None else (f"{self.base}{what}.pack", entry[0], entry[1])
+
+    def fetch(self, kind: str, idents: list[str], most: int) -> None:
+        """The pieces of ``idents`` one answer of ``most`` bytes carries, read from their pack: a range for each run
+        of them, several at once. ``derived.answered``'s own rule says which: each in order while the answer has
+        room, its first whatever its size."""
+        wanted: list[tuple[str, str, int, int]] = []
+        size = carried = 0
+        for ident in idents:
+            found = self.where(kind, ident)
+            if found is None:
+                size += _LENGTH.size
+                continue
+            if carried and size + _LENGTH.size + found[2] > most:
+                self.read[ident] = _Sized(found[2])
+                break
+            wanted.append((ident, *found))
+            size += _LENGTH.size + found[2]
+            carried += 1
+        runs: list[list[tuple[str, str, int, int]]] = []
+        for each in sorted(wanted, key=lambda entry: (entry[1], entry[2])):
+            last = runs[-1][-1] if runs else None
+            if last is not None and last[1] == each[1] and each[2] - (last[2] + last[3]) <= _GAP \
+                    and each[2] + each[3] - runs[-1][0][2] <= _RANGE:
+                runs[-1].append(each)
+            else:
+                runs.append([each])
+
+        def run(entries: list[tuple[str, str, int, int]]) -> None:
+            first, end = entries[0][2], max(entry[2] + entry[3] for entry in entries)
+            data = self._range(entries[0][1], first, end - first) if end > first else b""
+            for ident, _pack, offset, length in entries:
+                self.read[ident] = data[offset - first:offset - first + length]
+
+        if len(runs) == 1:
+            run(runs[0])
+        elif runs:
+            with ThreadPoolExecutor(max_workers=min(_READS, len(runs))) as pool:
+                list(pool.map(run, runs))
+
+    def _range(self, pack: str, offset: int, length: int) -> bytes:
+        held = self.tasks.store.s3.get_object(Bucket=self.tasks.store.bucket, Key=pack,
+                                              Range=f"bytes={offset}-{offset + length - 1}")
+        return held["Body"].read()
+
+    # What ``derived.answered`` asks of a store.
+
+    def get(self, kind: str, ident: str, claimed: dict[str, str] | None = None) -> Any:
+        found = self.where(kind, ident)
+        if found is None:
+            return None
+        if ident not in self.read:
+            self.read[ident] = self._range(*found) if found[2] else b""
+        return self.read[ident]
+
+    # What ``making.Asked`` asks of a maker.
+
+    def find(self, path: Path, version: str) -> Any:
+        found, value = self.state("draw")
+        if found == "none":
+            return None
+        made = making.Made(path, version)
+        made.state = {"making": "making", "done": "done", "failed": "failed"}[found]
+        if found == "done":
+            made.keys = value["keys"]
+        elif found == "failed":
+            made.failure = value
+        return made
+
+    def make(self, path: Path, version: str) -> Any:
+        found = self.find(path, version)
+        if found is None:
+            self.start()
+            found = making.Made(path, version)
+            found.state = "making"
+        return found
+
+    def again(self, made: Any) -> bool:
+        return False  # an index holds every piece of its version: one it lacks is none
+
+    def table(self, path: Path, version: str, key: str) -> bool:
+        found, value = self.state("elements")
+        if found == "failed":
+            raise making.Unmade(*value)
+        if found == "none":
+            self.start()
+        return found != "done"
+
+    def start(self) -> None:
+        """What a page draws and asks of the document started, by its owner's read; a visitor's starts nothing."""
+        name, size = PurePosixPath(self.own["name"]).name, int(self.own.get("size") or 0)
+        if not self.owner:
+            raise ApiError(501, f"{name} is not drawn here yet: its owner's page draws it", _ELSEWHERE)
+        if size > MAX_SOURCE:
+            raise ApiError(422, f"{name} is {size} bytes: the hosted service draws a document of {MAX_SOURCE} bytes "
+                           "at most", _ELSEWHERE)
+        ensure(self.tasks, self.record)
+        self.states.clear()
+
+
+class _Nothing:
+    """The store of a read that names no document, or one no page draws from pieces: it holds none."""
+
+    @staticmethod
+    def get(kind: str, ident: str, claimed: dict[str, str] | None = None) -> None:
+        derived.named(kind, ident)
+
+
+def _composed(store: Store, pack: str, offset: int, length: int, after: int) -> str:
+    """A link to one answer in the bucket: the piece at ``offset`` of ``pack`` in its frame, then ``LATER`` for each
+    of the ``after`` names asked after it (the module's **An answer's size**)."""
+    s3, bucket, key = store.s3, store.bucket, f"{COMPOSED}{uuid.uuid4().hex}"
+    first, last, tail = offset - _LENGTH.size, offset + length - 1, _LATER * after
+    frame = s3.get_object(Bucket=bucket, Key=pack, Range=f"bytes={first}-{offset - 1}")["Body"].read()
+    if frame != _LENGTH.pack(length):
+        raise RuntimeError("a pack's piece is not in its frame")
+    if _LENGTH.size + length < _PART:
+        body = s3.get_object(Bucket=bucket, Key=pack, Range=f"bytes={first}-{last}")["Body"].read()
+        s3.put_object(Bucket=bucket, Key=key, Body=body + tail, ContentType="application/octet-stream")
+    else:
+        upload = s3.create_multipart_upload(Bucket=bucket, Key=key, ContentType="application/octet-stream")["UploadId"]
+        try:
+            copied = s3.upload_part_copy(Bucket=bucket, Key=key, UploadId=upload, PartNumber=1,
+                                         CopySource={"Bucket": bucket, "Key": pack},
+                                         CopySourceRange=f"bytes={first}-{last}")
+            parts = [{"PartNumber": 1, "ETag": copied["CopyPartResult"]["ETag"]}]
+            if tail:
+                sent = s3.upload_part(Bucket=bucket, Key=key, UploadId=upload, PartNumber=2, Body=tail)
+                parts.append({"PartNumber": 2, "ETag": sent["ETag"]})
+            s3.complete_multipart_upload(Bucket=bucket, Key=key, UploadId=upload, MultipartUpload={"Parts": parts})
+        except BaseException:
+            s3.abort_multipart_upload(Bucket=bucket, Key=key, UploadId=upload)
+            raise
+    return s3.generate_presigned_url("get_object", Params={
+        "Bucket": bucket, "Key": key, "ResponseContentType": "application/octet-stream",
+        "ResponseCacheControl": "no-store"}, ExpiresIn=LINK_SECONDS)
+
+
+def _tasks(app: Any, what: str) -> Any:
+    if app.tasks is None:
+        raise ApiError(501, f"{what} is not offered by this deployment: it has no CAD functions",
+                       "nothing to ask again: the deployment makes no pieces of a document")
+    return app.tasks
+
+
+def read(app: Any, request: Any, response: Any) -> None:
+    """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: a computer's answer
+    (``http_app._derived_get``), of the pieces this service keeps of the document (the module)."""
+    idents = request.query.get_all("id")
+    if len(idents) > derived.IDS:
+        raise ValueError(f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} "
+                         "of them")
+    kind = request.query.get("kind")
+    if kind not in derived.KINDS:
+        raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(derived.KINDS)}: "
+                         f"{kind!r} is none")
+    most = min(ANSWER_BYTES, derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER)))
+    ident = request.query.get("doc")
+    if ident is None:  # a read of the store alone: this one keeps a document's pieces, and none beside them
+        app._asker(request)
+        return response.send_bytes(200, derived.answer(_Nothing(), kind, idents, most), "application/octet-stream")
+    record, owner = app._readable(request, ident)
+    own = record["files"][0]
+    if file_kind(own["name"]) not in DRAWN:
+        return response.send_bytes(200, derived.answer(_Nothing(), kind, idents, most), "application/octet-stream")
+    tasks = _tasks(app, "/api/derived")
+    version = request.query.get("version") or own["version"]
+    until = tasks.clock() + making.WAIT_SECONDS
+    while True:
+        view = _View(tasks, record, owner, version == own["version"])
+        asked = making.Asked(view, Path(own["name"]), version, own["version"])
+        first = view.where(kind, idents[0]) if idents else None
+        long = first is not None and _LENGTH.size * len(idents) + first[2] > ANSWER_BYTES
+        if long and app.inline is None:
+            link = _composed(tasks.store, *first, len(idents) - 1)
+            return response.send_empty(307, [("location", link), ("cache-control", "no-store")])
+        try:
+            view.fetch(kind, idents, most)
+            body, carried, coming = derived.answered(view, kind, idents, most, asked)
+        except making.Unmade as unmade:
+            raise ApiError(422, unmade.error, unmade.hint) from None
+        if carried or not coming or tasks.clock() >= until:
+            return response.send_bytes(200, body, "application/octet-stream")
+        tasks.sleep(0.25)
+
+
+def export(app: Any, request: Any, response: Any, ident: str) -> None:
+    """``GET /api/documents/<id>/export?format=<format>&version=<version>``: a computer's answer
+    (``http_app._export``), the bytes by a link to them (``307``): a document's own file where the format is its
+    own, else the file the ``read`` function wrote of it, kept from its first asking. Its owner's asking starts it,
+    and waits for it ``EXPORT_WAIT`` seconds; one not written by then is a 503 to ask again (``Retry-After``). A
+    visitor reads what is kept, and starts nothing (403)."""
+    if not request.header(POST_GUARD_HEADER):
+        raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
+                       f"send '{POST_GUARD_HEADER}: 1'")
+    record, owner = app._readable(request, ident)
+    account, own = record["account"], record["files"][0]
+    name, kind = PurePosixPath(own["name"]).name, file_kind(own["name"])
+    format_, version = request.query.get("format") or "", request.query.get("version") or ""
+    if format_ not in exporting.FORMATS.get(kind, ()):
+        known = ", ".join(exporting.FORMATS.get(kind, ())) or "nothing"
+        raise ApiError(400, f"a {kind} is exported as {known}, not {format_ or 'nothing'}", "ask for one of those")
+    if not version:
+        raise ValueError("an export names the version of the file it is of: ?version=<version>")
+    if version != own["version"]:
+        raise ApiError(409, f"{name} changed: it is no longer the version asked of",
+                       "export it again from the version on screen", code="moved", version=own["version"])
+    if exporting.own(kind, format_):
+        key = blob_key(account, own["version"])
+    else:
+        tasks = _tasks(app, "a document's export")
+        what = f"export-{format_}"
+        found, value = state(tasks, account, own["version"], own["name"], what)
+        if found == "none":
+            if not owner:
+                raise ApiError(403, f"{name} is not written as {format_} here yet: its owner's page has it written",
+                               "download the file as it is, or ask its owner")
+            if int(own.get("size") or 0) > MAX_SOURCE:
+                raise ApiError(422, f"{name} is {own['size']} bytes: the hosted service writes a document of "
+                               f"{MAX_SOURCE} bytes at most as another", _ELSEWHERE)
+            found, value = "making", begin(tasks, record, what)
+            if value is None:  # another asking began it meanwhile
+                found, value = state(tasks, account, own["version"], own["name"], what)
+        if found == "making":
+            tasks.wait(account, value["id"], EXPORT_WAIT)
+            found, value = state(tasks, account, own["version"], own["name"], what)
+        if found == "failed":
+            raise ApiError(422, value[0], value[1])
+        if found != "done":
+            raise ApiError(503, f"{name} is still being written as {format_}", "ask again in a moment",
+                           [("retry-after", "2")])
+        key = value
+    saved = f"{PurePosixPath(name).stem}{exporting.SUFFIXES[format_]}"
+    if app.inline_at is not None:  # the CAD app's page, which reaches no link: the bytes themselves (tunnel.py)
+        return app.inline_at(response, key, exporting.TYPES[format_], own["version"])
+    link = app.store.s3.generate_presigned_url("get_object", Params={
+        "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format_],
+        "ResponseContentDisposition": f'attachment; filename="{saved}"'}, ExpiresIn=LINK_SECONDS)
+    response.send_empty(307, [("location", link), ("cache-control", "no-store"), (VERSION_HEADER, own["version"])])

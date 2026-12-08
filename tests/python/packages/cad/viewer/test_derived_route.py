@@ -326,6 +326,21 @@ class MadeOnAMissTestCase(unittest.TestCase):
             listed = [each for each in readers.listed() if each.get("path", "").endswith("plate.xbf")]
             self.assertTrue(listed, readers.listed())
 
+    def test_every_part_s_element_table_is_made_by_one_asking_for_a_service_that_keeps_them_all(self) -> None:
+        # A service that answers a page from what it kept asks for every table at once (``"elements": true``), where
+        # a computer's viewer asks for the part a pick is in: one process reads the file once and keeps them all.
+        from cad._engine.mesh_format import TESSELLATION
+        from cad._viewer import making
+
+        path, _ident, version = self.document("xbf9_plate.xbf", "plate.xbf")
+        _structure, meshes, tables = self.expected(path)
+        names = [f"{key}@{TESSELLATION}" for key in meshes]
+        self.assertGreater(len(names), 1)
+        self.assertEqual(self.served.held("elements", names), [None] * len(names))
+        answer, _data = making.once(path, {"op": "pieces", "version": version, "elements": True}, lambda _frame: None)
+        self.assertEqual(answer.get("code"), None, answer)
+        self.assertEqual(self.served.held("elements", names), list(tables.values()))
+
     def test_a_file_written_again_is_made_at_its_new_version_and_the_one_before_is_none(self) -> None:
         # A page told its document changed (its event socket's `document` event) reads the read again and asks for the
         # pieces of the version the file is in now: they are made of that file, and the version before answers

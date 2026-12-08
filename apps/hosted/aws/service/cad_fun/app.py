@@ -21,8 +21,10 @@ code, imported, and only what the backend is differs. The routes built:
 * ``POST /api/documents/<id>/share`` ``{"shared"}``: whether anyone with its link reads it;
 * ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
   a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
-* ``GET /api/documents/<id>/export?format=&version=``: asked as locally (the ``x-cad-viewer`` header, else 403) of a
-  document its asker reads, and answered 501, as ``ABSENT``'s are: the hosted service writes no exports yet;
+* ``GET /api/documents/<id>/export?format=&version=``: the document written as another file, a computer's answer
+  (the ``x-cad-viewer`` header, else 403), its bytes by a link (``pieces.py``);
+* ``GET /api/derived?kind=&id=&doc=&version=``: the pieces a page draws the document from, a computer's answer,
+  made by the ``read`` function and kept in the bucket (``pieces.py``);
 * ``GET /api/events``: the local 426, to someone it knows: the event socket is a WebSocket API's
   (``event_socket.py``), and this function upgrades nothing;
 * ``GET /home`` and ``GET /p/<id>``: the page (``page.py``), the viewer's ``index.html`` from the static site with
@@ -63,7 +65,7 @@ from cad._viewer.response import VERSION_HEADER
 from cad._viewer.home import picture_png
 from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
 
-from . import documents, event_socket, page, tasks
+from . import documents, event_socket, page, pieces, tasks
 from .auth.basics import origin_of
 from .mcp import McpServer
 from .preferences import Preferences
@@ -74,8 +76,9 @@ from .who import Asker, Who
 __all__ = ["ABSENT", "Facts", "HostedApp", "OWNER_ONLY", "ROUTES", "VISITOR"]
 
 # The API's families this service answers, and the local service's it does not offer (yet).
-ROUTES = ("/api/documents", "/api/events", "/api/home", "/api/server", "/api/settings", "/api/uploads")
-ABSENT = ("/api/derived", "/api/projects", "/api/local", "/api/look/environment")
+ROUTES = ("/api/derived", "/api/documents", "/api/events", "/api/home", "/api/server", "/api/settings",
+          "/api/uploads")
+ABSENT = ("/api/projects", "/api/local", "/api/look/environment")
 _ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {ROUTES[-1]}"
 _ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
 _DOCUMENT_HINT = ("a document's routes are GET and DELETE /api/documents/<id>, GET .../file?name=, "
@@ -84,7 +87,8 @@ _DOCUMENT_HINT = ("a document's routes are GET and DELETE /api/documents/<id>, G
 # What a visitor of a shared document reaches (the module), by method and path, and what of its read only its owner
 # reads. Everything else answers a visitor as a document that is not shared.
 VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<id>"),
-           ("GET", "/api/documents/<id>/file"), ("GET", "/api/documents/<id>/thumbnail"))
+           ("GET", "/api/documents/<id>/file"), ("GET", "/api/documents/<id>/thumbnail"),
+           ("GET", "/api/documents/<id>/export"), ("GET", "/api/derived"))
 OWNER_ONLY = ("location", "shared", "link")
 _SHARE_SHAPE = "a share is {\"shared\": true or false}"
 # What this service does for who asks: the local service's keys (``docs/design/wire-format.md``), each said: none of a
@@ -113,10 +117,15 @@ class HostedApp:
         # The task mechanism (``tasks.py``), where the deployment has the CAD functions: /api/tasks and the MCP
         # server's CAD tools are both its callers.
         self.tasks = work
+        if work is not None:  # every commit starts what its document's page draws (``pieces``)
+            store.committed = lambda record: pieces.committed(work, record)
         self.preferences = Preferences(store, lambda: self.facts.release)
         # Where a document's file is answered with its bytes, not a link: the CAD app's page's reads (``tunnel.py``),
         # ``inline(response, account, listed)``.
         self.inline: Any = None
+        # The same of any object of the bucket a route answers by a link (an export):
+        # ``inline_at(response, key, content_type, version)``.
+        self.inline_at: Any = None
         # The MCP server at /mcp (``mcp.py``), where there is a views table: sign-in hands it its callers.
         self.mcp = McpServer(self, views, secret=auth.origin_secret if auth is not None else None) \
             if views is not None else None
@@ -175,6 +184,8 @@ class HostedApp:
             return self._methods(request, {"GET": lambda: event_socket.not_upgraded(self._asker(request))})
         if head == "tasks":  # builds and the command's verbs, as tasks (``tasks``)
             return tasks.answer(self, request, response, rest)
+        if head == "derived" and not rest:  # what a page draws of a document (``pieces``)
+            return self._methods(request, {"GET": lambda: pieces.read(self, request, response)})
         family = f"/api/{head}" if head != "look" else "/api/look/environment"
         if family in ABSENT:
             raise ApiError(501, f"{family} is not offered by the hosted service", _ABSENT_HINT)
@@ -301,7 +312,7 @@ class HostedApp:
         if tail == ["preview"]:
             return self._methods(request, {"POST": lambda: self._preview(request, ident)})
         if tail == ["export"]:
-            return self._methods(request, {"GET": lambda: self._export(request, ident)})
+            return self._methods(request, {"GET": lambda: pieces.export(self, request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     @staticmethod
@@ -414,14 +425,6 @@ class HostedApp:
     def _thumbnail(self, request, ident: str) -> None:
         self._readable(request, ident)
         raise ApiError(404, f"no picture of {ident}", "the hosted service keeps no pictures of documents yet")
-
-    def _export(self, request, ident: str) -> None:
-        """``GET /api/documents/<id>/export``: asked as the local service asks it, and not offered here yet."""
-        if not request.header(POST_GUARD_HEADER):
-            raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
-                           f"send '{POST_GUARD_HEADER}: 1'")
-        self._readable(request, ident)
-        raise ApiError(501, "a document's export is not offered by the hosted service yet", _ABSENT_HINT)
 
     def _preview(self, request, ident: str) -> None:
         """``POST /api/documents/<id>/preview``: refused as the local service refuses a model no live worker holds."""
