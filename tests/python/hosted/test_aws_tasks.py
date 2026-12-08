@@ -24,8 +24,10 @@ from tests.python.support.tmp_root import temporary_directory
 from cad._mcp import catalog
 from cad_fun import tasks as tasks_module
 from cad_fun import verbs
+from cad_fun.work import read as reading
 from cad_fun.storage import SWEEP_GRACE, blob_key
-from cad_fun.tasks import ACCOUNT_BUILDS, ACCOUNT_TASKS, KINDS, MAX_WAIT, QUEUE_SECONDS, SECONDS, temporary_key
+from cad_fun.tasks import (ACCOUNT_BUILDS, ACCOUNT_TASKS, HOUR_SECONDS, KINDS, MAX_WAIT, QUEUE_SECONDS, SECONDS,
+                           kept_file_key, kept_result_key, temporary_key)
 
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
 TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
@@ -102,7 +104,9 @@ class StartTest(unittest.TestCase):
         self.assertEqual({key: sent[key] for key in ("account", "task", "kind", "request")},
                          {"account": self.alice, "task": started["id"], "kind": "build",
                           "request": {"name": "robots/arm.py", "model": "arm"}})
-        self.assertEqual(set(sent), {"account", "task", "kind", "request", "created", "key", "files", "upload", "marks"})
+        self.assertEqual(set(sent), {"account", "task", "kind", "request", "created", "key", "files", "upload", "marks",
+                                     "seconds"})
+        self.assertEqual(sent["seconds"], SECONDS["build"])  # its function's whole time: the hour's is unspent
         self.assertEqual([each["name"] for each in sent["files"]], ["robots/arm.py"])
         self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], CODE.encode())
         self.assertEqual(sent["upload"]["prefix"], f"tmp/tasks/{self.alice}/{started['id']}/")
@@ -229,6 +233,26 @@ class StartTest(unittest.TestCase):
             own = catalog.command_line(f"cad_{verb}", {**arguments, "source": "b.xbf"}, "hosted")
             self.assertEqual([word for word in line if not word.startswith(".out/")], own)
 
+    def test_a_file_named_as_an_option_is_read_as_the_file_it_is(self) -> None:
+        # A document's file may be named as an option is, and a share's file is named by another account.
+        self.assertEqual(verbs.words("export", {"format": "step"}, "--out=x/-b.xbf"),
+                         ["export", "./--out=x/-b.xbf", ".out/-b.step", "--as=step", "--json"])
+        self.assertEqual(verbs.words("snapshot", {}, "-b.xbf")[:3], ["snapshot", "./-b.xbf", ".out/-b.png"])
+        self.assertEqual(reading.KINDS["pieces"]("python", {"arguments": {}}, "--help")[3:], ["./--help", "{}"])
+        with self.assertRaises(catalog.Refused):  # the catalogue's own line takes no such word where a file goes
+            catalog.command_line("cad_inspect", {"source": "--query=x.step"}, "hosted")
+        # The command itself, asked so: each verb looks for the file, and reads no option in its name.
+        with temporary_directory(prefix="dash-") as folder:
+            for verb in verbs.VERBS:
+                with self.subTest(verb=verb):
+                    line = verbs.words(verb, {"format": "glb"} if verb == "export" else {}, "--query=faces.step")
+                    ran = subprocess.run([sys.executable, "-P", "-m", "cad._cli", *line], cwd=folder, text=True,
+                                         capture_output=True, timeout=120,
+                                         env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(REPO_ROOT / "packages/cad/src")})
+                    said = json.loads(ran.stdout.strip().splitlines()[-1])
+                    self.assertEqual((said["reason"], "--query=faces.step" in said["error"]), ("not_found", True),
+                                     (ran.stdout, ran.stderr))
+
     def test_who_may_start_read_and_cancel(self) -> None:
         export = {"kind": "export", "source": self.document["id"], "format": "step"}
         answered = self.service.post(None, BUILD)
@@ -305,6 +329,7 @@ class LifeTest(unittest.TestCase):
         ident = self.service.started(self.token, BUILD)
         self.service.left(self.alice, ident, "done", files={"robots/arm.xbf": XBF}, result={
             "built": {"name": "robots/arm.xbf", "bytes": 3}, "warm": True, "stderr": "said",
+            "stdout": "..." + "p" * 20_000 + "\n",
             "report": {"ok": True, "parameters": "none"}, "left_out": [{"name": "robots/arm.step", "bytes": 13}, 7]})
         done = self.service.read(self.token, ident)
         self.assertEqual(done["state"], "done", done)
@@ -316,6 +341,8 @@ class LifeTest(unittest.TestCase):
         self.assertEqual({key: result[key] for key in ("report", "warm", "left_out", "stderr")},
                          {"report": {"ok": True, "parameters": "none"}, "warm": True, "stderr": "said",
                           "left_out": [{"name": "robots/arm.step", "bytes": 13}]})
+        # What the module printed, its end where it is long, and said cut where it was.
+        self.assertEqual(result["stdout"], "..." + "p" * 19_999 + "\n")
         # The document, committed as POST /api/documents commits one: the account's name of it, its file as the
         # bucket took it, by its SHA-256, and the module's code the API kept, its source.
         held = self.service.store.document(document["id"])
@@ -439,9 +466,156 @@ class LifeTest(unittest.TestCase):
         self.service.built(self.alice, ident, settle=False)
         self.service.left(self.alice, ident, "done", result={"built": {"name": "robots/arm.xbf"}, "report": report})
         held = self.tasks.table.get(account=self.alice, sk=f"task:{ident}")
-        self.assertEqual((held.get("result"), held["result_key"]),
-                         (None, temporary_key(self.alice, ident, "kept-result.json")))
+        self.assertEqual((held.get("result"), held["result_key"]), (None, kept_result_key(self.alice, ident)))
         self.assertEqual(self.service.read(self.token, ident)["result"]["report"], report)
+
+    def _form(self, body: dict = BUILD) -> tuple[str, dict]:
+        """A task started with ``body``: its id, and the form its invocation carries -- which a build's code, run as
+        the function's user, holds for as long as the form lasts, past the task's own end."""
+        ident = self.service.started(self.token, body)
+        form = json.loads(json.dumps(self.service.invoked.pop()[2]["upload"]))
+        return ident, form
+
+    def _put(self, form: dict, name: str, data: bytes) -> None:
+        """One POST of a task's form, as S3 holds it to its conditions."""
+        self.service.carry.put(form, name, data, FAKES)
+
+    def test_no_link_is_signed_for_a_key_a_stored_result_names(self) -> None:
+        # Bob's document is private. Alice knows his account's id and the file's SHA-256, and may not read it.
+        bob, secret = self.service.account("bob"), b"bob's private model: never shared with anyone"
+        document = self.service.document(bob, {"secret.step": secret}, location="secret.step")
+        theirs = blob_key(bob, hashlib.sha256(secret).hexdigest())
+        self.assertEqual(self.service.call("GET", f"/api/documents/{document['id']}/file", token=self.token,
+                                           query={"name": "secret.step"})["statusCode"], 404)
+        # Her build's code answers a result too long for an item, which the service keeps in the bucket...
+        ident, form = self._form()
+        self._put(form, "out/robots/arm.xbf", XBF)
+        report = {"pad": "x" * (tasks_module.INLINE_RESULT + 1)}
+        self._put(form, "result.json", json.dumps({"state": "done", "result": {
+            "built": {"name": "robots/arm.xbf"}, "report": report}}).encode())
+        self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+        # ...where the task's form, good past the task's end, cannot write: beside the task's prefix, not under it.
+        kept = kept_result_key(self.alice, ident)
+        self.assertFalse(kept.startswith(form["prefix"]))
+        self.assertTrue(kept.startswith(f"tmp/tasks/{self.alice}/"))  # what an account's deletion lists
+        with self.assertRaises(OSError):
+            self._put({**form, "prefix": kept[:-len("x.json")]}, "x.json", b"{}")
+        # What she writes under the prefix, at the name the result once had, is read by no one.
+        forged = json.dumps({"files": [{"name": "x.bin", "key": theirs}], "report": "forged"}).encode()
+        self._put(form, "kept-result.json", forged)
+        self.assertEqual(self.service.read(self.token, ident)["result"]["report"], report)
+        # And were the kept result itself hers to write, a key it names is still not what is signed: a file's link
+        # is made from the task's own account, its id and the file's name, and a name that is no file's is no link.
+        self.service.s3.put_object(Bucket=BUCKET, Key=kept, Body=json.dumps({"files": [
+            {"name": "x.bin", "key": theirs}, {"name": f"../../../../{theirs}", "key": theirs},
+            {"name": "/" + theirs}, "x", {"key": theirs}]}).encode())
+        [file] = self.service.read(self.token, ident)["result"]["files"]
+        self.assertEqual(set(file), {"name", "bytes", "url"})
+        self.assertIn(f"tmp/tasks/{self.alice}/{ident}/out/x.bin", file["url"])
+        self.assertNotIn(bob, file["url"])
+        with self.assertRaises(ClientError):  # it reads what her own task wrote under that name: here, nothing
+            self.service.s3.fetch(file["url"])
+
+    def test_the_bytes_kept_are_the_bytes_named_whatever_the_form_writes_meanwhile(self) -> None:
+        good, other = b"the bytes whose digest is read", b"the bytes written as they are copied"
+        answer = json.dumps({"state": "done", "result": {"built": {"name": "robots/arm.xbf"}}}).encode()
+        copy = self.service.s3.copy_object
+
+        def names_its_bytes(account: str) -> None:
+            for (_bucket, key), held in self.service.s3.objects.items():
+                if key.startswith(f"accounts/{account}/blobs/"):
+                    self.assertEqual(key.rpartition("/")[2], hashlib.sha256(held["Body"]).hexdigest())
+
+        # The form writes the file again after its size was read and before it is copied: nothing of it is kept.
+        ident, form = self._form()
+        self._put(form, "out/robots/arm.xbf", good)
+        self._put(form, "result.json", answer)
+
+        def raced(**asked):
+            if asked["CopySource"]["Key"].startswith(form["prefix"]):
+                self._put(form, "out/robots/arm.xbf", other)
+            return copy(**asked)
+
+        with mock.patch.object(self.service.s3, "copy_object", raced):
+            failed = self.service.read(self.token, ident)
+        self.assertEqual((failed["state"], failed["error"]["reason"]), ("failed", "failed"), failed)
+        self.assertIn("written again", failed["error"]["message"])
+        self.assertEqual(self.service.store.documents(self.alice, 10)[0], [])
+        names_its_bytes(self.alice)
+        # Written again between the two copies (or, by two files of one MD5, under the first): what is kept is the
+        # service's own copy, named by the SHA-256 S3 says of that copy, which no form writes.
+        ident, form = self._form()
+        self._put(form, "out/robots/arm.xbf", good)
+        self._put(form, "result.json", answer)
+
+        def late(**asked):
+            done = copy(**asked)
+            if asked["CopySource"]["Key"].startswith(form["prefix"]):
+                self._put(form, "out/robots/arm.xbf", other)
+            return done
+
+        with mock.patch.object(self.service.s3, "copy_object", late):
+            done = self.service.read(self.token, ident)
+        self.assertEqual(done["state"], "done", done)
+        held = self.service.store.document(done["result"]["document"]["id"])
+        self.assertEqual(held["files"][0]["version"], hashlib.sha256(good).hexdigest())
+        names_its_bytes(self.alice)
+        self.assertFalse(kept_file_key(self.alice, ident, "robots/arm.xbf").startswith(form["prefix"]))
+
+    def test_a_build_commits_its_modules_own_document_or_the_one_its_request_names(self) -> None:
+        # Alice shares parts/bracket.xbf, and builds robots/arm.py: code she was handed. What it answers it built
+        # is its own word, and the document a build replaces is the request's to say.
+        bracket = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
+        for name in ("parts/bracket.xbf", "robots/other.xbf", "arm.xbf", "robots/deep/arm.xbf"):
+            with self.subTest(name=name):
+                ident = self.service.started(self.token, BUILD)
+                self.service.built(self.alice, ident, name)
+                refused = self.service.read(self.token, ident)
+                self.assertEqual((refused["state"], refused["error"]["reason"]), ("failed", "failed"), refused)
+                self.assertIn(f"robots/arm.py built {name}", refused["error"]["message"])
+                self.assertIn(f'"out": "{name}"', refused["error"]["hint"])
+        self.assertEqual(self.service.store.document(bracket["id"])["files"][0]["version"],
+                         hashlib.sha256(XBF).hexdigest())
+        self.assertEqual(len(self.service.store.documents(self.alice, 10)[0]), 1)
+        # Beside the module, named as the module or as the model the request names, of any kind a document is.
+        for body, name in ((BUILD, "robots/arm.step"), ({**BUILD, "model": "gripper"}, "robots/gripper.xbf"),
+                           ({**BUILD, "model": "gripper"}, "robots/arm.xbf"),
+                           ({"kind": "build", "name": "top.py", "code": CODE}, "top.xbf")):
+            with self.subTest(name=name):
+                ident = self.service.started(self.token, body)
+                self.service.built(self.alice, ident, name)
+                self.assertEqual(self.service.read(self.token, ident)["result"]["document"]["location"], name)
+        # Any other is one the request itself names.
+        ident = self.service.started(self.token, {**BUILD, "out": "parts/bracket.xbf"})
+        self.service.built(self.alice, ident, "parts/bracket.xbf")
+        done = self.service.read(self.token, ident)
+        self.assertEqual((done["state"], done["result"]["document"]["id"]), ("done", bracket["id"]), done)
+        ident = self.service.started(self.token, {**BUILD, "out": "parts/bracket.xbf"})
+        self.service.built(self.alice, ident, "parts/plate.xbf")  # and no other than the one it named
+        self.assertEqual(self.service.read(self.token, ident)["error"]["reason"], "failed")
+        for out in ("../x.xbf", "parts/notes.txt", "robots/arm.py", 7, ""):
+            with self.subTest(out=out):
+                refused = self.service.post(self.token, {**BUILD, "out": out})
+                self.assertEqual(refused["statusCode"], 400, refused)
+
+    def test_a_build_past_the_accounts_budget_commits_nothing_and_says_the_budget(self) -> None:
+        # A task's commit is a commit: held to what the account's documents may hold together (Store.commit).
+        store, made = self.service.store, b"an xbf a build made"
+        store.account_bytes = len(made) + len(BUILD["code"].encode()) - 1
+        ident = self.service.started(self.token, BUILD)
+        self.service.built(self.alice, ident)
+        refused = self.service.read(self.token, ident)
+        self.assertEqual((refused["state"], refused["error"]["reason"]), ("failed", "too_large"), refused)
+        self.assertIn("the account's documents hold", refused["error"]["message"])
+        self.assertIn("this commit needs", refused["error"]["message"])
+        self.assertEqual(store.documents(self.alice, 10)[0], [])
+        self.assertEqual(int(store._account(self.alice).get("stored") or 0), 0)
+        # With room for it, the build's document and its source are what the account then holds.
+        store.account_bytes += 1
+        ident = self.service.started(self.token, BUILD)
+        self.service.built(self.alice, ident)
+        self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+        self.assertEqual(int(store._account(self.alice).get("stored") or 0), store.account_bytes)
 
     def test_a_failure_is_read_with_its_reason(self) -> None:
         ident = self.service.started(self.token, BUILD)
@@ -482,6 +656,102 @@ class LifeTest(unittest.TestCase):
         self.assertEqual(self.service.post(bob, {**BUILD, "name": "theirs.py"})["statusCode"], 202)
         self.service.left(self.alice, reads[0], "done", result={"json": {}})
         self.assertEqual(self.service.post(self.token, inspect)["statusCode"], 202)
+
+    def _spent(self, function: str, account: str | None = None) -> int:
+        """What the account's tasks of ``function`` are counted to have run in the clock's hour."""
+        held = self.tasks.table.get(account=account or self.alice,
+                                    sk=f"spent:{function}:{int(self.service.clock() // 3600)}")
+        return int(held["seconds"]) if held else 0
+
+    def test_an_accounts_tasks_have_so_many_seconds_of_each_function_in_an_hour(self) -> None:
+        build, read = HOUR_SECONDS["build"], HOUR_SECONDS["read"]
+        document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
+        inspect = {"kind": "inspect", "source": document["id"]}
+        clock = self.service.clock
+        self.assertLess(clock() % 3600, 1)  # the hour begins (the clock is a millisecond on at each read)
+        self.service.store.committed = None  # no page's pieces are made of what is built here: they are reads too
+        near = lambda found, wanted: self.assertAlmostEqual(found, wanted, delta=2)  # noqa: E731
+        # A task that ends is counted from when it was started to when the service read its end, by the service's
+        # own clock: what the function says of its time is its account's word.
+        first = self.service.started(self.token, BUILD)
+        self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["build"])
+        clock.now += 400
+        self.service.built(self.alice, first, timings={"queued": 399.5, "work": 0.5})
+        near(self._spent("build"), 400)
+        self.assertEqual(self._spent("read"), 0)
+        # The next is given what is left of the hour, where that is less than its function's time...
+        second = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        near(self.service.invoked.pop()[2]["seconds"], build - 400)
+        clock.now += 700
+        # ...which counts what runs now for as long as it has run: 400 ended, 700 running.
+        third = self.service.started(self.token, {**BUILD, "name": "robots/hand.py"})
+        given = self.service.invoked.pop()[2]["seconds"]
+        near(given, build - 1100)
+        # With less left than a task is started for, the next is refused until the hour ends.
+        clock.now += 95
+        self.service.built(self.alice, second, "robots/leg.xbf")
+        near(self._spent("build"), 400 + 795)
+        refused = self.service.post(self.token, {**BUILD, "name": "robots/foot.py"})
+        self.assertEqual(refused["statusCode"], 429, refused)
+        near(int(refused["headers"]["retry-after"]), 3600 - 1195)
+        self.assertIn(f"this account's builds have run {build} seconds this hour", payload(refused)["error"])
+        self.assertEqual(self.tasks.table.get(account=self.alice, sk="lock:robots/foot.py"), None)  # and holds nothing
+        # Its reads have their own seconds, and another account its own.
+        self.assertEqual(self.service.post(self.token, inspect)["statusCode"], 202)
+        self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["read"])
+        bob = self.service.token(self.service.account("bob"))
+        self.assertEqual(self.service.post(bob, BUILD)["statusCode"], 202)
+        self.service.invoked.pop()
+        # One that ran past what it was given was killed by its function, and says what it had; it is counted for
+        # what it was given, however late its end is read.
+        clock.now += 600
+        self.service.left(self.alice, third, "failed", error={
+            "reason": "timeout", "message": "the build ran past its time, and was killed"})
+        failed = self.service.read(self.token, third)["error"]
+        self.assertEqual(failed["reason"], "timeout")
+        self.assertIn(f"it had the {given} seconds this account's builds had left of the hour's {build}",
+                      failed["message"])
+        near(self._spent("build"), 400 + 795 + given)
+        # A task no function took counts nothing: canceled where it waits, or never started.
+        waiting = self.service.started(self.token, inspect)
+        clock.now += 30
+        self.service.call("DELETE", f"/api/tasks/{waiting}", token=self.token, headers=GUARD)
+        clock.now += tasks_module.QUEUE_SECONDS + SECONDS["read"] + 120  # the first inspect: no function took it
+        self.assertEqual(self.service.read(self.token, waiting)["state"], "canceled")
+        self.assertEqual(self._spent("read"), 0)
+        # The next hour is another: its seconds are whole again, but for what still runs.
+        clock.now = (clock() // 3600 + 1) * 3600
+        self.assertEqual(self._spent("build"), 0)
+        self.assertEqual(self.service.post(self.token, {**BUILD, "name": "robots/foot.py"})["statusCode"], 202)
+        self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["build"])
+        self.assertEqual(read, HOUR_SECONDS["read"])
+
+    def test_a_task_whose_answer_is_read_before_its_invocation_ends_is_asked_to_stop(self) -> None:
+        # A build's code holds its task's form, and can write the task's answer itself while it runs on: the task
+        # ends as it says, is counted for the seconds the service saw, and what it started is stopped -- so what
+        # no longer counts among what the account runs does not run.
+        ident, form = self._form()
+        self.assertTrue(self.service.took(self.alice, ident))
+        self.service.clock.now += 3
+        self._put(form, "out/robots/arm.xbf", XBF)
+        self._put(form, "result.json", json.dumps({"state": "done", "result": {"built": {"name": "robots/arm.xbf"}},
+                                                    "timings": {"queued": 0, "work": 0}}).encode())
+        self.assertFalse(self.service.stopping(self.alice, ident))
+        self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+        self.assertTrue(self.service.stopping(self.alice, ident))
+        self.assertIn(self._spent("build"), (3, 4))
+        # One settled by its invocation's own end, as Lambda says it, has nothing left to stop.
+        ident = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        sent = self.service.invoked.pop()[2]
+        self.service.built(self.alice, ident, "robots/leg.xbf", settle=False)
+        self.assertEqual(self.service.ended(sent, {"ran": True, "state": "done"})["state"], "done")
+        self.assertFalse(self.service.stopping(self.alice, ident))
+        # An invocation delivered twice ran nothing: its end is not the task's function's.
+        ident = self.service.started(self.token, {**BUILD, "name": "robots/hand.py"})
+        sent = self.service.invoked.pop()[2]
+        self.service.built(self.alice, ident, "robots/hand.xbf", settle=False)
+        self.assertEqual(self.service.ended(sent, {"ran": False})["state"], "done")
+        self.assertTrue(self.service.stopping(self.alice, ident))
 
     def test_a_waiting_task_is_canceled_at_once_and_a_running_one_asked_to_stop(self) -> None:
         waiting = self.service.started(self.token, BUILD)
@@ -623,12 +893,16 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual((ended["state"], "being deleted" in ended["error"]), ("failed", True))
         self.assertIsNone(self.service.store.claimed(self.alice, "robots/foot.xbf"))
         # The deletion: each task still going asked to stop, then nothing of its tasks in the table (not a task, a
-        # running count, a build's lock or a script's text), and under its prefix only the marks that stop them.
+        # running count, a build's lock, a script's text or an hour's seconds), and under its prefix only the marks
+        # that stop them (a task a read settled was marked so then).
         self.assertEqual(self.service.sweeper.run({"delete": self.alice}, self.service.clock() + 300),
                          {self.alice: "settling"})
         self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if self.alice in repr(key)], [])
+        making = [sent["task"] for _function, _account, sent in self.service.making]  # of the model a build left
+        self.assertEqual(len(making), 2)
         self.assertEqual(sorted(key for _bucket, key in self.service.s3.objects if key.startswith(prefix)),
-                         sorted(temporary_key(self.alice, each, tasks_module.CANCEL) for each in (running, waiting)))
+                         sorted(temporary_key(self.alice, each, tasks_module.CANCEL)
+                                for each in (done, running, waiting, settling, *making)))
         self.assertTrue(self.service.stopping(self.alice, running))
         self.assertFalse(self.service.took(self.alice, waiting))  # one that had not begun never does
         # An invocation that ends afterwards settles nothing: there is no task to believe it by.

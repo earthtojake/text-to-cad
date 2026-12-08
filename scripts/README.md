@@ -406,7 +406,7 @@ library by `release/wheel_contents.py`, then `apps/hosted/aws/Dockerfile`), `dep
 `production`, or a trial's own name) makes or changes the stack `cad-fun-<stage>` from
 `apps/hosted/aws/template.yaml`, sent compact (its `Origin` CloudFront's address unless `--origin` names one; with
 `--image`, the image built, pushed, its functions deployed and warmed, which `warm --stage <stage>` does alone)
-and prints its addresses, `delete --stage <stage>` empties its bucket and image repository and deletes it (never
+and prints its addresses, `delete --stage <stage>` empties its bucket and image repository and deletes it and its origin secret (never
 production's); `secrets`, `token`, `session` and `seed`, run with boto3 (`uv run --no-project --with boto3
 scripts/deploy/hosted_aws.py ...`), put sign-in's secrets in SSM from the environment (never printed), write a
 personal token of an email's account to a file, write a browser's session cookie to a file (any stage but

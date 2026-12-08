@@ -22,9 +22,9 @@ cookie, no CORS and no credential is in the frame, and this origin needs no plac
 is 404. It is answered in process by the service's own route table (``app.HostedApp``) as the asker: the same gates
 (the token's account and scopes, its suspension, the ``x-cad-viewer`` header a change needs) and the same answers as
 the routes give a page that calls them over HTTP, but the credential is the MCP call's: the request's own
-``Authorization`` and cookies are dropped. A document's file (``GET /api/documents/<id>/file``), which the route
-answers with a link to the bytes, is answered here with the bytes, as is ``/app`` and each file of the view core, a
-range at a time from the bucket (``Store.part``), each part named by one ``etag`` (the file's digest, or the
+``Authorization`` and cookies are dropped. A document's file (``GET /api/documents/<id>/file``) and its export, which
+the routes answer with a link to the bytes, are answered here with the bytes, as is ``/app`` and each file of the view
+core, a range at a time from the bucket (``Store.part``), each part named by one ``etag`` (the file's digest, or the
 object's): the frame reaches no link.
 
 **A reply** is ``{"status", "headers", "body" (base64), "encoding"?}``, with the local tunnel's limits: a body
@@ -193,6 +193,8 @@ class Tunnel:
             app.inline = lambda answer, account, listed: self._bytes(
                 answer, blob_key(account, listed["version"]), content_type_for_path(listed["name"]), request,
                 listed["version"])
+            app.inline_at = lambda answer, key, content_type, version: self._bytes(answer, key, content_type,
+                                                                                   request, version)
             app.handle(request, response)
         if not response.written:
             response.send_json(500, {"ok": False, "error": "the route wrote no response"})

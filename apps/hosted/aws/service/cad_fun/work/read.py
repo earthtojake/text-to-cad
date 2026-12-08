@@ -16,8 +16,10 @@ printed, with every file it wrote into the run's output folder (``verbs.OUT``):
 
 **A kind is one row of ``KINDS``**: the command it runs for a request, given where the document's own file was
 placed. The four verbs are the command's (``python -m cad._cli <verb> ...``, their lines made by ``verbs.words``
-from the command's own catalogue); another kind of read of a document -- the pieces a page draws it from -- is one
-more row, with its own command, and nothing else here changes: its files are answered the same way.
+from the command's own catalogue). ``pieces`` is the service's own: what a page draws of the document, its parts'
+element tables, or the document written as another file, made by the viewer's own code (``pieces.py``, a program
+beside this module, run by its path: a command's Python is given no folder of the function's to import from). Its
+files are answered the same way, and kept by the service where a page's reads find them (``cad_fun.pieces``).
 """
 
 from __future__ import annotations
@@ -26,6 +28,7 @@ import json
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from typing import Any, Callable
 
 from .. import verbs
@@ -46,8 +49,14 @@ def _verb(verb: str) -> Callable[[str, dict[str, Any], str], list[str]]:
                                             *verbs.words(verb, request["arguments"], placed)]
 
 
+def _pieces(python: str, request: dict[str, Any], placed: str) -> list[str]:
+    return [python, "-P", str(Path(__file__).with_name("pieces.py")), verbs.operand(placed),
+            json.dumps(request["arguments"], separators=(",", ":"))]
+
+
 #: Each kind of read: the command it runs, for ``(python, request, where the document's own file is)``.
-KINDS: dict[str, Callable[[str, dict[str, Any], str], list[str]]] = {verb: _verb(verb) for verb in verbs.VERBS}
+KINDS: dict[str, Callable[[str, dict[str, Any], str], list[str]]] = {**{verb: _verb(verb) for verb in verbs.VERBS},
+                                                                     "pieces": _pieces}
 
 
 def place(scratch: Scratch, carry: Any, files: list[dict[str, Any]]) -> str:

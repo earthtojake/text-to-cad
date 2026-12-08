@@ -19,7 +19,12 @@ reader holds -- a process that reads the file once (`reading --once`), and each 
 the cache (`documents/<id>/exports/`, one file a format, of the last version asked; `cad delete` drops it with the rest of
 that folder, and `cad cache prune` once the file is gone, and the next asking writes it again), read again by the next asking
 and a range at a time through the CAD app's tunnel (`cad._viewer.exporting`). A page with no backend that writes them
-(files in hand, a share's) writes them in the page by the view core (`createViewCoreExports`).
+(files in hand, a share's) writes them in the page by the view core (`createViewCoreExports`). The hosted service
+is a backend that writes them ([hosted.md](hosted.md), **What a page draws**): the same route, asked and refused
+the same way, the file written by `exporting.export` in a function at its owner's first asking and kept with the
+version's pieces, its bytes answered by a `307` to a short-lived link; one still being written is a 503 with
+`Retry-After`, which the page asks again, and a visitor of a shared document reads one that is kept and starts
+none (403).
 
 The page offers nothing else: a DXF and a KiCad file's own exports are `cad export`'s (`cad export BOARD DST --as
 <kind>` for a board's Gerbers, drill files, PDF and the rest).

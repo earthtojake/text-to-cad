@@ -42,8 +42,7 @@ class ServerTest(unittest.TestCase):
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()
         token = service.token("alice")
-        for path in ("/api/derived", "/api/projects", "/api/local/link",
-                     "/api/look/environment"):
+        for path in ("/api/projects", "/api/local/link", "/api/look/environment"):
             with self.subTest(path=path):
                 answered = service.call("GET", path, token=token)
                 self.assertEqual(answered["statusCode"], 501)
@@ -207,16 +206,25 @@ class DocumentTest(unittest.TestCase):
         self.assertEqual(payload(answered)["code"], "no_worker")
         self.assertEqual(self.get(path)["statusCode"], 405)
 
-    def test_an_export_is_asked_as_locally_and_not_offered_yet(self) -> None:
-        # The local route's guard and reads first; then the 501 every family this service lacks answers.
+    def test_an_export_and_what_a_page_draws_are_asked_as_locally_and_made_by_the_cad_functions(self) -> None:
+        # The local route's guard and reads first (test_aws_pieces.py says the rest); a deployment without the CAD
+        # functions writes nothing and draws nothing, and says so: its own format is the file itself, a link.
         path = f"/api/documents/{self.model['id']}/export"
-        query = {"format": "stl", "version": self.model["version"]}
+        query = {"format": "stl", "version": self.model["files"][0]["version"]}
         answered = self.get(path, **query)
         self.assertEqual(answered["statusCode"], 403)
         self.assertIn("x-cad-viewer", payload(answered)["error"])
         answered = self.service.call("GET", path, token=self.token, query=query, headers={"x-cad-viewer": "1"})
         self.assertEqual((answered["statusCode"], set(payload(answered))), (501, {"error", "hint"}))
-        self.assertIn("not offered by the hosted service", payload(answered)["error"])
+        self.assertIn("not offered by this deployment", payload(answered)["error"])
+        own = self.service.call("GET", path, token=self.token, query={**query, "format": "step"},
+                                headers={"x-cad-viewer": "1"})
+        self.assertEqual((own["statusCode"], own["headers"]["x-cad-version"]),
+                         (307, self.model["files"][0]["version"]))
+        drawn = self.service.call("GET", "/api/derived", token=self.token, query={
+            "kind": "mesh", "id": "part@1", "doc": self.model["id"], "version": self.model["files"][0]["version"]})
+        self.assertEqual(drawn["statusCode"], 501)
+        self.assertIn("/api/derived is not offered by this deployment", payload(drawn)["error"])
         bob = self.service.token("bob")
         answered = self.service.call("GET", path, token=bob, query=query, headers={"x-cad-viewer": "1"})
         self.assertEqual(answered["statusCode"], 404)  # another account's, as one that is not there

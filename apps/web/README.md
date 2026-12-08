@@ -203,9 +203,12 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
   for good and shows what it read, not live (the navbar's mark), with no notice that its link stopped working, which a
   computer's page shows for a token refused. A visitor's settings are this browser's defaults (their read is refused).
 - A document is named by its id (no computer holds it), and its own file's name says what draws it. The service makes
-  no model's pieces yet (`/api/derived` answers 501): a model's page says plainly that it is not drawn here yet
-  (`derived-not-offered`), nothing failed and nothing to report; a mesh file (STL, 3MF, GLB) is drawn from its own
-  bytes, as anywhere.
+  a model's pieces as a computer's viewer does (`/api/derived`, and a document's exports), so its page draws as a
+  computer's; a read of a piece too large for one answer is sent to a link (`307`), which `fetch` follows. A visitor
+  of a shared document nothing was made of yet (its owner's commit or page makes them), or a service deployed with
+  no function that draws, is answered 501: the page says plainly that the model is not drawn here yet
+  (`derived-not-offered`), nothing failed and nothing to report. An export still being written is answered 503 with
+  `Retry-After`, and asked again. A mesh file (STL, 3MF, GLB) is drawn from its own bytes, as anywhere.
 
 ## Behaviours worth knowing before concluding something is broken
 

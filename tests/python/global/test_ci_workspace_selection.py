@@ -254,8 +254,10 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         # The page reads every model, .xbf and STEP, with the view core: a build of it or a wheel without the
         # modules is a broken product. Every job that bundles the page takes the run's modules first and builds the
         # page under CAD_VIEWCORE=required, which fails without them; each consumer's flag builds them for the run.
+        # The hosted service's deploy is not among them: its pages draw a document from what the service makes and
+        # read the module only for a parameter's preview, which the service runs none of (docs/design/hosted.md).
         texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
-                                         for name in (*REHEARSALS, "release-publish.yml", "deploy-hosted-aws.yml")}}
+                                         for name in (*REHEARSALS, "release-publish.yml")}}
         for name, text in texts.items():
             steps = re.split(r"(?m)^      - name: ", text)
             for at, step in enumerate(steps):

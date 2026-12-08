@@ -24,6 +24,7 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
 from cad import _libcad
+from cad_fun import tasks as tasks_module
 from cad_fun.work import build as building
 from cad_fun.work import read as reading
 from cad_fun.work import warm as warming
@@ -114,6 +115,10 @@ class BuildTest(Stubbed):
         self.assertEqual(sorted(report["files"]), ["robots/arm.step", "robots/arm.xbf"])
         self.assertNotIn(str(self.scratch.work), json.dumps(task))
         self.assertEqual(result["warm"], False)
+        # What the module printed is the build's stdout, as cad build shows it on a computer, less the command's
+        # own JSON lines, which are the report.
+        self.assertEqual(result["stdout"], "the module printed this\n")
+        self.assertEqual(result["stderr"], "")
         # A file the model derives beside its document is named, and not kept; what is no document is neither.
         self.assertEqual(result["left_out"], [{"name": "robots/arm.step", "bytes": 13}])
         self.assertEqual(set(task["timings"]), {"queued", "cold", "prepare", "run", "keep", "work", "settle"})
@@ -241,6 +246,22 @@ class BuildTest(Stubbed):
         self.assertTrue(gone(int((self.log.parent / "child.pid").read_text(encoding="utf-8"))))
 
 
+    def test_a_build_given_less_than_its_functions_time_is_killed_at_what_it_was_given(self) -> None:
+        # What the account's builds have left of the hour is what the build's invocation carries, and its function
+        # holds the run to it as it holds it to its own time.
+        with mock.patch.dict(tasks_module.HOUR_SECONDS, {"build": 2}), \
+                mock.patch.object(tasks_module, "LEAST_SECONDS", 1):
+            ident = self.service.started(self.token, {"kind": "build", "name": "robots/arm.py", "code": "# SLOW\n"})
+            self.assertEqual(self.service.invoked[0][2]["seconds"], 2)
+            began = time.monotonic()
+            self.assertEqual(self.service.run(self.scratch, self.python)["ran"], True)
+            self.assertLess(time.monotonic() - began, 30)
+            task = self.service.read(self.token, ident)
+        self.assertEqual((task["state"], task["error"]["reason"]), ("failed", "timeout"), task)
+        self.assertIn("it had the 2 seconds this account's builds had left of the hour's 2", task["error"]["message"])
+        self.assertTrue(gone(int((self.log.parent / "child.pid").read_text(encoding="utf-8"))))
+
+
 @unittest.skipUnless(LINUX, WHY)
 class ReadTest(Stubbed):
     def setUp(self) -> None:
@@ -262,7 +283,7 @@ class ReadTest(Stubbed):
         self.assertEqual((start["module"], start["cwd"]), ("cad._cli", str(self.scratch.work)))
         self.assertEqual(start["environ"]["CAD_READER"], "0")  # the document is read in the command's own process
         self.assertEqual(self.scratch.marked(), [])
-        self.assertEqual(set(reading.KINDS), {"inspect", "snapshot", "export", "dfm"})
+        self.assertEqual(set(reading.KINDS), {"inspect", "snapshot", "export", "dfm", "pieces"})
 
     def test_a_snapshots_picture_is_answered_as_a_link(self) -> None:
         task = self.verb({"kind": "snapshot", "source": self.document["id"], "camera": "iso"})

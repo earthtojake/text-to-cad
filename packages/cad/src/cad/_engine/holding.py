@@ -12,8 +12,8 @@ after it: ``snapshot`` (``{"stills": [Still.as_json()...]}``) each still's repor
 to end (``lengths``); ``inspect`` (``{"what", ...}``: ``inspect``) what an inspection reads -- the structure, the
 parts' volumes and boxes, an element's facts, the summary ``cad inspect`` says (kept for the version) -- its JSON
 after it; ``export`` (``{"destinations"}``) each file's bytes at the default mesh; ``pieces`` (``{"version",
-"structure", "meshes"}``) what a page draws of the document, kept where the holder keeps its parts, for the viewer
-service to answer (``cad._viewer.making``); ``kernel`` (``{"python",
+"structure", "meshes", "elements"}``) what a page draws and asks of the document, kept where the holder keeps its
+parts, for a service to answer (``cad._viewer.making``); ``kernel`` (``{"python",
 "limits", "job"}``) a job of the document's kernel work, run by the kernel process. Its stages are ``progress``
 frames, given to the request's ``send`` as they come. Reads run one at a time: the holder sees to that. What cannot
 be read is ``failed`` with ``code`` ``refused`` (and the refusal's ``part``), a part or an element the document does
@@ -165,8 +165,9 @@ def _pieces(holding: Holding, name: str, request: dict[str, Any], _payload: byte
     made and kept where the holder keeps its parts (``Kept.parts``), by the names a page asks for them by
     (``cad._viewer.derived``): its structure (``giving.structure_name``), as libcad answers it of the document it read,
     each part's mesh (``Kept.mesh``: those held already kept as they are, the new ones meshed on threads, each kept as
-    its thread has it), and the whole element table of each part ``elements`` names (``giving.kept_elements``, by what
-    the part's mesh is kept by: libcad's ``elements``, every face's, edge's and vertex's facts, what a pick asks).
+    its thread has it), and the whole element table of each part ``elements`` names, or, where it is ``true``, of
+    every part (``giving.kept_elements``, by what the part's mesh is kept by: libcad's ``elements``, every face's,
+    edge's and vertex's facts, what a pick asks).
     Of the file's ``version`` alone: where the file is another now, nothing is made and the answer says so
     (``{"done": {"stale": true, "version"}}``). Its first progress frame says the version's parts (``keys``) and what
     the mesh of each a file's claims made of several geometries is kept by (``claimed``: ``serve._kept_by``); then one
@@ -199,7 +200,8 @@ def _pieces(holding: Holding, name: str, request: dict[str, Any], _payload: byte
         for key, mesh in (kept.made or {}).items():
             if not parts.has(by[key]):  # held in memory, and not on disk (a cache pruned since)
                 parts.put(by[key], *mesh)
-    for key in [str(each) for each in request.get("elements") or [] if str(each) in by]:
+    tables = request.get("elements")
+    for key in list(by) if tables is True else [str(each) for each in tables or [] if str(each) in by]:
         named = kept_elements(by[key])
         if not parts.has(named):
             parts.put(named, kept.elements(key), {})

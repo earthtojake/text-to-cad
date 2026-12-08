@@ -26,7 +26,9 @@ request wrote) and then the tombstone. A deletion asked of a stage with a short 
 is taken up again by the schedule: the account stays queued, due, until its tombstone is gone.
 
 **The sweep** (``sweep``) of an account takes the bytes no version of a current document names and that are older
-than the grace: bytes uploaded and never committed, the versions a commit left behind, a deleted document's. What
+than the grace: bytes uploaded and never committed, the versions a commit left behind, a deleted document's; and,
+with them, what was made of such bytes for a page to draw (``pieces.py``: the objects under the account's
+``derived/``, each named by the bytes it was made of), and what an earlier build of the service made of any. What
 named them is read first: every document of the account, from the index ``account-updated``, at the time ``read``.
 Then, a segment at a time, at most ``LISTED`` of its keys after the last one a segment reached (``sweep_after``):
 
@@ -81,7 +83,8 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
-from .storage import SWEEP_GRACE, SWEEP_QUEUE, Store, blobs_prefix, claim_key, error_code, item, plain
+from . import pieces
+from .storage import SWEEP_GRACE, SWEEP_QUEUE, Store, claim_key, error_code, item, plain
 from .tasks import CANCEL, ENDED, temporary_key
 
 __all__ = ["DELETE_BY", "LEASE_SECONDS", "LISTED", "Names", "SETTLE_SECONDS", "Sweeper", "TAIL_SECONDS", "handler"]
@@ -384,9 +387,10 @@ class Sweeper:
         return named
 
     def _listed(self, account: str, after: str | None) -> tuple[list[tuple[str, float]], str | None, bool]:
-        """Up to ``LISTED`` of the account's bytes after the key ``after`` (their SHA-256 and when each was written),
-        the last key listed, and whether the listing reached its end."""
-        prefix = blobs_prefix(account)
+        """Up to ``LISTED`` of the account's objects after the key ``after`` (each by its key under the account's
+        prefix, ``blobs/<sha256>`` or ``derived/...``, and when it was written), the last key listed, and whether
+        the listing reached its end."""
+        prefix = f"accounts/{account}/"
         listed: list[tuple[str, float]] = []
         last = after
         while len(listed) < LISTED:
@@ -412,11 +416,16 @@ class Sweeper:
         also = self._tail(account, read - TAIL_SECONDS)
         now = self.clock()
         doomed = []
-        for sha, written in listed:
-            if sha in named or sha in also:
+        for name, written in listed:
+            # Bytes, by their SHA-256; or what was made of bytes for a page to draw (``pieces.kept``), which goes
+            # with them, and where an earlier build of the service made it, which nothing reads.
+            kind, _, rest = name.partition("/")
+            made = pieces.kept(rest) if kind == "derived" else None
+            sha = rest if kind == "blobs" else made[0] if made is not None else None
+            if sha is None or ((sha in named or sha in also) and (made is None or made[1])):
                 continue
             if written <= now - self.grace:
-                doomed.append({"Key": blobs_prefix(account) + sha})
+                doomed.append({"Key": f"accounts/{account}/{name}"})
             else:
                 young.append(written)
         for start in range(0, len(doomed), 1000):

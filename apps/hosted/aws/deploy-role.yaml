@@ -1,13 +1,46 @@
 # The role GitHub Actions deploys a stage of cad-fun on AWS with (.github/workflows/deploy-hosted-aws.yml): assumed
 # through GitHub's OpenID Connect provider by the repository's runs in the GitHub environment hosted-aws-<stage> alone,
-# so no AWS key is stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds, and
-# nothing else. Made once a stage by hand, by someone who may make IAM roles:
+# so no AWS key is stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds. Made
+# once a stage by hand, by someone who may make IAM roles:
 #
 #   aws cloudformation deploy --stack-name cad-fun-<stage>-deploy-role --template-file apps/hosted/aws/deploy-role.yaml \
 #     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Stage=<stage> Repository=<owner>/<name> [Provider=<arn>]
 #
 # An account holds one provider for GitHub: give its ARN (Provider) where one is there already, else this makes it.
 # Its output Role is the GitHub environment's variable AWS_DEPLOY_ROLE (apps/hosted/aws/README.md).
+#
+# What whoever deploys can come to hold. The role makes the stack's roles and replaces its functions' code, so
+# whoever may deploy a stage can run any code as any role of that stage. Those roles are therefore held within a
+# boundary made here, with the role and not by it (Boundary: the stage's own bucket, tables, functions, logs,
+# parameters and topic, and nothing of the account beyond them): the role may make or change a role only with that
+# boundary on it (iam:PermissionsBoundary), template.yaml puts it on each of its roles (its parameter Boundary, which
+# the deploy script gives where this policy is there), and the role may change neither the boundary nor itself.
+# The stack's managed policy for the operator (OperatorPolicy) is the role's to rewrite too, and a boundary does
+# not reach a policy: attach it only to a principal that carries this boundary, and what a rewritten one gives is
+# no more than the stage's own.
+#
+# What is named by the stage and what cannot be. A statement names the stage's resources wherever AWS names them by
+# a name the stack chooses (the bucket, the tables, the functions, their roles and logs, the topic, the repository,
+# the parameter, the rule, CloudFront's functions). Where AWS names a resource by an id of its own, no policy can
+# name it beforehand: the HTTP and WebSocket APIs, CloudFront's distribution, access control and headers policies,
+# the network's parts, the resolver's lists and rules, a stream's mapping. Those statements are over every such
+# resource of the account, and are held to this stack's by the tag CloudFormation puts on what a stack makes and
+# no caller can set (aws:cloudformation:stack-name), where the service says a resource's tags when it is asked
+# (IfExists: a resource that says none passes). Tried with this role made for a trial stage, against another
+# stage's: API Gateway (an API, its routes, integrations and stages), EC2 (a network, a subnet, an endpoint) and a
+# stream's mapping (lambda:FunctionArn) were refused; CloudFront says no tags, and the other stage's distribution,
+# access control and headers policy were read. So CloudFront's are named outright, once they exist: after a stage's
+# first deploy, update this stack with Edge, the ARNs of the four the stack made,
+#
+#   aws cloudformation describe-stack-resources --stack-name cad-fun-<stage> --output text --query \
+#     "StackResources[?starts_with(ResourceType,'AWS::CloudFront::') && ResourceType!='AWS::CloudFront::Function'].[ResourceType,PhysicalResourceId]"
+#
+# each as arn:aws:cloudfront::<account>:distribution/<id>, origin-access-control/<id> or
+# response-headers-policy/<id>, comma-separated. Until then, and for as long as Edge is empty, whoever deploys the
+# stage can change every distribution of the account: in an account that holds two stages, give Edge to both. (A
+# template change that replaces one of the four is deployed with Edge emptied, then given again.)
+# What stays the account's whole: making such a resource, reading and listing (the registry's login, the account's
+# limits, the certificates' list, describing logs and networks).
 
 AWSTemplateFormatVersion: "2010-09-09"
 Description: The role GitHub Actions deploys cad-fun-<stage> on AWS with
@@ -24,9 +57,16 @@ Parameters:
     Type: String
     Default: ""
     Description: The account's OpenID Connect provider for token.actions.githubusercontent.com, where it has one
+  Edge:
+    Type: CommaDelimitedList
+    Default: ""
+    Description: >-
+      The ARNs of the distribution, origin access control and response headers policies the stage's stack made,
+      once its first deploy has made them (the head of this file): the role then changes those alone
 
 Conditions:
   MakeProvider: !Equals [!Ref Provider, ""]
+  HasEdge: !Not [!Equals [!Join ["", !Ref Edge], ""]]
 
 Resources:
   GitHub:
@@ -35,6 +75,62 @@ Resources:
     Properties:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
+
+  # What any role of the stage's stack may ever do, whatever its own policy says: the union of what the stack's
+  # functions and its operator need, of the stage's own resources alone.
+  Boundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub cad-fun-${Stage}-boundary
+      Description: !Sub What a role of the stack cad-fun-${Stage} is held within
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TheStagesBytes
+            Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:DeleteObject, s3:ListBucket, s3:AbortMultipartUpload]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*"
+              - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/*"
+          - Sid: TheStagesTables
+            Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query,
+                     dynamodb:BatchGetItem, dynamodb:BatchWriteItem, dynamodb:ConditionCheckItem,
+                     dynamodb:DescribeStream, dynamodb:GetRecords, dynamodb:GetShardIterator]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*"
+          - Sid: TheStreamsList  # ListStreams names no table
+            Effect: Allow
+            Action: dynamodb:ListStreams
+            Resource: "*"
+          - Sid: TheStagesFunctions
+            Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+          - Sid: TheStagesLogs
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/cad-fun-${Stage}-*"
+          - Sid: TheStagesParameters
+            Effect: Allow
+            Action: [ssm:GetParameter, ssm:GetParametersByPath]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}"
+              - !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/*"
+          - Sid: TheStagesTopicAndStack
+            Effect: Allow
+            Action: [sns:Publish, cloudformation:DescribeStacks]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:cad-fun-${Stage}-reports"
+              - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cad-fun-${Stage}/*"
+          # The address mail is sent from is the stack's parameter, held by the function's own policy; the event
+          # socket's API and the CAD functions' network are named by ids of AWS's own.
+          - Sid: WhatIsNamedByNoStage
+            Effect: Allow
+            Action: [ses:SendEmail, execute-api:ManageConnections, ec2:CreateNetworkInterface,
+                     ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses,
+                     ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets, ec2:DescribeSecurityGroups, ec2:DescribeVpcs]
+            Resource: "*"
 
   Role:
     Type: AWS::IAM::Role
@@ -52,310 +148,463 @@ Resources:
               StringEquals:
                 "token.actions.githubusercontent.com:aud": sts.amazonaws.com
                 "token.actions.githubusercontent.com:sub": !Sub "repo:${Repository}:environment:hosted-aws-${Stage}"
-      Policies:
-        - PolicyName: deploy
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Sid: TheStack
-                Effect: Allow
-                Action:
-                  - cloudformation:CreateChangeSet
-                  - cloudformation:DescribeChangeSet
-                  - cloudformation:ExecuteChangeSet
-                  - cloudformation:DeleteChangeSet
-                  - cloudformation:DescribeStacks
-                  - cloudformation:DescribeStackEvents
-                  - cloudformation:GetTemplateSummary
-                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cad-fun-${Stage}/*"
-              - Sid: Templates
-                Effect: Allow
-                Action: [cloudformation:ValidateTemplate, sts:GetCallerIdentity]
-                Resource: "*"
-              - Sid: TheBucket
-                Effect: Allow
-                Action:
-                  - s3:CreateBucket
-                  - s3:DeleteBucket
-                  - s3:GetBucket*
-                  - s3:PutBucket*
-                  - s3:DeleteBucketPolicy
-                  - s3:GetEncryptionConfiguration
-                  - s3:PutEncryptionConfiguration
-                  - s3:GetLifecycleConfiguration
-                  - s3:PutLifecycleConfiguration
-                  - s3:ListBucket
-                Resource: !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*"
-              - Sid: ThePackagesAndTheSite
-                Effect: Allow
-                Action: [s3:PutObject, s3:GetObject]
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/deploy/*"
-                  - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/site/*"
-              - Sid: TheTables
-                Effect: Allow
-                Action:
-                  - dynamodb:CreateTable
-                  - dynamodb:UpdateTable
-                  - dynamodb:DeleteTable
-                  - dynamodb:DescribeTable
-                  - dynamodb:UpdateTimeToLive
-                  - dynamodb:DescribeTimeToLive
-                  - dynamodb:UpdateContinuousBackups
-                  - dynamodb:DescribeContinuousBackups
-                  - dynamodb:DescribeStream
-                  - dynamodb:TagResource
-                  - dynamodb:UntagResource
-                  - dynamodb:ListTagsOfResource
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*"
-                  - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*/stream/*"
-              - Sid: TheFunction
-                Effect: Allow
-                Action:
-                  - lambda:CreateFunction
-                  - lambda:DeleteFunction
-                  - lambda:GetFunction
-                  - lambda:GetFunctionConfiguration
-                  - lambda:UpdateFunctionCode
-                  - lambda:UpdateFunctionConfiguration
-                  - lambda:AddPermission
-                  - lambda:RemovePermission
-                  - lambda:GetPolicy
-                  - lambda:TagResource
-                  - lambda:UntagResource
-                  - lambda:ListTags
-                  - lambda:PutFunctionConcurrency
-                  - lambda:DeleteFunctionConcurrency
-                  - lambda:GetFunctionConcurrency
-                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
-              # The feed's stream as the publisher's source: a mapping is named by an id Lambda gives, so it cannot be
-              # named here before it is made; the function it may call is the stage's.
-              - Sid: TheStreamsReader
-                Effect: Allow
-                Action:
-                  - lambda:CreateEventSourceMapping
-                  - lambda:UpdateEventSourceMapping
-                  - lambda:DeleteEventSourceMapping
-                  - lambda:GetEventSourceMapping
-                  - lambda:ListEventSourceMappings
-                  - lambda:TagResource
-                  - lambda:UntagResource
-                Resource: "*"
-                Condition:
-                  StringLikeIfExists:
-                    "lambda:FunctionArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
-              - Sid: TheFunctionsRole
-                Effect: Allow
-                Action:
-                  - iam:CreateRole
-                  - iam:DeleteRole
-                  - iam:GetRole
-                  - iam:PutRolePolicy
-                  - iam:DeleteRolePolicy
-                  - iam:GetRolePolicy
-                  - iam:TagRole
-                  - iam:UntagRole
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
-              - Sid: PassTheFunctionsRole
-                Effect: Allow
-                Action: iam:PassRole
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
-                Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
-              - Sid: TheLog
-                Effect: Allow
-                Action:
-                  - logs:CreateLogGroup
-                  - logs:DeleteLogGroup
-                  - logs:PutRetentionPolicy
-                  - logs:DescribeLogGroups
-                  - logs:TagResource
-                  - logs:UntagResource
-                  - logs:ListTagsForResource
-                Resource: "*"
-              # The HTTP API and the event socket's WebSocket API, their routes and stages: API Gateway names an API by
-              # an id of its own, which no policy can know beforehand.
-              - Sid: TheApis
-                Effect: Allow
-                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE,
-                         apigateway:TagResource, apigateway:UntagResource]
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
-                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
-                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
-              # The reports' topic and its mail subscription, and the operator's managed policy (ABUSE.md).
-              - Sid: TheReportsTopic
-                Effect: Allow
-                Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe,
-                         sns:Unsubscribe, sns:GetSubscriptionAttributes, sns:ListSubscriptionsByTopic, sns:TagResource,
-                         sns:UntagResource, sns:ListTagsForResource]
-                Resource: !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:cad-fun-${Stage}-reports"
-              - Sid: TheOperatorPolicy
-                Effect: Allow
-                Action: [iam:CreatePolicy, iam:DeletePolicy, iam:GetPolicy, iam:CreatePolicyVersion,
-                         iam:DeletePolicyVersion, iam:GetPolicyVersion, iam:ListPolicyVersions, iam:TagPolicy,
-                         iam:UntagPolicy]
-                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/cad-fun-${Stage}-OperatorPolicy-*"
-              - Sid: TheOriginSecret  # made once a stage, read at each deploy to give CloudFront
-                Effect: Allow
-                Action: [ssm:GetParameter, ssm:PutParameter]
-                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/origin-secret"
-              # CloudFront's resources are named by ids it gives: they cannot be named here before they are made.
-              - Sid: CloudFront
-                Effect: Allow
-                Action:
-                  - cloudfront:CreateDistribution
-                  - cloudfront:UpdateDistribution
-                  - cloudfront:DeleteDistribution
-                  - cloudfront:GetDistribution
-                  - cloudfront:GetDistributionConfig
-                  - cloudfront:TagResource
-                  - cloudfront:UntagResource
-                  - cloudfront:ListTagsForResource
-                  - cloudfront:CreateFunction
-                  - cloudfront:UpdateFunction
-                  - cloudfront:PublishFunction
-                  - cloudfront:DeleteFunction
-                  - cloudfront:DescribeFunction
-                  - cloudfront:GetFunction
-                  - cloudfront:CreateOriginAccessControl
-                  - cloudfront:UpdateOriginAccessControl
-                  - cloudfront:DeleteOriginAccessControl
-                  - cloudfront:GetOriginAccessControl
-                  - cloudfront:GetCachePolicy
-                  - cloudfront:GetOriginRequestPolicy
-                  - cloudfront:CreateResponseHeadersPolicy
-                  - cloudfront:UpdateResponseHeadersPolicy
-                  - cloudfront:DeleteResponseHeadersPolicy
-                  - cloudfront:GetResponseHeadersPolicy
-                Resource: "*"
-              # A stage on its own domain: its certificate (in us-east-1, where CloudFront reads them) found by
-              # deploy --domain and named to the distribution, read alone. Requesting one (certificate) and the mail
-              # identity (mail) are the owner's, once, on their own credentials: not this role's.
-              - Sid: TheCertificate
-                Effect: Allow
-                Action: acm:ListCertificates
-                Resource: "*"
-              - Sid: TheCertificatesDetails
-                Effect: Allow
-                Action: acm:DescribeCertificate
-                Resource: !Sub "arn:${AWS::Partition}:acm:us-east-1:${AWS::AccountId}:certificate/*"
-        # --- the CAD functions (template.yaml's section of that name): their image's repository and its pushes, their
-        # role, their settings and the network they run in.
-        - PolicyName: deploy-cad-functions
-          PolicyDocument:
-            Version: "2012-10-17"
-            Statement:
-              - Sid: TheImages
-                Effect: Allow
-                Action:
-                  - ecr:CreateRepository
-                  - ecr:DeleteRepository
-                  - ecr:DescribeRepositories
-                  - ecr:SetRepositoryPolicy
-                  - ecr:GetRepositoryPolicy
-                  - ecr:DeleteRepositoryPolicy
-                  - ecr:PutLifecyclePolicy
-                  - ecr:GetLifecyclePolicy
-                  - ecr:DeleteLifecyclePolicy
-                  - ecr:PutImageScanningConfiguration
-                  - ecr:TagResource
-                  - ecr:UntagResource
-                  - ecr:ListTagsForResource
-                  - ecr:BatchCheckLayerAvailability
-                  - ecr:InitiateLayerUpload
-                  - ecr:UploadLayerPart
-                  - ecr:CompleteLayerUpload
-                  - ecr:PutImage
-                  - ecr:BatchGetImage
-                  - ecr:GetDownloadUrlForLayer
-                  - ecr:DescribeImages
-                  - ecr:ListImages
-                  - ecr:BatchDeleteImage
-                Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/cad-fun-${Stage}"
-              - Sid: TheRegistrysLogin
-                Effect: Allow
-                Action: ecr:GetAuthorizationToken
-                Resource: "*"
-              - Sid: TheFunctionsSettings
-                Effect: Allow
-                Action:
-                  - lambda:PutFunctionConcurrency
-                  - lambda:DeleteFunctionConcurrency
-                  - lambda:PutFunctionEventInvokeConfig
-                  - lambda:UpdateFunctionEventInvokeConfig
-                  - lambda:DeleteFunctionEventInvokeConfig
-                  - lambda:GetFunctionEventInvokeConfig
-                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
-              # The image warmed after a deploy that changes it (the deploy script's warm): each CAD function asked
-              # to run once, under a tenant no account has.
-              - Sid: TheWarmUp
-                Effect: Allow
-                Action: lambda:InvokeFunction
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-build"
-                  - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-read"
-              - Sid: TheCadFunctionsRoles
-                Effect: Allow
-                Action:
-                  - iam:CreateRole
-                  - iam:DeleteRole
-                  - iam:GetRole
-                  - iam:PutRolePolicy
-                  - iam:DeleteRolePolicy
-                  - iam:GetRolePolicy
-                  - iam:TagRole
-                  - iam:UntagRole
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-BuildRole-*"
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ReadRole-*"
-              - Sid: PassTheCadFunctionsRoles
-                Effect: Allow
-                Action: iam:PassRole
-                Resource:
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-BuildRole-*"
-                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ReadRole-*"
-                Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
-              - Sid: TheNetwork  # EC2 names a network's parts by ids it gives: they cannot be named here beforehand
-                Effect: Allow
-                Action:
-                  - ec2:CreateVpc
-                  - ec2:DeleteVpc
-                  - ec2:ModifyVpcAttribute
-                  - ec2:DescribeVpcs
-                  - ec2:DescribeVpcAttribute
-                  - ec2:CreateSubnet
-                  - ec2:DeleteSubnet
-                  - ec2:ModifySubnetAttribute
-                  - ec2:DescribeSubnets
-                  - ec2:CreateRouteTable
-                  - ec2:DeleteRouteTable
-                  - ec2:DescribeRouteTables
-                  - ec2:AssociateRouteTable
-                  - ec2:DisassociateRouteTable
-                  - ec2:CreateVpcEndpoint
-                  - ec2:DeleteVpcEndpoints
-                  - ec2:ModifyVpcEndpoint
-                  - ec2:DescribeVpcEndpoints
-                  - ec2:DescribePrefixLists
-                  - ec2:CreateSecurityGroup
-                  - ec2:DeleteSecurityGroup
-                  - ec2:DescribeSecurityGroups
-                  - ec2:AuthorizeSecurityGroupEgress
-                  - ec2:RevokeSecurityGroupEgress
-                  - ec2:DescribeNetworkInterfaces
-                  - ec2:DescribeAvailabilityZones
-                  - ec2:CreateTags
-                  - ec2:DeleteTags
-                Resource: "*"
+      # What it may do is four managed policies, made here with it: a role's own policies hold 10,240 characters
+      # between them, and these are more; the role may change none of them.
+      ManagedPolicyArns: [!Ref DeployStack, !Ref DeployFunctions, !Ref DeployEdge, !Ref DeployCadFunctions]
+
+  # The stack itself and what holds its data: the bucket, the tables, the logs, the topic, the parameter.
+  DeployStack:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub cad-fun-${Stage}-deploy-stack
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TheStack
+            Effect: Allow
+            Action:
+              - cloudformation:CreateChangeSet
+              - cloudformation:DescribeChangeSet
+              - cloudformation:ExecuteChangeSet
+              - cloudformation:DeleteChangeSet
+              - cloudformation:DescribeStacks
+              - cloudformation:DescribeStackEvents
+              - cloudformation:GetTemplateSummary
+            Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cad-fun-${Stage}/*"
+          - Sid: Templates
+            Effect: Allow
+            Action: [cloudformation:ValidateTemplate, sts:GetCallerIdentity]
+            Resource: "*"
+          # What CloudFormation asks of the account as it makes a function and a policy: its limits, read alone.
+          - Sid: TheAccountsLimits
+            Effect: Allow
+            Action: [lambda:GetAccountSettings, servicequotas:GetServiceQuota, iam:GetAccountSummary]
+            Resource: "*"
+          - Sid: TheBucket
+            Effect: Allow
+            Action:
+              - s3:CreateBucket
+              - s3:DeleteBucket
+              - s3:GetBucket*
+              - s3:PutBucket*
+              - s3:DeleteBucketPolicy
+              - s3:Get*Configuration  # CloudFormation reads every setting a bucket has, set here or not
+              - s3:PutEncryptionConfiguration
+              - s3:PutLifecycleConfiguration
+              - s3:ListBucket
+              - s3:TagResource  # the stack's tags, which CloudFormation makes the bucket with
+              - s3:UntagResource
+              - s3:ListTagsForResource
+            Resource: !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*"
+          - Sid: ThePackagesAndTheSite
+            Effect: Allow
+            Action: [s3:PutObject, s3:GetObject]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/deploy/*"
+              - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/site/*"
+          - Sid: TheTables
+            Effect: Allow
+            Action:
+              - dynamodb:CreateTable
+              - dynamodb:UpdateTable
+              - dynamodb:DeleteTable
+              - dynamodb:DescribeTable
+              - dynamodb:UpdateTimeToLive
+              - dynamodb:DescribeTimeToLive
+              - dynamodb:UpdateContinuousBackups
+              - dynamodb:DescribeContinuousBackups
+              - dynamodb:DescribeStream
+              - dynamodb:DescribeContributorInsights
+              - dynamodb:DescribeKinesisStreamingDestination
+              - dynamodb:GetResourcePolicy
+              - dynamodb:TagResource
+              - dynamodb:UntagResource
+              - dynamodb:ListTagsOfResource
+            Resource:
+              - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*"
+              - !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*/stream/*"
+          - Sid: TheLog
+            Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:DeleteLogGroup
+              - logs:PutRetentionPolicy
+              - logs:TagResource
+              - logs:UntagResource
+              - logs:ListTagsForResource
+            Resource:
+              - !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/cad-fun-${Stage}-*"
+          - Sid: TheLogsRead  # CloudFormation describes log groups by a prefix, over the account's
+            Effect: Allow
+            Action: [logs:DescribeLogGroups, logs:DescribeIndexPolicies, logs:DescribeResourcePolicies]
+            Resource: "*"
+          - Sid: TheSweepersHour  # the rule that calls the sweeper each hour
+            Effect: Allow
+            Action: [events:PutRule, events:DeleteRule, events:DescribeRule, events:PutTargets,
+                     events:RemoveTargets, events:ListTargetsByRule, events:TagResource, events:UntagResource,
+                     events:ListTagsForResource]
+            Resource: !Sub "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/cad-fun-${Stage}-SweeperSchedule-*"
+          - Sid: TheReportsTopic  # and its mail subscription (ABUSE.md)
+            Effect: Allow
+            Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe,
+                     sns:Unsubscribe, sns:GetSubscriptionAttributes, sns:ListSubscriptionsByTopic, sns:TagResource,
+                     sns:UntagResource, sns:ListTagsForResource, sns:GetDataProtectionPolicy]
+            Resource: !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:cad-fun-${Stage}-reports"
+          - Sid: TheOriginSecret  # made once a stage, read at each deploy to give CloudFront
+            Effect: Allow
+            Action: [ssm:GetParameter, ssm:PutParameter]
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/origin-secret"
+          # A stage on its own domain: its certificate (in us-east-1, where CloudFront reads them) found by
+          # deploy --domain and named to the distribution, read alone. Requesting one (certificate) and the mail
+          # identity (mail) are the owner's, once, on their own credentials: not this role's.
+          - Sid: TheCertificate
+            Effect: Allow
+            Action: acm:ListCertificates
+            Resource: "*"
+          - Sid: TheCertificatesDetails
+            Effect: Allow
+            Action: acm:DescribeCertificate
+            Resource: !Sub "arn:${AWS::Partition}:acm:us-east-1:${AWS::AccountId}:certificate/*"
+
+  # The stack's functions, and their roles within the boundary.
+  DeployFunctions:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub cad-fun-${Stage}-deploy-functions
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TheFunction
+            Effect: Allow
+            Action:
+              - lambda:CreateFunction
+              - lambda:DeleteFunction
+              - lambda:GetFunction
+              - lambda:GetFunctionConfiguration
+              - lambda:GetFunctionCodeSigningConfig
+              - lambda:GetFunctionRecursionConfig
+              - lambda:GetRuntimeManagementConfig
+              - lambda:UpdateFunctionCode
+              - lambda:UpdateFunctionConfiguration
+              - lambda:AddPermission
+              - lambda:RemovePermission
+              - lambda:GetPolicy
+              - lambda:TagResource
+              - lambda:UntagResource
+              - lambda:ListTags
+              - lambda:PutFunctionConcurrency
+              - lambda:DeleteFunctionConcurrency
+              - lambda:GetFunctionConcurrency
+            Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+          # The feed's stream as the publisher's source: a mapping is named by an id Lambda gives, so it cannot be
+          # named here before it is made; the function it may call is the stage's.
+          - Sid: TheStreamsReader
+            Effect: Allow
+            Action:
+              - lambda:CreateEventSourceMapping
+              - lambda:UpdateEventSourceMapping
+              - lambda:DeleteEventSourceMapping
+              - lambda:GetEventSourceMapping
+              - lambda:ListEventSourceMappings
+              - lambda:ListTags
+              - lambda:TagResource
+              - lambda:UntagResource
+            Resource: "*"
+            Condition:
+              StringLikeIfExists:
+                "lambda:FunctionArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+          - Sid: TheFunctionsRole
+            Effect: Allow
+            Action:
+              - iam:DeleteRole
+              - iam:GetRole
+              - iam:GetRolePolicy
+              - iam:ListRolePolicies
+              - iam:ListAttachedRolePolicies
+              - iam:TagRole
+              - iam:UntagRole
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-SweeperRole-*"
+          # A role made, or what it may do changed, only as one held within the stage's boundary (the top).
+          - Sid: TheFunctionsRoleWithinTheBoundary
+            Effect: Allow
+            Action: [iam:CreateRole, iam:PutRolePolicy, iam:DeleteRolePolicy, iam:PutRolePermissionsBoundary]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-SweeperRole-*"
+            Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref Boundary}}
+          # Read alone: the deploy script names it to the stack where it is there, and CloudFormation asks what
+          # carries it as it puts it on a role.
+          - Sid: TheBoundary
+            Effect: Allow
+            Action: [iam:GetPolicy, iam:ListEntitiesForPolicy]
+            Resource: !Ref Boundary
+          - Sid: PassTheFunctionsRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-SweeperRole-*"
+            Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
+          # The operator's managed policy (ABUSE.md): the top says whom to attach it to.
+          - Sid: TheOperatorPolicy
+            Effect: Allow
+            Action: [iam:CreatePolicy, iam:DeletePolicy, iam:GetPolicy, iam:CreatePolicyVersion,
+                     iam:DeletePolicyVersion, iam:GetPolicyVersion, iam:ListPolicyVersions, iam:TagPolicy,
+                     iam:UntagPolicy, iam:ListEntitiesForPolicy]
+            Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/cad-fun-${Stage}-OperatorPolicy-*"
+
+  # What stands before the functions: the APIs and CloudFront.
+  DeployEdge:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub cad-fun-${Stage}-deploy-edge
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          # The HTTP API and the event socket's WebSocket API, their routes and stages: API Gateway names an API by
+          # an id of its own, which no policy can know beforehand.
+          - Sid: TheApis
+            Effect: Allow
+            Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE,
+                     apigateway:TagResource, apigateway:UntagResource]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
+              - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
+              - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
+            Condition:
+              StringEqualsIfExists: {"aws:ResourceTag/aws:cloudformation:stack-name": !Sub "cad-fun-${Stage}"}
+          # An account's first API has API Gateway make its own service's role: that one role, for that service.
+          - Sid: TheApisOwnRole
+            Effect: Allow
+            Action: iam:CreateServiceLinkedRole
+            Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway"
+            Condition: {StringEquals: {"iam:AWSServiceName": ops.apigateway.amazonaws.com}}
+          # CloudFront's functions are named by the stage; its other resources by ids it gives, which cannot be
+          # named here before they are made.
+          - Sid: CloudFrontsFunctions
+            Effect: Allow
+            Action:
+              - cloudfront:CreateFunction
+              - cloudfront:UpdateFunction
+              - cloudfront:PublishFunction
+              - cloudfront:DeleteFunction
+              - cloudfront:DescribeFunction
+              - cloudfront:GetFunction
+              - cloudfront:ListTagsForResource
+              - cloudfront:UntagResource
+            Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:function/cad-fun-${Stage}-*"
+          # Made, and tagged as it is made: nothing names what does not exist yet.
+          - Sid: CloudFrontMakes
+            Effect: Allow
+            Action:
+              - cloudfront:CreateDistribution
+              - cloudfront:CreateOriginAccessControl
+              - cloudfront:CreateResponseHeadersPolicy
+              - cloudfront:TagResource
+            Resource: "*"
+          # What a distribution names beside its own: CloudFront's managed policies, and the stage's functions.
+          - Sid: CloudFrontNames
+            Effect: Allow
+            Action:
+              - cloudfront:CreateDistribution
+              - cloudfront:UpdateDistribution
+              - cloudfront:GetCachePolicy
+              - cloudfront:GetOriginRequestPolicy
+            Resource:
+              - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:cache-policy/*"
+              - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:origin-request-policy/*"
+              - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:function/cad-fun-${Stage}-*"
+          # Changed, read and deleted: the four the stack made, by their ARNs, once Edge says them (the head of this
+          # file: CloudFront says no tags, so no tag holds these to the stack).
+          - Sid: CloudFront
+            Effect: Allow
+            Action:
+              - cloudfront:UpdateDistribution
+              - cloudfront:DeleteDistribution
+              - cloudfront:GetDistribution
+              - cloudfront:GetDistributionConfig
+              - cloudfront:UntagResource
+              - cloudfront:ListTagsForResource
+              - cloudfront:UpdateOriginAccessControl
+              - cloudfront:DeleteOriginAccessControl
+              - cloudfront:GetOriginAccessControl
+              - cloudfront:UpdateResponseHeadersPolicy
+              - cloudfront:DeleteResponseHeadersPolicy
+              - cloudfront:GetResponseHeadersPolicy
+            Resource: !If [HasEdge, !Ref Edge, "*"]
+
+  # The CAD functions (template.yaml's section of that name): their image's repository and its pushes, their roles,
+  # their settings and the network they run in.
+  DeployCadFunctions:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub cad-fun-${Stage}-deploy-cad-functions
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TheImages
+            Effect: Allow
+            Action:
+              - ecr:CreateRepository
+              - ecr:DeleteRepository
+              - ecr:DescribeRepositories
+              - ecr:SetRepositoryPolicy
+              - ecr:GetRepositoryPolicy
+              - ecr:DeleteRepositoryPolicy
+              - ecr:PutLifecyclePolicy
+              - ecr:GetLifecyclePolicy
+              - ecr:DeleteLifecyclePolicy
+              - ecr:PutImageScanningConfiguration
+              - ecr:TagResource
+              - ecr:UntagResource
+              - ecr:ListTagsForResource
+              - ecr:BatchCheckLayerAvailability
+              - ecr:InitiateLayerUpload
+              - ecr:UploadLayerPart
+              - ecr:CompleteLayerUpload
+              - ecr:PutImage
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+              - ecr:DescribeImages
+              - ecr:ListImages
+              - ecr:BatchDeleteImage
+            Resource: !Sub "arn:${AWS::Partition}:ecr:${AWS::Region}:${AWS::AccountId}:repository/cad-fun-${Stage}"
+          - Sid: TheRegistrysLogin
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Sid: TheFunctionsSettings
+            Effect: Allow
+            Action:
+              - lambda:PutFunctionConcurrency
+              - lambda:DeleteFunctionConcurrency
+              - lambda:PutFunctionEventInvokeConfig
+              - lambda:UpdateFunctionEventInvokeConfig
+              - lambda:DeleteFunctionEventInvokeConfig
+              - lambda:GetFunctionEventInvokeConfig
+            Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+          # The image warmed after a deploy that changes it (the deploy script's warm): each CAD function asked
+          # to run once, under a tenant no account has.
+          - Sid: TheWarmUp
+            Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource:
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-build"
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-read"
+          - Sid: TheCadFunctionsRoles
+            Effect: Allow
+            Action:
+              - iam:DeleteRole
+              - iam:GetRole
+              - iam:GetRolePolicy
+              - iam:ListRolePolicies
+              - iam:ListAttachedRolePolicies
+              - iam:TagRole
+              - iam:UntagRole
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-BuildRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ReadRole-*"
+          - Sid: TheCadFunctionsRolesWithinTheBoundary
+            Effect: Allow
+            Action: [iam:CreateRole, iam:PutRolePolicy, iam:DeleteRolePolicy, iam:PutRolePermissionsBoundary]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-BuildRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ReadRole-*"
+            Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref Boundary}}
+          - Sid: PassTheCadFunctionsRoles
+            Effect: Allow
+            Action: iam:PassRole
+            Resource:
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-BuildRole-*"
+              - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ReadRole-*"
+            Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
+          - Sid: TheNetwork  # EC2 names a network's parts by ids it gives: they cannot be named here beforehand
+            Effect: Allow
+            Action:
+              - ec2:CreateVpc
+              - ec2:DeleteVpc
+              - ec2:ModifyVpcAttribute
+              - ec2:DescribeVpcs
+              - ec2:DescribeVpcAttribute
+              - ec2:CreateSubnet
+              - ec2:DeleteSubnet
+              - ec2:ModifySubnetAttribute
+              - ec2:DescribeSubnets
+              - ec2:CreateRouteTable
+              - ec2:DeleteRouteTable
+              - ec2:DescribeRouteTables
+              - ec2:AssociateRouteTable
+              - ec2:DisassociateRouteTable
+              - ec2:DeleteVpcEndpoints
+              - ec2:ModifyVpcEndpoint
+              - ec2:DescribeVpcEndpoints
+              - ec2:DescribePrefixLists
+              - ec2:CreateSecurityGroup
+              - ec2:DeleteSecurityGroup
+              - ec2:DescribeSecurityGroups
+              - ec2:AuthorizeSecurityGroupEgress
+              - ec2:RevokeSecurityGroupEgress
+              - ec2:DescribeNetworkInterfaces
+              - ec2:DescribeNetworkAcls
+              - ec2:DescribeAvailabilityZones
+              - ec2:CreateTags
+              - ec2:DeleteTags
+            Resource: "*"
+            Condition:
+              StringEqualsIfExists: {"aws:ResourceTag/aws:cloudformation:stack-name": !Sub "cad-fun-${Stage}"}
+          # The network's one endpoint is the gateway to S3, which costs nothing: no endpoint to another
+          # service, which would be paid by the hour, is this role's to make.
+          - Sid: TheNetworksEndpoint
+            Effect: Allow
+            Action: ec2:CreateVpcEndpoint
+            Resource: "*"
+            Condition:
+              StringEqualsIfExists:
+                "ec2:VpceServiceName": !Sub "com.amazonaws.${AWS::Region}.s3"
+                "aws:ResourceTag/aws:cloudformation:stack-name": !Sub "cad-fun-${Stage}"
+          # The names the network's resolver answers (template.yaml's WorkNames): the lists, the rules and
+          # their hold on the network, each named by an id Route 53 gives.
+          - Sid: TheNetworksNames
+            Effect: Allow
+            Action:
+              - route53resolver:CreateFirewallDomainList
+              - route53resolver:DeleteFirewallDomainList
+              - route53resolver:GetFirewallDomainList
+              - route53resolver:UpdateFirewallDomains
+              - route53resolver:ListFirewallDomains
+              - route53resolver:ListFirewallDomainLists
+              - route53resolver:CreateFirewallRuleGroup
+              - route53resolver:DeleteFirewallRuleGroup
+              - route53resolver:GetFirewallRuleGroup
+              - route53resolver:ListFirewallRuleGroups
+              - route53resolver:CreateFirewallRule
+              - route53resolver:UpdateFirewallRule
+              - route53resolver:DeleteFirewallRule
+              - route53resolver:ListFirewallRules
+              - route53resolver:AssociateFirewallRuleGroup
+              - route53resolver:DisassociateFirewallRuleGroup
+              - route53resolver:UpdateFirewallRuleGroupAssociation
+              - route53resolver:GetFirewallRuleGroupAssociation
+              - route53resolver:ListFirewallRuleGroupAssociations
+              - route53resolver:TagResource
+              - route53resolver:UntagResource
+              - route53resolver:ListTagsForResource
+            Resource: "*"
+            Condition:
+              StringEqualsIfExists: {"aws:ResourceTag/aws:cloudformation:stack-name": !Sub "cad-fun-${Stage}"}
 
 Outputs:
   Role:
     Description: The GitHub environment hosted-aws-<stage>'s variable AWS_DEPLOY_ROLE
     Value: !GetAtt Role.Arn
+  Boundary:
+    Description: What every role of the stage's stack is held within (the stack's parameter Boundary)
+    Value: !Ref Boundary

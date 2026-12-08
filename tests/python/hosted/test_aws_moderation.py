@@ -228,8 +228,11 @@ class Takedown(unittest.TestCase):
         self.service.moderation.takedown(self.ident, "copyright", OPERATOR)
         path = f"/api/documents/{self.ident}"
         self.assertEqual(self.alice.send("GET", f"{path}/file", query={"name": "arm.xbf"})["statusCode"], 307)
-        exported = self.alice.send("GET", f"{path}/export", query={"format": "stl", "version": self.made["version"]})
-        self.assertEqual(exported["statusCode"], 501)  # as any document's: not withheld, not offered yet
+        exported = self.alice.send("GET", f"{path}/export",
+                                   query={"format": "stl", "version": self.made["files"][0]["version"]})
+        self.assertEqual(exported["statusCode"], 501)  # as any document's where no CAD function writes it: not withheld
+        own = self.alice.send("GET", f"{path}/export", query={"format": "xbf", "version": self.made["files"][0]["version"]})
+        self.assertEqual(own["statusCode"], 307)  # its own format is its own file
         # Its next version, not shared: kept, and still taken down; the same bytes too.
         for data in (XBF + b"2", XBF):
             committed = payload(self.alice.commit("arm.xbf", {"arm.xbf": data}))

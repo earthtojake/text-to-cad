@@ -179,10 +179,15 @@ def checked_commit(payload: Any) -> dict[str, Any]:
 
 def commit(store: Store, account: str, given: dict[str, Any]) -> dict[str, Any]:
     """A checked commit (``checked_commit``'s) committed as the account's: its record. The store's refusals are
-    the caller's to word (``Missing``, ``Conflict``, ``TooLarge``)."""
-    return store.commit(account, given["files"], location=given["location"], source=given["source"],
-                        expect=given["expect"], facts=given["facts"], parameters=given["parameters"],
-                        shared=given["shared"], said=given["sizes"])
+    the caller's to word (``Missing``, ``Conflict``, ``TooLarge``). What follows every commit (``store.committed``,
+    where the deployment has the CAD functions: the making of what the document's page draws, ``pieces.py``) is
+    told of it."""
+    record = store.commit(account, given["files"], location=given["location"], source=given["source"],
+                          expect=given["expect"], facts=given["facts"], parameters=given["parameters"],
+                          shared=given["shared"], said=given["sizes"])
+    if store.committed is not None:
+        store.committed(record)
+    return record
 
 
 def named(app: Any, account: str, source: str, origin: str, *, own: bool = False) -> dict[str, Any] | None:
