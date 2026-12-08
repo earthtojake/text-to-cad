@@ -58,8 +58,9 @@ export function movedDocument(name) {
  * which a document has no `watch`; `store`: the host's store of file bytes behind the page's memory of them; `given`:
  * the reads its host holds already (the CAD app's launch carries its document's), each taken by the first open of its
  * document instead of asking the engine, so that open's first request is for its bytes; `derived`: the host's store of
- * what pages derive of kernel documents (`derivedClient.js`), which each document that is one carries (a preview
- * never: what is derived of it is this page's alone, and goes with it).
+ * what pages derive of kernel documents (`derivedClient.js`), which each document that is one carries, a preview
+ * too: the engine makes what it lacks of a preview as of any document, of the file it holds the preview in, while it
+ * holds it.
  * @param {{ origin?: string, fetch?: typeof fetch, events?: import('./types.js').CadEventsPort | null,
  *   store?: import('./types.js').CadFileStore | null, given?: { take(ref: string): object | null } | null,
  *   derived?: import('./types.js').CadDerivedStore | null, cache?: ReturnType<typeof createFileCache> }} [options]
@@ -191,7 +192,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return cache.read(id, file, versions.get(file), () => fetchFile(id, file, versions.get(file), { signal, onProgress }),
         { signal, size: files.find(each => each.name === file).size, persist: !isPreview });
     };
-    const exports = isPreview ? null : exportsOf(id, kind, files[0].version);
+    const exports = exportsOf(id, kind, files[0].version);
     return Object.freeze({
       id, kind, name, files: Object.freeze(files), version,
       read: readFile,
@@ -200,8 +201,9 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
-      // A local viewer's pieces are of this document's version: it makes what it lacks of it (`derived.of`).
-      ...(derived && !isPreview && (kind === 'xbf' || kind === 'step' || kind === 'dxf') ? { derived: derived.of ? derived.of(id, files[0].version) : derived } : {}),
+      // A local viewer's pieces are of this document's version: it makes what it lacks of it (`derived.of`), a
+      // preview's as any other's.
+      ...(derived && (kind === 'xbf' || kind === 'step' || kind === 'dxf') ? { derived: derived.of ? derived.of(id, files[0].version) : derived } : {}),
     });
   }
 

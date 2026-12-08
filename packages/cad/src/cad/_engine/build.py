@@ -999,15 +999,16 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
 
 
 def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
-            digest: str | None = None, argv: list[str] | None = None,
-            umask: int | None = None) -> tuple[dict[str, Any], bytes]:
+            digest: str | None = None, argv: list[str] | None = None, umask: int | None = None,
+            described: list[tuple[bytes, list[str]]] | None = None) -> tuple[dict[str, Any], bytes]:
     """``_preview`` as the run that last built the model would have run it (``_as_the_run``)."""
     with _as_the_run(argv, umask), _hearing(), _deprecations():
-        return _preview(script, name, values, cwd=cwd, digest=digest)
+        return _preview(script, name, values, cwd=cwd, digest=digest, described=described)
 
 
 def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
-             digest: str | None = None) -> tuple[dict[str, Any], bytes]:
+             digest: str | None = None,
+             described: list[tuple[bytes, list[str]]] | None = None) -> tuple[dict[str, Any], bytes]:
     """Model ``name`` of ``script`` at other values of the parameters its script declares (``values``, which the
     daemon checked against its last run's declarations): a page's preview. The script is loaded as a build
     loads it, but with ``param`` returning those values in place of the defaults (``parameters.recording``'s
@@ -1019,7 +1020,8 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
     taken from an ``.xbf``; the report is the answer alone. Answered ``{"ok", "structure", "xbf", "timings",
     "memo"}`` with the previewed document as an ``.xbf``'s bytes after the line (``xbf``: their size), which its
     page reads -- saved as a build saves its own (``document.saved_bytes``), never written -- or
-    ``{"ok": false, "error", ...}``, the model's own error at those values, and no bytes."""
+    ``{"ok": false, "error", ...}``, the model's own error at those values, and no bytes. ``described``, where given,
+    is told the description the ``.xbf`` was saved of and the keys of the parts it names (``saved_bytes``)."""
     from cad._engine import document, parameters, reader
     from cad._engine.export import structure_of
     from cad._engine.kernel import memo
@@ -1066,7 +1068,7 @@ def _preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | Non
         tree, _tokens = _tree(model, result, run, report, context, None, closure=False)
         structure = structure_of(tree, None)
         clock = time.perf_counter()
-        made = document.saved_bytes(tree, f"{model.name} (preview)")
+        made = document.saved_bytes(tree, f"{model.name} (preview)", described=described)
         report["timings"]["xbf"] = round(time.perf_counter() - clock, 4)
         report["timings"]["total"] = round(time.perf_counter() - started, 4)
         return {"ok": True, "model": f"{shown}::{model.name}", "structure": structure, "xbf": len(made),

@@ -9,8 +9,8 @@ export function isMissingFileError(error) {
 
 /**
  * The CAD service of a local engine (`CadService`): its documents, read by the engine's document routes and followed
- * through the host's events port, their exports written by the engine, and the page's view core (which reads what
- * the engine makes nothing of for a page: a preview), all with
+ * through the host's events port, their exports written by the engine, and the page's view core (which a local
+ * engine's documents never open: it makes what a page draws of each, a preview's too), all with
  * the fetch the host sends every request with (the CAD app's goes through its tunnel). What the engine holds beside
  * its documents -- the home, the settings, the engine itself -- is its `Workspace` (`workspace.js`). Construction
  * starts no request.

@@ -344,6 +344,60 @@ class ServerInfo(HttpLayerTestCase):
         self.assertEqual(status, 200)
 
 
+class OneWritePerSmallAnswer(HttpLayerTestCase):
+    def test_a_small_answer_is_its_headers_and_body_in_one_write_and_a_large_one_streams(self):
+        # Two writes would leave the body behind the headers until the client acknowledged them: about 40 ms an
+        # answer on a kept connection, where the client delays its acknowledgement.
+        import socketserver
+
+        writes = []
+        real = socketserver._SocketWriter.write
+
+        def counted(writer, data):
+            writes.append(bytes(data))
+            return real(writer, data)
+
+        with mock.patch.object(socketserver._SocketWriter, "write", counted):
+            status, _, body = self.fixture.request("GET", "/api/server")
+        self.assertEqual(status, 200)
+        self.assertEqual(len(writes), 1, [len(each) for each in writes])
+        self.assertTrue(writes[0].startswith(b"HTTP/1.1 200") and writes[0].endswith(body))
+
+        from cad._viewer.response import STREAM_CHUNK_BYTES, Response
+
+        class Handler:  # what a socket's handler writes, by call
+            def __init__(self):
+                self.calls = []
+                self.wfile = self
+
+            def send_response_only(self, status, message=None):
+                self.calls.append(("status", status))
+
+            def send_header(self, name, value):
+                pass
+
+            def date_time_string(self):
+                return "now"
+
+            def end_headers(self):
+                self.calls.append(("headers",))
+
+            def end_headers_with(self, body):
+                self.calls.append(("headers and body", len(body)))
+
+            def write(self, data):
+                self.calls.append(("body", len(data)))
+
+        small, large = Handler(), Handler()
+        Response(small).send_bytes(200, b"x" * STREAM_CHUNK_BYTES)
+        Response(large).send_bytes(200, b"x" * (STREAM_CHUNK_BYTES + 1))
+        self.assertEqual(small.calls, [("status", 200), ("headers and body", STREAM_CHUNK_BYTES)])
+        self.assertEqual(large.calls, [("status", 200), ("headers",), ("body", STREAM_CHUNK_BYTES + 1)])
+        head = Handler()
+        Response(head, head_only=True).send_json(200, {"a": 1})
+        self.assertEqual(head.calls, [("status", 200), ("headers",)], "a HEAD sends no body")
+
+
 class Pick(HttpLayerTestCase):
     """The home's Import: the desktop's chooser, held for the page (and never opened by a test)."""
 

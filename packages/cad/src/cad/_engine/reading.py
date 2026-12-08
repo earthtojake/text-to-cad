@@ -1,7 +1,8 @@
 """A document's reader, at its door: ``python -P -m cad._engine.reading --serve KEY PATH``, started by
 ``cad._engine.readers`` (which says who asks it, and when); or, for one request where no reader can be had,
 ``--once PATH`` (``once``: of a DXF, which no reader holds, its drawing, ``drawn``; of a mesh file, which none holds
-either, the file as another mesh kind, ``converted``). One process per document file --
+either, the file as another mesh kind, ``converted``; of either, or a robot, its picture, ``pictured``). One process
+per document file --
 an ``.xbf`` or a STEP --,
 holding it for reading (``cad._engine.holding``: ``render.kept.Kept``, libcad alone: no kernel is loaded here) between
 its versions, in the record as a script's worker is (``cad._engine.record``, its ``READERS``): its entry's lock taken
@@ -662,12 +663,29 @@ def converted(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes
     return {"done": {"rows": rows}}, b"".join(made)
 
 
+def pictured(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+    """``snapshot`` (``{"stills"}``) of a file no reader holds (a DXF, a mesh file, a robot): each still drawn here
+    (``stills.draw_each``), answered as a reader answers a snapshot (``holding``'s): each still's report and length,
+    the PNGs' bytes end to end after it. A file the stills will not draw is refused in their words."""
+    from cad._engine.formats import FormatError
+    from cad._engine.render.stills import draw_each
+    from cad._engine.snapshot import SnapshotRefused, Still
+
+    try:
+        drawn = draw_each(Path(path), [Still.from_json(each) for each in request.get("stills") or []])
+    except (SnapshotRefused, FormatError) as refused:
+        return {"failed": str(refused), "code": "refused"}, b""
+    return ({"done": {"reports": [report for _data, report in drawn], "lengths": [len(data) for data, _report in drawn]}},
+            b"".join(data for data, _report in drawn))
+
+
 def once(path: str) -> int:
     """``python -P -m cad._engine.reading --once PATH``: one request (a frame on standard input, one of
     ``holding.READS``) answered of the file ``PATH`` on standard output, as a reader answers it at its door, and gone:
     what the viewer service asks where no reader can be had (``cad._viewer.making``). It holds the document as a
-    reader does, its parts kept where a reader keeps them; it is in no record and takes no lock. A DXF, which no
-    reader holds, is asked its drawing alone (``drawn``), and a mesh file an export alone (``converted``). What libcad says on its standard output goes to its standard
+    reader does, its parts kept where a reader keeps them; it is in no record and takes no lock. A file no reader
+    holds is asked what it alone answers: a DXF its drawing (``drawn``), a mesh file an export (``converted``), and
+    each of them and a robot its picture (``pictured``). What libcad says on its standard output goes to its standard
     error, so the frames are its output's alone."""
     os.environ["CAD_ENGINE_READER"] = "1"
     from cad._engine import frames
@@ -689,13 +707,14 @@ def once(path: str) -> int:
         with sending:
             frames.write(out, message, data)
 
-    alone = {".dxf": ("drawing", drawn, "a DXF is asked its drawing alone"),
-             ".stl": ("export", converted, "a mesh file is asked an export alone"),
-             ".3mf": ("export", converted, "a mesh file is asked an export alone"),
-             ".glb": ("export", converted, "a mesh file is asked an export alone")}.get(Path(path).suffix.lower())
+    meshes = ({"export": converted, "snapshot": pictured}, "a mesh file is asked an export or a picture alone")
+    robots = ({"snapshot": pictured}, "a robot is asked its picture alone")
+    alone = {".dxf": ({"drawing": drawn, "snapshot": pictured}, "a DXF is asked its drawing or its picture alone"),
+             ".stl": meshes, ".3mf": meshes, ".glb": meshes, ".urdf": robots, ".srdf": robots}.get(Path(path).suffix.lower())
     if alone is not None:
-        op, answering, refusal = alone
-        if request.get("op") != op:
+        answers, refusal = alone
+        answering = answers.get(str(request.get("op")))
+        if answering is None:
             answer, data = {"failed": f"{refusal}, not {request.get('op')!r}", "code": "error"}, b""
         else:
             answer, data = answering(path, request)

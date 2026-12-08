@@ -34,9 +34,9 @@ bytes, and one event socket per page for everything that changes (`_viewer/docum
 | --- | --- |
 | `GET /api/documents/<id>`, `GET /api/documents?path=<absolute path>` | the document (the read, below), known by its id from then on: a file named by its path is registered as a page's open registers it, and a model built from code is its `.xbf`, read the same whether it is named by its id or its path. 404 `{"error", "hint", "path"?}` for an id that names nothing now (`path` the file it was, where the viewer service knows it), 400 for a path that is no CAD file (a hidden name, another extension) and for no path at all, 404 for one that is not there |
 | `GET /api/documents/<id>/file?name=<name>` | one of the document's files, by the name its read lists: its bytes, sent as data (`nosniff`, a sandbox), `x-cad-version` the file's version and `etag` that version quoted, a `Range` answered with `206` through the CAD app's tunnel alone (below: a file's bytes), the whole file over HTTP, as RFC 9110 allows; a name the read does not list now is a 404 (no path a request names is opened), and a file this account may not read a 403 (`code` `unreadable`). 400 without `name` |
-| `GET /api/documents/<id>/thumbnail` | its picture, the PNG a page kept (`POST /api/home`'s `picture`), as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
+| `GET /api/documents/<id>/thumbnail` | its picture of its file as it is now: the PNG the viewer service drew when a page showed it, or a board's or a schematic's as its page kept it (`POST /api/home`'s `picture`) (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
 | `GET /api/documents/<id>/export?format=<format>&version=<version>` | the document written as `format`, the bytes `cad export` writes, of the `version` of its own file the page shows (**Exports**, [exports.md](exports.md)): of an `.xbf` or a STEP `step`, `stl`, `threemf`, `glb` and `xbf` (an `.xbf`'s and a STEP's own the file itself), of a mesh file the other two mesh kinds; asked with the `x-cad-viewer` header alone (else a 403), as a change is. Sent as a file is (`x-cad-version` the version it is of, a `Range` through the CAD app's tunnel), named to be saved (`content-disposition`). 400 for a format the kind is not written as, 409 (`code` `moved`, `version` the one it is in now) for a file in another version, 422 for a file its reader will not write, each `{"error", "hint"}` |
-| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a socket's changes |
+| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, written where the viewer keeps it while it holds it, read, sent and exported by the routes above and drawn from `/api/derived` as any document is, its version that file's, no picture, no `local`, never in a socket's changes |
 | `GET /api/events`, upgraded to a WebSocket | the page's event socket (below); a name it cannot watch -- a document that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none -- is refused alone, in its answer's `refused`, and the rest stand; 426 (`upgrade: websocket`) for a request that asks no upgrade, 426 for a WebSocket version other than 13 (`sec-websocket-version: 13`), 400 for a handshake the RFC does not allow and for an address naming anything but the `token` every route takes, 403 for a browser's page of another origin |
 | `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]` | what pages draw of kernel documents and DXFs, read from the disk cache, what it lacks of a document the read names made by that document's reader (**What a page draws**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
@@ -269,14 +269,22 @@ now>}`:
 {"action": "unstar", "id": "<id>"}
 {"action": "opened", "id": "<id>"}
 {"action": "picture", "id": "<id>", "png": "<base64 of a PNG, at most 512 KiB>", "version": "<the file's version>"}
-{"action": "count", "id": "<id>", "parts": 12, "version": "<the file's version>"}
 ```
 
-`opened` is a page's open of it: its library entry, made where it had none, and counted where usage is. `picture` and `count`
-keep what the page drew of the bytes it read, by the `version` it read them at (`x-cad-version`, or the `etag` that
-quotes it), only while the file is that version: one of other bytes is kept of none. A picture that is the one kept
-of that version, byte for byte, changes nothing, neither its token nor a revision: a page sends one each time it
-shows a file. A file that is gone is unstarred all the same, and any other change of it is a 404 (`path`
+`opened` is a page's open of it: its library entry, made where it had none, and counted where usage is.
+
+**One maker per kind: whoever draws a kind makes its picture.** The backend draws and pictures what it reads (models,
+meshes, drawings, robot descriptions): the viewer service draws such a document's picture (480 by 320, the model
+framed whole from the default direction on nothing, a drawing on its paper) when a page opens it or reads what it
+draws of its file's version now (`/api/derived`, a file of the document). A board or a schematic is drawn by the
+page's own reader, so the page makes its picture, as before, and posts it: `picture`, with the `version` of the file
+it drew (its `x-cad-version`, quoted or not), kept only while the file is that version (one of other bytes is kept of
+none; one that is the picture kept of that version, byte for byte, changes nothing, neither its token nor a revision:
+a page sends one each time it shows the file). So `picture` is taken of a `kicad_pcb` or a `kicad_sch` alone, and refused (400, saying the viewer service
+draws that kind's picture itself) of any kind the backend pictures. A page counts nothing: the viewer service counts
+a kernel document's part occurrences from the structure it serves the page. Each picture and count is made once a
+version and kept only while the file is that version, and each one kept moves the revision of every place listing
+the file. A file that is gone is unstarred all the same, and any other change of it is a 404 (`path`
 the file it was, where the viewer service knows it); a body with another action, or a key its action does not take, is a 400. `POST /api/projects` (`{"path"}`, a folder
 opened as a project: `201 {"project", "made": true}`, or `200` with the project it is or is inside) and `DELETE
 /api/projects/<id>` (the project forgotten, nothing in its folder changed: `{"projects"}`) are the home's too. Each
@@ -450,11 +458,12 @@ and its image are a constant of the release, so the viewer's page holds its own 
 parity page, which draws the engine's documents headless, reads it here.
 
 A file's bytes (`GET /api/documents/<id>/file?name=`) are what the page reads itself: a model's `.xbf`, a STEP's
-file, a preview's (`<id>~preview-<token>`) document as an `.xbf`'s bytes, as the worker that built it serialised it.
+file, a preview's (`<id>~preview-<token>`) document as an `.xbf`'s bytes, as the worker that built it serialised it
+and the viewer wrote it.
 The viewer service reads nothing for it, and reading the document (`GET /api/documents/<id>`) reads none of its files either.
 Its `x-cad-version` header is the version its bytes are, unquoted, as the read lists it, so a page that was told of
 a version by its socket and reads other bytes reads again once the version moves. Its `etag` names the bytes
-themselves: a file's is its state (its version, `response.file_etag`), a preview's its token, quoted. A file replaced
+themselves: a file's is its state (its version, `response.file_etag`), quoted. A file replaced
 or rewritten with its time and size kept (`cp -p`, `rsync -t`) is another state, and another `etag`; a page reads the
 version from `x-cad-version` alone and never parses the `etag`. A file this account may not read is `403` with
 `code` `unreadable`. Through the CAD app's tunnel the page reads it a range at a time (`Range`, each part `206` with

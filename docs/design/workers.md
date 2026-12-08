@@ -162,7 +162,9 @@ pick in it measures) it makes when the viewer service asks
 (`pieces`, where the viewer's store holds none: [wire-format.md](wire-format.md) **What a page draws**), keeping each
 in its own parts' folder as it is made, where the viewer reads it; where no reader can be had, the viewer service has
 a process of its own read the file once for it (`reading --once`), never its own. A DXF, which has no reader, has its
-drawing made so: that process draws it (`reading`'s `drawn`) and keeps it in the reader's folder. It never takes the lock the `cad` commands hold, so an
+drawing made so: that process draws it (`reading`'s `drawn`) and keeps it in the reader's folder. The home's picture of
+a document a page shows is asked the same way (`cad._viewer.pictures`): of its reader (a `snapshot`), else of that
+process, which draws a mesh file's, a robot's and a DXF's itself (`pictured`). It never takes the lock the `cad` commands hold, so an
 update's switch does not wait on it; cad's update asks every reader to go before it switches, as it stops the
 viewer. A reader's document is always its file's, in the state the file is in now: read from the file (one a build is
 renaming over at that moment read once the rename is done, `atomic_replace.open_read`, as Windows refuses its open for
