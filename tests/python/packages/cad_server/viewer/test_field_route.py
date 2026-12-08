@@ -455,7 +455,7 @@ class Shades(unittest.TestCase):
             self.assertAlmostEqual(high, 8, delta=0.1)
         self.assertFalse(found["sliders"][0]["integer"])
 
-    def test_a_model_is_framed_by_its_own_box_then_by_what_the_evaluator_finds_then_by_its_scene(self) -> None:
+    def test_a_model_is_framed_by_its_own_box_else_by_its_scene(self) -> None:
         from cad.omega._shader import payload
 
         def framed(text: str) -> tuple[str, list | None]:
@@ -473,17 +473,12 @@ class Shades(unittest.TestCase):
         # One gsl infers from the primitives, far inside a large @scene.
         self.assertEqual(("box", [12, -8, -8, 28, 8, 8]),
                          framed("@scene(200)\nreturn transform.translate(sphere(8), [20, 0, 0]);\n"))
-        # A field whose box gsl cannot bound: the evaluator finds where it is.
-        self.assertEqual(("evaluated", [-8, -8, -8, 8, 8, 8]),
-                         framed("@scene(40)\nreturn min(length(p) - 8.0, sin(p.x) + 2.5);\n"))
-        # A bare expression of a slider's value, whose box gsl infers as a point: the evaluator's.
-        self.assertEqual(("evaluated", [-8, -8, -8, 8, 8, 8]),
-                         framed("@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nreturn length(p) - r;\n"))
+        # A field whose box gsl cannot bound: its @scene box, never what an evaluation of the field finds.
+        self.assertEqual(("scene", None), framed("@scene(40)\nreturn min(length(p) - 8.0, sin(p.x) + 2.5);\n"))
+        # A bare expression of a slider's value, whose box gsl infers as a point: that frames nothing, so its @scene box.
+        self.assertEqual(("scene", None), framed("@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nreturn length(p) - r;\n"))
         # One that fills all space: its @scene box.
         self.assertEqual(("scene", None), framed("@scene(40)\nreturn sin(p.x) + sin(p.y) + sin(p.z);\n"))
-        # An evaluator that does not answer in its time is stopped, and the model framed by its @scene box.
-        with mock.patch("cad.omega._shader.BOUNDS_SECONDS", 0.0):
-            self.assertEqual(("scene", None), framed("@scene(40)\nreturn min(length(p) - 8.0, sin(p.x) + 2.5);\n"))
 
     def test_each_body_is_named_short_and_a_slider_written_whole_is_a_count(self) -> None:
         from cad.omega._shader import payload

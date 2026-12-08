@@ -356,9 +356,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
   the picture is. Clip's cut is capped by the march itself, the cap in the one section colour or, with Clip's Part
   colours on, in its body's, as a mesh's stencilled cap is. The view frames the model by its own `.box`, declared
-  (`name.box = [lo, hi];`) or inferred by gsl, the boxes of the bodies it returns together; else by the box the
-  evaluator finds it fills; else by its `@scene` box (a gyroid that fills space), which is otherwise only how far the
-  march looks (a box with no extent at all frames nothing, and the next is taken). While the view moves the field is drawn as a draft, fewer
+  (`name.box = [lo, hi];`) or inferred by gsl, the boxes of the bodies it returns together; else by its `@scene` box (a gyroid
+  that fills space), which is otherwise only how far the march looks: only what the model says, never what an
+  evaluation of its field finds (a box with no extent at all frames nothing, and the `@scene` box is taken). While the view moves the field is drawn as a draft, fewer
   pixels and fewer steps a ray at a level that follows how long the frames take, and each next still frame refines it
   until the picture is whole. It is lit as a mesh is: its material is three's physical one, the marched point,
   normal and body in place of a triangle's (`fieldScene.js`; the replacements are written against three r187's

@@ -24,7 +24,7 @@ import sys
 from pathlib import Path
 from typing import Any
 
-__all__ = ["BOUNDS_MEMORY", "BOUNDS_SECONDS", "LOOKS", "TARGET", "ShaderRefused", "main", "payload", "version"]
+__all__ = ["LOOKS", "TARGET", "ShaderRefused", "main", "payload", "version"]
 
 #: The language the page's renderer is written in: WebGL2's.
 TARGET = "glsl-es300"
@@ -47,7 +47,7 @@ def _asked(gsl: Path, model: Path, out_dir: Path) -> dict[str, Any]:
                                        "outDir": str(out_dir)}))
         described = session.document(model).describe()
         returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
-        answer["bounds"], answer["boundsFrom"] = _framed(session, model, returns, answer.get("region"))
+        answer["bounds"], answer["boundsFrom"] = _framed(session, model, returns)
     names = {name for name in described.names if name != "return"}
     answer["bodies"] = [dict(body, name=name) for body, name in zip(answer.get("bodies") or (),
                                                                      body_names(returns, names))]
@@ -58,12 +58,12 @@ def _asked(gsl: Path, model: Path, out_dir: Path) -> dict[str, Any]:
 UNBOUNDED = 1e5
 
 
-def _framed(session: Any, model: Path, returns: list[str], region: Any) -> tuple[list[float] | None, str]:
-    """The box the page frames, and where it came from, in gsl's own order: the returns' ``.box`` (declared with
-    ``name.box = [lo, hi];`` or inferred by gsl, the box ``gsl compile`` meshes ahead of ``@scene``), unioned, where
-    every one is bounded (``"box"``); else the box the evaluator finds the field fills (``bounds``, ``"evaluated"``),
-    within the ``region`` marched and in the time and memory it is given (``_evaluated``); else none, and the page frames the ``@scene`` box (``"scene"``): a field that
-    fills all of it, a gyroid, is framed by it."""
+def _framed(session: Any, model: Path, returns: list[str]) -> tuple[list[float] | None, str]:
+    """The box the page frames, and where it came from: only what the model itself says. The returns' ``.box``
+    (declared with ``name.box = [lo, hi];`` or inferred by gsl, the box ``gsl compile`` meshes ahead of ``@scene``),
+    unioned, where every one is bounded (``"box"``); else none, and the page frames the ``@scene`` box (``"scene"``):
+    a field that fills all of it, a gyroid, or whose box gsl cannot infer. A box with no extent on an axis is one gsl
+    could not infer (a bare expression of a slider's value), not a part, and frames nothing."""
     import omega_core
 
     try:
@@ -72,77 +72,11 @@ def _framed(session: Any, model: Path, returns: list[str], region: Any) -> tuple
         boxes = [[value[0] for value in group["values"]] for group in asked["groups"]]
     except (omega_core.EvalError, KeyError, IndexError, TypeError):
         boxes = []
-    # A box with no extent on an axis is one gsl could not infer (a bare expression of a slider's value), not a part.
     if boxes and all(len(box) == 6 and all(abs(value) < UNBOUNDED for value in box)
                      and all(box[axis + 3] > box[axis] for axis in range(3)) for box in boxes):
         return [*(min(box[axis] for box in boxes) for axis in range(3)),
                 *(max(box[axis] for box in boxes) for axis in range(3, 6))], "box"
-    found = _evaluated(model, region)
-    if found.get("found") and found.get("bboxMin") and found.get("bboxMax"):
-        box = [*found["bboxMin"], *found["bboxMax"]]
-        if region and len(region) == 6:
-            box = [*(max(box[axis], region[axis]) for axis in range(3)),
-                   *(min(box[axis], region[axis]) for axis in range(3, 6))]
-            if box == [float(value) for value in region]:
-                return None, "scene"
-        return box, "evaluated"
     return None, "scene"
-
-
-#: The longest the evaluator may take to find where a field is (s), and the most memory it may take (bytes) where the
-#: system holds a process to it (Linux): its proof of a field whose intervals it cannot narrow (a hedgehog's noise
-#: quills) can take gigabytes in seconds. Past either, the field is framed by its ``@scene`` box.
-BOUNDS_SECONDS = 20.0
-BOUNDS_MEMORY = 1 << 30
-
-
-def _evaluated(model: Path, region: Any) -> dict[str, Any]:
-    """gsl's ``bounds`` of ``model`` within ``region``, asked in a process of its own (``--bounds``) held to
-    ``BOUNDS_SECONDS`` and ``BOUNDS_MEMORY`` and stopped with the gsl it started past them; ``{}`` where it
-    answers nothing."""
-    import os
-    import signal
-    import subprocess
-
-    box = [str(float(value)) for value in region] if region and len(region) == 6 else []
-    group = {"start_new_session": True} if os.name != "nt" else {}
-    process = subprocess.Popen([sys.executable, "-P", "-m", "cad.omega._shader", "--bounds", str(model), *box],
-                               stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                               **group)
-    try:
-        out, _ = process.communicate(timeout=BOUNDS_SECONDS)
-    except subprocess.TimeoutExpired:
-        try:
-            os.killpg(process.pid, signal.SIGKILL) if os.name != "nt" else process.kill()
-        except OSError:
-            pass
-        process.communicate()
-        return {}
-    try:
-        found = json.loads(out) if process.returncode == 0 else {}
-    except ValueError:
-        found = {}
-    return found if isinstance(found, dict) else {}
-
-
-def _bounds(model: Path, region: list[float]) -> dict[str, Any]:
-    """``--bounds``: gsl's ``bounds`` of ``model`` (within ``region``, where given), this process and the gsl it starts
-    held to ``BOUNDS_MEMORY`` where the system can. Raises ``omega_core.EvalError`` where gsl stops."""
-    import omega_core
-
-    from cad.omega._program import find_gsl
-
-    try:
-        import resource
-
-        resource.setrlimit(resource.RLIMIT_DATA, (BOUNDS_MEMORY, resource.getrlimit(resource.RLIMIT_DATA)[1]))
-    except (ImportError, AttributeError, ValueError, OSError):
-        pass
-    asked: dict[str, Any] = {"op": "bounds", "source": str(model)}
-    if region:
-        asked["region"] = region
-    with omega_core.Session(source_paths=(model.parent,), program=str(find_gsl())) as session:
-        return dict(session.request(asked))
 
 
 def payload(model: Path, out_dir: Path) -> dict[str, Any]:
@@ -255,19 +189,8 @@ def main(argv: list[str] | None = None) -> int:
             print(str(error), file=sys.stderr)
             return 2
         return 0
-    if args[:1] == ["--bounds"] and len(args) in (2, 8):
-        import omega_core
-
-        try:
-            found = _bounds(Path(args[1]).absolute(), [float(value) for value in args[2:]])
-        except (omega_core.EvalError, OmegaMissingError) as error:
-            print(str(error), file=sys.stderr)
-            return 2
-        sys.stdout.write(json.dumps(found, separators=(",", ":")) + "\n")
-        return 0
     if len(args) != 2:
-        print("usage: python -m cad.omega._shader MODEL OUT_DIR | --version | --bounds MODEL [X0 Y0 Z0 X1 Y1 Z1]",
-              file=sys.stderr)
+        print("usage: python -m cad.omega._shader MODEL OUT_DIR | --version", file=sys.stderr)
         return 64
     try:
         found = payload(Path(args[0]), Path(args[1]))
