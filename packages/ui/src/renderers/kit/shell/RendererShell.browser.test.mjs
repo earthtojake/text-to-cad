@@ -427,9 +427,11 @@ const drawingRoute = (url, root, response) => {
     documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
   return true;
 };
-for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
-  ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
-  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
+// The harness's host keeps the Background, so Settings holds it and Display's card leaves it out: a 3D view's card is
+// its Projection, Style and Show grid, and a flat view, with no row of its own, has no Display.
+for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'grid']],
+  ['a flat view', 'layered.dxf', drawingRoute, []]]) {
+  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card where it has one`, async (t) => {
     const origin = await serve(t, route);
     const { page, errors } = await newPage(t);
     await page.addInitScript(() => { window.Worker = undefined; });
@@ -525,6 +527,11 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     await sheet.waitFor();
     await pane.locator('[data-navbar-panel="left"]').click();
     await sheet.waitFor({ state: 'detached' });
+    if (!groups.length) {
+      assert.equal(await pane.locator('[data-display-settings]').count(), 0, 'no Display where the card would be empty');
+      assert.deepEqual(errors, []);
+      return;
+    }
     // Display opens its card, the desktop's (no bottom sheet), its rows the file's. Pressed over the open sheet, it shuts
     // the sheet and opens its card, the one press.
     await pane.locator('[data-navbar-panel="left"]').click();
@@ -775,7 +782,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await viewButton(first).click();
   await display.waitFor();
   assert.deepEqual(await display.locator('[data-settings-row]').evaluateAll(rows => rows.map(row => row.getAttribute('data-settings-row'))),
-    ['projection', 'display', 'background', 'grid'], 'the card\'s rows: Projection, Style, Background, Grid');
+    ['projection', 'display', 'grid'], 'the card\'s rows: Projection, Style, Grid (the host keeps the Background)');
   await display.locator('[data-settings-select="display"]').click();
   await page.getByRole('menu').locator('[data-display-mode-option]').first().waitFor();
   assert.deepEqual(await page.getByRole('menu').locator('[data-display-mode-option]').allInnerTexts(), ['Solid'], 'an STL of one mesh: Solid alone');
@@ -1947,7 +1954,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.deepEqual([at.card[1], at.right], [at.peek[1], at.peek[0]], `the peek card's top and gap, mirrored: ${JSON.stringify(at)}`);
   assert.equal(at.card[2], 288, `the card's desktop width, wider than the peek card's ${at.peek[2]}: ${JSON.stringify(at)}`);
   assert.deepEqual([at.inset, at.peekInset], [12, 12], 'the content 12px in, as the peek card\'s is');
-  assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
+  assert.ok(at.widths.length === 2 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
   assert.equal(at.cube, 100, 'the axis balls\' 100px box');

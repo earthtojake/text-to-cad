@@ -254,7 +254,7 @@ The person's own settings, in one dialog (`navigation/SettingsDialog.jsx`, its r
 
 **The corner** (`viewportLayout.js`) holds only the camera's own navigation:
 
-- A 3D view: the person's navigation, Display's Navigation, one choice for every file and every CAD view (kept in their
+- A 3D view: the person's navigation, Settings' Navigation, one choice for every file and every CAD view (kept in their
   settings beside the language: [viewer-host.md](viewer-host.md#host-chrome-slots)). A new person gets the axis balls.
   - **The axis balls** (`AxisGizmo.jsx`, the default), the viewer's first orientation sphere's balls with nothing
     behind them, in a 100px box whose opening-view balls stand 12px off the view's top and right edges. A stem from the

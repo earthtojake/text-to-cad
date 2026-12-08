@@ -148,7 +148,7 @@ blue-grey in dark, over a canvas a step deeper in each.
 | `--brand-text`, `--brand-icon` | #2a6fd0, #2f7de0 | #6aaeff | a search's match; the tool in hand's glyph, the changed dot |
 | `--brand-subtle` | the brand 18% into the background | 22% | a selected row |
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
-| `--discord` | #5865f2 | #5865f2 | the navbar's Discord icon until the person has opened it once (Discord's blurple), under its white glyph |
+| `--discord` | #5865f2 | #5865f2 | the navbar's Discord icon (Discord's blurple), under its white glyph |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
   selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's chosen layout and its focused
@@ -635,7 +635,7 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
 | `file-viewer/navigation/SettingsDialog.test.tsx`, `SettingsButton.test.tsx` | Settings' sections and their groups, a row only where the host keeps its setting, one control a row and each writing its setting, the search by label and sentence (Enter, Escape), the sections' keys, the focus held and given back to the cog, a phone's whole-window card; the cog's name, hint and open state |
 | `file-viewer/FileViewer.browser.test.mjs`: "the navbar's right end is one row of equal controls…" | Donate, Discord and Settings the control tall on one line, Discord the control square, and one 8px gap between every pair to the update button, over a file and the home, at 1280px and 390px |
-| `file-viewer/navigation/CommunityButtons.test.tsx` | Donate and Discord where the host links to them and the person shows them, Donate's brand fill and its X hiding it, Discord an icon in its colour until opened once and quiet after, a press following the link the host's way, a phone's glyph-only squares with no X |
+| `file-viewer/navigation/CommunityButtons.test.tsx` | Donate and Discord where the host links to them and the person shows them, Donate's brand fill, Discord an icon in its colour, neither with an X, a press following the link the host's way, a phone's glyph-only squares |
 | `primitives/segmented-control.test.tsx` | the segmented control's pressed state, its one Tab stop and its keys, and its measures from the scale's tokens |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |

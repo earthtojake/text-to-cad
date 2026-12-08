@@ -180,15 +180,15 @@ function projector(camera, box) {
   };
 }
 // Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes a file offers (an option each),
-// then the Background and Show grid.
+// then Show grid. The harness's host keeps the Background, so Settings holds it and the card leaves it out.
 const displayButton = pane => pane.locator('[data-navbar-view-controls] [data-display-settings]');
-// Display's card opened, its rows read (the modes by id; whether Grid is there; the Background's choices), and shut again.
+// Display's card opened, its rows read (the modes by id; whether Grid is there; whether a Background is), and shut again.
 async function displayMenu(pane) {
   const page = pane.page();
   await displayButton(pane).click();
   const card = page.locator('[data-display-settings-card]');
   await card.waitFor();
-  // A choice is a dropdown of the card (Style, Background), its options in its list; Grid a switch of the card's.
+  // A choice is a dropdown of the card (Style), its options in its list; Grid a switch of the card's.
   const choices = async (id, attribute) => {
     await card.locator(`[data-settings-select="${id}"]`).click();
     const options = page.getByRole('menu').locator(`[${attribute}]`);
@@ -199,7 +199,7 @@ async function displayMenu(pane) {
     return values;
   };
   const rows = { modes: await choices('display', 'data-display-mode-option'), grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
-    backgrounds: await choices('background', 'data-display-background') };
+    background: await card.locator('[data-settings-select="background"]').count() === 1 };
   await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
   await card.waitFor({ state: 'detached' });
   return rows;
@@ -274,9 +274,9 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   assert.equal(await pane.locator('[data-navbar-view-controls]').getByRole('button', { name: 'Preview', exact: true }).count(), 1,
     'an STL is 3D: Preview is the navbar\'s, after Display');
 
-  // One mesh: Solid alone (Shaded would be Solid again, and Parts has one part to colour), then the Grid switch and
-  // the Background, in every view, and no settings a mode would bring.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, backgrounds: ['system', 'light', 'dark'] });
+  // One mesh: Solid alone (Shaded would be Solid again, and Parts has one part to colour), then the Grid switch, in
+  // every view, and no settings a mode would bring; no Background, which the host keeps in Settings.
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, background: false });
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing joins the tool stack');
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);

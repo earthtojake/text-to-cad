@@ -541,22 +541,17 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   card = await openDisplay(user);
   expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['grid', 'false']]]);
   cleanup();
-  // The person's Navigation, the host's: its row after Projection, which Reset leaves; the view cube it chose is a
-  // desktop's alone, so a phone's corner then has nothing.
-  const onChange = vi.fn();
-  const gridChange = vi.fn();
-  const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange }, showGrid: { value: true, onChange: gridChange } } as any}
+  // The person's Navigation and Show grid, where the host keeps them: Settings holds them, so the card leaves both
+  // out and keeps the Background the host does not; the view cube it chose is a desktop's alone, so a phone's corner
+  // then has nothing.
+  const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange: vi.fn() }, showGrid: { value: true, onChange: vi.fn() } } as any}
     renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
   render(chose('cube'));
   await screen.findByRole('button', { name: 'Preview' });
   expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo]).toEqual([false, 'cube']);
   card = await openDisplay(user);
-  // The person's rows below the hairline: Background, Navigation, then the grid, the person's here too.
-  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System'], ['navigation', 'View cube'], ['grid', 'true']]]);
-  await choose(user, card, 'Navigation', 'Axis balls');
-  expect(onChange.mock.calls).toEqual([['axes']]);
-  await user.click(gridSwitch());
-  expect(gridChange.mock.calls).toEqual([[false]]);
+  expect(cardSections(card)).toEqual([[['projection', 'Orthographic'], ['display', 'Solid']], [['background', 'System']]]);
+  expect(within(card).queryByRole('switch', { name: 'Show grid' })).toBeNull();
 });
 
 it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {

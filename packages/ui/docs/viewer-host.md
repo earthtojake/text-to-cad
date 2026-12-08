@@ -614,15 +614,15 @@ language for Settings' Language: `choice` null is Automatic, `inferred` what Aut
 means; both apps keep the choice in the person's settings (`/api/v1/settings`' `language`, the
 `language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
 `ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
-view's corner turns the camera with, and Display's Navigation row that changes it; `CadViewer` reads and keeps it
+view's corner turns the camera with, and Settings' Navigation row that changes it; `CadViewer` reads and keeps it
 through its client's `navigation` (`useNavigationGizmo` over the client's live store, `@cad/core/client/personSetting.js`:
 `/api/v1/settings`' `navigation`, the `navigation` section of `settings.json`, read as the view starts and when the
 person comes back to the page, in the one read that brings the Background too), so both apps share one choice;
 a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid` (`{ value, onChange }`) is the person's Show
 grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, on by
 default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither keeps the grid per file, as
-before. Display's card puts these, with the Background, in its lower section, the person's, under the file's own, and
-Settings' Appearance holds them too. `community` (`{ donate, discord }`, each `{ value, onChange }` or
+before. Settings' Appearance holds these, with the Background, and Display's card leaves out each one the host keeps
+(`keptInSettings`). `community` (`{ donate, discord }`, each `{ value, onChange }` or
 null) is whether the person shows the navbar's Donate and Discord: `CadViewer` reads and keeps it through its client's
 `community` (`/api/v1/settings`' `community`, the `community` section of `settings.json`: both shown by default), so
 both apps share one choice; Settings' Community switches change it. A host with none shows both. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
