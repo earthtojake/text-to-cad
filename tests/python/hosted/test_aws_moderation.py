@@ -25,6 +25,7 @@ from tests.python.support.paths import REPO_ROOT
 from cad_fun.limits import (ACCOUNT_A_MINUTE, NOTICES_A_DAY, REGISTRATIONS_AN_HOUR, REPORTS_AN_HOUR,  # noqa: E402
                             REPORTS_A_DAY, VISITOR_A_MINUTE, WAIT_WINDOW, WAITS_HELD, WAITS_HELD_BY_ALL,
                             waits_held_by_all)
+from cad_fun import documents  # noqa: E402
 from cad_fun.moderation import HELD, REASONS, held_key  # noqa: E402
 from cad_fun.reports import MARKS, document_of  # noqa: E402
 
@@ -237,6 +238,45 @@ class Takedown(unittest.TestCase):
         self.assertEqual(self.bob.commit("copy.xbf", {"copy.xbf": newer}, shared=True)["statusCode"], 403)
         read = payload(self.alice.send("GET", f"/api/documents/{self.ident}"))
         self.assertEqual((read["shared"], read["takenDown"]["reason"]), (False, "illegal"))
+
+    def test_a_share_in_flight_as_a_takedown_is_written_does_not_land_on_it(self) -> None:
+        # The owner shares while the operator takes the document down: the takedown is written between the share's
+        # check (the document not taken down yet) and its write. The share reads it again and is refused.
+        unshared = self.alice.send("POST", f"/api/documents/{self.ident}/share", {"shared": False})
+        self.assertEqual(payload(unshared)["shared"], False)
+        store, check, took = self.service.store, self.service.store.share_check, []
+
+        def checked(record: dict) -> None:
+            check(record)
+            if not took:
+                took.append(self.service.moderation.takedown(self.ident, "illegal", OPERATOR))
+
+        store.share_check = checked
+        try:
+            shared = self.alice.send("POST", f"/api/documents/{self.ident}/share", {"shared": True})
+        finally:
+            store.share_check = check
+        self.assertEqual(len(took), 1)
+        self.assertEqual((shared["statusCode"], payload(shared)["code"]), (403, "taken_down"))
+        now = store.document(self.ident)
+        self.assertEqual((bool(now["shared"]), now["taken_down"]["reason"]), (False, "illegal"))
+        visitor = self.service.call("GET", f"/api/documents/{self.ident}/file", query={"name": "arm.xbf"})
+        self.assertEqual(visitor["statusCode"], 401)
+
+    def test_a_record_that_says_taken_down_is_refused_every_visitor_whatever_it_says_of_its_share(self) -> None:
+        # The second wall: were a record ever both (a write no check saw), no visitor's path answers it.
+        store, path = self.service.store, f"/api/documents/{self.ident}"
+        store.change(self.alice.account, self.ident, {"taken_down": {"reason": "illegal", "at": 0}}, ["recents"])
+        self.assertTrue(store.document(self.ident)["shared"])
+        for each, query in ((path, None), (f"{path}/file", {"name": "arm.xbf"}), (f"{path}/thumbnail", None)):
+            with self.subTest(path=each):
+                self.assertEqual(self.service.call("GET", each, query=query)["statusCode"], 401)
+                self.assertEqual(self.service.call("GET", each, query=query, token=self.bob.token)["statusCode"], 404)
+        self.assertEqual(self.service.call("GET", f"/p/{self.ident}")["statusCode"], 404)  # the page that shows nothing
+        self.assertIsNone(documents.named(self.service.app, self.bob.account, self.made["link"], ORIGIN))
+        self.assertIsNone(documents.named(self.service.app, self.bob.account, self.ident, ORIGIN))
+        # Its owner still reads it.
+        self.assertEqual(self.alice.send("GET", path)["statusCode"], 200)
 
     def test_a_suspension_and_its_lifting_are_the_operators_and_recorded(self) -> None:
         tables = self.service.store.tables

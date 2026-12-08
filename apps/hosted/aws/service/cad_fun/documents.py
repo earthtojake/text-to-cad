@@ -199,7 +199,6 @@ def named(app: Any, account: str, source: str, origin: str, *, own: bool = False
         location = source.strip().lstrip("/")
         ident = app.store.claimed(account, location) if sharing.sharable(location) else None
     record = app.store.document(ident) if ident and is_id(ident) else None
-    if record is not None and record.get("account") != account and (
-            own or not record.get("shared") or app._suspended(record["account"])):
+    if record is not None and record.get("account") != account and (own or not app._open_to_all(record)):
         return None
     return record

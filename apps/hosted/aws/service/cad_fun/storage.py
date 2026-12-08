@@ -595,12 +595,16 @@ class Store:
         numbered in the account's feed as moving ``places``; the record as written. ``LookupError`` for a document
         that is not the account's."""
         for _turn in range(_TURNS):
+            # The account's item is read before the document, and the change is written only where its number is
+            # still that one: a change of the account between (a takedown is one) cancels this one, which reads the
+            # document again, so a share checked against the document as it was never lands on a takedown.
+            account_item = self._account(account)
             prior = self.document(ident)
             if prior is None or prior["account"] != account:
                 raise LookupError(f"no document {ident}")
             if values.get("shared") and self.share_check is not None:
                 self.share_check({**prior, **values})
-            seq, now, number = self._number(account)
+            seq, now, number = self._number(account, account_item)
             record = {**prior, **values, "seq": seq}
             names = {f"#v{index}": key for index, key in enumerate([*values, "seq"])}
             given = {f":v{index}": value for index, value in enumerate([*values.values(), seq])}
