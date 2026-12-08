@@ -147,7 +147,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
     // The board's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
       return json({ id: 'board', kind: 'kicad_pcb', name, version: together, exports: ['gerbers', 'pdf'],
-        files: [{ name, size: 11, version: revision }, { name: project, size: 2, version: together }] });
+        files: [{ name, size: 11, version: revision }, { name: project, size: 2, version: together }], local: { path: file, project: null } });
     }
     if (url.pathname.endsWith('/api/documents/board/file')) {
       return url.searchParams.get('name') === project ? new Response('{}', { headers: { 'x-cad-version': together } })

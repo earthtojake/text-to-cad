@@ -134,7 +134,8 @@ export type CadDocumentChange =
  * answers one file's bytes by its listed name, as that file's listed version, LENT: the page's own bytes for that
  * version, shared by every reader of them -- never written and never transferred (a reader that hands bytes to a
  * Worker copies them first). A file that moved since is refused (`code` `cad-document-moved`),
- * and the document is opened again. `watch` follows its changes and answers how to stop; a document that never changes has none.
+ * and the document is opened again. `watch` follows its changes and answers how to stop; a document that never changes has none,
+ * nor has a share read by an account that is not its owner (an account's service watches only its owner's).
  * Everything else is an extra, present only where the type and the backend have it.
  */
 export interface CadDocument {

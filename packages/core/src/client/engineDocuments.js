@@ -175,6 +175,13 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     return { document: record(answer?.preview) ? documentOf(answer.preview, { preview: true }) : null };
   }
 
+  /**
+   * Whether a read is of a document its reader may watch: a computer's (its read says what this computer knows of it,
+   * `local`) or an account's own (its owner's read carries its `link`). Any other is a share read by an account that
+   * is not its owner, which a service lets it read and never watch: it is read once, as a share is.
+   */
+  const watchable = read => record(read?.local) !== null || typeof read?.link === 'string';
+
   /** A document as the engine read it (`GET /api/documents/<id>`): the page's `CadDocument`. */
   function documentOf(read, { preview: isPreview = false } = {}) {
     const id = text(read?.id);
@@ -196,7 +203,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     return Object.freeze({
       id, kind, name, files: Object.freeze(files), version,
       read: readFile,
-      ...(events && !isPreview ? { watch: watchOf(id, version) } : {}),
+      ...(events && !isPreview && watchable(read) ? { watch: watchOf(id, version) } : {}),
       ...(record(read.facts) ? { facts: read.facts } : {}),
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),

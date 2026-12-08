@@ -417,7 +417,8 @@ visitor as a document that is not there: 401 with no credential (sign in), 404 w
 no other document, no change (a delete, a share, a star, a preview, a commit) and no event socket. The page of a
 shared document a visitor opens therefore reads it once: the socket admits accounts alone (its handshake is refused,
 and the page closes it for good and shows the document as it read it, not live), and a watch names only the
-account's own documents. A visitor's watch of the one shared document would need an anonymous connection, admitted
+account's own documents. A visitor signed in to another account keeps its socket, and its page watches no share it
+does not own (only its owner's read carries the document's `link`): it reads it once and shows it not live. A visitor's watch of the one shared document would need an anonymous connection, admitted
 by the document's id alone, held under the owner's account (so the publisher reaches it), metered nowhere: a public
 surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
 push is seen by a visitor when the page is loaded again.

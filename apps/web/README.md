@@ -199,6 +199,8 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
 - The socket refused (the handshake admits the account alone) is a visitor's of a shared document: the page closes it
   for good and shows what it read, not live (the navbar's mark), with no notice that its link stopped working, which a
   computer's page shows for a token refused. A visitor's settings are this browser's defaults (their read is refused).
+  One signed in to another account keeps its socket, and the share on screen, which has no watch (`@cad/core`
+  watches an account's document only from its owner's read), is shown not live as well.
 - A document is named by its id (no computer holds it), and its own file's name says what draws it. The service makes
   a model's pieces as a computer's viewer does (`/api/derived`, and a document's exports), so its page draws as a
   computer's; a read of a piece too large for one answer is sent to a link (`307`), which `fetch` follows. A visitor

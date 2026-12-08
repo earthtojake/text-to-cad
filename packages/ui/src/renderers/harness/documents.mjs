@@ -38,7 +38,9 @@ export function documentRoutes(documents, { partOf = () => undefined } = {}) {
   const read = document => ({ id: document.id, kind: kindOf(document), name: nameOf(document), version: versionOf(document),
     files: filesOf(document).map(file => ({ name: file.name, size: file.size ?? 0, version: file.version })), exports: EXPORTS[kindOf(document)] || [],
     ...(document.facts ? { facts: document.facts() } : {}),
-    ...(document.parameters ? { parameters: document.parameters() } : {}) });
+    ...(document.parameters ? { parameters: document.parameters() } : {}),
+    // What a computer's viewer knows of it, which every read of its says: its path.
+    local: { path: document.path, project: null } });
   const json = (response, status, body) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
   const eventOf = document => ({ event: 'document', data: { id: document.id, version: versionOf(document), files: read(document).files } });
   let said = 0;

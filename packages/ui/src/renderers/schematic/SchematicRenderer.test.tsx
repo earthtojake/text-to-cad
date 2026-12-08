@@ -82,7 +82,7 @@ async function open({ colorScheme = 'light', background = 'system', exports = nu
     // The schematic's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
       return json({ id: 'sch', kind: 'kicad_sch', name: 'divider.kicad_sch', version: together, exports: ['pdf', 'svg', 'netlist', 'bom'],
-        files: [{ name: 'divider.kicad_sch', size: 11, version: '1-1' }, { name: 'load.kicad_sch', size: 11, version: together }] });
+        files: [{ name: 'divider.kicad_sch', size: 11, version: '1-1' }, { name: 'load.kicad_sch', size: 11, version: together }], local: { path: file, project: null } });
     }
     if (url.pathname.endsWith('/api/documents/sch/file')) {
       return new Response('(kicad_sch)', { headers: { 'x-cad-version': url.searchParams.get('name') === 'load.kicad_sch' ? together : '1-1' } });

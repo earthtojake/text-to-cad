@@ -140,6 +140,19 @@ test('a document is watched through the events port: its new versions, its going
   assert.equal(events.subscriptions.size, 0);
 });
 
+test("a share read by an account that is not its owner has no watch: an account's service watches only its owner's", async () => {
+  const { local: _local, ...shared } = READ;
+  const owned = { ...shared, location: 'bracket.xbf', shared: true, link: `https://cad.example/p/${ID}` };
+  let answer = owned;
+  const events = port();
+  const documents = createEngineDocuments({ fetch: async () => Response.json(answer), events });
+  assert.equal(typeof (await documents.open(ID)).watch, 'function', "its owner's read, which carries its link: watched");
+  answer = shared;
+  const visited = await documents.open(ID);
+  assert.equal(visited.watch, undefined, "a visitor's read, with neither its link nor a computer's knowledge of it: read once");
+  assert.equal(events.subscriptions.size, 0, 'nothing asked of the events port');
+});
+
 test("a model's preview is one guarded POST of the values and the page's token, answered with a document of its own id", async () => {
   const held = `${ID}~preview-0123456789abcdef`;
   let answer = { preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }], exports: [],
