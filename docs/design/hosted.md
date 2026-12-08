@@ -383,9 +383,10 @@ push is seen by a visitor when the page is loaded again.
 
 *The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`;
 413 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving
-`recents` and `starred`); `opened`, `picture` (`png`, `version`) and `count` (`parts`, `version`) checked as the local
-service checks them and kept nowhere yet: the hosted home has no pictures or counts of parts, and orders by when a
-document changed. A document that is not the account's is the local 404 ("no document <id> is here").
+`recents` and `starred`); `opened` and `picture` (`png`, `version`) checked as the local service checks them and kept
+nowhere yet: a picture is the page's to send only of a kind its own reader draws (a board, a schematic), none of
+which the service keeps, so each is refused (400) in the local service's words; the hosted home has no pictures, and
+orders by when a document changed. A document that is not the account's is the local 404 ("no document <id> is here").
 
 *The account's settings*, `GET` and `PUT /api/settings`, the local wire, kept per account (the `settings` map of the
 account's item, a section a setting, as the local settings file keeps them), checked by the local modules' own rules

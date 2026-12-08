@@ -333,16 +333,17 @@ class HomeChangeTest(unittest.TestCase):
         self.assertEqual([row["id"] for row in starred], [ident])
         self.assertFalse(payload(self.change({"action": "unstar", "id": ident}))["row"]["starred"])
         png = base64.b64encode(b"\x89PNG\r\n\x1a\nrest").decode()
-        for body in ({"action": "opened", "id": ident}, {"action": "picture", "id": ident, "png": png, "version": "v"},
-                     {"action": "count", "id": ident, "parts": 3, "version": "v"}):
-            with self.subTest(action=body["action"]):
-                answered = self.change(body)
-                self.assertEqual((answered["statusCode"], payload(answered)["row"]["id"]), (200, ident))
+        answered = self.change({"action": "opened", "id": ident})
+        self.assertEqual((answered["statusCode"], payload(answered)["row"]["id"]), (200, ident))
+        # A picture is the page's to send only of a kind its own reader draws (a board, a schematic), none of which
+        # the service keeps: the viewer draws a model's, so a page's picture of one is refused, as locally.
+        refused = self.change({"action": "picture", "id": ident, "png": png, "version": "v"})
+        self.assertEqual(refused["statusCode"], 400)
+        self.assertIn("the viewer draws the picture of a xbf itself", payload(refused)["error"])
         for body, status in (({"action": "pin", "id": ident}, 400), ({"action": "star"}, 400),
                              ({"action": "star", "id": ident, "more": 1}, 400),
-                             ({"action": "picture", "id": ident, "png": "eA==", "version": "v"}, 400),
-                             ({"action": "count", "id": ident, "parts": -1, "version": "v"}, 400),
-                             ({"action": "count", "id": ident, "parts": 1}, 400),
+                             ({"action": "picture", "id": ident, "png": png}, 400),
+                             ({"action": "count", "id": ident, "parts": 1, "version": "v"}, 400),
                              ({"action": "star", "id": "0" * 8 + "-0000-4000-8000-" + "0" * 12}, 404)):
             with self.subTest(body=body):
                 self.assertEqual(self.change(body)["statusCode"], status)

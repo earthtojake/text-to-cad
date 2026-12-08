@@ -8,8 +8,8 @@ code, imported, and only what the backend is differs. The routes built:
 * ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's five keys, each
   false, as no computer of the asker's is here;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows; ``POST /api/home``:
-  a change to what it shows (``star``, ``unstar``; ``opened``, ``picture`` and ``count`` checked and kept nowhere yet),
-  answered ``{"row"}``, as the local service answers it;
+  a change to what it shows (``star``, ``unstar``; ``opened`` and ``picture`` checked and kept nowhere yet), answered
+  ``{"row"}``, as the local service answers it;
 * ``GET`` and ``PUT /api/settings``: the account's settings, the local wire (``preferences.py``);
 * ``POST /api/uploads``: links to PUT the bytes of files the account does not hold yet (``documents.py``);
 * ``POST /api/documents``: a commit, the next version of the account's document of a name, or a new one
@@ -68,6 +68,8 @@ from cad._viewer.response import VERSION_HEADER
 
 from cad._viewer.home import picture_png
 from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
+from cad._viewer.kinds import file_kind
+from cad._viewer.pictures import PAGE_DRAWN
 
 from . import documents, event_socket, page, tasks
 from .auth.basics import origin_of
@@ -291,8 +293,9 @@ class HostedApp:
     def home_change(self, request) -> dict[str, Any]:
         """``POST /api/home``: a change to what the home shows, of a document by its id, the local wire
         (``_HOME_ACTIONS``), answered ``{"row"}``: ``star`` and ``unstar`` kept (a change in the account's feed, which
-        the home's places hear), ``opened``, ``picture`` (``png``) and ``count`` (``parts``) checked as the local
-        service checks them and kept nowhere yet (the hosted home has no pictures or counts of parts)."""
+        the home's places hear), ``opened`` and ``picture`` (``png``, of a kind the page's own reader draws: a 400 of
+        any other, as the local service answers) checked as the local service checks them and kept nowhere yet (the
+        hosted home has no pictures)."""
         asker = self._asker(request)
         payload = documents.body(request, _LIBRARY_BODY_LIMIT)
         if type(payload) is not dict or payload.get("action") not in _HOME_ACTIONS:
@@ -309,11 +312,11 @@ class HostedApp:
             if not isinstance(version, str) or not version:
                 raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
         if action == "picture":
+            kind = file_kind(record["name"])
+            if kind not in PAGE_DRAWN:
+                raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
+                               "send the picture of a board or a schematic alone: the page's own reader draws those")
             picture_png(payload.get("png"))
-        elif action == "count":
-            parts = payload.get("parts")
-            if type(parts) is not int or parts < 0:
-                raise ValueError("a count's parts is a whole number")
         elif action in ("star", "unstar") and bool(record.get("starred")) != (action == "star"):
             record = self._changed(asker, ident, {"starred": action == "star"}, ["recents", "starred"])
         return {"row": row(record, origin_of(request))}
