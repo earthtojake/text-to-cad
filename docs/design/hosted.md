@@ -1425,18 +1425,18 @@ read by this service. A call's arguments are checked against that schema first (
 words, and no task); `source` is resolved as every tool resolves one (a path in the account, or a link; a share by
 its link), and the rest are the task's arguments. `cad_build` needs `cad:build`, the verbs and `cad_wait` `cad:read`.
 
-A call waits up to 20 s for its task (the function answers within 29). One that ends in time is answered as the
-local tool answers: the command's JSON as the text and the structured content, a snapshot's PNGs as image content
-(at most the catalogue's eight, 3 MiB each, and no more than the answer has room for: one left out is named), a
-refusal or a failure as an error result `{"ok": false, "error", "reason", ...}`. What the hosted answer adds is
-where things are: `downloads`, each file the task wrote as `{"name", "bytes", "url"}` (an export's file, every
-picture), and `document`, what a build committed (`{"id", "kind", "name", "location", "version", "new", "link"}`,
-its `location` what `cad_show` and the verbs take as `source`). A task still going after 20 s is answered `{"task",
-"state"}` with a line saying to call `cad_wait {"task"}`, which waits as long again and answers the same way, as
-often as it is asked. MCP's own tasks (2025-11-25) are offered beside it for a client that speaks them: `tools/call`
-with `task` answers the task at once, then `tasks/get`, `tasks/result` (which waits as a call waits, and is refused
-`-32000` while the task still works, to be asked again) and `tasks/cancel`; a task's state `canceled` is MCP's
-`cancelled`.
+A call waits up to 20 s for its task (the function answers within 29). One that ends in time is answered as the local
+tool answers: the command's JSON as the text and the structured content, a snapshot's PNGs as image content (at most
+the catalogue's eight, 3 MiB each, and no more than the answer has room for: one left out is named), a refusal or a
+failure as an error result `{"ok": false, "error", "reason", ...}` (an account that runs as many tasks as it may is
+`busy`, and told which to wait for with `cad_wait`). What the hosted answer adds is where things are: `downloads`,
+each file the task wrote as `{"name", "bytes", "url"}` (an export's file, every picture), and `document`, what a build
+committed (`{"id", "kind", "name", "location", "version", "new", "link"}`, its `location` what `cad_show` and the
+verbs take as `source`). A task still going after 20 s is answered `{"task", "state"}` with a line saying to call
+`cad_wait {"task"}`, which waits as long again and answers the same way, as often as it is asked. MCP's own tasks
+(2025-11-25) are offered beside it for a client that speaks them: `tools/call` with `task` answers the task at once,
+then `tasks/get`, `tasks/result` (which waits as a call waits, and is refused `-32000` while the task still works, to
+be asked again) and `tasks/cancel`; a task's state `canceled` is MCP's `cancelled`.
 
 *How long it takes* (staging, through CloudFront, from us-east, with an access token an app was given): after the
 function idled 20 minutes, an `initialize` 0.79 s (a function's start), then `tools/list` 0.18 s and `cad_list`
@@ -1509,7 +1509,7 @@ each change of an account's queue fields and to each session made or ended (on d
 
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
-bytes depend on its contents alone (about 1.9 MB, half of it the command's catalogue and parsers, which the tasks'
+bytes depend on its contents alone (about 2.0 MB, half of it the command's catalogue and parsers, which the tasks'
 verbs and the MCP server's verb tools are read off): no numpy, no kernel, no page, none of `cad_fun/work`. It is
 imported with nothing beside it before it is used. The API function, the events function, the publisher, the
 sweeper and the `finish` function run the one package, each from its own entry.
@@ -1569,14 +1569,17 @@ instead); `run:<id>`, one for each task of the account that has not ended; `lock
 going now; and `script:<the name's SHA-256>`, the bytes a module's name was last built from, kept with no end. A
 state moves by a conditional write, to its end by whoever ends it first.
 
-*An account being deleted* starts no task and reads none (who is asking takes no credential of it, at `/api/tasks`
-as at `/mcp`), and a task of it that settles meanwhile commits nothing (the commit refuses the account, and the task
+*An account being deleted* starts no task and reads none (who is asking takes no credential of it, at `/api/tasks` as
+at `/mcp`), and a task of it that settles meanwhile commits nothing (the commit refuses the account, and the task
 fails saying so). Its deletion takes its tasks first of all (the sweeper's `_tasks`, **Deletion and the sweep**,
 above): each task that has not ended is marked to stop, which the function running it hears within a second and one
 not yet begun reads before it begins; every item of the account's in the tasks table is deleted; and what its tasks
 left under `tmp/tasks/<account>/` is deleted, all but those marks, which go with the account's last trace. An
-invocation that ends afterwards finds no task to settle. An instance that served the account stays the account's
-until Lambda retires it, and nothing invokes it again.
+invocation that ends afterwards finds no task to settle. An instance that served the account stays the account's until
+Lambda retires it, and nothing invokes it again. Measured on a trial stage: the `DELETE` answered in 0.14 s, the
+account's token was refused from then, its build, 10 s into a run of ten minutes, was stopped within 2 s, and its
+items and files were gone within 2.5 s; the stopped task's mark and its function's last word stayed under its prefix
+until the sweeper's first scheduled call after the account's last trace was due.
 
 *The sweep* is told of the bytes a task writes among the account's: a build's code as it is kept, and the built
 file copied at settling (`Store.dirty`), each named by a document only once the task's commit is written. The commit
@@ -1654,11 +1657,13 @@ canceled or runs out of time.
 
 *The warm-up* (`warm.py`). Lambda reads a container image as it is used, so the first invocation after an image is
 deployed waits while the kernel's files are fetched, whichever account's task it is. A deploy that changes the image
-therefore ends by asking each function to run once (`hosted_aws.py warm`, a synchronous invocation `{"warm":
-true}`), under a tenant no account has (`warm`; an account's id is 22 characters): it builds a model the image
-carries with the command's own program, the read function reads it back with `cad inspect`, and everything it
-started and wrote is gone before it answers how long it took. It is given no task, no link and no account's data,
-and an invocation that says `warm` under any other tenant runs nothing.
+therefore ends by asking each function to run once (`hosted_aws.py warm`, a synchronous invocation `{"warm": true}`),
+under a tenant no account has (`warm`; an account's id is 22 characters): it builds a model the image carries with the
+command's own program, the read function reads it back with `cad inspect`, and everything it started and wrote is gone
+before it answers how long it took. It is given no task, no link and no account's data, and an invocation that says
+`warm` under any other tenant runs nothing. Measured on a trial stage: the build function's warm-up took 75.5 s (71 s
+of it the build) and the read function's 35.4 s (31 s its build, 1.3 s its inspect), and an account's first build
+after it 7.2 s, an instance's start and no more, where with no warm-up it waited 75 s.
 
 **The CAD functions' image** (`apps/hosted/aws/Dockerfile`) is `python:3.13-slim` (Debian) for Linux x86_64 with the
 kernel's OpenGL library and the stills' font, cad's wheel of the commit with its `build123d` and `trimesh` extras,
@@ -1681,26 +1686,34 @@ import that names no module of the image; `packages` lists every package the ima
 import only met at run time fails as Python says it and is named the same way. The versions are the image's: a
 header's version bounds are not checked.
 
-**Isolation.** Each function is isolated by tenant (`TenancyConfig: PER_TENANT`), the account its tenant: an
-instance serves one account for its whole life, so what an account's code leaves in an instance's memory or its
-`/tmp` is met by that account's later runs alone, and an invocation whose tenant is not its task's account is
-refused. Inside an instance nothing separates an account's code from the function that started it: a function has
-one user, and Lambda lets a process neither change it nor close itself to its own user's other processes (the
-`prctl` call that would is refused there), so the account's code can read the function's memory and environment,
-the role's temporary credentials among them. The design therefore gives a CAD function nothing worth reading. Each
-function has a role of its own, which names no bucket and no table: it may write to its own log group, and Lambda,
-acting in its name outside the function, may make and delete the function's network interfaces in this stack's two
-subnets with its one security group and send each invocation's end to the `finish` function. The credentials an
-account's code can read are refused even those two: every request made with them carries the function they were
-given to (`lambda:SourceFunctionArn`), wherever it is made from, and the role denies EC2 and Lambda to any request
-that does. **What a credential taken from an instance can still do** is write log events to that function's own log
-group (which nothing reads back to an account, and which costs what CloudWatch charges to take them); it can read
-nothing, of the log or of anything else. Everything of an account's comes and goes by the task's own links, which
+**Isolation.** Each function is isolated by tenant (`TenancyConfig: PER_TENANT`), the account its tenant: an instance
+serves one account for its whole life, so what an account's code leaves in an instance's memory or its `/tmp` is met
+by that account's later runs alone, and an invocation whose tenant is not its task's account is refused. Inside an
+instance nothing separates an account's code from the function that started it: a function has one user, and Lambda
+lets a process neither change it nor close itself to its own user's other processes (the `prctl` call that would is
+refused there), so the account's code can read the function's memory and environment, the role's temporary credentials
+among them. The design therefore gives a CAD function nothing worth reading. Each function has a role of its own,
+which names no bucket and no table: it may write to its own log group, and Lambda, acting in its name outside the
+function, may make the function's network interfaces in this stack's two subnets with its one security group, delete
+an interface (any of the account's in the region: Lambda checks the role as it makes a function, and refuses one whose
+`DeleteNetworkInterface` names less or carries a condition; both were tried) and send each invocation's end to the
+`finish` function. The credentials an account's code can read are refused even those two: every request made with them
+carries the function they were given to (`lambda:SourceFunctionArn`), wherever it is made from, and the role denies
+EC2 and Lambda to any request that does. **What a credential taken from an instance can still do** is write log events
+to that function's own log group (which nothing reads back to an account, and which costs what CloudWatch charges to
+take them); it can read nothing, of the log or of anything else. (Tried on a trial stage, with a credential a build
+read from its function's environment and carried out in its own output, then used from outside AWS: it said whose it
+is, as any credential may (`sts:GetCallerIdentity`: the account's number and the role's name), made a stream and wrote
+an event in its function's log group, and nothing else. EC2 and Lambda answered an explicit deny, to describe, to make
+or delete an interface in the stack's own subnet, to invoke `finish`, the API or itself; the other functions' log
+groups, reading its own, the bucket, the tables, the parameters, the repository, IAM and CloudFormation, that no
+policy allows it. Lambda's own use of the role is untouched by the denial: the functions hold their interfaces, and
+each invocation's end reaches `finish`.) Everything of an account's comes and goes by the task's own links, which
 reach that account's files and that task's prefix alone, and what the function answers is checked by the service as
-the account's own word, which is what it may be. The `finish` function believes a record only by its task's key.
-An account's code can also call the function's own runtime interface on its instance's loopback address (read the
-invocation waiting there, or answer it): the instance is its account's alone, so what it reads is a task of its
-own, and what it answers in the function's place is again its own word.
+the account's own word, which is what it may be. The `finish` function believes a record only by its task's key. An
+account's code can also call the function's own runtime interface on its instance's loopback address (read the
+invocation waiting there, or answer it): the instance is its account's alone, so what it reads is a task of its own,
+and what it answers in the function's place is again its own word.
 
 Both functions run in a network with no route out: two private subnets whose route table holds the gateway endpoint
 for S3 and nothing else (no internet gateway, no NAT gateway, no interface endpoint), the endpoint's policy letting
@@ -1720,6 +1733,7 @@ the client's whole wait and the task's own `timings`:
 | a build, its module built before in this instance (its worker warm) | 0.9 s | 0.22 s | 0.16-0.18 s | 0.34 s | 0.09-0.15 s | 0.54 s |
 | a build, a module new to a warm instance (its worker started, the kernel loaded) | 4 s | 0.22 s | 2.5-3.0 s | 2.7-3.3 s | 0.13 s | 2.9-3.5 s |
 | a build, an account's first in a while (an instance started) | 5.7-9.4 s | 0.9-1.5 s (0.5-1.0 s) | 4.1-6.8 s | 4.3-6.9 s | 0.1 s | 4.9-8.1 s |
+| a build, the first of any account after an image is deployed and warmed | 7.2 s | 1.0 s (0.5 s) | 4.1 s | 4.2 s | 0.17 s | 5.3 s |
 | a build with no warm-up after an image is deployed (Lambda fetches the image as it is read) | 75 s | 5.1 s (4.4 s) | 69 s | 69 s | 0.15 s | 73 s |
 | an inspect, the instance warm | 0.8-1.1 s | 0.2 s | 0.25 s | 0.35-0.4 s | 0 | 0.51-0.6 s |
 | an inspect, an instance started | 1.6 s | 0.8 s (0.3 s) | 0.34 s | 0.46 s | 0 | 0.99 s |
@@ -1727,9 +1741,14 @@ the client's whole wait and the task's own `timings`:
 
 `queued` is the API's signing of the task's links, Lambda's delivery of the invocation and, cold, the instance's
 start; a client's wait is those and a turn of the API's own poll (it reads the task every 0.1 to 0.5 seconds). A
-cancel is heard within a second (measured: 1.1 s from the `DELETE` to the task read as `canceled`). The small build
-used 543 MB of its function's 10,240 (948 MB after builds of several modules, each with a worker of its own), an
-inspect 102 MB of 4,096, a snapshot 262 MB.
+cancel is heard within a second (measured: 0.5 to 1.1 s from the `DELETE` to the task read as `canceled`). A task no
+one reads is settled by its invocation's end (the `finish` function): an inspect's item said `done` 1.1 s after its
+`POST`, a build's 4.2 s. A page that watches a document hears a build's new version 0.1 to 0.5 s after the task's
+answer, the home's place with it. By the MCP tools, with an access token an app was given: `cad_build` of a module
+built before 1.3 s, `cad_inspect` 1.2 to 1.8 s, `cad_snapshot` 2.2 s (its picture, 24 KB, in the answer), `cad_export`
+1.2 to 1.7 s, `cad_dfm` 3.8 s; a build that sleeps 35 s is answered `{"task", "state"}` after 20.2 s and by `cad_wait`
+18.2 s later. The small build used 543 MB of its function's 10,240 (948 MB after builds of several modules, each with
+a worker of its own), an inspect 102 MB of 4,096, a snapshot 262 MB.
 
 **Costs**, by AWS's published prices for us-east-2 (Lambda x86 $0.0000166667 a GB-second and arm64 $0.0000133334,
 $0.20 a million requests; DynamoDB on demand $0.625 a million writes, $0.125 a million reads; S3 $0.005 a thousand
@@ -1739,7 +1758,8 @@ price is its seconds times 10 GB:
 * one small build, warm: 0.54 s x 10 GB = $0.00009, and about $0.00005 more for everything around it (the API's
   second of waiting, the `finish` function, some 14 writes to the tables, five writes and eight reads of the
   bucket): **$0.00014**, seven thousand builds a dollar. With a new worker $0.0006; an instance started, $0.0008 to
-  $0.0014; the first after a deploy, $0.012. A build that runs its whole 900 seconds is $0.15;
+  $0.0014; the first after a deploy with no warm-up, $0.012 (the warm-up pays about $0.015 at each deploy of an
+  image instead: 75 s of the build function, 35 s of the read). A build that runs its whole 900 seconds is $0.15;
 * one inspect, warm: 0.56 s x 4 GB = $0.00004, about **$0.00005** in all; an instance started, $0.00007 to
   $0.00016;
 * waiting is not free: a request that holds its answer (`?wait`) holds the API function, 1 GB, for as long,
@@ -1783,14 +1803,15 @@ template is read from it; then everything). The API function is told the tasks t
 anything while it is not used, but what its bucket, its tables and its repository keep. A later stage adds a custom
 domain (CloudFront's aliases and certificate) beside these, behind a parameter.
 
-*The template's size.* CloudFormation takes a template of 51,200 bytes with a request, and of 1 MB from a bucket.
-The template is 65.9 KB as it is read, a quarter of it the comments that say what each resource is for, so the
-deploy script sends it compact (`compact`: without its comment lines, the comments at its lines' ends and its blank
-lines, a block scalar's lines untouched; what CloudFormation reads is the same): 49.7 KB, under the limit by too
-little to count on. So the size is taken off the path altogether, with no resource standing for it: a new stage's
-stack is first made of the template's bucket alone (`first`: the template cut to that one resource and its output,
-3.8 KB, in the template's own words, so the whole template then changes nothing of it), and from then on a template
-larger than a request takes is sent through that bucket's `deploy/` prefix, where the packages are.
+*The template's size.* CloudFormation takes a template of 51,200 bytes with a request, and of 1 MB from a bucket. The
+template is 65.8 KB as it is read, a quarter of it the comments that say what each resource is for, so the deploy
+script sends it compact (`compact`: without its comment lines, the comments at its lines' ends and its blank lines, a
+block scalar's lines untouched; what CloudFormation reads is the same): 49.3 KB, under the limit by too little to
+count on. So the size is taken off the path altogether, with no resource standing for it: a new stage's stack is first
+made of the template's bucket alone (`first`: the template cut to that one resource and its output, 3.8 KB, in the
+template's own words, so the whole template then changes nothing of it), and from then on a template larger than a
+request takes is sent through that bucket's `deploy/` prefix, where the packages are (tried on a trial stage with the
+limit set low: the template was read from `deploy/templates/` and the stack changed as it does otherwise).
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
 pushed, deployed and warmed too; `--sweep-grace <seconds>` the stack's `SweepGraceSeconds`, a day unless a trial

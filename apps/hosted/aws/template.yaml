@@ -1165,10 +1165,11 @@ Resources:
                 Resource: !GetAtt ReadLog.Arn
 
   # What Lambda does in a function's name with its role, outside the function: hold its place in the network (an
-  # interface made or deleted in this stack's two subnets with its one security group, nowhere else; EC2 answers
-  # a description only for every resource) and send each invocation's end to the finish function. The credentials a
-  # function itself holds are refused both: every request made with them carries the function they were given to
-  # (lambda:SourceFunctionArn), wherever it is made from, and Lambda's own carry none.
+  # interface made in this stack's two subnets with its one security group, nowhere else; an interface deleted, which
+  # Lambda takes for every resource of the account's in the region and with no condition, or it refuses to make the
+  # function; EC2 answers a description only for every resource) and send each invocation's end to the finish
+  # function. The credentials a function itself holds are refused both: every request made with them carries the
+  # function they were given to (lambda:SourceFunctionArn), wherever it is made from, and Lambda's own carry none.
   WorkPolicy:
     Type: AWS::IAM::Policy
     Condition: HasWork
@@ -1187,12 +1188,7 @@ Resources:
               - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${WorkGroup.GroupId}"
           - Effect: Allow
             Action: [ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
-            Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
-            Condition:
-              ArnEquals:
-                "ec2:Subnet":
-                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${WorkSubnetA}"
-                  - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${WorkSubnetB}"
+            Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:*/*"
           - Effect: Allow
             Action: [ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets]
             Resource: "*"

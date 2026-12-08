@@ -202,7 +202,10 @@ class Tools:
             asked, files = self.tasks.read_request(asker.account, kind, rest, record)
             return self.tasks.start(asker.account, kind, asked, "cad:read", files)
         except ApiError as refused:
-            raise Failed(f"{refused.error}: {refused.hint}", _REASONS.get(refused.status, "failed")) from None
+            hint = refused.hint
+            if refused.status == 429:  # the limit's hint is the API's: a tool waits with cad_wait
+                hint = "wait for one to end with cad_wait: " + ", ".join(refused.extra.get("running", []))
+            raise Failed(f"{refused.error}: {hint}", _REASONS.get(refused.status, "failed")) from None
         except ValueError as refused:
             raise Failed(f"{name}: {refused}") from None
 

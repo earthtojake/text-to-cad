@@ -581,6 +581,19 @@ class WorkTest(unittest.TestCase):
         other = Agent(self.service, self.service.account("bob"))
         self.assertTrue(other.tool("cad_build", {"name": "robots/arm.py"})["isError"])
 
+    def test_an_account_at_its_limit_is_told_what_to_wait_for(self) -> None:
+        self.service.sleeping.clear()
+        self.service.app.mcp.work.wait_seconds = 0.0
+        started = [self.alice.tool("cad_build", {"name": f"parts/arm{count}.py", "code": "# a module\n"})
+                   for count in range(2)]
+        refused = self.alice.tool("cad_build", {"name": "parts/arm9.py", "code": "# a module\n"})
+        self.assertTrue(refused["isError"])
+        said = refused["structuredContent"]
+        self.assertEqual(said["reason"], "busy")
+        self.assertIn("runs 2 builds at once", said["error"])
+        self.assertTrue(said["error"].endswith("wait for one to end with cad_wait: " + ", ".join(
+            sorted(each["structuredContent"]["task"] for each in started))), said["error"])
+
     def test_a_task_still_running_is_waited_for_with_cad_wait(self) -> None:
         self.service.sleeping.clear()  # no function takes it while the call waits
         began = self.service.clock.now

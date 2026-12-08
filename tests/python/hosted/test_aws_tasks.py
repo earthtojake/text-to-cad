@@ -720,8 +720,11 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(re.findall(r":(network-interface|subnet|security-group)/(\S+)\"", created),
                          [("network-interface", "*"), ("subnet", "${WorkSubnetA}"), ("subnet", "${WorkSubnetB}"),
                           ("security-group", "${WorkGroup.GroupId}")])
-        self.assertEqual(re.findall(r"subnet/(\S+)\"", changed), ["${WorkSubnetA}", "${WorkSubnetB}"])
-        self.assertIn('"ec2:Subnet":', changed)
+        # An interface deleted is held to the account and the region, no closer: Lambda makes no function whose role
+        # names less or conditions it.
+        self.assertEqual(re.findall(r"Action: (.+)\s+Resource: !Sub (.+)\s*$", changed), [
+            ("[ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]",
+             '"arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:*/*"')])
         self.assertEqual(re.findall(r"Action: (.+)\s+Resource: (.+)", described),
                          [("[ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets]", '"*"')])  # all EC2 describes by
         self.assertIn('Action: ["ec2:*", "lambda:*"]', denied)
