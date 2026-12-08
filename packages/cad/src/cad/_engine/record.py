@@ -65,8 +65,8 @@ from cad._engine.file_lock import Busy, exclusive
 
 __all__ = ["LEASE_SECONDS", "LEAVING_SECONDS", "LOCK_SECONDS", "READERS", "STARTING_SECONDS", "WORKERS", "Admit",
            "Entry", "Held", "Lease", "Locked", "Seen", "admit", "alive", "claim", "entries", "entry", "ids_append",
-           "ids_forget", "ids_lookup", "ids_said", "keep_output", "lives", "read_json", "reader_cap", "refusal", "sweep",
-           "trim", "worker_cap", "write_json"]
+           "ids_forget", "ids_lookup", "ids_said", "keep_output", "lives", "read_json", "reader_cap", "refusal",
+           "sweep", "trim", "worker_cap", "write_json"]
 
 # The kinds of member the record keeps, each in its own folder (``_members``).
 WORKERS = "workers"

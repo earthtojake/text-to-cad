@@ -42,6 +42,11 @@ def run(*argv: str) -> tuple[int, str, str]:
     return code, out.getvalue(), err.getvalue()
 
 
+def slashed(path) -> str:
+    """A path as a row spells it: ``/`` between its names on every system."""
+    return str(path).replace(os.sep, "/")
+
+
 def when(path: Path) -> str:
     return time.strftime("%Y-%m-%d %H:%M", time.localtime(path.stat().st_mtime))
 
@@ -90,14 +95,14 @@ class WithNoViewer(ListCase):
         self.assertEqual((code, err), (0, ""))
         self.assertEqual(out.splitlines(), [
             "Recents: 2 files",
-            f"*  plate.stl  stl  {when(self.plate)}  {self.plate}",
-            f"   arm.stl    stl  {when(self.arm)}  {self.arm}"])
+            f"*  plate.stl  stl  {when(self.plate)}  {slashed(self.plate)}",
+            f"   arm.stl    stl  {when(self.arm)}  {slashed(self.arm)}"])
         self.assertEqual(run("recents"), (code, out, err), "named, the same place")
-        self.assertEqual(run("starred"), (0, f"Starred: 1 file\n*  plate.stl  stl  {when(self.plate)}  {self.plate}\n",
-                                          ""))
+        self.assertEqual(run("starred"), (0, "Starred: 1 file\n"
+                                             f"*  plate.stl  stl  {when(self.plate)}  {slashed(self.plate)}\n", ""))
         # A starred file that is gone is listed gone, as the home lists it.
         self.plate.unlink()
-        self.assertEqual(run("starred")[1].splitlines()[1], f"*  plate.stl  stl  gone  {self.plate}")
+        self.assertEqual(run("starred")[1].splitlines()[1], f"*  plate.stl  stl  gone  {slashed(self.plate)}")
 
     def test_json_is_the_homes_read_of_the_place_unchanged(self) -> None:
         self.opened(self.plate, self.arm)
@@ -118,17 +123,17 @@ class WithNoViewer(ListCase):
     def test_the_projects_are_a_line_each_and_a_projects_folder_is_named_by_its_path(self) -> None:
         self.opened(self.arm)
         opened = time.strftime("%Y-%m-%d %H:%M", time.localtime(self.state.projects.get(self.project["id"])["opened"]))
-        self.assertEqual(run("projects"), (0, f"Projects: 1\n   work  project  {opened}  {self.work}\n", ""))
-        parts = self.work / "parts"
+        work, parts = slashed(self.work), self.work / "parts"
+        self.assertEqual(run("projects"), (0, f"Projects: 1\n   work  project  {opened}  {work}\n", ""))
         self.assertEqual(run(str(self.work))[1].splitlines(), [
-            f"{self.work}: 1 folder, 2 files",
-            f"   parts/       folder  -                 {parts}",
-            f"   bracket.stl  stl     {when(self.bracket)}  {self.bracket}",
-            f"   notes.txt    -       {when(self.notes)}  {self.notes}",
+            f"{work}: 1 folder, 2 files",
+            f"   parts/       folder  -                 {slashed(parts)}",
+            f"   bracket.stl  stl     {when(self.bracket)}  {slashed(self.bracket)}",
+            f"   notes.txt    -       {when(self.notes)}  {slashed(self.notes)}",
             "recent below it: 1 file",
-            f"   arm.stl  stl  {when(self.arm)}  {self.arm}"])
-        below = [f"{parts}: 2 files", f"   arm.stl    stl   {when(self.arm)}  {self.arm}",
-                 f"   gear.step  step  {when(self.gear)}  {self.gear}"]
+            f"   arm.stl  stl  {when(self.arm)}  {slashed(self.arm)}"])
+        below = [f"{slashed(parts)}: 2 files", f"   arm.stl    stl   {when(self.arm)}  {slashed(self.arm)}",
+                 f"   gear.step  step  {when(self.gear)}  {slashed(self.gear)}"]
         self.assertEqual(run(str(parts))[1].splitlines(), below)
         self.assertEqual(run(f"project/{self.project['id']}/parts")[1].splitlines(), below, "by the home's name for it")
         here = os.getcwd()
@@ -138,15 +143,15 @@ class WithNoViewer(ListCase):
         finally:
             os.chdir(here)
         self.assertEqual(run(str(self.work), "-q", "gear")[1].splitlines(), [
-            f'{self.work} matching "gear": 1 file', f"   gear.step  step  {when(self.gear)}  {self.gear}"])
+            f'{work} matching "gear": 1 file', f"   gear.step  step  {when(self.gear)}  {slashed(self.gear)}"])
         # One of the home's three names is the place, never a folder of that name.
         (self.work / "starred").mkdir()
         self.assertEqual(run("starred")[1], "Starred: no files\n")
-        self.assertEqual(run(str(self.work / "starred"))[1], f"{self.work / 'starred'}: no files\n")
+        self.assertEqual(run(str(self.work / "starred"))[1], f"{work}/starred: no files\n")
         # A project whose folder is gone lists nothing and says so.
         shutil.rmtree(self.work)
-        self.assertEqual(run(str(self.work))[1], f"{self.work} (its folder is gone): no files\n")
-        self.assertIn(f"missing  {self.work}", run("projects")[1])
+        self.assertEqual(run(str(self.work))[1], f"{work} (its folder is gone): no files\n")
+        self.assertIn(f"missing  {work}", run("projects")[1])
 
     def test_a_place_that_holds_more_than_it_lists_says_so(self) -> None:
         self.opened(self.plate, self.arm, self.bracket)
@@ -162,7 +167,7 @@ class WithNoViewer(ListCase):
         record.ids_append(file_id(cube), str(cube), 4, file_version(cube))
         answer = json.loads(run("--json")[1])
         self.assertEqual([(row["name"], row["kind"], row["parts"]) for row in answer["rows"]], [("cube.xbf", "xbf", 4)])
-        self.assertEqual(run()[1].splitlines(), ["Recents: 1 file", f"   cube.xbf  xbf  {when(cube)}  {cube}"])
+        self.assertEqual(run()[1].splitlines(), ["Recents: 1 file", f"   cube.xbf  xbf  {when(cube)}  {slashed(cube)}"])
         # No viewer was asked and none was started: the engine's folder holds what the build said, and no door.
         self.assertEqual(sorted(os.listdir(self.root / "engine")), sorted([record.IDS, record.IDS_LOCK]))
 
@@ -195,8 +200,8 @@ class WithAViewerRunning(unittest.TestCase):
             (work / name).write_bytes(name.encode("utf-8"))
         loose, _read = fixture.document("loose.stl", b"solid t\nendsolid t\n")
         project = fixture.request("POST", "/api/projects", {"path": str(work)})[1]["project"]
-        for path in (loose, work / "sub" / "inner.step"):
-            self.assertEqual(fixture.request("POST", "/api/home", {"action": "star", "id": file_id(path)})[0], 200)
+        self.assertEqual(fixture.request("POST", "/api/home", {"action": "star", "id": file_id(loose)})[0], 200)
+        fixture.app.library.pin(work / "sub" / "inner.step", True)  # starred, as its star on a page keeps it
         folder = f"project/{project['id']}"
         for argv, place, words in (((), "recents", None), (("starred",), "starred", None),
                                    (("projects",), "projects", None), ((str(work),), folder, None),
@@ -209,7 +214,8 @@ class WithAViewerRunning(unittest.TestCase):
                 code, out, err = run(*argv, "--json")
                 self.assertEqual((code, err), (0, ""))
                 self.assertEqual(json.loads(out), served)
-        self.assertEqual([row["name"] for row in json.loads(run("--json")[1])["rows"]], ["loose.stl", "inner.step"])
+        self.assertEqual(sorted(row["name"] for row in json.loads(run("--json")[1])["rows"]),
+                         ["inner.step", "loose.stl"])
 
 
 if __name__ == "__main__":

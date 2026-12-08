@@ -32,8 +32,8 @@ from cad._state.folder import file_version  # noqa: E402
 from cad._viewer import home  # noqa: E402
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
-ROW_KEYS = ["id", "kind", "name", "path", "project", "folder", "gone", "version", "size", "updated", "opened", "starred",
-            "picture", "parts"]
+ROW_KEYS = ["id", "kind", "name", "path", "project", "folder", "gone", "version", "size", "updated", "opened",
+            "starred", "picture", "parts"]
 
 
 def run(*argv: str, command=delete) -> tuple[int, str, str]:
@@ -41,6 +41,11 @@ def run(*argv: str, command=delete) -> tuple[int, str, str]:
     with redirect_stdout(out), redirect_stderr(err):
         code = command.main(list(argv))
     return code, out.getvalue(), err.getvalue()
+
+
+def slashed(path) -> str:
+    """A path as a row spells it: ``/`` between its names on every system."""
+    return str(path).replace(os.sep, "/")
 
 
 def listed(place: str = "recents") -> list[str]:
@@ -99,8 +104,8 @@ class WithNoViewer(DeleteCase):
         before = self.files()
         self.assertEqual((listed()[0], listed("starred")), ("plate.stl", ["plate.stl"]))
         self.assertEqual(run(str(self.plate)), (
-            0, f"forgot {self.plate}: off Recents and Starred, what the cache kept of it dropped; the file itself is "
-               "untouched\n", ""))
+            0, f"forgot {slashed(self.plate)}: off Recents and Starred, what the cache kept of it dropped; the file "
+               "itself is untouched\n", ""))
         self.assertEqual((sorted(listed()), listed("starred")), (["arm.stl", "gear.step"], []))
         self.assertNotIn(ident, self.entries())
         self.assertFalse(kept.exists(), "the cache's folder of it went, its picture and its kept checks with it")
@@ -131,8 +136,8 @@ class WithNoViewer(DeleteCase):
         finally:
             os.chdir(here)
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(out, f"forgot {self.arm}: off Recents, its project's folder lists it still; the file itself "
-                              "is untouched\n")
+        self.assertEqual(out, f"forgot {slashed(self.arm)}: off Recents, its project's folder lists it still; the "
+                              "file itself is untouched\n")
         self.assertNotIn("arm.stl", listed())
         self.assertIn("arm.stl", listed(str(self.work / "parts")))
         self.assertEqual(json.loads(run(str(self.work), "--json", command=list_)[1])["recent"][0]["name"], "gear.step")
@@ -140,8 +145,8 @@ class WithNoViewer(DeleteCase):
     def test_a_file_that_is_gone_is_forgotten_too(self) -> None:
         self.state.library.pin(self.plate, True)
         self.plate.unlink()
-        self.assertEqual(run(str(self.plate)), (0, f"forgot {self.plate}: off Recents and Starred; no file is there "
-                                                   "now\n", ""))
+        self.assertEqual(run(str(self.plate)), (0, f"forgot {slashed(self.plate)}: off Recents and Starred; no file "
+                                                   "is there now\n", ""))
         self.assertEqual(listed("starred"), [])
 
     def test_a_built_model_forgotten_is_listed_again_only_once_a_run_writes_it_again(self) -> None:
@@ -174,14 +179,14 @@ class WithNoViewer(DeleteCase):
         self.state.library.opened(self.plate)
         self.state.library.update(keep)
         self.assertEqual(run(str(self.plate))[1], (
-            f"forgot {self.plate}: off Recents, this computer's record of its push to https://cad.example too (the "
-            "file there stays), where it was cloned from too; the file itself is untouched\n"))
+            f"forgot {slashed(self.plate)}: off Recents, this computer's record of its push to https://cad.example "
+            "too (the file there stays), where it was cloned from too; the file itself is untouched\n"))
 
     def test_a_projects_own_folder_is_forgotten_as_a_project_and_nothing_in_it_changes(self) -> None:
         before = self.files()
         public = home.listed_projects(self.state.library, self.state.projects)[0]
         self.assertEqual(run(str(self.work)), (
-            0, f"forgot the project work ({self.work}): nothing in its folder changed, and its files stay in "
+            0, f"forgot the project work ({slashed(self.work)}): nothing in its folder changed, and its files stay in "
                "Recents\n", ""))
         self.assertEqual(home.State().projects.list(), [])
         self.assertEqual(sorted(listed()), ["arm.stl", "gear.step", "plate.stl"])
@@ -227,7 +232,8 @@ class WithNoViewer(DeleteCase):
                 mock.patch.object(home, "forget", side_effect=AssertionError("the viewer looked")):
             self.assertEqual(run(path)[0], 2, "the viewer knew nothing of it")
         # One that could not says why, and the command fails in its words.
-        with mock.patch.object(client, "request", return_value={"failed": "could not forget it: Read-only file system"}):
+        refused = {"failed": "could not forget it: Read-only file system"}
+        with mock.patch.object(client, "request", return_value=refused):
             self.assertEqual(run(path), (1, "", f"cad delete: could not forget {path}: could not forget it: Read-only "
                                                 "file system\n"))
         self.assertIn(file_id(self.plate), self.entries())
@@ -284,11 +290,11 @@ class WithAViewerRunning(DeleteCase):
         before = self.files()
         with mock.patch.object(home, "forget", side_effect=AssertionError("the viewer forgets it")):
             self.assertEqual(run(str(self.plate)), (
-                0, f"forgot {self.plate}: off Recents, what the cache kept of it dropped; the file itself is "
+                0, f"forgot {slashed(self.plate)}: off Recents, what the cache kept of it dropped; the file itself is "
                    "untouched\n", ""))
             self.assertEqual(run(str(self.plate))[0], 2)
-            self.assertEqual(run(str(self.work))[1], f"forgot the project work ({self.work}): nothing in its folder "
-                                                     "changed, and its files stay in Recents\n")
+            self.assertEqual(run(str(self.work))[1], f"forgot the project work ({slashed(self.work)}): nothing in its "
+                                                     "folder changed, and its files stay in Recents\n")
         self.assertEqual(sorted(listed()), ["arm.stl", "gear.step"])
         self.assertEqual((home.State().projects.list(), self.files()), ([], before))
         self.assertFalse((Path(os.environ["CAD_CACHE_DIR"]) / "documents" / file_id(self.plate)).exists())

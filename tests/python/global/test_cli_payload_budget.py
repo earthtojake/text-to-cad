@@ -36,6 +36,9 @@ class CompactStdoutTests(unittest.TestCase):
         # `cad login --json` and `cad logout --json`: the account signed in to or out of, or the sign-in pending.
         "packages/cad/src/cad/_cli/login.py",
         "packages/cad/src/cad/_cli/logout.py",
+        # `cad list --json`: the home's read of a place, a row a file; `cad delete --json`: what it forgot.
+        "packages/cad/src/cad/_cli/list_.py",
+        "packages/cad/src/cad/_cli/delete.py",
         # A manufacturing check refused before it ran (`cad dfm part.stl --process cnc --json`).
         "packages/cad/src/cad/_cli/document_types.py",
         # Every GENERATED CLI (`cadgen <format> <verb>`) serializes its Result
