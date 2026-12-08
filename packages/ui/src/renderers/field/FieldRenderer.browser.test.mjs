@@ -85,7 +85,8 @@ after(async () => {
   if (server) await new Promise(resolve => server.close(resolve));
 });
 
-async function open(t) {
+// `init`: a script of the test's own, run in the page before the viewer's.
+async function open(t, init = null) {
   const page = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
   page.setDefaultTimeout(15000);
@@ -99,6 +100,7 @@ async function open(t) {
       Object.defineProperty(window, name, { get() { throw new Error(`Renderer accessed ${name}`); } });
     }
   });
+  if (init) await page.addInitScript(init);
   requests.length = 0;
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=ball.gsl`);
   return { page, errors, pane: page.getByTestId('one') };
@@ -675,4 +677,81 @@ test('a model gsl does not compile says why, in gsl\'s words', async (t) => {
   served = { status: 400, body: { error: '3:8: undefined identifier: nothing_named_this', hint: 'fix the model as gsl says' } };
   const { pane } = await open(t);
   await pane.getByText(/nothing_named_this/).first().waitFor();
+});
+
+// Every WebGL context the page makes, on a canvas or off one (the GPU device's), and every draw of the field's shader.
+function countContexts() {
+  const contexts = [];
+  window.cadContexts = contexts;
+  window.cadFieldDraws = 0;
+  for (const Canvas of [HTMLCanvasElement, OffscreenCanvas]) {
+    const getContext = Canvas.prototype.getContext;
+    Canvas.prototype.getContext = function (type, ...rest) {
+      const context = getContext.call(this, type, ...rest);
+      if (context && /webgl/.test(type) && !contexts.includes(context)) contexts.push(context);
+      return context;
+    };
+  }
+  const proto = WebGL2RenderingContext.prototype;
+  const { useProgram, drawArrays } = proto;
+  const field = new WeakMap();
+  proto.useProgram = function (program) {
+    if (program && !field.has(program)) field.set(program, (this.getAttachedShaders(program) || []).some(shader => /gsl_march/.test(this.getShaderSource(shader))));
+    this.cadField = Boolean(program && field.get(program));
+    return useProgram.call(this, program);
+  };
+  proto.drawArrays = function (...args) {
+    if (this.cadField && !this.isContextLost()) window.cadFieldDraws += 1;
+    return drawArrays.apply(this, args);
+  };
+}
+const DEVICE_TITLE = 'This device can’t draw this GSL model';
+const frames = page => page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(resolve)))));
+
+// A device whose WebGL context is lost while it runs omega's shader of the field (an iPhone's GPU process gives up on
+// it) cannot draw the model: the view says so, once, and stops there. It makes no context again and draws the field no
+// more, by itself or when the browser restores the context it lost, throws nothing and tells no one it is restoring;
+// Try again reloads the view, once.
+test('a context lost while the field is drawn is a model this device cannot draw: said once, no retry, Try again reloads the view', async (t) => {
+  served = { status: 200, body: field() };
+  const { page, errors, pane } = await open(t, countContexts);
+  await ready(pane);
+  const made = await page.evaluate(() => window.cadContexts.length);
+  assert.ok(await page.evaluate(() => window.cadFieldDraws) > 0, 'the field is drawn');
+  const drawn = await page.evaluate(() => {
+    window.cadLose = window.cadContexts[0].getExtension('WEBGL_lose_context');
+    window.cadLose.loseContext();
+    return window.cadFieldDraws;
+  });
+  const card = pane.getByRole('alert');
+  await card.getByText(DEVICE_TITLE).waitFor();
+  assert.match(await card.innerText(), /lost the WebGL context while running the model’s shader\.[\s\S]*The model itself is fine: open it in a desktop browser, or use `cad gsl snapshot` or `cad gsl export`\./);
+  // The browser restores the context it lost: the view under the card is made again, with no field on it.
+  await page.evaluate(() => window.cadLose.restoreContext());
+  await page.waitForFunction(() => !window.cadContexts[0].isContextLost());
+  await frames(page);
+  assert.equal(await page.evaluate(() => window.cadContexts.length), made, 'no context is made again');
+  assert.equal(await page.evaluate(() => window.cadFieldDraws), drawn, 'the field is drawn no more');
+  assert.equal(await pane.getByText('WebGL context was lost. Restoring the viewer...').count(), 0);
+  assert.equal(await card.getByText(DEVICE_TITLE).count(), 1, 'the card stands');
+  assert.deepEqual(errors, []);
+  // Try again: the view again, the field drawn.
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await pane.getByText(DEVICE_TITLE).waitFor({ state: 'detached' });
+  await page.waitForFunction(count => window.cadFieldDraws > count, drawn);
+  assert.deepEqual(errors, []);
+});
+
+// A shader this GPU cannot link is drawn around by nothing either: the view says the device cannot draw the model.
+test('a field whose shader this GPU cannot compile is a model this device cannot draw, said once', async (t) => {
+  served = { status: 200, body: field({ key: 'broken', code: LIBRARY.replace('length(p) - gsl_host.r', 'length(p) - gsl_host.radius') }) };
+  const { page, pane, errors } = await open(t, countContexts);
+  const card = pane.getByRole('alert');
+  await card.getByText(DEVICE_TITLE).waitFor();
+  assert.match(await card.innerText(), /couldn’t compile the model’s shader/);
+  const drawn = await page.evaluate(() => window.cadFieldDraws);
+  await frames(page);
+  assert.equal(await page.evaluate(() => window.cadFieldDraws), drawn, 'nothing is drawn with it again');
+  // three says what the driver said, as it does of any shader; nothing is thrown.
+  assert.ok(errors.every(error => /Shader Error/.test(error)), errors.join('\n'));
 });

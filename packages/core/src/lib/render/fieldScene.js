@@ -458,6 +458,29 @@ function texture3d(THREE, described, bytes) {
 }
 
 /**
+ * What this GPU allows less of than the field needs, or null: the size of a 3D texture the field reads, the bytes of its
+ * block, how many textures a fragment shader may read. Omega's shader is drawn as it is written or not at all: a GPU
+ * that falls short is said to, never drawn around.
+ *
+ * @param {WebGL2RenderingContext} gl
+ * @param {object} payload  `GET .../field`'s answer.
+ * @returns {{ limit: string, needs: number, has: number } | null}
+ */
+export function fieldShortfall(gl, payload) {
+  const textures = payload.textures || [];
+  const needs = [
+    ["MAX_3D_TEXTURE_SIZE", Math.max(0, ...textures.flatMap(texture => texture.size || []))],
+    ["MAX_UNIFORM_BLOCK_SIZE", Number(payload.blockBytes) || 0],
+    ["MAX_TEXTURE_IMAGE_UNITS", textures.length]
+  ];
+  for (const [limit, need] of needs) {
+    const has = Number(gl.getParameter(gl[limit]));
+    if (need > 0 && Number.isFinite(has) && has > 0 && need > has) return { limit, needs: need, has };
+  }
+  return null;
+}
+
+/**
  * The kit scene of a field (`viewer/sceneContract.js`), from the engine's payload and the bytes of
  * each texture it names.
  *
@@ -594,7 +617,23 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   // drew: what a pick casts with, at the tolerance the view was drawn at.
   let drawnBy = null;
   let pixelScale = 1e-3;
+  // Why this GPU cannot draw the field, once it is known (`setFailureListener`): it falls short of what the field needs
+  // (`fieldShortfall`), or the shader omega wrote does not compile or link on it. Each renderer is asked once.
+  let failure = null;
+  let onFailure = null;
+  const fail = (reason) => {
+    if (failure) return;
+    failure = reason;
+    onFailure?.(reason);
+  };
+  const asked = new WeakSet();
   mesh.onBeforeRender = (renderer, _scene, camera) => {
+    if (!asked.has(renderer)) {
+      asked.add(renderer);
+      const gl = renderer.getContext?.();
+      const short = gl && !gl.isContextLost() ? fieldShortfall(gl, payload) : null;
+      if (short) fail({ kind: "unsupported", detail: `${short.limit} is ${short.has}; the field needs ${short.needs}.` });
+    }
     // The camera three is drawing with now: the view's, a jittered one, a mirror's.
     sceneToWorldInverse.copy(mesh.matrixWorld).invert();
     uniforms.uProjectionInverse.value.copy(camera.projectionMatrixInverse);
@@ -613,6 +652,14 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       const decision = quality.frame(viewMoved(camera));
       uniforms.uStepScale.value = decision.stepScale;
       if (decision.refine || decision.draftChanged) owed?.(decision);
+    }
+  };
+
+  // three keeps what the driver said of a program it could not link (`diagnostics`, while `debug.checkShaderErrors`).
+  mesh.onAfterRender = (renderer, _scene, _camera, _geometry, drawn) => {
+    const diagnostics = failure ? null : renderer.properties?.get(drawn)?.currentProgram?.diagnostics;
+    if (diagnostics && diagnostics.runnable === false) {
+      fail({ kind: "shader", detail: [diagnostics.programLog, diagnostics.fragmentShader?.log, diagnostics.vertexShader?.log].filter(Boolean).join("\n") });
     }
   };
 
@@ -884,6 +931,15 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
      */
     setFrameRequest(request) {
       owed = typeof request === "function" ? request : null;
+    },
+    /**
+     * Who is told this GPU cannot draw the field (`{ kind: "unsupported" | "shader", detail }`), at once if it is known
+     * already. Null: no one. The field is not drawn around it: the view says so (`FieldDevice.jsx`).
+     * @param {((failure: { kind: string, detail: string }) => void) | null} listener
+     */
+    setFailureListener(listener) {
+      onFailure = typeof listener === "function" ? listener : null;
+      if (failure) onFailure?.(failure);
     },
     dispose() {
       geometry.dispose();

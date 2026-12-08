@@ -375,6 +375,13 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   march met, by asking the field under the neighbouring pixels' rays whether it holds to that surface's tangent plane.
   On Clip's cap only the rim is an edge. X-ray draws the first surface along each ray, see-through, with that
   surface's edges: what lies behind it is not marched, so neither its surfaces nor its edges are drawn.
+- A GSL model is drawn by running the shader gsl writes of its field as it is written, or not at all. A device that
+  cannot run it (its WebGL context lost while the field is on screen, no working context to run it in, a program it
+  cannot compile or link, a GPU limit the field needs more of) shows one card in the view's place, with no viewport
+  under it: "This device can't draw this GSL model", why in a sentence, and that the model is fine (a desktop browser,
+  `cad gsl snapshot`, `cad gsl export`). It retries nothing by itself and draws nothing around it (no fewer pixels or
+  steps, no other shader); its one button, Try again, reloads the view. Why: a phone whose GPU gives up on the shader
+  gives up again, and a picture drawn some other way would not be the model's (`field/FieldDevice.jsx`).
 
 ### A board in 3D
 

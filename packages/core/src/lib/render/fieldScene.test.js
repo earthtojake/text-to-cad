@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
-import { buildFieldScene, FIELD_CLIP_PLANES, FIELD_DETAILS, fieldClipUniforms, writeFieldClip } from "./fieldScene.js";
+import { buildFieldScene, FIELD_CLIP_PLANES, FIELD_DETAILS, fieldClipUniforms, fieldShortfall, writeFieldClip } from "./fieldScene.js";
 
 // A field as the engine answers one, with nothing to march: enough to build its scene.
 const payload = (extra = {}) => ({
@@ -370,4 +370,49 @@ test("a field's Detail is what each ray asks of gsl's march: everything, or what
   assert.equal(scene.createSibling().detail(), "fast");
   scene.setDetail("most");
   assert.deepEqual(asked(), ["full", [0, 0, 0, 0], 1]);
+});
+
+// Omega's shader is drawn as it is written or not at all: a GPU that allows less than the field needs, or that cannot
+// link the program, is said to once, to whoever listens, and the field is never drawn around it.
+test("a GPU that falls short of the field, or cannot link its shader, is said to once, to whoever listens", () => {
+  const limits = { MAX_3D_TEXTURE_SIZE: 256, MAX_UNIFORM_BLOCK_SIZE: 16384, MAX_TEXTURE_IMAGE_UNITS: 16 };
+  const gl = (overrides = {}, lost = false) => {
+    const now = { ...limits, ...overrides };
+    return { ...Object.fromEntries(Object.keys(now).map(name => [name, name])), getParameter: name => now[name], isContextLost: () => lost };
+  };
+  const texture = { name: "t", uniform: "u_t", size: [512, 64, 64], format: "r16float", filter: "linear" };
+  assert.equal(fieldShortfall(gl(), payload({ blockBytes: 16 })), null);
+  assert.deepEqual(fieldShortfall(gl(), payload({ textures: [texture] })), { limit: "MAX_3D_TEXTURE_SIZE", needs: 512, has: 256 });
+  assert.deepEqual(fieldShortfall(gl({ MAX_UNIFORM_BLOCK_SIZE: 8 }), payload({ blockBytes: 16 })), { limit: "MAX_UNIFORM_BLOCK_SIZE", needs: 16, has: 8 });
+
+  const viewport = target => target.set(0, 0, 10, 10);
+  const short = buildFieldScene(THREE, payload({ textures: [texture] }), { t: new Uint16Array(512 * 64 * 64).buffer });
+  const heard = [];
+  short.setFailureListener(failure => heard.push(failure));
+  const renderer = { getContext: () => gl(), getCurrentViewport: viewport };
+  drawn(short).onBeforeRender(renderer, null, new THREE.PerspectiveCamera());
+  drawn(short).onBeforeRender(renderer, null, new THREE.PerspectiveCamera());
+  assert.deepEqual(heard, [{ kind: "unsupported", detail: "MAX_3D_TEXTURE_SIZE is 256; the field needs 512." }]);
+  // A listener that comes later hears it at once; a lost context says nothing of its limits.
+  const late = [];
+  short.setFailureListener(failure => late.push(failure.kind));
+  assert.deepEqual(late, ["unsupported"]);
+  const lost = buildFieldScene(THREE, payload({ textures: [texture] }), { t: new Uint16Array(512 * 64 * 64).buffer });
+  lost.setFailureListener(failure => late.push(failure.kind));
+  drawn(lost).onBeforeRender({ getContext: () => gl({}, true), getCurrentViewport: viewport }, null, new THREE.PerspectiveCamera());
+  assert.deepEqual(late, ["unsupported"]);
+
+  // A program the driver could not link, as three keeps what it said of it.
+  const linked = buildFieldScene(THREE, payload());
+  const failed = [];
+  linked.setFailureListener(failure => failed.push(failure));
+  const program = runnable => ({ diagnostics: { runnable, programLog: "", vertexShader: { log: "" }, fragmentShader: { log: runnable ? "" : "ERROR: 0:12: 'gsl_march' : no matching overloaded function" } } });
+  const drawnWith = currentProgram => ({ properties: { get: () => ({ currentProgram }) } });
+  drawn(linked).onAfterRender(drawnWith(program(true)), null, null, null, drawn(linked).material);
+  drawn(linked).onAfterRender(drawnWith(undefined), null, null, null, drawn(linked).material);
+  assert.deepEqual(failed, []);
+  drawn(linked).onAfterRender(drawnWith(program(false)), null, null, null, drawn(linked).material);
+  drawn(linked).onAfterRender(drawnWith(program(false)), null, null, null, drawn(linked).material);
+  assert.deepEqual(failed, [{ kind: "shader", detail: "ERROR: 0:12: 'gsl_march' : no matching overloaded function" }]);
+  for (const scene of [short, lost, linked]) scene.dispose();
 });

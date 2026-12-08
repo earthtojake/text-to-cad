@@ -13,11 +13,11 @@ const COMPILING = Object.freeze({ phase: "read", label: "Compiling field", done:
  *
  * `payload` is the field as read, as soon as it is read: what the view's panel shows of the model (its sliders) needs
  * no scene, so it is shown, and painted, before the scene is built and its program compiled (seconds, on the first
- * frame that draws it). Until the payload of a new revision is read, the last one stays.
+ * frame that draws it). Until the payload of a new revision is read, the last one stays. `enabled` false: none of it.
  *
  * @returns {{ scene: object | null, payload: object | null, revision: string, busy: boolean, progress: object | null, error: unknown }}
  */
-export function useFieldScene({ client, file, revision = "" }) {
+export function useFieldScene({ client, file, revision = "", enabled = true }) {
   const [state, setState] = useState({ scene: null, payload: null, file: "", revision: "", busy: true, progress: COMPILING, error: null });
   const sceneRef = useRef(null);
   const adopt = (scene) => {
@@ -27,6 +27,12 @@ export function useFieldScene({ client, file, revision = "" }) {
   };
   useEffect(() => () => adopt(null), []);
   useEffect(() => {
+    // Not drawn here (a device that cannot, `FieldDevice.jsx`): nothing read, nothing built.
+    if (!enabled) {
+      adopt(null);
+      setState({ scene: null, payload: null, file, revision, busy: false, progress: null, error: null });
+      return undefined;
+    }
     if (!file) {
       adopt(null);
       setState({ scene: null, payload: null, file, revision, busy: false, progress: null, error: new Error("This model has no file to read.") });
@@ -54,6 +60,6 @@ export function useFieldScene({ client, file, revision = "" }) {
         file, revision, busy: false, progress: null, error }));
     });
     return () => controller.abort();
-  }, [client, file, revision]);
+  }, [client, file, revision, enabled]);
   return state;
 }

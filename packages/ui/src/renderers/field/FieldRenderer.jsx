@@ -24,6 +24,7 @@ import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } 
 import ParametersSection from "../kit/inspector/ParametersSection.jsx";
 import { FIELD_DECLINED_LIVE_COMMANDS, FIELD_TOOL, FIELD_TOOL_MODES } from "./tools.js";
 import FieldQuality from "./FieldQuality.jsx";
+import { FieldDeviceWatch, fieldDeviceAlert, webGlContextUnavailable } from "./FieldDevice.jsx";
 import { useFieldClock } from "./useFieldClock.js";
 import { useFieldParameters } from "./useFieldParameters.js";
 import { useFieldScene } from "./useFieldScene.js";
@@ -33,20 +34,23 @@ const NO_REFERENCES = Object.freeze([]);
 // What a kept Detail is written against: its words (`FIELD_DETAILS`).
 const DETAIL_SIGNATURE = "full,balanced,fast";
 
-function FieldSurface({ view, data }) {
+// Its runtime's alerts once the device has failed: the card says why, and nothing the viewport says over it.
+const IGNORE_RUNTIME_ALERT = () => {};
+
+function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const { t } = useI18n();
   const document = useWorkspaceDocument({ view, data });
-  const loaded = useFieldScene({ client: document.client, file: view.file.path, revision: document.resource?.revision || "" });
+  const loaded = useFieldScene({ client: document.client, file: view.file.path, revision: document.resource?.revision || "", enabled: !failure });
   const scene = loaded.scene;
   // Its Display's styles: Solid with the edges the march finds, Shaded, X-ray, and Parts where it returns several
   // bodies, read from the payload so the menu holds still while the program compiles (`viewFeaturesForKind`).
   const bodyCount = loaded.payload?.bodies?.length || 0;
   const features = useMemo(() => viewFeaturesForKind("gsl", { parts: bodyCount }), [bodyCount]);
   // A model that does not compile says why in gsl's own words, which the server answers as they are.
-  const loadAlert = useMemo(() => workspaceLoadAlert({
+  const loadAlert = useMemo(() => failure ? fieldDeviceAlert(failure, { file: document.modelKey || view.file.path, t }) : workspaceLoadAlert({
     catalogError: document.catalogError, error: null, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }) || (loaded.error ? failureAlert(document.modelKey, loaded.error?.message || loaded.error, loaded.error?.failure) : null),
-  [document.catalogError, loaded.error, document.modelKey, scene, t]);
+  [failure, view.file.path, document.catalogError, loaded.error, document.modelKey, scene, t]);
 
   const shellRef = useRef(null);
   const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
@@ -101,19 +105,29 @@ function FieldSurface({ view, data }) {
       return false;
     }
   }), [selection.active, measure.drafting, measure.selected.length, visibility.isolated.length]);
+  // A device that cannot run omega's shader of the field (`FieldDevice.jsx`): its context lost while the field is on it,
+  // and a view that could not start for want of a working context, are said once, and the view stops there.
+  const deviceFailed = useCallback(reason => onDeviceFailure(reason), [onDeviceFailure]);
+  const runtimeLifecycle = useMemo(() => ({
+    onInitializationError: () => { if (!failure && webGlContextUnavailable()) deviceFailed({ kind: "unavailable" }); }
+  }), [failure, deviceFailed]);
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
     features, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
-    animation, live, escape, deleteSelection: measure.removeSelected, rendererState
+    animation, live, escape, deleteSelection: measure.removeSelected, rendererState, runtimeLifecycle,
+    onRuntimeAlert: failure ? IGNORE_RUNTIME_ALERT : null
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
   // Preview's own scene: the editor's sibling, at the values on screen, lit by Render's studio as a mesh is; its frames
   // a draft while its camera moves (`FieldQuality`), as the editor's are.
   const previewScene = usePreviewScene(scene, previewing);
-  const previewView = useMemo(() => ({ scene: previewScene,
-    overlay: viewport => <FieldQuality viewport={viewport} scene={previewScene} /> }), [previewScene]);
+  const previewView = useMemo(() => ({ scene: previewScene, runtimeLifecycle,
+    overlay: viewport => <>
+      <FieldQuality viewport={viewport} scene={previewScene} />
+      <FieldDeviceWatch viewport={viewport} scene={previewScene} onFailure={deviceFailed} />
+    </> }), [previewScene, runtimeLifecycle, deviceFailed]);
   // The edges the display mode draws, as the view resolved them (`fieldScene.js`'s `setEdgeLook`); Preview's scene
   // draws none.
   const edges = shell.frame.resolvedScene?.view?.edges || null;
@@ -191,10 +205,17 @@ function FieldSurface({ view, data }) {
       {sceneTools.overlay(viewport)}
       <PointerPick viewport={viewport} scene={scene} enabled={selectActive} onPick={handlePick} onHover={selection.hoverHit} takesAway={selection.takesAway} touchAdds />
       <FieldQuality viewport={viewport} scene={scene} />
+      <FieldDeviceWatch viewport={viewport} scene={scene} onFailure={deviceFailed} />
     </>; }} />;
 }
 
 export default function FieldRenderer(props) {
   const { data, ...view } = props;
-  return <FieldSurface key={JSON.stringify([view.source.id, view.file.path])} view={view} data={data} />;
+  const key = JSON.stringify([view.source.id, view.file.path]);
+  // This device could not draw the field, for this file (`FieldDevice.jsx`): the view is made again, without it, on a
+  // viewport of its own that never heard of the loss, its card saying why, until Try again reloads the view.
+  const [failure, setFailure] = useState(null);
+  const onDeviceFailure = useCallback(next => setFailure(current => (current?.key === key ? current : { key, ...next })), [key]);
+  const failed = failure?.key === key ? failure : null;
+  return <FieldSurface key={failed ? `${key}:failed` : key} view={view} data={data} failure={failed} onDeviceFailure={onDeviceFailure} />;
 }
