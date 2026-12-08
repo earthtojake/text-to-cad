@@ -5,8 +5,8 @@ documents, in the same route-table style, with the same refusals and framing.
 own ``Response`` (``cad/_viewer/response.py``), so an answer's headers are the local one's: what is the same is cad's
 code, imported, and only what the backend is differs. The routes built:
 
-* ``GET /api/server``: who this service is and what it does (``capabilities``): every local capability it lacks is
-  said false, beside the page's five;
+* ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's five keys, each
+  false, as no computer of the asker's is here;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows;
 * ``GET /api/documents/<id>``: the document's read, the local shape with no ``local`` (no computer knows it);
 * ``GET /api/documents/<id>/file?name=``: its file, answered by a short-lived link to the bytes (``307``): a
@@ -49,11 +49,8 @@ _ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {R
 _ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
                   "POST .../preview")
-# What this service does for who asks: the page's five, which are this computer's, and the local service's others
-# that it has not, each false.
-CAPABILITIES = {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False,
-                "events": False, "derived": False, "previews": False, "projects": False, "settings": False,
-                "pictures": False}
+# What this service does for who asks: the local service's keys, and no others, each false: they are a computer's.
+CAPABILITIES = {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False}
 
 
 @dataclass(frozen=True)
@@ -135,9 +132,9 @@ class HostedApp:
 
     def server_read(self) -> dict[str, Any]:
         """``GET /api/server``: the local answer's shape. No update (null) and no notices: a deployment is what
-        changes the service; ``platform`` the system it runs on, which no Reveal opens."""
+        changes the service; no ``platform`` (null): the system it runs on is no computer of the asker's."""
         return {"instance": self.facts.instance, "identityToken": self.facts.identity, "release": self.facts.release,
-                "update": None, "notices": [], "platform": "linux", "capabilities": dict(CAPABILITIES)}
+                "update": None, "notices": [], "platform": None, "capabilities": dict(CAPABILITIES)}
 
     # --- the home ----------------------------------------------------------------------------------------------
 

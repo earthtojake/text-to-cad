@@ -1,5 +1,5 @@
 """The hosted service's function (apps/hosted/aws/service) over the stand-ins for S3 and DynamoDB (``aws_fakes``),
-called as its function URL calls it: one event in, one answer out. The standard library and cad alone."""
+called as its HTTP API calls it: one event in, one answer out. The standard library and cad alone."""
 
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ class Service:
              host: str = "d123.cloudfront.example") -> dict[str, Any]:
         """The function's answer to a request of its URL, as CloudFront forwards one (its host in
         ``x-forwarded-host``)."""
-        sent = {"x-forwarded-host": host, "host": "abc.lambda-url.us-east-2.on.aws", **(headers or {})}
+        sent = {"x-forwarded-host": host, "host": "abc.execute-api.us-east-2.amazonaws.com", **(headers or {})}
         if token is not None:
             sent["authorization"] = f"Bearer {token}"
         event = {"version": "2.0", "rawPath": path, "rawQueryString": urlencode(query or {}), "headers": sent,

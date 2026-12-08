@@ -33,10 +33,10 @@ class ServerTest(unittest.TestCase):
         self.assertEqual({key: server[key] for key in ("instance", "identityToken", "release", "update", "notices")},
                          {"instance": FACTS.instance, "identityToken": FACTS.identity, "release": FACTS.release,
                           "update": None, "notices": []})
-        self.assertEqual(server["platform"], "linux")
-        # The page's five, and the local service's others, each false: none is this service's.
-        self.assertLessEqual({"pick", "pickAny", "reveal", "link", "activity"}, set(server["capabilities"]))
-        self.assertEqual(set(server["capabilities"].values()), {False})
+        self.assertIsNone(server["platform"])
+        # The local service's keys and no others, each false: they are a computer's.
+        self.assertEqual(server["capabilities"],
+                         {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False})
 
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()

@@ -119,10 +119,6 @@ Resources:
                   - lambda:AddPermission
                   - lambda:RemovePermission
                   - lambda:GetPolicy
-                  - lambda:CreateFunctionUrlConfig
-                  - lambda:UpdateFunctionUrlConfig
-                  - lambda:GetFunctionUrlConfig
-                  - lambda:DeleteFunctionUrlConfig
                   - lambda:TagResource
                   - lambda:UntagResource
                   - lambda:ListTags
@@ -155,6 +151,14 @@ Resources:
                   - logs:UntagResource
                   - logs:ListTagsForResource
                 Resource: "*"
+              - Sid: TheHttpApi  # API Gateway names an API by an id of its own, which no policy can know beforehand
+                Effect: Allow
+                Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE,
+                         apigateway:TagResource, apigateway:UntagResource]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
+                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
+                  - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
               # CloudFront's resources are named by ids it gives: they cannot be named here before they are made.
               - Sid: CloudFront
                 Effect: Allow

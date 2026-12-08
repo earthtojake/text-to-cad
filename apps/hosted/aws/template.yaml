@@ -2,7 +2,7 @@
 #
 # What it holds, by section: the bucket (the accounts' bytes, the static site, the function's packages, a temporary
 # prefix); the tables (accounts and their feed's number, documents, the change feed, tokens); the API function, its
-# role, its log and its URL; and CloudFront in front, the one address a person and a program reach: /api/* and the
+# role, its log and the HTTP API in front of it; and CloudFront in front, the one address a person and a program reach: /api/* and the
 # documents' pages /p/* go to the function, the rest to the static site. Nothing here costs anything while nothing
 # asks it: storage, on-demand tables and requests are paid as they are used.
 #
@@ -202,7 +202,7 @@ Resources:
       Architectures: [arm64]
       Handler: cad_fun.function.handler
       MemorySize: 1024
-      Timeout: 10
+      Timeout: 29
       Role: !GetAtt ApiRole.Arn
       Code:
         S3Bucket: !Ref Bucket
@@ -218,33 +218,52 @@ Resources:
           TOKENS_TABLE: !Ref Tokens
           CODE_DIGEST: !Ref CodeDigest
 
-  # The function's own address, which CloudFront forwards to. It answers the same routes with the same credentials
-  # (a caller who reaches it directly is asked who they are as through CloudFront).
-  ApiUrl:
-    Type: AWS::Lambda::Url
+  # The function's HTTP API, which CloudFront forwards to: every request, as payload 2.0, to the function, and its
+  # answer back as the function gave it (a function's URL renames WWW-Authenticate, which an HTTP API keeps). Its own
+  # address answers the same routes with the same credentials: every route asks who calls itself. An answer is
+  # waited on for at most 30 seconds (and CloudFront waits for an origin no longer than 60): nothing the API does
+  # takes longer, as every long piece of work is a task of its own.
+  HttpApi:
+    Type: AWS::ApiGatewayV2::Api
     Condition: HasCode
     Properties:
-      TargetFunctionArn: !GetAtt Api.Arn
-      AuthType: NONE
-      InvokeMode: BUFFERED
+      Name: !Sub cad-fun-${Stage}-api
+      ProtocolType: HTTP
 
-  ApiUrlInvoke:
-    Type: AWS::Lambda::Permission
+  HttpApiFunction:
+    Type: AWS::ApiGatewayV2::Integration
     Condition: HasCode
     Properties:
-      FunctionName: !Ref Api
-      Action: lambda:InvokeFunctionUrl
-      Principal: "*"
-      FunctionUrlAuthType: NONE
+      ApiId: !Ref HttpApi
+      IntegrationType: AWS_PROXY
+      IntegrationUri: !GetAtt Api.Arn
+      PayloadFormatVersion: "2.0"
+      TimeoutInMillis: 30000
 
-  ApiUrlInvokeFunction:
+  HttpApiRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref HttpApi
+      RouteKey: $default
+      Target: !Sub integrations/${HttpApiFunction}
+
+  HttpApiStage:
+    Type: AWS::ApiGatewayV2::Stage
+    Condition: HasCode
+    Properties:
+      ApiId: !Ref HttpApi
+      StageName: $default
+      AutoDeploy: true
+
+  HttpApiInvoke:
     Type: AWS::Lambda::Permission
     Condition: HasCode
     Properties:
       FunctionName: !Ref Api
       Action: lambda:InvokeFunction
-      Principal: "*"
-      InvokedViaFunctionUrl: true
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${HttpApi}/*"
 
   # --- CloudFront ----------------------------------------------------------------------------------------------------
   # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host).
@@ -292,7 +311,7 @@ Resources:
             OriginAccessControlId: !GetAtt SiteAccess.Id
             S3OriginConfig: {OriginAccessIdentity: ""}
           - Id: api
-            DomainName: !Select [2, !Split ["/", !GetAtt ApiUrl.FunctionUrl]]
+            DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
@@ -338,9 +357,10 @@ Outputs:
   Function:
     Condition: HasCode
     Value: !Ref Api
-  FunctionUrl:
+  ApiEndpoint:
     Condition: HasCode
-    Value: !GetAtt ApiUrl.FunctionUrl
+    Description: The HTTP API's own address, which CloudFront forwards to
+    Value: !GetAtt HttpApi.ApiEndpoint
   Address:
     Condition: HasCode
     Description: The service's address, CloudFront's

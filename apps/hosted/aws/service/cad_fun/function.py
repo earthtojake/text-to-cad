@@ -1,10 +1,11 @@
-"""The API function: a function URL's request (payload 2.0) as the local service's ``Request``, the route table's
+"""The API function: an HTTP API's request (payload 2.0) as the local service's ``Request``, the route table's
 answer (``app.HostedApp``) back as the function's.
 
 The request's target is read as the local service reads one (``url_norm``: its path and query), its headers as they
-came (a function URL gives the cookies apart: they are joined into one ``cookie`` header again). The answer is what
+came (the HTTP API gives the cookies apart: they are joined into one ``cookie`` header again). The answer is what
 the route table wrote through the local ``Response`` into a ``Captured`` handler: its status, its headers, its body
-(text where it is JSON or HTML, else base64).
+(text where it is JSON or HTML, else base64), and each cookie it sets apart (``cookies``), as payload 2.0 takes
+several.
 
 The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
 ``FEED_TABLE``, ``TOKENS_TABLE``; ``CODE_DIGEST``, the SHA-256 of this function's package, which the service's
@@ -31,8 +32,22 @@ __all__ = ["answer", "app_of_environment", "handler", "request_of"]
 _TEXT = ("application/json", "text/")
 
 
+class _Held(Captured):
+    """A ``Captured`` that keeps every ``set-cookie`` it is given, apart, where one header name holds one value."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cookies: list[str] = []
+
+    def send_header(self, name: str, value: str) -> None:
+        if name.lower() == "set-cookie":
+            self.cookies.append(value)
+        else:
+            super().send_header(name, value)
+
+
 def request_of(event: dict[str, Any]) -> Request:
-    """A function URL's request (payload 2.0) as the local service's ``Request``."""
+    """An HTTP API's request (payload 2.0) as the local service's ``Request``."""
     target = event.get("rawPath") or "/"
     if event.get("rawQueryString"):
         target += "?" + event["rawQueryString"]
@@ -49,15 +64,17 @@ def request_of(event: dict[str, Any]) -> Request:
 def answer(app: HostedApp, event: dict[str, Any]) -> dict[str, Any]:
     """The route table's answer to ``event``, as the function's."""
     request = request_of(event)
-    captured = Captured()
+    captured = _Held()
     app.handle(request, Response(captured, head_only=request.is_head))
     body = captured.wfile.getvalue()
     headers = dict(captured.headers)
-    headers.pop("date", None)  # the function URL's own
+    headers.pop("date", None)  # the HTTP API's own
+    answered: dict[str, Any] = {"statusCode": captured.status, "headers": headers}
+    if captured.cookies:
+        answered["cookies"] = captured.cookies
     if headers.get("content-type", "").startswith(_TEXT):
-        return {"statusCode": captured.status, "headers": headers, "body": body.decode("utf-8"), "isBase64Encoded": False}
-    return {"statusCode": captured.status, "headers": headers, "body": base64.b64encode(body).decode("ascii"),
-            "isBase64Encoded": True}
+        return {**answered, "body": body.decode("utf-8"), "isBase64Encoded": False}
+    return {**answered, "body": base64.b64encode(body).decode("ascii"), "isBase64Encoded": True}
 
 
 def app_of_environment(environ=os.environ) -> HostedApp:
@@ -79,7 +96,7 @@ _APP: HostedApp | None = None
 
 
 def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
-    """The function's entry: one request of its URL."""
+    """The function's entry: one request of its HTTP API."""
     global _APP
     if _APP is None:
         _APP = app_of_environment()

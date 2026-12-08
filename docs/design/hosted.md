@@ -1044,14 +1044,19 @@ an account's home lists has its number in the account's feed, in order, and the 
 the local stream reads the watcher: what changed after a cursor, each subject once at its latest state; a cursor
 older than the feed keeps, or of another epoch, reads the current state, as a local cursor of another watcher does.
 
-**The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through its function URL, which
-CloudFront forwards `/api/*` and `/p/*` to. It reads the URL's request (payload 2.0) as the local service's `Request`,
-answers it through `HostedApp.handle` (`cad_fun/app.py`, the local route table's style: a family a path, a method
-table each) into a `Captured` handler, and gives back its status, headers and body. Routes:
+**The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through an API Gateway HTTP
+API, which CloudFront forwards `/api/*` and `/p/*` to. It reads the HTTP API's request (payload 2.0) as the local
+service's `Request`, answers it through `HostedApp.handle` (`cad_fun/app.py`, the local route table's style: a family
+a path, a method table each) into a `Captured` handler, and gives back its status, headers, cookies and body. An HTTP
+API passes an answer's headers on as the function gave them (a function's own URL renames `WWW-Authenticate`, which
+a client's sign-in discovery reads), and waits for one at most 30 seconds, as CloudFront waits for an origin at most
+60: the function's timeout is 29 seconds, and **every long piece of work is asynchronous**. A build or a long read is
+a task of its own, which a route starts and another reads; an artifact's read answers what is ready and leaves the
+rest for the next read. No route holds a request open on work. Routes:
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` `linux`; `capabilities`, the page's five and the local service's others it lacks (`events`, `derived`, `previews`, `projects`, `settings`, `pictures`), every one false |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false |
 | `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `path` the document's link, `project` null; `projects` none; a project's place 404 |
 | `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker` |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
@@ -1061,12 +1066,10 @@ table each) into a `Captured` handler, and gives back its status, headers and bo
 `/api/events`, `/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
-asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one (its `WWW-Authenticate: Bearer` reaches a
-caller as `x-amzn-remapped-www-authenticate`: a function URL keeps that name for itself, and CloudFront runs no
-function on an answer of 400 or more), and
+asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`, and
 another account's document is a 404, as one that is not there. The one answer built so far is `Tokens`: a bearer
 token looked up in the tokens table by its digest, until it expires. Sign-in, ported from the Worker, adds behind the
-same question a session's cookie for the page (the adapter joins a function URL's cookies into one `cookie` header
+same question a session's cookie for the page (the adapter joins the HTTP API's cookies into one `cookie` header
 again), the tokens `cad login` and agent apps are given, and a public share read by anyone with its link. The function
 is made once an instance as it starts, boto3's clients with it.
 
@@ -1079,8 +1082,9 @@ it before it is used.
 `cad-fun-production`): the bucket (private, TLS only, its lifecycle rules, CORS for reads), the four tables (deletion
 protection and point-in-time recovery in production), the function, its log (two weeks), its role (it reads the
 accounts' bytes and the site and the tables, and nothing else; a later stage's routes that change something add their
-writes) and its URL, and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
-and `/p/*` from the function URL, never cached, every header but `Host` sent on, and a CloudFront function that sends
+writes) and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address
+answers as CloudFront's does, every route asking who calls), and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
+and `/p/*` from the HTTP API, never cached, every header but `Host` sent on, and a CloudFront function that sends
 the host a viewer asked for as `x-forwarded-host`, which the links name. The stack is made in two steps (its bucket
 and tables first, since the function's package is kept in that bucket). Nothing in it costs anything while it is not
 used, but what its bucket and tables keep. Later stages add sections beside these without moving them: the VPC with no

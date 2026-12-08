@@ -17,7 +17,7 @@ service/cad_fun/            # the API function's code (the package the function 
   app.py                    # the route table: the local service's routes, answered from an account's documents
   storage.py                # an account's bytes (S3, by SHA-256), documents and change feed (DynamoDB); commits
   who.py                    # who is asking: the interface, and bearer tokens looked up in the tokens table
-  function.py               # the Lambda entry: a function URL's request in, the route table's answer out
+  function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
 template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the function, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
@@ -48,7 +48,7 @@ scripts/deploy/hosted_aws.py delete --stage staging      # its bucket emptied, t
 ```
 
 A stack is made in two steps, since the function's package is kept in its own bucket: its bucket and tables first,
-then everything. Its outputs are its addresses (`Address`, CloudFront's; `FunctionUrl`, the function's own), its bucket
+then everything. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket
 and its tables. Nothing in it costs anything while it is not used but what its bucket keeps.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
