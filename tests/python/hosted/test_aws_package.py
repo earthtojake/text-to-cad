@@ -187,6 +187,17 @@ class TemplateTest(unittest.TestCase):
                 section = re.search(rf"\n  {role}:.*?\n  (?=\S)", template, re.S).group(0)
                 self.assertRegex(section, r"Action: dynamodb:BatchGetItem[^\n]*\n\s*Resource: !GetAtt Documents\.Arn")
 
+    def test_the_template_sent_is_the_template_less_its_comments_and_fits_a_call(self) -> None:
+        """What the deploy sends CloudFormation is the template with its whole-line comments left out, a block's
+        text (a function's code) kept whole, and small enough to send in the call (51,200 bytes) before the stack's
+        bucket is there to send it through."""
+        template = TEMPLATE.read_text(encoding="utf-8")
+        sent = self.script().uncommented(template)
+        self.assertLess(len(sent.encode("utf-8")), 51_200)
+        self.assertEqual(sent.splitlines(), [line for line in template.splitlines() if not line.lstrip().startswith("#")])
+        self.assertIn("        function handler(event) {", sent)
+        self.assertEqual(self.script().uncommented("a: |\n  # kept\n  x\n# gone\nb: 1\n"), "a: |\n  # kept\n  x\nb: 1\n")
+
     def runtime(self) -> str:
         return self.script().RUNTIME
 

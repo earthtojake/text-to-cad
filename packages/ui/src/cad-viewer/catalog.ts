@@ -56,7 +56,8 @@ export function createCadFileSource(documents: CadDocuments, { id = 'local', ope
  * the file shown in the file manager where the computer has one (`capabilities.reveal`); Copy link, the page's own
  * address with a fresh link (`<origin>/<document id>?token=<link>`, `origin` the engine's own: the page's on the web,
  * the launch's in the CAD app, never a tunnel's), where the engine gives links and the host knows that origin; and Open
- * in's apps. A file is named by the id its row or its view carries.
+ * in's apps, where the service opens a document in them (`capabilities.openIn`). A file is named by the id its row or
+ * its view carries.
  */
 export function createCadFileActions({ workspace, clipboard, origin }: {
   workspace: Workspace; clipboard: Pick<ClipboardPort, 'writeText'>; origin?: string | (() => string) | null;
@@ -79,7 +80,10 @@ export function createCadFileActions({ workspace, clipboard, origin }: {
         await clipboard.writeText(workspace.link().then(({ link }) => `${at}${documentPage(id)}?token=${encodeURIComponent(link)}`));
       } } : {}),
     },
-    apps: async (entry: { id?: string }, options: { signal?: AbortSignal } = {}) => (entry.id ? workspace.openIn.apps(entry.id, options) : null),
-    openApp: async (entry: { id?: string }, target: string, app: string) => workspace.openIn.open(idOf(entry), target, app),
+    // Open in: the computer's apps, where the engine opens a document's files in them (`capabilities.openIn`).
+    ...(capabilities.openIn ? {
+      apps: async (entry: { id?: string }, options: { signal?: AbortSignal } = {}) => (entry.id ? workspace.openIn.apps(entry.id, options) : null),
+      openApp: async (entry: { id?: string }, target: string, app: string) => workspace.openIn.open(idOf(entry), target, app),
+    } : {}),
   };
 }

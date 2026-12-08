@@ -38,7 +38,7 @@ export function createRobotRenderer({ client, ...options }: RobotRendererOptions
   return defineFileRenderer<PreparedRobotDocument>({
     id: 'robot',
     priority: 100,
-    matches: (file) => ROBOT_FILE.test(file.path),
+    matches: (file) => ROBOT_FILE.test(file.path) || ROBOT_FILE.test(file.name),
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

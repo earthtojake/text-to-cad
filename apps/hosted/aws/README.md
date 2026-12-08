@@ -15,6 +15,7 @@ Python runtime carries. Nothing of any other app.
 ```
 service/cad_fun/            # the API function's code (the package the function runs, with the cad it imports)
   app.py                    # the route table: the local service's routes, answered from an account's documents
+  page.py                   # the viewer's page at /home and /p/<id>: its headers, sign-in, the page of nothing
   storage.py                # an account's bytes (S3, by SHA-256), documents and change feed (DynamoDB); commits
   who.py                    # who is asking: a personal token, an access token or the browser's session
   auth/                     # sign-in and the account, the Worker's routes and wire kept (routes.py: all of them)
@@ -23,6 +24,7 @@ service/cad_fun/            # the API function's code (the package the function 
   event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds
   publisher.py              # the feed's stream: each change said to the account's sockets that watch it
   sweeper.py                # an account's deletion in the background, and the sweep of bytes no document names
+site.mjs                    # the static site a stage's deploy puts in the bucket's site/: the front pages, the viewer
 template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the functions, the APIs, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
@@ -55,6 +57,8 @@ $operator session --stage staging --email me@example.com --out tmp/cookie # a br
 $operator seed --stage staging --account <account> part.step    # a document of the account: its id and link
 curl -H "Authorization: Bearer $(cat tmp/token)" "<Address>/api/home?place=recents"
 $operator seed --stage staging --account <account> --document <id> part.step    # its next version
+npm run build:web && npm run build -w @cad/mcp
+$operator site --stage staging                           # the static site built for the stage, put in its bucket
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket emptied, the stack deleted
 ```
 
@@ -76,7 +80,12 @@ own), its bucket and its tables. Nothing in it costs anything while it is not us
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
 (`hosted-aws-staging`, `hosted-aws-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
-role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored.
+role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored. It deploys the stack, then
+builds the viewer's page and the CAD app's page and puts the static site (`site`).
+
+`site` builds `site.mjs` for the stage's address (`--origin` names another) from the builds in `apps/web/dist` and
+`apps/mcp/dist`, and puts each file with its type and `Cache-Control` (a file named by its content a year, the pictures
+a day, a page `no-cache`), the pages last; it deletes nothing, so a page loaded before still finds its files.
 
 ## Signing in: what the consoles and DNS need
 

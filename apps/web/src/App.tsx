@@ -14,6 +14,8 @@ import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { useEngine } from './host/useEngine';
 import { LinkReplaced } from './LinkReplaced';
+import { SERVICE_MARK } from './host/account.js';
+import { useAccount } from './host/useAccount';
 import { readDefaultFileParam } from './client/workbench/fileParam.js';
 
 /** The keyboard the page is typed on — ⌘ on Apple devices, Ctrl elsewhere: the host's one platform answer. */
@@ -42,8 +44,8 @@ export function useSystemScheme(): 'light' | 'dark' {
  * the shared shell's (`@cad/ui/shell`); the page's own is its address, its downloads, its clipboard and its engine's
  * comings and goings: gone, the page keeps everything it shows, marked not live until the engine is back.
  */
-export default function App({ client, workspace, history, tabStore, settings = null }: {
-  client: CadClient; workspace: Workspace; history: HistoryPort; tabStore: TabStore; settings?: CadSettings | null }) {
+export default function App({ client, workspace, history, tabStore, settings = null, closeEvents }: {
+  client: CadClient; workspace: Workspace; history: HistoryPort; tabStore: TabStore; settings?: CadSettings | null; closeEvents?: () => void }) {
   const reloading = useRef(false);
   const reload = useCallback(() => {
     if (reloading.current) return;
@@ -61,6 +63,14 @@ export default function App({ client, workspace, history, tabStore, settings = n
   const { locale, updater } = shell;
   // The engine under the page, as its socket says it: gone, refused, back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
+  // On a service whose documents are an account's: the account in the panel's foot, the home as the account's.
+  const accounts = workspace.server.capabilities.account;
+  const { account, library } = useAccount(workspace, browserClipboard);
+  // There, the socket refused is a visitor's (signed in to no one, or to another account, on a shared document's page):
+  // it is closed for good, and the page shows what it read, not live, never saying its link stopped working. A session
+  // that ended is sent to sign in by the reads it refuses (`signinOnRefusal`).
+  const visitor = accounts && engine.refused;
+  useEffect(() => { if (visitor) closeEvents?.(); }, [visitor, closeEvents]);
   const downloads = useMemo(() => createBrowserDownloads(), []);
   // What the clipboard port says to the person, in the view's language as it is when it speaks.
   const sayRef = useRef<(key: string, params?: Record<string, unknown>) => string>(english);
@@ -102,15 +112,21 @@ export default function App({ client, workspace, history, tabStore, settings = n
   // admits a download.
   const navigation = useMemo(() => ({ openBeside: { kind: 'tab' as const, open: createNewTabOpener({ hrefOf: (target: NavigationTarget) => history.hrefOf?.(
     'document' in target ? { document: target.document, place: { view: 'recents' } } : { document: '', place: target.home }) ?? null }) } }), [history]);
+  // A prompt names a document of an account's service by its page's link, which an agent signed in to it reads (`cad
+  // clone`, its MCP server); a computer's names its file.
+  const promptSubject = useMemo(() => (accounts && step.document
+    ? { resource: { kind: 'url' as const, url: `${window.location.origin}${history.hrefOf?.({ document: step.document, place: { view: 'recents' } })?.split(/[?#]/)[0] ?? ''}` } }
+    : undefined), [accounts, step.document, history]);
   const host = useMemo<CadViewerProps['host']>(() => ({
     ...shell.host, downloads, clipboard: browserClipboard, promptContext, links, navigation,
     environment: { colorScheme: shell.scheme, locale, platform: keyboardPlatform() },
-  }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale]);
+    ...(accounts ? { mark: SERVICE_MARK, account } : {}), ...(promptSubject ? { promptSubject } : {}),
+  }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale, accounts, account, promptSubject]);
   // The engine gone under the page: the page keeps all it shows and does by itself, and the navbar says it is not live
   // until the socket is back (an update's restart is the button's to say). An engine that answers and is not the
   // page's (its token refused, another process) is said over the page, which stays as it was under it.
   const updating = updater.phase.phase !== 'idle';
-  const replaced = (engine.refused && !updating) || engine.foreign;
+  const replaced = (engine.refused && !updating && !accounts) || engine.foreign;
   const connected = !engine.gone || updating;
   // What's new is not said over the notice.
   const viewerShell = useMemo(() => (replaced ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [replaced, shell.viewer]);
@@ -120,6 +136,6 @@ export default function App({ client, workspace, history, tabStore, settings = n
         bar stand at `z-50`, over the view's panels) paints over the notice. The view stays mounted under it, as it was. */}
     <div className="isolate min-h-0 flex-1" inert={replaced || undefined} aria-hidden={replaced || undefined}>
     <CadViewer client={client} workspace={workspace} history={history} host={host} tabStore={tabStore} live={live} connected={connected} onShown={setShown}
-      shell={viewerShell} />
+      shell={viewerShell} library={library} />
   </div></div>;
 }

@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); document.documentElement.classList.remove('dark'); 
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'darwin',
-  capabilities: { pick: true, pickAny: false, reveal: true, link: false, activity: true } };
+  capabilities: { pick: true, pickAny: false, reveal: true, link: false, activity: true, account: false, projects: true, openIn: true } };
 
 /** The engine: its settings as it keeps them (`kept`), each request noted, a read held back while `hold` is set. */
 function engine() {

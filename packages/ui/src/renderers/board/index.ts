@@ -53,7 +53,7 @@ export function createBoardRenderer({ client, ...options }: BoardRendererOptions
   return defineFileRenderer<PreparedBoardDocument>({
     id: 'board',
     priority: 100,
-    matches: (file) => BOARD_FILE.test(file.path),
+    matches: (file) => BOARD_FILE.test(file.path) || BOARD_FILE.test(file.name),
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

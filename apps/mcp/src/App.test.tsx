@@ -54,7 +54,7 @@ class Status { constructor(readonly status: number, readonly body: unknown) {} }
 /** What the engine says of itself to this session (`GET /api/server`), as a launch carries it, with `more`. */
 const facts = (more: Record<string, unknown> = {}) => ({ instance: 'first', identityToken: 't1', release: version, update: null,
   notices: [], platform: 'darwin', capabilities: { pick: true, pickAny: false, reveal: true, link: true,
-    activity: true }, ...more });
+    activity: true, account: false, projects: true, openIn: true }, ...more });
 /** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, as `readLaunch` puts them. */
 // Each file's document id, as the engine derives it, made up here once per path.
 const ids = new Map<string, string>();
@@ -510,7 +510,7 @@ it('a failed update the launch carries is the viewer\'s alert, put away through 
 
 it("a launch that carried no description of the engine has the page read it once, and the page is what the engine says it is", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  server.answers['/api/server'] = () => facts({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: false, activity: false } });
+  server.answers['/api/server'] = () => facts({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: false, activity: false, projects: true, openIn: true } });
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, server: undefined }} />);
   await waitFor(() => expect(viewer.props!.workspace!.server.capabilities.pickAny).toBe(true));
   expect([viewer.props!.host.fileActions!.platform, Object.keys(viewer.props!.host.fileActions!.perform!).sort()]).toEqual(['darwin', ['copy-path', 'reveal']]);

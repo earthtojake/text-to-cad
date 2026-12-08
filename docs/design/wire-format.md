@@ -319,7 +319,8 @@ within the bounds `truncated` says. A read that fails says nothing new and is ma
 ```json
 {"instance": "<this start's token>", "identityToken": "<its code's>", "release": "0.12.0", "update": null,
  "notices": [], "platform": "darwin | win32 | linux",
- "capabilities": {"pick": true, "pickAny": true, "reveal": true, "link": true, "activity": true}}
+ "capabilities": {"pick": true, "pickAny": true, "reveal": true, "link": true, "activity": true, "account": false,
+                  "projects": true, "openIn": true}}
 ```
 
 `instance` (a random token of this start of it: a page that sees another reloads), `identityToken` (its code's and
@@ -328,7 +329,15 @@ its page's), `release`, `update` (what the update button shows, null where cad c
 `platform` the system whose file manager Reveal opens. `capabilities` says, as data, what a page would otherwise find out by trying: a chooser for the
 home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens
 (`reveal`), the page's link (`link`, `GET /api/local/link`) and usage counted (`activity`, `POST
-/api/local/activity`).
+/api/local/activity`). Three say what kind of service it is, which nothing else a page reads says:
+
+| Key | A computer's | A hosted service's | What it says of the service |
+| --- | --- | --- | --- |
+| `account` | false | true | its documents are a signed-in account's: its home is that account's (at `/home`, where `/` is the service's own front page), a caller it does not know is answered 401, and its event socket admits the account alone, so a visitor of a shared document is refused it |
+| `projects` | true | false | it keeps projects, folders opened as one (`GET /api/home?place=projects`, `/api/projects`) |
+| `openIn` | true | false | it opens a document's files in the computer's apps (`GET`, `POST /api/local/open-in`) |
+
+Every key is said by both services; a page reads a key it is not given as false, so none is left unsaid.
 
 **The CAD app's sync.** The CAD app's page holds no socket: it reads the same events on the one call it makes each
 second while anyone can see it, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view.

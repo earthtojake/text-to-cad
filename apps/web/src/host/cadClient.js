@@ -31,6 +31,8 @@ export function createWebEngine({ document: page = globalThis.document, WebSocke
   return {
     client,
     workspace,
+    /** The socket closed for good, the page reading what it reads with none (a visitor's, whom the socket refuses). */
+    closeEvents() { events?.dispose(); },
     dispose() { client.dispose(); events?.dispose(); },
   };
 }

@@ -855,9 +855,12 @@ class CadApp:
     def capabilities(self) -> dict:
         """What this viewer service does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
         takes a file or a folder at once (``pickAny``, a Mac's), a file manager Reveal opens (``reveal``), the page's
-        link (``link``: ``GET /api/local/link``) and usage counted (``activity``: ``POST /api/local/activity``)."""
+        link (``link``: ``GET /api/local/link``) and usage counted (``activity``: ``POST /api/local/activity``); and
+        what a computer's service is, against a hosted one (``docs/wire-format.md``): its documents are no signed-in
+        account's (``account`` false), it keeps projects (``projects``) and opens a document's files in this computer's
+        apps (``openIn``: ``/api/local/open-in``)."""
         return {"pick": self.pick, "pickAny": self.pick_any, "reveal": self.reveal, "link": self.issue_link is not None,
-                "activity": self.analytics is not None}
+                "activity": self.analytics is not None, "account": False, "projects": True, "openIn": True}
 
     def _look_environment(self, response) -> None:
         """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in

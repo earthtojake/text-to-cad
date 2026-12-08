@@ -648,7 +648,8 @@ class TabServerTest(_Session):
         self.assertEqual(self.http("GET", f"/api/home?place={other}")[0], 400)
         # What the engine does for the view, as data.
         status, server = self.http("GET", "/api/server")
-        self.assertEqual((status, sorted(server["capabilities"])), (200, ["activity", "link", "pick", "pickAny", "reveal"]))
+        self.assertEqual((status, sorted(server["capabilities"])), (200, ["account", "activity", "link", "openIn", "pick",
+                                                                      "pickAny", "projects", "reveal"]))
 
     def test_the_sidebar_and_a_tab_with_nothing_to_show_open_the_home(self) -> None:
         read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]

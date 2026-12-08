@@ -31,7 +31,7 @@ export function createMeshRenderer({ client, ...options }: MeshRendererOptions) 
   return defineFileRenderer<PreparedMeshDocument>({
     id: 'mesh',
     priority: 100,
-    matches: (file) => MESH_FILE.test(file.path),
+    matches: (file) => MESH_FILE.test(file.path) || MESH_FILE.test(file.name),
     // A mesh file has no settings of its own: only Display, which never opens by itself, so the
     // model gets the room.
     async prepare(context) {

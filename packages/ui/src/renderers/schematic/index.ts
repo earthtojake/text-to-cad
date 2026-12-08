@@ -51,7 +51,7 @@ export function createSchematicRenderer({ client, ...options }: SchematicRendere
   return defineFileRenderer<PreparedSchematicDocument>({
     id: 'schematic',
     priority: 100,
-    matches: (file) => SCHEMATIC_FILE.test(file.path),
+    matches: (file) => SCHEMATIC_FILE.test(file.path) || SCHEMATIC_FILE.test(file.name),
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

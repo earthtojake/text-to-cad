@@ -70,6 +70,11 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
   if (kind === "view-core-stale") return { ...common, summary: t("alert.staleBuild.summary"), title: t("alert.staleBuild.title"),
     message: t("alert.staleBuild.message", { file: fileRef }), reason: detail, recovery: t("alert.staleBuild.recovery"),
     reportable: false, reload: true };
+  // The service draws no model (its store of a document's pieces answers 501: a hosted service, for now): nothing
+  // failed, and nothing is the person's to retry or report.
+  if (kind === "derived-not-offered") return { ...common, severity: "warning", summary: t("alert.notDrawn.summary"),
+    title: t("alert.notDrawn.title"), message: t("alert.notDrawn.message"), recovery: t("alert.notDrawn.recovery"),
+    reportable: false, reload: false };
   // A read the person stopped: nothing failed, and Retry reads it again.
   if (kind === "view-core-cancelled") return { ...common, severity: "warning", summary: t("alert.cancelled.summary"), title: t("alert.cancelled.title"),
     message: t("alert.cancelled.message", { file: fileRef }), recovery: t("alert.cancelled.recovery"), reportable: false, reload: true };
@@ -133,7 +138,7 @@ const DRAWING_WORDS = Object.freeze({
  */
 function loadFailedAlert(fileRef, error, t, drawing) {
   const code = String(error?.code || "");
-  const alert = failureAlert(fileRef, error?.message || error, error?.failure || (/^view-core-/.test(code) ? { kind: code } : undefined), false, t);
+  const alert = failureAlert(fileRef, error?.message || error, error?.failure || (/^view-core-|^derived-not-offered$/.test(code) ? { kind: code } : undefined), false, t);
   const words = drawing ? DRAWING_WORDS[code] : null;
   if (!words) return alert;
   const [name, fields] = words;

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, Copy, ExternalLink } from 'lucide-react';
-import { connectText, readConnectGuide, type ConnectAgent, type ConnectCopy, type ConnectGuide } from '@cad/core/connect';
+import { connectText, type ConnectAgent, type ConnectCopy, type ConnectGuide } from '@cad/core/connect';
 import { Button } from '@cad/ui/primitives/button';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@cad/ui/primitives/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@cad/ui/primitives/dropdown-menu';
@@ -14,21 +14,15 @@ import { pageClipboard } from './host/clipboard';
  * and, for the chosen one, the two steps in order: connect it (the app's one action, as the service's landing page
  * has it), then ask it for a model (a first prompt to copy, and where the app takes one in its address, a button
  * that opens a new chat with it). A coding agent's prompt does both, so it is one box. What it shows is the guide
- * the service's page carries (in `@cad/core/connect`'s shape, the one the landing page is drawn from); the page's
- * list is read again as ever, and the first model takes the screen's place.
+ * the service keeps beside its front pages (`/site/connect.json`, in `@cad/core/connect`'s shape, the one the landing
+ * page is drawn from: `AccountWelcome`); the home's list is heard as ever, and the first model takes the screen's place.
  */
 
-/** Where the home's page carries the guide, as JSON. */
-export const CONNECT_ID = 'cad-connect';
 // The named apps a narrow row keeps: the rest are in Other, first.
 const KEPT = 2;
 // The row's width under which it keeps those alone.
 const NARROW_PX = 560;
 
-/** The guide the page carries, or null where it carries none (a page no deploy built one for). */
-export function pageGuide(page: Document = document): ConnectGuide | null {
-  return readConnectGuide(page.getElementById(CONNECT_ID)?.textContent ?? '');
-}
 
 /** An app's picture in the text's colour: its file (a light glyph on a black square) as a mask, its glyph alone in
  * view; an app with none shows nothing. */

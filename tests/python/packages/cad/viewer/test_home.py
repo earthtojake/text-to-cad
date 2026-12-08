@@ -223,8 +223,11 @@ class TheServer(HomeTestCase):
         self.assertEqual((status, list(server)), (200, ["instance", "identityToken", "release", "update", "notices",
                                                         "platform", "capabilities"]))
         capabilities = server["capabilities"]
-        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity"])
+        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity", "account", "projects",
+                                              "openIn"])
         self.assertTrue(all(type(value) is bool for value in capabilities.values()))
+        # What a computer's service is, said and pinned: a page never depends on a key left unsaid.
+        self.assertEqual((capabilities["account"], capabilities["projects"], capabilities["openIn"]), (False, True, True))
         self.assertEqual((capabilities["link"], capabilities["activity"]), (False, False),
                          "this engine's application gives no link and counts no use")
         events = self.fixture.events()
