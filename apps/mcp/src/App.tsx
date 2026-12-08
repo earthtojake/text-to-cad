@@ -9,6 +9,7 @@ import { version } from '../package.json';
 import type { Bridge, HostContext } from './host/bridge';
 import { declaresOpenLinks } from './host/channel';
 import { hostDisplayName } from './host/hostName';
+import { keyboardPlatform } from './host/platform';
 import { frameClipboard } from './host/clipboard';
 import { frameDocumentStore } from './host/files';
 import { createLaunchedReads } from './host/launched';
@@ -234,6 +235,6 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
       : lost && !updating ? <Banner message={typeof lost === 'string' ? lost : lostNotice(translator(locale), bridge.hostInfo.name)} /> : null}>
     <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} workspace={workspace}
       shellHost={shell.host} shell={viewerShell} tabStore={tabStore} live={live} links={links} openInBrowser={openInBrowser}
-      colorScheme={shell.scheme} locale={locale} platform={workspace.server.platform} reporter={reporter} chat={chat} />
+      colorScheme={shell.scheme} locale={locale} platform={workspace.server.platform ?? keyboardPlatform()} reporter={reporter} chat={chat} />
   </Frame>;
 }

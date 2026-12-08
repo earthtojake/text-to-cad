@@ -1,0 +1,172 @@
+"""The hosted service's function package (scripts/deploy/hosted_aws.py's ``package``) and its stack's template
+(apps/hosted/aws/template.yaml): the package answers every route, and its event socket a watch and a change, with
+nothing beside it, and the template's tables are the ones the service's storage, sign-in and event socket read."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import unittest
+import zipfile
+from pathlib import Path
+
+from tests.python.hosted.aws_fakes import TABLES
+from tests.python.support.paths import REPO_ROOT
+from tests.python.support.tmp_root import temporary_directory
+
+SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+FAKES = Path(__file__).resolve().parent
+
+# Run in a process of its own with the package and the stand-ins alone on its path (no site-packages: -S).
+SERVE = """
+import json, sys, sysconfig
+sys.path[:0] = sys.argv[1:3]
+from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSockets
+from cad_fun.app import Facts, HostedApp
+from cad_fun.auth.routes import Auth
+from cad_fun.auth.settings import Settings
+from cad_fun.auth.store import AuthTables
+from cad_fun.event_socket import Connections, EventSocket
+from cad_fun.function import answer
+from cad_fun.publisher import Publisher
+from cad_fun.storage import Store, Tables
+tables = Tables("a", "d", "f", "t")
+dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t", "identities": "i",
+                         "sessions": "s", "codes": "c", "oauth": "o", "connections": "n"})
+s3 = FakeS3()
+store = Store(s3, dynamodb, "b", tables)
+auth = Auth(dynamodb=dynamodb, tables=tables, auth=AuthTables("i", "s", "c", "o"), store=store,
+            settings=lambda: Settings(), mailer=None, http=FakeHttp())
+from cad_fun.auth.accounts import Identity
+alice = auth.accounts.sign_in(Identity("email", "alice@example.com", "alice@example.com", ""))
+secret = auth.tokens.make(alice, {"name": "test"})["token"]
+record = store.commit(alice, [("arm.step", store.put_blob(alice, b"ISO-10303-21;"))],
+                      parameters=[{"name": "w", "value": 1, "kind": "int", "min": None, "max": None, "step": None,
+                                   "unit": None}])
+s3.put_object(Bucket="b", Key="site/index.html", Body=b"<html><head></head></html>")
+from cad import __version__
+app = HostedApp(store, auth, Facts("i", "d", __version__), auth=auth)
+def call(method, path, query="", body=""):
+    return answer(app, {"rawPath": path, "rawQueryString": query, "body": body,
+                        "requestContext": {"http": {"method": method, "sourceIp": "192.0.2.1"}},
+                        "headers": {"authorization": f"Bearer {secret}", "x-cad-viewer": "1", "host": "h",
+                                    "content-type": "application/x-www-form-urlencoded"}})["statusCode"]
+ident = record["id"]
+statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"), call("GET", f"/api/documents/{ident}"),
+            call("GET", f"/api/documents/{ident}/file", "name=arm.step"), call("GET", f"/api/documents/{ident}/thumbnail"),
+            call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}"),
+            call("GET", "/.well-known/oauth-authorization-server"), call("GET", "/signin"),
+            call("POST", "/oauth/device", body="client_id=cad-cli&scope=cad%3Aread"), call("GET", "/v1/account"),
+            call("GET", "/api/settings"), call("POST", "/api/uploads", body=json.dumps({"files": [
+                {"sha256": record["files"][0]["version"], "size": record["files"][0]["size"]}]})),
+            call("POST", "/api/documents", body=json.dumps({"name": "parts/arm.step", "kind": "step", "files": [
+                {"name": "arm.step", "sha256": record["files"][0]["version"]}]})),
+            call("POST", f"/api/documents/{ident}/share", body=json.dumps({"shared": True})),
+            call("POST", "/api/home", body=json.dumps({"action": "star", "id": ident}))]
+# The event socket: a handshake, a watch, and the document's next version said by the publisher.
+sockets = FakeSockets()
+connections = Connections(dynamodb, "n")
+socket = EventSocket(app, connections, sockets)
+def route(key, **more):
+    return socket.route({"requestContext": {"routeKey": key, "connectionId": "one"}, **more})
+statuses.append(route("$connect", headers={"Authorization": f"Bearer {secret}", "Host": "h"})["statusCode"])
+sockets.open.add("one")
+watched = json.loads(route("$default", body=json.dumps({"watch": {"documents": [ident], "places": ["recents"]}}))["body"])
+dynamodb.stream("f")
+store.commit(alice, [("arm.step", store.put_blob(alice, b"ISO-10303-21; 2"))], document=ident)
+Publisher(app, connections, sockets).publish(dynamodb.stream("f"))
+said = [[each["event"] for each in batch["events"]] for batch in (watched, *map(json.loads, sockets.sent["one"]))]
+stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
+outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
+                 and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
+print(json.dumps({"statuses": statuses, "said": said, "release": __version__, "outside": outside,
+                  "numpy": "numpy" in sys.modules}))
+"""
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location("hosted_aws", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class PackageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.script = _script()
+        cls.folder = temporary_directory(prefix="cad-hosted-package-")
+        cls.out = Path(cls.folder.name)
+        cls.zip, cls.digest = cls.script.package(cls.out, python=sys.executable)
+        cls.tree = cls.out / "tree"
+        with zipfile.ZipFile(cls.zip) as archive:
+            archive.extractall(cls.tree)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.folder.cleanup()
+
+    def test_the_package_is_the_service_and_the_cad_it_imports_alone(self) -> None:
+        names = set(zipfile.ZipFile(self.zip).namelist())
+        self.assertLessEqual({"cad_fun/function.py", "cad_fun/event_socket.py", "cad_fun/events.py",
+                              "cad_fun/publisher.py", "cad_fun/documents.py", "cad_fun/preferences.py",
+                              "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
+                              "cad/_engine/parameters.py"}, names)
+        self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
+        self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
+        self.assertLess(self.zip.stat().st_size, 2 * 2**20)
+        again, digest = self.script.package(self.out / "again", python=sys.executable)
+        self.assertEqual(digest, self.digest)  # its bytes are its contents'
+
+    def test_the_package_answers_every_route_with_nothing_beside_it(self) -> None:
+        served = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", SERVE, str(self.tree), str(FAKES)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(served.returncode, 0, served.stderr)
+        answered = json.loads(served.stdout)
+        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 426, 200, 200, 200, 200, 200,
+                                                200, 200, 201, 200, 200, 200])
+        self.assertEqual(answered["said"], [["engine", "document", "home"], ["document", "home"]])
+        self.assertEqual(answered["outside"], [])
+        self.assertFalse(answered["numpy"])
+        self.assertEqual(answered["release"], self.script._version())
+
+
+class TemplateTest(unittest.TestCase):
+    def test_the_templates_tables_are_the_ones_the_storage_reads(self) -> None:
+        template = TEMPLATE.read_text(encoding="utf-8")
+        for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
+                              ("tokens", "Tokens"), ("identities", "Identities"), ("sessions", "Sessions"),
+                              ("codes", "Codes"), ("oauth", "OAuth"), ("connections", "Connections")):
+            with self.subTest(table=name):
+                section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
+                hash_key, range_key = TABLES[name]["key"]
+                self.assertRegex(section, rf"\n      KeySchema:(\s*- )?\s*\[?\{{AttributeName: {hash_key}, KeyType: HASH\}}")
+                if range_key:
+                    self.assertIn(f"{{AttributeName: {range_key}, KeyType: RANGE}}", section.split("GlobalSecondary")[0])
+                for index, (index_hash, index_range) in TABLES[name].get("indexes", {}).items():
+                    self.assertIn(f"IndexName: {index}", section)
+                    self.assertIn(f"{{AttributeName: {index_hash}, KeyType: HASH}}", section.split(f"IndexName: {index}")[1])
+                    if index_range:
+                        self.assertIn(f"{{AttributeName: {index_range}, KeyType: RANGE}}",
+                                      section.split(f"IndexName: {index}")[1])
+                if TABLES[name].get("stream"):  # the stream its publisher reads
+                    self.assertIn(f"StreamSpecification: {{StreamViewType: {TABLES[name]['stream']}}}", section)
+        self.assertIn(f"Runtime: python{self.runtime()}", template)
+        for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler"):
+            self.assertIn(f"Handler: {entry}", template)
+            self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
+
+    def runtime(self) -> str:
+        return self.script().RUNTIME
+
+    @staticmethod
+    def script():
+        return _script()
+
+
+if __name__ == "__main__":
+    unittest.main()

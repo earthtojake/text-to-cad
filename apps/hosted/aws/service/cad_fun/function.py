@@ -1,0 +1,171 @@
+"""The API function: an HTTP API's request (payload 2.0) as the local service's ``Request``, the route table's
+answer (``app.HostedApp``) back as the function's.
+
+The request's target is read as the local service reads one (``url_norm``: its path and query), its headers as they
+came (the HTTP API gives the cookies apart: they are joined into one ``cookie`` header again). The answer is what
+the route table wrote through the local ``Response`` into a ``Captured`` handler: its status, its headers, its body
+(text where it is JSON or HTML, else base64), and each cookie it sets apart (``cookies``), as payload 2.0 takes
+several.
+
+The caller's address is the HTTP API's (``requestContext.http.sourceIp``), given as ``x-cad-source-ip`` in place of
+any header of that name the request carried; through CloudFront it is CloudFront's, and CloudFront's function gives
+the viewer's as ``x-viewer-address`` (``auth.basics.client_address``). That one is taken only from a request that
+carries the stage's origin secret (``x-cad-origin-secret``, which CloudFront adds to every request it forwards):
+anyone may call the HTTP API's own address and name any viewer. The secret is read with sign-in's (SSM); where it
+cannot be, no viewer's address is taken. The secret itself goes no further than this check. A session that was due its renewal is renewed
+with the answer, its cookie added to the answer's (``HostedApp.renewal``).
+
+The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
+``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``,
+``OAUTH_TABLE``, ``ORIGIN`` and ``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets
+are under, read once an instance at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``,
+the SHA-256 of this function's package, which the service's facts name it by. Its clients and route table are made
+once an instance, as it starts (``app_of_environment``).
+"""
+
+from __future__ import annotations
+
+import base64
+import hmac
+import os
+import sys
+import traceback
+from collections.abc import Callable
+from typing import Any
+
+from cad import __version__
+from cad._viewer.response import Captured, Request, Response
+from cad._viewer.url_norm import request_pathname, request_query
+
+from .app import Facts, HostedApp
+from .auth.routes import Auth
+from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secrets_of, settings_of
+from .auth.store import AuthTables
+from .storage import Store, Tables
+
+__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "handler", "request_of"]
+
+# The header CloudFront adds to every request it forwards, the stage's origin secret its value.
+ORIGIN_SECRET = "x-cad-origin-secret"
+
+# Answers sent as text: the rest are bytes, sent as base64.
+_TEXT = ("application/json", "text/")
+
+
+class _Held(Captured):
+    """A ``Captured`` that keeps every ``set-cookie`` it is given, apart, where one header name holds one value."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.cookies: list[str] = []
+
+    def send_header(self, name: str, value: str) -> None:
+        if name.lower() == "set-cookie":
+            self.cookies.append(value)
+        else:
+            super().send_header(name, value)
+
+
+def _vouched(presented: str | None, secret: Callable[[], str | None] | None) -> bool:
+    """Whether ``presented`` is the origin secret: never where there is none, or it cannot be read."""
+    if not presented or secret is None:
+        return False
+    try:
+        held = secret()
+    except Exception:  # noqa: BLE001 -- logged whole; no viewer's address is taken
+        traceback.print_exc(file=sys.stderr)
+        return False
+    return bool(held) and hmac.compare_digest(presented.encode(), held.encode())
+
+
+def request_of(event: dict[str, Any], origin_secret: Callable[[], str | None] | None = None) -> Request:
+    """An HTTP API's request (payload 2.0) as the local service's ``Request``: its ``x-viewer-address`` kept only
+    where it carries the origin secret (``origin_secret()``, the stage's), which is taken off it either way."""
+    target = event.get("rawPath") or "/"
+    if event.get("rawQueryString"):
+        target += "?" + event["rawQueryString"]
+    headers = {str(name).lower(): str(value) for name, value in (event.get("headers") or {}).items()}
+    if event.get("cookies"):
+        headers["cookie"] = "; ".join(event["cookies"])
+    body = event.get("body") or ""
+    data = base64.b64decode(body) if event.get("isBase64Encoded") else body.encode("utf-8")
+    http = (event.get("requestContext") or {}).get("http") or {}
+    presented = headers.pop(ORIGIN_SECRET, None)
+    if "x-viewer-address" in headers and not _vouched(presented, origin_secret):
+        del headers["x-viewer-address"]
+    headers.pop("x-cad-source-ip", None)
+    if http.get("sourceIp"):
+        headers["x-cad-source-ip"] = str(http["sourceIp"])
+    method = http.get("method") or "GET"
+    return Request(raw_method=method.upper(), path=request_pathname(target), query=request_query(target),
+                   headers=headers, read_body=lambda: data)
+
+
+def answer(app: HostedApp, event: dict[str, Any]) -> dict[str, Any]:
+    """The route table's answer to ``event``, as the function's."""
+    request = request_of(event, app.auth.origin_secret if app.auth is not None else None)
+    captured = _Held()
+    app.handle(request, Response(captured, head_only=request.is_head))
+    body = captured.wfile.getvalue()
+    headers = dict(captured.headers)
+    headers.pop("date", None)  # the HTTP API's own
+    renewed = app.renewal(request, headers, captured.cookies)
+    if renewed:
+        captured.cookies.append(renewed)
+    answered: dict[str, Any] = {"statusCode": captured.status, "headers": headers}
+    if captured.cookies:
+        answered["cookies"] = captured.cookies
+    if headers.get("content-type", "").startswith(_TEXT):
+        return {**answered, "body": body.decode("utf-8"), "isBase64Encoded": False}
+    return {**answered, "body": base64.b64encode(body).decode("ascii"), "isBase64Encoded": True}
+
+
+def app_of_environment(environ=os.environ) -> HostedApp:
+    """The route table over the stack's bucket and tables, with boto3's clients, as the environment names them."""
+    import boto3
+    from botocore.config import Config
+
+    region = environ.get("AWS_REGION")
+    s3 = boto3.client("s3", region_name=region,
+                      config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
+    dynamodb = boto3.client("dynamodb", region_name=region)
+    tables = Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"], environ["TOKENS_TABLE"])
+    store = Store(s3, dynamodb, environ["BUCKET"], tables)
+    sender = environ.get("MAIL_FROM", "")
+    auth = Auth(dynamodb=dynamodb, tables=tables, store=store,
+                auth=AuthTables(environ["IDENTITIES_TABLE"], environ["SESSIONS_TABLE"], environ["CODES_TABLE"],
+                                environ["OAUTH_TABLE"]),
+                settings=_settings(environ, lambda: boto3.client("ssm", region_name=region)),
+                mailer=SesMailer(boto3.client("sesv2", region_name=region), sender) if sender else None,
+                http=Fetcher(), origins=origins_of(environ))
+    digest = environ.get("CODE_DIGEST") or "0" * 64
+    return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth)
+
+
+def _settings(environ, ssm_of):
+    """Sign-in's settings, its secrets read from SSM once, at their first need (none where ``SECRETS_PATH`` is not
+    set)."""
+    held: list[Settings] = []  # an instance answers one request at a time
+
+    def settings() -> Settings:
+        if not held:
+            path = environ.get("SECRETS_PATH", "")
+            held.append(settings_of(secrets_of(ssm_of(), path) if path else {}))
+        return held[0]
+
+    return settings
+
+
+_APP: HostedApp | None = None
+
+
+def handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
+    """The function's entry: one request of its HTTP API."""
+    global _APP
+    if _APP is None:
+        _APP = app_of_environment()
+    return answer(_APP, event)
+
+
+if os.environ.get("AWS_LAMBDA_FUNCTION_NAME"):
+    _APP = app_of_environment()  # made as the instance starts, before its first request

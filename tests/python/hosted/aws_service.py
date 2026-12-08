@@ -1,0 +1,120 @@
+"""The hosted service's function (apps/hosted/aws/service) over the stand-ins for its clients (``aws_fakes``), called
+as its HTTP API calls it: one event in, one answer out. The standard library and cad alone."""
+
+from __future__ import annotations
+
+import base64
+import json
+from typing import Any
+from urllib.parse import urlencode
+
+from tests.python.support.paths import add_repo_path
+
+SERVICE = add_repo_path("apps", "hosted", "aws", "service")
+
+from cad_fun.app import Facts, HostedApp  # noqa: E402
+from cad_fun.auth.accounts import Identity  # noqa: E402
+from cad_fun.auth.routes import Auth  # noqa: E402
+from cad_fun.auth.settings import SesMailer, origins_of, secrets_of, settings_of  # noqa: E402
+from cad_fun.auth.store import AuthTables  # noqa: E402
+from cad_fun.function import answer  # noqa: E402
+from cad_fun.storage import Store, Tables  # noqa: E402
+
+from tests.python.hosted.aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSes, FakeSsm  # noqa: E402
+
+TABLES = Tables(accounts="t-accounts", documents="t-documents", feed="t-feed", tokens="t-tokens")
+AUTH = AuthTables(identities="t-identities", sessions="t-sessions", codes="t-codes", oauth="t-oauth")
+HOST = "d123.cloudfront.example"
+ORIGIN = f"https://{HOST}"
+SECRETS = "/cad-fun/test/"
+# The stage's origin secret, which CloudFront adds to every request it forwards.
+VOUCH = "origin-secret-of-the-test-stage"
+BUCKET = "t-bucket"
+FACTS = Facts(instance="0123456789abcdef", identity="ab" * 32, release="0.0.0-test")
+
+
+class Clock:
+    """A clock a test moves: each read a millisecond on."""
+
+    def __init__(self, now: float = 1_800_000_000.0) -> None:
+        self.now = now
+
+    def __call__(self) -> float:
+        self.now += 0.001
+        return self.now
+
+
+class Service:
+    """The function's route table, sign-in and store over fresh stand-ins (``secrets``: SSM's parameters under the
+    stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names."""
+
+    def __init__(self, *, secrets: dict[str, str] | None = None, origin: str = "", mail: bool = True,
+                 ssm: FakeSsm | None = None) -> None:
+        self.s3 = FakeS3()
+        self.dynamodb = FakeDynamoDB({"accounts": TABLES.accounts, "documents": TABLES.documents,
+                                      "feed": TABLES.feed, "tokens": TABLES.tokens, "identities": AUTH.identities,
+                                      "sessions": AUTH.sessions, "codes": AUTH.codes, "oauth": AUTH.oauth})
+        given = {"origin-secret": VOUCH, **(secrets or {})}
+        self.ssm = ssm or FakeSsm({SECRETS + name: value for name, value in given.items()})
+        self.ses = FakeSes()
+        self.http = FakeHttp()
+        self.clock = Clock()
+        self.store = Store(self.s3, self.dynamodb, BUCKET, TABLES, clock=self.clock)
+        held = []
+
+        def settings():
+            if not held:
+                held.append(settings_of(secrets_of(self.ssm, SECRETS)))
+            return held[0]
+
+        self.auth = Auth(dynamodb=self.dynamodb, tables=TABLES, auth=AUTH, store=self.store, settings=settings,
+                         mailer=SesMailer(self.ses, "login@cad.example") if mail else None, http=self.http,
+                         origins=origins_of({"ORIGIN": origin}), clock=self.clock)
+        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth)
+
+    def account(self, name: str, email: str | None = None) -> str:
+        """The account a GitHub identity named ``name`` signs in to (made the first time)."""
+        return self.auth.accounts.sign_in(Identity("github", f"id-{name}", email or f"{name}@example.com", name))
+
+    def token(self, account: str, scopes: list[str] | None = None) -> str:
+        """A personal token of ``account`` (``cad:read`` and ``cad:build`` unless ``scopes`` says)."""
+        given = {"name": f"test {account}", "days": None, **({"scopes": scopes} if scopes is not None else {})}
+        return self.auth.tokens.make(account, given)["token"]
+
+    def session(self, account: str) -> str:
+        """The session cookie of a browser signed in to ``account`` (``cad_session=<token>``)."""
+        return f"cad_session={self.auth.sessions.start(account)}"
+
+    def document(self, account: str, files: dict[str, bytes], **options: Any) -> dict[str, Any]:
+        """A document of ``account`` committed through the store: its files' bytes sent, then the version."""
+        shas = [(name, self.store.put_blob(account, data)) for name, data in files.items()]
+        return self.store.commit(account, shas, **options)
+
+    def call(self, method: str, path: str, *, token: str | None = None, query: dict[str, str] | None = None,
+             headers: dict[str, str] | None = None, body: bytes | None = None, cookies: list[str] | None = None,
+             host: str = HOST, viewer: str = "203.0.113.7", direct: bool = False) -> dict[str, Any]:
+        """The function's answer to a request of its URL, as CloudFront forwards one (its host in
+        ``x-forwarded-host``, the viewer's address in ``x-viewer-address``, the origin secret beside it), or with
+        ``direct`` as a caller of the HTTP API's own address sends it, naming ``viewer`` itself."""
+        sent = {"x-forwarded-host": host, "host": "abc.execute-api.us-east-2.amazonaws.com",
+                "x-viewer-address": viewer, **({} if direct else {"x-cad-origin-secret": VOUCH}), **(headers or {})}
+        if token is not None:
+            sent["authorization"] = f"Bearer {token}"
+        event = {"version": "2.0", "rawPath": path, "rawQueryString": urlencode(query or {}), "headers": sent,
+                 "requestContext": {"http": {"method": method, "path": path, "sourceIp": "198.51.100.1"}},
+                 "isBase64Encoded": body is not None,
+                 "body": base64.b64encode(body).decode() if body is not None else None}
+        if cookies:
+            event["cookies"] = cookies
+        return answer(self.app, event)
+
+
+def payload(answered: dict[str, Any]) -> Any:
+    """An answer's JSON."""
+    assert answered["headers"]["content-type"].startswith("application/json"), answered["headers"]
+    return json.loads(answered["body"])
+
+
+def cookies(answered: dict[str, Any]) -> dict[str, str]:
+    """The cookies an answer sets, by name: each one's whole line."""
+    return {line.split("=", 1)[0]: line for line in answered.get("cookies", [])}

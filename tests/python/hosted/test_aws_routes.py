@@ -1,0 +1,241 @@
+"""The hosted service's routes (apps/hosted/aws/service/cad_fun/app.py), called through its function's adapter
+(``function.answer``) as its URL calls it: each answer held to the local viewer service's shape."""
+
+from __future__ import annotations
+
+import base64
+import contextlib
+import hashlib
+import io
+import json
+import os
+import unittest
+
+from tests.python.hosted.aws_service import FACTS, Service, payload
+from tests.python.support.tmp_root import temporary_directory
+
+from cad._viewer.home import row as local_row
+from cad_fun.function import request_of
+from cad_fun.storage import item
+
+STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
+GLB = b"glTF-and-more"
+PAGE = b"<!doctype html><html><head><title>CAD</title></head><body></body></html>"
+PARAMETERS = [{"name": "width", "value": 40, "kind": "float", "min": 10, "max": 80, "step": None, "unit": "mm"}]
+
+
+class ServerTest(unittest.TestCase):
+    def test_who_this_service_is_and_what_it_lacks(self) -> None:
+        answered = Service().call("GET", "/api/server")
+        self.assertEqual(answered["statusCode"], 200)
+        self.assertEqual(answered["headers"]["cache-control"], "no-store")
+        server = payload(answered)
+        self.assertEqual({key: server[key] for key in ("instance", "identityToken", "release", "update", "notices")},
+                         {"instance": FACTS.instance, "identityToken": FACTS.identity, "release": FACTS.release,
+                          "update": None, "notices": []})
+        self.assertIsNone(server["platform"])
+        # The local service's keys and no others, each false: they are a computer's.
+        self.assertEqual(server["capabilities"],
+                         {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False})
+
+    def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
+        service = Service()
+        token = service.token("alice")
+        for path in ("/api/derived", "/api/projects", "/api/local/link",
+                     "/api/look/environment"):
+            with self.subTest(path=path):
+                answered = service.call("GET", path, token=token)
+                self.assertEqual(answered["statusCode"], 501)
+                self.assertIn("not offered by the hosted service", payload(answered)["error"])
+        answered = service.call("GET", "/api/nothing")
+        self.assertEqual((answered["statusCode"], set(payload(answered))), (404, {"error", "hint"}))
+        answered = service.call("DELETE", "/api/server", headers={"x-cad-viewer": "1"})
+        self.assertEqual((answered["statusCode"], answered["headers"]["allow"]), (405, "GET, HEAD"))
+        answered = service.call("POST", "/api/server")  # a change without the guard: refused before any route
+        self.assertEqual(answered["statusCode"], 403)
+        self.assertIn("x-cad-viewer", payload(answered)["error"])
+
+
+    def test_a_failure_of_ours_is_a_500_that_names_nothing_of_the_backend(self) -> None:
+        service = Service()
+        token = service.token("alice")
+
+        def fails(_ident):
+            raise RuntimeError("arn:aws:iam::000000000000:role/the-functions-role may not read it")
+
+        service.store.document = fails
+        with contextlib.redirect_stderr(io.StringIO()) as logged:
+            answered = service.call("GET", "/api/documents/00000000-0000-4000-8000-000000000000", token=token)
+        self.assertEqual(answered["statusCode"], 500)
+        self.assertNotIn("arn:", answered["body"])
+        self.assertIn("RuntimeError", payload(answered)["error"])
+        self.assertIn("arn:aws:iam", logged.getvalue())  # the log has it whole
+
+
+class HomeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.service = Service()
+        self.token = self.service.token("alice")
+        self.bracket = self.service.document("alice", {"parts/bracket.step": STEP})
+        self.arm = self.service.document("alice", {"arm.glb": GLB, "arm.bin": b"buffer"})
+        self.service.document("bob", {"secret.step": STEP})
+
+    def home(self, place: str, **query: str) -> dict:
+        answered = self.service.call("GET", "/api/home", token=self.token, query={"place": place, **query})
+        self.assertEqual(answered["statusCode"], 200, answered["body"])
+        return payload(answered)
+
+    def test_recents_are_the_accounts_documents_in_the_local_rows(self) -> None:
+        read = self.home("recents")
+        self.assertEqual(set(read), {"place", "q", "rows", "recent", "projects", "truncated", "revision"})
+        self.assertEqual((read["place"], read["q"], read["recent"], read["projects"], read["truncated"]),
+                         ("recents", None, [], [], False))
+        self.assertEqual([row["id"] for row in read["rows"]], [self.arm["id"], self.bracket["id"]])
+        arm = read["rows"][0]
+        self.assertEqual(arm["path"], f"https://d123.cloudfront.example/p/{self.arm['id']}")
+        self.assertEqual((arm["kind"], arm["name"], arm["size"], arm["version"]),
+                         ("glb", "arm.glb", len(GLB), hashlib.sha256(GLB).hexdigest()))
+        self.assertEqual((arm["folder"], arm["gone"], arm["project"], arm["starred"], arm["picture"]),
+                         (False, False, None, False, None))
+        # A row has the local row's keys, every one, and the account's name of the document and whether it is shared.
+        with temporary_directory(prefix="cad-hosted-row-") as folder:
+            path = os.path.join(folder, "bracket.step")
+            with open(path, "wb") as written:
+                written.write(STEP)
+            self.assertEqual(set(arm), {*local_row(path, self.bracket["id"], os.stat(path)), "location", "shared"})
+        self.assertEqual(self.home("recents")["revision"], read["revision"])
+        self.service.document("alice", {"parts/bracket.step": STEP + b"\n"}, document=self.bracket["id"])
+        moved = self.home("recents")
+        self.assertNotEqual(moved["revision"], read["revision"])
+        self.assertEqual(moved["rows"][0]["id"], self.bracket["id"])
+
+    def test_starred_search_and_projects(self) -> None:
+        stored = self.service.dynamodb.items["t-documents"]
+        key = next(key for key, value in stored.items() if value["id"] == {"S": self.bracket["id"]})
+        stored[key] = {**stored[key], **item({"starred": True})}
+        self.assertEqual([row["id"] for row in self.home("starred")["rows"]], [self.bracket["id"]])
+        self.assertEqual([row["id"] for row in self.home("recents")["rows"]], [self.bracket["id"], self.arm["id"]])
+        found = self.home("recents", q="  BRACKET ")
+        self.assertEqual(([row["id"] for row in found["rows"]], found["q"], found["revision"]),
+                         ([self.bracket["id"]], "BRACKET", None))
+        self.assertEqual(self.home("projects")["rows"], [])
+
+    def test_places_that_are_none_or_name_nothing(self) -> None:
+        for query, status in (({"place": "project/" + self.bracket["id"]}, 404), ({"place": "elsewhere"}, 400),
+                              ({}, 400), ({"place": "projects", "q": "x"}, 400)):
+            with self.subTest(query=query):
+                answered = self.service.call("GET", "/api/home", token=self.token, query=query)
+                self.assertEqual(answered["statusCode"], status)
+                self.assertEqual(set(payload(answered)), {"error", "hint"})
+
+    def test_the_home_is_an_accounts(self) -> None:
+        for token in (None, "cad_nobody"):
+            answered = self.service.call("GET", "/api/home", token=token, query={"place": "recents"})
+            self.assertEqual(answered["statusCode"], 401)
+            self.assertEqual(answered["headers"]["www-authenticate"], "Bearer")
+        bob = self.service.call("GET", "/api/home", token=self.service.token("bob"), query={"place": "recents"})
+        self.assertEqual([row["name"] for row in payload(bob)["rows"]], ["secret.step"])
+
+    def test_a_token_past_its_time_admits_no_one(self) -> None:
+        old = self.service.auth.tokens.make("alice", {"name": "old", "days": 30})["token"]
+        self.service.clock.now += 31 * 86400
+        answered = self.service.call("GET", "/api/home", token=old, query={"place": "recents"})
+        self.assertEqual(answered["statusCode"], 401)
+
+
+class DocumentTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.service = Service()
+        self.token = self.service.token("alice")
+        self.model = self.service.document("alice", {"bracket.step": STEP, "notes/readme.step": STEP + b"2"},
+                                           parameters=PARAMETERS)
+
+    def get(self, route: str, token: str | None = "", **query: str) -> dict:
+        return self.service.call("GET", route, token=self.token if token == "" else token, query=query)
+
+    def test_a_documents_read_is_the_local_shape(self) -> None:
+        answered = self.get(f"/api/documents/{self.model['id']}")
+        self.assertEqual(answered["statusCode"], 200)
+        read = payload(answered)
+        # The local read's keys, and beside them what only its owner reads: the account's name of it, whether it is
+        # shared, its link.
+        self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "parameters", "location", "shared", "link"})
+        self.assertEqual((read["id"], read["kind"], read["name"], read["version"]),
+                         (self.model["id"], "step", "bracket.step", self.model["version"]))
+        self.assertEqual(read["files"], [{"name": "bracket.step", "size": len(STEP), "version": hashlib.sha256(STEP).hexdigest()},
+                                         {"name": "notes/readme.step", "size": len(STEP) + 1,
+                                          "version": hashlib.sha256(STEP + b"2").hexdigest()}])
+        # As the local service answers a model no live worker holds.
+        self.assertEqual([(row["name"], row["writable"], row["reason"], row["source"]) for row in read["parameters"]],
+                         [("width", False, "no_worker", None)])
+        plain = self.service.document("alice", {"plate.step": STEP})
+        self.assertNotIn("parameters", payload(self.get(f"/api/documents/{plain['id']}")))
+
+    def test_a_document_is_its_accounts(self) -> None:
+        bob = self.service.token("bob")
+        for path in (f"/api/documents/{self.model['id']}", f"/api/documents/{self.model['id']}/thumbnail"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path, token=bob)["statusCode"], 404)  # as one that is not there
+                self.assertEqual(self.get(path, token=None)["statusCode"], 401)
+        answered = self.get(f"/api/documents/{self.model['id']}/file", token=bob, name="bracket.step")
+        self.assertEqual(answered["statusCode"], 404)
+        for ident in ("00000000-0000-4000-8000-000000000000", "not-an-id"):
+            answered = self.get(f"/api/documents/{ident}")
+            self.assertEqual((answered["statusCode"], set(payload(answered))), (404, {"error", "hint"}))
+        self.assertEqual(self.get("/api/documents", path="/home/me/a.step")["statusCode"], 400)
+        self.assertEqual(self.get(f"/api/documents/{self.model['id']}/other")["statusCode"], 404)
+
+    def test_a_file_is_a_short_lived_link_to_its_bytes(self) -> None:
+        answered = self.get(f"/api/documents/{self.model['id']}/file", name="notes/readme.step")
+        self.assertEqual(answered["statusCode"], 307)
+        self.assertEqual(answered["headers"]["cache-control"], "no-store")
+        self.assertEqual(answered["headers"]["x-cad-version"], hashlib.sha256(STEP + b"2").hexdigest())
+        self.assertEqual(self.service.s3.fetch(answered["headers"]["location"]), (STEP + b"2", "application/step"))
+        self.assertEqual(self.get(f"/api/documents/{self.model['id']}/file", name="other.step")["statusCode"], 404)
+        answered = self.get(f"/api/documents/{self.model['id']}/file")
+        self.assertEqual(answered["statusCode"], 400)
+        self.assertIn("?name=", payload(answered)["error"])
+
+    def test_no_picture_and_no_preview(self) -> None:
+        answered = self.get(f"/api/documents/{self.model['id']}/thumbnail")
+        self.assertEqual((answered["statusCode"], set(payload(answered))), (404, {"error", "hint"}))
+        path = f"/api/documents/{self.model['id']}/preview"
+        body = json.dumps({"values": {"width": 50}, "page": "p"}).encode()
+        answered = self.service.call("POST", path, token=self.token, body=body, headers={"x-cad-viewer": "1"})
+        self.assertEqual(answered["statusCode"], 409)
+        self.assertEqual(payload(answered)["code"], "no_worker")
+        self.assertEqual(self.get(path)["statusCode"], 405)
+
+
+class PageTest(unittest.TestCase):
+    def test_a_documents_page_is_the_viewers_with_its_base(self) -> None:
+        service = Service()
+        ident = "00000000-0000-4000-8000-000000000000"
+        answered = service.call("GET", f"/p/{ident}")
+        self.assertEqual(answered["statusCode"], 404)  # no page deployed
+        service.s3.put_object(Bucket="t-bucket", Key="site/index.html", Body=PAGE)
+        answered = service.call("GET", f"/p/{ident}")
+        self.assertEqual(answered["statusCode"], 200)
+        self.assertEqual(answered["headers"]["content-type"], "text/html; charset=utf-8")
+        self.assertIn("frame-ancestors 'self'", answered["headers"]["content-security-policy"])
+        self.assertEqual(answered["body"], PAGE.decode().replace("<head>", '<head><base href="/">'))
+        head = service.call("HEAD", f"/p/{ident}")
+        self.assertEqual((head["statusCode"], head["body"]), (200, ""))
+        self.assertEqual(service.call("GET", "/elsewhere")["statusCode"], 404)
+
+
+class AdapterTest(unittest.TestCase):
+    def test_a_function_urls_request_as_the_local_services(self) -> None:
+        event = {"rawPath": "/api/documents/x/file", "rawQueryString": "name=a%20b.step&name=c",
+                 "headers": {"Authorization": "Bearer t", "x-cad-viewer": "1"}, "cookies": ["a=1", "b=2"],
+                 "requestContext": {"http": {"method": "head"}}, "isBase64Encoded": True,
+                 "body": base64.b64encode(b"\x00body").decode()}
+        request = request_of(event)
+        self.assertEqual((request.method, request.is_head, request.path), ("GET", True, "/api/documents/x/file"))
+        self.assertEqual(request.query.get("name"), "a b.step")  # the first, as URLSearchParams
+        self.assertEqual((request.header("authorization"), request.header("cookie")), ("Bearer t", "a=1; b=2"))
+        self.assertEqual(request.body(), b"\x00body")
+
+
+if __name__ == "__main__":
+    unittest.main()

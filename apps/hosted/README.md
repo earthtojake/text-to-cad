@@ -3,6 +3,8 @@
 `cad-fun`: the hosted service's Cloudflare Worker, for `cad.fun` and `mcp.cad.fun`. What it does and how is
 [docs/design/hosted.md](../../docs/design/hosted.md); this page is how to work on it.
 
+The service on AWS that replaces this Worker is built beside it, in `aws/`: [aws/README.md](aws/README.md).
+
 **MAY DEPEND ON** — Cloudflare Workers' runtime and the bindings `wrangler.jsonc` declares, and
 `@cloudflare/workers-oauth-provider` and `@cloudflare/containers` (pinned); the project's palette
 (`packages/ui/src/styles/palette.css`), which its pages wear; for its tests, Vitest and `@cloudflare/vitest-plugin`, the share

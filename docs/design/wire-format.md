@@ -22,6 +22,11 @@ already fetched or past its window. Every request that changes something (POST, 
 carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it). Every route takes the same
 credential (the session cookie a link gives, or the token) and the same gates; none answers with `Access-Control-*`.
 
+**The hosted service** answers the same API from an account's documents ([hosted.md](hosted.md), **The service on
+AWS**): a document's read has no `local`, a file's bytes are a `307` to a short-lived link that reads them (its
+`x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and its `capabilities`
+(the local keys) false, and a family it does not offer yet is answered 501.
+
 **The document routes and the event socket.** One read for every type of document, one route for its files'
 bytes, and one event socket per page for everything that changes (`_viewer/document_files.py`, `_viewer/watcher.py`):
 

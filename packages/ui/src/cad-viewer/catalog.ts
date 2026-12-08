@@ -67,7 +67,7 @@ export function createCadFileActions({ workspace, clipboard, origin }: {
     return entry.id;
   };
   return {
-    platform: workspace.server.platform,
+    ...(workspace.server.platform ? { platform: workspace.server.platform } : {}),
     perform: {
       'copy-path': (entry: { path: string }) => clipboard.writeText(normalizePath(entry.path)),
       ...(capabilities.reveal ? { reveal: (entry: { path: string }) => workspace.reveal(normalizePath(entry.path)) } : {}),

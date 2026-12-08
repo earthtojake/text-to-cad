@@ -219,8 +219,9 @@ RULES: tuple[Rule, ...] = (
     Rule(("apps/share/**",), NOTHING),  # the share service's tests need no install: static runs them on every change
     # The hosted service: its tests in workerd, which hold its names to the share service's table of them and its zips
     # to that service's Worker's; and its machine's runner's.
+    # Its service on AWS too: the deploy script's package is tested there.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "apps/share/src/share-names.json",
-          "apps/share/src/worker.mjs", "tests/python/hosted/**"),
+          "apps/share/src/worker.mjs", "tests/python/hosted/**", "scripts/deploy/**"),
          select(flags=["hosted"])),
     # ...and its copy of the verb tools' catalogue, held to the commands' parsers by the catalogue's own test.
     Rule(("apps/hosted/src/mcp/tools.generated.json",),
@@ -324,7 +325,7 @@ RULES: tuple[Rule, ...] = (
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/generated/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml", ".github/workflows/deploy-share.yml",
-        ".github/workflows/deploy-hosted.yml",
+        ".github/workflows/deploy-hosted.yml", ".github/workflows/deploy-hosted-aws.yml",
         ".github/workflows/wheels.yml",  # cad's wheels: a workflow of its own, run on its own paths
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",

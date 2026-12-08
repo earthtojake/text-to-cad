@@ -64,6 +64,7 @@ two it leaves out.
    | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
    | The share service | Node test | `apps/share/src/*.test.mjs` | `static` |
    | The hosted service | Vitest in workerd | `apps/hosted/test/*.test.ts` | `hosted` |
+   | The hosted service on AWS | unit, over stand-ins for S3 and DynamoDB | `tests/python/hosted/test_aws_*.py` | `hosted` |
 
    `test_ci_workspace_selection.py` lists the names and extensions each runner collects, and fails a
    test file that none does.
@@ -193,7 +194,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | unit | `js-ui (units)`, `js-ui (browser)` | the UI | The checks, the type check, the Node tests and Vitest; the browser specs, one at a time because each renders WebGL in software |
 | unit | `js-web` | the UI; `apps/web` and what its Markdown links to | The viewer client's type check and units |
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
-| unit | `hosted` | `apps/hosted`; the share service's table of names, which its names are held to, and its Worker, whose zips its zips are held to | The hosted service's type check, and its Vitest suite in workerd with every binding local and in memory |
+| unit | `hosted` | `apps/hosted`; the share service's table of names, which its names are held to, and its Worker, whose zips its zips are held to | The hosted service's type check, and its Vitest suite in workerd with every binding local and in memory; its machine's runner's tests; the service on AWS's storage, routes and function package, over stand-ins for S3 and DynamoDB |
 | unit | `api` | `apps/api` | The API Worker's entry, its Vitest suite in workerd with every binding local and in memory |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |

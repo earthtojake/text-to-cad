@@ -16,6 +16,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 | Check the release version and every stamp of it | `scripts/release/check-version.sh` |
 | Check the shipping contract | `scripts/github-workflows/check-builds.sh` |
 | Install this checkout into the agent apps to test it, and go back | `scripts/install/dev_install.py`, `scripts/install/dev_install.py --release` |
+| Deploy a stage of the hosted service on AWS, or build its function's package | `scripts/deploy/hosted_aws.py deploy --stage staging`, `scripts/deploy/hosted_aws.py package` |
 
 ## Index
 
@@ -398,6 +399,18 @@ where those files ship, so these scripts are what produces them.
   editable tool and runs `install.py` as it is, which hands the apps to the published cad. Developer step in
   `CONTRIBUTING.md` ("Test In Agent Apps"); tested with
   `install.py` by `tests/python/global/test_install_script.py`.
+
+`deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted/aws`): `package` builds its functions'
+package (the service and the modules of cad it imports, compiled for the functions' Python, a zip whose bytes are its
+contents'), `deploy --stage <stage>` (`staging`, `production`, or a trial's own name) makes or changes the stack
+`cad-fun-<stage>` from `apps/hosted/aws/template.yaml` (its `Origin` CloudFront's address unless `--origin` names one)
+and prints its addresses, `delete --stage <stage>` empties its bucket and deletes it (never production's); `secrets`,
+`token`, `session` and `seed`, run with boto3 (`uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...`),
+put sign-in's secrets in SSM from the environment (never printed), write a personal token of an email's account to a
+file, write a browser's session cookie to a file (any stage but production), and commit files as one document of an
+account, or as a document's next version (`--document`), through the service's storage. The AWS credentials and
+region are the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
+package is tested by `tests/python/hosted/test_aws_package.py`.
 
 `git-hooks/pre-commit` — the body `.githooks/pre-commit` runs: `bundle.sh --check`
 when staged paths touch `packages`, `apps`, `skills` or `scripts/bundle`. It is
