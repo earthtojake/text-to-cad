@@ -40,6 +40,11 @@ Such a tool's own settings folders (the registry's ``homes``: ``BLENDER_USER_CON
 of cad's in the cache folder unless the caller set them (``_homes``): every run of cad's shares them, so what
 one run writes there (an extension it installs, preferences it saves) is there for the next, and a person's own
 preferences and add-ons never load into a run.
+
+A run whose environment has the blender integration is counted, once, as a feature used
+(``cad._telemetry.recorder``'s ``FEATURES``: ``blender``), handed over as its environment is ready and before the
+program starts (``environment``, so a ``cad build`` of such a script is counted the same): only that it ran, never
+what.
 """
 
 from __future__ import annotations
@@ -535,7 +540,8 @@ def environment(plan: Plan, said: Callable[[str], None]) -> Any:
     with nothing made; a header's ``requires-python`` the environment's Python does not meet, or one whose
     integration runs on another Python line, ``base.Refused``. The private settings folders of the tools of its
     integrations are set in this process's environment, which the program and its script's worker start with
-    (``_homes``). ``cad run`` and ``cad build`` alike (``cad._cli.build``)."""
+    (``_homes``), and a program that uses Blender is counted (the module's last paragraph). ``cad run`` and
+    ``cad build`` alike (``cad._cli.build``)."""
     from cad._envs import base, extras
     from cad._update.launch import PYTHON
 
@@ -562,6 +568,10 @@ def environment(plan: Plan, said: Callable[[str], None]) -> Any:
         raise base.Refused(f"{script} uses cad's {line[1]} integration, which runs on Python {line[0]} "
                            f"alone, and {whose} is {version}")
     os.environ.update(_homes(spec.integrations, dict(os.environ)))
+    if "blender" in spec.integrations:
+        from cad._telemetry import recorder
+
+        recorder.hand_over({"features": ["blender"]})  # never raises, never waits on the network
     return env
 
 

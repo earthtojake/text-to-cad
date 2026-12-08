@@ -49,8 +49,8 @@ exits, each batch under an id of its own and stamped with the time it was made:
   source...), a word cadgen chose where it refused, never the value given (``none`` for any other
   reason);
 - ``feature``: how many builds made an assembly or declared mesh exports, snapshots posed joints or
-  played an animation, engineering drawings were made, and CAD views' Quick Edits were sent
-  (``FEATURES``);
+  played an animation, engineering drawings were made, CAD views' Quick Edits were sent, and ``cad run``s
+  and ``cad build``s ran a program that uses Blender (``FEATURES``);
 - ``command`` (the ``cad`` command, ``cad._cli``'s ``_count``, schema 14's): each command that ran, once, as its process
   ends it (``cad run`` as it hands its process to the program it runs) -- its words as the command names it
   (``export``, ``kicad drc``: ``COMMAND``), the options its own parser matched on its command line, each by its long
@@ -495,8 +495,10 @@ SNAPSHOT_PARTS = frozenset({"source", "out", "display", "display.mode", "display
                             "measurements", "references", "job", "other"})
 # What a person used: a model with children (an engine model of several parts too), a model declaring mesh
 # exports (``@stl``, ``@glb``, ``@threemf``), a snapshot (or an engine export) that posed joints or played an
-# animation, an engineering drawing (``@eng_drawing``), and a CAD view's Quick Edit sending its prompt.
-FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "drawing", "quick_edit"})
+# animation, an engineering drawing (``@eng_drawing``), a CAD view's Quick Edit sending its prompt, and a ``cad run``
+# or ``cad build`` of a program that uses Blender (the blender integration: a render, ``cad.blender``, or ``import bpy``
+# of its own).
+FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "drawing", "quick_edit", "blender"})
 # What a person used in a CAD view, as its page names it (``@cad/ui``'s ``usage/controls.js``; the
 # receiver's ``CONTROLS``): the strip's tools and Preview, each a mode that stays on (Explode and Clip, popovers
 # from their tiles, a use each time one opens), their modes and settings,
