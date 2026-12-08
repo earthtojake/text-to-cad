@@ -20,9 +20,9 @@ held to the field through omega's own evaluator (``omega_core.Session``, the ext
 - ``volume_mismatch``: the mesh's volume lies outside the bracket omega's evaluator proves for the field over
   the box, beyond a margin of its own, so something the field holds was not meshed (a wall thinner than a cell)
   or the mesh holds what the field does not.
-- ``volume_unproven`` (a warning): the evaluator stopped before its bracket was as narrow as ``VOLUME_TOLERANCE``
-  (its time or budget ran out: a lattice, a blend; or a field it bounds from above alone, such as an imported
-  mesh's ``vdbSdf``), so a mesh inside that wide bracket may still have lost a wall: the check says it proved
+- ``volume_unproven`` (a warning): the evaluator's bracket reaches further than ``VOLUME_TOLERANCE`` either side of
+  its middle (its time or budget ran out first: a lattice, a blend; or a field it bounds from above alone, such as
+  an imported mesh's ``vdbSdf``), so a mesh inside that wide bracket may still have lost a wall: the check says it proved
   nothing finer than the bracket, rather than that it passed. A warning, since the mesh may well be sound; under
   ``strict`` it blocks.
 - ``degenerate_triangles`` (a warning): triangles of zero area, which a slicer drops and a B-rep sewer cannot.
@@ -274,13 +274,16 @@ def _judge_volume(findings, measurements: dict, proved: Bracket, where: str) -> 
                      f"{high:.6g} mm3: {why}",
                      path=where, hint="mesh finer (gsl compile --subdivision) or thicken the thin walls")
         return
-    width = (high - low) / high if high > 0 and low > 0 else float("inf")
-    if proved.converged and width <= 2 * VOLUME_TOLERANCE:
+    # How far the bracket reaches either side of its middle, as a share of the middle. A bracket that narrow proves
+    # the tolerance whether or not the evaluator also stopped on its time: what it proved is what is judged.
+    spread = (high - low) / (high + low) if low > 0 else float("inf")
+    if spread <= VOLUME_TOLERANCE:
         return
     measurements["field_volume_unproven"] = proved.reason or "wide"
-    said = f"to within {100 * width / 2:.2g}%" if width != float("inf") else "from above alone (no lower bound)"
+    said = (f"to +-{100 * spread:.3g}% about {(high + low) / 2:.6g} mm3" if spread != float("inf")
+            else "from above alone (no lower bound)")
     stopped = f" (it stopped: {proved.reason})" if proved.reason else ""
     findings.add("warning", "volume_unproven", f"omega's evaluator bracketed the field's volume only {said}, "
-                 f"{low:.6g} to {high:.6g} mm3{stopped}, not to the {100 * VOLUME_TOLERANCE:g}% the check asks: the "
-                 f"mesh's {volume:.6g} mm3 lies inside it, so a wall the mesh lost is not ruled out", path=where,
+                 f"{low:.6g} to {high:.6g} mm3{stopped}, wider than the +-{100 * VOLUME_TOLERANCE:g}% the check asks: "
+                 f"the mesh's {volume:.6g} mm3 lies inside it, so a wall the mesh lost is not ruled out", path=where,
                  hint="look at the part's picture (cad run gsl render) for a missing wall, or mesh finer")

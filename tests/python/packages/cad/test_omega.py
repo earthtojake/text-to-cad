@@ -89,6 +89,13 @@ class Measurements(unittest.TestCase):
         self.assertEqual({("warning", "volume_unproven")}, found)
         self.assertEqual(("time", [93.0, 107.0]), (measurements["field_volume_unproven"],
                                                     measurements["field_volume_mm3"]))
+        # Stopped on its time, but already +-0.68% about its middle: that proves the 1%, so nothing is said.
+        self.assertEqual(set(), judged(19400.0, Bracket(19258.2, 19523.4, False, "time"))[0])
+        # Just wider than 1% either side: said, with the numbers it was judged by.
+        findings = FindingsReport()
+        _judge_volume(findings, {"volume_mm3": 100.0}, Bracket(98.9, 101.1, False, "time"), "part.gsl")
+        self.assertIn("+-1.1% about 100 mm3", findings.warnings[0].message)
+        self.assertIn("wider than the +-1%", findings.warnings[0].message)
         # An imported mesh's vdbSdf: bounded from above alone.
         self.assertEqual({("warning", "volume_unproven")}, judged(100.0, Bracket(0.0, 140.0, True, None))[0])
         # Outside even a wide bracket the mesh is wrong: the bracket always holds.
