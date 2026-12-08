@@ -38,7 +38,7 @@ from cad._viewer.kinds import file_kind
 from cad._viewer.pages import PAGE_PREFIX
 
 from .auth.basics import said_length
-from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, Store, _sha
+from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, OverBudget, Store, _sha
 
 __all__ = ["BODY_LIMIT", "HOSTS", "TYPES", "checked_commit", "commit", "named", "type_of", "uploads"]
 
@@ -93,6 +93,10 @@ def uploads(store: Store, account: str, payload: Any) -> dict[str, Any]:
     for sha, size in held.items():
         if size is not None and size != sizes[sha]:
             raise ValueError(f"the bytes of {sha} are {size} bytes, not {sizes[sha]}")
+    try:
+        store.signing(account, sum(sizes[sha] for sha, size in held.items() if size is None))
+    except OverBudget as over:
+        raise ApiError(413, str(over), "delete documents the account no longer needs, then send it again") from None
     links = [store.upload(account, sha, sizes[sha]) for sha, size in held.items() if size is None]
     if links:
         store.dirty(account)  # bytes the links write are named by nothing until a commit names them

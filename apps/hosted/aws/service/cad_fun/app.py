@@ -75,7 +75,7 @@ from .limits import Limits
 from .mcp import McpServer
 from .moderation import Withheld
 from .preferences import Preferences
-from .storage import LINK_SECONDS, Conflict, Missing, Store, TooLarge
+from .storage import LINK_SECONDS, Conflict, Missing, OverBudget, Store, TooLarge
 from .views import Views
 from .who import Asker, Who
 
@@ -410,6 +410,9 @@ class HostedApp:
         except Conflict as conflict:
             raise ApiError(409, str(conflict), "read the document again and commit onto its version",
                            code="conflict") from None
+        except OverBudget as over:
+            raise ApiError(413, str(over), "delete documents the account no longer needs, then commit it again") \
+                from None
         except TooLarge as large:
             raise ApiError(413, str(large), "commit a smaller document") from None
         except Withheld as withheld:

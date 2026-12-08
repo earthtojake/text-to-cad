@@ -7,14 +7,16 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import re
 import unittest
 from typing import Any
 
 from tests.python.hosted.aws_service import ORIGIN, Service, payload
 from tests.python.hosted.test_aws_events import Sockets
+from tests.python.support.paths import REPO_ROOT
 
 from cad_fun.app import OWNER_ONLY  # noqa: E402 -- the service is on the path once aws_service is imported
-from cad_fun.storage import DOCUMENT_FILES, blob_key, claim_key, item  # noqa: E402
+from cad_fun.storage import ACCOUNT_BYTES, DOCUMENT_FILES, OverBudget, blob_key, claim_key, item  # noqa: E402
 
 XBF = b"xbf model bytes"
 MESH = b"solid mesh\nendsolid\n"
@@ -195,6 +197,74 @@ class CommitTest(unittest.TestCase):
         self.assertEqual(self.api.send("POST", "/api/documents", big)["statusCode"], 413)
         self.assertEqual(self.api.send("POST", "/api/documents", raw=b"{" + b" " * (5 * 2 ** 20) + b"}")["statusCode"],
                          413)
+
+
+class BudgetTest(unittest.TestCase):
+    """What an account's documents may hold together (storage's budget): counted on the account's item, checked
+    where upload links are signed and where a commit is written, given back by a delete."""
+
+    def setUp(self) -> None:
+        self.service = Service()
+        self.api = Api(self.service, self.service.account("alice"))
+        self.service.store.account_bytes = 100
+
+    def stored(self) -> int:
+        return int(self.service.store._account(self.api.account).get("stored") or 0)
+
+    def commit(self, name: str, data: bytes) -> dict:
+        """A commit of bytes the account holds already (copied, or a task's): the commit's own check."""
+        self.service.store.put_blob(self.api.account, data)
+        return self.api.send("POST", "/api/documents", {"name": name, "kind": "xbf", "files": [entry(name, data)]})
+
+    def test_a_commit_past_the_budget_is_refused_413_with_the_numbers_and_a_delete_makes_room(self) -> None:
+        first = payload(self.commit("a.xbf", b"a" * 60))
+        self.assertEqual(self.stored(), 60)
+        refused = self.commit("b.xbf", b"b" * 50)
+        self.assertEqual(refused["statusCode"], 413)
+        self.assertIn("hold 60 bytes of its 100 bytes, and this commit needs 50 bytes more", payload(refused)["error"])
+        self.assertEqual(self.stored(), 60)
+        # A new version is counted for what it adds or gives back.
+        self.assertEqual(self.commit("a.xbf", b"c" * 30)["statusCode"], 200)
+        self.assertEqual(self.stored(), 30)
+        self.assertEqual(self.api.send("DELETE", f"/api/documents/{first['id']}")["statusCode"], 200)
+        self.assertEqual(self.stored(), 0)
+        self.assertEqual(self.commit("b.xbf", b"b" * 50)["statusCode"], 201)
+        self.assertEqual(self.stored(), 50)
+        # And upload links for more than is left are refused before any is signed.
+        refused = self.api.send("POST", "/api/uploads", {"files": [entry("c.xbf", b"c" * 60)]})
+        self.assertEqual(refused["statusCode"], 413)
+        self.assertIn("hold 50 bytes of its 100 bytes, and this upload needs 60 bytes more", payload(refused)["error"])
+
+    def test_a_tasks_commit_goes_through_the_same_check(self) -> None:
+        # documents.commit and Store.commit are what a task's settled output is committed by: held to it there.
+        held = self.service.store.put_blob(self.api.account, b"t" * 120)
+        with self.assertRaises(OverBudget):
+            self.service.store.commit(self.api.account, [("big.xbf", held)])
+
+    def test_upload_links_are_held_to_what_is_left_and_to_one_budgets_worth_a_day(self) -> None:
+        def ask(*sizes: int) -> dict:
+            return self.api.send("POST", "/api/uploads", {"files": [
+                {"sha256": hashlib.sha256(str((size, at, self.service.clock.now)).encode()).hexdigest(), "size": size}
+                for at, size in enumerate(sizes)]})
+
+        refused = ask(60, 50)
+        self.assertEqual(refused["statusCode"], 413)
+        self.assertIn("this upload needs 110 bytes more", payload(refused)["error"])
+        self.assertEqual(ask(60)["statusCode"], 200)
+        self.assertEqual(ask(40)["statusCode"], 200)
+        refused = ask(10)  # nothing committed, but a day's links are one budget's worth
+        self.assertEqual(refused["statusCode"], 413)
+        self.assertIn("past the day's uploads", payload(refused)["error"])
+        self.service.clock.now += 86_400
+        self.assertEqual(ask(10)["statusCode"], 200)
+
+    def test_the_budget_is_a_stack_parameter_given_to_every_function_that_commits(self) -> None:
+        template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
+        self.assertRegex(template, r"\n  AccountBytes:\n    Type: Number\n    Default: 5368709120\n")
+        self.assertEqual(ACCOUNT_BYTES, 5 * 1024 ** 3)
+        for function in ("Api", "Finish"):
+            body = re.search(rf"\n  {function}:\n.*?\n  (?=\S)", template, re.S).group(0)
+            self.assertIn("ACCOUNT_BYTES: !Ref AccountBytes", body)
 
 
 class DeleteTest(unittest.TestCase):

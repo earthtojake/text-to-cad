@@ -52,6 +52,17 @@ module says why that is enough.
 **An account being deleted** (``deleting`` on its item) changes no more: every change's transaction is conditional on
 its item not saying so.
 
+**An account's budget** (``account_bytes``, the stack's ``AccountBytes``, 5 GiB by default): what its documents hold,
+counted on the account's item (``stored``: each document's files and source, its current version's, together), so
+no request lists anything to know it. A commit sets it in its own transaction (the account's number already guards
+the item it read), and is refused (``OverBudget``, 413 with the numbers) where it would take the account past the
+budget; a delete gives its document's bytes back the same way, and the sweep frees the bytes themselves within its
+grace. Bytes are counted by document, not deduplicated: the same file in two documents counts twice, never less
+than the bucket holds of them. Upload links (``signing``) are held to what is left of the budget, and to one budget's
+worth signed a day (``signed``, ``signed_day`` on the item), which bounds the bytes uploaded and never committed:
+those live the grace and are counted by nothing, so an account holds at most its budget committed and two days'
+signing (two budgets) uncommitted, the most an upload past the budget costs.
+
 **Uploads** (``upload``): a short-lived link that PUTs one file's bytes at their key, which S3 takes only with the
 SHA-256 and the length it was made for, and only where the key holds nothing yet: one PUT, which S3 takes up to
 5 GB and whose whole bytes it checks against the digest (a multipart upload's checksum is its parts', never the
@@ -65,6 +76,7 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import secrets
 import time
 import uuid
@@ -76,8 +88,9 @@ from cad._engine.ids import is_id
 from cad._viewer.document_files import together
 from cad._viewer.kinds import file_kind
 
-__all__ = ["Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "RECORD_BYTES", "SWEEP_GRACE",
-           "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS", "Withheld", "blob_key", "blobs_prefix",
+__all__ = ["ACCOUNT_BYTES", "Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "OverBudget",
+           "RECORD_BYTES", "SWEEP_GRACE", "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS", "Withheld",
+           "blob_key", "blobs_prefix",
            "claim_key", "tables_of_environment"]
 
 # How long the feed keeps a change: a cursor older than this reads the current state again.
@@ -92,6 +105,9 @@ SITE = "site/"
 # the 5 GB one PUT takes); a document's files and source together, and its item, its names, facts and parameters with
 # it (one item of the table, which holds 400 KB at most); and how long an upload's link may be started.
 FILE_BYTES = 4 * 1024 ** 3
+# What an account's documents may hold together by default (the module's **An account's budget**): the stack's
+# AccountBytes, given the functions as ACCOUNT_BYTES.
+ACCOUNT_BYTES = 5 * 1024 ** 3
 DOCUMENT_FILES = 1000
 RECORD_BYTES = 300_000
 UPLOAD_SECONDS = 15 * 60
@@ -127,6 +143,29 @@ class Withheld(Exception):
 
 class TooLarge(ValueError):
     """A document past a ceiling (``DOCUMENT_FILES``, ``RECORD_BYTES``, ``FILE_BYTES``)."""
+
+
+class OverBudget(TooLarge):
+    """A commit or an upload that would take the account past its budget (the module): its words say the numbers."""
+
+    def __init__(self, stored: int, more: int, budget: int, what: str = "this") -> None:
+        super().__init__(f"the account's documents hold {_amount(stored)} of its {_amount(budget)}, and {what} needs "
+                         f"{_amount(more)} more: delete documents it no longer needs to make room")
+        self.stored, self.more, self.budget = stored, more, budget
+
+
+def _amount(size: int) -> str:
+    for unit, scale in (("GiB", 1024 ** 3), ("MiB", 1024 ** 2), ("KiB", 1024)):
+        if size >= scale:
+            return f"{size / scale:.1f} {unit}"
+    return f"{size} bytes"
+
+
+def _held_bytes(record: dict[str, Any] | None) -> int:
+    """What a document's current version holds: its files' and its source's sizes together (0 for none)."""
+    if not record:
+        return 0
+    return sum(int(each.get("size") or 0) for each in [*(record.get("files") or ()), *(record.get("source") or ())])
 
 
 # ``Store._number``'s generation when a change names no bytes, and so has no sweep to keep out.
@@ -238,9 +277,14 @@ class Store:
 
     def __init__(self, s3: Any, dynamodb: Any, bucket: str, tables: Tables, *,
                  clock: Callable[[], float] = time.time, new_id: Callable[[], str] = lambda: str(uuid.uuid4()),
-                 grace: float = SWEEP_GRACE, sleep: Callable[[float], None] = time.sleep) -> None:
+                 grace: float = SWEEP_GRACE, sleep: Callable[[float], None] = time.sleep,
+                 account_bytes: int | None = None) -> None:
         self.s3, self.dynamodb, self.bucket, self.tables = s3, dynamodb, bucket, tables
         self.clock, self.new_id, self.grace, self.sleep = clock, new_id, grace, sleep
+        # The budget: given, else the function's (``ACCOUNT_BYTES``, the stack's AccountBytes), else the default; every
+        # function's store that commits reads the same one.
+        self.account_bytes = account_bytes if account_bytes is not None else \
+            int(os.environ.get("ACCOUNT_BYTES") or ACCOUNT_BYTES)
         # What a document about to be shared is held to: the takedowns of the moderation table, where the tables name
         # it (``moderation.Moderation.check_share``, which raises ``Withheld``), whoever commits or shares through
         # this store. None: every document may be.
@@ -349,6 +393,35 @@ class Store:
             ExpiresIn=seconds)
         return {"sha256": sha, "url": url, "method": "PUT", "headers": headers}
 
+    def signing(self, account: str, more: int) -> None:
+        """Upload links for ``more`` bytes about to be signed (the module's budget): ``OverBudget`` where the account's
+        documents and these would be past its budget, or where the day's links would be past one budget's worth;
+        else counted among the day's."""
+        if more <= 0:
+            return
+        held = self._account(account)
+        stored = int(held.get("stored") or 0)
+        if stored + more > self.account_bytes:
+            raise OverBudget(stored, more, self.account_bytes, "this upload")
+        day = int(self.clock() // 86400)
+        room = self.account_bytes - more
+        same_day = {"ConditionExpression": "#day = :day AND #signed <= :room",
+                    "UpdateExpression": "SET #signed = #signed + :more"}
+        new_day = {"ConditionExpression": "attribute_not_exists(#day) OR #day < :day",
+                   "UpdateExpression": "SET #signed = :more, #day = :day"}
+        for spec in (same_day, new_day, same_day):  # a new day's first, raced: counted as the same day's after all
+            try:
+                self.dynamodb.update_item(TableName=self.tables.accounts, Key=item({"id": account}), **spec,
+                                          ExpressionAttributeNames={"#day": "signed_day", "#signed": "signed"},
+                                          ExpressionAttributeValues=item({":day": day, ":more": more, ":room": room}
+                                                                         if "room" in spec["ConditionExpression"]
+                                                                         else {":day": day, ":more": more}))
+                return
+            except Exception as error:  # noqa: BLE001 -- only a condition that failed is an answer
+                if error_code(error) != "ConditionalCheckFailedException":
+                    raise
+        raise OverBudget(stored, more, self.account_bytes, "this upload, past the day's uploads,")
+
     def copy_blob(self, source: str, account: str, sha: str) -> None:
         """The bytes of ``sha`` that the account ``source`` holds, copied among ``account``'s (a clone of a share),
         where it holds none of them yet."""
@@ -443,7 +516,7 @@ class Store:
         return found["document"] if found else None
 
     def _number(self, account: str, held: dict[str, Any] | None = None, *, generation: Any = _ANY,
-                dirty: bool = False) -> tuple[int, float, dict[str, Any]]:
+                dirty: bool = False, stored: int | None = None) -> tuple[int, float, dict[str, Any]]:
         """The account's next number in its feed, now, and the transaction's update that takes it: conditional on
         the number read (``held``, the account's item, read here where not given: none, before its first change), on
         the account not being deleted, and, where ``generation`` is given, on the sweep's generation still being it
@@ -460,6 +533,10 @@ class Store:
             clauses += ", " + marks
             names.update(more_names)
             values.update(more_values)
+        if stored is not None:  # what the account's documents hold after this change (the module's budget)
+            clauses += ", #stored = :stored"
+            names["#stored"] = "stored"
+            values[":stored"] = max(0, stored)
         held_too = ["attribute_not_exists(#deleting)"]
         if generation is not _ANY:
             names["#gen"] = "sweep_gen"
@@ -553,7 +630,11 @@ class Store:
             if prior is not None and prior["version"] == version and prior.get("facts") == (facts or None) \
                     and prior.get("parameters") == parameters and shared in (None, bool(prior.get("shared"))):
                 return prior  # this version, committed already (a commit sent again): nothing changes
-            seq, now, number = self._number(account, account_item, generation=generation, dirty=True)
+            before, after = _held_bytes(prior), sum(each["size"] for each in entries + kept_source)
+            stored = int(account_item.get("stored") or 0) - before + after
+            if after > before and stored > self.account_bytes:
+                raise OverBudget(stored - after + before, after - before, self.account_bytes, "this commit")
+            seq, now, number = self._number(account, account_item, generation=generation, dirty=True, stored=stored)
             ident = prior["id"] if prior else self.new_id()
             where = prior.get("location") if prior else location
             record = {"id": ident, "account": account, "kind": kind, "name": listed[0][0].rsplit("/", 1)[-1],
@@ -624,10 +705,13 @@ class Store:
         the account's feed; the record it was. Its bytes are kept (the module). ``LookupError`` for a document that
         is not the account's."""
         for _turn in range(_TURNS):
+            account_item = self._account(account)
             prior = self.document(ident)
             if prior is None or prior["account"] != account:
                 raise LookupError(f"no document {ident}")
-            seq, now, number = self._number(account, dirty=True)  # its bytes may be named by nothing now
+            # Its bytes may be named by nothing now (the sweep's), and are the account's budget's again.
+            seq, now, number = self._number(account, account_item, dirty=True,
+                                            stored=int(account_item.get("stored") or 0) - _held_bytes(prior))
             places = ["recents", "starred"] if prior.get("starred") else ["recents"]
             writes = [number, {"Delete": {
                 "TableName": self.tables.documents, "Key": item({"id": ident}),
