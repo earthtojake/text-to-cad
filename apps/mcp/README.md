@@ -357,30 +357,30 @@ list CAD twice in the Code tab.
   a viewer service read a route relays) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
-- **The view core comes through the call too.** A model, an `.xbf`, a STEP and a drawing (a DXF) are read in the
-  page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
+- **The view core comes through the call too.** What the viewer service makes nothing of for a page (a
+  preview's `.xbf`) and a kernel document's exports are read in the page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
   viewer service's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
   notice and licence texts beside it, which the viewer service serves from the libcad package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
   frame's IndexedDB by its document, name and version, so it is sent once a version. What the view draws of a kernel
-  document (its structure and its parts' meshes) and what a pick measures (a part's element table) is read through `cad_http` too, from the viewer service's store
+  document (its structure and its parts' meshes), what a pick measures (a part's element table) and a DXF's drawing is read through `cad_http` too, from the viewer service's store
   (`/api/derived`), which has the document's reader make what it lacks (`tunnel.ts`: `createTunnelDerived`, the CAD
   client's `derived` store): the frame derives none of it, and only reads (the tunnel refuses any other method, 405).
   The tunnel asks each read for one reply's worth at most (`x-cad-answer-bytes`, 4 MiB less its framing), so a long
   batch comes in many reads and a single artifact longer than a reply alone, a part at a time like any long body,
   every part naming the first's `etag`. A read that fails, is refused or whose answer changed between parts fails the
-  view's read with what the viewer said, as the web page's would. So a model the viewer service serves needs
-  nothing of the host's frame policy: it draws under any policy that lets the frame reach its server, and no module
-  is fetched for it. The kernel runs in the frame only for what the viewer service makes nothing of (a preview's
-  `.xbf`, a drawing) and for a hosted service's document or share the app shows, and for those it needs
+  view's read with what the viewer said, as the web page's would. So a document the viewer service serves needs
+  nothing of the host's frame policy: a model and a drawing draw under any policy that lets the frame reach its
+  server, and no module is fetched for them. The kernel runs in the frame only for what the viewer service makes
+  nothing of (a preview's `.xbf`) and for a hosted service's document or share the app shows, and for those it needs
   two things of the host's frame policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes
   it), to compile the module, and `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its
   Workers. The MCP Apps specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`)
   has neither, and a host that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line
   Worker), before any of the module is fetched, and the view then shows its picture, says in one sentence that this
   app's frame does not allow the 3D kernel to run, and offers Open in browser, where the viewer service's page has no
-  such restriction. A drawing says the same of the CAD reader (the view core, which reads it), with the same
+  such restriction. A hosted drawing says the same of the CAD reader (the view core, which reads it), with the same
   Open in browser, and nothing of it is fetched either. Boards, schematics and mesh files need neither and draw as
   before. A Worker refused with WebAssembly
   allowed counts as refused: the kernel on the page's own thread would hold a large model's view still for

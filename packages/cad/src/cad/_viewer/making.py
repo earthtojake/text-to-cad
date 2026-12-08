@@ -3,7 +3,8 @@
 
 A page asks the viewer service for each piece it draws of a document it shows (an ``.xbf``, a STEP): the document's
 structure and each part's mesh, by the names ``derived`` keeps them by; and, at its first pick in a part, that part's
-whole element table (what a pick measures). Where the store holds one, it is answered.
+whole element table (what a pick measures). Of a DXF, its drawing, which a process of its own draws (``reading
+--once``'s ``drawn``: no reader holds a DXF). Where the store holds one, it is answered.
 Where it holds none and the read names the document and the version of its file the page holds (``doc``,
 ``version``), the document's reader makes them (``cad._engine.holding``'s ``pieces``: the structure, then every
 part's mesh, each kept where the reader keeps its parts as its thread has it) and the read answers each it lacks as
@@ -237,7 +238,8 @@ class Maker:
                     made.claimed = {str(key): str(by) for key, by in (frame.get("claimed") or {}).items()}
                 self.changed.notify_all()
 
-        request = {"op": "pieces", "version": made.version, "structure": True, "meshes": True}
+        request = ({"op": "drawing", "version": made.version} if made.path.suffix.lower() == ".dxf"
+                   else {"op": "pieces", "version": made.version, "structure": True, "meshes": True})
         found = self.asking(made.path, request, told)
         with self.changed:
             if found is None:
@@ -314,16 +316,22 @@ class Asked:
         return self.made is not None and self.made.under_way
 
     def later(self, kind: str, ident: str) -> bool:
-        """Whether piece ``ident`` of ``kind``, which the store lacks, is being made for this version: a structure by
-        the name its file's version and stem give it, a part's mesh or its element table at cad's tessellation of a
-        part the version holds. A version that cannot be read is ``Unmade``."""
-        from cad._engine.giving import structure_id
+        """Whether piece ``ident`` of ``kind``, which the store lacks, is being made for this version: a structure, or
+        a DXF's drawing, by the name its file's version and stem give it, a part's mesh or its element table at cad's
+        tessellation of a part the version holds. A version that cannot be read is ``Unmade``."""
+        from cad._engine.giving import drawing_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
 
         if not self.fresh:
             return False
         key = None
-        if kind == "structure":
+        dxf = self.path.suffix.lower() == ".dxf"
+        if dxf != (kind == "drawing"):
+            return False
+        if kind == "drawing":
+            if ident != drawing_id(self.path, self.version):
+                return False
+        elif kind == "structure":
             if ident != structure_id(self.path, self.version):
                 return False
         elif kind in ("mesh", "elements"):

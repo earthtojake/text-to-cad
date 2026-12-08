@@ -1205,7 +1205,7 @@ class CadApp:
         from . import derived, making
 
         path, doc_kind = self._document_path(ident)
-        if doc_kind not in ("xbf", "step"):
+        if doc_kind not in ("xbf", "step", "dxf"):
             return derived.answer(store, kind, idents, most)
         try:
             current = stamp(os.stat(path))

@@ -1,5 +1,6 @@
-// A DXF read in the page: its bytes from its document (any backend's), its drawing from the view core (a stand-in here, as every unit
-// test's: `../xbf/__fixtures__/served.js`), the core let go once the drawing is in hand.
+// A DXF read in the page: of a backend that makes it, its drawing read from the backend alone; else its bytes from its
+// document (any backend's), its drawing from the view core (a stand-in here, as every unit test's:
+// `../xbf/__fixtures__/served.js`), the core let go once the drawing is in hand.
 import assert from "node:assert/strict";
 import test from "node:test";
 
@@ -46,4 +47,25 @@ test("a page whose policy refuses the core is told so before the drawing's bytes
   const source = served(fixtureDxf(DRAWING));
   await assert.rejects(loadDrawingDocument(source, { core }), error => error === refusal);
   assert.equal(source.reads.length, 0);
+});
+
+test("a DXF whose backend makes what a page draws is read from it alone: its file is not read and the core opens nothing", async () => {
+  const core = fakeCore({ partOf: () => null });
+  const asked = [];
+  const answers = new Map([["dxf:v1:plan", new TextEncoder().encode(JSON.stringify(DRAWING)).buffer]]);
+  const derived = { name: "disk", makes: true, async read(producer, kind, ids) {
+    asked.push([producer, kind, [...ids]]);
+    return ids.map(id => answers.get(id));
+  } };
+  const source = { ...served(fixtureDxf(DRAWING)), derived };
+  const read = await loadDrawingDocument(source, { core });
+  assert.deepEqual(read.payload, DRAWING);
+  assert.deepEqual(asked, [["", "drawing", ["dxf:v1:plan"]]], "by its file's version and stem");
+  assert.deepEqual([source.reads, core.opened, read.load.cached], [[], [], true]);
+  // None of the version the page holds: it moved, and is opened again; one that is no drawing is unreadable.
+  await assert.rejects(loadDrawingDocument({ ...served(fixtureDxf(DRAWING), { version: "v2" }), derived }, { core }),
+    { code: "cad-document-moved" });
+  answers.set("dxf:v1:plan", new TextEncoder().encode("{\"schemaVersion\": 3}").buffer);
+  await assert.rejects(loadDrawingDocument(source, { core }), { code: VIEW_CORE_UNREADABLE });
+  assert.equal(core.opened.length, 0);
 });

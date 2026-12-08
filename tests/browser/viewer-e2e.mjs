@@ -51,8 +51,8 @@ const fixtures = [
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
   // A STEP: drawn from what its reader makes of it (`kernelReadGate`), as an engine document is.
   { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
-  // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does. Its own bytes,
-  // drawn by the view core in the page as a kernel document is read (`drawn`).
+  // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does. Drawn from what
+  // the viewer makes of it, as a kernel document is (`drawn`).
   { format: "dxf", file: "smoke.dxf", parts: false, drawn: true, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
   { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
   // A cad engine document: its .xbf drawn from what its reader makes of it, and picked,
@@ -323,8 +323,8 @@ async function formatGate() {
     const opened = await newPage();
     const { context, errors } = opened;
     let { page } = opened;
-    // What the page asks of a kernel document: its read, and what the viewer's store has of it (`derived GET`); of a
-    // drawing, its read and its file (its changes come on the stream); of a robot, each file by the name its read lists.
+    // What the page asks of a kernel document and a drawing: its read, and what the viewer's store has of it
+    // (`derived GET`; its changes come on the stream); of a robot, each file by the name its read lists.
     const routes = new Set();
     const robotReads = [];
     page.on("request", (request) => {
@@ -612,17 +612,20 @@ async function builtGate() {
 }
 
 /**
- * A drawing is read in the page: the engine is asked for its read and its file alone (`file`) and answers no
- * `drawing`; the view core draws it, and the same drawing opened again in another page of the browser, the first
- * closed the moment it drew, is the view core's again (no drawing is kept in the browser).
+ * A drawing is drawn from what the viewer makes of it: the engine is asked for its read alone (no `file`) and answers
+ * no `drawing` route; its drawing is read from the viewer's store (`/api/derived`, kind `drawing`, only ever `GET`),
+ * which a process of the viewer's own draws where it holds none, and the page opens nothing in its view core. The same
+ * drawing opened again in another page of the browser, the first closed the moment it drew, is read the same way.
  */
 async function drawingReadGate(fixture, context, page, routes) {
-  const asked = [...routes].filter((route) => route !== "read" && route !== "file");
-  if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the file alone`);
-  if (!routes.has("file")) failures.push(`${fixture.format}: the page never read the drawing's file`);
-  const first = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
-  if (!first || first.cached || first.opened < 1) failures.push(`${fixture.format}: the first open was not the view core's (${JSON.stringify(first)})`);
-  // No route draws it on the server: the generic answer of a route a kind has not, naming the ones it has.
+  const asked = [...routes].filter((route) => route !== "read" && route !== "derived GET");
+  if (asked.length) failures.push(`${fixture.format}: the page asked for ${asked.join(", ")}: it reads the document and what the viewer made of it alone`);
+  if (!routes.has("derived GET")) failures.push(`${fixture.format}: the page never read the viewer's store`);
+  const drawnLoad = () => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, sourceBytes: l.sourceBytes, opened: l.core?.stats?.opened ?? 0 }; };
+  const fromStore = load => Boolean(load?.cached && !load.sourceBytes && !load.opened);
+  const first = await page.evaluate(drawnLoad);
+  if (!fromStore(first)) failures.push(`${fixture.format}: the first open was not the viewer's store's alone (${JSON.stringify(first)})`);
+  // No document route draws it: the generic answer of a route a kind has not, naming the ones it has.
   const base = args.url.replace(/\/$/, "");
   const id = (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, fixture.file))}`,
     { headers: { Connection: "close" } })).json()).id;
@@ -634,8 +637,8 @@ async function drawingReadGate(fixture, context, page, routes) {
   await again.addInitScript(MEASURE_SCRIPT);
   try {
     await openFile(again, fixture.file);
-    const load = await again.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
-    if (!load || load.cached || load.opened !== 1) failures.push(`${fixture.format}: opened again, it was not the view core's: ${JSON.stringify(load)}`);
+    const load = await again.evaluate(drawnLoad);
+    if (!fromStore(load)) failures.push(`${fixture.format}: opened again, it was not the viewer's store's alone: ${JSON.stringify(load)}`);
   } finally {
     await again.close();
   }
@@ -1816,14 +1819,14 @@ async function failuresGate() {
 /**
  * A frame's policy decides nothing of what a page draws of a document its viewer serves: the page reads it from the
  * viewer's store, so under the MCP Apps specification's default policy, which refuses WebAssembly and blob Workers, as
- * under one that allows both, an `.xbf` is drawn, no module is fetched and nothing is said of the kernel.
+ * under one that allows both, an `.xbf` and a DXF are drawn, no module is fetched and nothing is said of the kernel.
  */
 async function framePolicyGate() {
   const defaults = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     + "font-src 'self' data:; media-src 'self' data:; connect-src 'self' data: blob:";
   const policies = [["default", defaults], ["kernel", `${defaults.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")}; worker-src 'self' blob:`]];
   for (const [name, policy] of policies) {
-    for (const file of ["smoke.xbf"]) {
+    for (const file of ["smoke.xbf", "smoke.dxf"]) {
       const { context, page, errors } = await newPage();
       const modules = [];
       try {
@@ -1845,7 +1848,7 @@ async function framePolicyGate() {
       }
     }
   }
-  console.log("  frame: an .xbf drawn under a policy that refuses the kernel and one that allows it, no module fetched");
+  console.log("  frame: an .xbf and a DXF drawn under a policy that refuses the kernel and one that allows it, no module fetched");
 }
 
 // The engine stopped under an open page: the model stays drawn and turns under the pointer, the navbar says "Not live",

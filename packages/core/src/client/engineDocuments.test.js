@@ -321,6 +321,7 @@ test("a kernel document carries the host's store of what pages draw of it, of it
     [`/api/documents/${ID}`]: { ...READ, parameters: [{ name: 'wall', value: 2, writable: true, reason: null, source: 'bracket.py' }] },
     '/api/documents?path=%2Fm%2Fgear.step': { ...READ, id: ID.replace('6f', '7a'), kind: 'step', name: 'gear.step', files: [{ name: 'gear.step', size: 3, version: 's-1' }] },
     '/api/documents?path=%2Fm%2Fboard.kicad_pcb': { ...READ, id: ID.replace('6f', '7b'), kind: 'kicad_pcb', name: 'board.kicad_pcb', files: [{ name: 'board.kicad_pcb', size: 3, version: 'b-1' }] },
+    '/api/documents?path=%2Fm%2Fplan.dxf': { ...READ, id: ID.replace('6f', '7c'), kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 3, version: 'd-1' }] },
   };
   const { fetch } = engine((address, options) => (options.method === 'POST'
     ? Response.json({ preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }] } })
@@ -329,6 +330,7 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   const model = await documents.open(ID);
   assert.equal(model.derived, derived, 'an .xbf: the store its host gave');
   assert.equal((await documents.open('/m/gear.step')).derived, derived, 'a STEP too');
+  assert.equal((await documents.open('/m/plan.dxf')).derived, derived, 'and a DXF, whose drawing it is');
   assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board derives nothing with the view core');
   const { document: preview } = await model.parameters.preview({ wall: 3 });
   assert.equal(preview.id, held);

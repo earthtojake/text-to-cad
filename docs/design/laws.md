@@ -287,8 +287,8 @@ renumbers the list and every citation in the same change.
     process. A document's file (an `.xbf`, a STEP) is read for a still, an
     inspection, an export at the default mesh or what a page draws and measures of it (its structure, its parts'
     meshes and a part's element table, which the viewer service asks for where its store holds none) by its reader, one process per file and no kernel, else
-    by the command that asked (the viewer service's: a process that reads the file once), never in the viewer service's
-    own process; never by a build's
+    by the command that asked (the viewer service's: a process that reads the file once, which draws a DXF a page
+    shows too), never in the viewer service's own process; never by a build's
     worker, which hands each `.xbf` its build wrote on to that file's reader once the run is answered, starting it where
     none runs and there is room. An id is found from its path alone (the design page **Architecture**, **Starting and updating** and **The
     workers and the viewer**).

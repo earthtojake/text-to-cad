@@ -15,8 +15,9 @@ its own files (`libcad/`, named by its digest and sent as immutable, the page's 
 licence texts and the notice beside it, served as static files as the rest of the page is; the CAD app's page reads
 the same files through its tunnel. A file the build does not hold there is a 404.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
-child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
-kernel document is read. A launcher starts or reuses the
+child processes; the DXF pane's drawing is drawn by one too, a process of the viewer's own where its store holds no
+drawing of the file's version, and the page reads it (`/api/derived`, kind `drawing`), as a kernel document's
+structure and meshes are read. A launcher starts or reuses the
 viewer's one page, prints its authenticated URL -- a file's page, `/p/<id>`, for each file it names,
 else the home's -- and exits. A record of documents made without the viewer's listener (the CAD app's) binds nothing and is read in
 process.

@@ -38,7 +38,7 @@ bytes, and one event socket per page for everything that changes (`_viewer/docum
 | `GET /api/documents/<id>/thumbnail` | its picture, the PNG a page kept (`POST /api/home`'s `picture`), as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no picture, no `local`, never in a socket's changes |
 | `GET /api/events`, upgraded to a WebSocket | the page's event socket (below); a name it cannot watch -- a document that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none -- is refused alone, in its answer's `refused`, and the rest stand; 426 (`upgrade: websocket`) for a request that asks no upgrade, 426 for a WebSocket version other than 13 (`sec-websocket-version: 13`), 400 for a handshake the RFC does not allow and for an address naming anything but the `token` every route takes, 403 for a browser's page of another origin |
-| `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]` | what pages draw of kernel documents, read from the disk cache, what it lacks of a document the read names made by that document's reader (**What a page draws**, below) |
+| `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]` | what pages draw of kernel documents and DXFs, read from the disk cache, what it lacks of a document the read names made by that document's reader (**What a page draws**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this viewer service is and what it does for who asks (**The home**) |
@@ -141,15 +141,17 @@ all it names. What it names stays watched for ten seconds after each read. The w
 makes for a caller's read, run as no caller: what it finds is every reader's.
 
 **What a page draws.** What a page draws of a kernel document (an `.xbf`, a STEP) -- its structure and its parts'
-meshes -- and what a pick measures of it (a part's whole element table) are made by the backend, and the page only
-reads them: it derives none of it and writes nothing back
+meshes -- and what a pick measures of it (a part's whole element table), and a DXF's drawing, are made by the
+backend, and the page only reads them: it derives none of it and writes nothing back
 (`@cad/core`'s `lib/xbf/derivedStore.js`, `client/derivedClient.js`). Here the backend is this route
 (`_viewer/derived.py`): a store of bytes by name, read, and the maker of what the store lacks -- a read that names its
 document and the version of its file the page holds has the document's structure and its parts' meshes made by the
 document's reader where the store holds none (`_viewer/making.py`, below). The viewer service's own process reads no
-document. A piece is named by its `kind` (`structure`, `mesh` or `elements`: any other a 400) and its `id`, text of up
-to 512 characters made of what the piece is of (a structure's is `<format>:<the file's version>:<stem>`, its format
-`xbf` or `step`; a mesh's, and a part's element table's, `<geometry key>@<tessellation>`). A part's element table is
+document. A piece is named by its `kind` (`structure`, `mesh`, `elements` or `drawing`: any other a 400) and its `id`,
+text of up to 512 characters made of what the piece is of (a structure's is `<format>:<the file's version>:<stem>`, its
+format `xbf` or `step`; a mesh's, and a part's element table's, `<geometry key>@<tessellation>`; a DXF's drawing's
+`dxf:<the file's version>:<stem>`, its bytes libcad's drawing of the file, which the page draws as it draws one it
+reads anywhere). A part's element table is
 libcad's `elements` of it (JSON: `faces`, `edges` and `vertices`, each element's facts by its ordinal, as a pick
 answers them), which the page reads at its first pick in the part and answers every pick in it from. A `producer` a page names (the module it reads with) is not looked
 at here: every piece is the library's, whatever page reads it; the hosted service keeps a page's pieces by it.
@@ -168,7 +170,9 @@ at here: every piece is the library's, whatever page reads it; the hosted servic
   version, whatever it is asked for, and at most a few documents at once (each one's parts meshed on its reader's
   threads), so a page that asks for 500 meshes starts one job. A part's element table is made at its first asking,
   not with the rest: the tables asked of a version while its reader makes others are asked of it together next. A
-  read whose every piece is still being made waits up
+  DXF's drawing is made as a document's structure is, of the version the read names and where the store holds none,
+  always by a process of the viewer service's own that reads the file once (`reading --once`, which draws it): a DXF
+  has no reader. A read whose every piece is still being made waits up
   to a second for one before it answers, and the page asks again, a little later each time, up to a second apart. A
   part the version does not hold, or a version the file is no longer in, is none and starts nothing (the page opens
   the document again); a document its reader cannot read is a 422 (`{"error", "hint"}`, the reader's words, which
@@ -185,7 +189,8 @@ piece, written whole and moved into place, a file that is not whole no piece, ea
 reader's folder, named by its mesher's numbers (**Mesh**), which every install on the computer that meshes the same
 bytes shares, whatever its release. A mesh is read by the part's geometry key at the reader's tessellation (a mesh at
 any other is none), and a part's element table beside it, under the rules facts are made by
-(`mesh_format.FACTS_VERSION`, `giving.kept_elements`), so a page draws the very mesh a still, an export or an inspection meshed, and one a script's worker
+(`mesh_format.FACTS_VERSION`, `giving.kept_elements`), and a DXF's drawing under the build of libcad that drew it
+(`giving.kept_drawing`), so a page draws the very mesh a still, an export or an inspection meshed, and one a script's worker
 meshed behind its run. A structure is read under what decides its bytes, the structure's number, the OCCT release and
 the tessellation (`mesh_format.structured_by`, `giving.structure_name`), as a reader made it or a script's worker
 wrote it of each `.xbf` its run wrote ([workers.md](workers.md) **What a page reads of a run's document**), so a page

@@ -27,8 +27,8 @@ protocol relationship never imports Python or discovers an interpreter.
   `packages/libcad` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
-  finish, base colour, opacity). A DXF is its file's bytes too, drawn in the page by the same core
-  (`lib/drawing2d/drawingDocument.js`). The page reads nothing beside the document but its version and what only a
+  finish, base colour, opacity). A DXF is its file's bytes too, its drawing made by the same core
+  (`lib/drawing2d/drawingDocument.js`): a backend that makes pieces makes it, else the page does. The page reads nothing beside the document but its version and what only a
   live engine knows of it (whether each parameter can be written back). A
   document ships no code, and no adjacent file is discovered or fetched. The code in this package must be
   writable against exactly those inputs. The engine document's scene
@@ -165,8 +165,8 @@ src/
                    #   resolved with no engine and its meshes read, loadRobot.js;
                    #   the robot parts and scene builder, played by
                    #   common/articulation),
-                   #   drawing2d/ (a DXF's drawing, read by the view core
-                   #   in a Worker and kept by its file's digest ->
+                   #   drawing2d/ (a DXF's drawing, read from its backend
+                   #   or by the view core in a Worker ->
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
                    #   kicad/ (a KiCad board's and schematic's plot payload made in
@@ -306,8 +306,10 @@ that makes pieces makes at the page's first pick in the part) as its buffer is, 
 its ordinal (`derivedId`). The file is read and the core opened only at the first piece nothing holds, at an
 element's facts of a document no backend makes, or at an export, which needs the document: a document whose every piece is held is on screen without its file being read, and one read again meshes
 nothing it meshed before. A DXF is read alike
-(`loadDrawingDocument(document, { core })`): its own file's `read`, then the core opens it in an instance of its own (`cad_open_dxf`, its
-budget the module's for a DXF's read) and answers its drawing (`cad_drawing`, schema 4), and lets it go. An element's facts are asked
+(`loadDrawingDocument(document, { core })`): its drawing (`cad_drawing`, schema 4) read from a backend that makes
+pieces (kind `drawing`, of its file's version), which opens nothing in the page; else its own file's `read`, then the
+core opens it in an instance of its own (`cad_open_dxf`, its budget the module's for a DXF's read) and answers its
+drawing, and lets it go. An element's facts are asked
 when a person asks (the document's `facts(key, kind, ordinal)`): of the backend that made the document, its part's
 table read once; else of the core. The
 core runs in Workers (`libcad.js`): the first holds every open document and answers picks; a document's parts
@@ -334,7 +336,7 @@ else a digest of its files' paths and versions), its id (`id`, else one made of 
 file's bytes, a copy of its own each time, each read from the set once; nothing changes after (no `watch`), and a
 kernel document's exports are the page's (`exports`, written by the view core). `files` maps paths to bytes or Blobs;
 `read(path)` answers a path's bytes or null, `list()` its paths where it can. Its files, by kind: a kernel file (a
-STEP, an `.xbf`) and a DXF alone, read by the view core (a kernel file's exports the page's, its parameters read only);
+STEP, an `.xbf`) and a DXF alone, read by the view core where no backend makes their pieces (a kernel file's exports the page's, its parameters read only);
 a mesh file (an STL, a GLB, a 3MF) and the files beside it a GLB names; a robot description (a URDF, an SRDF), the
 description and every file the resolver reads of it (its paired URDF, a `package.xml`), each mesh file it names and
 the files beside a GLB it names, which the page resolves (below), found by resolving it once as it opens (a set that

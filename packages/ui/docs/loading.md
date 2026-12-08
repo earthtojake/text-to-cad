@@ -47,7 +47,9 @@ its parts spread over the core's Workers; the file is read and the core opened o
 whose every piece is held is shown without its file being read. The viewport reads "Reading model", then "Loading geometry" with
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).
 Every part is drawn at the engine's tessellation, by the engine's rule (the core's `cad_mesh`). A DXF is opened the
-same way and drawn by the same core (`cad_drawing`, core's `lib/drawing2d/drawingDocument.js`); the viewport reads "Reading drawing". What the
+same way (core's `lib/drawing2d/drawingDocument.js`): an engine's drawing read from the viewer's store, which a process
+of the viewer's own makes of the file's version where it holds none, any other drawn by the same core
+(`cad_drawing`); the viewport reads "Reading drawing". What the
 kernel measures of an element is asked when a person asks (the document's `facts`: of an engine's document, its
 part's whole table read from the viewer's store at the first pick in the part, which its reader makes; else of the
 core), never

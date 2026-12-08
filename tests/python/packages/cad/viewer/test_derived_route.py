@@ -350,6 +350,50 @@ class MadeOnAMissTestCase(unittest.TestCase):
                              "a version the file is no longer in makes nothing")
             self.assertEqual(self.served.app._maker.started, started)
 
+    def test_a_dxf_s_drawing_is_drawn_by_a_process_of_its_own_and_answered(self) -> None:
+        import ezdxf
+
+        import cad._libcad
+        from cad._engine.mesh_format import TESSELLATION
+
+        path = self.served.base / "plan.dxf"
+        drawing = ezdxf.new()
+        drawing.modelspace().add_lwpolyline([(-10, -6), (10, -6), (10, 6), (-10, 6)], close=True,
+                                            dxfattribs={"layer": "OUTLINE"})
+        drawing.saveas(path)
+        status, _headers, body = self.served.request("GET", f"/api/documents?path={quote(str(path))}", guard=False)
+        self.assertEqual(status, 200, body[:300])
+        read = json.loads(body)
+        ident, version = read["id"], read["files"][0]["version"]
+        with cad._libcad.open(path.read_bytes(), format="dxf") as document:
+            expected = document.drawing()
+        named = f"dxf:{version}:plan"
+        self.assertEqual(self.made("drawing", [named, f"dxf:{version}:other"], ident, version), [expected, None])
+        self.assertEqual(self.served.held("drawing", [named]), [expected], "kept")
+        self.assertEqual(json.loads(expected)["schemaVersion"], 4)
+        # Nothing else is a DXF's: no structure, no mesh, and nothing made for them.
+        maker = self.served.app._maker
+        started = maker.started
+        self.assertEqual(self.made("structure", [f"xbf:{version}:plan"], ident, version), [None])
+        self.assertEqual(self.made("mesh", [f"{'0' * 32}@{TESSELLATION}"], ident, version), [None])
+        self.assertEqual(maker.started, started)
+        # One libcad does not read as a DXF is a 422 saying so.
+        broken = self.served.base / "broken.dxf"
+        broken.write_bytes(b"0\nSECTION\n2\nENTITIES\n0\nLINE\n10\nnot a number\n")
+        status, _headers, body = self.served.request("GET", f"/api/documents?path={quote(str(broken))}", guard=False)
+        read = json.loads(body)
+        import time
+
+        until = time.monotonic() + 120
+        while True:
+            status, _headers, body = self.ask("drawing", [f"dxf:{read['files'][0]['version']}:broken"], read["id"],
+                                              read["files"][0]["version"])
+            if status != 200:
+                break
+            self.assertEqual(pieces(body, 1), [derived.LATER], "a drawing libcad refuses is never answered as none")
+            self.assertLess(time.monotonic(), until)
+        self.assertEqual(status, 422, body[:300])
+
     def test_a_document_its_reader_cannot_read_is_a_422_saying_why(self) -> None:
         import time
 

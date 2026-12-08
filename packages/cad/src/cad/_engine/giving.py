@@ -194,6 +194,22 @@ def kept_structure(ident: str) -> str:
     return f"structure/{made_by}/{ident}"
 
 
+def drawing_id(path: str | os.PathLike, version: str) -> str:
+    """What a page names the drawing of the DXF at ``path`` by, the file in state ``version`` (``ids.stamp``):
+    ``dxf:<version>:<stem>``, as it names a document's structure (``structure_id``)."""
+    return f"dxf:{version}:{Path(path).stem}"
+
+
+def kept_drawing(ident: str) -> str:
+    """The name the drawing a page names ``ident`` (``drawing_id``) is kept by in a reader's folder
+    (``reading``'s ``drawn``): under the build of libcad that drew it (``stills._library``: a wheel's sources' digest,
+    a checkout's library's size and time), which no number of its own names."""
+    from cad._engine.render.stills import _library
+
+    made_by = hashlib.blake2b(json.dumps(["drawing"] + _library()).encode("utf-8"), digest_size=8).hexdigest()
+    return f"drawing/{made_by}/{ident}"
+
+
 def kept_elements(key: str) -> str:
     """The name the whole element table of the part whose mesh is kept by ``key`` (``serve._kept_by``) is kept by in a
     reader's folder (``holding``'s ``pieces``): under the rules facts are made by (``mesh_format.FACTS_VERSION``), and

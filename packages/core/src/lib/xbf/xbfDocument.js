@@ -58,13 +58,15 @@ export function xbfStem(name) {
  * The names a page asks a server for each piece of a kernel document by: a document's structure by its format, its
  * file's version (`CadDocumentFile.version`) and the stem it is read under (`xbfStem`); a part's mesh, and its whole
  * element table, by its geometry key and the tessellation it was made at; an element's facts by its part's key, their
- * kind and the element's ordinal. Every server of them names them alike (`lib/xbf/derived-wire.json` holds every one
+ * kind and the element's ordinal; a DXF's drawing as a structure, by its file's version and stem. Every server of
+ * them names them alike (`lib/xbf/derived-wire.json` holds every one
  * to these).
  */
 export const derivedId = {
   structure: (format, version, stem) => `${format}:${version}:${stem}`,
   mesh: (key, tessellation) => `${key}@${tessellation}`,
   elements: (key, tessellation) => `${key}@${tessellation}`,
+  drawing: (version, stem) => `dxf:${version}:${stem}`,
   fact: (key, kind, ordinal) => `${key}/${kind}/${Number(ordinal)}`,
 };
 
