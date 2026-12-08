@@ -293,21 +293,23 @@ def credential(origin: str, *, timeout: float | None = None, now: Callable[[], f
 
 def request(method: str, path: str, *, origin: str | None = None, body: Any = None, data: bytes | None = None,
             headers: dict[str, str] | None = None, timeout: float | None = None,
-            sleep: Callable[[float], None] = time.sleep, now: Callable[[], float] = time.time) -> Answer:
-    """A request of the API as the signed-in account: ``path`` under ``<origin>/v1``, JSON (``body``) or bytes
-    (``data``, with their ``headers``) sent (``call``)."""
+            sleep: Callable[[float], None] = time.sleep, now: Callable[[], float] = time.time,
+            under: str = "/v1") -> Answer:
+    """A request of the remote as the signed-in account: ``path`` under ``<origin>/v1``, the account's own routes, or
+    under another root of it (``under``: ``/api``, the documents' API), JSON (``body``) or bytes (``data``, with their
+    ``headers``) sent (``call``)."""
     from cad._state.services import remote_url
 
     origin = origin or remote_url()
     given = credential(origin, timeout=timeout, now=now)
     sent = {"body": body, "data": data, "headers": headers, "timeout": timeout, "sleep": sleep}
-    answer = call(origin, method, f"/v1{path}", token=given.token, **sent)
+    answer = call(origin, method, f"{under}{path}", token=given.token, **sent)
     if answer.status != 401:
         return answer
     if given.kind == "env":
         raise token_refused(origin)
     token = _refreshed(origin, given.token, timeout, now)
-    answer = call(origin, method, f"/v1{path}", token=token, **sent)
+    answer = call(origin, method, f"{under}{path}", token=token, **sent)
     if answer.status == 401:
         kept.drop_tokens(origin)
         raise signin_required(origin, f"the sign-in to {host(origin)} has ended: cad login")

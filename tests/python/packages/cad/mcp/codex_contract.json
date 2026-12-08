@@ -548,6 +548,14 @@
    "name": "cad_delete"
   },
   {
+   "catalogue": "local",
+   "name": "cad_push"
+  },
+  {
+   "catalogue": "local",
+   "name": "cad_clone"
+  },
+  {
    "_meta": {
     "ui": {
      "visibility": [

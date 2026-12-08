@@ -1,5 +1,7 @@
 """``cad delete PATH [--json]``: what this computer keeps of a file, or of a project, forgotten -- and nothing of the
-person's deleted: the file, and every file in a project's folder, stays exactly as it is.
+person's deleted: the file, and every file in a project's folder, stays exactly as it is. ``cad delete LINK [--yes]
+[--json]``: the account's document on the remote deleted (below). A path is this computer's; a link is the
+remote's.
 
 ``PATH`` is a file the home lists (``cad list``), there or gone, or a project's own folder (``home.forget``):
 
@@ -7,15 +9,26 @@ person's deleted: the file, and every file in a project's folder, stays exactly 
   whole (its star, when a page opened it, and this computer's record of what it is on a remote and of the link a
   clone took it from; the remote keeps its own), the ids its builds said go with it, so no read lists it again until
   a run writes it again, and so does the cache's folder of it (its count and picture, its kept checks, a board's kept
-  exports, where the files of its last push live). What is kept by a part's geometry, not by the file, stays for
+  exports). What is kept by a part's geometry, not by the file, stays for
   ``cad cache prune``. A file in a project's folder is listed there still, as the disk is; a page that opens it, a
   star or a run makes it known again.
 - **a project's folder** is the home's Remove from CAD: the project forgotten, nothing in its folder changed, its
   files standalone again and in Recents as before.
 
 Any other path names nothing this computer knows (``not_found``, exit 2): a file the library has no entry of, a
-folder that is no project's own (one inside a project is that project's to list, never one to forget). A link is no
-path, and is refused by name (``invalid_argument``).
+folder that is no project's own (one inside a project is that project's to list, never one to forget).
+
+``LINK`` is a document's link (``<origin>/p/<id>``, as ``cad push`` and ``cad list --remote`` print it): the
+signed-in account's document of it is deleted there (``DELETE /api/documents/<id>``, ``sharing.Account.delete``),
+with its link, for anyone it was shared with too, and it cannot be undone. So it is read first and said -- its name
+in the account, its link, whether it is shared -- and then asked, as every command that destroys asks
+(``cad._cli.consent``): at a terminal the question, and elsewhere (an agent, a pipe, ``--json``) nothing without
+``--yes``: ``confirmation_required``, exit 2, naming the same command with ``--yes``, which whoever runs it passes
+once the person has said yes. No file of this computer's is touched: the file it was pushed from, or a clone of it,
+stays, and a push of it makes a new document. A link that names no document of the account's is ``not_found`` (one
+shared by another account is its owner's to delete); any other text with ``://`` in it is no link cad delete takes
+(``invalid_argument``). ``--json``: ``{"ok": true, "deleted": "document", "remote", "id", "link", "name", "shared",
+"copy": <this computer's copy of it, or null>}``.
 
 The viewer that runs forgets it for the command (``{"op": "forget"}``), as it keeps a push for ``cad push``: so a
 shell whose sandbox may not write cad's folders needs no permission, what that viewer holds of the file goes too, and
@@ -37,7 +50,8 @@ from collections.abc import Sequence
 from typing import Any
 
 DEFAULT_PROG = "cad delete"
-SUMMARY = "forget a file or a project on this computer; the file itself is never touched"
+SUMMARY = ("forget a file or a project on this computer (the file itself is never touched), or delete your "
+           "cad.fun document by its link")
 # How long the viewer may take to forget: one that never answers is not waited on.
 VIEWER_SECONDS = 10.0
 
@@ -51,9 +65,17 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
                     "every file in a project's folder, stays exactly as it is. A file leaves the home's Recents and "
                     "Starred, with its star and this computer's record of where it was pushed, and what the cache "
                     "kept of it (its picture and count, its kept checks) is dropped; a project's folder is forgotten "
-                    "as a project, its files in Recents as before.")
-    parser.add_argument("source", metavar="PATH",
-                        help="a file the home lists (cad list), there or gone, or a project's own folder")
+                    "as a project, its files in Recents as before. Given a document's link "
+                    "(https://cad.fun/p/<id>, as cad push and cad list --remote print it), it deletes that "
+                    "document of your account's on cad.fun instead, with its link, for anyone it was shared with "
+                    "too: that cannot be undone, so it asks first, and where nobody can be asked it does nothing "
+                    "without --yes. No file of this computer's is touched by either.")
+    parser.add_argument("source", metavar="PATH|LINK",
+                        help="a file the home lists (cad list), there or gone, or a project's own folder; or a "
+                             "document's link, to delete it from your account")
+    from cad._cli.consent import add_yes
+
+    add_yes(parser, "delete the account's document a LINK names")
     parser.add_argument("--json", action="store_true", help="what was forgotten (or the failure) as one JSON object")
     return parser
 
@@ -89,7 +111,15 @@ def text(found: dict[str, Any]) -> str:
         said.append("what the cache kept of it dropped")
     remotes = sorted(found.get("remote") or {})
     if remotes:
-        said.append(f"this computer's record of its push to {' and '.join(remotes)} too (the file there stays)")
+        from cad._engine.ids import is_id
+        from cad._share import sharing
+
+        # Its link where the record holds the document's id (a build before this protocol kept another).
+        links = [sharing.Link(origin, found["remote"][origin]["id"]).view for origin in remotes
+                 if isinstance(found["remote"][origin], dict) and is_id(found["remote"][origin].get("id"))]
+        said.append(f"this computer's record of its push to {' and '.join(remotes)} too (the document there stays"
+                    + (f": `cad delete {links[0]}` deletes it, and until then a push of the file under the same "
+                       "name is its next version" if len(links) == 1 else "") + ")")
     if found.get("origin"):
         said.append("where it was cloned from too")
     if row["project"] is not None:
@@ -97,15 +127,92 @@ def text(found: dict[str, Any]) -> str:
     return ", ".join(said) + ("; no file is there now" if row["gone"] else "; the file itself is untouched")
 
 
+def document(named: str, *, yes: bool, as_json: bool, command: str) -> dict[str, Any]:
+    """The account's document the link ``named`` names deleted on its remote (the module), once the person has said
+    yes (``consent.confirm``): what was deleted. ``Failure`` for a text that is no document's link, a link that names
+    no document of the account's, no sign-in, no yes, and in the remote's words where it refuses or does not
+    answer."""
+    from cad._account import client
+    from cad._cli.consent import confirm
+    from cad._cli.errors import Failure
+    from cad._share import sharing
+
+    link = sharing.link_of(named)
+    if link is None:
+        raise Failure(f"{named} is no document's link (<origin>/p/<id>) and no path: cad delete forgets a file or a "
+                      "project of this computer by its path, and deletes a document of your account's by its link",
+                      "invalid_argument")
+    host = client.host(link.origin)
+    account = sharing.Account(link.origin)
+    try:
+        try:
+            read = account.read(link.id)
+        except sharing.Refused as refusal:
+            if refusal.status != 404:
+                raise
+            read = {}
+        name = read.get("location")
+        if not isinstance(name, str) or not name:
+            # Its owner alone reads where a document is in the account: no such read, no document of this account's.
+            raise Failure(f"{link.view} names no document of this account's on {host}"
+                          + (": it is another account's, shared by its link, and its owner's to delete" if read
+                             else ": `cad list --remote` lists them"), "not_found")
+        shared = read.get("shared") is True
+        confirm(f"deleting {name} ({link.view}) from {host}, which cannot be undone,",
+                f"Delete it from {host}? This cannot be undone", yes=yes, as_json=as_json, command=command,
+                preview=[f"{link.view} is your document {name} on {host}"
+                         + (", shared: anyone with the link opens it" if shared else ", which only you open") + ".",
+                         "Deleting it removes it from your account and ends its link"
+                         + (" for everyone it was shared with" if shared else "")
+                         + "; no file of this computer's is touched."])
+        try:
+            account.delete(link.id)
+        except sharing.Refused as refusal:
+            if refusal.status != 404:
+                raise
+            raise Failure(f"{link.view} was deleted already", "not_found") from None
+    except sharing.Refused as refusal:
+        raise Failure(f"{host} refused {refusal.what} ({refusal.status}): {refusal.error}"
+                      + (f"; {refusal.hint}" if refusal.hint else "")) from None
+    except (sharing.Unreachable, client.Unreachable) as error:
+        from cad._cli.push import _unreached
+
+        raise Failure(_unreached(link.origin, error)) from None
+    try:
+        copy = sharing.copy_of(link)
+    except (sharing.NoCopy, OSError):
+        copy = None
+    return {"deleted": "document", "remote": link.origin, "id": link.id, "link": link.view, "name": name,
+            "shared": shared, "copy": copy}
+
+
+def document_text(found: dict[str, Any]) -> str:
+    """What was deleted on the remote, in one line, and that this computer's files are untouched."""
+    from cad._account import client
+
+    return (f"deleted {found['name']} from {client.host(found['remote'])}: {found['link']} opens nothing now"
+            + (", for anyone it was shared with too" if found["shared"] else "")
+            + (f"; this computer's copy, {found['copy']}, is untouched, and a push of it makes a new document"
+               if found["copy"] else "; no file of this computer's was touched"))
+
+
 def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     from cad._cli.errors import Failure, write
 
-    args = build_parser(prog).parse_args(list(sys.argv[1:] if argv is None else argv))
+    words = list(sys.argv[1:] if argv is None else argv)
+    args = build_parser(prog).parse_args(words)
     named = args.source
     try:
         if "://" in named:
-            raise Failure(f"{named} is a link, not a path: cad delete forgets a file or a project of this computer, "
-                          "by its path", "invalid_argument")
+            from cad._cli.consent import retry
+
+            found = document(named, yes=args.yes, as_json=args.json, command=retry(prog, words))
+            print(json.dumps({"ok": True, **found}, ensure_ascii=False, separators=(",", ":")) if args.json
+                  else document_text(found))
+            return 0
+        if args.yes:
+            raise Failure("--yes is the person's yes to deleting an account's document, by its link: forgetting a "
+                          "path asks nothing, and deletes nothing", "usage")
         path = os.path.abspath(os.path.expanduser(named))
         try:
             found = forgotten(path)

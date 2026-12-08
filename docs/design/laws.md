@@ -53,11 +53,13 @@ makes an edit cost what it changed, documents and their exports, kinematics and 
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
 launcher for the viewer’s one page, every document at `/p/<id>`, every file read by its absolute path, a folder opened
 as a project; `cad list`: what its home lists of this computer, read with no viewer; `cad delete PATH`: what this
-computer keeps of a file or of a project forgotten, no file touched); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
-the file with the assets its viewing reads, uploaded to the remote as a revision of the account's file, and with
-`--share` its link, which the hosted viewer reads as the viewer does, and of a model, unless `--no-source`, the source
-its build record names, which no page reads; `cad clone`: a link's files and source written into a folder, nothing
-run); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
+computer keeps of a file or of a project forgotten, no file touched); a file published to the account's remote and
+shared for anyone with its link to open and to download (`cad push`: the file with the assets its viewing reads,
+uploaded to the remote as the next version of the account's document of its name, which the hosted viewer reads as
+the viewer does, and with `--share` readable by anyone with the document's link, and of a model, unless
+`--no-source`, the source its build record names, which no page reads; `cad clone`: a link's files and source written
+into a folder, nothing run; `cad list --remote`: the account's documents, listed as this computer's are; `cad delete
+LINK`: one of them deleted, asked first); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
 stdio by a process of its own, which reads documents as the viewer does); the URDF and SRDF checks; a MuJoCo model's
 check (`cad mujoco check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
 document's manufacturing check (`cad dfm FILE --process cnc|sheet|molding|printing`:
@@ -136,8 +138,7 @@ renumbers the list and every citation in the same change.
    the user's own, the same whatever release runs: state (settings and the library (the project folders, and the
    files a person opened, starred, built, shared or imported); never geometry or source),
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
-   as it is, where each file of a pushed file's last push lives on the remote (`stored.json`, a file of any
-   kind) and where the service keeps its files, bytecode and the environments it
+   as it is, and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
    folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file is
    forgotten when a person says so (`cad delete PATH`: its entry of the library, the ids its builds said, its folder
@@ -261,8 +262,9 @@ renumbers the list and every citation in the same change.
     build or tool call waits on them. The update waits for them instead: for no `cad` command running
     and no viewer page in view. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`; `cad
-    push`, which uploads a file to the account's remote, and `cad clone`, which downloads a link's files
-    from it, each failing loudly, in one line, where the network does not reach it) and the first fetch of
+    push`, which uploads a file to the account's remote, `cad clone`, which downloads a link's files
+    from it, `cad list --remote`, which lists the account's documents there, and `cad delete LINK`, which deletes
+    one, each failing loudly, in one line, where the network does not reach it) and the first fetch of
     an integration's environment, which says so in a line. The
     pages load nothing from the internet (the viewer service's **cad's own update** and **Telemetry**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
@@ -293,8 +295,10 @@ renumbers the list and every citation in the same change.
     snapshot`, `cad dfm`, `cad fea`; a tool's check, its integration's: `cad kicad drc`), with no function of the
     library (**Operation**); a name the library had for one answers in one line that names the command. Serving,
     what runs (`cad status`) and stopping it (`cad stop`) are commands only too. What the viewer's home lists is
-    read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers), and what it
-    keeps of a file is forgotten by the command alone (`cad delete`), which deletes nothing. Every successful build reports
+    read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers; `cad list
+    --remote` prints the account's home on the remote, the same read's answer, the same way), and what it
+    keeps of a file is forgotten by the command alone (`cad delete PATH`), which deletes nothing; a document of the
+    account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
     its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
@@ -302,17 +306,17 @@ renumbers the list and every citation in the same change.
     a path or runs code on its own: a script edited and not run changes nothing it holds or says. One case
     reads a script outside a run and starts a build, and only when a page asks: its preview of values.
     And one looks at a model's code outside a run and builds nothing: `cad push`, in its own process, never
-    the engine's, sends the model's `.xbf` alone, as its last run made it, and of the script and modules its
+    the engine's, sends the model's `.xbf` as its last run made it, and of the script and modules its
     build closure names reads only their times, to say those modified since that `.xbf` was written (or since
     the model's last run in its worker, where that is later: a run that takes the `.xbf` whole writes nothing),
-    naming the run that makes the model again. A worker pushes each document its run wrote on to its file's
+    naming the build that makes the model again. A worker pushes each document its run wrote on to its file's
     reader, which takes it only as the version its file is. A file document is the disk by definition and is
     read again when its bytes change. A project's page lists its folder, which is the disk's too, and reads no file of it.
     *Pressure-test*: build a model, then edit its script, its modules and the files its bodies read
     without running it: every page, command and tool answers as before the edit, and no worker has opened
     a file of the model's code since its run, but a page's preview, which reads the script and refuses
     since it changed (`script_changed`), and `cad push` of its `.xbf`, which
-    pushes the `.xbf` as the run made it and says the code changed since, naming `cad run SCRIPT`.
+    pushes the `.xbf` as the run made it and says the code changed since, naming the `cad build` of its script.
 22. **One table names every document type and integration.** *The package.* The registry
     (`cad.registry`) is the single source for every layer: each type's id, extensions, MIME type, view,
     content and operations, with the integration each needs; each integration's name, extra, process
@@ -393,7 +397,7 @@ renumbers the list and every citation in the same change.
 `cad inspect` reads existing files -- a model's document is its `.xbf` (`cad inspect arm.xbf`) -- by the file's
 reader, one process per document file that holds it between its versions
 (else in its own process, the same answers), with no viewer service and no build's worker; it takes a
-share's link too, for this computer's copy of it (the design page **Sharing**). It never executes source to obtain a
+document's link too, for this computer's copy of it (the design page **Sharing**). It never executes source to obtain a
 missing model or writes its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,

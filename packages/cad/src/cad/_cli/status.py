@@ -69,8 +69,8 @@ def account_text(found: dict[str, Any], why: str | None) -> str:
 
 
 def sharing_text(found: dict[str, Any]) -> str:
-    """``cad status``'s sharing line (``cad._share.sharing.settings``): whether ``cad push --share`` and ``cad run
-    --share`` share here -- off by the share setting, or on, agreed to or with the first share's yes still to give."""
+    """``cad status``'s sharing line (``cad._share.sharing.settings``): whether ``cad push --share`` shares here -- off
+    by the share setting, or on, agreed to or with the first share's yes still to give."""
     if not found.get("on"):
         return "sharing   off on this computer (the viewer's share setting turns it on)"
     if not found.get("agreed"):

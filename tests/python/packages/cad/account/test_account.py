@@ -2,7 +2,10 @@
 or kept pending and finished by the next one; the tokens in the keychain, else in ``account.json``; a refresh before
 an access token expires and after one is refused; ``cad logout``; ``CAD_TOKEN``; the ``remote`` setting; the origin a
 credential goes to (``CAD_TOKEN`` the configured remote's alone, a sign-in its own origin's, none over plain http to
-another computer, none along a redirect to another origin); and ``cad status``'s account line, bounded in time. Against a stand-in remote (``remote_stub``) and a keychain in memory.
+another computer, none along a redirect to another origin); and ``cad status``'s account line, bounded in time.
+Against a stand-in for the remote's sign-in (``remote_stub``), which a test steers (a code that expires, a person who
+answers late, a remote that is slow), and a keychain in memory; and once through, against the service itself
+(``remote_service``): the sign-in it gives is the one the account's commands use.
 """
 
 from __future__ import annotations
@@ -22,7 +25,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.packages.cad import remote_stub
+from tests.python.packages.cad import remote_service, remote_stub
 from tests.python.support.paths import add_sources
 
 add_sources()
@@ -83,7 +86,7 @@ def answered(argv: tuple[str, ...], code: int = 0) -> dict[str, Any]:
 
 class Recorder:
     """A server on 127.0.0.1 that keeps each request's path and headers (``seen``), and answers a path ``moves`` names
-    with a 302 to where it names, any other with the account, as JSON (a zip's route reads it as its bytes)."""
+    with a 302 to where it names, any other with the account, as JSON (a file's route reads it as its bytes)."""
 
     def __init__(self, cleanup: Any) -> None:
         self.seen: list[tuple[str, dict[str, str]]] = []
@@ -436,18 +439,22 @@ class TheCredentialsOrigin(_Signing):
         from cad._share import sharing
 
         remote, other = Recorder(self.addCleanup), Recorder(self.addCleanup)
-        ident = "D" * 22
+        file = "/api/documents/0a1b2c3d-0000-4000-8000-00000000000d/file?name=a.stl"
         remote.moves = {"/v1/away": f"{other.url}/v1/account", "/v1/here": f"{remote.url}/v1/account",
-                        f"/v1/documents/{ident}/zip": f"{other.url}/stored/{ident}.zip",
-                        "/v1/round": f"{other.url}/back"}
+                        file: f"{other.url}/stored/a.stl?signed=1", "/v1/round": f"{other.url}/back"}
         other.moves = {"/back": f"{remote.url}/v1/account"}
         for path in ("/v1/away", "/v1/here", "/v1/round"):
             self.assertEqual(200, client.call(remote.url, "GET", path, token="tok").status)
-        self.assertEqual(sharing.download(sharing.Link(remote.url, "document", ident), io.BytesIO(), token="tok"), "")
+        # A clone's read of a file: the remote redirects to a link that reads its bytes, which is the credential there.
+        data = json.dumps(remote_stub.ACCOUNT).encode()
+        target = self.root / "a.stl"
+        sharing._fetched(remote.url + file, target, sharing.Entry("a.stl", len(data), remote_stub.sha(data)), "tok",
+                         None)
+        self.assertEqual(target.read_bytes(), data)
         self.assertEqual([("/v1/away", "Bearer tok"), ("/v1/here", "Bearer tok"), ("/v1/account", "Bearer tok"),
-                          ("/v1/round", "Bearer tok"), ("/v1/account", None),
-                          (f"/v1/documents/{ident}/zip", "Bearer tok")], remote.authorizations())
-        self.assertEqual([("/v1/account", None), ("/back", None), (f"/stored/{ident}.zip", None)],
+                          ("/v1/round", "Bearer tok"), ("/v1/account", None), (file, "Bearer tok")],
+                         remote.authorizations())
+        self.assertEqual([("/v1/account", None), ("/back", None), ("/stored/a.stl?signed=1", None)],
                          other.authorizations())
         # Over loopback by its other name, ``localhost``, the same server is another origin.
         remote.seen.clear()
@@ -499,6 +506,99 @@ class StatusLine(_Signing):
                           "email": "ada@example.com", "via": "github",
                           "usage": {"plan": "free", "limits": remote_stub.ACCOUNT["limits"],
                                     "usage": remote_stub.ACCOUNT["usage"]}}, found)
+
+
+class TheService(unittest.TestCase):
+    """The commands against the service itself, in this process (``remote_service``): the device flow it answers, the
+    account it names, the pair it rotates and the token it revokes. A person allows the sign-in at its device page,
+    in a browser signed in to their account."""
+
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.root = Path(scratch.name)
+        self.remote = remote_service.start(self.addCleanup)
+        environ = mock.patch.dict(os.environ, {
+            "CAD_STATE_DIR": str(self.root / "state"), "CAD_RUNTIME_DIR": str(self.root / "runtime"),
+            "CAD_CACHE_DIR": str(self.root / "cache"), "CAD_REMOTE_URL": self.remote.url, "CAD_TELEMETRY": "0",
+            "CAD_UPDATE_CHECK": "0", **NO_PROXY})
+        environ.start()
+        self.addCleanup(environ.stop)
+        os.environ.pop("CAD_TOKEN", None)
+        before = keyring.get_keyring()
+        keyring.set_keyring(keyring.backends.fail.Keyring())
+        self.addCleanup(keyring.set_keyring, before)
+        self.host = client.host(self.remote.url)
+
+    def kept(self) -> dict[str, Any]:
+        return json.loads((self.root / "state" / tokens.FILE).read_text(encoding="utf-8"))
+
+    def sign_in(self, name: str = "ada") -> str:
+        """``cad login`` where no one waits, the person's allowing it at the device page, and the ``cad login`` that
+        finishes it: the account."""
+        first = answered(("login", "--json"))
+        self.assertEqual((first["pending"], first["remote"]), (True, self.remote.url))
+        code = first["signin"]["code"]
+        self.assertEqual(first["signin"]["url"], f"{self.remote.url}/device?code={code}")
+        account = self.remote.service.account(name)
+        self.remote.allow(code, account)
+        self.remote.service.clock.now += 10  # the interval the service asks between two asks has passed
+        done = answered(("login", "--json"))
+        self.assertEqual((done["ok"], done.get("pending"), done["remote"]), (True, None, self.remote.url))
+        return account
+
+    def test_a_sign_in_is_the_accounts_and_its_token_reads_and_changes_what_the_account_holds(self) -> None:
+        from cad._share import sharing
+
+        account = self.sign_in()
+        record = self.kept()[self.remote.url]
+        self.assertEqual((record["store"], record["account"]["id"], record["account"]["email"]),
+                         ("file", account, "ada@example.com"))
+        self.assertEqual(client.request("GET", "/account").body["id"], account)
+        found = answered(("status", "--json"))["account"]
+        self.assertEqual((found["signedIn"], found["id"], found["email"], found["remote"]),
+                         (True, account, "ada@example.com", self.remote.url))
+        # The service says who the account is and how it signs in, and no plan or usage: it has no quotas.
+        self.assertEqual(found["usage"], {"plan": None, "limits": None, "usage": None})
+        code, said, err = run("status")
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"\naccount   ada@example.com (GitHub) at {self.remote.url}\n", said)
+        # The sign-in's scopes are a push's and a clone's: the account's home reads, and a document commits.
+        self.assertEqual(sharing.Account(self.remote.url).home("recents", "")["rows"], [])
+        source = self.root / "a.stl"
+        source.write_bytes(b"solid a\nendsolid a\n")
+        pushed = sharing.push(sharing.Account(self.remote.url), "a.stl", sharing.file_sources(str(source), "stl"))
+        self.assertEqual([row["id"] for row in answered(("list", "--remote", "--json"))["rows"]], [pushed.read["id"]])
+
+    def test_an_access_token_that_ran_out_is_refreshed_the_pair_rotated_and_logout_revokes_it(self) -> None:
+        self.sign_in()
+        first = self.kept()[self.remote.url]["tokens"]
+        # Past its time as this computer keeps it: the next request refreshes first, and the service rotates the pair.
+        kept = self.kept()
+        kept[self.remote.url]["tokens"]["expires"] = "2000-01-01T00:00:00Z"
+        (self.root / "state" / tokens.FILE).write_text(json.dumps(kept), encoding="utf-8")
+        self.remote.clear()
+        self.assertEqual(client.request("GET", "/account").status, 200)
+        self.assertEqual(self.remote.paths(), [("POST", "/oauth/token"), ("GET", "/v1/account")])
+        second = self.kept()[self.remote.url]["tokens"]
+        self.assertNotIn(first["access"], (second["access"],))
+        self.assertNotEqual(first["refresh"], second["refresh"])
+        self.assertEqual(client.request("GET", "/home?place=recents", under="/api").status, 200)
+        code, said, _ = run("logout")
+        self.assertEqual((code, said), (0, f"Signed out of {self.host} (ada@example.com).\n"))
+        self.assertEqual(self.kept(), {})
+        # Revoked by the service's own judgement: neither the pair it gave last nor the one it rotated refreshes.
+        self.assertEqual([device.refresh(self.remote.url, each["refresh"]) for each in (second, first)], [None, None])
+        self.assertEqual(answered(("status", "--json"))["account"]["signedIn"], False)
+
+    def test_a_sign_in_denied_at_the_device_page_is_declined(self) -> None:
+        first = answered(("login", "--json"))
+        self.remote.allow(first["signin"]["code"], self.remote.service.account("ada"), "deny")
+        self.remote.service.clock.now += 10
+        code, _, err = run("login")
+        self.assertEqual(code, 1)
+        self.assertIn(f"the sign-in to {self.host} was denied", err)
+        self.assertNotIn(self.remote.url, self.kept())
 
 
 if __name__ == "__main__":

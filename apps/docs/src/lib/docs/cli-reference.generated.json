@@ -945,7 +945,7 @@
   },
   {
    "command": "cad clone",
-   "summary": "write a share's (or your own document's) files into a folder, running nothing",
+   "summary": "write a cad.fun document's files (your own, or one shared with you) into a folder, running nothing",
    "usage": "cad clone [--json] LINK [FOLDER]",
    "description": 96,
    "arguments": [
@@ -970,21 +970,28 @@
   },
   {
    "command": "cad delete",
-   "summary": "forget a file or a project on this computer; the file itself is never touched",
-   "usage": "cad delete [--json] PATH",
+   "summary": "forget a file or a project here, the file untouched; a link: delete that cad.fun document",
+   "usage": "cad delete [--yes] [--json] PATH|LINK",
    "description": 100,
    "arguments": [
     {
-     "name": "PATH",
+     "name": "PATH|LINK",
      "help": 101
     }
    ],
    "options": [
     {
      "flags": [
-      "--json"
+      "-y",
+      "--yes"
      ],
      "help": 102
+    },
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 103
     }
    ]
   },
@@ -992,48 +999,54 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the viewer; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 103,
+   "description": 104,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 104
+     "help": 105
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 105
+     "help": 106
     }
    ]
   },
   {
    "command": "cad list",
-   "summary": "what the viewer's home lists: recents, starred, projects or a project's folder",
-   "usage": "cad list [--search WORDS] [--json] [PLACE]",
-   "description": 106,
+   "summary": "what the viewer's home lists of this computer; --remote: of your cad.fun account",
+   "usage": "cad list [--remote] [--search WORDS] [--json] [PLACE]",
+   "description": 107,
    "arguments": [
     {
      "name": "PLACE",
-     "help": 107,
+     "help": 108,
      "optional": true
     }
    ],
    "options": [
     {
      "flags": [
+      "--remote"
+     ],
+     "help": 109
+    },
+    {
+     "flags": [
       "-q",
       "--search"
      ],
      "metavar": "WORDS",
-     "help": 108
+     "help": 110
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 109
+     "help": 111
     }
    ]
   },
@@ -1041,11 +1054,11 @@
    "command": "cad login",
    "summary": "sign in to cad.fun, by a code you allow in a browser",
    "usage": "cad login [--wait] [--json] [URL]",
-   "description": 110,
+   "description": 112,
    "arguments": [
     {
      "name": "URL",
-     "help": 111,
+     "help": 113,
      "optional": true
     }
    ],
@@ -1054,22 +1067,8 @@
      "flags": [
       "--wait"
      ],
-     "help": 112
+     "help": 114
     },
-    {
-     "flags": [
-      "--json"
-     ],
-     "help": 113
-    }
-   ]
-  },
-  {
-   "command": "cad logout",
-   "summary": "sign out of cad.fun, the token removed from this computer",
-   "usage": "cad logout [--json]",
-   "description": 114,
-   "options": [
     {
      "flags": [
       "--json"
@@ -1079,16 +1078,30 @@
    ]
   },
   {
+   "command": "cad logout",
+   "summary": "sign out of cad.fun, the token removed from this computer",
+   "usage": "cad logout [--json]",
+   "description": 116,
+   "options": [
+    {
+     "flags": [
+      "--json"
+     ],
+     "help": 117
+    }
+   ]
+  },
+  {
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 116
+   "description": 118
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 117,
+   "description": 119,
    "arguments": [
     {
      "name": "{install} ...",
@@ -1103,7 +1116,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 118
+   "description": 120
   },
   {
    "command": "cad plugin update",
@@ -1122,7 +1135,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 119,
+   "description": 121,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1137,13 +1150,13 @@
   },
   {
    "command": "cad push",
-   "summary": "upload a file (a model by its .xbf) to your cad.fun account; --share: a link anyone can open",
+   "summary": "upload a file (a model by its .xbf) to your cad.fun account; --share: anyone with its link can open it",
    "usage": "cad push [--name NAME] [--share] [--no-source] [--yes] [--json] FILE [FILE ...]",
-   "description": 120,
+   "description": 122,
    "arguments": [
     {
      "name": "FILE",
-     "help": 121,
+     "help": 123,
      "repeatable": true
     }
    ],
@@ -1153,26 +1166,26 @@
       "--name"
      ],
      "metavar": "NAME",
-     "help": 122
+     "help": 124
     },
     {
      "flags": [
       "--share"
      ],
-     "help": 123
+     "help": 125
     },
     {
      "flags": [
       "--no-source"
      ],
-     "help": 124
+     "help": 126
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 125
+     "help": 127
     },
     {
      "flags": [
@@ -1186,7 +1199,7 @@
    "command": "cad server",
    "summary": "kept for earlier releases: `cad server start` starts the viewer",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 126,
+   "description": 128,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -1202,14 +1215,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 127
+     "help": 129
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 128
+     "help": 130
     }
    ]
   },
@@ -1217,20 +1230,20 @@
    "command": "cad server start",
    "summary": "start the viewer where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 129,
+   "description": 131,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 130
+     "help": 132
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 131
+     "help": 133
     }
    ]
   },
@@ -1262,13 +1275,13 @@
    "command": "cad status",
    "summary": "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun",
    "usage": "cad status [--json]",
-   "description": 132,
+   "description": 134,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 133
+     "help": 135
     }
    ]
   },
@@ -1281,13 +1294,13 @@
      "flags": [
       "--workers"
      ],
-     "help": 134
+     "help": 136
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 135
+     "help": 137
     }
    ]
   },
@@ -1295,7 +1308,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 136,
+   "description": 138,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1312,7 +1325,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 137,
+   "description": 139,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1326,7 +1339,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 138,
+   "description": 140,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1343,11 +1356,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page, starting the viewer where it is not running",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 139,
+   "description": 141,
    "arguments": [
     {
      "name": "FILE",
-     "help": 140,
+     "help": 142,
      "optional": true,
      "repeatable": true
     }
@@ -1358,39 +1371,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 141
+     "help": 143
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 142
+     "help": 144
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 143
+     "help": 145
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 144
+     "help": 146
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 145
+     "help": 147
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 146
+     "help": 148
     }
    ]
   }
@@ -1492,18 +1505,20 @@
   "Remove what no file and no release of cad needs: environments made for other releases; the release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file no note names once unused for 30 days; past 1.0 GB, the parts' hulls used longest ago: about what the CAD kernel takes, each made again when next needed; the parts' meshes the stills and the viewer's pages keep of another reader, and past 1.0 GB those used longest ago. Where no update is underway, also cad's own releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved aside. What is in use stays: an environment a process runs from.",
   "one JSON document: by kind (environments, releases, gone, unused, hulls, parts, aside) the paths removed and the bytes freed, the bytes freed in all, what came of uv's cache (cleaned, busy, linked or null), and each path kept, of which kind, and why",
   "Remove all of cad's cache, and what prune removes; cad makes it again as it needs it. Refused while the viewer runs.",
-  "Write the files of a share, or of a document of your account's, into a folder, as `cad push` sent them: a model's .xbf, to open, inspect, measure and export, and its source where the link holds it, to build and edit: only the files its .xbf's build record names, byte for byte; a file document's file and the assets it draws from. A zip holding any other file (one the record does not name or of other bytes, a hidden file, an agent's settings or instructions, a file Python or a loader runs unread) is refused whole and nothing is written. A source is its author's code: any command run in that folder runs it, and its matching the record proves only that it is what the record, also its author's, names; read it before running anything there. LINK is a share's link (https://cad.fun/p/<id>), its files' link (<link>.zip) or your own document's (the same form, signed in). It runs nothing: it says what it wrote, the command that shows it and, of a model with its source, the one that builds it again. It adds the file to the library with the link it came from, so it is among the viewer's Recents and the link names it here wherever cad takes a document; a push of a clone of your own document commits to that document again, any other makes a file of its own. A share this computer pushed is not downloaded: it says where its file is, to work on it there, and writes nothing.",
-  "a share's link, its files' link (.zip) or your own document's link",
-  "where its files go: a folder not there yet, or an empty one (default: ./<its name>); not used for a share this computer pushed",
+  "Write the files of a document on cad.fun into a folder, as `cad push` sent them: your own, signed in, or one shared by its link, with no sign-in. A model's .xbf, to open, inspect, measure and export, and its source where the document holds it, to build and edit: only the files its .xbf's build record names, byte for byte; a file document's file and the assets it draws from. A document listing any other file (one the record does not name or of other bytes, a hidden file, an agent's settings or instructions, a file Python or a loader runs unread) is refused whole and nothing is written. A source is its author's code: any command run in that folder runs it, and its matching the record proves only that it is what the record, also its author's, names; read it before running anything there. LINK is the document's link (https://cad.fun/p/<id>). It runs nothing and builds nothing: it says what it wrote, the command that shows it and, of a model with its source, the `cad build` that builds it again. It adds the file to the library with the link it came from, so it is among the viewer's Recents and the link names it here wherever cad takes a document; a push of a clone of your own document commits to that document again.",
+  "a document's link: your own, or one shared with you",
+  "where its files go: a folder not there yet, or an empty one (default: ./<its file's name, less its suffix>)",
   "answer in one JSON object",
-  "Forget what this computer keeps of a file or of a project, and delete nothing: the file, and every file in a project's folder, stays exactly as it is. A file leaves the home's Recents and Starred, with its star and this computer's record of where it was pushed, and what the cache kept of it (its picture and count, its kept checks) is dropped; a project's folder is forgotten as a project, its files in Recents as before.",
-  "a file the home lists (cad list), there or gone, or a project's own folder",
+  "Forget what this computer keeps of a file or of a project, and delete nothing: the file, and every file in a project's folder, stays exactly as it is. A file leaves the home's Recents and Starred, with its star and this computer's record of where it was pushed, and what the cache kept of it (its picture and count, its kept checks) is dropped; a project's folder is forgotten as a project, its files in Recents as before. Given a document's link (https://cad.fun/p/<id>, as cad push and cad list --remote print it), it deletes that document of your account's on cad.fun instead, with its link, for anyone it was shared with too: that cannot be undone, so it asks first, and where nobody can be asked it does nothing without --yes. No file of this computer's is touched by either.",
+  "a file the home lists (cad list), there or gone, or a project's own folder; or a document's link, to delete it from your account",
+  "delete the account's document a LINK names without asking; where nobody can be asked (an agent, a pipe, --json) the command does nothing without it",
   "what was forgotten (or the failure) as one JSON object",
   "Report this cad: its release, its data and cache folders and what `cad cache prune` would free, the CAD kernel environment and the integrations', and the viewer. It changes nothing. Exit 1 when the CAD kernel is installed and does not load.",
   "the same report",
   "the report as one JSON document: each check's name, status (ok, info, warning, failed), detail and the lines under it",
-  "List what the viewer's home shows of this computer, a place at a time, read from the same files by the same code as the home's own read: no viewer is asked, and none is started. One row a line: a star where the file is starred, its name, its kind, when it changed and where it is.",
+  "List what the viewer's home shows of this computer, a place at a time, read from the same files by the same code as the home's own read: no viewer is asked, and none is started. One row a line: a star where the file is starred, its name, its kind, when it changed and where it is. --remote lists your cad.fun account's documents instead, the same way: each row's place is its link, which cad clone and cad delete take, then its name in the account, and whether it is shared; it needs a sign-in (cad login).",
   "recents (the files a page opened, a person starred or a run wrote; starred first, then the latest), starred, projects (the folders opened as projects), or a project's folder by its path",
+  "list the signed-in account's documents on cad.fun, not this computer's files: PLACE is recents, starred or projects there",
   "only the place's documents whose name or path holds every word, whatever its case: of a project's folder, the files anywhere below it",
   "the home's read of the place as one JSON object, as the viewer's GET /api/home answers it",
   "Sign in to cad.fun, or to the remote URL names (kept as the remote), by a code you allow in a browser. At a terminal, or with --wait, it waits for you; elsewhere it prints the page and the code and returns, and the next cad login finishes the sign-in. The token is kept in the system's keychain, else in account.json in cad's state folder. CAD_TOKEN, a personal token, wins over it.",
@@ -1516,12 +1531,12 @@
   "The plugin in your agent apps: `cad plugin install` installs or updates it in every app found on this computer, and `cad plugin update auto` shows or changes whether cad's own updates update it too.",
   "Install the plugin in every agent app found on this computer, each with that app's own command, or update it where it is installed; then remove the older copies of it there. One line is printed per app. It exits 1 where every app it found failed.",
   "Show or change whether cad runs `cad plugin install` once each time it is newer than the release the plugin is up to date for, however it was updated, so the plugin stays as new as cad. Off by default; the install command turns it on.",
-  "Push a file to your cad.fun account: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF, a new revision where its name is there already. What goes is the file and, beside a model's .xbf, its source: the files its build record names (its script, modules, the files its build read, its dependency files) inside its project, each only where its bytes are the ones the record holds, less what the project's own rules skip (.gitignore, git's excludes, export-ignore, another repository inside it) and hidden files; --no-source leaves it out, and it says each file of it before anything is uploaded. Its name there is its path under its project after the project folder's name (arm/XBF/arm.xbf), or --name. --share makes the file's public link, anyone with it opening and downloading the revision pushed, with no sign-in, or moves it to this revision; the first share on a computer needs the person's yes (--yes). It needs a sign-in: cad login.",
+  "Push a file to your cad.fun account: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF, the next version of your document of its name, or a new document. What goes is the file and, beside a model's .xbf, its source: the files its build record names (its script, modules, the files its build read, its dependency files) inside its project, each only where its bytes are the ones the record holds, less what the project's own rules skip (.gitignore, git's excludes, export-ignore, another repository inside it) and hidden files; --no-source leaves it out, and it says each file of it before anything is uploaded. Only the files the account lacks are uploaded. Its name there is its path under its project after the project folder's name (arm/XBF/arm.xbf), or --name. It prints the document's link, which only you open, signed in, unless it is shared. --share shares it: anyone with its link opens and downloads it, with no sign-in, as it is now and as each later push leaves it, until you stop sharing it or delete it; the first share on a computer needs the person's yes (--yes), and so does a push to a document that is shared already. It needs a sign-in: cad login.",
   "a document's file: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page (https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy cad clone wrote",
   "its name in the account (parts/bracket.xbf), of one FILE; by default its path under its project, after the project folder's name",
-  "make the file's public link, or move it to the revision pushed: anyone with it opens and downloads that revision, with no sign-in",
+  "share the document: anyone with its link opens and downloads it, with no sign-in, as it is now and as each later push leaves it",
   "push the document's files alone: not the source that made it (a model's script, modules, the files its build read and its dependency files), which goes by default",
-  "with --share: the person agreed to sharing, kept for this computer; the first share on a computer never asks, and without it is refused, saying what goes",
+  "the person agreed to sharing, kept for this computer; the first share on a computer (--share, or a push to a document that is shared already) never asks, and without it is refused, saying what goes",
   "Kept for earlier releases: `cad server start` starts the viewer. Builds need no server: `cad status` says what runs, `cad stop` stops it.",
   "replace the page token: every link and browser session made before stops working, in the viewer running too; asked first",
   "with --rotate-token, replace the token without asking; where nobody can be asked (an agent, a pipe, --json) the command does nothing without it",

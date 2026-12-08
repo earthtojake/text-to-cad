@@ -88,8 +88,9 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "viewer": ("cad._cli.viewer", "open a viewer page, starting the viewer where it is not running"),
     # The viewer's home, with no viewer: what it lists of this computer, read as the home reads it; and a file or a
     # project of it forgotten, no file touched.
-    "list": ("cad._cli.list_", "what the viewer's home lists: recents, starred, projects or a project's folder"),
-    "delete": ("cad._cli.delete", "forget a file or a project on this computer; the file itself is never touched"),
+    "list": ("cad._cli.list_", "what the viewer's home lists of this computer; --remote: of your cad.fun account"),
+    "delete": ("cad._cli.delete", "forget a file or a project here, the file untouched; a link: delete that "
+                                  "cad.fun document"),
     # What runs (the viewer, each script's worker and each document's reader), and stopping it.
     "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun"),
     "stop": ("cad._cli.stop", "stop every script's worker, every document's reader and the viewer"),
@@ -113,11 +114,12 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # The remote, cad.fun: signing in to it and out of it (``cad._account``).
     "login": ("cad._cli.login", "sign in to cad.fun, by a code you allow in a browser"),
     "logout": ("cad._cli.logout", "sign out of cad.fun, the token removed from this computer"),
-    # A file and the files it draws from uploaded to the account, by this process, and with --share a link anyone
-    # opens; and a link's files downloaded, by this process, into a folder, its file then the library's.
-    "push": ("cad._cli.push", "upload a file (a model by its .xbf) to your cad.fun account; --share: a link "
-                              "anyone can open"),
-    "clone": ("cad._cli.clone", "write a share's (or your own document's) files into a folder, running nothing"),
+    # A file and the files it draws from uploaded to the account, by this process, and with --share readable by
+    # anyone with its link; and a link's files downloaded, by this process, into a folder, its file then the library's.
+    "push": ("cad._cli.push", "upload a file (a model by its .xbf) to your cad.fun account; --share: anyone with "
+                              "its link can open it"),
+    "clone": ("cad._cli.clone", "write a cad.fun document's files (your own, or one shared with you) into a folder, "
+                                "running nothing"),
     "telemetry": ("cad._cli.telemetry", "show or change the usage stats and crash reports CAD sends: status, on, off"),
     "update": ("cad._cli.update", "update cad now to the newest release; "
                                      "`update auto`: whether it does so itself"),

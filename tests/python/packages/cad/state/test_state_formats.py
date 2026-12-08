@@ -32,6 +32,8 @@ from cad._state.settings import read_section, update_section, write_section  # n
 from cad._viewer.projects import Projects  # noqa: E402
 
 GOLDEN = Path(__file__).resolve().parent / "golden"
+# A document's id on the remote, as a push's and a clone's record keep it.
+PUSHED, CLONED = "0a1b2c3d-0000-4000-8000-00000000000a", "0a1b2c3d-0000-4000-8000-00000000000c"
 NOW = 1_764_000_000.0
 
 
@@ -118,16 +120,37 @@ class LibraryFormatTest(_Folders):
 
         library.update(known)
         with mock.patch.object(sharing.time, "time", lambda: NOW):  # when a push's or a clone's entry is made
-            entry = {"id": "P" * 22, "name": "plate.xbf", "revision": 2}
             self.assertEqual(sharing.change({"remote": sharing.remote_record(
-                plate, "https://cad.fun", entry, {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"})})["ok"], True)
-            cloned = sharing.link_of(f"https://cad.fun/p/{'C' * 22}")
-            self.assertEqual(sharing.change({"origin": sharing.origin_record(
-                cloned, copy, document="C" * 22, name="copy.xbf")})["ok"], True)
+                plate, "https://cad.fun", PUSHED, "plate.xbf", "5" * 64)})["ok"], True)
+            cloned = sharing.link_of(f"https://cad.fun/p/{CLONED}")
+            self.assertEqual(sharing.change({"origin": sharing.origin_record(cloned, copy, name="copy.xbf")})["ok"], True)
         written = json.loads((self.state / "library.json").read_text(encoding="utf-8"))
         self.assertEqual(typed(self.normalised(written)), typed(self.golden()))
         # Entries are keyed by the ids of the paths they are of, and the file is this release's schema.
         self.assertEqual((written["schema"], sorted(written)), (1, ["files", "projects", "schema"]))
+
+    def test_a_push_an_earlier_build_kept_reads_still_and_names_no_document(self) -> None:
+        """A build before this protocol kept a push as the remote of its day answered it: a 22-character id, a counted
+        ``revision`` and the ``share`` made of it. The entry reads, its name is the file's name on the remote still,
+        and its ids are no document's of this release's remote: no link names it, and a push commits by its name."""
+        golden = self.made(self.golden())
+        plate = file_id(str(self.names["plate"]))
+        before = {"id": "P" * 22, "name": "parts/plate.xbf", "revision": 2,
+                  "share": {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"}}
+        golden["files"][plate]["remote"]["https://cad.fun"] = before
+        (self.state / "library.json").write_text(json.dumps(golden), encoding="utf-8")
+        self.assertEqual(sharing.pushed(str(self.names["plate"]), "https://cad.fun"), before)
+        self.assertIsNone(sharing.link_of(before["share"]["link"]))
+        with self.assertRaises(sharing.NoCopy):
+            sharing.copy_of(sharing.Link("https://cad.fun", PUSHED))
+        # This release's push of the file keeps its own record in the entry's place, every other field as it was.
+        with mock.patch.object(sharing.time, "time", lambda: NOW):
+            self.assertEqual(sharing.change({"remote": sharing.remote_record(
+                str(self.names["plate"]), "https://cad.fun", PUSHED, "parts/plate.xbf", "5" * 64)})["ok"], True)
+        kept = Library().read()["files"][plate]
+        self.assertEqual((kept["remote"], kept["path"], kept["created"]),
+                         ({"https://cad.fun": {"id": PUSHED, "name": "parts/plate.xbf", "version": "5" * 64}},
+                          str(self.names["plate"]), NOW))
 
     def test_the_golden_file_reads(self) -> None:
         golden = self.made(self.golden())
@@ -138,10 +161,12 @@ class LibraryFormatTest(_Folders):
         self.assertEqual((arm["path"], arm["pinned"]), (str(self.names["arm"]), True))
         self.assertEqual(library.path_of(file_id(str(self.names["named"]))), str(self.names["named"]))
         self.assertEqual(library.read()["files"][file_id(str(self.names["plate"]))]["remote"]["https://cad.fun"],
-                         {"id": "P" * 22, "name": "plate.xbf", "revision": 2,
-                          "share": {"id": "S" * 22, "link": f"https://cad.fun/p/{'S' * 22}"}})
+                         {"id": PUSHED, "name": "plate.xbf", "version": "5" * 64})
         self.assertEqual(library.read()["files"][file_id(str(self.names["copy"]))]["origin"],
-                         {"link": f"https://cad.fun/p/{'C' * 22}", "owned": True, "id": "C" * 22, "name": "copy.xbf"})
+                         {"link": f"https://cad.fun/p/{CLONED}", "owned": True, "id": CLONED, "name": "copy.xbf"})
+        # A link names the copy this computer keeps of it: the file pushed, and the file a clone wrote.
+        self.assertEqual([sharing.copy_of(sharing.link_of(f"https://cad.fun/p/{ident}")) for ident in (PUSHED, CLONED)],
+                         [str(self.names["plate"]), str(self.names["copy"])])
         # A change that leaves it as it is writes nothing; another keeps every field it does not change.
         before = (self.state / "library.json").stat().st_mtime_ns
         library.update(lambda data: None)

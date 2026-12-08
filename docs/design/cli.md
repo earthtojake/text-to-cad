@@ -130,18 +130,24 @@ cad viewer [FILE|FOLDER ...] [--port N] [--host HOST] [--json] [--no-open]
                                              file's, a folder opened as a project, or the home (The viewer
                                              and the snapshot); --dist and --api-only, the web client's
                                              development seams
-cad list [PLACE] [-q WORDS] [--json]         what the viewer's home lists of this computer, a place at a
+cad list [--remote] [PLACE] [-q WORDS] [--json]
+                                             what the viewer's home lists of this computer, a place at a
                                              time: recents (the default), starred, projects or a project's
                                              folder by its path; read by the home's own read from the files
                                              it is read from, no viewer asked and none started; a row a line
                                              (its star, name, kind, when it changed, where it is), --json
-                                             the read's own JSON, what GET /api/home answers (The home's
-                                             commands)
+                                             the read's own JSON, what GET /api/home answers; --remote: the
+                                             signed-in account's documents on the remote, read and printed
+                                             the same, each row's place its link (The home's commands)
 cad delete PATH [--json]                     what this computer keeps of a file the home lists, or of a
                                              project by its own folder, forgotten: its entry of the library
                                              (its star, where it was pushed), what the cache kept of it, the
                                              project alone; no file and no folder touched; a path it knows
-                                             nothing of refused, a link too (The home's commands)
+                                             nothing of refused (The home's commands)
+cad delete LINK [--yes] [--json]             the account's document the link names deleted on the remote,
+                                             with its link, asked first: nothing without --yes where no one
+                                             can be asked; no file of this computer's touched (Listing
+                                             and deleting)
 cad status [--json]                          what runs: the viewer and each script's worker, read from
                                              the record; starts nothing (The workers and the viewer);
                                              then who is signed in to the remote and the account's usage,
@@ -177,27 +183,29 @@ cad logout [--json]                          the sign-in's refresh token revoked
                                              from this computer
 cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]
                                              each file uploaded by this process to the account's remote,
-                                             its next revision where its name is there (its path under its
-                                             project, or --name): a model by its .xbf, with its source (what
-                                             its build record names, inside its project, of the bytes it
-                                             records, less what the project's ignore rules skip, each listed
-                                             before upload) unless --no-source; a STEP, STL, 3MF, GLB or DXF;
-                                             a script, a robot description and a KiCad file are refused;
-                                             --share makes its public link or moves it to this revision, the
-                                             first share on a computer refused without --yes, the person's
+                                             its document's next version where its name is there (its path
+                                             under its project, or --name), else a new document: a model by
+                                             its .xbf, with its source (what its build record names, inside
+                                             its project, of the bytes it records, less what the project's
+                                             ignore rules skip, each listed before upload) unless
+                                             --no-source; a STEP, STL, 3MF, GLB or DXF; a script, a robot
+                                             description and a KiCad file are refused; only the bytes the
+                                             account lacks travel; it prints the document's link; --share
+                                             makes it readable by anyone with that link, as each later push
+                                             leaves it, the first share on a computer (and a push to a
+                                             document shared already) refused without --yes, the person's
                                              yes; needs a sign-in, failing signin_required naming cad login
                                              without one (Sharing)
-cad clone LINK [FOLDER] [--json]             a share's or an own document's files and
-                                             source (LINK a link, never a bare id), downloaded by this process
-                                             into FOLDER (./<name>; one that holds files is refused), every
-                                             entry kept inside it, the
-                                             file it is of added to the library with its link (and, of a
-                                             document the account owns, its name there, which a push of it
-                                             commits to again); a model's source only where its .xbf's build
-                                             record names it, byte for byte, else refused whole; runs and
-                                             builds nothing, and says the cad run that builds it again and
-                                             that it is its author's code; of a share this computer pushed,
-                                             where its file is, nothing downloaded (Cloning)
+cad clone LINK [FOLDER] [--json]             the files and source of a document on the remote, the account's
+                                             own or one shared by its link (LINK a link, never a bare id),
+                                             downloaded by this process into FOLDER (./<its file's name, less
+                                             its suffix>; one that holds files is refused), every entry kept
+                                             inside it, the file it is of added to the library with its link
+                                             (and, of a document the account owns, its name there, which a
+                                             push of it commits to again); a model's source only where its
+                                             .xbf's build record names it, byte for byte, else refused whole;
+                                             runs and builds nothing, and says the cad build that builds it
+                                             again and that it is its author's code (Cloning)
 ```
 
 The rule: `cad <verb> <file>`, the file's type by its suffix as the registry names it (`cad.registry.type_of`):
@@ -225,7 +233,9 @@ is read from files -- the library (`<state>/library.json`), the cache's notes of
 said (wire-format.md's **The home**) -- so a command reads it with no viewer: `cad list` calls the home's own read
 (`home.read`, the function `GET /api/home?place=<place>` answers with) over the same three (`home.State`), and
 prints its answer, unchanged with `--json` (`{"place", "q", "rows", "recent", "projects", "truncated", "revision"}`)
-and else the place and a row a line:
+and else the place and a row a line. `cad list --remote` reads the same home of the signed-in account on the remote
+(`GET <remote>/api/home`), by this process, and prints it the same, each row's place its link and then its name in
+the account (**Sharing**: **Listing and deleting**):
 
 ```text
 $ cad list
@@ -248,7 +258,7 @@ folder, a folder in no project, a project forgotten and a folder gone are `not_f
 library knows, there or gone: the ids its builds said (`record.ids_forget`), its entry (`Library.forget`: its star,
 when it was opened, this computer's record of what it is on a remote and of the link a clone took it from) and the
 cache's folder of it (`Notes.forget`: `documents/<id>/`, its picture and count, its kept checks, a board's kept
-exports, where the files of its last push live). It leaves Recents and Starred; its project's folder lists it still,
+exports). It leaves Recents and Starred; its project's folder lists it still,
 as the disk is; a page that opens it, a star or a run makes it known again. What the cache keeps by a part's geometry
 or a file's bytes (`parts/`) is no one file's and stays for `cad cache prune`. Of a project's own folder it is the
 home's Remove from CAD (`Projects.remove`): the project alone, its files in Recents as before. One line says what it
@@ -256,8 +266,10 @@ forgot and that the file is untouched (`forgot /home/ada/loose/plate.stl: off Re
 kept of it dropped; the file itself is untouched`); `--json`: `{"ok": true, "forgot": "file", "row": <its row as the
 home listed it>, "cache": <whether the cache kept a folder of it>, "remote"?, "origin"?}` or `{"ok": true, "forgot":
 "project", "project"}`. A path the library has no entry of, and a folder that is no project's own, name nothing it
-knows (`not_found`, exit 2); a link is no path (`invalid_argument`): what the remote keeps is not this command's. It
-asks nothing, for it destroys nothing. The viewer that runs forgets for the command (the door's `{"op": "forget",
+knows (`not_found`, exit 2). It asks nothing, for it destroys nothing: what the remote keeps of the file stays, and
+the line says so, with the `cad delete LINK` that deletes the account's document, which is the command's other form
+(a document's link, `<origin>/p/<id>`: **Sharing**, **Listing and deleting**; it asks first, by **Consent**, and
+`--yes` with a path is `usage`). Any other text with `://` in it is no link it takes (`invalid_argument`). The viewer that runs forgets for the command (the door's `{"op": "forget",
 "path"}`, as it keeps a push for `cad push`): a shell whose sandbox may not write cad's folders needs no permission,
 and that viewer's pages hear every place again at once; where none answers, or one of a release before the request,
 the command does it itself and starts none, and a viewer's pages hear it at their watcher's next look.
@@ -297,17 +309,20 @@ the help on stdout and exits 0, and does nothing else: it moves no earlier relea
 and says no telemetry notice. Nor does a command whose answer is JSON say the notice: it waits for a run a
 person reads, and nothing is sent by default until it is said.
 
-**Consent.** A command that destroys -- `cad server --rotate-token` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
+**Consent.** A command that destroys -- `cad server --rotate-token`, `cad delete LINK` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
 nothing (`declined`, exit 1); where no one can be asked (no terminal, or CI), it changes nothing
 without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact command with `--yes`
 (`cad._cli.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
-installing is what was asked. The first share on a computer (`cad push --share`) asks for its
-own yes, once a computer, by the same `--yes` (**Sharing**).
+installing is what was asked. The first share on a computer (`cad push --share`, or a push to a
+document that is shared already) asks for its own yes, once a computer, by the same `--yes` (**Sharing**).
 
-**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push` and
-`cad clone` alone). The remote is
-`CAD_REMOTE_URL` where it is an http(s) URL, else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
-else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client
+**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push`, `cad clone`,
+`cad list --remote` and `cad delete LINK` alone). The remote is one origin, which serves the sign-in (`/oauth`), the
+account (`/v1/account`) and the documents (`/api`), and is named in three places, the first that says one:
+`CAD_REMOTE_URL` where it is an http(s) URL (one command's, or a shell's: a staging remote, a test's), else the
+`remote` setting `cad login URL` keeps for every later command (`cad/_state/remote.py`), else `https://cad.fun`, the
+one constant a release is built with (`cad._state.services.REMOTE`; `services.remote_url()` reads all three). A
+sign-in is kept by its origin, so naming another remote signs no one out of the first. `cad login` signs in by the device flow (RFC 8628, client
 `cad-cli`, scopes `cad:read cad:build`). Starting it, the command also tells the remote this computer's name
 (`device_name`: `socket.gethostname()`, 64 characters at most, left out where the system gives none) and itself
 (`client`: `cad <version>`), which the remote's page shows the person beside the code, so they can tell a sign-in
@@ -328,8 +343,9 @@ origin's alone. No credential goes over plain http but to this computer itself (
 `signin_required` (exit 2, `"userActionRequired": true`, `"next": ["cad login"]`) and never signs in itself: only
 `cad login` starts the device flow; a refused `CAD_TOKEN` names the
 account page that makes a new one. `cad status` adds one line, `account   ada@example.com (GitHub) at
-https://cad.fun · free · builder 1.2 of 5 h this month · 34 MB of 1 GB`, or `not signed in to <remote> (cad login)`,
-or `usage not read (<why>)` after 2 s without an answer; `--json` adds `"account": {"remote", "signedIn", "id"?,
+https://cad.fun`, with the plan and what is used of its limits after it where the remote says them (`· free · builder
+1.2 of 5 h this month · 34 MB of 1 GB`; a remote with no quotas says none, and `usage` holds nulls), or `not signed in
+to <remote> (cad login)`, or `usage not read (<why>)` after 2 s without an answer; `--json` adds `"account": {"remote", "signedIn", "id"?,
 "email"?, "via"?, "store": "keychain"|"file"|"env"|null, "usage": {"plan", "limits", "usage"}|null}`. A
 second line says sharing's setting (`sharing   on; the first share asks the person's yes (--yes)`, `... agreed to on
 this computer`, or `off on this computer`), and `--json` adds `"sharing": {"on", "agreed"}`.

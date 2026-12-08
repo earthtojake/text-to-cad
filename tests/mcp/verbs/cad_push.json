@@ -1,0 +1,76 @@
+{
+ "about": "cad_push runs `cad push SOURCE --json`: what was pushed, or its refusal. Here no account is signed in and the remote is a port nothing listens on, so each call is refused before anything goes; what a push answers is held where a remote answers it (tests/python/packages/cad/share).",
+ "files": {
+  "notes.txt": "no document\n",
+  "part.stl": "solid t\nendsolid t\n"
+ },
+ "exchanges": [
+  {
+   "call": {
+    "name": "cad_push",
+    "arguments": {
+     "source": "{work}/notes.txt"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "wrong_type"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_push",
+    "arguments": {
+     "source": "{work}/gone.stl"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_push",
+    "arguments": {
+     "source": "{work}/part.stl"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "signin_required",
+    "userActionRequired": true,
+    "next": [
+     "cad login"
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "cad_push",
+    "arguments": {
+     "source": "{work}/part.stl",
+     "name": "parts/part.stl",
+     "share": true,
+     "yes": true
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "signin_required",
+    "userActionRequired": true,
+    "next": [
+     "cad login"
+    ]
+   }
+  }
+ ]
+}

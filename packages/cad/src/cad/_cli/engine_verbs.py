@@ -327,9 +327,9 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
 
 
 def linked(text: str | None, *, ref: bool = False) -> str | None:
-    """``text`` -- a document's name, or with ``ref`` a ref's -- with the share's link it starts with in the name of
-    this computer's copy of that share (``sharing.local``), a ``#<selector>`` after it kept; refused in one line where
-    this computer has none (``not_found``, with the command that makes one). So with the link to a page of this
+    """``text`` -- a document's name, or with ``ref`` a ref's -- with the document's link it starts with in the name
+    of this computer's copy of that document (``sharing.local``), a ``#<selector>`` after it kept; refused in one line
+    where this computer has none (``not_found``, with the command that makes one). So with the link to a page of this
     server, the page ``cad viewer`` prints, the file it shows (``_own_page``). Any other text, and None, as it is."""
     if text is None:
         return None
@@ -635,7 +635,7 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     from cad._engine import api
     from cad._engine.addresses import parts
 
-    # A share's link, as DOC or as a ref's FILE: this computer's copy of it, a selector after it the same there.
+    # A document's link, as DOC or as a ref's FILE: this computer's copy of it, a selector after it the same there.
     args.document, args.ref = linked(args.document), linked(args.ref, ref=True)
     referred = args.ref is not None or parts(str(args.document))[1] is not None  # REF, or a FILE#REF's
     query = args.query or (None if referred else "summary")
@@ -674,7 +674,7 @@ def _rebuild(closure: dict, path: Path) -> None:
     """What ``cad inspect`` prints after an ``.xbf``'s closure: how to build that document again
     (``previous.recipe``), the files it reads each by its path here and whether it is there with
     the bytes the build recorded, which a person or an agent checks before running anything. Only
-    the files in its project are read (``sharing.source_root``, as its share's source is judged;
+    the files in its project are read (``sharing.source_root``, as a push's source is judged;
     the ``.xbf``'s own folder where none is), each judged by its path's text first, and only a
     regular file; a path the record names outside it is said, never touched: a record can name any
     path, a device or a file of the person's among them."""
@@ -690,7 +690,7 @@ def _rebuild(closure: dict, path: Path) -> None:
     found = previous.recipe(closure, path.parent, within)
     if found is None:
         return
-    print(f"rebuild     {found['run']}  (its function {found['function']})" if found["run"] is not None else
+    print(f"rebuild     {found['build']}" if found["build"] is not None else
           f"rebuild     none here: its script lies outside {within} (its function {found['function']})")
     for entry in found["files"]:
         here = previous.bytes_digest(entry["path"])
