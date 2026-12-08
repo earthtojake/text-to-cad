@@ -215,6 +215,31 @@ test('a ranged name is a slider of the Params tab: it moves the field at once, R
   assert.deepEqual(errors, []);
 });
 
+test('a slider the file writes as whole numbers (a count) shows no decimal, steps by 1 and is saved as a whole number', async (t) => {
+  served = { status: 200, body: field({ sliders: [{ name: 'r', uniform: 'r', type: 'f32', offset: 4, value: 6, min: 2, max: 18, integer: true }] }) };
+  saves.length = 0;
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  const slider = await openParameters(pane);
+  const text = pane.locator('[data-parameter="r"]').getByRole('textbox');
+  assert.equal(await text.inputValue(), '6');
+  await slider.focus();
+  await slider.press('ArrowRight');
+  await page.waitForFunction(() => document.querySelector('[data-parameter="r"] [role="slider"]')?.getAttribute('aria-valuenow') === '7');
+  assert.equal(await text.inputValue(), '7');
+  await pane.locator('[data-parameters-save]:not([disabled])').click();
+  await pane.locator('[data-parameters-status]', { hasText: 'Saved' }).waitFor();
+  assert.deepEqual(saves.map(save => save.values), [{ r: 7 }]);
+  // A slider of the same range the file writes with points (no `integer`) is a float: its value shows its decimal.
+  await page.close();
+  served = { status: 200, body: field() };
+  const float = await open(t);
+  await ready(float.pane);
+  await openParameters(float.pane);
+  assert.equal(await float.pane.locator('[data-parameter="r"]').getByRole('textbox').inputValue(), '6.0');
+  assert.deepEqual([...errors, ...float.errors], []);
+});
+
 test('gsl\'s own field of a ball is drawn by its march, and its slider (2 to 15, at 8) moves it', async (t) => {
   served = { status: 200, body: GSL_BALL };
   const { page, errors, pane } = await open(t);

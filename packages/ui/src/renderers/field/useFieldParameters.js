@@ -15,13 +15,16 @@ const NO_DRAFTS = Object.freeze({});
 const IDLE = Object.freeze({ drafts: NO_DRAFTS, sent: null, saving: false, saved: false, error: null });
 const NONE = Object.freeze([]);
 
-/** The field's sliders as the tab's parameters (`lib/viewer/parameters.js`'s `Parameter`): floats with both ends of a range, each writable. */
-export function fieldParameters(scene) {
-  const sliders = scene?.parameters || NONE;
-  if (!sliders.length) return NONE;
+/**
+ * The field's sliders as the tab's parameters (`lib/viewer/parameters.js`'s `Parameter`), each with both ends of a
+ * range and writable: a count where the payload says the file writes its range's ends and its value as whole numbers
+ * (`integer`: `@range(6, 40)`, `teeth = 20;`), shown as one and stepped by 1, else a float.
+ */
+export function fieldParameters(sliders) {
+  if (!sliders?.length) return NONE;
   return Object.freeze(sliders.map(slider => Object.freeze({
-    name: slider.name, value: Number(slider.value), kind: "float", min: Number(slider.min), max: Number(slider.max), step: null, unit: null,
-    writable: true, reason: null, source: null
+    name: slider.name, value: Number(slider.value), kind: slider.integer === true ? "int" : "float", min: Number(slider.min), max: Number(slider.max),
+    step: null, unit: null, writable: true, reason: null, source: null
   })));
 }
 
@@ -44,7 +47,7 @@ const failureOf = error => ({ code: typeof error?.code === "string" && PARAMETER
  *   onChange?: () => void }} options  `onChange`: the field's uniforms were written (the view draws a frame).
  */
 export function useFieldParameters({ client, file, scene, revision, onChange = null }) {
-  const parameters = useMemo(() => fieldParameters(scene), [scene]);
+  const parameters = useMemo(() => fieldParameters(scene?.parameters), [scene]);
   const savable = Boolean(file) && typeof client?.setFieldParameters === "function";
   const [state, setState] = useState(IDLE);
   const live = useRef(null);

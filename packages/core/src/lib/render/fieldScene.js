@@ -230,7 +230,7 @@ function texture3d(THREE, described, bytes) {
  * @param {Record<string, ArrayBuffer>} [textures]  Each texture's raw texels, by its `name`.
  * @param {{ now?: () => number }} [options]  `now`: the clock the frames' cost is read by, in ms.
  * @returns {import("../viewer/sceneContract.js").KitScene & {
- *   parameters: { name: string, value: number, min: number, max: number }[],
+ *   parameters: { name: string, value: number, min: number, max: number, integer: boolean }[],
  *   parameterValue: (name: string) => number, setParameter: (name: string, value: number) => boolean,
  *   bodyCount: number }}
  */
@@ -432,7 +432,7 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       const hit = cast(ray);
       return hit ? { id: "field", point: hit.point } : null;
     },
-    parameters: [...sliders.values()].map(({ slider }) => ({ name: slider.name, value: slider.value, min: slider.min, max: slider.max })),
+    parameters: [...sliders.values()].map(({ slider }) => ({ name: slider.name, value: slider.value, min: slider.min, max: slider.max, integer: slider.integer === true })),
     parameterValue: (name) => Number(sliders.get(name)?.uniform.value),
     setParameter(name, value) {
       const member = sliders.get(name);

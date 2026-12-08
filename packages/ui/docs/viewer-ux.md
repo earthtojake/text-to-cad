@@ -438,7 +438,9 @@ changes a design; everything else in the viewer only looks.
   [cad-renderer.md](cad-renderer.md#engine-document-panels).
 - **A GSL model's sliders** are the names it ranges (`@range(2, 15)` over `r = 8.0;`), each a slider. A draft is drawn
   at once: the field's own number moves, with no build and no request. Save writes the values into the `.gsl` file,
-  rewriting only those numbers, and the field is read again. The server refuses a file changed since the page read it
+  rewriting only those numbers, and the field is read again. A count, a slider whose range's ends and value the file
+  writes as whole numbers (`@range(6, 40)` over `teeth = 20;`), shows as one (20, not 20.0), steps by one, and is saved
+  as one (`teeth = 21;`); every other value is saved with its point (`r = 9.0;`). The server refuses a file changed since the page read it
   ("File changed. Save again.": the drafts stay, on the file as it is now), a name that is no slider, and a value
   outside its range. The agent is told as for an engine document, of the file rather than a script.
 

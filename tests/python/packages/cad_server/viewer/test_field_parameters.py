@@ -65,6 +65,34 @@ class Sliders(unittest.TestCase):
                 [slider] = sliders(f"@range(0, 20)\nr = {literal};\nreturn length(p) - r;\n")
                 self.assertEqual(slider.value, value)
 
+    def test_a_slider_counts_where_its_ends_and_value_are_written_as_whole_numbers(self) -> None:
+        for text, integer in (("@range(6, 40)\nteeth = 20;", True), ("@range(-4, 4)\nn = -2;", True),
+                              ("@range(6.0, 40)\nteeth = 20;", False), ("@range(6, 40)\nteeth = 20.0;", False),
+                              ("@range(6, 4e1)\nteeth = 20;", False), ("@range(2.0, 15.0)\nr = 8.0;", False)):
+            with self.subTest(text=text):
+                [slider] = sliders(f"{text}\nreturn length(p) - 1.0;\n")
+                self.assertIs(slider.integer, integer)
+
+
+COUNTS = "@scene(40)\n@range(6, 40)\nteeth = 20;\n@range(2.0, 15.0)\nr = 8.0;\nreturn length(p) - r - teeth * 0.01;\n"
+
+
+class WritesCounts(unittest.TestCase):
+    def test_a_whole_value_of_a_whole_number_slider_is_written_as_a_whole_number(self) -> None:
+        with tempfile.TemporaryDirectory() as folder:
+            model = Path(folder) / "gear.gsl"
+            model.write_text(COUNTS, encoding="utf-8")
+            answer = write_parameters(model, {"teeth": 21, "r": 9}, sha(COUNTS))
+            text = model.read_text(encoding="utf-8")
+            self.assertIn("teeth = 21;", text)
+            self.assertIn("r = 9.0;", text)
+            self.assertEqual(answer["written"][0], {"name": "teeth", "from": 20.0, "to": 21.0, "file": "gear.gsl"})
+            # A value that is not whole is written as a number with a point: the slider no longer counts.
+            write_parameters(model, {"teeth": 21.5}, sha(text))
+            after = model.read_text(encoding="utf-8")
+            self.assertIn("teeth = 21.5;", after)
+            self.assertFalse(sliders(after)[0].integer)
+
 
 class Writes(unittest.TestCase):
     def setUp(self) -> None:
