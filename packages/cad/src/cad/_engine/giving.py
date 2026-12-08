@@ -40,9 +40,10 @@ build left it in. A newer version of the file stops it between two parts, the pa
 version.
 
 **Of a preview** (``previewed``): a preview is handed to no reader, and nothing waits for the worker to be idle. Before
-its answer is sent, the worker writes the mesh of each part the preview gave libcad first where none is kept, and makes
-its structure of the description, which goes back with the ``.xbf``: the viewer keeps it under the name of the file it
-writes the preview to (``structure_name``), so a page's first read of either finds it kept and its reader reads nothing.
+its answer is sent, the worker writes the mesh of each part the preview gave libcad first where none is kept, on
+threads, and makes its structure of the description, which goes back with the ``.xbf``: the viewer keeps it under the
+name of the file it writes the preview to (``structure_name``), so a page's first read of either finds it kept and its
+reader reads nothing.
 
 **The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
 builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a fresh
@@ -299,39 +300,52 @@ def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None
     return did
 
 
+def _mesh_one(key: str, data: bytes, parts: Any) -> bool:
+    """The part ``key`` written as ``data`` (the bytes it was given to libcad in) meshed into ``parts`` where no mesh of
+    it is kept: whether one was written."""
+    import cad._libcad
+
+    data = cad._libcad.canonical(data)
+    if parts.has(key):
+        return False
+    with cad._libcad.open_shape(data) as part:
+        mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
+    return bool(parts.put(key, mesh, unmeshed))
+
+
 def _meshed(keys: list[str], fresh: dict[str, bytes], parts: Any,
             go_on: Callable[[], bool] = lambda: True) -> tuple[int, bool]:
     """Each part of ``fresh`` that ``keys`` names meshed into ``parts`` where no mesh of it is kept, by its key, taken
     from ``fresh`` as it is seen to: how many were written, and whether ``go_on`` said yes to each."""
-    import cad._libcad
-
     meshed = 0
     # From the other end of the document than a reader's threads take its parts, so the two mesh one part twice the
     # least.
     for key in [key for key in reversed(keys) if key in fresh]:
         if not go_on():
             return meshed, False
-        data = cad._libcad.canonical(fresh.pop(key))
-        if parts.has(key):
-            continue
-        with cad._libcad.open_shape(data) as part:
-            mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
-        if parts.put(key, mesh, unmeshed):
-            meshed += 1
+        meshed += _mesh_one(key, fresh.pop(key), parts)
     return meshed, True
 
 
 def previewed(description: bytes, keys: list[str], fresh: dict[str, bytes]) -> tuple[bytes, int]:
     """What a page reads of a preview (the module docstring), made as the preview is answered: the mesh of each part of
     ``fresh`` (the parts the preview gave libcad first, by key) that its description names written where none is kept,
-    as ``write`` writes a build's, and the structure of the document libcad opens of ``description`` returned, with how
-    many meshes were written. The viewer keeps the structure under the name of the file it writes the preview to
+    as ``write`` writes a build's but on threads, as a reader meshes a version's new parts, and the structure of the
+    document libcad opens of ``description`` returned, with how many meshes were written. The viewer keeps the structure under the name of the file it writes the preview to
     (``structure_name``), which only it knows."""
+    import concurrent.futures
+
     import cad._libcad
 
     from cad._engine.render.kept import Parts
 
-    meshed, _ = _meshed(keys, {key: fresh[key] for key in keys if key in fresh}, Parts())
+    parts = Parts()
+    new = [key for key in dict.fromkeys(keys) if key in fresh]
+    if len(new) > 1:  # on threads, as a reader meshes a version's new parts: the page waits on them
+        with concurrent.futures.ThreadPoolExecutor(min(len(new), os.cpu_count() or 1)) as threads:
+            meshed = sum(threads.map(lambda key: _mesh_one(key, fresh[key], parts), new))
+    else:
+        meshed = sum(_mesh_one(key, fresh[key], parts) for key in new)
     with cad._libcad.open_parts(description) as document:
         return document.structure(), meshed
 
