@@ -83,8 +83,13 @@ def handle(which: str, event: dict[str, Any], context: Any, *, scratch: Scratch,
     timings: dict[str, Any] = {"queued": round(max(0.0, clock() - created), 3) if isinstance(created, (int, float))
                                else None, **(cold or {"cold": False})}
 
+    given = event.get("seconds")  # what the task's account has left of its hour, where that is less than ours
+
     def seconds() -> float:
-        return max(1.0, context.get_remaining_time_in_millis() / 1000 - RESERVE[which])
+        left = context.get_remaining_time_in_millis() / 1000 - RESERVE[which]
+        if isinstance(given, (int, float)) and not isinstance(given, bool):
+            left = min(left, given - (time.monotonic() - began))
+        return max(1.0, left)
 
     def stopping() -> bool:
         try:

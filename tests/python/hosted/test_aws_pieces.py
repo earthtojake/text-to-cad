@@ -7,8 +7,10 @@ for real on a model of the engine's fixtures (``RealTest``), and its pieces are 
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -28,7 +30,7 @@ from cad import _libcad
 from cad._engine.mesh_format import TESSELLATION
 from cad._viewer import derived
 from cad_fun import pieces
-from cad_fun.tasks import ACCOUNT_TASKS
+from cad_fun.tasks import ACCOUNT_MAKINGS, ACCOUNT_TASKS, HOUR_SECONDS, SECONDS
 from cad_fun.work import pieces as program
 from cad_fun.work.runs import Scratch
 
@@ -214,7 +216,7 @@ class ReadTest(Drawn):
             self.assertEqual(self.read("elements", [mesh("part-a")], document), [LATER])
         self.assertEqual([sent["request"]["arguments"]["what"] for _f, _a, sent in self.service.making],
                          ["draw", "elements"])
-        self.assertEqual(self.rows("run:"), [], "the service's own tasks take no place among the account's")
+        self.assertEqual([row["kind"] for row in self.rows("run:")], ["pieces", "pieces"])
         for _ in range(ACCOUNT_TASKS):  # and the account still runs as many as it may
             self.service.started(self.token, {"kind": "inspect", "source": document["id"]})
         self.make()
@@ -362,6 +364,59 @@ class VersionTest(Drawn):
         self.service.sweeps()
         self.assertEqual(self.held(f"accounts/{self.alice}/"), [])
         self.assertEqual(self.rows("pieces:") + self.rows("drawn:") + self.rows("task:"), [])
+
+
+class LimitsTest(Drawn):
+    def test_an_account_has_so_many_makings_at_once_and_the_rest_wait_for_their_page(self) -> None:
+        self.assertEqual(ACCOUNT_MAKINGS, 4)
+        with contextlib.redirect_stderr(io.StringIO()) as logged:
+            first, second, third = (self.commit(f"part{n}.step", MODEL + bytes([48 + n])) for n in range(3))
+        # Two documents' pieces are being made: the third's commit stands, and started nothing.
+        self.assertEqual(len(self.service.making), ACCOUNT_MAKINGS)
+        self.assertIn(f"nothing made at the commit of {third['id']}", logged.getvalue())
+        self.assertNotIn("Traceback", logged.getvalue())
+        for _ in range(3):  # its owner's page is told "not yet" and asks again; nothing is started meanwhile
+            self.assertEqual(self.read("structure", [self.structure(third)], third), [LATER])
+            self.assertEqual(self.read("elements", [mesh("part-a")], third), [LATER])
+        self.assertEqual(len(self.service.making), ACCOUNT_MAKINGS)
+        # The account's own tasks are counted apart: as many as it may still run.
+        for _ in range(ACCOUNT_TASKS):
+            self.service.started(self.token, {"kind": "inspect", "source": first["id"]})
+        del self.service.invoked[:]
+        # Once the first documents are drawn, the page's next read starts the third's.
+        self.assertEqual(self.make(), ACCOUNT_MAKINGS)
+        self.assertEqual(self.read("structure", [self.structure(third)], third), [LATER])
+        self.assertEqual(self.make(), 2)
+        self.assertNotEqual(self.read("structure", [self.structure(third)], third), [LATER])
+        self.assertEqual(self.rows("run:pieces"), [])
+
+    def test_makings_run_on_the_accounts_reads_of_the_hour(self) -> None:
+        clock = self.service.clock
+        document = self.commit("bracket.step", MODEL)
+        self.assertEqual([sent["seconds"] for _f, _a, sent in self.service.making], [SECONDS["read"]] * 2)
+        clock.now += 20
+        self.assertEqual(self.make(), 2)
+        self.assertNotEqual(self.read("structure", [self.structure(document)], document), [LATER])
+        spent = self.service.tasks.table.get(account=self.alice, sk=f"spent:read:{int(clock() // 3600)}")
+        self.assertAlmostEqual(int(spent["seconds"]), 40, delta=2)  # two makings, twenty seconds each
+        # With the hour's reads spent, a commit stands and starts nothing, and its owner's page is told when.
+        self.service.tasks.table.update({"account": self.alice, "sk": spent["sk"]}, "SET #seconds = :all",
+                                        {"#seconds": "seconds"}, {":all": HOUR_SECONDS["read"]})
+        with contextlib.redirect_stderr(io.StringIO()) as logged:
+            late = self.commit("late.step", MODEL + b"late")
+        self.assertEqual(self.service.making, [])
+        self.assertIn("this account's reads have run", logged.getvalue())
+        refused = self.ask("structure", [self.structure(late)], late)
+        self.assertEqual(refused["statusCode"], 429, refused)
+        self.assertAlmostEqual(int(refused["headers"]["retry-after"]), 3600 - 20, delta=3)
+        self.assertIn(f"this account's reads have run {HOUR_SECONDS['read']} seconds this hour", payload(refused)["error"])
+        self.assertEqual(self.service.post(self.token, {"kind": "inspect", "source": late["id"]})["statusCode"], 429)
+        # What is drawn already is read as ever: a read of what is kept runs nothing.
+        self.assertNotEqual(self.read("structure", [self.structure(document)], document), [LATER])
+        # The next hour, the page's read starts it.
+        clock.now = (clock() // 3600 + 1) * 3600
+        self.assertEqual(self.read("structure", [self.structure(late)], late), [LATER])
+        self.assertEqual(len(self.service.making), 2)
 
 
 class FailureTest(Drawn):

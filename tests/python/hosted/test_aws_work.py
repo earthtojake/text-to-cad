@@ -24,6 +24,7 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH
 from tests.python.support.tmp_root import temporary_directory
 
 from cad import _libcad
+from cad_fun import tasks as tasks_module
 from cad_fun.work import build as building
 from cad_fun.work import read as reading
 from cad_fun.work import warm as warming
@@ -242,6 +243,22 @@ class BuildTest(Stubbed):
         task = self.build("# SLOW\n", seconds=RESERVE["build"] + 1.5)
         self.assertEqual((task["state"], task["error"]["reason"]), ("failed", "timeout"))
         self.assertEqual(self.scratch.marked(), [])
+        self.assertTrue(gone(int((self.log.parent / "child.pid").read_text(encoding="utf-8"))))
+
+
+    def test_a_build_given_less_than_its_functions_time_is_killed_at_what_it_was_given(self) -> None:
+        # What the account's builds have left of the hour is what the build's invocation carries, and its function
+        # holds the run to it as it holds it to its own time.
+        with mock.patch.dict(tasks_module.HOUR_SECONDS, {"build": 2}), \
+                mock.patch.object(tasks_module, "LEAST_SECONDS", 1):
+            ident = self.service.started(self.token, {"kind": "build", "name": "robots/arm.py", "code": "# SLOW\n"})
+            self.assertEqual(self.service.invoked[0][2]["seconds"], 2)
+            began = time.monotonic()
+            self.assertEqual(self.service.run(self.scratch, self.python)["ran"], True)
+            self.assertLess(time.monotonic() - began, 30)
+            task = self.service.read(self.token, ident)
+        self.assertEqual((task["state"], task["error"]["reason"]), ("failed", "timeout"), task)
+        self.assertIn("it had the 2 seconds this account's builds had left of the hour's 2", task["error"]["message"])
         self.assertTrue(gone(int((self.log.parent / "child.pid").read_text(encoding="utf-8"))))
 
 

@@ -74,7 +74,7 @@ from cad._viewer.kinds import file_kind
 from cad._viewer.response import VERSION_HEADER
 
 from .storage import LINK_SECONDS, Store, blob_key, error_code
-from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, _Refused, _Unread, temporary_key
+from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
 
 __all__ = ["ANSWER_BYTES", "DRAWN", "MADE", "MAX_SOURCE", "RETRY_SECONDS", "WHATS", "committed", "export", "folder",
            "kept", "maker", "prefix", "read", "settled"]
@@ -307,7 +307,11 @@ def committed(tasks: Any, record: dict[str, Any]) -> None:
         if last is not None and last.get("sha") != own["version"]:
             for ident in last.get("tasks") or []:
                 tasks.cancel(account, ident)
-        started = ensure(tasks, record)
+        try:
+            started = ensure(tasks, record)
+        except ApiError as refused:  # as many makings as the account has at once, or its hour's seconds spent
+            print(f"nothing made at the commit of {record['id']}: {refused.error}", file=sys.stderr, flush=True)
+            started = []
         if started or last is not None:
             tasks.table.put({**key, "sha": own["version"], "tasks": started,
                              "expires": int(tasks.clock()) + TASK_SECONDS})
@@ -510,7 +514,10 @@ class _View:
         if size > MAX_SOURCE:
             raise ApiError(422, f"{name} is {size} bytes: the hosted service draws a document of {MAX_SOURCE} bytes "
                            "at most", _ELSEWHERE)
-        ensure(self.tasks, self.record)
+        try:
+            ensure(self.tasks, self.record)
+        except Busy:
+            pass  # as many makings as the account has at once: the read answers "not yet", and the next asks again
         self.states.clear()
 
 

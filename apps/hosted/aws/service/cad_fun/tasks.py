@@ -55,7 +55,10 @@ settled again.
   the word its invocation carries, which ``finished`` asks for), ``timings`` and its ``result`` or ``error`` (JSON;
   a result too long for an item is an object of the bucket, ``result_key``). Kept ``TASK_SECONDS``;
 * ``run:<id>``: one for each task of the account that has not ended, until its deadline: what an account runs at
-  once is counted from these (``ACCOUNT_TASKS``, ``ACCOUNT_BUILDS`` of them builds);
+  once is counted from these (``ACCOUNT_TASKS``, ``ACCOUNT_BUILDS`` of them builds; ``ACCOUNT_MAKINGS`` of the
+  service's own kind, apart), and how long each has run so far (``created``, and no longer than its ``grant``);
+* ``spent:<function>:<hour>``: the seconds the account's tasks of that CAD function ran in that hour of the clock
+  (**An hour's seconds**), kept an hour past its end;
 * ``lock:<name>``: the build of a module going now, by the module's name: one build at a time for a document, a
   second refused (409) naming the first;
 * ``script:<the name's SHA-256>``: the bytes a module's name was last built from (``code``, their SHA-256), kept
@@ -65,8 +68,24 @@ settled again.
 another file, each made by the ``read`` function as a task no caller starts here (``POST /api/tasks`` knows the kinds
 of ``KINDS`` alone). A commit and a read by the document's owner start them, one for each version (the rows
 ``pieces:<what>:<the bytes' SHA-256>:...``, each the task that makes it, and ``drawn:<document>``, what the
-document's last commit started); they take no place among what the account runs at once (no ``run:`` row), and
-their results are kept under the account (``pieces.settled``), not committed as documents.
+document's last commit started); they take no place among what the account's callers run at once, the account has
+``ACCOUNT_MAKINGS`` of them at once (one past that is not started: its page asks again, and a commit's is started by
+its owner's page), they run on the ``read`` function's seconds of the hour as any read does, and their results are
+kept under the account (``pieces.settled``), not committed as documents.
+
+**An hour's seconds.** A CAD function's instances are everyone's (the stack reserves so many of each), so what one
+account's tasks hold of them is counted and has an end: ``HOUR_SECONDS`` of each function in an hour of the clock.
+A task that ends is counted for the seconds from when it was started to when the service read its end, by the
+service's own clock and no more than it was given (a task no function took counts nothing); a task started is given
+its function's time, or what the account has left of the hour where that is less (its invocation carries it,
+``seconds``, and its function kills what runs past it: ``timeout``, said with what it had); and one started with
+less than ``LEAST_SECONDS`` left -- what the hour's ended tasks ran, and what those not ended have run so far, from
+when each was started and no longer than it was given -- is refused 429, ``retry-after`` the seconds to the hour's end. Tasks started together are each given what was left
+when they started, so an hour's worst is its seconds and the time of the others an account runs at once. The
+numbers are of what was measured: a build takes seconds (7 of the function's time for a bracket), a read 2 to 10,
+a large assembly's two makings 25 each, so 1200 seconds of builds are some 170 builds or one that runs its whole
+900 and another 300, and 1800 of reads some 300 reads, or 36 versions of a large assembly drawn; and to hold every
+instance of a function all hour takes some 20 accounts where it took 5.
 
 **An account being deleted** starts no task (who is asking refuses its every credential) and commits nothing (a
 task of it that settles meanwhile fails: ``Store.commit`` refuses the account). Its deletion takes its tasks with it
@@ -90,6 +109,7 @@ import base64
 import hashlib
 import hmac
 import json
+import math
 import os
 import re
 import secrets
@@ -113,6 +133,7 @@ from .storage import (LINK_SECONDS, Conflict, Missing, Store, TooLarge, Withheld
                       tables_of_environment)
 
 __all__ = ["ACCOUNT_BUILDS", "ACCOUNT_TASKS", "BUILD", "CANCEL", "ENDED", "FUNCTIONS", "Functions", "KINDS",
+           "ACCOUNT_MAKINGS", "Busy", "HOUR_SECONDS", "LEAST_SECONDS",
            "MAX_DOCUMENT", "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "PIECES", "READS", "RESULT",
            "SECONDS", "STARTED", "STATES", "TASK_SECONDS", "Tasks", "answer", "finished", "of_environment", "settled",
            "temporary_key"]
@@ -136,9 +157,15 @@ SECONDS = {"build": 900, "read": 300}
 QUEUE_SECONDS = 300
 #: How long a task is kept after it was made: the bucket's temporary prefix keeps its files as long.
 TASK_SECONDS = 86400
-#: What one account runs at once: tasks that have not ended, and builds among them.
+#: What one account runs at once: tasks that have not ended, and builds among them; and, apart from those, the
+#: service's own makings of what its documents' pages draw (``pieces.py``).
 ACCOUNT_TASKS = 6
 ACCOUNT_BUILDS = 2
+ACCOUNT_MAKINGS = 4
+#: How many seconds of each CAD function one account's tasks have in an hour of the clock (**An hour's seconds**),
+#: by the function's name; and the least a task is started for: with less left, it is refused.
+HOUR_SECONDS = {"build": 1200, "read": 1800}
+LEAST_SECONDS = 10
 #: The longest module's code, in characters, and a verb's arguments, in bytes of JSON.
 MAX_CODE = 1_000_000
 MAX_ARGUMENTS = 100_000
@@ -214,6 +241,11 @@ class Functions:
 
     build: str
     read: str
+
+
+class Busy(ApiError):
+    """A making not started because the account's makings that have not ended are as many as it has at once: what
+    asked for it asks again in a moment (a page's read answers that its pieces are still to come)."""
 
 
 class _Unread(ValueError):
@@ -307,8 +339,47 @@ class Tasks:
         done = self.table.update({"account": task["account"], "sk": f"task:{task['id']}"}, "SET " + ", ".join(sets),
                                  names, values, condition="#state = :was")
         if done is not None:
+            reached = not (was == "queued" and (state == "canceled" or (error or {}).get("reason") == "not_started"))
+            self._charge(task, values[":ended"] if reached else None)
             self._release(task)
         return done
+
+    # --- an hour's seconds ---------------------------------------------------------------------------------------
+
+    def _spent(self, account: str, function: str, now: float) -> dict[str, Any]:
+        """The key of the item that counts what the account's tasks of ``function`` ran in the hour ``now`` is in."""
+        return {"account": account, "sk": f"spent:{function}:{int(now // 3600)}"}
+
+    def _charge(self, task: dict[str, Any], ended: float | None) -> None:
+        """What a task that ended ran, counted against its account's hour: the seconds from when it was started to
+        ``ended``, by the service's own clock (what a function says of its time is its account's word), and no more
+        than it was given; nothing for one no function took (``ended`` None)."""
+        if ended is None:
+            return
+        function = task.get("function") or FUNCTIONS[task["kind"]]
+        given = float(task.get("grant") or SECONDS[function])
+        seconds = max(1, math.ceil(min(max(ended - float(task["created"]), 0.0), given)))
+        self.table.update(self._spent(task["account"], function, ended),
+                          "SET #seconds = if_not_exists(#seconds, :none) + :seconds, #expires = :expires",
+                          {"#seconds": "seconds", "#expires": "expires"},
+                          {":none": 0, ":seconds": seconds, ":expires": (int(ended // 3600) + 2) * 3600})
+
+    def _granted(self, account: str, function: str, running: list[dict[str, Any]], now: float) -> int:
+        """How many seconds a task of ``function`` started now may run: its function's time, or what the account has
+        left of the hour's where that is less. Refused (429, ``retry-after`` the hour's end) with too little left."""
+        held = self.table.get(**self._spent(account, function, now)) or {}
+        spent = float(held.get("seconds") or 0) + sum(
+            min(max(now - float(each.get("created") or now), 0.0), float(each.get("grant") or SECONDS[function]))
+            for each in running if FUNCTIONS.get(each["kind"]) == function)
+        left = HOUR_SECONDS[function] - spent
+        if left < LEAST_SECONDS:
+            ends = max(1, math.ceil(3600 - now % 3600))
+            what = "builds" if function == "build" else "reads"
+            raise ApiError(429, f"this account's {what} have run {HOUR_SECONDS[function]} seconds this hour, which "
+                           f"is what an account's {what} have in one",
+                           f"the hour ends in {ends} seconds: send it again then; cad on a computer has no such "
+                           "limit", [("retry-after", str(ends))], seconds=HOUR_SECONDS[function])
+        return int(min(SECONDS[function], left))
 
     # --- what a CAD function left -------------------------------------------------------------------------------
 
@@ -334,10 +405,13 @@ class Tasks:
                                      condition="#state = :was AND #settling < :stale"))
 
     def settle(self, account: str, ident: str, found: dict[str, Any] | None = None,
-               lost: str | None = None) -> dict[str, Any] | None:
+               lost: str | None = None, over: bool = False) -> dict[str, Any] | None:
         """The account's task brought up to what its function left (the module): ended, where the function
         answered; running, where it only marked it started; as it was otherwise -- or, with ``lost`` (how its
-        invocation ended without an answer), failed. Its item then; None for no such task."""
+        invocation ended without an answer), failed. Its item then; None for no such task. ``over``: Lambda said
+        the invocation that ran it ended. An answer read before that is its function's word alone, which code the
+        function ran could have written while it runs on: the task is then asked to stop as it is ended, so what
+        it no longer counts as running does not run."""
         found = found or self.table.get(account=account, sk=f"task:{ident}")
         if found is None or found["state"] in ENDED:
             return found
@@ -359,6 +433,9 @@ class Tasks:
         claimed = self._claim(found)
         if claimed is None:
             return self.table.get(**key) or found
+        if not over:
+            self.store.s3.put_object(Bucket=self.store.bucket, Key=temporary_key(account, ident, CANCEL), Body=b"",
+                                     ContentType="application/octet-stream")
         result = None
         timings: dict[str, Any] = {}
         try:
@@ -374,6 +451,14 @@ class Tasks:
                     result = (self._built(account, ident, request, said) if claimed["kind"] == BUILD
                               else self._read(account, ident, request, said))
                 timings["settle"] = round(self.clock() - began, 3)
+            function = claimed.get("function") or FUNCTIONS[claimed["kind"]]
+            given = float(claimed.get("grant") or SECONDS[function])
+            if state == "failed" and isinstance(error, dict) and error.get("reason") == "timeout" \
+                    and given < SECONDS[function]:
+                what = "builds" if function == "build" else "reads"
+                error = {**error, "message": f"{error.get('message') or 'it ran past its time'}: it had the "
+                         f"{int(given)} seconds this account's {what} had left of the hour's {HOUR_SECONDS[function]}",
+                         "hint": "send it again when the hour ends; cad on a computer has no such limit"}
         except _Unread as unread:
             state, result = "failed", None
             error = {"reason": "internal_error", "message": f"the task's function left no answer to keep: {unread}"}
@@ -579,15 +664,21 @@ class Tasks:
         """A task of ``account`` queued and its function asked to run it on ``files`` (``(name, sha256)`` each, the
         bytes it places: the account's, or those of the account ``request`` names, a share's): its item. Refused
         (``ApiError``) where the account runs as many as it may, where the module is being built already, or where
-        no function takes it. One not ``counted`` is the service's own (``pieces.py``, which gives it its
-        ``ident``): it takes no place among what the account runs at once, and is refused for none."""
+        no function takes it, or where its function's seconds of this hour are spent (``_granted``). One not
+        ``counted`` is the service's own (``pieces.py``, which gives it its ``ident``): it takes no place among
+        what the account's callers run at once, and is refused (``Busy``) where the account's own makings are as
+        many as it has at once."""
         now = self.clock()
         function = FUNCTIONS[kind]
+        every = [each for each in self.table.query("#account = :account AND begins_with(#sk, :run)",
+                                                   {"#account": "account", "#sk": "sk"},
+                                                   {":account": account, ":run": "run:"})
+                 if each["expires"] > now]
+        running = [each for each in every if each["kind"] != PIECES]
+        if not counted and len(every) - len(running) >= ACCOUNT_MAKINGS:
+            raise Busy(429, f"this account's documents are being drawn, {ACCOUNT_MAKINGS} at once: this one waits",
+                       "ask again in a moment", [("retry-after", "2")])
         if counted:
-            running = [each for each in self.table.query("#account = :account AND begins_with(#sk, :run)",
-                                                         {"#account": "account", "#sk": "sk"},
-                                                         {":account": account, ":run": "run:"})
-                       if each["expires"] > now]
             builds = sum(each["kind"] == BUILD for each in running)
             if len(running) >= ACCOUNT_TASKS or (kind == BUILD and builds >= ACCOUNT_BUILDS):
                 most = (f"{ACCOUNT_BUILDS} builds" if kind == BUILD and builds >= ACCOUNT_BUILDS
@@ -596,12 +687,13 @@ class Tasks:
                                "wait for one to end (GET /api/tasks/<id>?wait=20), or cancel one (DELETE "
                                "/api/tasks/<id>)", [("retry-after", "10")],
                                running=[each["sk"][len("run:"):] for each in running])
+        grant = self._granted(account, function, every, now)
         ident = ident or self.new_id()
         deadline = now + QUEUE_SECONDS + SECONDS[function] + 60
         word = secrets.token_urlsafe(32)
         task = {"account": account, "sk": f"task:{ident}", "id": ident, "kind": kind, "function": function,
                 "scope": scope, "state": "queued", "request": json.dumps(request, separators=(",", ":")),
-                "created": now, "deadline": deadline, "expires": int(now) + TASK_SECONDS,
+                "created": now, "deadline": deadline, "grant": grant, "expires": int(now) + TASK_SECONDS,
                 "key": hashlib.sha256(word.encode("ascii")).hexdigest()}
         if kind == BUILD:
             lock = {"account": account, "sk": f"lock:{request['name']}", "task": ident, "until": deadline,
@@ -613,12 +705,13 @@ class Tasks:
                                "wait for that build to end (GET /api/tasks/<id>?wait=20), or cancel it "
                                "(DELETE /api/tasks/<id>)", task=held.get("task"))
         self.table.put(task)
-        if counted:
-            self.table.put({"account": account, "sk": f"run:{ident}", "kind": kind, "expires": int(deadline) + 1})
+        self.table.put({"account": account, "sk": f"run:{ident}", "kind": kind, "created": now, "grant": grant,
+                        "expires": int(deadline) + 1})
         try:
             asked = {key: value for key, value in request.items() if key in ("name", "model", "arguments")}
             self.invoke(getattr(self.functions, function), account, {
                 "account": account, "task": ident, "kind": kind, "created": now, "key": word, "request": asked,
+                "seconds": grant,
                 **self._grant(account, ident, files, int(deadline - now), request.get("account"))})
         except Exception as error:  # noqa: BLE001 -- whatever kept the function from being asked ends the task
             self._ended(task, "failed", was="queued",
@@ -845,7 +938,7 @@ def settled(tasks: Tasks, event: dict[str, Any]) -> dict[str, Any]:
     # An invocation that ended by itself and left no answer was not the one that ran the task (one delivered
     # twice): only one that failed, or was never delivered, says the task is lost.
     how = None if condition == "Success" else str(said.get("errorType") or condition or "failed")[:100]
-    task = tasks.settle(account, ident, task, lost=how) or task
+    task = tasks.settle(account, ident, task, lost=how, over=how is not None or said.get("ran") is True) or task
     return {"settled": True, "state": task["state"]}
 
 

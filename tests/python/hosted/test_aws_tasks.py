@@ -26,8 +26,8 @@ from cad_fun import tasks as tasks_module
 from cad_fun import verbs
 from cad_fun.work import read as reading
 from cad_fun.storage import SWEEP_GRACE, blob_key
-from cad_fun.tasks import (ACCOUNT_BUILDS, ACCOUNT_TASKS, KINDS, MAX_WAIT, QUEUE_SECONDS, SECONDS, kept_file_key,
-                           kept_result_key, temporary_key)
+from cad_fun.tasks import (ACCOUNT_BUILDS, ACCOUNT_TASKS, HOUR_SECONDS, KINDS, MAX_WAIT, QUEUE_SECONDS, SECONDS,
+                           kept_file_key, kept_result_key, temporary_key)
 
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
 TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
@@ -104,7 +104,9 @@ class StartTest(unittest.TestCase):
         self.assertEqual({key: sent[key] for key in ("account", "task", "kind", "request")},
                          {"account": self.alice, "task": started["id"], "kind": "build",
                           "request": {"name": "robots/arm.py", "model": "arm"}})
-        self.assertEqual(set(sent), {"account", "task", "kind", "request", "created", "key", "files", "upload", "marks"})
+        self.assertEqual(set(sent), {"account", "task", "kind", "request", "created", "key", "files", "upload", "marks",
+                                     "seconds"})
+        self.assertEqual(sent["seconds"], SECONDS["build"])  # its function's whole time: the hour's is unspent
         self.assertEqual([each["name"] for each in sent["files"]], ["robots/arm.py"])
         self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], CODE.encode())
         self.assertEqual(sent["upload"]["prefix"], f"tmp/tasks/{self.alice}/{started['id']}/")
@@ -636,6 +638,102 @@ class LifeTest(unittest.TestCase):
         self.service.left(self.alice, reads[0], "done", result={"json": {}})
         self.assertEqual(self.service.post(self.token, inspect)["statusCode"], 202)
 
+    def _spent(self, function: str, account: str | None = None) -> int:
+        """What the account's tasks of ``function`` are counted to have run in the clock's hour."""
+        held = self.tasks.table.get(account=account or self.alice,
+                                    sk=f"spent:{function}:{int(self.service.clock() // 3600)}")
+        return int(held["seconds"]) if held else 0
+
+    def test_an_accounts_tasks_have_so_many_seconds_of_each_function_in_an_hour(self) -> None:
+        build, read = HOUR_SECONDS["build"], HOUR_SECONDS["read"]
+        document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
+        inspect = {"kind": "inspect", "source": document["id"]}
+        clock = self.service.clock
+        self.assertLess(clock() % 3600, 1)  # the hour begins (the clock is a millisecond on at each read)
+        self.service.store.committed = None  # no page's pieces are made of what is built here: they are reads too
+        near = lambda found, wanted: self.assertAlmostEqual(found, wanted, delta=2)  # noqa: E731
+        # A task that ends is counted from when it was started to when the service read its end, by the service's
+        # own clock: what the function says of its time is its account's word.
+        first = self.service.started(self.token, BUILD)
+        self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["build"])
+        clock.now += 400
+        self.service.built(self.alice, first, timings={"queued": 399.5, "work": 0.5})
+        near(self._spent("build"), 400)
+        self.assertEqual(self._spent("read"), 0)
+        # The next is given what is left of the hour, where that is less than its function's time...
+        second = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        near(self.service.invoked.pop()[2]["seconds"], build - 400)
+        clock.now += 700
+        # ...which counts what runs now for as long as it has run: 400 ended, 700 running.
+        third = self.service.started(self.token, {**BUILD, "name": "robots/hand.py"})
+        given = self.service.invoked.pop()[2]["seconds"]
+        near(given, build - 1100)
+        # With less left than a task is started for, the next is refused until the hour ends.
+        clock.now += 95
+        self.service.built(self.alice, second, "robots/leg.xbf")
+        near(self._spent("build"), 400 + 795)
+        refused = self.service.post(self.token, {**BUILD, "name": "robots/foot.py"})
+        self.assertEqual(refused["statusCode"], 429, refused)
+        near(int(refused["headers"]["retry-after"]), 3600 - 1195)
+        self.assertIn(f"this account's builds have run {build} seconds this hour", payload(refused)["error"])
+        self.assertEqual(self.tasks.table.get(account=self.alice, sk="lock:robots/foot.py"), None)  # and holds nothing
+        # Its reads have their own seconds, and another account its own.
+        self.assertEqual(self.service.post(self.token, inspect)["statusCode"], 202)
+        self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["read"])
+        bob = self.service.token(self.service.account("bob"))
+        self.assertEqual(self.service.post(bob, BUILD)["statusCode"], 202)
+        self.service.invoked.pop()
+        # One that ran past what it was given was killed by its function, and says what it had; it is counted for
+        # what it was given, however late its end is read.
+        clock.now += 600
+        self.service.left(self.alice, third, "failed", error={
+            "reason": "timeout", "message": "the build ran past its time, and was killed"})
+        failed = self.service.read(self.token, third)["error"]
+        self.assertEqual(failed["reason"], "timeout")
+        self.assertIn(f"it had the {given} seconds this account's builds had left of the hour's {build}",
+                      failed["message"])
+        near(self._spent("build"), 400 + 795 + given)
+        # A task no function took counts nothing: canceled where it waits, or never started.
+        waiting = self.service.started(self.token, inspect)
+        clock.now += 30
+        self.service.call("DELETE", f"/api/tasks/{waiting}", token=self.token, headers=GUARD)
+        clock.now += tasks_module.QUEUE_SECONDS + SECONDS["read"] + 120  # the first inspect: no function took it
+        self.assertEqual(self.service.read(self.token, waiting)["state"], "canceled")
+        self.assertEqual(self._spent("read"), 0)
+        # The next hour is another: its seconds are whole again, but for what still runs.
+        clock.now = (clock() // 3600 + 1) * 3600
+        self.assertEqual(self._spent("build"), 0)
+        self.assertEqual(self.service.post(self.token, {**BUILD, "name": "robots/foot.py"})["statusCode"], 202)
+        self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["build"])
+        self.assertEqual(read, HOUR_SECONDS["read"])
+
+    def test_a_task_whose_answer_is_read_before_its_invocation_ends_is_asked_to_stop(self) -> None:
+        # A build's code holds its task's form, and can write the task's answer itself while it runs on: the task
+        # ends as it says, is counted for the seconds the service saw, and what it started is stopped -- so what
+        # no longer counts among what the account runs does not run.
+        ident, form = self._form()
+        self.assertTrue(self.service.took(self.alice, ident))
+        self.service.clock.now += 3
+        self._put(form, "out/robots/arm.xbf", XBF)
+        self._put(form, "result.json", json.dumps({"state": "done", "result": {"built": {"name": "robots/arm.xbf"}},
+                                                    "timings": {"queued": 0, "work": 0}}).encode())
+        self.assertFalse(self.service.stopping(self.alice, ident))
+        self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+        self.assertTrue(self.service.stopping(self.alice, ident))
+        self.assertIn(self._spent("build"), (3, 4))
+        # One settled by its invocation's own end, as Lambda says it, has nothing left to stop.
+        ident = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        sent = self.service.invoked.pop()[2]
+        self.service.built(self.alice, ident, "robots/leg.xbf", settle=False)
+        self.assertEqual(self.service.ended(sent, {"ran": True, "state": "done"})["state"], "done")
+        self.assertFalse(self.service.stopping(self.alice, ident))
+        # An invocation delivered twice ran nothing: its end is not the task's function's.
+        ident = self.service.started(self.token, {**BUILD, "name": "robots/hand.py"})
+        sent = self.service.invoked.pop()[2]
+        self.service.built(self.alice, ident, "robots/hand.xbf", settle=False)
+        self.assertEqual(self.service.ended(sent, {"ran": False})["state"], "done")
+        self.assertTrue(self.service.stopping(self.alice, ident))
+
     def test_a_waiting_task_is_canceled_at_once_and_a_running_one_asked_to_stop(self) -> None:
         waiting = self.service.started(self.token, BUILD)
         answered = self.service.call("DELETE", f"/api/tasks/{waiting}", token=self.token, headers=GUARD)
@@ -776,7 +874,8 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual((ended["state"], "being deleted" in ended["error"]), ("failed", True))
         self.assertIsNone(self.service.store.claimed(self.alice, "robots/foot.xbf"))
         # The deletion: each task still going asked to stop, then nothing of its tasks in the table (not a task, a
-        # running count, a build's lock or a script's text), and under its prefix only the marks that stop them.
+        # running count, a build's lock, a script's text or an hour's seconds), and under its prefix only the marks
+        # that stop them (a task a read settled was marked so then).
         self.assertEqual(self.service.sweeper.run({"delete": self.alice}, self.service.clock() + 300),
                          {self.alice: "settling"})
         self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if self.alice in repr(key)], [])
@@ -784,7 +883,7 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(len(making), 2)
         self.assertEqual(sorted(key for _bucket, key in self.service.s3.objects if key.startswith(prefix)),
                          sorted(temporary_key(self.alice, each, tasks_module.CANCEL)
-                                for each in (running, waiting, *making)))
+                                for each in (done, running, waiting, settling, *making)))
         self.assertTrue(self.service.stopping(self.alice, running))
         self.assertFalse(self.service.took(self.alice, waiting))  # one that had not begun never does
         # An invocation that ends afterwards settles nothing: there is no task to believe it by.
