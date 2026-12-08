@@ -16,13 +16,15 @@ ezdxf (build123d's own DXF library, which the DXF export writes and checks a dra
 (`@eng_drawing`'s PDF), shapely and scipy (`cad fea`) -- in the base its workers run in, and an integration's extra only in that integration's environment; a test
 holds each extra's list (law 3). The application serves the built
 viewer's one page on that listener, every document at `/p/<id>`. Document routes run in
-process, with no network relay: they send a document's files, and the page reads every one -- a model's `.xbf`, a
-STEP -- itself, with libcad's WebAssembly module beside it (`cad_open_step`, `cad_open_xbf`), and writes its exports
-there too (**Exports**). A command's kernel reads, a DXF's read for its still, topology, poses and meshes run in
-reader/mesh subprocesses of that command's, through libcad's library (**The readers**). The viewer's own process
-imports no kernel and loads no libcad library, and of the processes it starts only one loads that library: the
-fresh interpreter that checks, once at its start, that the library loads on this install (`serve.no_native_reader`,
-which says it once where it does not). Its installation may have no kernel
+process, with no network relay: they send a document's files and what the backend makes of them, which the page only
+reads -- a kernel document's structure, its parts' meshes and a part's element table, a DXF's drawing
+(**What a page draws**, [wire-format.md](wire-format.md)) and every export (**Exports**) --, each made by the
+document's reader, else by a process of the viewer's own that reads the file once (`reading --once`). A command's
+kernel reads, a DXF's read for its still, topology, poses and meshes run in reader/mesh subprocesses of that
+command's, through libcad's library (**The readers**). The viewer's own process imports no kernel and loads no libcad
+library; of the processes it starts, those that load it are a document's reader, a process that reads a file once
+for a page, and the fresh interpreter that checks, once at its start, that the library loads on this install
+(`serve.no_native_reader`, which says it once where it does not). Its installation may have no kernel
 (the wheel's core), and every process that loads the kernel -- a model's worker, a command that exports or checks a
 file with it -- runs in an environment that has it (**Running a model**): the base, or the Python a script was run
 with, for that script's worker. A document's reader loads libcad's library and no kernel (**The readers**). If the

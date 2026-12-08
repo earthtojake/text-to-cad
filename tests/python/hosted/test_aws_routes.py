@@ -206,6 +206,21 @@ class DocumentTest(unittest.TestCase):
         self.assertEqual(payload(answered)["code"], "no_worker")
         self.assertEqual(self.get(path)["statusCode"], 405)
 
+    def test_an_export_is_asked_as_locally_and_not_offered_yet(self) -> None:
+        # The local route's guard and reads first; then the 501 every family this service lacks answers.
+        path = f"/api/documents/{self.model['id']}/export"
+        query = {"format": "stl", "version": self.model["version"]}
+        answered = self.get(path, **query)
+        self.assertEqual(answered["statusCode"], 403)
+        self.assertIn("x-cad-viewer", payload(answered)["error"])
+        answered = self.service.call("GET", path, token=self.token, query=query, headers={"x-cad-viewer": "1"})
+        self.assertEqual((answered["statusCode"], set(payload(answered))), (501, {"error", "hint"}))
+        self.assertIn("not offered by the hosted service", payload(answered)["error"])
+        bob = self.service.token("bob")
+        answered = self.service.call("GET", path, token=bob, query=query, headers={"x-cad-viewer": "1"})
+        self.assertEqual(answered["statusCode"], 404)  # another account's, as one that is not there
+        self.assertEqual(self.service.call("POST", path, token=self.token, headers={"x-cad-viewer": "1"})["statusCode"], 405)
+
 
 class PageTest(unittest.TestCase):
     def test_a_documents_page_is_the_viewers_with_its_base(self) -> None:

@@ -267,7 +267,7 @@ PREVIEW_MARK = "~preview-"
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 # What a document's routes under /api are, said with a 404 among them.
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                  "POST .../preview")
+                  "GET .../export?format=&version=, POST .../preview")
 # How long an event socket with nothing to say waits before it pings its page (``_event_socket``): well inside the
 # minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
@@ -508,8 +508,10 @@ class CadApp:
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
-        # The store of what pages derived (``derived.Store``), by the module that derived it: the one this serves.
-        self._derived_stores: dict[str, object] = {}
+        # The store of what pages draw of kernel documents (``derived.Store``), once a read asks for it.
+        self._derived_store = None
+        # What is made of a document where that store holds none (``making.Maker``), once a read asks for it.
+        self._maker = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -803,9 +805,7 @@ class CadApp:
         if head == "documents":
             return self._document_routes(request, response, rest)
         if head == "derived" and not rest:
-            return self._methods(request, {"GET": lambda: self._derived_get(request, response),
-                                           "POST": lambda: self._derived_read(request, response),
-                                           "PUT": lambda: self._derived_keep(request, response)})
+            return self._methods(request, {"GET": lambda: self._derived_get(request, response)})
         if head == "events" and not rest:
             return self._methods(request, {"GET": lambda: self._events(request, response)})
         if head == "home" and not rest:
@@ -1012,6 +1012,8 @@ class CadApp:
                 return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
             if tail == ["preview"]:
                 return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
+            if tail == ["export"]:
+                return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
@@ -1161,66 +1163,116 @@ class CadApp:
 
         self._parameter_answer(response, answer)
 
-    # --- what a page derived: /api/derived ------------------------------------------------
+    def _export(self, request, response, ident) -> None:
+        """``GET /api/documents/<id>/export?format=<format>&version=<version>``, with the ``x-cad-viewer`` header: the
+        document's file written as ``format`` (``exporting.FORMATS``: of an ``.xbf`` or a STEP ``step``, ``stl``,
+        ``threemf``, ``glb`` and ``xbf``; of a mesh file the other two mesh kinds), the bytes ``cad export`` writes,
+        of the ``version`` of its file the page holds (``x-cad-version`` says it), sent as any file is (a range at a
+        time where the page asks so) and named to be saved (``content-disposition``). Made by the document's reader
+        and kept (``exporting``); the viewer's own process reads no document. Asked with the header alone, as a
+        change is, though it changes nothing a page reads: a page of another site cannot have this computer write a
+        model as a file. A format the kind is not exported as is a 400; a file in another version now a 409
+        (``code`` ``moved``, the ``version`` it is in); an export its reader refuses a 422."""
+        from . import exporting
 
-    def _derived(self, producer, kind):
-        """The store of what the pages of module ``producer`` derived (``derived.Store``), for a piece of ``kind``.
-        A kind that is none is a 400; a producer that is not the module this viewer serves its pages -- a page an
-        earlier release left open -- is a 409: the store keeps one module's pieces, and answers them to no other."""
+        if not request.header(POST_GUARD_HEADER):
+            raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
+                           f"send '{POST_GUARD_HEADER}: 1'")
+        path, kind = self._document_path(ident)
+        format = request.query.get("format") or ""  # noqa: A001 - the route's word
+        version = request.query.get("version") or ""
+        if format not in exporting.FORMATS.get(kind, ()):
+            known = ", ".join(exporting.FORMATS.get(kind, ())) or "nothing"
+            raise ApiError(400, f"a {kind} is exported as {known}, not {format or 'nothing'}", "ask for one of those")
+        if not version:
+            raise ValueError("an export names the version of the file it is of: ?version=<version>")
+        named = (("content-disposition", f'attachment; filename="{Path(path).stem}{exporting.SUFFIXES[format]}"'),)
+        try:
+            if exporting.own(kind, format):
+                found = os.stat(path)
+                if stamp(found) != version:
+                    raise exporting.Moved(stamp(found))
+                return response.stream_file(path, found, exporting.TYPES[format], (*RAW_FILE_HEADERS, *named),
+                                            version_of=stamp)
+            kept, data = exporting.export(ident, Path(path), format, version)
+        except exporting.Moved as moved:
+            raise ApiError(409, f"{node_basename(path)} changed: it is no longer the version asked of",
+                           "export it again from the version on screen", code="moved", version=moved.version) from None
+        except exporting.Refused as refused:
+            raise ApiError(422, refused.error, refused.hint) from None
+        except PermissionError as error:
+            refused = _unreadable(path, error)
+            if refused is None:
+                raise
+            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
+        headers = (*RAW_FILE_HEADERS, *named, (VERSION_HEADER, version))
+        if kept is None:
+            return response.send_bytes(200, data, exporting.TYPES[format], headers,
+                                       etag=f'"{hashlib.blake2b(data, digest_size=16).hexdigest()}"')
+        response.stream_file(kept, os.stat(kept), exporting.TYPES[format], headers)
+
+    # --- what a page draws of a kernel document: /api/derived -------------------------------
+
+    def _derived(self, kind):
+        """The store of what pages draw of kernel documents (``derived.Store``), for a piece of ``kind``: a kind that
+        is none is a 400."""
         from . import derived
-        from .assets import page_module
 
         if kind not in derived.KINDS:
             raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(derived.KINDS)}: {kind!r} is none")
-        if not isinstance(producer, str) or producer != page_module(self.dist_dir):
-            raise ApiError(409, "this viewer keeps what the pages it serves derive, and this page is another release's",
-                           "reload the page")
-        store = self._derived_stores.get(producer)
-        if store is None:
-            store = self._derived_stores[producer] = derived.Store(producer)
-        return store
+        if self._derived_store is None:
+            self._derived_store = derived.Store()
+        return self._derived_store
 
     def _derived_get(self, request, response) -> None:
-        """``GET /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>&id=...``: each piece of that kind the
-        store holds by those names, in one answer (``derived.answer``: per name four bytes of length, little-endian,
-        then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask for again), as every server
-        of a page's pieces answers the page's one client of them (``@cad/core``'s ``createDerivedClient``), no longer
-        than the request asks (``derived.ANSWER_HEADER``: the CAD app's tunnel asks for one reply). The store is read
-        and nothing else: no document is opened and no process asked (``derived``)."""
+        """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``:
+        each piece of that kind the store holds by those names, in one answer (``derived.answer``: per name four bytes
+        of length, little-endian, then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask
+        for again), as every server of a page's pieces answers the page's one client of them (``@cad/core``'s
+        ``createDerivedClient``), no longer than the request asks (``derived.ANSWER_HEADER``: the CAD app's tunnel
+        asks for one reply). A read that names its document (``doc``) and the version of its file the page holds
+        (``version``) has what the store lacks of it made by the document's reader (``making``): each such piece
+        ``LATER`` until it is made, a read that would carry none of them waiting up to ``making.WAIT_SECONDS`` for
+        one first; a document its reader cannot read is a 422. One that names none reads the store alone."""
         from . import derived
 
         idents = request.query.get_all("id")
         if len(idents) > derived.IDS:
             raise ValueError(f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} of them")
         kind = request.query.get("kind")
-        store = self._derived(request.query.get("producer"), kind)
+        store = self._derived(kind)
         most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
-        response.send_bytes(200, derived.answer(store, kind, idents, most), "application/octet-stream")
+        ident = request.query.get("doc")
+        if ident is None:
+            response.send_bytes(200, derived.answer(store, kind, idents, most), "application/octet-stream")
+            return
+        response.send_bytes(200, self._made_answer(store, kind, idents, most, ident, request.query.get("version")),
+                            "application/octet-stream")
 
-    def _derived_read(self, request, response) -> None:
-        """``POST /api/derived`` with ``{"producer": <module's SHA-256>, "kind": <kind>, "ids": [name, ...]}``: the
-        ``GET``'s answer, as a page of the release before asks for it."""
-        from . import derived
+    def _made_answer(self, store, kind, idents, most, ident, version) -> bytes:
+        """The answer of a read that names document ``ident`` and the ``version`` of its file the page holds
+        (``_derived_get``)."""
+        from . import derived, making
 
-        self._limit(request, 262144)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or set(payload) != {"producer", "kind", "ids"} or type(payload["ids"]) is not list \
-                or len(payload["ids"]) > derived.IDS:
-            raise ValueError(f'a read of the artifacts the viewer needs to draw the document is {{"producer", "kind", "ids": [name, ...]}}, of up to {derived.IDS} names')
-        store = self._derived(payload["producer"], payload["kind"])
-        most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
-        response.send_bytes(200, derived.answer(store, payload["kind"], payload["ids"], most), "application/octet-stream")
-
-    def _derived_keep(self, request, response) -> None:
-        """``PUT /api/derived?producer=<module's SHA-256>&kind=<kind>&id=<name>``, its body the piece: kept in the
-        pages' own folder of the cache (``derived.Store.put``), answered ``{"kept": true}``, or false where the cache
-        cannot be written. A body over the kind's size (``derived.KINDS``) is refused before it is read."""
-        from . import derived
-
-        kind = request.query.get("kind")
-        store = self._derived(request.query.get("producer"), kind)
-        self._limit(request, derived.KINDS[kind])
-        send_json(response, 200, {"kept": store.put(kind, request.query.get("id"), request.body())})
+        path, doc_kind = self._document_path(ident)
+        if doc_kind not in ("xbf", "step", "dxf"):
+            return derived.answer(store, kind, idents, most)
+        try:
+            current = stamp(os.stat(path))
+        except OSError:
+            current = None
+        if self._maker is None:
+            self._maker = making.Maker()
+        asked = making.Asked(self._maker, Path(path), version or current or "", current)
+        until = time.monotonic() + making.WAIT_SECONDS
+        while True:
+            try:
+                body, pieces, coming = derived.answered(store, kind, idents, most, asked)
+            except making.Unmade as unmade:
+                raise ApiError(422, unmade.error, unmade.hint) from None
+            if pieces or not coming or time.monotonic() >= until:
+                return body
+            self._maker.wait(until)
 
     # --- the event socket: /api/events ---------------------------------------------------
 
@@ -1313,7 +1365,7 @@ class CadApp:
                 refuse("place", place, str(error))
                 continue
             checked.append(place)
-        for job in dict.fromkeys(exports):  # the page writes its exports itself: the viewer runs no export job
+        for job in dict.fromkeys(exports):  # an export is a read of its route (``_export``): the viewer runs no export job
             refuse("export", job, f"{job!r} is no export job of this viewer's")
         return documents, checked, fixed
 

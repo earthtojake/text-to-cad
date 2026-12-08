@@ -24,7 +24,7 @@
 // instance when every one is held takes the one of the document used longest ago with nothing in flight, which is
 // parked for it; the document asked of now is never the one taken, nor one whose request is running. With none to
 // take, it waits for one to be let go. What makes a reopen cheap stays where it is: the bytes here, the structure and
-// meshes in the browser's cache, the geometry on screen; only the core's own reading of the file is done again.
+// meshes in the page's memory, the geometry on screen; only the core's own reading of the file is done again.
 //
 // FAILURE. A Worker is handed one request at a time, and each request's deadline counts from when it is posted: the
 // work it asks for, never the time it waited in line. A deadline grows with the document's size to a ceiling no size
@@ -56,7 +56,7 @@
 
 import { perfEnabled } from "../viewer/perfMarks.js";
 import { normalizeViewerOrigin, viewerOriginUrl } from "../origin.js";
-import { createXbfCache } from "./xbfCache.js";
+import { createBrowserStore } from "../browserStore.js";
 
 /** @typedef {ReturnType<typeof createViewCore>} ViewCore */
 
@@ -880,7 +880,7 @@ const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString
  * (`VIEW_CORE_PATH`): the manifest when the first document opens, which names the module (`id`), and the module in
  * the background (`prefetch`) at the first piece no store holds or once a document is drawn, or when the core is first
  * asked something: a document whose every piece a store holds is drawn before it arrives.
- * `keep`: the module's bytes are kept in the browser's store (`xbfCache.js`), for a page whose fetch the
+ * `keep`: the module's bytes are kept in the browser's store (`../browserStore.js`), for a page whose fetch the
  * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
  * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
  * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, keep?: boolean }} options
@@ -898,7 +898,7 @@ export function createViewCoreAt({ origin = "", fetch: fetchImpl = globalThis.fe
       const fetched = () => fetchImpl(at(module.wasm));
       if (!keep) return { id: module.sha256, wasm: fetched };
       return { id: module.sha256, async wasm() {
-        const store = createXbfCache({ core: "view-core-modules" });
+        const store = createBrowserStore({ name: "view-core-modules" });
         const held = await store.get("wasm", module.sha256).catch(() => undefined);
         // Kept bytes are taken only as the build the manifest names (a store torn or written by another page is not).
         if (held instanceof ArrayBuffer && hexOf(await crypto.subtle.digest("SHA-256", held)) === module.sha256) return held;

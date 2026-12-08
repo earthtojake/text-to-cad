@@ -3,7 +3,7 @@
 // stand-in engine (a fetch) and a stand-in events port.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, meshConversion, READ_TIMEOUT_MS } from './engineDocuments.js';
+import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, READ_TIMEOUT_MS } from './engineDocuments.js';
 import { createFileCache } from './fileCache.js';
 
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
@@ -43,7 +43,7 @@ test('a document is opened by one read, by its id or its absolute path, and is i
     assert.deepEqual([document.id, document.kind, document.name, document.version], [ID, 'xbf', 'bracket.xbf', 'doc-1']);
     assert.deepEqual(document.files, [{ name: 'bracket.xbf', size: 3, version: 'f-1' }]);
     assert.equal('build' in document, false, 'what a read says of a build is no part of the document');
-    assert.equal(document.exports, undefined, 'no view core given: the page writes no export');
+    assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original'], 'its exports the engine\'s');
     assert.equal(document.local.path, '/m/bracket.xbf');
     assert.equal(document.parameters, undefined, 'no live worker holds its build: no rows, no preview');
     assert.equal(document.watch, undefined, 'no events port: nothing is heard');
@@ -178,89 +178,69 @@ test("a model's preview is one guarded POST of the values and the page's token, 
   assert.equal(asked.length, sent);
 });
 
-test("a document's exports are the page's own: a kernel document's written by the view core from its file, a mesh file's the other mesh kinds", async () => {
+test("a document's exports are the engine's, of the version of its file the page read: the page writes none", async () => {
   const { asked, fetch } = engine((address) => {
-    if (address.pathname.endsWith('/file')) {
-      return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-cad-version': address.search.includes('glb') ? 'g-1' : 'f-1' } });
+    if (address.pathname.endsWith('/export')) {
+      const version = address.searchParams.get('version');
+      return new Response(new TextEncoder().encode(address.searchParams.get('format')), { headers: { 'x-cad-version': version } });
     }
     if (address.search === '?path=mesh') {
       return Response.json({ ...READ, id: 'mesh', kind: 'glb', name: 'bracket.glb', files: [{ name: 'bracket.glb', size: 3, version: 'g-1' }] });
     }
+    if (address.search === '?path=step') {
+      return Response.json({ ...READ, id: 'step', kind: 'step', name: 'Bracket.step', files: [{ name: 'Bracket.step', size: 2, version: 's-1' }] });
+    }
+    if (address.search === '?path=plan') {
+      return Response.json({ ...READ, id: 'plan', kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 2, version: 'd-1' }] });
+    }
     return Response.json(READ);
   });
-  const written = [];
-  const viewCore = () => ({ async open(bytes, options) {
-    written.push([[...bytes], options.format, options.stem]);
-    return { async exportBytes(format, release) { written.push(['export', format, release]); return new TextEncoder().encode(format); }, release() {} };
-  } });
-  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore });
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch });
   const document = await documents.open(ID);
   assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
   const job = await document.exports.create({ requestId: 'r1', source: { doc: ID, revision: 'doc-1' }, format: 'step' });
   assert.deepEqual([job.filename, job.bytes], ['export.step', 'step'.length]);
-  assert.deepEqual(written, [[[1, 2, 3], 'xbf', 'bracket'], ['export', 'step', undefined]]);
-  assert.ok(!asked.some(([method, path]) => method === 'POST' || path.includes('/exports')), 'no export is asked of the engine');
+  // An .xbf's own file is its xbf, written by the engine as any other.
+  const own = await document.exports.create({ requestId: 'r2', source: { doc: ID, revision: 'doc-1' }, format: 'original' });
+  assert.deepEqual([own.filename, own.bytes], ['export.xbf', 'xbf'.length]);
+  assert.deepEqual(new TextDecoder().decode(await document.exports.bytes('glb')), 'glb');
+  const exported = asked.filter(([, path]) => path.includes('/export'));
+  assert.deepEqual(exported.map(([method, path, , guard]) => [method, path, guard]), [
+    ['GET', `/api/documents/${ID}/export?format=step&version=f-1`, '1'],
+    ['GET', `/api/documents/${ID}/export?format=xbf&version=f-1`, '1'],
+    ['GET', `/api/documents/${ID}/export?format=glb&version=f-1`, '1'],
+  ], "asked of the engine with the viewer's header, of the version of its own file the page read");
+  assert.ok(!asked.some(([, path]) => path.includes('/file')), 'its file is not read for it');
   document.exports.dispose();
-  // A mesh file's: the other two mesh kinds, each converted from its file by the core, read under its whole name.
-  written.length = 0;
+  const step = await documents.open('step');
+  assert.deepEqual([...step.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
+  // A mesh file's: the other two mesh kinds alone.
   const mesh = await documents.open('mesh');
   assert.deepEqual([...mesh.exports.formats], ['stl', 'threemf']);
-  const converted = await mesh.exports.create({ requestId: 'r2', source: { doc: 'mesh', revision: 'g-1' }, format: 'threemf' });
+  const converted = await mesh.exports.create({ requestId: 'r3', source: { doc: 'mesh', revision: 'g-1' }, format: 'threemf' });
   assert.deepEqual([converted.filename, converted.bytes], ['export.3mf', 'threemf'.length]);
-  assert.deepEqual(written, [[[1, 2, 3], 'glb', 'bracket.glb'], ['export', 'threemf', undefined]]);
-  await assert.rejects(mesh.exports.create({ requestId: 'r3', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' }),
-    error => error.status === 400 && /writes no glb/.test(error.message), 'a mesh file is not written as its own kind');
-  mesh.exports.dispose();
-  // None for another kind, nor with no view core to write them.
-  assert.equal(meshConversion('dxf', 'plan.dxf', 'plan.dxf', async () => new Uint8Array(), viewCore), null);
-  assert.equal(meshConversion('glb', 'bracket.glb', 'bracket.glb', async () => new Uint8Array(), null), null);
-  assert.equal((await createEngineDocuments({ origin: 'http://one.test', fetch }).open('mesh')).exports, undefined);
+  await assert.rejects(mesh.exports.create({ requestId: 'r4', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' }),
+    error => error.status === 400 && /not written as glb/.test(error.message), 'a mesh file is not written as its own kind');
+  // None for another kind.
+  assert.equal((await documents.open('plan')).exports, undefined);
 });
 
-test("a mesh file the core refuses to convert is the export's answer, in the core's line, not asked again", async () => {
+test("an export the engine refuses is its answer, in the engine's words; one of another version than the page's says it changed", async () => {
+  let answer = () => Response.json({ error: 'empty.stl holds no triangles', hint: 'fix the file' }, { status: 422 });
   const { fetch } = engine((address) => {
-    if (address.pathname.endsWith('/file')) return new Response(new Uint8Array([1, 2, 3]), { headers: { 'x-cad-version': 'g-1' } });
+    if (address.pathname.endsWith('/export')) return answer(address);
     return Response.json({ ...READ, id: 'mesh', kind: 'stl', name: 'empty.stl', files: [{ name: 'empty.stl', size: 3, version: 'g-1' }] });
   });
-  const viewCore = () => ({ async open() {
-    return { async exportBytes() { throw Object.assign(new Error('empty.stl holds no triangles'), { refused: true }); }, release() {} };
-  } });
-  const mesh = await createEngineDocuments({ origin: 'http://one.test', fetch, viewCore }).open('mesh');
+  const mesh = await createEngineDocuments({ origin: 'http://one.test', fetch }).open('mesh');
   const refused = await mesh.exports.create({ requestId: 'r', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' })
     .catch(error => error);
   assert.deepEqual([refused.name, refused.status, refused.message], ['ExportRequestError', 422, 'empty.stl holds no triangles']);
-});
-
-test("a STEP's XBF is written by the core from its file, naming the page's release as its writer; an .xbf's is its file as it is", async () => {
-  const { fetch } = engine((address) => {
-    if (address.pathname.endsWith('/file')) {
-      return new Response(new Uint8Array([4, 5]), { headers: { 'x-cad-version': address.search.includes('step') ? 's-1' : 'f-1' } });
-    }
-    if (address.search === '?path=step') {
-      return Response.json({ ...READ, id: 'step', kind: 'step', name: 'Bracket.step', files: [{ name: 'Bracket.step', size: 2, version: 's-1' }] });
-    }
-    return Response.json({ ...READ, files: [{ name: 'bracket.xbf', size: 2, version: 'f-1' }] });
-  });
-  const written = [];
-  const viewCore = () => ({ async open(bytes, options) {
-    written.push([options.format, options.stem]);
-    return { async exportBytes(format, release) { written.push(['export', format, release]); return Uint8Array.of(9, 9, 9); }, release() {} };
-  } });
-  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, viewCore, release: '0.11.22' });
-  const step = await documents.open('step');
-  assert.deepEqual([...step.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
-  const job = await step.exports.create({ requestId: 'r', source: { doc: 'step', revision: 's-1' }, format: 'xbf' });
-  assert.deepEqual([job.filename, job.bytes], ['export.xbf', 3]);
-  assert.deepEqual(written, [['step', 'Bracket'], ['export', 'xbf', '0.11.22']]);
-  // A release the writer record cannot hold is none: the core names its writer `0+unknown`, the export still made.
-  written.length = 0;
-  const loose = await createEngineDocuments({ origin: 'http://one.test', fetch, viewCore, release: '0.11 beta' }).open('step');
-  await loose.exports.create({ requestId: 'r3', source: { doc: 'step', revision: 's-1' }, format: 'xbf' });
-  assert.deepEqual(written, [['step', 'Bracket'], ['export', 'xbf', '']]);
-  written.length = 0;
-  const own = await documents.open(ID);
-  const copied = await own.exports.create({ requestId: 'r2', source: { doc: ID, revision: 'doc-1' }, format: 'xbf' });
-  assert.deepEqual([copied.filename, copied.bytes, written], ['export.xbf', 2, []], "an .xbf's XBF is its own file: no core asked");
+  answer = () => Response.json({ error: 'empty.stl changed: it is no longer the version asked of', hint: 'export it again', code: 'moved', version: 'g-2' }, { status: 409 });
+  const moved = await mesh.exports.create({ requestId: 'r2', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' }).catch(error => error);
+  assert.deepEqual([moved.status, moved.message], [409, 'empty.stl changed: it is no longer the version asked of']);
+  answer = () => new Response(Uint8Array.of(1), { headers: { 'x-cad-version': 'g-2' } });
+  const other = await mesh.exports.create({ requestId: 'r3', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' }).catch(error => error);
+  assert.deepEqual([other.status, /changed/.test(other.message)], [409, true], 'bytes of another version are not the export');
 });
 
 test('a read its host holds already (a launch carried it) is taken by the first open of its document, the engine not asked', async () => {
@@ -314,13 +294,14 @@ test('the read kept is ONE: the next keep replaces it, an open of another docume
   assert.equal(asked.length, 8);
 });
 
-test("a kernel document carries the host's store of what pages derive of it; a preview and any other kind carry none", async () => {
-  const derived = { name: 'disk', read: async () => [], write: async () => {} };
+test("a kernel document carries the host's store of what pages draw of it, of its version where the store makes them; a preview and any other kind carry none", async () => {
+  const derived = { name: 'disk', read: async () => [] };
   const held = `${ID}~preview-0123456789abcdef`;
   const reads = {
     [`/api/documents/${ID}`]: { ...READ, parameters: [{ name: 'wall', value: 2, writable: true, reason: null, source: 'bracket.py' }] },
     '/api/documents?path=%2Fm%2Fgear.step': { ...READ, id: ID.replace('6f', '7a'), kind: 'step', name: 'gear.step', files: [{ name: 'gear.step', size: 3, version: 's-1' }] },
     '/api/documents?path=%2Fm%2Fboard.kicad_pcb': { ...READ, id: ID.replace('6f', '7b'), kind: 'kicad_pcb', name: 'board.kicad_pcb', files: [{ name: 'board.kicad_pcb', size: 3, version: 'b-1' }] },
+    '/api/documents?path=%2Fm%2Fplan.dxf': { ...READ, id: ID.replace('6f', '7c'), kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 3, version: 'd-1' }] },
   };
   const { fetch } = engine((address, options) => (options.method === 'POST'
     ? Response.json({ preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }] } })
@@ -329,10 +310,17 @@ test("a kernel document carries the host's store of what pages derive of it; a p
   const model = await documents.open(ID);
   assert.equal(model.derived, derived, 'an .xbf: the store its host gave');
   assert.equal((await documents.open('/m/gear.step')).derived, derived, 'a STEP too');
+  assert.equal((await documents.open('/m/plan.dxf')).derived, derived, 'and a DXF, whose drawing it is');
   assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board derives nothing with the view core');
   const { document: preview } = await model.parameters.preview({ wall: 3 });
   assert.equal(preview.id, held);
   assert.equal('derived' in preview, false, "a preview's pieces are this page's alone, and go with it");
-  // A host that gives none: the browser's own store alone.
+  // A host that gives none: the page derives what it draws.
   assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID), false);
+  // A store that makes what it lacks is asked of the document's version: the one its file is at.
+  const asked = [];
+  const making = { name: 'disk', makes: true, read: async () => [], of: (id, version) => (asked.push([id, version]), { name: 'disk', makes: true, read: async () => [] }) };
+  const made = await createEngineDocuments({ origin: 'http://one.test', fetch, derived: making }).open(ID);
+  assert.equal(made.derived.makes, true);
+  assert.deepEqual(asked, [[ID, READ.files[0].version]]);
 });

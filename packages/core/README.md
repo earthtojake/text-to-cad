@@ -27,8 +27,8 @@ protocol relationship never imports Python or discovers an interpreter.
   `packages/libcad` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
-  finish, base colour, opacity). A DXF is its file's bytes too, drawn in the page by the same core
-  (`lib/drawing2d/drawingDocument.js`). The page reads nothing beside the document but its version and what only a
+  finish, base colour, opacity). A DXF is its file's bytes too, its drawing made by the same core
+  (`lib/drawing2d/drawingDocument.js`): a backend that makes pieces makes it, else the page does. The page reads nothing beside the document but its version and what only a
   live engine knows of it (whether each parameter can be written back). A
   document ships no code, and no adjacent file is discovered or fetched. The code in this package must be
   writable against exactly those inputs. The engine document's scene
@@ -137,7 +137,8 @@ src/
                    #   eventFeed.js: eventSocket.js is the web's), localFiles.js (one document read from a set of
                    #   files, with no engine: files in hand or a share's), share.js (a
                    #   share opened by its link; a hosted document or share by its
-                   #   page); libcad.js: a kernel document's exports made in the page
+                   #   page); exports.js: a stored document's exports, written by its
+                   #   backend; libcad.js: a document's exports made in the page
                    #   (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
@@ -156,7 +157,7 @@ src/
                    #   animationClock (the playback transport)
   lib/             # subsystems: xbf/ (a kernel document: its .xbf read by the
                    #   view core in Workers, its structure and XBM2 part buffers,
-                   #   the browser's cache of them, scene, look, kinematics and motions),
+                   #   the store a backend makes them in, scene, look, kinematics and motions),
                    #   render/ (a mesh file read from its document and decoded,
                    #   kept in one bounded memory of decodes, meshDocument.js;
                    #   the GLB and mesh scene builders), viewer/ (exploded view,
@@ -165,8 +166,8 @@ src/
                    #   resolved with no engine and its meshes read, loadRobot.js;
                    #   the robot parts and scene builder, played by
                    #   common/articulation),
-                   #   drawing2d/ (a DXF's drawing, read by the view core
-                   #   in a Worker and kept by its file's digest ->
+                   #   drawing2d/ (a DXF's drawing, read from its backend
+                   #   or by the view core in a Worker ->
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
                    #   kicad/ (a KiCad board's and schematic's plot payload made in
@@ -284,32 +285,35 @@ document that needs only its stores, is deliberate. Its HTTP adapter owns the pr
 renderers consume documents and what their readers make of them.
 
 A kernel document is read in the page (`loadXbfDocument(document, { core })`) a piece at a time: its structure, each
-part's XBM2 buffer (a part once per geometry key across versions, previews and documents) and an element's facts. Each piece is looked for where it may be held, nearest first, and derived by the view core only where
-none holds it (`lib/xbf/derivedStore.js`):
+part's XBM2 buffer (a part once per geometry key across versions, previews and documents, held in the page's memory)
+and an element's facts. Where it comes from is the document's backend's (`CadDocument.derived`, a
+`CadDerivedStore`: `read(producer, kind, ids)`; `lib/xbf/derivedStore.js`):
 
-1. the page's memory;
-2. the browser's store (`lib/xbf/xbfCache.js`): IndexedDB, one database, let go oldest-used first past 512 MB; where
-   IndexedDB is refused (an opaque-origin frame, a private window) there is none, and the memory holds for the page's
-   life;
-3. the document's own store, where its backend gives one (`CadDocument.derived`, a `CadDerivedStore`:
-   `read(producer, kind, ids)` and, where it takes the artifacts the viewer needs to draw the document, `write(producer, kind, entries)`). A local viewer's is its
-   computer's disk cache (`createEngineDerived`, `client/derivedClient.js`, over `/api/derived`), which another
-   browser, another profile and another port read; a hosted revision's `.xbf`'s is what the service's machine made of
-   it as it built it (`HostedService.derived`, read-only, the same client over the revision's `/pieces`); a share
-   file's and a file's in hand have none. Every such server answers one read alike, held to one table
-   (`lib/xbf/derived-wire.json`);
-4. the view core, which alone reads the document.
+1. a backend that makes what a page draws (`makes`: a local viewer's, `createEngineDerived`, `client/derivedClient.js`,
+   over `/api/derived`; the CAD app's alike through its tunnel) is read alone: the document's structure and every
+   part's mesh are made by the document's reader where its store holds none, and the page asks again while they are
+   being made, derives none of them and writes nothing back. A piece the version the page holds no longer has is the
+   document moved, and it is opened again (`DOCUMENT_MOVED`); one the reader cannot read is refused with the
+   reader's words (`VIEW_CORE_UNREADABLE`);
+2. any other (a hosted revision's `.xbf`, whose store is what the service's machine made of it as it built it,
+   `HostedService.derived`, read-only, the same client over the revision's `/pieces`; a parameter preview, a share
+   file and a file in hand, which have none) is looked for in its store first, then derived by the view core, which
+   alone reads the document.
 
-A piece is its bytes, named by the core's build (the module's SHA-256), its kind and what it was derived from: a
-structure by its file's version and the name it is read under, a part's buffer by its geometry key and tessellation,
-a fact by its part's key, its kind and its ordinal. One found is kept in every place
-nearer than the one that held it, and one the core derived in all of them. The file is read and the core opened only
-at the first piece no place holds, or at an export, which needs the document: a document whose every piece is held is
-on screen without its file being read, and one read again meshes nothing it meshed before. A DXF is read alike
-(`loadDrawingDocument(document, { core })`): its own file's `read`, then the core opens it in an instance of its own (`cad_open_dxf`, its
-budget the module's for a DXF's read) and answers its drawing (`cad_drawing`, schema 4), and lets it go; the drawing
-is kept by the file's SHA-256, so the same bytes are drawn again without the core. An element's facts are asked
-of the core when a person asks (the document's `facts(key, kind, ordinal)`). The
+Every server of pieces answers one read alike, held to one table (`lib/xbf/derived-wire.json`). A piece is named by
+its kind and what it is of: a structure by its file's version and the name it is read under, a part's buffer by its
+geometry key and tessellation, a part's whole element table (every face's, edge's and vertex's facts, which a backend
+that makes pieces makes at the page's first pick in the part) as its buffer is, a fact by its part's key, its kind and
+its ordinal (`derivedId`). The file is read and the core opened only at the first piece nothing holds, at an
+element's facts of a document no backend makes, or at an export of one no backend writes, which needs the document
+(a backend that makes pieces writes its document's exports too: `exportBytes` asks it): a document whose every piece
+is held is on screen without its file being read, and one read again meshes nothing it meshed before. A DXF is read alike
+(`loadDrawingDocument(document, { core })`): its drawing (`cad_drawing`, schema 4) read from a backend that makes
+pieces (kind `drawing`, of its file's version), which opens nothing in the page; else its own file's `read`, then the
+core opens it in an instance of its own (`cad_open_dxf`, its budget the module's for a DXF's read) and answers its
+drawing, and lets it go. An element's facts are asked
+when a person asks (the document's `facts(key, kind, ordinal)`): of the backend that made the document, its part's
+table read once; else of the core. The
 core runs in Workers (`libcad.js`): the first holds every open document and answers picks; a document's parts
 are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
 device of 2 GB or less) and only while every copy of the document together takes no more than a quarter of the
@@ -334,7 +338,7 @@ else a digest of its files' paths and versions), its id (`id`, else one made of 
 file's bytes, a copy of its own each time, each read from the set once; nothing changes after (no `watch`), and a
 kernel document's exports are the page's (`exports`, written by the view core). `files` maps paths to bytes or Blobs;
 `read(path)` answers a path's bytes or null, `list()` its paths where it can. Its files, by kind: a kernel file (a
-STEP, an `.xbf`) and a DXF alone, read by the view core (a kernel file's exports the page's, its parameters read only);
+STEP, an `.xbf`) and a DXF alone, read by the view core where no backend makes their pieces (a kernel file's exports the page's, its parameters read only);
 a mesh file (an STL, a GLB, a 3MF) and the files beside it a GLB names; a robot description (a URDF, an SRDF), the
 description and every file the resolver reads of it (its paired URDF, a `package.xml`), each mesh file it names and
 the files beside a GLB it names, which the page resolves (below), found by resolving it once as it opens (a set that

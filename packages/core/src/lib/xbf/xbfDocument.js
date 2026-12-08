@@ -1,42 +1,45 @@
 // A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: everything the viewer draws and
 // asks of it -- its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
 // instances with world matrices; the tree; the mechanism; the parameters), one XBM2 buffer per prototype, read as
-// views over its bytes (`xbm.js`), and, when a person asks, an element's facts -- each a piece
-// the page looks for where it may be held already (`derivedStore.js`: the page's memory, the browser's store, the
-// document's own store) and derives with the view core in this page (`libcad.js`) only where none holds it. The
-// viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
+// views over its bytes (`xbm.js`), and, when a person asks, an element's facts. The viewer's xbf renderer and the
+// parity bench's headless stage both load through here, so they draw the same bytes.
+//
+// WHERE IT COMES FROM. A document whose backend makes what a page draws of it (a local viewer's, `CadDerivedStore`'s
+// `makes`: the document's reader makes it, `client/derivedClient.js`) is read from its backend alone: its structure,
+// then each part's mesh, asked again while the backend is still making it, and, at the first pick in a part, the
+// part's whole element table, which answers every pick in it; nothing of it is derived here. Any
+// other -- a parameter preview, a hosted share, files in hand -- is derived in this page by the view core
+// (`libcad.js`), each piece looked for first in the document's own store where it has one (`derivedStore.js`: a
+// hosted revision's pieces).
 //
 // THE DOCUMENT IS OPENED ON NEED. Only the view core reads the document's file, and the page reads the file for it
-// alone: at the first piece nothing holds (a structure not derived before, a part to mesh, a fact not asked before),
-// an export, or a harness's `ready`. A document whose every piece is held is drawn without its file
-// being read, and one of whose parts a few are missing is opened for those. Its structure is named by its own file's
+// alone: at the first piece nothing holds (a structure, a part to mesh, a fact), an export, or a harness's `ready`. A
+// document whose every piece is held is drawn without its file being read. Its structure is named by its own file's
 // version, as its backend names it (`CadDocumentFile.version`: what says the bytes are these), so it is found before
-// the file is read; a file its backend gives no version is opened every time.
+// the file is read.
 //
 // Where the bytes come from is the document's (`CadDocument`, whatever its backend: an engine's, a share's, files in
 // hand): its own file's `read` and the version it is. What a live worker says of its parameters is the page's to
 // join to them as it shows them (`xbfParameters.js`'s `xbfLiveParameters`), never kept here. This reader is the one every backend's kernel document is read by; it never
 // knows which. Nothing here parses a URL or fetches.
 //
-// A part is derived once per geometry key: a new version of the document (or a preview, or the same geometry in
-// another document) reads the parts whose keys it has not held and keeps the rest, buffers and the geometry built
-// over them, as FreeCAD recomputes only the objects an edit touched; and what is derived is kept by what it was
-// derived from, so a document opened again meshes nothing it meshed before. Beside the document, the page's own look
-// of the regular display modes (`xbfLook.js`'s `xbfPageLook`, the same for every host).
+// A part is read once per geometry key: a new version of the document (or a preview, or the same geometry in another
+// document) reads the parts whose keys it has not held and keeps the rest, buffers and the geometry built over them,
+// as FreeCAD recomputes only the objects an edit touched. Beside the document, the page's own look of the regular
+// display modes (`xbfLook.js`'s `xbfPageLook`, the same for every host).
 
-import { createDerivedStore, derivedJsonBytes, derivedJsonValue } from "./derivedStore.js";
-import { createXbfCache } from "./xbfCache.js";
+import { createDerivedStore } from "./derivedStore.js";
 import { xbfPageLook } from "./xbfLook.js";
 import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
 import { VIEW_CORE_UNREADABLE } from "./libcad.js";
 
-// Derived parts are kept as they come: a write as soon as this many wait, or this long after the first of them, so a
-// page closed (or ended by its browser) while it meshed a document has kept nearly all it meshed, and the next open
-// of it meshes the rest.
-const CACHE_BATCH = 8;
-const CACHE_WAIT_MS = 100;
 // Parts are looked for this many at a time, so a document of thousands says how far it is as they come.
 const FIND_BATCH = 128;
+// Where a part's whole table (libcad's `elements`) holds each kind of element's facts, by ordinal.
+const ELEMENTS = { face: "faces", edge: "edges", vertex: "vertices" };
+// A document whose backend has none of the version the page holds: it moved, and is opened again
+// (`client/engineDocuments.js`'s `DOCUMENT_MOVED`).
+const DOCUMENT_MOVED = "cad-document-moved";
 
 /**
  * The name the engine gives a document's file (`Path(file).stem`): its base name without its last suffix -- what a
@@ -52,15 +55,18 @@ export function xbfStem(name) {
 }
 
 /**
- * The names a page keeps each piece it derives of a kernel document by, in every place (`derivedStore.js`), and asks a
- * server's store for it by: a document's structure by its format, its file's version (`CadDocumentFile.version`) and
- * the stem it is read under (`xbfStem`); a part's mesh by its geometry key and the tessellation it was made at; an
- * element's facts by its part's key, their kind and the element's ordinal. A server that makes pieces of a document
- * itself names them alike (`lib/xbf/derived-wire.json` holds every one to these).
+ * The names a page asks a server for each piece of a kernel document by: a document's structure by its format, its
+ * file's version (`CadDocumentFile.version`) and the stem it is read under (`xbfStem`); a part's mesh, and its whole
+ * element table, by its geometry key and the tessellation it was made at; an element's facts by its part's key, their
+ * kind and the element's ordinal; a DXF's drawing as a structure, by its file's version and stem. Every server of
+ * them names them alike (`lib/xbf/derived-wire.json` holds every one
+ * to these).
  */
 export const derivedId = {
   structure: (format, version, stem) => `${format}:${version}:${stem}`,
   mesh: (key, tessellation) => `${key}@${tessellation}`,
+  elements: (key, tessellation) => `${key}@${tessellation}`,
+  drawing: (version, stem) => `dxf:${version}:${stem}`,
   fact: (key, kind, ordinal) => `${key}/${kind}/${Number(ordinal)}`,
 };
 
@@ -152,17 +158,6 @@ class OtherStructure extends Error {
   }
 }
 
-/** The page's cache for `core` (its module's build), made once: null where its module cannot be named. */
-const caches = new WeakMap();
-export function cacheOf(core) {
-  let held = caches.get(core);
-  if (!held) {
-    held = core.id().then(id => createXbfCache({ core: id }), () => null);
-    caches.set(core, held);
-  }
-  return held;
-}
-
 /**
  * @typedef {object} XbfDocument
  * @property {{ doc: string, kind: string, file: string, fileVersion: string }} source  The document it was read as:
@@ -173,14 +168,16 @@ export function cacheOf(core) {
  * @property {object} look  The look of the regular display modes (`xbfLookOf`).
  * @property {(key: string, kind: "face" | "edge" | "vertex", ordinal: number) => Promise<object>} facts
  *   What the kernel measures of one element of a part (`placeXbfFacts` places them).
- * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
+ * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB:
+ *   of a document its backend makes, the backend's (its `exports`), else the core's.
  * @property {() => Promise<void>} ready  Opens the document in the core, and settles once the core holds it.
  * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[],
- *   from: { memory: number, browser: number, disk: number, service: number, core: number }, opened: boolean, sourceMs: number,
+ *   from: { disk: number, service: number, core: number }, opened: boolean, sourceMs: number,
  *   sourceBytes: number, structureMs: number, partsMs: number, bytes: number, structureCached: boolean,
  *   structureFrom: string }} load
- *   `derived`: the parts the core meshed; `cached`: read from a store; `kept`: held by `previous`; `fetched`: every
- *   part not kept (`derived` and `cached`); `from`: how many of the parts not kept each place gave (`core`: meshed);
+ *   `derived`: the parts the core meshed; `cached`: read from a store (the backend's, or a revision's pieces);
+ *   `kept`: held by `previous`; `fetched`: every part not kept (`derived` and `cached`); `from`: how many of the
+ *   parts not kept each place gave (`disk`: a local viewer's, `service`: a hosted revision's, `core`: meshed);
  *   `structureFrom`: the place that gave the structure; `opened`: whether the read opened the document in the core
  *   (`sourceMs`, `sourceBytes`: its file read for that, 0 where it was not).
  * @property {() => void} release  Let go of its parts (the last holder disposes their geometry) and its core document.
@@ -188,22 +185,23 @@ export function cacheOf(core) {
 
 /**
  * Read a kernel document: its structure, then every part it holds that `previous` (an earlier version of the same
- * document, or any document read by the same core) does not, each from the nearest place that holds it
- * (`derivedStore.js`) and from the view core, which reads the document's own file (`document.read`), only where none
- * does; and, beside them, the look its regular modes are drawn in.
+ * document, or any document read by the same core) does not, each from its backend where that makes them
+ * (`document.derived.makes`), else from its store where it has one (`derivedStore.js`) and from the view core, which
+ * reads the document's own file (`document.read`), where that does not hold it; and, beside them, the look its
+ * regular modes are drawn in.
  *
  * @param {import("../../client/types.js").CadDocument} document  The document (an `.xbf`, a STEP), whatever its backend.
  * @param {{ core: import("./libcad.js").ViewCore, previous?: XbfDocument | { structure: object, parts: Map<string, object> } | null,
- *   cache?: object | null, signal?: AbortSignal, look?: (() => Promise<object>) | null,
+ *   signal?: AbortSignal, look?: (() => Promise<object>) | null,
  *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,
  *   onRead?: (read: { version: string, bytes: number }) => void }} options
- *   `core`: the page's view core, which reads it; `cache`: the page's own store of what it derives (`cacheOf(core)`
- *   where not given, null for none); `look`: the look, where it is not the page's
+ *   `core`: the page's view core, which reads it where its backend does not make it (and then answers an element's
+ *   facts), and answers its exports; `look`: the look, where it is not the page's
  *   (`xbfPageLook`), null for none; `onProgress`: `read` while the file's bytes come (bytes done and to come), where
  *   the core is to open it, `geometry` with the parts in and to come; `onRead`: the file was read for the core.
  * @returns {Promise<XbfDocument>}
  */
-export async function loadXbfDocument(document, { core, previous = null, cache, signal, look: lookOf = xbfPageLook, onProgress, onRead } = {}) {
+export async function loadXbfDocument(document, { core, previous = null, signal, look: lookOf = xbfPageLook, onProgress, onRead } = {}) {
   if (!core) throw new Error("a kernel document is read in the page by the view core: none was given");
   const own = document?.files?.[0];
   if (!own || typeof document.read !== "function") throw new Error("a kernel document is read from its own file: this document lists none");
@@ -211,15 +209,18 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   const looked = Promise.resolve().then(() => (lookOf ? lookOf() : null));
   // Read beside the document; a failure of it is reported once the structure is in.
   looked.catch(() => {});
-  // A page whose policy refuses the core is told so before anything of the document is asked for.
-  const refused = await core.blocked?.();
-  if (refused) throw refused;
-  const kept = await storeOf(core, cache, document.derived);
   // The name it is read under: its file's stem, by the engine's rule (a STEP's unnamed roots are named by it).
   const stem = xbfStem(document.name || own.name);
   // A STEP is read as its own bytes.
   const format = document.kind === "step" ? "step" : "xbf";
   const inCore = coreDocument(core, document, own, { stem, format });
+  if (document.derived?.makes && own.version) {
+    return madeDocument(document, { own, stem, format, inCore, previous, signal, looked, started, onProgress });
+  }
+  // A page whose policy refuses the core is told so before anything of the document is asked for.
+  const refused = await core.blocked?.();
+  if (refused) throw refused;
+  const kept = await storeOf(core, document.derived);
   // The document in the core, for this read: its file read (and said, as it comes) at the first call.
   const open = () => inCore.open({ signal, onProgress, onRead });
   const letCoreGo = inCore.letGo;
@@ -244,8 +245,6 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
       letCoreGo();
       throw unreadable(stem, `its structure is not one (${error.message})`, error);
     }
-    // Kept only once it is read and checked: a store never holds what the page could not use.
-    if (structureId) kept?.put("structure", structureId, exact(structureBytes));
   }
   if (signal?.aborted) throw aborted();
   try {
@@ -253,8 +252,7 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   } catch (error) {
     if (!(error instanceof OtherStructure)) throw error;
     // A structure a store held that is not the one the core reads of the file (kept by a release whose numbers said
-    // the same, its bytes not): the core's is read in its place, and kept in its place.
-    if (structureId) kept?.put("structure", structureId, exact(error.bytes));
+    // the same, its bytes not): the core's is read in its place.
     return partsOf(error.structure, "core");
   }
 
@@ -267,12 +265,12 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
     const derived = [];
     const cached = [];
     const keptKeys = [];
-    const from = { memory: 0, browser: 0, disk: 0, service: 0, core: 0 };
+    const from = { disk: 0, service: 0, core: 0 };
     // A part is named to the core by its prototype's index, to everything else by its geometry key.
     const indexOf = new Map();
     for (const prototype of structure.prototypes) if (!indexOf.has(String(prototype.key))) indexOf.set(String(prototype.key), prototype.index);
     const wanted = [...indexOf.keys()];
-    // A part's buffer is the core's tessellation of its geometry: one made at another tessellation is neither kept nor cached.
+    // A part's buffer is the core's tessellation of its geometry: one made at another tessellation is not kept.
     const tessellation = structure.tessellation == null ? "" : String(structure.tessellation);
     const meshId = key => derivedId.mesh(key, tessellation);
     const same = String(previous?.structure?.tessellation ?? "") === tessellation;
@@ -330,32 +328,21 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
           }
           if (!samePrototypes(coreStructure, structure)) throw new OtherStructure(coreStructure, bytes);
         }
-        const writes = [];
-        let timer = null;
-        const flush = () => { clearTimeout(timer); timer = null; if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
-        try {
-          await Promise.all(missing.map(async (key) => {
-            const buffer = await meshing.mesh(indexOf.get(key), { signal });
-            let part;
-            try {
-              part = createPart(key, buffer);
-            } catch (error) {
-              throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
-            }
-            parts.set(key, part.retain());
-            derived.push(key);
-            from.core += 1;
-            partBytes += buffer.byteLength;
-            done += 1;
-            writes.push([meshId(key), buffer]);
-            if (writes.length >= CACHE_BATCH) flush();
-            else timer ??= setTimeout(flush, CACHE_WAIT_MS);
-            progress();
-          }));
-        } finally {
-          // What was meshed before a part failed, or the read was given up, is kept all the same: the next read has it.
-          flush();
-        }
+        await Promise.all(missing.map(async (key) => {
+          const buffer = await meshing.mesh(indexOf.get(key), { signal });
+          let part;
+          try {
+            part = createPart(key, buffer);
+          } catch (error) {
+            throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
+          }
+          parts.set(key, part.retain());
+          derived.push(key);
+          from.core += 1;
+          partBytes += buffer.byteLength;
+          done += 1;
+          progress();
+        }));
       }
     } catch (error) {
       // Read again by the core's structure (`OtherStructure`): its parts let go, the core's document held.
@@ -375,7 +362,7 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
     prefetch();
     return heldDocument({
       source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
-      structure, parts, look, indexOf, kept, inCore,
+      structure, parts, look, indexOf, inCore,
       load: { derived, cached, kept: keptKeys, fetched: [...derived, ...cached], from, opened: inCore.asked,
         sourceMs: Math.round(inCore.read.ms), sourceBytes: inCore.read.bytes,
         structureMs: Math.round(structureMs), partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes,
@@ -384,22 +371,103 @@ export async function loadXbfDocument(document, { core, previous = null, cache, 
   }
 }
 
-/** `bytes` as a buffer of exactly them (a piece is kept as an `ArrayBuffer`): its own where it is one already. */
-const exact = bytes => (bytes instanceof ArrayBuffer ? bytes
-  : bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer
-    : bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+/**
+ * Where what `core` derives of `document` is looked for first (`createDerivedStore`): the document's store
+ * (`remote`, a hosted revision's pieces); null where it has none, or the core cannot be named (the store keeps a piece
+ * under the module that reads it).
+ */
+async function storeOf(core, remote) {
+  if (!remote) return null;
+  const producer = await Promise.resolve().then(() => core.id()).catch(() => "");
+  return producer ? createDerivedStore({ producer, remote }) : null;
+}
+
+/** The error of a document whose backend has none of the version the page holds: it is opened again. */
+const moved = (stem, what) => Object.assign(new Error(`${stem || "The document"} changed while it was read: its backend has no ${what} of the version this page holds.`),
+  { code: DOCUMENT_MOVED });
 
 /**
- * The places what `core` derives of `document` is looked for and kept in (`createDerivedStore`): the page's own
- * store (`cache`; the one made for `core` where not given, none for null), then the document's (`remote`); null
- * where there is neither.
+ * A document read from its backend, which makes what it lacks of it (`loadXbfDocument`, `document.derived.makes`):
+ * its structure, then each part `previous` does not hold, asked of the backend (which answers a piece it is still
+ * making when it is made), nothing derived and the core not opened. A piece the backend has none of is the version
+ * moved (`DOCUMENT_MOVED`); one that does not read is the document unreadable, as the core's would be.
  */
-async function storeOf(core, cache, remote) {
-  const own = await (cache === undefined ? cacheOf(core) : cache);
-  if (!remote) return own ? createDerivedStore({ producer: "", cache: own }) : null;
-  // The document's store keeps a piece under the module that derived it: a core that cannot be named has none there.
-  const producer = await Promise.resolve().then(() => core.id()).catch(() => "");
-  return own || producer ? createDerivedStore({ producer, cache: own, remote: producer ? remote : null }) : null;
+async function madeDocument(document, { own, stem, format, inCore, previous, signal, looked, started, onProgress }) {
+  const derived = document.derived;
+  const aborted = () => signal.reason ?? new DOMException("aborted", "AbortError");
+  const [structureBytes] = await derived.read("", "structure", [derivedId.structure(format, own.version, stem)], { signal });
+  if (signal?.aborted) throw aborted();
+  if (!(structureBytes instanceof ArrayBuffer)) throw moved(stem, "structure");
+  let parsed;
+  try {
+    parsed = structureOf(structureBytes, true);
+  } catch (error) {
+    throw unreadable(stem, `its structure is not one (${error.message})`, error);
+  }
+  const structure = { ...parsed, version: String(document.version || own.version || "") };
+  const structureMs = performance.now() - started;
+  const parts = new Map();
+  const cached = [];
+  const keptKeys = [];
+  const indexOf = new Map();
+  for (const prototype of structure.prototypes) if (!indexOf.has(String(prototype.key))) indexOf.set(String(prototype.key), prototype.index);
+  const wanted = [...indexOf.keys()];
+  const tessellation = structure.tessellation == null ? "" : String(structure.tessellation);
+  const same = String(previous?.structure?.tessellation ?? "") === tessellation;
+  const missing = [];
+  for (const key of wanted) {
+    const before = same ? previous?.parts?.get(key) : undefined;
+    if (before) { parts.set(key, before.retain()); keptKeys.push(key); } else missing.push(key);
+  }
+  let done = keptKeys.length;
+  let partBytes = 0;
+  const progress = () => onProgress?.({ phase: "geometry", done, total: wanted.length });
+  progress();
+  const partsStarted = performance.now();
+  try {
+    for (let at = 0; at < missing.length; at += FIND_BATCH) {
+      const keys = missing.slice(at, at + FIND_BATCH);
+      const found = await derived.read("", "mesh", keys.map(key => derivedId.mesh(key, tessellation)), { signal,
+        onFound(index, buffer) {
+          const key = keys[index];
+          let part;
+          try {
+            part = createPart(key, buffer);
+          } catch (error) {
+            throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
+          }
+          parts.set(key, part.retain());
+          cached.push(key);
+          partBytes += buffer.byteLength;
+          done += 1;
+          progress();
+        } });
+      if (signal?.aborted) throw aborted();
+      const lacking = keys.find((key, index) => !(found[index] instanceof ArrayBuffer));
+      if (lacking !== undefined) throw moved(stem, `mesh of its part ${lacking}`);
+    }
+  } catch (error) {
+    for (const part of parts.values()) part.release();
+    inCore.letGo();
+    throw error;
+  }
+  let look;
+  try {
+    look = await looked;
+  } catch (error) {
+    for (const part of parts.values()) part.release();
+    inCore.letGo();
+    throw error;
+  }
+  return heldDocument({
+    source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
+    structure, parts, look, indexOf, inCore, tables: { derived, tessellation, stem },
+    // Its files written as others by the backend that made it, of the version read: the page writes none.
+    exported: typeof document.exports?.bytes === "function" ? format => document.exports.bytes(format) : null,
+    load: { derived: [], cached, kept: keptKeys, fetched: [...cached], from: { disk: 0, service: 0, core: 0, [derived.name]: cached.length },
+      opened: false, sourceMs: 0, sourceBytes: 0, structureMs: Math.round(structureMs),
+      partsMs: Math.round(performance.now() - partsStarted), bytes: partBytes, structureCached: true, structureFrom: derived.name },
+  });
 }
 
 /**
@@ -466,21 +534,28 @@ function coreDocument(core, document, own, { stem, format }) {
 /**
  * The document the page holds once it is read (`XbfDocument`), made apart from its read so that it keeps nothing the
  * read alone needed (the read's progress, the `previous` it kept parts of): a page that holds one version holds no
- * earlier one through it. Let go, it holds neither its parts nor the facts it was asked.
+ * earlier one through it. Let go, it holds neither its parts nor the facts it was asked. `tables`, of a document read
+ * from a backend that makes what it lacks (`madeDocument`): an element's facts are read from that backend, the whole
+ * table of its part at the part's first pick (`derivedId.elements`), never asked of the core.
  */
-function heldDocument({ source, structure, parts, look, load, indexOf, kept, inCore }) {
+function heldDocument({ source, structure, parts, look, load, indexOf, inCore, tables = null, exported = null }) {
   const open = () => inCore.open();
   // Facts, by geometry key: an element's facts are the same in every document that holds its part.
   const facts = new Map();
-  let released = false;
-  /** A piece that is a value (`kind` `id`): what a store holds of it, else what `derive` answers of the document in the core, then kept. */
-  async function valueOf(kind, id, derive) {
-    const known = derivedJsonValue(await kept?.get(kind, id).catch(() => undefined));
-    if (known) return known;
-    const found = await derive(await open());
-    if (found && typeof found === "object") kept?.put(kind, id, derivedJsonBytes(found));
-    return found;
+  // A part's whole table of its elements' facts, by its geometry key, read from the backend at its first pick.
+  const tablesOf = new Map();
+  const decoder = new TextDecoder();
+  /** Part `key`'s table, read from the backend that makes it (`tables`). */
+  async function tableOf(key) {
+    const [bytes] = await tables.derived.read("", "elements", [derivedId.elements(key, tables.tessellation)]);
+    if (!(bytes instanceof ArrayBuffer)) throw moved(tables.stem, `elements of its part ${key}`);
+    try {
+      return JSON.parse(decoder.decode(bytes));
+    } catch (error) {
+      throw unreadable(tables.stem, `its part ${key}'s elements are not a table (${error.message})`, error);
+    }
   }
+  let released = false;
   /** One asking of `id` at a time, held while the document is; a failure is asked again. */
   function once(asked, id, ask) {
     let held = asked.get(id);
@@ -502,9 +577,17 @@ function heldDocument({ source, structure, parts, look, load, indexOf, kept, inC
       if (!["face", "edge", "vertex"].includes(kind)) return Promise.reject(new Error(`no ${kind} facts: an element is a face, an edge or a vertex`));
       if (!indexOf.has(String(key))) return Promise.reject(Object.assign(new Error(`no part ${key} in this document`), { status: 404 }));
       const id = derivedId.fact(key, kind, ordinal);
-      return once(facts, id, () => valueOf("fact", id, found => found.fact(indexOf.get(String(key)), kind, Number(ordinal))));
+      if (tables) {
+        return once(facts, id, async () => {
+          const table = await once(tablesOf, String(key), () => tableOf(String(key)));
+          const found = table?.[ELEMENTS[kind]]?.[String(Number(ordinal))];
+          if (!found) throw Object.assign(new Error(`no ${kind} ${ordinal} in part ${key}`), { status: 404 });
+          return found;
+        });
+      }
+      return once(facts, id, async () => (await open()).fact(indexOf.get(String(key)), kind, Number(ordinal)));
     },
-    async exportBytes(format) { return (await open()).exportBytes(format); },
+    async exportBytes(format) { return exported ? exported(format) : (await open()).exportBytes(format); },
     /**
      * `listener(error)` if the page's reader of this document fails (its bytes trapped it, it stopped twice), from
      * when the core holds it: nothing is opened to listen.
@@ -518,6 +601,7 @@ function heldDocument({ source, structure, parts, look, load, indexOf, kept, inC
       for (const part of parts.values()) part.release();
       parts.clear();
       facts.clear();
+      tablesOf.clear();
       inCore.letGo();
     }
   };

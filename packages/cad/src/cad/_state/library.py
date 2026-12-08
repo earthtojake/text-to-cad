@@ -73,8 +73,8 @@ LIBRARY = "library.json"
 SCHEMA = 1
 # The library: this user's alone to read or write.
 MODE = 0o600
-# Where the cache keeps what it derived of the file of an id: its note and picture here, its kept checks and a
-# board's kept exports beside them.
+# Where the cache keeps what it derived of the file of an id: its note and picture here, its kept checks, a
+# board's kept exports and a page's downloads (``exports/``) beside them.
 DOCUMENTS = "documents"
 NOTE = "note.json"
 PICTURE = "picture.png"
@@ -450,9 +450,10 @@ class Notes:
 
     def forget(self, ident: str) -> bool:
         """What the cache keeps of the file of id ``ident``, removed: its folder, whole (``documents/<id>``: the note
-        and the picture, and what else is kept there by the file's id -- its kept checks, a board's kept exports),
-        each made again when the file is next opened, built or checked. Whether there was one. Nothing kept by a
-        part's geometry or a file's bytes is its alone (a part's mesh, a page's pieces: ``parts/``), and stays."""
+        and the picture, and what else is kept there by the file's id -- its kept checks, a board's kept exports,
+        a page's downloads (``exports/``)), each made again when the file is next opened, built, checked or
+        downloaded. Whether there was one. Nothing kept by a part's geometry or a file's bytes is its alone (a
+        part's mesh, a page's pieces: ``parts/``), and stays."""
         global _WRITTEN
         if not is_id(ident):
             return False

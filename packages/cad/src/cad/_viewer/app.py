@@ -153,7 +153,7 @@ class EngineApp:
     def working(self):
         """What an update's drain waits for here (``serve.Server.clients_working``): an agent's MCP call
         (``Sessions.working``). A page's or a view's own requests are not: each reconnects to the engine that follows,
-        and a page writes its exports itself."""
+        and a page's export is a read it asks again of the engine that follows."""
         return bool(self._mcp and self._mcp.working())
 
     def close(self):

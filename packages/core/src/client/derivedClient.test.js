@@ -1,13 +1,15 @@
-// The one client of a server's store of what pages derive (`derivedClient.js`), over a stand-in for a server's route
+// The one client of a server's pieces of kernel documents (`derivedClient.js`), over a stand-in for a server's route
 // (a local viewer's `/api/derived`, answering as `cad/_viewer/derived.py` does): pieces are read many in one GET, in
-// the order asked, as many as an address holds, an answer cut short asked on; each piece derived is one guarded PUT,
-// where the store takes them; a server that does not answer, or refuses this page's pieces, answers nothing and is not
-// asked again, never failing a read; and the names and answers `lib/xbf/derived-wire.json` holds every server to are
-// what this client and the page's names read and make.
+// the order asked, as many as an address holds, an answer cut short asked on; a store that makes what it lacks is
+// asked of one document's version, asked again for what it is making until it is made, and fails a read it refuses;
+// any other server that does not answer, or refuses this page's pieces, answers nothing and is not asked again, never
+// failing a read; and the names and answers `lib/xbf/derived-wire.json` holds every server to are what this client
+// and the page's names read and make.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
+import { VIEW_CORE_UNREADABLE } from '../lib/xbf/libcad.js';
 import { derivedId, xbfStem } from '../lib/xbf/xbfDocument.js';
 import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
 
@@ -33,8 +35,11 @@ function framed(pieces) {
   return out.buffer;
 }
 
-/** A viewer holding `held` (by `producer/kind/id`), at most `most` pieces an answer; `refuse(request)`: a status in place of its answer. */
-function viewer({ held = {}, most = Infinity, refuse = () => 0 } = {}) {
+/**
+ * A viewer holding `held` (by `producer/kind/id`), at most `most` pieces an answer; `refuse(request)`: a status in
+ * place of its answer; `making(request)`: whether a piece it lacks is being made (`LATER`).
+ */
+function viewer({ held = {}, most = Infinity, refuse = () => 0, making = () => false } = {}) {
   const asked = [];
   const fetch = async (url, init = {}) => {
     const at = new URL(url, 'http://viewer.test');
@@ -44,11 +49,11 @@ function viewer({ held = {}, most = Infinity, refuse = () => 0 } = {}) {
     const status = refuse(request);
     if (status) return new Response(JSON.stringify({ error: 'refused', hint: '' }), { status });
     if (init.method === 'GET') {
-      const { producer, kind } = request.query;
-      return new Response(framed(request.ids.map((id, index) => (index >= most ? LATER : held[`${producer}/${kind}/${id}`]))));
+      const { producer = '', kind } = request.query;
+      return new Response(framed(request.ids.map((id, index) => (index >= most ? LATER
+        : held[`${producer}/${kind}/${id}`] ?? (making(request, id) ? LATER : undefined)))));
     }
-    held[`${request.query.producer}/${request.query.kind}/${request.query.id}`] = init.body;
-    return new Response('{"kept":true}');
+    return new Response(JSON.stringify({ error: 'no such method', hint: '' }), { status: 405 });
   };
   return { asked, held, fetch };
 }
@@ -108,28 +113,53 @@ test('a store a page only reads has no write, and asks with the credentials and 
   assert.deepEqual([asked[0].init.method, asked[0].init.credentials, asked[0].init.referrerPolicy], ['GET', 'same-origin', 'no-referrer']);
 });
 
-test('each piece derived is one guarded PUT of its bytes, a few at a time', async () => {
-  let together = 0;
-  let most = 0;
-  const { asked, held, fetch } = viewer();
-  const slow = async (url, init) => {
-    together += 1;
-    most = Math.max(most, together);
-    await new Promise(resolve => setTimeout(resolve, 2));
-    together -= 1;
-    return fetch(url, init);
-  };
-  const store = createEngineDerived({ origin: 'http://viewer.test', fetch: slow });
-  await store.write('m1', 'mesh', Array.from({ length: 10 }, (_, at) => [`k${at}@0.25-28.5`, bytes(`mesh ${at}`)]));
-  assert.equal(asked.length, 10);
-  assert.ok(most <= 3, `${most} puts at once`);
-  assert.deepEqual([asked[0].method, asked[0].path, asked[0].query], ['PUT', DERIVED, { producer: 'm1', kind: 'mesh', id: 'k0@0.25-28.5' }]);
-  assert.equal(asked[0].headers['x-cad-viewer'], '1');
-  assert.equal(text(held['m1/mesh/k9@0.25-28.5']), 'mesh 9');
-  // A name is sent whole, whatever it holds.
-  await store.write('m1', 'structure', [['xbf:1a-2b:a part & more/é', bytes('{}')]]);
-  assert.equal(asked.at(-1).query.id, 'xbf:1a-2b:a part & more/é');
-  await store.flush();
+test('a store that makes is asked of one document\'s version, and asked again for what it is making until it is made', async () => {
+  const made = new Set();
+  let reads = 0;
+  const { asked, held, fetch } = viewer({ making: (request, id) => request.query.doc === 'd1' && !made.has(id) });
+  const waits = [];
+  const engine = createDerivedClient({ url: 'http://viewer.test/api/derived', fetch, makes: true, name: 'disk',
+    wait: async (ms) => {
+      waits.push(ms);
+      // Each wait, the viewer makes one more piece.
+      reads += 1;
+      const id = ['s@t', 'k1@t', 'k2@t'][reads - 1];
+      if (id) { made.add(id); held[`/mesh/${id}`] = bytes(id); }
+    } });
+  assert.equal(engine.makes, true);
+  const store = engine.of('d1', '1-2-3-4');
+  assert.equal(store.makes, true);
+  const told = [];
+  const found = await store.read('', 'mesh', ['s@t', 'k1@t', 'k2@t'], { onFound: (index, piece) => told.push([index, text(piece)]) });
+  assert.deepEqual(found.map(text), ['s@t', 'k1@t', 'k2@t']);
+  assert.deepEqual(told, [[0, 's@t'], [1, 'k1@t'], [2, 'k2@t']], 'each piece told as it comes');
+  assert.deepEqual({ ...asked[0].query, id: undefined }, { kind: 'mesh', doc: 'd1', version: '1-2-3-4', id: undefined }, 'no producer where none is named');
+  // Asked again at once after an answer that carried a piece; after one that carried none, a moment later.
+  assert.deepEqual(asked.map(request => request.ids), [['s@t', 'k1@t', 'k2@t'], ['s@t', 'k1@t', 'k2@t'], ['k1@t', 'k2@t'],
+    ['k1@t', 'k2@t'], ['k2@t'], ['k2@t']]);
+  assert.deepEqual(waits, [100, 100, 100], 'the first wait again after an answer that carried a piece');
+  // An answer that carries nothing again and again waits longer each time, to a second at most.
+  const slow = [];
+  let left = 6;
+  const idle = createDerivedClient({ url: '/api/derived', makes: true, wait: async ms => { slow.push(ms); left -= 1; },
+    fetch: async () => new Response(framed([left > 0 ? LATER : bytes('at last')])) }).of('d2', 'v');
+  assert.deepEqual((await idle.read('', 'mesh', ['a'])).map(text), ['at last']);
+  assert.deepEqual(slow, [100, 200, 400, 800, 1000, 1000]);
+});
+
+test('a store that makes fails a read it refuses, in its words: a document its backend cannot read is unreadable', async () => {
+  const refusing = viewer({ refuse: () => 422 });
+  const store = createEngineDerived({ fetch: async (url, init) => (new URL(url, 'http://viewer.test').searchParams.get('doc')
+    ? new Response(JSON.stringify({ error: 'old.xbf is an xbf/8 file', hint: 'build it again' }), { status: 422 })
+    : refusing.fetch(url, init)) }).of('d1', 'v');
+  await assert.rejects(store.read('', 'structure', ['xbf:v:old']), error => error.code === VIEW_CORE_UNREADABLE
+    && error.message === 'old.xbf is an xbf/8 file' && error.hint === 'build it again' && error.status === 422);
+  const gone = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: 'no document d1 is here', hint: '', path: '/m/a.xbf' }), { status: 404 }) }).of('d1', 'v');
+  await assert.rejects(gone.read('', 'structure', ['xbf:v:a']), error => error.status === 404 && error.path === '/m/a.xbf' && !error.code);
+  const dropped = createEngineDerived({ fetch: async () => { throw new TypeError('Failed to fetch'); } }).of('d1', 'v');
+  await assert.rejects(dropped.read('', 'mesh', ['a@t']), TypeError);
+  const garbled = createEngineDerived({ fetch: async () => new Response(new ArrayBuffer(3)) }).of('d1', 'v');
+  await assert.rejects(garbled.read('', 'mesh', ['a@t']), { code: VIEW_CORE_UNREADABLE });
 });
 
 test('a viewer that refuses this page\'s pieces is not asked again; one away for a moment is', async () => {
@@ -140,24 +170,16 @@ test('a viewer that refuses this page\'s pieces is not asked again; one away for
     const store = createEngineDerived({ fetch });
     assert.deepEqual(await store.read('m1', 'mesh', ['a@t', 'b@t']), [undefined, undefined], `${status}: nothing, and no error`);
     assert.deepEqual(await store.read('m1', 'mesh', ['a@t']), [undefined]);
-    await store.write('m1', 'mesh', [['c@t', bytes('c')]]);
     assert.equal(asked.length, 1, `${status}: asked once`);
   }
-  // A put refused for good stops the puts waiting behind it too.
-  const refusing = viewer({ refuse: request => (request.method === 'PUT' ? 409 : 0) });
-  const store = createEngineDerived({ fetch: refusing.fetch });
-  await store.write('m1', 'mesh', Array.from({ length: 12 }, (_, at) => [`k${at}`, bytes('m')]));
-  assert.ok(refusing.asked.length <= 3, `${refusing.asked.length} puts sent before the refusal was heard`);
-  // A piece too large for its kind, a server error or a connection that drops refuses that request alone.
-  let failing = 2;
+  // A server error or a connection that drops refuses that request alone.
+  let failing = 1;
   const flaky = viewer({ held: { 'm1/mesh/a@t': bytes('a') }, refuse: () => (failing-- > 0 ? 500 : 0) });
   const patient = createEngineDerived({ fetch: flaky.fetch });
   assert.deepEqual(await patient.read('m1', 'mesh', ['a@t']), [undefined]);
-  await patient.write('m1', 'mesh', [['b@t', bytes('b')]]);
   assert.deepEqual((await patient.read('m1', 'mesh', ['a@t', 'b@t'])).map(text), ['a', undefined]);
   const dropped = createEngineDerived({ fetch: async () => { throw new TypeError('Failed to fetch'); } });
   assert.deepEqual(await dropped.read('m1', 'mesh', ['a@t']), [undefined]);
-  await dropped.write('m1', 'mesh', [['a@t', bytes('a')]]);
 });
 
 test('a read given up is the reader\'s own abort; an answer that is not one is nothing', async () => {
@@ -173,7 +195,8 @@ test('a read given up is the reader\'s own abort; an answer that is not one is n
   assert.equal(readDerivedAnswer(whole, 3), null);
   const garbled = createEngineDerived({ fetch: async () => new Response(whole.slice(0, 6)) });
   assert.deepEqual(await garbled.read('m1', 'mesh', ['a@t', 'b@t']), [undefined, undefined]);
-  // An answer that leaves every piece for later (which no viewer sends) ends the read rather than asking for ever.
+  // An answer that leaves every piece for later (which a server that makes nothing never sends) ends the read rather
+  // than asking for ever.
   let reads = 0;
   const stuck = createEngineDerived({ fetch: async () => { reads += 1; return new Response(framed([LATER, LATER])); } });
   assert.deepEqual(await stuck.read('m1', 'mesh', ['a@t', 'b@t']), [undefined, undefined]);

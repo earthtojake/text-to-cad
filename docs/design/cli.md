@@ -258,7 +258,7 @@ folder, a folder in no project, a project forgotten and a folder gone are `not_f
 library knows, there or gone: the ids its builds said (`record.ids_forget`), its entry (`Library.forget`: its star,
 when it was opened, this computer's record of what it is on a remote and of the link a clone took it from) and the
 cache's folder of it (`Notes.forget`: `documents/<id>/`, its picture and count, its kept checks, a board's kept
-exports). It leaves Recents and Starred; its project's folder lists it still,
+exports, a page's kept downloads (`exports/`)). It leaves Recents and Starred; its project's folder lists it still,
 as the disk is; a page that opens it, a star or a run makes it known again. What the cache keeps by a part's geometry
 or a file's bytes (`parts/`) is no one file's and stays for `cad cache prune`. Of a project's own folder it is the
 home's Remove from CAD (`Projects.remove`): the project alone, its files in Recents as before. One line says what it

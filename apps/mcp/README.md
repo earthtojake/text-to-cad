@@ -357,28 +357,32 @@ list CAD twice in the Code tab.
   a viewer service read a route relays) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
-- **The view core comes through the call too.** A model, an `.xbf`, a STEP and a drawing (a DXF) are read in the
-  page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
+- **The view core comes through the call too.** What the viewer service makes nothing of for a page (a
+  preview's `.xbf`) is read in the page by the view core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/libcad.js`): its manifest and module are the
   viewer service's (`GET /libcad/manifest.json`, then the module it names, `/libcad/libcad.<digest>.wasm`, and the
   notice and licence texts beside it, which the viewer service serves from the libcad package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
-  frame's IndexedDB by its document, name and version, so it is sent once a version. The artifacts the viewer needs
-  to draw the document that this computer's pages already derived (`/api/derived`, the viewer service's store of
-  them) are read through `cad_http` too, before the page derives any (`tunnel.ts`: `createTunnelDerived`, the CAD
-  client's `derived` store): reads only, never a write (the tunnel refuses one, 405), since the frame keeps what it derives in its own IndexedDB.
+  frame's IndexedDB by its document, name and version, so it is sent once a version. What the view draws of a kernel
+  document (its structure and its parts' meshes), what a pick measures (a part's element table) and a DXF's drawing is read through `cad_http` too, from the viewer service's store
+  (`/api/derived`), which has the document's reader make what it lacks (`tunnel.ts`: `createTunnelDerived`, the CAD
+  client's `derived` store): the frame derives none of it, and only reads (the tunnel refuses any other method, 405).
   The tunnel asks each read for one reply's worth at most (`x-cad-answer-bytes`, 4 MiB less its framing), so a long
   batch comes in many reads and a single artifact longer than a reply alone, a part at a time like any long body,
-  every part naming the first's `etag`. A read that fails, is refused (another release's page: 409) or whose answer
-  changed between parts answers nothing, and the page derives what it asked for. The kernel needs two things of the host's frame
-  policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes it), to compile the module, and
-  `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its Workers. The MCP Apps
-  specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`) has neither, and a host
-  that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line Worker), before any of
-  the module is fetched, and a model's view then shows its picture, says in one sentence that this app's frame does
-  not allow the 3D kernel to run, and offers Open in browser, where the viewer service's page has no such restriction.
-  A drawing says the same of the CAD reader (the view core, which reads it), with the same Open in browser, and
-  nothing of it is fetched either. Boards, schematics and mesh files need neither and draw as before. A Worker refused with WebAssembly
+  every part naming the first's `etag`. A read that fails, is refused or whose answer changed between parts fails the
+  view's read with what the viewer said, as the web page's would. So a document the viewer service serves needs
+  nothing of the host's frame policy: a model and a drawing draw under any policy that lets the frame reach its
+  server, and no module is fetched for them. The kernel runs in the frame only for what the viewer service makes
+  nothing of (a preview's `.xbf`) and for a hosted service's document or share the app shows, and for those it needs
+  two things of the host's frame policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes
+  it), to compile the module, and `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its
+  Workers. The MCP Apps specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`)
+  has neither, and a host that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line
+  Worker), before any of the module is fetched, and the view then shows its picture, says in one sentence that this
+  app's frame does not allow the 3D kernel to run, and offers Open in browser, where the viewer service's page has no
+  such restriction. A hosted drawing says the same of the CAD reader (the view core, which reads it), with the same
+  Open in browser, and nothing of it is fetched either. Boards, schematics and mesh files need neither and draw as
+  before. A Worker refused with WebAssembly
   allowed counts as refused: the kernel on the page's own thread would hold a large model's view still for
   seconds. The resource does not declare the proposed `_meta.ui.csp.wasmUnsafeEval`: no host is known to read
   it yet, and what Codex is served is pinned (`test_codex_contract`).
@@ -511,7 +515,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `channel.ts` | whether the host carries the page's calls to its server: what it declared (`serverTools`, `openLinks`), then what its calls showed (`Connection.tsx` shows the view or the notice by it) |
 | `server.ts` | typed calls to the page's two tools, its sync and `cad_http`; the launch, a document's read and the sync's shapes |
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
-| `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests, and the computer's store of what its pages derived (`createTunnelDerived`, read only) |
+| `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests, and the computer's store of what its pages draw (`createTunnelDerived`, read only) |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
 | `sync.ts` | the view's ONE sync loop (`createSyncLoop`), the computer's and the hosted service's: one call at the pace each answer sets (`nextSyncMs`), at once after news, later each time after a failure, none while no one sees the view (`viewVisibility`); the computer's view's sync over it (`createViewSync`, `cad_sync`): what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, applied by `@cad/core`'s `createEventFeed`: each change once, and `refused` for a name the viewer service refused); and the hosted view's (`createHostedSync`) |
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |

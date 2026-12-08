@@ -318,7 +318,7 @@ class OneApi(DocumentRoutesTestCase):
                 self.assertEqual(self.server.request("GET", f"/api/v1/{route}")[0], 404)
         for route in ("settings", "look/environment"):
             self.assertEqual(self.server.request("GET", f"/api/{route}")[0], 200, route)
-        self.assertEqual(self.server.request("GET", "/api/exports")[0], 404, "the page writes its exports itself")
+        self.assertEqual(self.server.request("GET", "/api/exports")[0], 404, "an export is a document's route, no job")
         # The projects are read by the home's read (``GET /api/home``): opened and forgotten there alone.
         self.assertEqual(self.server.request("GET", "/api/projects")[0], 405)
         path = self.root / "part.step"

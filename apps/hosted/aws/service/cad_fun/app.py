@@ -21,6 +21,8 @@ code, imported, and only what the backend is differs. The routes built:
 * ``POST /api/documents/<id>/share`` ``{"shared"}``: whether anyone with its link reads it;
 * ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
   a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
+* ``GET /api/documents/<id>/export?format=&version=``: asked as locally (the ``x-cad-viewer`` header, else 403) of a
+  document its asker reads, and answered 501, as ``ABSENT``'s are: the hosted service writes no exports yet;
 * ``GET /api/events``: the local 426, to someone it knows: the event socket is a WebSocket API's
   (``event_socket.py``), and this function upgrades nothing;
 * ``GET /p/<id>``: the page, the viewer's ``index.html`` from the static site with ``<base href="/">``, as the local
@@ -75,7 +77,8 @@ ABSENT = ("/api/derived", "/api/projects", "/api/local", "/api/look/environment"
 _ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {ROUTES[-1]}"
 _ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
 _DOCUMENT_HINT = ("a document's routes are GET and DELETE /api/documents/<id>, GET .../file?name=, "
-                  "POST .../share, GET .../thumbnail, POST .../preview; POST /api/documents commits one")
+                  "POST .../share, GET .../thumbnail, GET .../export?format=&version=, POST .../preview; "
+                  "POST /api/documents commits one")
 # What a visitor of a shared document reaches (the module), by method and path, and what of its read only its owner
 # reads. Everything else answers a visitor as a document that is not shared.
 VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<id>"),
@@ -283,6 +286,8 @@ class HostedApp:
             return self._methods(request, {"GET": lambda: self._thumbnail(request, ident)})
         if tail == ["preview"]:
             return self._methods(request, {"POST": lambda: self._preview(request, ident)})
+        if tail == ["export"]:
+            return self._methods(request, {"GET": lambda: self._export(request, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     @staticmethod
@@ -397,6 +402,14 @@ class HostedApp:
     def _thumbnail(self, request, ident: str) -> None:
         self._readable(request, ident)
         raise ApiError(404, f"no picture of {ident}", "the hosted service keeps no pictures of documents yet")
+
+    def _export(self, request, ident: str) -> None:
+        """``GET /api/documents/<id>/export``: asked as the local service asks it, and not offered here yet."""
+        if not request.header(POST_GUARD_HEADER):
+            raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
+                           f"send '{POST_GUARD_HEADER}: 1'")
+        self._readable(request, ident)
+        raise ApiError(501, "a document's export is not offered by the hosted service yet", _ABSENT_HINT)
 
     def _preview(self, request, ident: str) -> None:
         """``POST /api/documents/<id>/preview``: refused as the local service refuses a model no live worker holds."""

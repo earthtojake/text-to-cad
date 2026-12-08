@@ -16,7 +16,7 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 
 /**
  * One export, as a browser download is: its toast says it is being prepared ("Preparing bracket.step…", spinning)
- * while the page writes it (the document's file read, then written by the view core); once written it is handed to the
+ * while it is written (by the document's backend, else in the page by the view core); once written it is handed to the
  * browser (whose own downloads decide where it goes, and say so) as the page names it, and the toast goes that moment,
  * with no success toast of its own; or the toast is the one-line reason it was refused, kept until dismissed (a file
  * that could not be read because nothing answers says it needs CAD).

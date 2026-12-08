@@ -102,9 +102,14 @@ export interface CadDocumentParameters {
   rows: CadDocumentParameter[];
   preview(values: Record<string, number>, options?: CadRequestOptions): Promise<CadDocumentPreview>;
 }
-/** The formats a document's Export offers and what makes them (`ExportService`), in the page, by the view core. */
+/**
+ * The formats a document's Export offers and what makes them (`ExportService`): a stored document's backend (an
+ * engine's, `createBackendExports`, whose `bytes` answers an export's bytes alone), or the page's view core (files in
+ * hand, a share's).
+ */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
+  bytes?(format: string, options?: { signal?: AbortSignal }): Promise<Uint8Array>;
 }
 /** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
 export interface CadDocumentLocal {
@@ -146,22 +151,30 @@ export interface CadDocument {
   readonly parameters?: CadDocumentParameters;
   readonly exports?: CadDocumentExports;
   readonly local?: CadDocumentLocal;
-  /** Where what pages derive of it is kept beside the browser's own store, where its backend has such a place. */
+  /**
+   * Where what a page draws of it is had, where its backend has such a place: a local viewer's, which makes what it
+   * lacks of this document's version (`makes`), or a hosted revision's pieces.
+   */
   readonly derived?: CadDerivedStore;
 }
 /**
- * A store of what pages derive of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, an element's
- * facts), which a backend may give beside the browser's own (`lib/xbf/derivedStore.js` looks in it after
- * them, and before the page derives a piece): a local viewer's disk cache (`derivedClient.js`). Each backend writes
- * its own. A piece is its bytes, named by the module that derived it (`producer`, its SHA-256), its kind and its id.
- * `read` answers each of `ids`' pieces in order, undefined for one not held; `write`, where a page may write there,
- * keeps the pieces a page derived, in the background. Neither may fail a document's read: a store that cannot answer
- * answers nothing. `name` is the place, as a page's record of a read says it (`"disk"`).
+ * A server's pieces of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, a part's whole element
+ * table) and of DXFs (a drawing): a local viewer, which makes
+ * what its store lacks of a document by the document's reader (a DXF's by a process that reads it once) (`makes`; `of(id, version)` is its store of one
+ * document's version, which a page reads all it draws of the document from), or the hosted service's pieces of a
+ * revision, which its machine made as it built it (`lib/xbf/derivedStore.js` looks in it before the page derives a
+ * piece). A piece is its bytes, named by its kind and its id (and, for the hosted service, the module that reads it,
+ * `producer`, its SHA-256). `read` answers each of `ids`' pieces in order, undefined for one not held, each told to
+ * `onFound` as it comes; a store that makes asks again for a piece it is making until it is made, and fails the read
+ * where its backend cannot read the document (`code` `view-core-unreadable`), any other store answers nothing where
+ * it cannot answer. `name` is the place, as a page's record of a read says it (`"disk"`). A page never writes one.
  */
 export interface CadDerivedStore {
   readonly name: string;
-  read(producer: string, kind: string, ids: readonly string[], options?: CadRequestOptions): Promise<(ArrayBuffer | undefined)[]>;
-  write?(producer: string, kind: string, entries: readonly (readonly [string, ArrayBuffer])[]): Promise<void>;
+  readonly makes?: boolean;
+  read(producer: string, kind: string, ids: readonly string[],
+    options?: CadRequestOptions & { onFound?(index: number, piece: ArrayBuffer): void }): Promise<(ArrayBuffer | undefined)[]>;
+  of?(id: string, version: string): CadDerivedStore;
 }
 /**
  * Where a page's documents come from (a local engine, a share, files in hand): `open` one by its id, or by its
@@ -330,14 +343,12 @@ export interface CadClientOptions {
   store?: CadFileStore | null;
   /** Reads of documents the host holds already (the CAD app's launch carries its document's), each taken by its first open. */
   given?: { take(ref: string): object | null } | null;
-  /** The host's store of what pages derive of kernel documents (the web viewer's: its viewer's disk cache); none: the browser's alone. */
+  /** The host's pieces of kernel documents (the web viewer's and the CAD app's: the viewer's, which makes what it lacks, `createEngineDerived`); none: the page derives them. */
   derived?: CadDerivedStore | null;
   /** The view core a test stands in (every document of the client is read by it). */
   viewCore?: import('../lib/xbf/libcad.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
   keepViewCore?: boolean;
-  /** The cad release the page was built from, which an `.xbf` it writes of a STEP names as its writer ("" for none). */
-  release?: string;
   origin?: string;
   fetch?: typeof globalThis.fetch;
 }

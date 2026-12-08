@@ -2,8 +2,8 @@
 // files at `GET /api/documents/<id>/file?name=`) with the fetch the host sends every request with (the CAD app's
 // goes through its tunnel). A document is its read: its id, kind, name, files and version, and what only a live engine
 // knows of it -- a file's import under way, its parameters while a live worker holds the model (and the preview at
-// other values), what this computer knows of it. Its exports are the page's own: each file written here, by the view
-// core, from the document's file (`libcad.js`), whatever the engine is doing.
+// other values), what this computer knows of it. Its exports are the engine's: each file written by it, of the
+// version of the file the page holds (`exports.js`), and read here.
 // Its files' bytes go through the page's one memory of them (`fileCache.js`), by the document's id, the file's name
 // and its version, with the host's store behind it where it gives one. It changes, and says so, through the host's
 // events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions and the
@@ -13,8 +13,7 @@ import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './req
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createFileCache } from './fileCache.js';
-import { createViewCoreExports } from './libcad.js';
-import { xbfStem } from '../lib/xbf/xbfDocument.js';
+import { createBackendExports } from './exports.js';
 
 /** The engine's document routes. */
 export const DOCUMENTS = '/api/documents';
@@ -67,7 +66,7 @@ export function movedDocument(name) {
  * @returns {import('./types.js').CadDocuments & { cache: ReturnType<typeof createFileCache> }}
  */
 export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalThis.fetch, events = null, store = null, given = null,
-  derived = null, cache = createFileCache({ store }), viewCore = null, release = '' } = {}) {
+  derived = null, cache = createFileCache({ store }) } = {}) {
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
   const page = pageToken();
@@ -192,7 +191,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return cache.read(id, file, versions.get(file), () => fetchFile(id, file, versions.get(file), { signal, onProgress }),
         { signal, size: files.find(each => each.name === file).size, persist: !isPreview });
     };
-    const exports = isPreview ? null : pageExports(kind, name, files[0].name, readFile);
+    const exports = isPreview ? null : exportsOf(id, kind, files[0].version);
     return Object.freeze({
       id, kind, name, files: Object.freeze(files), version,
       read: readFile,
@@ -201,23 +200,19 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
-      ...(derived && !isPreview && (kind === 'xbf' || kind === 'step') ? { derived } : {}),
+      // A local viewer's pieces are of this document's version: it makes what it lacks of it (`derived.of`).
+      ...(derived && !isPreview && (kind === 'xbf' || kind === 'step' || kind === 'dxf') ? { derived: derived.of ? derived.of(id, files[0].version) : derived } : {}),
     });
   }
 
   /**
-   * A document's exports, written in the page: a kernel document's (an `.xbf`, a STEP) by the view core from its own
-   * file (`createViewCoreExports`: STEP, STL, 3MF, GLB, a STEP's `.xbf` and an `.xbf`'s own file), a mesh file's by
-   * `meshConversion` (the other two mesh kinds);
-   * none for any other kind.
+   * A document's exports, written by the engine of the version of its own file the page read (`GET
+   * /api/documents/<id>/export`, `createBackendExports`): a kernel document's (an `.xbf`, a STEP) as a STEP, an STL, a
+   * 3MF, a GLB and an `.xbf`, a mesh file's as the other two mesh kinds; none for any other kind.
    */
-  function pageExports(kind, name, file, readFile) {
-    if (kind === 'xbf' || kind === 'step') {
-      if (!viewCore) return null;
-      return createViewCoreExports({ viewCore, stem: xbfStem(name), format: kind, release,
-        read: ({ signal } = {}) => readFile(file, { signal }).then(bytes => ({ bytes })) });
-    }
-    return meshConversion(kind, name, file, readFile, viewCore);
+  function exportsOf(id, kind, version) {
+    if (!['xbf', 'step', 'stl', '3mf', 'glb'].includes(kind)) return null;
+    return createBackendExports({ url: at(`${DOCUMENTS}/${encodeURIComponent(id)}/export`), fetch: fetchImpl, kind, version });
   }
 
   // ONE read kept for the next open of its document (`keep`): the open that found a document (a view's file, by its id,
@@ -261,18 +256,4 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return document;
     },
   };
-}
-
-/**
- * A mesh file's exports to the other mesh kinds (an STL, a 3MF or a GLB, each as the other two), written in the page
- * by the view core's mesh conversion (`cad_convert_mesh`, `lib/xbf/meshConversion.js`'s `convertMesh`), as `cad export
- * part.stl part.3mf` writes them; null for any other kind, or where the page has no view core.
- * @param {string} kind the document's kind (`stl`, `3mf`, `glb`) @param {string} _name the document's name
- * @param {string} file its file's name, which a refusal says @param {Function} readFile its file's bytes
- * @param {(() => ReturnType<typeof import('../lib/xbf/libcad.js').createViewCore>) | null | undefined} viewCore
- */
-export function meshConversion(kind, _name, file, readFile, viewCore) {
-  if (!viewCore || !['stl', '3mf', 'glb'].includes(kind)) return null;
-  return createViewCoreExports({ viewCore, stem: file, format: kind,
-    read: ({ signal } = {}) => readFile(file, { signal }).then(bytes => ({ bytes })) });
 }

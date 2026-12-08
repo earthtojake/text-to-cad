@@ -54,7 +54,7 @@ else startEngine(element);
 function startEngine(element: HTMLElement) {
   // The tab's one socket of the engine's events, the page's documents and its workspace (`host/cadClient.js`): nothing
   // is asked on a timer, and a hidden tab holds no connection.
-  const engine = createWebEngine({ release: viewerPackage.version });
+  const engine = createWebEngine();
   const { client, workspace } = engine;
   // The page's history is its address (`host/history.ts`).
   const history = createAddressHistory();

@@ -31,8 +31,9 @@ import { crc32 } from "./zip";
 
 /** The most names one read asks for (cad's `derived.IDS`). */
 export const PIECE_IDS = 256;
-/** The kinds a page asks for: the pieces kept, and its facts, which the service keeps none of (each is NONE). */
-const KINDS = new Set([...Object.keys(PIECE_KINDS), "fact"]);
+/** The kinds a page asks for: the pieces kept, and its facts and its parts' element tables, which the service keeps
+ * none of (each is NONE). */
+const KINDS = new Set([...Object.keys(PIECE_KINDS), "fact", "elements"]);
 const NONE = 0xFFFFFFFF;
 const LATER = 0xFFFFFFFE;
 /** `answerBytes`: the most bytes one answer is, its lengths among them, before a piece that would pass them is left

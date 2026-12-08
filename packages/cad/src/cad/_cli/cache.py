@@ -3,9 +3,9 @@
 The cache is what cad makes again when it needs it, in its cache folder (``places.cache_dir``: ``CAD_CACHE_DIR``,
 else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad run`` makes (``base/``, one per release
 and set of integrations, ``cad._envs.base``), the engine's bytecode, hulls, MJCF assets, integrations'
-homes, kept interference measurements, the software stills' light, each part's mesh the stills read back by its
-geometry key and what a viewer's pages derived of the documents they read (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
-and picture, a KiCad board's kept exports, kept checks).
+homes, kept interference measurements, the software stills' light, each part's mesh the stills and a viewer's pages
+read back by its geometry key with each document's structure and each part's element table a page reads (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
+and picture, a KiCad board's kept exports, the exports a page downloaded, kept checks).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.
 
@@ -17,10 +17,10 @@ program's.
   note an earlier build wrote) or that has none, once nothing in it has been written for ``UNUSED_DAYS``
   (``documents``); the parts' convex hulls, the least recently used first, past ``HULL_BYTES`` (``hulls``); the parts'
   meshes kept for the stills by another reader than this cad's (``parts/<reader>/``: another mesher, mesh format,
-  OCCT or tessellation; a folder another install that meshes the same bytes shares is this cad's too) and what the
-  pages of another viewer's module kept, the whole-file reads the stills of earlier
-  releases kept (``documents/<id>/stills/``), and this reader's parts and this viewer's pages' pieces together, the
-  least recently used first, past ``PARTS_BYTES`` (``parts``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
+  OCCT or tessellation; a folder another install that meshes the same bytes shares is this cad's too; what the pages
+  of an earlier viewer kept of their own), the whole-file reads the stills of earlier
+  releases kept (``documents/<id>/stills/``), and this reader's parts, the least recently used first, past
+  ``PARTS_BYTES`` (``parts``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
   uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean cad``: each past
   release stays unpacked there; nothing of another package is touched).
 - ``clean``: all of the cache but the documents' folders (``OWN``), and what ``prune`` removes of it; refused while a
@@ -53,16 +53,16 @@ COMMANDS = ("dir", "prune", "clean")
 #: How long a document's folder whose note names no file -- one a build wrote before a note named its file, or one with
 #: no note -- goes unwritten before ``prune`` removes it: a month, longer than a project is left for a holiday, so
 #: what goes is what a person has left behind. Its file may be there still: what the folder held (the file's count
-#: and picture, kept checks, a board's kept exports) is made again as the file is next opened, built or checked, and
-#: the note it writes then names it.
+#: and picture, kept checks, a board's kept exports, a page's downloads) is made again as the file is next opened,
+#: built, checked or downloaded, and the note it writes then names it.
 UNUSED_DAYS = 30
 #: The most disk the parts' convex hulls (``hulls/``) may take. A gibibyte is about what the CAD kernel's own
 #: environment takes, so the hulls never cost more than the kernel does: room for the hulls of thousands of parts.
 #: Past it the hulls used longest ago (read or written: ``places.used``) go first, each made again by CoACD, in
 #: minutes, when it is next needed.
 HULL_BYTES = 2**30
-#: The most disk the parts' meshes the stills keep and what the viewer's pages keep of the documents they read
-#: (``parts/``) may take together: a gibibyte, the meshes of some tens of thousands of parts. Past it the ones used
+#: The most disk the parts' meshes the stills and the viewer's pages read, with the documents' structures beside them
+#: (``parts/``), may take together: a gibibyte, the meshes of some tens of thousands of parts. Past it the ones used
 #: longest ago (read or written: ``places.used``) go first, each made again by libcad, in milliseconds, when a still
 #: or a page next needs it.
 PARTS_BYTES = 2**30
@@ -89,7 +89,7 @@ def build_parser(prog: str = DEFAULT_PROG):
                     "release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file "
                     f"no note names once unused for {UNUSED_DAYS} days; past {size(HULL_BYTES)}, the parts' hulls "
                     "used longest ago: about what the CAD kernel takes, each made again when next needed; the parts' "
-                    f"meshes the stills and the viewer's pages keep of another reader, and past {size(PARTS_BYTES)} those used longest ago. Where no update is underway, also cad's own "
+                    f"meshes the stills and the viewer's pages read of another reader, and past {size(PARTS_BYTES)} those used longest ago. Where no update is underway, also cad's own "
                     "releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved "
                     "aside. What is in use stays: an environment a process runs from.")
     prune.add_argument("--json", action="store_true",
@@ -238,36 +238,18 @@ def _reader() -> str | None:
         return None
 
 
-def _page_readers() -> list[str]:
-    """The folders the pages this cad's viewer serves keep what they derived in: the module's own
-    (``kept.page_reader``: named by the module its build carries, ``assets.page_module``) and the ones they keep their
-    structures and meshes in (``kept.page_structures``, ``kept.page_meshes``), which may be the same; none where it has
-    no build of the page."""
-    try:
-        from cad._engine.render.kept import page_meshes, page_reader, page_structures
-        from cad._viewer.assets import page_module, runtime_root
-
-        module = page_module()
-        if module is None:
-            return []
-        carried = page_module(runtime_root() / "viewer")
-        return list(dict.fromkeys((page_reader(module), page_structures(module, carried), page_meshes(module, carried))))
-    except Exception:  # noqa: BLE001 - no page here: its folders are another reader's
-        return []
-
-
 def parts() -> tuple[list[tuple[Path, str, str]], list[tuple[Path, int]]]:
-    """What ``prune`` removes of the parts' meshes the stills keep (``kept.Parts``) and of what the viewer's pages keep
-    beside them (``cad._viewer.derived``): each folder of another reader than this cad's and its viewer's pages', and
-    each whole-file read an earlier release kept for its stills (``documents/<id>/stills``), as entries of kind
-    ``parts``; and of this reader's parts and those pages' pieces together the ones used longest ago (the later of a
-    last read and a last write: ``places.used``) past ``PARTS_BYTES``, each with the disk it takes, the least recently
-    used first."""
+    """What ``prune`` removes of the parts' meshes the stills keep (``kept.Parts``), with the structures and meshes the
+    viewer's pages read beside them (``cad._viewer.derived``): each folder of another reader than this cad's (an
+    earlier release's pages' own among them), and each whole-file read an earlier release kept for its stills
+    (``documents/<id>/stills``), as entries of kind ``parts``; and of this reader's parts the ones used longest ago
+    (the later of a last read and a last write: ``places.used``) past ``PARTS_BYTES``, each with the disk it takes, the
+    least recently used first."""
     from cad._state.library import DOCUMENTS
 
     going: list[tuple[Path, str, str]] = []
     own = _reader()
-    readers = [own, *_page_readers()] if own is not None else []
+    readers = [own] if own is not None else []
     if own is not None:
         going += [(found, "the parts' meshes another mesher made", "parts")
                   for found in _folders(folder() / "parts") if found.name not in readers]
@@ -426,7 +408,7 @@ def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
             removed["parts"] += [path for path, _taken in dropped]
             space["parts"] += disk
             say(f"removed {len(dropped)} part mesh{'' if len(dropped) == 1 else 'es'} ({size(disk)}): the parts' "
-                f"meshes the stills and the viewer's pages keep are held to {size(PARTS_BYTES)}, the least recently used going first")
+                f"meshes the stills and the viewer's pages read are held to {size(PARTS_BYTES)}, the least recently used going first")
     for path, why, _kind in kept:
         say(f"kept {path}: {why}")
     aside, came = _tidy(say) if tidy else ([], None)

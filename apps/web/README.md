@@ -20,7 +20,7 @@ persistence, the file menu's reveal route, and the links Settings and the panel'
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
 workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event socket
-(`src/host/cadClient.js`). The engine serves CAD artifacts only. The page writes its exports itself.
+(`src/host/cadClient.js`). The engine serves CAD artifacts only, its documents' exports among them.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
 The [shared Model tab](../../packages/ui/docs/cad-renderer.md#engine-document-panels)
@@ -253,13 +253,12 @@ which the service does not take for a change.
   page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
-  the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
-  (a part by its geometry key, a structure by its file's version), under 512 MB, oldest-used first out, so
-  reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
-  them for the page's life. The viewer keeps them on disk too, in the cache folder (`/api/derived`, which the
-  web's client is given as its documents' store, `host/cadClient.js`), so another browser, another profile and a
-  viewer on another port read them instead of deriving them, as they read the meshes a `cad` command made. A STEP's refs and exports are the engine's, read by the
-  file's reader; the page reads the STEP's bytes itself.
+  made by its reader and kept on disk, in the cache folder, beside the meshes a `cad` command made, as is a part's
+  element table at the first pick in it; the page reads
+  them (`/api/derived`, which the web's client is given as its documents' store, `host/cadClient.js`) by what they
+  are of (a part by its geometry key, a structure by its file's version), derives none of them and writes nothing
+  back, so reopening a document, in this tab, another browser or a viewer on another port, makes nothing again. A STEP's refs and exports are the engine's, read by the
+  file's reader; the page reads the STEP's bytes only for what its view core answers (an export).
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.
@@ -297,13 +296,15 @@ source's, each export's as "App (file name)", then Default app; a choice is `POS
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
-XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the release the page was
-built from as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
+XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the viewer's release
+as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
 nothing else. A board, a schematic, a drawing or a robot has no Export in the menu (`cad export` writes theirs): the
 menu holds the file's other actions alone. Source and outputs stay separate.
 
-Every export is written in the page by the view core (`@cad/core/client`'s `createViewCoreExports`), from the
-document's file: nothing is asked but the file's bytes. Choosing a format starts it at once. When the file
+Every export is written by the viewer service, as `cad export` writes it, of the version of the file the page shows
+(`GET /api/documents/<id>/export?format=&version=`, `@cad/core/client`'s `createBackendExports`): made by the
+document's reader, kept, and read into a blob of the page. The page writes none itself. Choosing a format starts it
+at once. When the file
 is written the page hands it to the browser as a plain download (`src/host/downloads.ts`: a link with `download` to a
 blob of the page), once, in every browser: where it goes is the browser's own setting (its download bubble and folder,
 or its Save dialog for a person who asked for one), and the page never claims it was saved.
@@ -311,9 +312,9 @@ or its Save dialog for a person who asked for one), and the page never claims it
 Each export has one small single-line toast (Sonner, at the view's top right under the navbar):
 a spinner while it is written, **Preparing part.step…**, dismissed the moment the file is handed to the browser's
 download (the toast shows the prepare, never a download; there is no success toast); or the one-line reason it was
-refused (the view core's, or that it needs CAD where the file could not be read), which stays until dismissed. Exports
-run independently; choosing a format again starts another. A file written in the page is gone with it: nothing is
-picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
+refused (the viewer service's words: a file that changed since it was shown, one its reader cannot write; or that it
+needs CAD where nothing answers), which stays until dismissed. Exports run independently; choosing a format again
+starts another, which the viewer service answers from what it kept. Nothing is picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
 effect.
 
 ## Shared interface
@@ -424,9 +425,8 @@ it requires changing the source model or annotations. The viewer has no Material
 or Theme editor. These controls live in `@cad/ui`; see the UI package's
 Render and loading playbooks.
 
-A STEP or an `.xbf` loads its `.xbf`, then its structure and its parts, each meshed by the view core in the page
-at the engine's tessellation (or read from the browser's cache), and a new version meshes only the parts it
-changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
+A STEP or an `.xbf` loads its structure and its parts, each meshed by the document's reader at the engine's
+tessellation and read from the viewer's store, and a new version reads only the parts it changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
 viewport carries the opening as its one loading indicator, centred in it, and an update's status centred under
 the strip (a progress icon on mobile); an error is a card over the viewport whose Details keep the complete
 compiler output, whose Retry reloads only that file and whose Report Issue opens a

@@ -4,15 +4,25 @@ A page of [the design documentation](README.md). A name in bold in parentheses, 
 
 ## Viewer exports
 
-The browser's Export action writes the displayed document in the page itself, by the view core
-(`@cad/core`'s `createViewCoreExports`, libcad's module): a kernel document -- a STEP, a model's `.xbf`, a model
-held by its id -- as STEP, STL, 3MF and GLB, and an `.xbf` as its own bytes (`original`). Its source is the file's
-bytes the page read, nothing else: no part, no pose, and nothing of the view -- selection, visibility, Clip, Explode,
-Preview -- is an input. A posed or partial file is a function in the model's code. The viewer service runs no export
-job and has no export route.
+The browser's Export action downloads the displayed document as `cad export` writes it, made by its backend: the
+viewer service's route (`GET /api/documents/<id>/export?format=<format>&version=<version>`, asked with the viewer's
+header, [wire-format.md](wire-format.md)), which the page reads into a blob of its own and writes nothing itself
+(`@cad/core`'s `createBackendExports`). A kernel document -- a STEP, a model's `.xbf`, a model held by its id -- is
+written as STEP, STL, 3MF and GLB at the default mesh and as an `.xbf` (an `.xbf`'s own bytes, `original`; a STEP's
+as `cad export part.step part.xbf` writes it, by libcad, its writer record the viewer's release); a mesh file as the
+other two mesh kinds. Its source is the version of the file the page shows, nothing else: no part, no pose, and
+nothing of the view -- selection, visibility, Clip, Explode, Preview -- is an input; a file in another version now
+is refused (409, `code` `moved`), and the page asks again from the version it shows. A posed or partial file is a
+function in the model's code. The viewer's own process writes nothing of it: the document's reader does (its
+`export`, the bytes `cad export` writes at the default mesh), else -- no reader can be had, or a mesh file, which no
+reader holds -- a process that reads the file once (`reading --once`), and each is kept in the document's folder of
+the cache (`documents/<id>/exports/`, one file a format, of the last version asked; `cad delete` drops it with the rest of
+that folder, and `cad cache prune` once the file is gone, and the next asking writes it again), read again by the next asking
+and a range at a time through the CAD app's tunnel (`cad._viewer.exporting`). A page with no backend that writes them
+(files in hand, a share's) writes them in the page by the view core (`createViewCoreExports`).
 
-The page offers nothing else: a DXF, a mesh file's other mesh kinds, a STEP's XBF and a KiCad file's own exports are
-`cad export`'s (`cad export BOARD DST --as <kind>` for a board's Gerbers, drill files, PDF and the rest).
+The page offers nothing else: a DXF and a KiCad file's own exports are `cad export`'s (`cad export BOARD DST --as
+<kind>` for a board's Gerbers, drill files, PDF and the rest).
 
 ## Translation formats
 

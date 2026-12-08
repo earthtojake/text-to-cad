@@ -115,8 +115,9 @@ file URL (`ExportService.fileUrl`, a blob of the page) as a plain download, so t
 decides where it goes. No shared UI detects a browser or writes to the host filesystem.
 
 `CadViewer` combines that port with the displayed document's own exports (`CadDocument.exports`, which a renderer
-that reads a `CadDocument` publishes in its export view: the formats the page writes it as, each written in the page
-by the view core). Both are required to show Export. A host whose page cannot make a browser download omits the
+that reads a `CadDocument` publishes in its export view: the formats it is written as, each written by the document's
+backend where it has one, an engine's, as `cad export` writes it, else in the page by the view core). Both are required
+to show Export. A host whose page cannot make a browser download omits the
 port: the MCP host has no HTTP origin (every request is a `cad_http` call), so it has no Export. The XBF renderer
 publishes only the displayed document, its version and its exports: Export writes the document as its code built it,
 so the menu offers formats alone, never a selection or a pose, and the formats follow from the file's kind
@@ -267,7 +268,7 @@ file name and file version). What each host gives:
 | Host | `events` | `store` |
 | --- | --- | --- |
 | The web page | ONE WebSocket per tab (`createEventSocket`), for its documents, the home's places, the engine and the settings: closed while the page is hidden and opened again with its cursor when it is shown; tried again, longer each time, while the engine is away, and says so (`connection`); a name the engine refuses is told to who names it (`refused`) | none: the page reads a file's bytes again on a new open |
-| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's answers, one budget; a preview's files are never kept) |
+| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's module and of the documents' files, one budget; a preview's files are never kept) |
 | A share, files in hand | none: the document never changes | none: the files are the page's for its life |
 
 ## A host with no engine
