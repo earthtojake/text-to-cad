@@ -173,7 +173,8 @@ it('draws the view\'s panel toggle in the navbar right after the logo: the same 
   render(<FileViewer file={FILE} host={actionsHost as any} renderers={[toggling]} state={{}} onStateChange={() => {}} navbarActions={<button type="button" aria-label="Full size" />} />);
   await screen.findByText('shown');
   const toggle = () => navbar()!.querySelector<HTMLElement>('[data-navbar-panel="left"]')!;
-  await waitFor(() => expect(toggle()).not.toBeNull());
+  // The loading frame also has a toggle. Wait for the renderer to publish its collapsed panel.
+  await screen.findByRole('button', { name: 'Show panel' });
   // The logo, then the toggle, then the name and its ⋯; nothing of it at the row's right.
   const order = [...navbar()!.querySelectorAll('[data-navbar-logo], [data-file-name], [data-testid="file-actions"], [data-navbar-panel], [aria-label="Full size"]')]
     .map(node => node.getAttribute('data-navbar-panel') ?? (node.hasAttribute('data-navbar-logo') ? 'logo' : null) ?? node.getAttribute('aria-label') ?? (node.hasAttribute('data-file-name') ? 'name' : '?'));
