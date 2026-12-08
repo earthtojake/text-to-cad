@@ -558,14 +558,14 @@ def sweeper_of_environment(environ=os.environ) -> Sweeper:
     import boto3
     from botocore.config import Config
 
-    from .storage import Tables
+    from .storage import tables_of_environment
 
     region = environ.get("AWS_REGION")
     s3 = boto3.client("s3", region_name=region,
                       config=Config(signature_version="s3v4", connect_timeout=5, read_timeout=10,
                                     retries={"max_attempts": 1, "mode": "standard"}))
     dynamodb = boto3.client("dynamodb", region_name=region)
-    tables = Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"], environ["TOKENS_TABLE"])
+    tables = tables_of_environment(environ)
     grace = float(environ.get("SWEEP_GRACE_SECONDS") or SWEEP_GRACE)
     store = Store(s3, dynamodb, environ["BUCKET"], tables, grace=grace)
     names = Names(environ["IDENTITIES_TABLE"], environ["SESSIONS_TABLE"], environ["OAUTH_TABLE"], environ["VIEWS_TABLE"],

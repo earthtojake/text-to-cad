@@ -24,7 +24,7 @@ from urllib.parse import unquote, urlsplit
 from cad._engine.ids import is_id
 
 from .auth.accounts import plausible_email
-from .auth.basics import escape, form_pairs, send
+from .auth.basics import escape, form_pairs, said_length, send
 from .limits import NOTICES_A_DAY, Limits
 from .moderation import ADDRESS, LINK, REASONS, WORDS, Moderation
 
@@ -98,7 +98,10 @@ class Reports:
         send(response, status, page.encode("utf-8"), "text/html; charset=utf-8", [*_HEADERS, *headers])
 
     def _take(self, request: Any, response: Any) -> None:
-        if int(request.header("content-length") or 0) > BODY:
+        said = said_length(request)
+        if said is None:  # a length that is not a number: no form sends it
+            return self._form(response, 400, notice="That report could not be read: send it again from this form.")
+        if said > BODY:
             return self._form(response, 413, notice="That report is too long: say it in fewer words.")
         body = request.body()
         if len(body) > BODY:

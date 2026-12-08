@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import base64
 import json
+from dataclasses import replace
 from typing import Any
 from urllib.parse import urlencode
 
@@ -74,7 +75,9 @@ class Service:
         self.ses = FakeSes()
         self.http = FakeHttp()
         self.slept: list[float] = []
-        self.store = Store(self.s3, self.dynamodb, BUCKET, TABLES, clock=self.clock, sleep=self.sleep)
+        # The store holds every share to the moderation table's takedowns itself, as each function's does.
+        self.store = Store(self.s3, self.dynamodb, BUCKET, replace(TABLES, moderation=MODERATION), clock=self.clock,
+                           sleep=self.sleep)
         held = []
 
         def settings():
@@ -88,7 +91,6 @@ class Service:
         self.views = Views(self.dynamodb, VIEWS, clock=self.clock)
         # Moderation: its table, the store's shares held to it, the limits and the report form, told by a topic.
         self.moderation = Moderation(self.dynamodb, MODERATION, self.store, clock=self.clock)
-        self.store.share_check = self.moderation.check_share
         self.limits = Limits(Table(self.dynamodb, AUTH.codes), self.clock)
         self.sns = FakeSns()
         self.reports = Reports(self.moderation, self.store.site_file, self.limits, notifier(self.sns, TOPIC), "test")

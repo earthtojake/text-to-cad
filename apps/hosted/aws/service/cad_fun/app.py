@@ -122,8 +122,10 @@ class HostedApp:
         if auth is not None and limits is not None:
             auth.limits = limits
         # The task mechanism (``tasks.py``), where the deployment has the CAD functions: /api/tasks and the MCP
-        # server's CAD tools are both its callers.
+        # server's CAD tools are both its callers; a wait of either is held to the limits' count of waits.
         self.tasks = work
+        if work is not None and limits is not None:
+            work.holds = limits.wait
         self.preferences = Preferences(store, lambda: self.facts.release)
         # Where a document's file is answered with its bytes, not a link: the CAD app's page's reads (``tunnel.py``),
         # ``inline(response, account, listed)``.

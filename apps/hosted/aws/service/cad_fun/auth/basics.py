@@ -25,7 +25,7 @@ from urllib.parse import parse_qsl, quote
 
 __all__ = ["REFUSALS", "base64url", "challenge", "client_address", "client_key", "cookie", "escape", "fields",
            "form_pairs", "json_answer", "new_id", "next_path", "origin_of", "page", "random_string", "redirect",
-           "refuse", "same", "same_origin", "secret", "send", "sha256", "stamp", "url_encode"]
+           "refuse", "said_length", "same", "same_origin", "secret", "send", "sha256", "stamp", "url_encode"]
 
 # --- random values and digests -------------------------------------------------------------------------------------
 
@@ -115,6 +115,13 @@ def same_origin(request: Any) -> bool:
 
 
 # --- what a request carries ----------------------------------------------------------------------------------------
+
+
+def said_length(request: Any) -> int | None:
+    """The length of the request's body as its ``Content-Length`` says it (0 where it says none), or None where what it
+    says is not a number: a request no client sends, answered 400 by whoever reads it."""
+    said = (request.header("content-length") or "0").strip()
+    return int(said) if said.isascii() and said.isdigit() else None
 
 
 def cookie(request: Any, name: str) -> str | None:
