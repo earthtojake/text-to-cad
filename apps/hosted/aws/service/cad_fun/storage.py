@@ -14,7 +14,9 @@ to read), its ``version`` (its files and its source together, by the local servi
 with its link reads it (``shared``), whether an operator took it down (``taken_down``, ``moderation.py``: a document
 taken down is shared no more, and a store given the moderation table, ``Tables.moderation``, refuses to share it or its
 bytes, ``Withheld``, whoever commits or shares), when it was made and last changed (``created``, ``updated``), whether
-its owner starred it (``starred``) and the number of the change that last changed it in the account's feed (``seq``).
+its owner starred it (``starred``), what its row of the home says of its own file's bytes once the service has drawn
+them (``pictured``, ``parts``: ``pieces.noted``, each naming the bytes it is of) and the number of the change that
+last changed it in the account's feed (``seq``).
 Only its current version is kept. The account's documents, the last changed first, are the table's index
 ``account-updated``. A document the account names (``location``) has a second item beside it, its name's claim
 (``name:<account>:<the name's SHA-256>`` → ``document``), which a commit of that name finds the document by, and which
@@ -701,7 +703,10 @@ class Store:
                       "shared": bool(prior and prior.get("shared")) if shared is None else bool(shared),
                       "created": prior["created"] if prior else now, "updated": now,
                       "starred": bool(prior and prior.get("starred")), "seq": seq,
-                      "taken_down": prior.get("taken_down") or None if prior else None}
+                      "taken_down": prior.get("taken_down") or None if prior else None,
+                      # What its row says of its own file's bytes stays said while they are the same bytes.
+                      **{key: prior[key] for key in ("pictured", "parts")
+                         if prior and (prior.get(key) or {}).get("version") == entries[0]["version"]}}
             if record["shared"] and self.share_check is not None:
                 self.share_check(record)
             if len(json.dumps(record, separators=(",", ":"))) > RECORD_BYTES:
@@ -729,16 +734,22 @@ class Store:
             # the name claimed by another commit of it: read again (and ask after the bytes again).
         raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: commit it again")
 
-    def change(self, account: str, ident: str, values: dict[str, Any], places: list[str]) -> dict[str, Any]:
-        """Set ``values`` of the account's document ``ident`` (``starred``, ``shared``), its version kept, the change
-        numbered in the account's feed as moving ``places``; the record as written. ``LookupError`` for a document
-        that is not the account's."""
+    def change(self, account: str, ident: str, values: dict[str, Any], places: list[str], *,
+               own: str | None = None) -> dict[str, Any] | None:
+        """Set ``values`` of the account's document ``ident`` (``starred``, ``shared``; what its row of the home says
+        of its file, ``pictured``, ``parts``), its version kept, the change numbered in the account's feed as moving
+        ``places``; the record as written. ``LookupError`` for a document that is not the account's. ``own``: what
+        is said of its own file's bytes, written only while the document is there and its own file is still those
+        bytes: None otherwise, and nothing is changed."""
         for _turn in range(_TURNS):
             # The account's item is read before the document, and the change is written only where its number is
             # still that one: a change of the account between (a takedown is one) cancels this one, which reads the
             # document again, so a share checked against the document as it was never lands on a takedown.
             account_item = self._account(account)
             prior = self.document(ident)
+            if own is not None and (prior is None or prior["account"] != account or account_item.get("deleting")
+                                    or prior["files"][0]["version"] != own):
+                return None
             if prior is None or prior["account"] != account:
                 raise LookupError(f"no document {ident}")
             if values.get("shared") and self.share_check is not None:

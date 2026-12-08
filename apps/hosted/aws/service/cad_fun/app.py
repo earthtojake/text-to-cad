@@ -7,8 +7,10 @@ code, imported, and only what the backend is differs. The routes built:
 
 * ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's five keys, each
   false, as no computer of the asker's is here;
-* ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows; ``POST /api/home``:
-  a change to what it shows (``star``, ``unstar``; ``opened`` and ``picture`` checked and kept nowhere yet), answered
+* ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows, each with its
+  picture's token and its count of parts where the service has drawn it (``pieces.said``); ``POST /api/home``: a
+  change to what it shows (``star``, ``unstar``; ``opened``, a page shows the document: its picture started where
+  none is, ``pieces.shown``; ``picture``, a page's own picture, which no kind this service keeps has), answered
   ``{"row"}``, as the local service answers it;
 * ``GET`` and ``PUT /api/settings``: the account's settings, the local wire (``preferences.py``);
 * ``POST /api/uploads``: links to PUT the bytes of files the account does not hold yet (``documents.py``);
@@ -19,8 +21,9 @@ code, imported, and only what the backend is differs. The routes built:
 * ``GET /api/documents/<id>/file?name=``: its file, answered by a short-lived link to the bytes (``307``): a
   function's answer is at most about 6 MB, and its bytes are named by their digest, so the link names the version;
 * ``POST /api/documents/<id>/share`` ``{"shared"}``: whether anyone with its link reads it;
-* ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
-  a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
+* ``GET /api/documents/<id>/thumbnail``: the picture the ``read`` function drew of its file as it is now, a
+  computer's answer (``pieces.picture``); ``POST .../preview``: refused as the local service refuses a model no live
+  worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
 * ``GET /api/documents/<id>/export?format=&version=``: the document written as another file, a computer's answer
   (the ``x-cad-viewer`` header, else 403), its bytes by a link (``pieces.py``);
 * ``GET /api/derived?kind=&id=&doc=&version=``: the pieces a page draws the document from, a computer's answer,
@@ -304,9 +307,11 @@ class HostedApp:
     def home_change(self, request) -> dict[str, Any]:
         """``POST /api/home``: a change to what the home shows, of a document by its id, the local wire
         (``_HOME_ACTIONS``), answered ``{"row"}``: ``star`` and ``unstar`` kept (a change in the account's feed, which
-        the home's places hear), ``opened`` and ``picture`` (``png``, of a kind the page's own reader draws: a 400 of
-        any other, as the local service answers) checked as the local service checks them and kept nowhere yet (the
-        hosted home has no pictures)."""
+        the home's places hear); ``opened``, a page shows the document: its picture started where none is kept or
+        being drawn, and its row brought up to what is kept (``pieces.shown``; when it was opened is kept nowhere);
+        and ``picture`` (``png``, of a kind the page's own reader draws: a 400 of any other, as the local service
+        answers), which no document here takes: the service keeps no kind a page pictures (a board, a schematic), so
+        every one's picture is the service's own."""
         asker = self._asker(request)
         payload = documents.body(request, _LIBRARY_BODY_LIMIT)
         if type(payload) is not dict or payload.get("action") not in _HOME_ACTIONS:
@@ -328,7 +333,10 @@ class HostedApp:
                 raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
                                "send the picture of a board or a schematic alone: the page's own reader draws those")
             picture_png(payload.get("png"))
-        elif action in ("star", "unstar") and bool(record.get("starred")) != (action == "star"):
+        elif action == "opened":
+            if self.tasks is not None:
+                record = pieces.shown(self.tasks, record, True)
+        elif bool(record.get("starred")) != (action == "star"):
             record = self._changed(asker, ident, {"starred": action == "star"}, ["recents", "starred"])
         return {"row": row(record, origin_of(request))}
 
@@ -347,7 +355,7 @@ class HostedApp:
         if tail == ["share"]:
             return self._methods(request, {"POST": lambda: send_json(response, 200, self._share(request, ident))})
         if tail == ["thumbnail"]:
-            return self._methods(request, {"GET": lambda: self._thumbnail(request, ident)})
+            return self._methods(request, {"GET": lambda: pieces.picture(self, request, response, ident)})
         if tail == ["preview"]:
             return self._methods(request, {"POST": lambda: self._preview(request, ident)})
         if tail == ["export"]:
@@ -476,10 +484,6 @@ class HostedApp:
         link = self.store.link(record["account"], listed["version"], content_type_for_path(name), LINK_SECONDS)
         response.send_empty(307, [("location", link), ("cache-control", "no-store"), (VERSION_HEADER, listed["version"])])
 
-    def _thumbnail(self, request, ident: str) -> None:
-        self._readable(request, ident)
-        raise ApiError(404, f"no picture of {ident}", "the hosted service keeps no pictures of documents yet")
-
     def _preview(self, request, ident: str) -> None:
         """``POST /api/documents/<id>/preview``: refused as the local service refuses a model no live worker holds."""
         self._owned(request, ident)
@@ -565,14 +569,15 @@ def owned_read(record: dict[str, Any], origin: str) -> dict[str, Any]:
 
 def row(record: dict[str, Any], origin: str) -> dict[str, Any]:
     """A document's row of the home, the local row's keys: ``name`` its own file's, ``path`` its link, no project,
-    never a folder or gone, its own file's ``version`` and ``size``, ``updated`` when it last changed; no picture or
-    count of its parts yet. Beside them, the account's name of it (``location``: ``parts/arm.xbf``, its folder what
+    never a folder or gone, its own file's ``version`` and ``size``, ``updated`` when it last changed, its
+    ``picture``'s token and its count of ``parts`` where the service has drawn its file as it is now
+    (``pieces.said``). Beside them, the account's name of it (``location``: ``parts/arm.xbf``, its folder what
     comes before the last ``/``; null for a document it names none), whether it is ``shared``, and where an operator took
     it down, why and when (``takenDown``)."""
     own = record["files"][0]
     return {"id": record["id"], "kind": record["kind"], "name": record["name"],
             "path": origin + document_page(record["id"]), "project": None, "folder": False, "gone": False,
             "version": own["version"], "size": own["size"], "updated": record["updated"], "opened": None,
-            "starred": bool(record.get("starred")), "picture": None, "parts": None,
+            "starred": bool(record.get("starred")), **pieces.said(record),
             "location": record.get("location"), "shared": bool(record.get("shared")),
             **({"takenDown": record["taken_down"]} if record.get("taken_down") else {})}

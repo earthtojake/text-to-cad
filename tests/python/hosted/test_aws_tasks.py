@@ -899,7 +899,7 @@ class ScriptTest(unittest.TestCase):
                          {self.alice: "settling"})
         self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if self.alice in repr(key)], [])
         making = [sent["task"] for _function, _account, sent in self.service.making]  # of the model a build left
-        self.assertEqual(len(making), 2)
+        self.assertEqual(len(making), 3)  # what its page draws, its element tables, its picture
         self.assertEqual(sorted(key for _bucket, key in self.service.s3.objects if key.startswith(prefix)),
                          sorted(temporary_key(self.alice, each, tasks_module.CANCEL)
                                 for each in (done, running, waiting, settling, *making)))
