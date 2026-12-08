@@ -54,6 +54,7 @@ import hmac
 import os
 import re
 import secrets
+import select
 import selectors
 import socket
 import stat
@@ -213,6 +214,32 @@ class Connection:
         self.protocol = protocol
         self.release = release
         self.token = token
+        self.silent = False  # whether a wait on the other side ended on its silence (``answers_within``)
+
+    def answers_within(self, seconds: float) -> None:
+        """From here a wait on the other side ends once it has neither said nor taken anything for ``seconds``: a
+        read as at the stream's end (``silent`` then true), a write with ``TimeoutError``. Asked of a caller that
+        must not wait on a side that stops answering (``giving.hand``); every other connection waits as long as
+        the other side lives."""
+        writer = _Timed(self.writer, seconds)
+        self.writer = writer
+        for each in self.closing:
+            if isinstance(each, socket.socket):  # a loopback connection's: its writes, as its reads, bounded
+                each.settimeout(seconds)
+        reader = self.reader
+        if not isinstance(reader, Patient):
+            return
+        watched = reader.gone
+
+        def gone() -> bool:
+            if watched is not None and watched():
+                return True
+            if time.monotonic() - max(reader.heard, writer.took) < seconds:
+                return False
+            self.silent = True
+            return True
+
+        reader.gone = gone
 
     def watch(self, gone: Callable[[], bool]) -> None:
         """While a read of ``reader`` waits, ``gone`` is asked now and then (``Patient``): once it says the other
@@ -252,6 +279,7 @@ class Patient:
         self.fd = forked.alone(fd)
         self.gone: Callable[[], bool] | None = None
         self.pending = bytearray()
+        self.heard = time.monotonic()  # when the other side last wrote
         self.ended = False
         self.closed = False
         self.selector = selectors.DefaultSelector()
@@ -269,6 +297,7 @@ class Patient:
         if not chunk:
             self.ended = True
             return False
+        self.heard = time.monotonic()
         self.pending += chunk
         return True
 
@@ -343,6 +372,49 @@ class PatientSocket(Patient):
             self.closed = True
             self.selector.close()
             forked.shared(self.fd)
+
+
+class _Timed:
+    """A connection's writing end (``writer``) whose writes end in ``TimeoutError`` once the other side has taken
+    nothing for ``seconds`` (``Connection.answers_within``), and that says when it last took some (``took``). A pipe's
+    written without blocking, a loopback socket's under its timeout."""
+
+    def __init__(self, writer: Any, seconds: float) -> None:
+        self.writer = writer
+        self.seconds = seconds
+        self.took = time.monotonic()
+        self.fd = writer.fd if isinstance(writer, _Writer) else None
+        if self.fd is not None:
+            writer.flush()
+            os.set_blocking(self.fd, False)
+
+    def write(self, data: bytes) -> int:
+        self.took = time.monotonic()
+        if self.fd is None:
+            written = self.writer.write(data)
+            self.took = time.monotonic()
+            return written
+        view, sent = memoryview(data), 0
+        while sent < len(view):
+            try:
+                sent += os.write(self.fd, view[sent:])
+                self.took = time.monotonic()
+            except BlockingIOError:
+                if time.monotonic() - self.took >= self.seconds:
+                    raise TimeoutError(f"the other side took nothing for {self.seconds:g} s") from None
+                select.select([], [self.fd], [], Patient.LOOK_SECONDS)
+        return sent
+
+    def flush(self) -> None:
+        if self.fd is None:
+            self.writer.flush()
+            self.took = time.monotonic()
+
+    def fileno(self) -> int:
+        return self.writer.fileno()
+
+    def close(self) -> None:
+        self.writer.close()
 
 
 class _Writer:
