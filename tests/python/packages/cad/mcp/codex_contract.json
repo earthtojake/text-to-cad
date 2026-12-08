@@ -48,10 +48,13 @@
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
      "capabilities": {
+      "account": "<account>",
       "activity": "<activity>",
       "link": "<link>",
+      "openIn": "<openIn>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
+      "projects": "<projects>",
       "reveal": "<reveal>"
      },
      "identityToken": "<identityToken>",
@@ -92,10 +95,13 @@
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
      "capabilities": {
+      "account": "<account>",
       "activity": "<activity>",
       "link": "<link>",
+      "openIn": "<openIn>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
+      "projects": "<projects>",
       "reveal": "<reveal>"
      },
      "identityToken": "<identityToken>",
@@ -144,10 +150,13 @@
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
      "capabilities": {
+      "account": "<account>",
       "activity": "<activity>",
       "link": "<link>",
+      "openIn": "<openIn>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
+      "projects": "<projects>",
       "reveal": "<reveal>"
      },
      "identityToken": "<identityToken>",
@@ -208,10 +217,13 @@
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
      "capabilities": {
+      "account": "<account>",
       "activity": "<activity>",
       "link": "<link>",
+      "openIn": "<openIn>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
+      "projects": "<projects>",
       "reveal": "<reveal>"
      },
      "identityToken": "<identityToken>",

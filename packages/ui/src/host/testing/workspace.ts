@@ -59,7 +59,7 @@ export function fakeWorkspace({ read = async (place: string) => homeRead(place),
       }
     },
     server: { instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform,
-      capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, ...capabilities }, ...server },
+      capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: false, projects: true, openIn: true, ...capabilities }, ...server },
     home: async (place: string, { q = '' }: { q?: string } = {}) => { asked.push([place, q]); return read(place, q); },
     picture,
     star: async (id: string, on: boolean) => { changed.push(['star', id, on]); return star ? star(id, on) : rowOf(id, { starred: on }); },

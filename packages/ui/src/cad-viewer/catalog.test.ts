@@ -17,7 +17,7 @@ function documentsOf(documents: Record<string, unknown>[]) {
 }
 // A workspace as the file menu reaches it: what the engine does here, and its actions.
 const workspaceOf = (capabilities: Record<string, boolean> = {}, platform = 'darwin') => ({
-  server: { platform, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, ...capabilities } },
+  server: { platform, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: false, projects: true, openIn: true, ...capabilities } },
   reveal: vi.fn(async () => {}), link: vi.fn(async () => ({ link: '1767225600.abc', expires: 1767225600 })),
   openIn: { apps: vi.fn(async () => ({ targets: [] })), open: vi.fn(async () => {}) },
 });
@@ -83,4 +83,7 @@ test('Open in asks the engine for a document\'s apps by its id, and opens one by
   expect(workspace.openIn.apps.mock.calls).toEqual([[ID, { signal }]]);
   await actions.openApp!({ path: '/models/a.step', kind: 'file', id: ID }, 'source', 'freecad');
   expect(workspace.openIn.open).toHaveBeenCalledWith(ID, 'source', 'freecad');
+  // A service that opens nothing in an app of the asker's (a hosted one: `openIn` false) offers no Open in.
+  const none = createCadFileActions({ workspace: workspaceOf({ openIn: false }) as never, clipboard: { writeText: async () => {} } });
+  expect([none.apps, none.openApp]).toEqual([undefined, undefined]);
 });

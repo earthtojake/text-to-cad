@@ -46,6 +46,11 @@ describe("viewer renderer registrations", () => {
     for (const [path, id] of [["plate.dxf", "dxf"], ["blinky.kicad_pcb", "board"], ["divider.kicad_sch", "schematic"], ["arm.glb", "mesh"], ["arm.stl", "mesh"], ["arm.3mf", "mesh"], ["bot.urdf", "robot"]]) {
       expect(selectRenderer(renderers, file(path, "cad"))?.id).toBe(id);
     }
+    // A document no computer holds (a hosted service's) is named by its id, its own file's name saying what draws it.
+    const ID = "3062067c-120c-401b-91f0-eebfe04fb38d";
+    for (const [name, id] of [["box.stl", "mesh"], ["plate.xbf", "xbf"], ["plate.dxf", "dxf"]]) {
+      expect(selectRenderer(renderers, { ...file(name, "cad"), path: ID })?.id).toBe(id);
+    }
   });
 
   it("prepares every file with the CAD service its document is read through, and asks it nothing: the view opens its document", async () => {

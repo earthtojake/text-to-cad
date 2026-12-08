@@ -2,10 +2,12 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-The viewer and its document reads share the viewer service's HTTP listener. The page
-reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
-preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
-kernel), and hears what changes on its event socket (`/api/events`, a WebSocket, **Wire format**), which the viewer service's one watcher
+The viewer and its document reads share the viewer service's HTTP listener. What the page draws of a kernel
+document (an `.xbf`, a STEP) -- its structure and its parts' meshes, and a part's element table at the first pick in
+it -- it reads from the viewer service, which has the document's reader make what its store lacks (`/api/derived`,
+**Wire format**'s **What a page draws**); the page derives none of it. What it does not read so yet (an export, a
+preview's `.xbf`) it derives in the browser with the view core (a WebAssembly build of the kernel), of the document's files
+(`/api/documents/<id>/file?name=`, as its read lists them), and it hears what changes on its event socket (`/api/events`, a WebSocket, **Wire format**), which the viewer service's one watcher
 feeds. The engine's record of documents (`serve.Server`) binds no listener of its own: the documents it records are
 served only through the viewer's. Reading a document for a page reads nothing of it in the engine.
 The view core comes from the same listener, beside the page at `/libcad/`: the module the viewer's build carries in
@@ -13,8 +15,9 @@ its own files (`libcad/`, named by its digest and sent as immutable, the page's 
 licence texts and the notice beside it, served as static files as the rest of the page is; the CAD app's page reads
 the same files through its tunnel. A file the build does not hold there is a 404.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
-child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
-kernel document is read. A launcher starts or reuses the
+child processes; the DXF pane's drawing is drawn by one too, a process of the viewer's own where its store holds no
+drawing of the file's version, and the page reads it (`/api/derived`, kind `drawing`), as a kernel document's
+structure and meshes are read. A launcher starts or reuses the
 viewer's one page, prints its authenticated URL -- a file's page, `/p/<id>`, for each file it names,
 else the home's -- and exits. A record of documents made without the viewer's listener (the CAD app's) binds nothing and is read in
 process.

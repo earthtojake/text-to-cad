@@ -7,8 +7,9 @@ ended (``outcome``). A document id a live worker lists is that worker's while th
 process's rewrite of it makes the document that file; ``cad._engine.documents.holding``): its file is the ``.xbf``
 it names, which a page reads as it reads any file (``file_of``), and a page that shows it keeps the worker alive by a
 lease in the worker's ``watch/`` folder (``watch``, renewed while the page shows it), and the reader of its file too,
-where one is alive (``cad._engine.readers``; never one started for it), by a lease in that reader's: the reader a
-run hands each version to stays while the page shows it. A document no live worker lists is its file alone, found
+where one is alive (``cad._engine.readers``; a lease starts none: the viewer starts a reader only to make what a
+page draws of its document, ``making``), by a lease in that reader's: the reader a run hands each version to, or the
+one that made what the page draws, stays while the page shows it. A document no live worker lists is its file alone, found
 where a build said its id (``record.ids_lookup``) or where the library knows it.
 
 The viewer reads no build: a page follows its document's file on disk and says only its own loading. Nothing is

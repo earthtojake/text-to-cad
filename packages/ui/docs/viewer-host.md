@@ -115,8 +115,9 @@ file URL (`ExportService.fileUrl`, a blob of the page) as a plain download, so t
 decides where it goes. No shared UI detects a browser or writes to the host filesystem.
 
 `CadViewer` combines that port with the displayed document's own exports (`CadDocument.exports`, which a renderer
-that reads a `CadDocument` publishes in its export view: the formats the page writes it as, each written in the page
-by the view core). Both are required to show Export. A host whose page cannot make a browser download omits the
+that reads a `CadDocument` publishes in its export view: the formats it is written as, each written by the document's
+backend where it has one, an engine's, as `cad export` writes it, else in the page by the view core). Both are required
+to show Export. A host whose page cannot make a browser download omits the
 port: the MCP host has no HTTP origin (every request is a `cad_http` call), so it has no Export. The XBF renderer
 publishes only the displayed document, its version and its exports: Export writes the document as its code built it,
 so the menu offers formats alone, never a selection or a pose, and the formats follow from the file's kind
@@ -267,7 +268,7 @@ file name and file version). What each host gives:
 | Host | `events` | `store` |
 | --- | --- | --- |
 | The web page | ONE WebSocket per tab (`createEventSocket`), for its documents, the home's places, the engine and the settings: closed while the page is hidden and opened again with its cursor when it is shown; tried again, longer each time, while the engine is away, and says so (`connection`); a name the engine refuses is told to who names it (`refused`) | none: the page reads a file's bytes again on a new open |
-| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's answers, one budget; a preview's files are never kept) |
+| The CAD app | its view's once-a-second sync while it is seen (`subscribe`: the same events, by the cursor the last answer gave, `connection` when its server is gone and back, `refused` by name), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's module and of the documents' files, one budget; a preview's files are never kept) |
 | A share, files in hand | none: the document never changes | none: the files are the page's for its life |
 
 ## A host with no engine
@@ -320,32 +321,20 @@ No page offers files in hand yet: which entry (a drop, a picker, an address) ope
 
 ## A hosted service's host
 
-A hosted service's pages of an account's own (`apps/web`'s `HostedApp.tsx`: the home at `/home` and a document at
-`/p/<id>`) are a host with a home and no engine: `CadViewer` over a `Workspace` of the account's documents
-(`host/hostedHome.js`: one place, Recents' read, its rows the service's list, read with the session's cookie and asked
-again while the page is seen; the rest refused or empty, its `capabilities` all off), set flat by `library` (a
-`LibraryOptions`: `flat`, the host's `actions` and `note` of a document, and its `welcome`, which stands for the
-whole home while the account has nothing: no title, no search and no controls over it; the service's is its Get
-started screen, `apps/web/src/GetStarted.tsx`, the guide to connecting an agent it reads from its page), with the account in the
-panel's foot (`account`) and the service's own mark as the navbar's logo (`mark`: a picture's address, drawn at 16px in
-the C's place, the logo doing all it did). Its history goes to each document's own page and the home by a page load:
-nothing moves in place. A share's page there stays the host with no engine below, with the service's `mark`.
-
-## A shared document's host
-
-A shared document is a hosted service's share, its files for anyone with its link, `<origin>/p/<id>` (beside them,
-where it travels with them, the source that made the document, which no page reads; `cad clone <link>` gets both). Its
-host is the host with no engine above, unchanged: the web's hosted page
-([apps/web](../../../apps/web/README.md#a-hosted-document)) opens it with `openHosted(address, service)`
-(`@cad/core/client`), which reads the revision's manifest from the page's own origin, then each file it reads from the
-packs it lies in, fetched once each and kept by the browser (never a pack only the source lies in), and opens the
-files as files in hand are, each file's version its SHA-256, and shows that service. Everything that view keeps and
-leaves out stays as it is. What the share adds lives in the host alone: its prompts' subject (`promptSubject`): the
-share's link, `<origin>/p/<id>`, for the model, so a prompt says `File: <origin>/p/<id>`, each reference
-`<origin>/p/<id>#<selectors>` (which Copy Reference and a chip copy too) and its snapshot packet's `input` the link,
-and nothing else of it differs from the engine's page's for the same views, selection, ink and words; a file
-document's Download files, the share's zip (`sharedFiles`: a kernel document's file is offered by its exports as it
-is); and the share's status screens (gone, damaged, a document it does not open, a failure with Retry).
+A hosted service's page is the engine's page, unchanged (`apps/web`: the home at `/home`, a document at `/p/<id>`;
+[apps/web](../../../apps/web/README.md#on-a-hosted-service)): `CadViewer` over the same `Workspace`, read over the
+same wire, whose `server.capabilities` say what the service offers (`account`, its documents an account's; no
+`projects`, no `openIn`, no `link`). What the account adds lives in the host alone: the home's rows' own `actions` and
+`note` (`library`, a `LibraryOptions`: a row that says it is an account's, carrying `shared`, has Share, Copy share
+link, Stop sharing and Delete), its `welcome`, which stands for the whole home while the account has nothing (no title,
+no search and no controls over it; the service's is its Get started screen, `apps/web/src/GetStarted.tsx`, the guide
+to connecting an agent it reads from the service's static site), the account in the panel's foot (`account`), the
+service's own mark as the navbar's logo (`mark`: a picture's address, drawn at 16px in the C's place, the logo doing
+all it did), and its prompts' subject (`promptSubject`): a document's link, `<origin>/p/<id>`, so a prompt says
+`File: <origin>/p/<id>`, each reference `<origin>/p/<id>#<selectors>` (which Copy Reference and a chip copy too) and
+its snapshot packet's `input` the link, and nothing else of it differs from a computer's page's for the same views,
+selection, ink and words. A visitor of a shared document reads it with the same reads and no event socket (the
+service admits the account alone): the page shows it as it was read, not live.
 
 ## Adding a shared feature
 
@@ -406,8 +395,8 @@ Where an agent reading a prompt could not reach the document as the view names i
 name it by (`promptSubject`): `resource` stands for the document on screen in a Quick Edit's and a screenshot's
 prompt, as their file, in each reference into it, whose target it keeps, and as a Quick Edit's snapshot packet's
 `input`, and in what Copy Reference and a chip copy (a pick still named in its file's own grammar, or not at all).
-Without it a prompt names the document as the view does. The web's hosted page names a shared model by its link
-([below](#a-shared-documents-host)).
+Without it a prompt names the document as the view does. A hosted service's page names a document by its link
+([above](#a-hosted-services-host)).
 
 `formatPromptMessage(context, { attachmentText, attachmentPath })` is the one
 message a Quick Edit is, whether sent, queued or copied: what the person wrote;

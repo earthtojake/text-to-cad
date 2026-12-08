@@ -214,6 +214,10 @@ Resources:
                   - cloudfront:GetOriginAccessControl
                   - cloudfront:GetCachePolicy
                   - cloudfront:GetOriginRequestPolicy
+                  - cloudfront:CreateResponseHeadersPolicy
+                  - cloudfront:UpdateResponseHeadersPolicy
+                  - cloudfront:DeleteResponseHeadersPolicy
+                  - cloudfront:GetResponseHeadersPolicy
                 Resource: "*"
         # --- the CAD functions (template.yaml's section of that name): their image's repository and its pushes, their
         # role, their settings and the network they run in.

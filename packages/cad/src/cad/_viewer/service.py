@@ -1080,6 +1080,9 @@ class Service:
 
     def shutdown(self) -> None:
         _halt()  # a making of the base under way: its uv goes with the service
+        from cad._viewer import making
+
+        making.halt()  # what a page's read had a process of the viewer's own make: it goes with the service
         self.live.stop()  # the leases its pages held: their workers go idle in their time
         for listener in self.listeners:  # the ports it serves pages on beside its own (``_take_port``)
             try:

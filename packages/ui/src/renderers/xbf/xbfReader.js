@@ -70,7 +70,7 @@ export function adoptXbf({ workspace }) {
 /**
  * What the page did to show the document drawn now (a preview's while one is drawn), for a harness that asks
  * (`__cadgenPerf`, as it asks for the performance measures: the browser suite, a measurement), never otherwise: what it
- * read, meshed and took from the browser's cache, its tree's name, and the core that did it (its Workers, `memory()`).
+ * read, meshed and took from its stores, its tree's name, and the core that did it (its Workers, `memory()`).
  */
 export function publishXbfLoad(drawn, { core, preview }) {
   if (!drawn || !perfEnabled()) return;

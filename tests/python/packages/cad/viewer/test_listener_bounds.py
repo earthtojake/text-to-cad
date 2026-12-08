@@ -26,7 +26,7 @@ def closed(sock: socket.socket, within: float) -> bool:
         return sock.recv(65536) == b""
     except socket.timeout:
         return False
-    except ConnectionResetError:
+    except (ConnectionResetError, ConnectionAbortedError):  # Windows says a close either way
         return True
 
 

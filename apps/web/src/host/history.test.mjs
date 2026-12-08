@@ -56,3 +56,13 @@ test('a place on the home is a step of the history; one already on screen writes
   history.go({ document: '', place: { view: 'recents' } });
   assert.deepEqual(written, [['push', '/?project=p1&token=1.mac'], ['replace', '/?view=pinned&token=1.mac'], ['push', `/p/${ID}?token=1.mac`], ['push', '/?token=1.mac']]);
 });
+
+test('a service whose home is not its root (an account\'s, at /home) has its history go home there', () => {
+  const { window, written } = page('/home', '');
+  const history = createAddressHistory(window, { home: '/home' });
+  assert.deepEqual(history.current(), { document: '', place: { view: 'recents' } });
+  history.go({ document: ID, place: { view: 'recents' } }, 'push');
+  history.go({ document: '', place: { view: 'pinned' } }, 'push');
+  assert.deepEqual(written, [['push', `/p/${ID}`], ['push', '/home?view=pinned']]);
+  assert.equal(history.hrefOf({ document: '', place: { view: 'recents' } }), '/home');
+});

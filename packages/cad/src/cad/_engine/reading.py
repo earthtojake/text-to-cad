@@ -1,11 +1,14 @@
 """A document's reader, at its door: ``python -P -m cad._engine.reading --serve KEY PATH``, started by
-``cad._engine.readers`` (which says who asks it, and when). One process per document file -- an ``.xbf`` or a STEP --,
+``cad._engine.readers`` (which says who asks it, and when); or, for one request where no reader can be had,
+``--once PATH`` (``once``: of a DXF, which no reader holds, its drawing, ``drawn``; of a mesh file, which none holds
+either, the file as another mesh kind, ``converted``). One process per document file --
+an ``.xbf`` or a STEP --,
 holding it for reading (``cad._engine.holding``: ``render.kept.Kept``, libcad alone: no kernel is loaded here) between
 its versions, in the record as a script's worker is (``cad._engine.record``, its ``READERS``): its entry's lock taken
 for its life, its door open in its folder, its ``record.json`` written once and its ``state.json`` as it changes.
 
 **A request** is one frame, answered as a worker answers (``frames``): a ``progress`` frame per stage, then one
-``done`` or ``failed``. ``snapshot``, ``inspect``, ``export`` and ``kernel`` are the reads of the document it holds
+``done`` or ``failed``. ``snapshot``, ``inspect``, ``export``, ``pieces`` and ``kernel`` are the reads of the document it holds
 (``holding.READS``, which says what each asks and answers; ``kernel`` a job of the document's kernel work, run by
 its one kernel process, ``kernel_child``: in the kernel's environment, started on the first such request and kept
 until it is idle); ``state`` and ``retire`` are answered at once. Requests that read run one at
@@ -608,12 +611,113 @@ def serve(key: str, path: str) -> int:
     os._exit(0)
 
 
+def drawn(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+    """``drawing`` (``{"version"}``) of the DXF at ``path``: its drawing as libcad draws it (``cad_drawing``: its
+    modelspace flattened, JSON), kept where a reader keeps its parts by the name a page asks for it by
+    (``giving.kept_drawing``), as ``holding``'s ``pieces`` keeps a document's structure. Of the file's ``version``
+    alone: where the file is another now, nothing is drawn and the answer says so (``{"done": {"stale": true,
+    "version"}}``); a file libcad does not read as a DXF is refused in its words."""
+    import cad._libcad
+    from cad._engine.atomic_replace import open_read
+    from cad._engine.giving import drawing_id, kept_drawing
+    from cad._engine.ids import stamp
+    from cad._engine.render.kept import Parts
+
+    with open_read(Path(path)) as handle:
+        version = stamp(os.fstat(handle.fileno()))
+        if version != str(request.get("version") or ""):
+            return {"done": {"stale": True, "version": version}}, b""
+        data = handle.read()
+    try:
+        with cad._libcad.open(data, format="dxf") as drawing:
+            payload = drawing.drawing()
+    except cad._libcad.Refused as error:
+        return {"failed": f"cannot read {Path(path).name}: {error}", "code": "refused"}, b""
+    Parts().put(kept_drawing(drawing_id(path, version)), payload, {})
+    return {"done": {"version": version, "keys": [], "claimed": {}}}, b""
+
+
+def converted(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
+    """``export`` (``{"destinations"}``) of the mesh file (an STL, a 3MF, a GLB) at ``path``: the file written as each
+    destination's mesh kind as ``cad export`` writes it (``cad._libcad.convert``, no document opened and no kernel
+    used), answered as a reader answers an export (``holding``'s ``export``): each one's row (``kind``, ``seconds``,
+    ``told``, ``length``), the bytes end to end after it. A file libcad will not convert is refused in its words."""
+    import cad._libcad
+    from cad._engine.export import kind_of
+
+    source = Path(path)
+    named = {"threemf": "3mf"}
+    data = source.read_bytes()
+    rows: list[dict[str, Any]] = []
+    made: list[bytes] = []
+    for target in request.get("destinations") or []:
+        clock = time.perf_counter()
+        kind = kind_of(target)
+        try:
+            written = cad._libcad.convert(data, source.suffix.lower()[1:], named.get(kind, kind), name=source.name)
+        except (cad._libcad.Refused, ValueError) as error:
+            return {"failed": str(error), "code": "refused"}, b""
+        rows.append({"kind": kind, "told": [], "seconds": time.perf_counter() - clock, "length": len(written)})
+        made.append(written)
+    return {"done": {"rows": rows}}, b"".join(made)
+
+
+def once(path: str) -> int:
+    """``python -P -m cad._engine.reading --once PATH``: one request (a frame on standard input, one of
+    ``holding.READS``) answered of the file ``PATH`` on standard output, as a reader answers it at its door, and gone:
+    what the viewer service asks where no reader can be had (``cad._viewer.making``). It holds the document as a
+    reader does, its parts kept where a reader keeps them; it is in no record and takes no lock. A DXF, which no
+    reader holds, is asked its drawing alone (``drawn``), and a mesh file an export alone (``converted``). What libcad says on its standard output goes to its standard
+    error, so the frames are its output's alone."""
+    os.environ["CAD_ENGINE_READER"] = "1"
+    from cad._engine import frames
+    from cad._engine.render.kept import Kept, Parts
+    from cad._engine.serve import MeshCache
+
+    out = os.fdopen(os.dup(1), "wb")
+    os.dup2(2, 1)
+    try:
+        found = frames.read(sys.stdin.buffer)
+    except (OSError, EOFError, ValueError):
+        found = None
+    if found is None:
+        return 2
+    request, payload = found
+    sending = threading.Lock()
+
+    def send(message: dict[str, Any], data: bytes = b"") -> None:
+        with sending:
+            frames.write(out, message, data)
+
+    alone = {".dxf": ("drawing", drawn, "a DXF is asked its drawing alone"),
+             ".stl": ("export", converted, "a mesh file is asked an export alone"),
+             ".3mf": ("export", converted, "a mesh file is asked an export alone"),
+             ".glb": ("export", converted, "a mesh file is asked an export alone")}.get(Path(path).suffix.lower())
+    if alone is not None:
+        op, answering, refusal = alone
+        if request.get("op") != op:
+            answer, data = {"failed": f"{refusal}, not {request.get('op')!r}", "code": "error"}, b""
+        else:
+            answer, data = answering(path, request)
+        send(answer, data)
+        out.close()
+        return 0
+    holding = Holding()
+    holding.hold(path, Kept(path, parts=Parts(), meshes=MeshCache(), open_document=True))
+    answer, data = holding.answer(path, request, payload, send)
+    send(answer, data)
+    out.close()
+    return 0
+
+
 def main() -> int:
     argv = sys.argv[1:]
     if argv[:1] == ["--serve"] and len(argv) == 3:
         return serve(argv[1], argv[2])
-    print("usage: python -P -m cad._engine.reading --serve KEY PATH (a document's reader, started by cad itself)",
-          file=sys.stderr)
+    if argv[:1] == ["--once"] and len(argv) == 2:
+        return once(argv[1])
+    print("usage: python -P -m cad._engine.reading --serve KEY PATH | --once PATH (a document's reader, started by "
+          "cad itself)", file=sys.stderr)
     return 2
 
 

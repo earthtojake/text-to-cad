@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-web-app-'));
 const output = join(temporary, 'app.mjs');
 await build({
-  stdin: { contents: `export {default as App} from './App.tsx'; export {default as BundleApp} from './BundleApp.tsx'; export {hostedPromptSubject} from './host/hosted.js'; export {LinkReplaced} from './LinkReplaced.tsx'; export {createAddressHistory} from './host/history.ts'; export {createCadClient, createWorkspace} from '@cad/core/client'; export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client'; export {snapshot} from '@cad/ui/cad-viewer'; export {createTabStore} from '@cad/ui/tab-store'; export {sessionTabRecord, TAB_RECORD_KEY} from './persistence/tabRecord.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
+  stdin: { contents: `export {default as App} from './App.tsx'; export {LinkReplaced} from './LinkReplaced.tsx'; export {createAddressHistory} from './host/history.ts'; export {createCadClient, createWorkspace} from '@cad/core/client'; export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client'; export {snapshot} from '@cad/ui/cad-viewer'; export {createTabStore} from '@cad/ui/tab-store'; export {sessionTabRecord, TAB_RECORD_KEY} from './persistence/tabRecord.ts';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', outfile: output, loader: { '.css': 'empty', '.svg': 'dataurl' },
   banner: { js: `import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);` },
   plugins: [{ name: 'host-boundaries', setup(plugin) {
@@ -32,7 +32,7 @@ await build({
     });
   } }],
 });
-const { App, BundleApp, hostedPromptSubject, LinkReplaced, createAddressHistory, createCadClient, createWorkspace, act, createElement, createRoot, snapshot,
+const { App, LinkReplaced, createAddressHistory, createCadClient, createWorkspace, act, createElement, createRoot, snapshot,
   createTabStore, sessionTabRecord, TAB_RECORD_KEY } = await import(pathToFileURL(output).href);
 after(() => rm(temporary, { recursive: true, force: true }));
 
@@ -49,7 +49,7 @@ async function until(check) {
 const ONE = '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', TWO = '6f1c2a4e-1b2c-5d3e-8f4a-000000000002';
 /** What the engine says of itself (`GET /api/server`), with `more`. */
 const serverRead = (more = {}) => ({ instance: 'first', identityToken: 't1', release: '0.9.0', update: null, notices: [], platform: 'linux',
-  capabilities: { pick: true, pickAny: false, reveal: false, link: true, activity: true }, ...more });
+  capabilities: { pick: true, pickAny: false, reveal: false, link: true, activity: true, projects: true, openIn: true }, ...more });
 /** The tab's one socket of the engine's events, as the page's port hears it: what a test says (`say`) is heard. */
 function eventsPort() {
   const hearing = new Set();
@@ -101,7 +101,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
   let elsewhere = null;
   const { fetch, calls } = engineFetch((url, init) => (url === '/api/settings' && !init.body && elsewhere ? elsewhere : undefined));
   const events = eventsPort();
-  const { client, workspace } = engineOver(fetch, events, serverRead({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: true, activity: true } }));
+  const { client, workspace } = engineOver(fetch, events, serverRead({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: true, activity: true, projects: true, openIn: true } }));
   const history = createAddressHistory(window);
   const root = createRoot(window.document.getElementById('root'));
   const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
@@ -268,6 +268,51 @@ test('a page whose engine is gone keeps its view and is not live until the socke
   }
 });
 
+test('on a service whose documents are an account\'s: its mark, the account, a prompt naming the link, a row\'s own items, and a refused socket a visitor\'s, closed and not live', async () => {
+  const { dom, window } = pageAt(`https://cad.example/p/${ONE}`);
+  const { fetch, calls } = engineFetch((url, init) => (url === '/v1/account' ? { id: 'a', email: 'me@example.com', name: 'Me', identities: [] }
+    : url === `/api/documents/${TWO}/share` ? { id: TWO, shared: init.body && JSON.parse(init.body).shared, link: `https://cad.example/p/${TWO}` }
+      : undefined));
+  const saved = globalThis.fetch;
+  globalThis.fetch = fetch;
+  const events = eventsPort();
+  const server = serverRead({ platform: null, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: true, projects: false, openIn: false } });
+  const { client, workspace } = engineOver(fetch, events, server);
+  const root = createRoot(window.document.getElementById('root'));
+  let closed = 0;
+  try {
+    const settings = await workspace.settings.read();
+    await act(() => root.render(createElement(App, { client, workspace, history: createAddressHistory(window, { home: '/home' }),
+      tabStore: createTabStore(sessionTabRecord(window.sessionStorage)), settings, closeEvents: () => { closed += 1; } })));
+    await until(() => snapshot().host.account);
+    const { host, library } = snapshot();
+    assert.equal(host.mark, '/brand/cadfun-mark-small.svg');
+    assert.deepEqual([host.account.name, host.account.email, host.account.manage, typeof host.account.signOut], ['Me', 'me@example.com', '/account', 'function']);
+    assert.deepEqual(host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/p/${ONE}` } }, 'a prompt names the document by its link');
+    // The home's rows: an account's (it carries `shared`) has its own items; any other none.
+    const row = { id: TWO, name: 'arm.step', path: `https://cad.example/p/${TWO}`, shared: false };
+    assert.deepEqual(library.actions(row).map(action => action.id), ['share', 'delete']);
+    assert.deepEqual(library.actions({ ...row, shared: true }).map(action => action.id), ['copy-link', 'unshare', 'delete']);
+    assert.deepEqual(library.actions({ id: TWO, name: 'arm.step', path: '/a/arm.step' }), []);
+    assert.equal(library.note({ ...row, shared: true }) !== null && library.note(row) === null, true);
+    // Stopping a share and deleting are changes of this origin, each carrying the header every change carries.
+    await library.actions({ ...row, shared: true }).find(action => action.id === 'unshare').perform();
+    await library.actions(row).find(action => action.id === 'delete').perform();
+    assert.deepEqual(calls.filter(([url, method]) => method !== 'GET' && url.startsWith(`/api/documents/${TWO}`)),
+      [[`/api/documents/${TWO}/share`, 'POST', { shared: false }, '1'], [`/api/documents/${TWO}`, 'DELETE', null, '1']]);
+    // The socket refused: a visitor's, never a replaced link; closed for good, the page not live.
+    await act(() => events.say('connection', { connected: false }));
+    await act(() => events.say('connection', { connected: false, refused: true }));
+    assert.equal(window.document.querySelector('[role="alert"]'), null, 'nothing said over the page');
+    assert.deepEqual([closed, snapshot().connected], [1, false]);
+  } finally {
+    globalThis.fetch = saved;
+    await act(() => root.unmount());
+    client.dispose();
+    dom.window.close();
+  }
+});
+
 test('the update button: from the engine\'s facts, a click begins the update, the engine going for it is no notice, and the page reloads into the next', async () => {
   // The page's reload, as jsdom says it: it navigates nowhere, and says so.
   const reloads = [];
@@ -357,41 +402,3 @@ test('the notice of a replaced link names the new link, and offers nothing to pr
   }
 });
 
-test("a share's page hands the viewer what its prompts name the model by, nothing in its navbar, and a file document's files", async () => {
-  const id = 'AbCdEfGhIjKlMnOpQrSt_-';
-  const dom = new JSDOM('<div id="root"></div>', { url: `https://cad.example/p/${id}` });
-  const { window } = dom;
-  const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
-  for (const [key, value] of Object.entries({ window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, matchMedia, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
-  window.matchMedia = matchMedia;
-  // A share's service, as far as its host reads it: its one document.
-  const client = { document: { id: '1024a2f2-2b65-5151-8299-282973f2a9fc', kind: 'xbf', name: 'bracket.xbf', version: 'v1' },
-    file: '/bracket.xbf' };
-  const subject = hostedPromptSubject({ kind: 'share', id });
-  const root = createRoot(window.document.getElementById('root'));
-  const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
-  try {
-    await act(() => root.render(createElement(BundleApp, { client, tabStore, promptSubject: subject })));
-    // The tab is named after the model as the navbar names it, with no .xbf.
-    assert.equal(window.document.title, 'bracket');
-    assert.deepEqual(snapshot().host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/p/${id}` } });
-    // What the page offers of the files is its prompt's line: no host action in the navbar, and no file menu.
-    assert.deepEqual(['fullSize', 'navbarActions'].filter(name => name in snapshot()), []);
-    assert.equal(snapshot().host.fileActions, undefined);
-    // No cad serves the page, so there is nothing to update: no update button and no failed update's card.
-    assert.equal(snapshot().shell.update ?? null, null);
-    assert.equal(snapshot().shell.alert ?? null, null);
-    // A file document's share offers its files' zip, the file and its assets; a kernel document's file is offered by
-    // the page's own exports as it is: no zip of it.
-    const sharedFiles = { url: `https://cad.example/${id}.zip` };
-    const mesh = { document: { ...client.document, kind: 'stl', name: 'tetra.stl' }, file: '/tetra.stl' };
-    await act(() => root.render(createElement(BundleApp, { client: mesh, tabStore, promptSubject: subject, sharedFiles })));
-    assert.deepEqual(snapshot().host.sharedFiles, sharedFiles);
-    const kernel = { ...client, document: { ...client.document, exports: { formats: ['step', 'xbf'], create: async () => ({}), dispose() {} } } };
-    await act(() => root.render(createElement(BundleApp, { client: kernel, tabStore, promptSubject: subject, sharedFiles })));
-    assert.equal(snapshot().host.sharedFiles, undefined);
-  } finally {
-    await act(() => root.unmount());
-    dom.window.close();
-  }
-});

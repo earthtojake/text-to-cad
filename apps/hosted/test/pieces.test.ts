@@ -432,10 +432,12 @@ describe("a revision's pieces, read", () => {
     expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner }, "cd".repeat(32))).status).toBe(409);
     expect((await piecesAt(`/v1/documents/${entry.id}/pieces${mesh}`, { as: owner }, null)).status).toBe(409);
 
-    // Facts are none of the service's.
+    // Facts and element tables are none of the service's.
     const other = await withPieces(owner, WIRE.held, STRUCTURER, "other.xbf");
     const facts = await piecesAt(`/v1/documents/${other.id}/pieces${query("fact", ["k/face/3"])}`, { as: owner });
     expect(toHex(new Uint8Array(await facts.arrayBuffer()))).toBe("ffffffff");
+    const tables = await piecesAt(`/v1/documents/${other.id}/pieces${query("elements", ["k@0.25-28.5"])}`, { as: owner });
+    expect(toHex(new Uint8Array(await tables.arrayBuffer()))).toBe("ffffffff");
     expect((await piecesAt(`/v1/shares/${"A".repeat(22)}/pieces${mesh}`)).status).toBe(404);
   });
 

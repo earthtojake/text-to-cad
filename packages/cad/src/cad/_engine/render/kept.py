@@ -169,43 +169,9 @@ def reader_folder(named: bytes) -> str:
     return hashlib.blake2b(named, digest_size=10).hexdigest()
 
 
-def page_reader(module: str) -> str:
-    """The folder the viewer's pages keep what they derived of a document in (``cad._viewer.derived``), under
-    ``parts``: a reader's of its own, named by the module those pages read with (``module``, its SHA-256), which no
-    command reads. Their meshes too, but where a wheel's module made them (``page_meshes``)."""
-    return reader_folder(json.dumps(["page", module]).encode("utf-8"))
-
-
-def page_meshes(module: str, carried: str | None) -> str:
-    """The folder the viewer's pages of module ``module`` keep the meshes they made in: where it is ``carried``, the
-    module cad's wheel carries (built from the same core as its library, ``stills._wheel``), the one named by
-    what decides a mesh's bytes (``mesh_format.meshed_by``, made by the ``wasm`` mesher), which every install whose
-    module meshes the same bytes shares; else -- a checkout's module, built again as its sources change, or another
-    build a viewer was pointed at -- the module's own (``page_reader``)."""
-    from cad._engine.render.stills import _wheel
-
-    if not _wheel() or module != carried:
-        return page_reader(module)
-    return mesher_folder("wasm")
-
-
-def page_structures(module: str, carried: str | None) -> str:
-    """The folder the viewer's pages of module ``module`` keep the structures they made in: where it is ``carried``,
-    the module cad's wheel carries, the one named by what decides a structure's bytes (``structurer_folder``), which
-    the library and every module of the same numbers make alike, so a page of a later release reads the structures
-    an earlier one kept; else -- a checkout's module, or another build a viewer was pointed at -- the module's own
-    (``page_reader``)."""
-    from cad._engine.render.stills import _wheel
-
-    if not _wheel() or module != carried:
-        return page_reader(module)
-    return structurer_folder()
-
-
 def structurer_folder() -> str:
-    """What names the structures a wheel's library and module make (``mesh_format.structured_by``): a folder of the
-    pages' structures (``page_structures``), and what a server that keeps a page's structures names them by
-    (``pieces_json``)."""
+    """What names the structures a wheel's library and module make (``mesh_format.structured_by``): what a server that
+    keeps a page's structures names them by (``pieces_json``)."""
     from cad._engine.mesh_format import structured_by
 
     return reader_folder(json.dumps(structured_by()).encode("utf-8"))
@@ -421,11 +387,13 @@ class Kept:
 
         return stamp(self.path.stat())
 
-    def mesh(self) -> dict[str, Any]:
+    def mesh(self, told: Any = None) -> dict[str, Any]:
         """The file's version now taken (``read``) and each of its parts' meshes found (``made``), no scene made (the
-        module docstring): what an export writes from. What it did: ``changed`` (False: the version held was meshed
-        already), the distinct parts (``parts``), how many were ``meshed`` now and how many ``reused`` (``memory``,
-        ``disk``), and each stage's milliseconds (``readMs``, ``keyMs``, ``meshMs``)."""
+        module docstring): what an export writes from. Each part meshed now is kept on disk as its thread has it, and
+        ``told(key)``, where given, hears it then (a page's read of it finds it as it comes). What it did: ``changed``
+        (False: the version held was meshed already), the distinct parts (``parts``), how many were ``meshed`` now and
+        how many ``reused`` (``memory``, ``disk``), and each stage's milliseconds (``readMs``, ``keyMs``,
+        ``meshMs``)."""
         from cad._engine.render.stills import mesh_parts
         from cad._engine.serve import _kept_by
 
@@ -464,14 +432,16 @@ class Kept:
                 late.add(key)
             return found
 
-        meshed = mesh_parts(self.path, new, kept)
+        def each(key: str, mesh: tuple[bytes, dict[str, str]], found: bool) -> None:
+            if self.parts is not None and not found and not self.parts.has(by[key]):
+                self.parts.put(by[key], *mesh)
+            if told is not None:
+                told(key)
+
+        meshed = mesh_parts(self.path, new, kept, each)
         made.update(meshed)
         for key, (buffer, unmeshed) in made.items():
             self.meshes.put(by[key], buffer, unmeshed)
-        if self.parts is not None:
-            for key, (buffer, unmeshed) in meshed.items():
-                if key not in late and not self.parts.has(by[key]):
-                    self.parts.put(by[key], buffer, unmeshed)
         disk += len(late)
         if self.prune:
             keeping = set(by.values()) | self.before
@@ -504,8 +474,8 @@ class Kept:
         """The file's version now (``read``) written as each of ``destinations`` (``api.occt_exports``) from the
         document it read, no second read: a mesh file (STL, 3MF, GLB) from the parts' meshes (``mesh``: those held,
         the new ones meshed now), given to libcad's writers (``Document.give_mesh``), so they mesh nothing; a STEP
-        from the document alone. Each one's bytes and row, and what ``mesh`` did (None where nothing was meshed for
-        it)."""
+        from the document alone, and a STEP's ``.xbf`` too. Each one's bytes and row, and what ``mesh`` did (None where
+        nothing was meshed for it)."""
         from cad._engine.api import occt_exports
         from cad._engine.export import kind_of
 
@@ -513,7 +483,7 @@ class Kept:
         if self.document is None:
             raise RuntimeError("no document is kept open: hold it with open_document")
         done = None
-        if any(kind_of(target) != "step" for target in destinations):
+        if any(kind_of(target) not in ("step", "xbf") for target in destinations):
             done = self.mesh()
             assert self.made is not None
             for prototype in self.read_structure["prototypes"]:
@@ -604,6 +574,22 @@ class Kept:
             while len(self.facts) > FACTS_HELD:
                 self.facts.popitem(last=False)
         return {key: found[key] for key in wanted}
+
+    def elements(self, key: str) -> bytes:
+        """Part ``key``'s whole element table as libcad answers it (``Document.elements``, JSON: every face's, edge's
+        and vertex's facts, by kind and ordinal), of the document the version was read into, else of the part's shape
+        bytes opened alone (``open_shape``); the part is meshed for it where libcad holds no mesh of it. A part the
+        version does not hold is a ``KeyError``."""
+        shapes = self.shapes
+        if not isinstance(shapes, Shapes):
+            from cad._engine.render.stills import part_elements
+
+            return part_elements(shapes[key])
+        at = shapes.index[key]
+        with shapes.lock:
+            if shapes.document is None:
+                raise KeyError(key)
+            return shapes.document.elements(at)
 
     def fact(self, key: str, kind: str, ordinal: int, version: str | None = None) -> dict[str, Any]:
         """What libcad measures of one face, edge or vertex of part ``key`` now (``serve._topology_fact``), with,

@@ -34,9 +34,10 @@ class ServerTest(unittest.TestCase):
                          {"instance": FACTS.instance, "identityToken": FACTS.identity, "release": FACTS.release,
                           "update": None, "notices": []})
         self.assertIsNone(server["platform"])
-        # The local service's keys and no others, each false: they are a computer's.
+        # The local service's keys and no others, each said: none of a computer's, and its documents an account's.
         self.assertEqual(server["capabilities"],
-                         {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False})
+                         {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False,
+                          "account": True, "projects": False, "openIn": False})
 
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()
@@ -206,22 +207,94 @@ class DocumentTest(unittest.TestCase):
         self.assertEqual(payload(answered)["code"], "no_worker")
         self.assertEqual(self.get(path)["statusCode"], 405)
 
+    def test_an_export_is_asked_as_locally_and_not_offered_yet(self) -> None:
+        # The local route's guard and reads first; then the 501 every family this service lacks answers.
+        path = f"/api/documents/{self.model['id']}/export"
+        query = {"format": "stl", "version": self.model["version"]}
+        answered = self.get(path, **query)
+        self.assertEqual(answered["statusCode"], 403)
+        self.assertIn("x-cad-viewer", payload(answered)["error"])
+        answered = self.service.call("GET", path, token=self.token, query=query, headers={"x-cad-viewer": "1"})
+        self.assertEqual((answered["statusCode"], set(payload(answered))), (501, {"error", "hint"}))
+        self.assertIn("not offered by the hosted service", payload(answered)["error"])
+        bob = self.service.token("bob")
+        answered = self.service.call("GET", path, token=bob, query=query, headers={"x-cad-viewer": "1"})
+        self.assertEqual(answered["statusCode"], 404)  # another account's, as one that is not there
+        self.assertEqual(self.service.call("POST", path, token=self.token, headers={"x-cad-viewer": "1"})["statusCode"], 405)
+
 
 class PageTest(unittest.TestCase):
-    def test_a_documents_page_is_the_viewers_with_its_base(self) -> None:
-        service = Service()
-        ident = "00000000-0000-4000-8000-000000000000"
-        answered = service.call("GET", f"/p/{ident}")
+    INLINE = b"globalThis.chunks={};"
+    BUILT = (b"<!doctype html><html><head><script>" + INLINE + b"</script><script type=\"module\" src=\"./assets/i.js\">"
+             b"</script><title>CAD</title></head><body></body></html>")
+
+    def setUp(self) -> None:
+        self.service = Service()
+        self.alice = self.service.account("alice")
+        self.bob = self.service.account("bob")
+        self.mine = self.service.document(self.alice, {"arm.step": STEP})
+        self.shared = self.service.document(self.alice, {"plate.step": STEP}, shared=True)
+
+    def deployed(self) -> None:
+        self.service.s3.put_object(Bucket="t-bucket", Key="site/index.html", Body=self.BUILT)
+
+    def test_the_page_is_the_viewers_with_its_base_and_its_policy(self) -> None:
+        cookie = [self.service.session(self.alice)]
+        answered = self.service.call("GET", f"/p/{self.mine['id']}", cookies=cookie)
         self.assertEqual(answered["statusCode"], 404)  # no page deployed
-        service.s3.put_object(Bucket="t-bucket", Key="site/index.html", Body=PAGE)
-        answered = service.call("GET", f"/p/{ident}")
+        self.deployed()
+        answered = self.service.call("GET", f"/p/{self.mine['id']}", cookies=cookie)
         self.assertEqual(answered["statusCode"], 200)
-        self.assertEqual(answered["headers"]["content-type"], "text/html; charset=utf-8")
-        self.assertIn("frame-ancestors 'self'", answered["headers"]["content-security-policy"])
-        self.assertEqual(answered["body"], PAGE.decode().replace("<head>", '<head><base href="/">'))
-        head = service.call("HEAD", f"/p/{ident}")
+        headers = answered["headers"]
+        self.assertEqual(headers["content-type"], "text/html; charset=utf-8")
+        self.assertEqual(answered["body"], self.BUILT.decode().replace("<head>", '<head><base href="/">'))
+        policy = dict(part.split(" ", 1) for part in headers["content-security-policy"].split("; "))
+        digest = base64.b64encode(hashlib.sha256(self.INLINE).digest()).decode()
+        # Its inline script by its hash, the module by its origin; never 'unsafe-inline' for a script.
+        self.assertEqual(policy["script-src"], f"'self' 'wasm-unsafe-eval' 'sha256-{digest}'")
+        self.assertEqual(policy["connect-src"], "'self' wss://d123.cloudfront.example data: blob: https://t-bucket.s3.example")
+        self.assertEqual((policy["frame-ancestors"], policy["base-uri"], policy["form-action"]), ("'none'", "'self'", "'none'"))
+        self.assertEqual((headers["x-frame-options"], headers["referrer-policy"], headers["x-content-type-options"]),
+                         ("DENY", "same-origin", "nosniff"))
+        self.assertEqual((headers["cache-control"], headers["vary"]), ("private, no-cache", "Cookie"))
+        head = self.service.call("HEAD", f"/p/{self.mine['id']}", cookies=cookie)
         self.assertEqual((head["statusCode"], head["body"]), (200, ""))
-        self.assertEqual(service.call("GET", "/elsewhere")["statusCode"], 404)
+        self.assertEqual(self.service.call("GET", "/elsewhere")["statusCode"], 404)
+
+    def test_the_home_is_for_a_browser_signed_in(self) -> None:
+        self.deployed()
+        away = self.service.call("GET", "/home")
+        self.assertEqual((away["statusCode"], away["headers"]["location"]), (302, "/signin?next=%2Fhome"))
+        home = self.service.call("GET", "/home", cookies=[self.service.session(self.alice)])
+        self.assertEqual(home["statusCode"], 200)
+        self.assertIn('<base href="/">', home["body"])
+        self.assertEqual(self.service.call("POST", "/home", headers={"x-cad-viewer": "1"},
+                                           cookies=[self.service.session(self.alice)])["statusCode"], 405)
+
+    def test_a_documents_page_is_shown_to_who_reads_it_and_nothing_else_says_what_is_there(self) -> None:
+        self.deployed()
+        alice, bob = [self.service.session(self.alice)], [self.service.session(self.bob)]
+        self.assertEqual(self.service.call("GET", f"/p/{self.mine['id']}", cookies=alice)["statusCode"], 200)
+        # A shared document's page, for anyone: signed in to no one, or to another account.
+        self.assertEqual(self.service.call("GET", f"/p/{self.shared['id']}")["statusCode"], 200)
+        self.assertEqual(self.service.call("GET", f"/p/{self.shared['id']}", cookies=bob)["statusCode"], 200)
+        # Another account's document that is not shared, and an id that is no document's: one page, the same.
+        unknown = "00000000-0000-4000-8000-000000000000"
+        theirs, nothing = (self.service.call("GET", f"/p/{ident}", cookies=bob) for ident in (self.mine["id"], unknown))
+        self.assertEqual((theirs["statusCode"], nothing["statusCode"]), (404, 404))
+        self.assertEqual(theirs["body"], nothing["body"])
+        self.assertNotIn("/signin", theirs["body"])
+        # Signed in to no one: the same for both, with the way to sign in and come back.
+        theirs, nothing = (self.service.call("GET", f"/p/{ident}") for ident in (self.mine["id"], unknown))
+        self.assertEqual((theirs["statusCode"], nothing["statusCode"]), (404, 404))
+        self.assertEqual(theirs["body"].replace(self.mine["id"], unknown), nothing["body"])
+        self.assertIn(f'href="/signin?next=%2Fp%2F{self.mine["id"]}"', theirs["body"])
+        self.assertEqual(theirs["headers"]["cache-control"], "no-store")
+        # A shared document of a suspended account is no one's to visit.
+        self.service.dynamodb.update_item(TableName="t-accounts", Key=item({"id": self.alice}),
+                                          UpdateExpression="SET #s = :s", ExpressionAttributeNames={"#s": "suspended"},
+                                          ExpressionAttributeValues=item({":s": True}))
+        self.assertEqual(self.service.call("GET", f"/p/{self.shared['id']}")["statusCode"], 404)
 
 
 class AdapterTest(unittest.TestCase):

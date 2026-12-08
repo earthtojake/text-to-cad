@@ -39,8 +39,8 @@ cad/
                          #   schematic's project files, which its page plots (kicad_project), a robot's
                          #   files, which its page resolves (robot_files), the models live workers hold,
                          #   read from their record (live), the releases whose What's new the person has
-                         #   seen (whats_new), where the bundled runtime is (assets), what pages derived
-                         #   of documents, kept on disk (derived), Open in (open_in, open_in_blender), the
+                         #   seen (whats_new), where the bundled runtime is (assets), what pages draw
+                         #   of documents, read from disk and made on a miss (derived, making), Open in (open_in, open_in_blender), the
                          #   home's Import chooser (picker), Reveal (reveal), a snapshot copied to the
                          #   clipboard (clipboard), a page opened in a browser (browser_open), and the
                          #   HTTP plumbing (handler, response, url_norm, encoding, content_types,
@@ -149,7 +149,7 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   removes what no file and no release needs -- environments made for other releases, the release folders
   0.11.11 and earlier left, a file's folder once its file is gone (its note names the file), one whose note
   names none (an earlier build's) once nothing in it was written for 30 days, and, past 1 GiB each, the parts'
-  convex hulls and the parts' meshes the stills and the viewer's pages keep (`parts/`; another reader's too, whatever
+  convex hulls and the parts' meshes the stills and the viewer's pages read (`parts/`; another reader's too, whatever
   their size) used longest ago -- and, where no update is
   underway, cad's own releases in uv's cache (`uv cache clean cad`; nothing of another package) and on Windows
   each `cad.exe` an update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove

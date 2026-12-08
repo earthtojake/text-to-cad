@@ -52,21 +52,19 @@ export function createTunnelFetch(server: Pick<Server, 'http'>): typeof fetch {
 }
 
 /**
- * What the viewer's pages derived of kernel documents, kept on the computer's disk (`/api/derived`), read over
- * `cad_http` (`tunnel`) as the web page reads it: the artifacts the viewer needs to draw a document that a page on this
- * computer already made, so the frame derives none of them again. Read only: the frame never writes there (what it
- * derives its own store keeps, `host/files.ts`), and a read that fails or is refused answers nothing, so the frame
- * derives what it reads, as with no store.
+ * What the computer's viewer has of the kernel documents a view draws (`/api/derived`), read over `cad_http`
+ * (`tunnel`) as the web page reads it: each document's structure and meshes, which the viewer makes where its store
+ * lacks them (the document's reader makes them), so the frame derives none of them. Read only.
  */
 export function createTunnelDerived(tunnel: typeof fetch) {
-  return createDerivedClient({ url: `${TUNNEL_ORIGIN}${DERIVED}`, fetch: tunnel, name: 'disk' });
+  return createDerivedClient({ url: `${TUNNEL_ORIGIN}${DERIVED}`, fetch: tunnel, makes: true, name: 'disk' });
 }
 
 /**
  * A CAD client whose requests travel over `cad_http` (`tunnel`). A view's client hears its documents' changes from its
  * sync (`events`: `host/sync.ts`'s `subscribe`), keeps their files in the frame (`store`: `host/files.ts`), opens a
- * document its launch carried with that read (`given`: `host/launched.ts`) and reads what the computer's viewer keeps
- * of what its pages derived (`derived`: `createTunnelDerived`).
+ * document its launch carried with that read (`given`: `host/launched.ts`) and reads what it draws of a kernel document
+ * from the computer's viewer (`derived`: `createTunnelDerived`).
  */
 export function createTunnelClient(tunnel: typeof fetch, options: Omit<CadClientOptions, 'origin' | 'fetch'> = {}) {
   // No HTTP cache sees the tunnel: the view core's module is kept in the browser's store, where the frame has one.

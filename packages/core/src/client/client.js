@@ -9,7 +9,8 @@ export function isMissingFileError(error) {
 
 /**
  * The CAD service of a local engine (`CadService`): its documents, read by the engine's document routes and followed
- * through the host's events port, and the page's view core (which writes each document's exports), all with
+ * through the host's events port, their exports written by the engine, and the page's view core (which reads what
+ * the engine makes nothing of for a page: a preview), all with
  * the fetch the host sends every request with (the CAD app's goes through its tunnel). What the engine holds beside
  * its documents -- the home, the settings, the engine itself -- is its `Workspace` (`workspace.js`). Construction
  * starts no request.
@@ -17,13 +18,13 @@ export function isMissingFileError(error) {
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, viewCore = null, keepViewCore = false, events = null,
-  store = null, given = null, derived = null, release = '' } = {}) {
+  store = null, given = null, derived = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
   let core = viewCore;
   const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
-  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store, given, derived, viewCore: coreOf, release });
+  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store, given, derived });
   return {
     origin,
     documents,

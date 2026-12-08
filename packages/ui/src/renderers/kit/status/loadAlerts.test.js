@@ -57,6 +57,14 @@ test("a page of an earlier build than its server's says so and asks for a reload
   assert.equal(documentAlert({ value: null, failure: { error, version: "" } }, { name: "plan.dxf", drawing: true }).title, stale.title);
 });
 
+test("a model on a service that draws none says so plainly: nothing failed, nothing to retry or report", () => {
+  const error = Object.assign(new Error("/api/derived is not offered by the hosted service"), { code: "derived-not-offered", status: 501 });
+  const plain = documentAlert({ value: null, failure: { error, version: "" } }, { name: "plate.xbf" });
+  assert.equal(plain.title, "This model isn’t drawn here yet");
+  assert.equal(plain.message, "This service keeps the model’s files, and doesn’t draw models yet.");
+  assert.deepEqual([plain.severity, plain.reportable, plain.reload], ["warning", false, false]);
+});
+
 test("a document the view core trapped on, or whose Worker stopped, is that document's alert, offers a reload and is not permanent", () => {
   const trapped = failureAlert("bad.xbf", "bad.xbf could not be read: the viewer's CAD reader failed on it (unreachable).", { kind: "view-core-unreadable" });
   assert.equal(trapped.title, "The model could not be read");

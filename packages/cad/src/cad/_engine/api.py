@@ -946,7 +946,8 @@ def _by_occt(order: dict[str, Any], shown: Callable[[str], None],
 def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None] | None = None,
                  document: Any = None) -> list[tuple[bytes, dict[str, Any]]]:
     """The file at ``path`` (an ``.xbf`` or a STEP) read once by libcad and written as each of ``destinations``
-    (``cad._libcad.Document.export``, the bytes the engine's export writes: ``export._by_libcad``): each one's bytes,
+    (``cad._libcad.Document.export``, the bytes the engine's export writes: ``export._by_libcad``; of a STEP, an
+    ``.xbf`` too, ``Document.xbf``, its writer record naming this release): each one's bytes,
     and its ``kind``, the ``seconds`` it took (the read with the first) and what its writer says of it (``told``: the
     faces of a part meshed without triangles, the parts whose texture maps a look leaves out, as
     ``export.Prepared.land`` says them). Its stages go to ``tell`` (``tell(stage, **where)``), else to this
@@ -980,8 +981,8 @@ def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None]
             tell("write", detail=target.name, count=[index, len(destinations)])
             kind = kind_of(target)
             told: list[str] = []
-            written = document.export(_OCCT[kind])
-            if kind != "step":
+            written = document.xbf(_writer()) if kind == "xbf" else document.export(_OCCT[kind])
+            if kind not in ("step", "xbf"):
                 told_meshed(document, structure, target, kind in LOOKS, told.append)
             found.append((written, {"kind": kind, "told": told,
                                     "seconds": (read if not index else 0.0) + time.perf_counter() - clock}))
@@ -990,6 +991,14 @@ def occt_exports(path: Path, destinations: list[Path], tell: Callable[..., None]
 
 # What libcad writes, by the export's kind: its own name for each.
 _OCCT = {"step": "step", "stl": "stl", "threemf": "3mf", "glb": "glb"}
+
+
+def _writer() -> str:
+    """This release, as an ``.xbf`` written of a STEP names its writer (``Document.xbf``): the one declared beside
+    this code (``previous.version``, as ``cad.__version__`` says it), read by the engine itself."""
+    from cad._engine.previous import version
+
+    return version()
 
 
 def _here_or_kernel(order: dict[str, Any], shown: Callable[[str], None],

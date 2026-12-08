@@ -88,6 +88,27 @@ jobs:
         timeout-minutes: 30
         run: python3 scripts/deploy/hosted_aws.py deploy --stage "$TARGET"
 
+      # The static site (apps/hosted/aws/site.mjs): the front pages, rendered from the docs site's components and the
+      # service's own texts; the viewer's page and its files; the CAD app's page the MCP server mounts.
+      - name: Set up the site's dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: packages/core packages/ui apps/web apps/mcp apps/docs apps/hosted
+
+      - name: Build the viewer and the CAD app's page
+        timeout-minutes: 15
+        run: |
+          npm run build:packages
+          npm run build -w @cad/web
+          npm run build -w @cad/mcp
+
+      - name: Put the static site
+        timeout-minutes: 10
+        run: python3 scripts/deploy/hosted_aws.py site --stage "$TARGET"
+
       - name: Ask the deployed service what it is
         timeout-minutes: 5
         run: |

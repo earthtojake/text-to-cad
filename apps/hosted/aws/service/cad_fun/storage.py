@@ -340,6 +340,13 @@ class Store:
                                   "ResponseContentType": content_type},
             ExpiresIn=seconds)
 
+    def bucket_origin(self) -> str:
+        """The origin a link to the bucket's bytes (``link``) is at, which a page reads them from: made as a link is,
+        so it is the address the links name."""
+        made = self.s3.generate_presigned_url("get_object", Params={"Bucket": self.bucket, "Key": SITE}, ExpiresIn=1)
+        scheme, _, rest = made.partition("://")
+        return f"{scheme}://{rest.split('/', 1)[0]}"
+
     def site_file(self, name: str) -> bytes | None:
         """One of the static site's files (``SITE``), or None where it has none."""
         try:

@@ -6,9 +6,8 @@ The built client ships inside the same wheel. `cad viewer [FILE ...]` opens the
 engine's one page and exits; a FILE that is a folder is opened as a project, on the home. The page addresses every
 document by path, `/<uuid>`: a model's id, or a file's id once a launcher (or the page itself) registers it, derived
 from the file's canonical path. `/` is the home, and each place on it has its own address: `/` Recents,
-`/?view=pinned` Starred, `/?project=<id>` a project's page. Python scripts are never documents. The same client also
-shows a shared document with no engine behind it ([A shared document](#a-shared-document)), and a hosted service's
-home, document or share ([A hosted document](#a-hosted-document)): its files read in the page, a model's, an `.xbf`'s or a STEP's file by the view core.
+`/?view=pinned` Starred, `/?project=<id>` a project's page. Python scripts are never documents. The same page, over the
+same wire, is a hosted service's, whose documents are an account's ([On a hosted service](#on-a-hosted-service)).
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
@@ -20,7 +19,7 @@ persistence, the file menu's reveal route, and the links Settings and the panel'
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
 workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event socket
-(`src/host/cadClient.js`). The engine serves CAD artifacts only. The page writes its exports itself.
+(`src/host/cadClient.js`). The engine serves CAD artifacts only, its documents' exports among them.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
 The [shared Model tab](../../packages/ui/docs/cad-renderer.md#engine-document-panels)
@@ -35,11 +34,8 @@ this app. The Python wheel consumes only the production build.
 ```text
 src/
   App.tsx               the CadViewer's browser host: URL, history, addresses, title, appearance, the file menu and the library
-  BundleApp.tsx         the host of a share: its document alone, read from its files, with no engine
-  HostedApp.tsx         a hosted service's pages of an account's own: its home (/home) and a document (/p/<id>)
-  SharePage.tsx         a hosted page that is no view: why it did not open
-  main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page and a hosted
-                        service's (`/home`, `/p/<id>`)
+  AccountWelcome.tsx    an account's home with nothing in it: the guide to connecting an agent (GetStarted.tsx)
+  main.tsx              host/client bootstrap and cleanup: the server's description first, then the app
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, Settings' links, reload under a new server
   persistence/          the tab record in sessionStorage
@@ -179,65 +175,37 @@ view (`visible`): a page in view holds the restart off, a hidden, closed or drop
 Code changes in a checkout require
 restarting an engine you own, then rerunning the launcher. Vite handles client HMR.
 
-## A shared document
+## On a hosted service
 
-A share's page, the hosted service's `/p/<id>` ([A hosted document](#a-hosted-document)), shows its document with no
-engine behind it (`BundleApp`, titled by the document's name as the navbar labels it, a model's without its `.xbf`) with only the host ports that need no engine: the browser's own clipboard (a picture too, as a
-clipboard item: the engine's page copies one through the engine), this build's links, the tab's
-appearance and the person's language, which this browser keeps (`src/host/browserLanguage.js`,
-[storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,
-library, Recents, telemetry, What's new, crash report or version to wait on, and no Open in, Reveal or Copy path.
-A model, an `.xbf` or a STEP is its file, read from the packs and drawn by the view core in the page (the step
-module for a STEP), its parameters read only ("This view can’t preview"), its Export made in the page (STEP, STL,
-3MF, GLB and the file itself, saved as any download), and no Download files. A file document's ⋯ offers Download
-files, the share's zip (`sharedFiles`). A board is
-drawn as on the engine's page, its Preview the bare board. The
-look a kernel document is drawn in is this build's own, as on the engine's page: @cad/core's record of it, and its
-environment image, the engine's `studio.hdr` taken into the build as a file of its own and read from the page's
-origin (`host/look.js`'s `lookEnvironment`, which `main.tsx` provides once for every page). What a view with no engine behind it leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-host-with-no-engine). A prompt from it (Quick Edit's, a screenshot's) names the model by
-the share's link, not by the model's id on the computer it was shared from, which means nothing to an agent on
-another: `File: <origin>/p/<id>`, each reference `<origin>/p/<id>#<selectors>` (as Copy Reference and a chip copy
-it) and its snapshot packet's `input` (`hostedPromptSubject`, the host's `promptSubject`). Its Quick Edit carries
-the views and the ink as the engine's page's does: for the same views, selection, ink and words the two pages'
-prompts differ in the file's address alone. The engine serves the page at `/`, at a path of one segment, and at a
-document's `/p/<id>`, which it gives `<base href="/">` as the hosted service gives its pages (the build's asset URLs
-are relative); any other address below the root, `/a/b`, is a plain 404, not a page whose scripts are not there.
+A hosted service (`apps/hosted/aws`, [hosted.md](../../docs/design/hosted.md)) serves this same page at its `/home`
+and a document's `/p/<id>` (with `<base href="/">`, as the engine gives a document's page), and answers it on the same
+wire: `/api/server`, the home, the documents, the settings, the event socket at `/api/events`. What it is, the page
+reads from `/api/server` as it reads an engine's ([wire-format.md](../../docs/design/wire-format.md)): no chooser, no
+file manager, no link, no usage counted, no projects (`projects`: the home is Recents and Starred), no Open in
+(`openIn`), no update (`update` null); and `account`, its documents a signed-in account's. There (`main.tsx`,
+`App.tsx`, `src/host/account.js`, `src/host/useAccount.tsx`):
 
-## A hosted document
-
-The hosted service keeps an account's files as revisions, each a manifest of the share's form, not sealed
-(`cad-file/1`), and the packs it names, and serves this same built client at `/p/<id>`: a share of one revision, for
-anyone, or a file of the account the browser is signed in to, for it alone (the service looks the id up), with
-`<base href="/">` added so the build's relative asset URLs resolve from the root. Each is marked as what it is
-(`<meta name="cad-page" content="document">`, `content="share"`, which the service writes in its head), and
-`main.tsx` takes a page for a hosted one, and of which kind, by that mark at that address (`src/host/hosted.js`'s
-`readHostedPage`, `readHostedAddress` of `@cad/core/client`): the engine serves its own page of a document at
-`/p/<id>` too, and marks none, so the mark tells them apart, never the form of an id. The page reads the revision from its
-own origin alone (`src/host/hosted.js`): a document's manifest at `/v1/documents/<id>/manifest` and its packs at
-`.../packs/<pack id>` with the session's cookie, a share's at `/v1/shares/<id>` and its packs with none; the manifest
-never from a cache, a pack as the browser's cache keeps it; and what a page reads of a revision's `.xbf`, which the
-service's machine made of it as it built it, at `.../pieces?revision=<n>` with the same credentials, read-only, before
-the page derives it itself (`HostedService.derived`). `openHosted` reads it as a share's is read, through the
-page's memory of files, and the page is a share's (`BundleApp` for a share, `HostedApp` for a document), with its prompts naming the model by the page's
-link (`hostedPromptSubject`, which `cad clone` takes) and a file document's ⋯ offering its zip (`/p/<id>.zip`, a
-document's `/v1/documents/<id>/zip`). A document's page follows its revisions: while it is seen, it asks for the
-manifest every 3 s with the revision it holds (`If-None-Match`, a 304 while it is current), and once as soon as it is
-seen again, and draws a new revision once it is read, as the engine's page draws a rebuild; a share's shows the
-revision it pins and asks nothing again. A 404 says a share was deleted, or that a file is not in the account (deleted,
-or the browser is signed in to another); a 401 sends the browser to sign in again; a manifest that is not one, or a
-file not as it says, says the link is damaged; a document it does not open says so; anything else (no network, a
-refusal, a pack that did not come) says so, with Retry (`SharePage.tsx`'s `ShareFailed`, its words by `words`).
-
-The service's `/home`, which it serves only to a browser signed in and marks (`<meta name="cad-page"
-content="home">`, which `isHostedHome` reads, as this client serves its own page at any path of one segment), is
-`HostedApp` with no document: the viewer's own home over the account (`src/host/hostedHome.js`'s `hostedWorkspace`:
-`GET /v1/documents` with the session's cookie, the newest first, one flat place, Models, asked again every 30 s while
-the page is seen), each document opening at its own page by a page load, its ⋯ copying a share's link, stopping a
-share and deleting the document (each asked first, and posted as the service's account page posts its forms:
-`hostedChanges`), and with nothing in it, how to connect an agent. On the home and on a document's page the panel's
-foot has the account beside Settings (`readAccount`, `signOut`); a share's page has none. A POST from the page sets
-the referrer policy `same-origin`: the page's own policy sends no referrer, under which a browser says `Origin: null`,
-which the service does not take for a change.
+- The home is the account's, at `/home` (`createAddressHistory`'s `home`): the service's `/` is its own front page.
+- A read of the home or of a document the service answers 401 sends the browser to sign in, and back to where it was
+  (`signinOnRefusal`): the answer decides, not the page. The service itself sends a browser signed in to no one from
+  `/home` to sign in, and answers `/p/<id>` of a document it may not see with one "nothing is here" page.
+- The panel's foot has the account beside Settings (`GET /v1/account`): its page, `/account`, and Sign out (`POST
+  /signout`, then the sign-in page). The navbar wears the service's mark, and the tab its icon.
+- A row of the home that says it is an account's (it carries `shared`) has its own items: Share and copy link (the copy
+  begun in the press, filled in with the link the share answers), Copy share link, Stop sharing and Delete, each
+  change asked first where it is past undoing (`POST /api/documents/<id>/share`, `DELETE /api/documents/<id>`, each
+  with `x-cad-viewer`, from this origin, with the session's cookie). What they change comes back on the event socket,
+  as every change does. With nothing in it, the home is the guide to connecting an agent (`/site/connect.json`, the
+  static site's: `AccountWelcome`).
+- A prompt names the document by its page's link (the host's `promptSubject`), which an agent signed in to the service
+  reads; on a computer it names the file.
+- The socket refused (the handshake admits the account alone) is a visitor's of a shared document: the page closes it
+  for good and shows what it read, not live (the navbar's mark), with no notice that its link stopped working, which a
+  computer's page shows for a token refused. A visitor's settings are this browser's defaults (their read is refused).
+- A document is named by its id (no computer holds it), and its own file's name says what draws it. The service makes
+  no model's pieces yet (`/api/derived` answers 501): a model's page says plainly that it is not drawn here yet
+  (`derived-not-offered`), nothing failed and nothing to report; a mesh file (STL, 3MF, GLB) is drawn from its own
+  bytes, as anywhere.
 
 ## Behaviours worth knowing before concluding something is broken
 
@@ -253,13 +221,12 @@ which the service does not take for a change.
   page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
-  the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
-  (a part by its geometry key, a structure by its file's version), under 512 MB, oldest-used first out, so
-  reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
-  them for the page's life. The viewer keeps them on disk too, in the cache folder (`/api/derived`, which the
-  web's client is given as its documents' store, `host/cadClient.js`), so another browser, another profile and a
-  viewer on another port read them instead of deriving them, as they read the meshes a `cad` command made. A STEP's refs and exports are the engine's, read by the
-  file's reader; the page reads the STEP's bytes itself.
+  made by its reader and kept on disk, in the cache folder, beside the meshes a `cad` command made, as is a part's
+  element table at the first pick in it; the page reads
+  them (`/api/derived`, which the web's client is given as its documents' store, `host/cadClient.js`) by what they
+  are of (a part by its geometry key, a structure by its file's version), derives none of them and writes nothing
+  back, so reopening a document, in this tab, another browser or a viewer on another port, makes nothing again. A STEP's refs and exports are the engine's, read by the
+  file's reader; the page reads the STEP's bytes only for what its view core answers (an export).
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.
@@ -297,13 +264,15 @@ source's, each export's as "App (file name)", then Default app; a choice is `POS
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
-XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the release the page was
-built from as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
+XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the viewer's release
+as its writer); on a GLB, STL or 3MF page Export converts the file shown to the other two mesh kinds and
 nothing else. A board, a schematic, a drawing or a robot has no Export in the menu (`cad export` writes theirs): the
 menu holds the file's other actions alone. Source and outputs stay separate.
 
-Every export is written in the page by the view core (`@cad/core/client`'s `createViewCoreExports`), from the
-document's file: nothing is asked but the file's bytes. Choosing a format starts it at once. When the file
+Every export is written by the viewer service, as `cad export` writes it, of the version of the file the page shows
+(`GET /api/documents/<id>/export?format=&version=`, `@cad/core/client`'s `createBackendExports`): made by the
+document's reader, kept, and read into a blob of the page. The page writes none itself. Choosing a format starts it
+at once. When the file
 is written the page hands it to the browser as a plain download (`src/host/downloads.ts`: a link with `download` to a
 blob of the page), once, in every browser: where it goes is the browser's own setting (its download bubble and folder,
 or its Save dialog for a person who asked for one), and the page never claims it was saved.
@@ -311,9 +280,9 @@ or its Save dialog for a person who asked for one), and the page never claims it
 Each export has one small single-line toast (Sonner, at the view's top right under the navbar):
 a spinner while it is written, **Preparing part.step…**, dismissed the moment the file is handed to the browser's
 download (the toast shows the prepare, never a download; there is no success toast); or the one-line reason it was
-refused (the view core's, or that it needs CAD where the file could not be read), which stays until dismissed. Exports
-run independently; choosing a format again starts another. A file written in the page is gone with it: nothing is
-picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
+refused (the viewer service's words: a file that changed since it was shown, one its reader cannot write; or that it
+needs CAD where nothing answers), which stays until dismissed. Exports run independently; choosing a format again
+starts another, which the viewer service answers from what it kept. Nothing is picked up again after a reload. Shared UI is `packages/ui/src/export`, and `src/host/downloads.ts` owns the browser
 effect.
 
 ## Shared interface
@@ -424,9 +393,8 @@ it requires changing the source model or annotations. The viewer has no Material
 or Theme editor. These controls live in `@cad/ui`; see the UI package's
 Render and loading playbooks.
 
-A STEP or an `.xbf` loads its `.xbf`, then its structure and its parts, each meshed by the view core in the page
-at the engine's tessellation (or read from the browser's cache), and a new version meshes only the parts it
-changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
+A STEP or an `.xbf` loads its structure and its parts, each meshed by the document's reader at the engine's
+tessellation and read from the viewer's store, and a new version reads only the parts it changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
 viewport carries the opening as its one loading indicator, centred in it, and an update's status centred under
 the strip (a progress icon on mobile); an error is a card over the viewport whose Details keep the complete
 compiler output, whose Retry reloads only that file and whose Report Issue opens a

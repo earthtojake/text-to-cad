@@ -89,7 +89,7 @@ function viewer(held: Record<string, Uint8Array>, { answer, fail }: {
 
 const ids = (count: number) => Array.from({ length: count }, (_, at) => `${at.toString(16).padStart(32, '0')}@0.25-28.5`);
 
-describe("the computer's store of what its pages derived, read by the CAD app", () => {
+describe("the computer's store of what its pages draw, read by the CAD app", () => {
   it('reads a batch many replies long whole and equal, a read a reply, a longer piece alone in parts', async () => {
     // As the hypercar's meshes: the largest over one reply, the rest summing to many replies.
     const names = ids(40);

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Exercise the shipped launch command, its authenticated page at /p/<id> and the bundled view core reading a STEP.
+# Exercise the shipped launch command, its authenticated page at /p/<id> and the page drawing a STEP the viewer serves,
+# of the structure and meshes the viewer makes of it.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,9 +66,9 @@ if ! pick_interpreter; then
 fi
 export VIEWER_RUNTIME_DIR="$RUNTIME"
 "$PYTHON" - <<'PYTHON'
-import json, os, re, subprocess, sys, tempfile
+import json, os, subprocess, sys, tempfile
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 from urllib.request import Request, urlopen
 from playwright.sync_api import sync_playwright
 
@@ -113,23 +114,30 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
             browser = playwright.chromium.launch(headless=True, args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"])
             try:
                 page = browser.new_page(viewport={"width": 1000, "height": 720})
-                errors = []
+                errors, asked = [], []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                # The page reads the STEP itself: the engine serves the file's bytes (the document's file route), and
-                # the bundled view core, the module the build carries, reads and draws them.
-                source = f"/api/documents/{opened['documents'][0]['id']}/file"
-                with page.expect_response(lambda response: urlsplit(response.url).path == source and response.ok, timeout=120000), \
-                        page.expect_response(lambda response: re.fullmatch(r"/libcad/libcad\.[0-9a-f]{16}\.wasm",
-                                                                           urlsplit(response.url).path) and response.ok,
-                                             timeout=120000):
-                    page.goto(opened["url"])
+                page.on("response", lambda response: asked.append((urlsplit(response.url), response.status)))
+                # The page draws the STEP of what the viewer makes of it: its structure and its parts' meshes, read
+                # from /api/derived (made by the file's reader where the store lacks them). It reads neither the
+                # file's bytes nor the view core's module: the page derives nothing of a document the viewer serves.
+                document = opened["documents"][0]["id"]
+                page.goto(opened["url"])
                 page.locator(".cad-loading-overlay").wait_for(state="hidden", timeout=120000)
+                page.wait_for_function("() => { const b = window.__cadStage?.()?.bounds; "
+                                       "return b && b.min.some((v, a) => b.max[a] - v > 0); }", timeout=120000)
                 assert page.locator("canvas").first.is_visible()
                 assert not errors, errors
+                kinds = {(parse_qs(url.query).get("kind") or [""])[0] for url, status in asked
+                         if url.path == "/api/derived" and status == 200
+                         and parse_qs(url.query).get("doc") == [document]}
+                assert {"structure", "mesh"} <= kinds, (kinds, [url.geturl() for url, _status in asked])
+                read = [url.path for url, _status in asked
+                        if url.path == f"/api/documents/{document}/file" or url.path.endswith(".wasm")]
+                assert not read, read
                 # The address keeps a working link, so the same page opens in another browser on this machine.
                 assert "token=" in page.url, page.url
                 assert urlsplit(page.url).path == page_path, page.url
-                print("Bundled viewer rendered a STEP on the engine at /p/<id>; launch reuse and authentication passed.")
+                print("Bundled viewer drew a STEP on the engine at /p/<id> of the structure and meshes the viewer made of it, reading neither its file nor the view core; launch reuse and authentication passed.")
             finally:
                 browser.close()
     finally:

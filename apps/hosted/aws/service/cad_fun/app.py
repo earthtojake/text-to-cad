@@ -21,10 +21,14 @@ code, imported, and only what the backend is differs. The routes built:
 * ``POST /api/documents/<id>/share`` ``{"shared"}``: whether anyone with its link reads it;
 * ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
   a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
+* ``GET /api/documents/<id>/export?format=&version=``: asked as locally (the ``x-cad-viewer`` header, else 403) of a
+  document its asker reads, and answered 501, as ``ABSENT``'s are: the hosted service writes no exports yet;
 * ``GET /api/events``: the local 426, to someone it knows: the event socket is a WebSocket API's
   (``event_socket.py``), and this function upgrades nothing;
-* ``GET /p/<id>``: the page, the viewer's ``index.html`` from the static site with ``<base href="/">``, as the local
-  service serves it;
+* ``GET /home`` and ``GET /p/<id>``: the page (``page.py``), the viewer's ``index.html`` from the static site with
+  ``<base href="/">``, as the local service serves it, under the page's own security headers: the account's home for a
+  browser signed in (one signed in to none is sent to sign in, and back); a document's page for its owner, and for
+  anyone where it is shared; anything else one "nothing is here" page, the same for every id;
 * ``/api/tasks``: a build of a model and the command's verbs on a document, each a task (``tasks``).
 
 The local families this service does not offer yet (``ABSENT``) answer 501, saying so; anything else is the local
@@ -51,15 +55,15 @@ from cad._engine.ids import is_id
 from cad._engine.parameters import served
 from cad._viewer.content_types import content_type_for_path
 from cad._viewer.home import LIMIT, _holds, _revision, parse_place
-from cad._viewer.http_app import (_DOCTYPE, _HEAD, _PAGE_BASE, CHANGING_METHODS, PAGE_HEADERS, PARAMETER_STATUS,
-                                  POST_GUARD_HEADER, ApiError, send_json)
+from cad._viewer.http_app import (_DOCTYPE, _HEAD, _PAGE_BASE, CHANGING_METHODS, PARAMETER_STATUS, POST_GUARD_HEADER,
+                                  ApiError, send_json)
 from cad._viewer.pages import PAGE_PREFIX, document_page
 from cad._viewer.response import VERSION_HEADER
 
 from cad._viewer.home import picture_png
 from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
 
-from . import documents, event_socket, tasks
+from . import documents, event_socket, page, tasks
 from .auth.basics import origin_of
 from .mcp import McpServer
 from .preferences import Preferences
@@ -75,15 +79,19 @@ ABSENT = ("/api/derived", "/api/projects", "/api/local", "/api/look/environment"
 _ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {ROUTES[-1]}"
 _ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
 _DOCUMENT_HINT = ("a document's routes are GET and DELETE /api/documents/<id>, GET .../file?name=, "
-                  "POST .../share, GET .../thumbnail, POST .../preview; POST /api/documents commits one")
+                  "POST .../share, GET .../thumbnail, GET .../export?format=&version=, POST .../preview; "
+                  "POST /api/documents commits one")
 # What a visitor of a shared document reaches (the module), by method and path, and what of its read only its owner
 # reads. Everything else answers a visitor as a document that is not shared.
 VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<id>"),
            ("GET", "/api/documents/<id>/file"), ("GET", "/api/documents/<id>/thumbnail"))
 OWNER_ONLY = ("location", "shared", "link")
 _SHARE_SHAPE = "a share is {\"shared\": true or false}"
-# What this service does for who asks: the local service's keys, and no others, each false: they are a computer's.
-CAPABILITIES = {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False}
+# What this service does for who asks: the local service's keys (``docs/design/wire-format.md``), each said: none of a
+# computer's (a chooser, a file manager, the page's link, usage counted, projects, Open in), and its documents an
+# account's.
+CAPABILITIES = {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False, "account": True,
+                "projects": False, "openIn": False}
 
 
 @dataclass(frozen=True)
@@ -139,7 +147,10 @@ class HostedApp:
     def _dispatch(self, request, response) -> None:
         path = request.path
         if path.startswith(PAGE_PREFIX) and path != PAGE_PREFIX and "/" not in path[len(PAGE_PREFIX):]:
-            return self._methods(request, {"GET": lambda: self._page(response)})
+            return self._methods(request, {"GET": lambda: self._document_page(request, response,
+                                                                                path[len(PAGE_PREFIX):])})
+        if path == page.HOME:
+            return self._methods(request, {"GET": lambda: self._home_page(request, response)})
         if not path.startswith("/api/"):
             raise ApiError(404, f"no route {request.method} {path}", _ROUTES_HINT)
         parts = path[len("/api/"):].split("/")
@@ -289,6 +300,8 @@ class HostedApp:
             return self._methods(request, {"GET": lambda: self._thumbnail(request, ident)})
         if tail == ["preview"]:
             return self._methods(request, {"POST": lambda: self._preview(request, ident)})
+        if tail == ["export"]:
+            return self._methods(request, {"GET": lambda: self._export(request, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     @staticmethod
@@ -402,6 +415,14 @@ class HostedApp:
         self._readable(request, ident)
         raise ApiError(404, f"no picture of {ident}", "the hosted service keeps no pictures of documents yet")
 
+    def _export(self, request, ident: str) -> None:
+        """``GET /api/documents/<id>/export``: asked as the local service asks it, and not offered here yet."""
+        if not request.header(POST_GUARD_HEADER):
+            raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
+                           f"send '{POST_GUARD_HEADER}: 1'")
+        self._readable(request, ident)
+        raise ApiError(501, "a document's export is not offered by the hosted service yet", _ABSENT_HINT)
+
     def _preview(self, request, ident: str) -> None:
         """``POST /api/documents/<id>/preview``: refused as the local service refuses a model no live worker holds."""
         self._owned(request, ident)
@@ -412,15 +433,34 @@ class HostedApp:
 
     # --- the page ----------------------------------------------------------------------------------------------
 
-    def _page(self, response) -> None:
-        """A document's page: the viewer's ``index.html`` with ``<base href="/">`` first in its head, as the local
-        service serves it; 404 where the static site has none."""
-        page = self.store.site_file("index.html")
-        if page is None:
+    def _home_page(self, request, response) -> None:
+        """``GET /home``: the page, for a browser signed in; one signed in to none goes to sign in, and back."""
+        if self.who.ask(request) is None:
+            return page.to_signin(response, page.HOME)
+        self._page(request, response)
+
+    def _document_page(self, request, response, ident: str) -> None:
+        """``GET /p/<id>``: the page, where the request reads the document (``_readable``'s rule: its owner, and anyone
+        where it is shared and its account is not suspended); else one page that shows nothing, the same for an id
+        that is no document's as for another account's, so it never says a document is there."""
+        asker = self.who.ask(request)
+        record = self.store.document(ident) if is_id(ident) else None
+        mine = record is not None and asker is not None and record.get("account") == asker.account
+        if mine or (record is not None and record.get("shared") and not self._suspended(record["account"])):
+            return self._page(request, response)
+        page.nothing_here(response, f"{PAGE_PREFIX}{ident}", signed_in=asker is not None)
+
+    def _page(self, request, response) -> None:
+        """The viewer's ``index.html`` with ``<base href="/">`` first in its head, as the local service serves it, under
+        the page's security headers (``page.headers``); 404 where the static site has none."""
+        built = self.store.site_file("index.html")
+        if built is None:
             return response.send_plain(404, "Not found: the viewer's page is not deployed here")
-        head = _HEAD.search(page) or _DOCTYPE.match(page)
+        head = _HEAD.search(built) or _DOCTYPE.match(built)
         at = head.end() if head is not None else 0
-        response.send_bytes(200, page[:at] + _PAGE_BASE + page[at:], "text/html; charset=utf-8", PAGE_HEADERS)
+        served = built[:at] + _PAGE_BASE + built[at:]
+        response.send_bytes(200, served, "text/html; charset=utf-8",
+                            page.headers(served, origin_of(request), self.store.bucket_origin()))
 
 
 def _entries(listed: Any) -> list[dict[str, Any]]:

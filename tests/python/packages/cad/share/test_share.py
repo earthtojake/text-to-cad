@@ -794,7 +794,7 @@ class PushTest(unittest.TestCase):
         self.remote.seen.clear()
         here = self.cad("list")
         self.assertEqual(here.returncode, 0, here.stdout + here.stderr)
-        self.assertIn(str(self.base / "tetra.stl"), here.stdout)
+        self.assertIn((self.base / "tetra.stl").as_posix(), here.stdout)  # a path is printed with /
         self.assertEqual(self.remote.seen, [])
 
     def test_a_delete_of_a_link_needs_a_yes_and_deletes_the_accounts_document(self) -> None:

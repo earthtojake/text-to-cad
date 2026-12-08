@@ -143,9 +143,10 @@ answer.
 A STEP (`.step`, `.stp`) and an `.xbf` open in the engine document renderer
 (`@cad/ui`'s `renderers/xbf`), read by the page from their files. The page reads the document
 (`GET /api/documents?path=<abs>`, or `/api/documents/<id>`: its id, kind, files and their versions, its
-parameters where a live worker holds its build, its exports), then its file's bytes
-(`GET /api/documents/<id>/file?name=`, its version in `x-cad-version`), and derives everything it draws in the page:
-the engine is never asked for its reading of a kernel document. A model built from code is its `.xbf`, read the same
+parameters where a live worker holds its build), then what it draws of it, which the viewer service has the
+document's reader make and keeps (`GET /api/derived`: its structure, its parts' meshes, a part's element table at the
+first pick in it); the page derives none of it, and reads the file's bytes (`GET /api/documents/<id>/file?name=`, its
+version in `x-cad-version`) for nothing it draws. A model built from code is its `.xbf`, read the same
 whether it is named by its id or its path. The engine reads a file once and holds it for what it does itself (its
 exports, snapshots, `cad inspect`, a preview at other values). XBF and STEP reads run in child processes; their kernel
 objects never enter the HTTP process.
@@ -175,6 +176,8 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 |---|---|
 | `GET /api/documents?path=`, `GET /api/documents/<id>`, `GET /api/documents/<id>/file?name=` | A document's read, by its file's path or its id, and its files' bytes at their version (`x-cad-version`). |
 | `POST /api/documents/<id>/preview` | A model at other values of its parameters, for this page. |
+| `GET /api/documents/<id>/export?format=&version=` | The document as `cad export` writes it in `format`, of the file's version the page shows, made by its reader and kept; asked with `x-cad-viewer`. |
+| `GET /api/derived?kind=&id=...&doc=&version=` | What the page draws of a kernel document and a DXF, made by the document's reader where the store lacks it. |
 | `GET /api/documents/<id>/thumbnail?v=` | Its picture, of the file as it now is, or a 404 (`v` the row's `picture`, which keeps an older one out of a cache). |
 | `GET /api/events` (a WebSocket) | The page's one socket of the engine's events: what it watches said in its messages, and its documents' versions, the home's places' revisions, the engine's facts and the settings answered, each as it changes, in batches with a cursor; a name it does not watch said in its first answer (`refused`). |
 | `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
@@ -204,8 +207,8 @@ DNS-rebinding defense. The trust model is documented in
 `cad._viewer.http_app`; keep these gates intact.
 
 The service serves local bytes and JSON; its host-native actions are the ones above (reveal,
-clipboard, pick). It writes no export: the page writes each itself from the document's file
-([the app README](../README.md#export)), and `cad export` writes the rest.
+clipboard, pick). Its exports are what `cad export` writes of a document, made by the document's reader and kept
+(`GET /api/documents/<id>/export`, [the app README](../README.md#export)); `cad export` writes the rest.
 
 Backend tests live in `tests/python/packages/cad/viewer` and are run by
 `scripts/test/test-python.sh`. The web app's `npm run test` covers its JavaScript

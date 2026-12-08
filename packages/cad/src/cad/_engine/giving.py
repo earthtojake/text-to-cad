@@ -164,10 +164,12 @@ def hand(row: Row) -> str:
 
 
 def structure_id(path: str | os.PathLike, version: str) -> str:
-    """What a page names the structure of the ``.xbf`` at ``path`` by, the file in state ``version`` (its
-    ``CadDocumentFile.version``: here ``ids.stamp``, as the viewer says it; on the hosted service the SHA-256 of its
-    bytes): ``xbf:<version>:<stem>``, the stem the name it is read under."""
-    return f"xbf:{version}:{Path(path).stem}"
+    """What a page names the structure of the document at ``path`` (an ``.xbf``, a STEP) by, the file in state
+    ``version`` (its ``CadDocumentFile.version``: here ``ids.stamp``, as the viewer says it; on the hosted service the
+    SHA-256 of its bytes): ``<format>:<version>:<stem>``, its format ``xbf`` or ``step``, the stem the name it is read
+    under."""
+    format_ = "xbf" if Path(path).suffix.lower() == ".xbf" else "step"
+    return f"{format_}:{version}:{Path(path).stem}"
 
 
 def mesh_id(key: str, tessellation: str) -> str:
@@ -176,7 +178,7 @@ def mesh_id(key: str, tessellation: str) -> str:
 
 
 def structure_name(path: str | os.PathLike, version: str) -> str:
-    """What a page names the structure of the ``.xbf`` at ``path`` by (``structure_id``), as a piece kept in a
+    """What a page names the structure of the document at ``path`` by (``structure_id``), as a piece kept in a
     reader's folder (``kept.Parts``, ``kept_structure``)."""
     return kept_structure(structure_id(path, version))
 
@@ -190,6 +192,36 @@ def kept_structure(ident: str) -> str:
 
     made_by = hashlib.blake2b(_structurer(), digest_size=8).hexdigest()
     return f"structure/{made_by}/{ident}"
+
+
+def drawing_id(path: str | os.PathLike, version: str) -> str:
+    """What a page names the drawing of the DXF at ``path`` by, the file in state ``version`` (``ids.stamp``):
+    ``dxf:<version>:<stem>``, as it names a document's structure (``structure_id``)."""
+    return f"dxf:{version}:{Path(path).stem}"
+
+
+def kept_drawing(ident: str) -> str:
+    """The name the drawing a page names ``ident`` (``drawing_id``) is kept by in a reader's folder
+    (``reading``'s ``drawn``): under the build of libcad that drew it (``stills._library``: a wheel's sources' digest,
+    a checkout's library's size and time), which no number of its own names."""
+    from cad._engine.render.stills import _library
+
+    made_by = hashlib.blake2b(json.dumps(["drawing"] + _library()).encode("utf-8"), digest_size=8).hexdigest()
+    return f"drawing/{made_by}/{ident}"
+
+
+def kept_elements(key: str) -> str:
+    """The name the whole element table of the part whose mesh is kept by ``key`` (``serve._kept_by``) is kept by in a
+    reader's folder (``holding``'s ``pieces``): under the rules facts are made by (``mesh_format.FACTS_VERSION``), and
+    a checkout's library's build besides (``stills._library``). The folder is named by what decides a mesh's bytes,
+    which the faces a table marks as left without triangles follow; a page names it as it names the part's mesh
+    (``mesh_id``)."""
+    from cad._engine.mesh_format import FACTS_VERSION
+    from cad._engine.render.stills import _library, _wheel
+
+    named: list = ["elements", FACTS_VERSION] + ([] if _wheel() else _library())
+    made_by = hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
+    return f"elements/{made_by}/{key}"
 
 
 def page_pieces(path: str | os.PathLike, version: str, held: frozenset[str] | set[str] = frozenset(), *,

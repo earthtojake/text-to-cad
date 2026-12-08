@@ -191,8 +191,9 @@ class TemplateTest(unittest.TestCase):
             self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
 
     def test_the_template_is_sent_without_what_only_a_reader_needs(self) -> None:
-        """``compact``: comments and blank lines gone, a block scalar's lines as they were, and small enough for
-        CloudFormation to take with the request (a new stage's first step has no bucket to send it through)."""
+        """``compact``: comments and blank lines gone, a block scalar's lines as they were; and ``first``, the
+        template cut to its bucket, small enough for CloudFormation to take with the request (a new stage has no
+        bucket yet to send its template through)."""
         script = self.script()
         sent = script.compact('''# a template
 Resources:
@@ -233,6 +234,7 @@ Resources:
         template = TEMPLATE.read_text(encoding="utf-8")
         compact = script.compact(template)
         self.assertEqual(script.compact(compact), compact)
+        self.assertIn("        function handler(event) {", compact)  # a function's code, as it is
         self.assertLess(len(compact.encode("utf-8")), 2**20)  # what CloudFormation takes from a bucket
         # A new stage's stack is first its bucket alone, which a request carries whatever the template grows to:
         # the template's own words for it, with the parameters and conditions as they are.

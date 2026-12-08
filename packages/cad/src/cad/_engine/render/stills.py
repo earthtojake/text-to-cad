@@ -147,20 +147,26 @@ def parts_structure(where: Path, document: Any, version: str, closure: str | Non
     return {**structure, "closure": json.loads(closure) if closure else None}
 
 
-def mesh_parts(where: Path | None, shapes: dict[str, bytes],
-               kept: Any = None) -> dict[str, tuple[bytes, dict[str, str]]]:
+def mesh_parts(where: Path | None, shapes: dict[str, bytes], kept: Any = None,
+               each: Any = None) -> dict[str, tuple[bytes, dict[str, str]]]:
     """Each of ``shapes`` (a part's shape bytes, by key) meshed by libcad, at once on threads (each part's mesh the
     same bytes alone or not): its mesh and the faces its mesher left without triangles, by key; or, where ``kept``
-    (a key's mesh kept elsewhere, or None) finds it as its turn comes, that. A part libcad refuses is refused in its
-    words, the file at ``where`` named (a still's refusal); with no ``where`` (an export's), in libcad's own."""
+    (a key's mesh kept elsewhere, or None) finds it as its turn comes, that. ``each(key, made, found)``, where given,
+    is told each part as its thread has it (``found``: ``kept`` found it), on that thread. A part libcad refuses is
+    refused in its words, the file at ``where`` named (a still's refusal); with no ``where`` (an export's), in libcad's
+    own."""
     import cad._libcad
 
     def meshed(key: str) -> tuple[bytes, dict[str, str]]:
         found = kept(key) if kept is not None else None
-        if found is not None:
-            return found
-        with cad._libcad.open_shape(shapes[key]) as part:  # a part of its own: parts are meshed at once, a document's in turn
-            return part.mesh(0), json.loads(part.unmeshed(0))
+        if found is None:
+            with cad._libcad.open_shape(shapes[key]) as part:  # a part of its own: parts are meshed at once, a document's in turn
+                made = part.mesh(0), json.loads(part.unmeshed(0))
+        else:
+            made = found
+        if each is not None:
+            each(key, made, found is not None)
+        return made
 
     keys = list(shapes)
     if not keys:
@@ -207,6 +213,15 @@ def measure_part(shape: bytes) -> Any:
 
     with cad._libcad.open_shape(shape) as part:
         return json.loads(part.measure(0))
+
+
+def part_elements(shape: bytes) -> bytes:
+    """A part's whole element table (libcad's ``elements``: every face's, edge's and vertex's facts, by kind and
+    ordinal, JSON), from its shape bytes, in a part of its own (``Kept.elements`` of a version held by its parts)."""
+    import cad._libcad
+
+    with cad._libcad.open_shape(shape) as part:
+        return part.elements(0)
 
 
 def meshed_structure(structure: dict[str, Any], made: dict[str, tuple[bytes, dict[str, str]]]) -> dict[str, Any]:

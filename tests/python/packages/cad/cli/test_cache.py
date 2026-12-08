@@ -243,62 +243,61 @@ class CacheTest(unittest.TestCase):
         self.assertFalse(old.exists())
         self.assertTrue(read.is_file() and new.is_file())
 
-    def test_prune_holds_the_reader_s_parts_and_the_pages_pieces_to_one_cap_and_removes_every_other_reader_s(self) -> None:
-        """The parts' meshes this cad's reader keeps and what its viewer's pages keep beside them (``kept.Parts``,
-        ``cad._viewer.derived``) are held to ``PARTS_BYTES`` together, the ones used longest ago going first whichever
-        folder they are in; a folder of any other reader, and of the pages of another module, goes whole."""
-        from cad._engine.render.kept import Parts, page_reader
+    def test_prune_holds_the_reader_s_parts_to_one_cap_and_removes_every_other_reader_s(self) -> None:
+        """The parts' meshes this cad's reader keeps, with the structures beside them (``kept.Parts``), the ones a
+        viewer's pages read too (``cad._viewer.derived``), are held to ``PARTS_BYTES``, the ones used longest ago going
+        first; a folder of any other reader, an earlier viewer's pages' own among them, goes whole."""
+        from cad._engine.giving import structure_name
+        from cad._engine.render.kept import Parts
         from cad._viewer import derived
 
-        module = "ab" * 32
         reader = Parts()
-        pages = derived.Store(module)
+        structure = structure_name("/models/arm.xbf", "1-2")
         self.assertTrue(reader.put("old-mesh", b"m" * 20000, {}) and reader.put("new-mesh", b"m" * 20000, {}))
-        self.assertTrue(pages.put("mesh", "old@t", b"p" * 20000) and pages.put("structure", "new", b"p" * 20000))
-        old_mesh, new_mesh = reader.path("old-mesh"), reader.path("new-mesh")
-        old_piece, new_piece = pages.meshes.path("mesh/old@t"), pages.page.path("structure/new")
-        for path, days in ((old_mesh, 9), (old_piece, 8), (new_mesh, 2), (new_piece, 1)):
+        self.assertTrue(reader.put("read-mesh", b"m" * 20000, {}) and reader.put(structure, b"s" * 20000, {}))
+        old_mesh, new_mesh, read_mesh, kept_structure = (reader.path(name) for name in
+                                                          ("old-mesh", "new-mesh", "read-mesh", structure))
+        for path, days in ((old_mesh, 9), (read_mesh, 8), (new_mesh, 2), (kept_structure, 1)):
             when = time.time() - days * 86400
             os.utime(path, (when, when))
-        self.assertIsNotNone(pages.get("mesh", "old@t"))  # read since: used last of all
-        others = [self.cache / "parts" / "another-reader", self.cache / "parts" / page_reader("cd" * 32)]
+        from cad._engine.mesh_format import TESSELLATION
+
+        self.assertIsNotNone(derived.Store().get("mesh", f"read-mesh@{TESSELLATION}"))  # read since: used last of all
+        others = [self.cache / "parts" / "another-reader", self.cache / "parts" / ("page-" + "cd" * 32)]
         for other in others:
             (other / "ab").mkdir(parents=True)
             (other / "ab" / "ab.part").write_bytes(b"m" * 4096)
-        disk = {path: cache._disk(os.lstat(path)) for path in (old_mesh, new_mesh, old_piece, new_piece)}
-        cap = disk[new_piece] + disk[old_piece]  # room for the two used last
-        with mock.patch.object(cache, "PARTS_BYTES", cap), \
-                mock.patch.object(cache, "_page_readers", return_value=[page_reader(module)]):
+        disk = {path: cache._disk(os.lstat(path)) for path in (old_mesh, new_mesh, read_mesh, kept_structure)}
+        cap = disk[kept_structure] + disk[read_mesh]  # room for the two used last
+        with mock.patch.object(cache, "PARTS_BYTES", cap):
             going, over = cache.parts()
             code, out, err = _run("prune")
         self.assertEqual(sorted(path for path, _what, _kind in going), sorted(others))
-        self.assertEqual([path for path, _disk in over], [old_mesh, new_mesh], "used longest ago first, of both folders")
+        self.assertEqual([path for path, _disk in over], [old_mesh, new_mesh], "used longest ago first")
         self.assertEqual((code, err), (0, ""))
         self.assertIn(f"removed 2 part meshes ({cache.size(disk[old_mesh] + disk[new_mesh])}): the parts' meshes the "
-                      f"stills and the viewer's pages keep are held to {cache.size(cap)}", out)
+                      f"stills and the viewer's pages read are held to {cache.size(cap)}", out)
         self.assertFalse(any(path.exists() for path in (old_mesh, new_mesh, *others)))
-        self.assertTrue(old_piece.is_file() and new_piece.is_file())
+        self.assertTrue(read_mesh.is_file() and kept_structure.is_file())
 
-    def test_prune_keeps_the_meshes_another_install_that_meshes_alike_keeps_in_the_same_folders(self) -> None:
-        """Installs of cad from wheels (``cad._libcad.SOURCES``) keep their meshes, the stills' and their pages', in
-        the folders named by what decides the meshes' bytes (``mesh_format.meshed_by``): another release's, its
-        library copied where this one's is linked, are the same folders, and prune keeps them, as it keeps the folder of
-        their pages' structures, named by what decides a structure's bytes (``mesh_format.structured_by``); another
-        mesher's, another structure number's, and what the pages of another module kept of an element's facts, it
-        removes."""
+    def test_prune_keeps_the_meshes_another_install_that_meshes_alike_keeps_in_the_same_folder(self) -> None:
+        """Installs of cad from wheels (``cad._libcad.SOURCES``) keep their parts' meshes and their documents'
+        structures, the ones their viewer's pages read, in the folder named by what decides the meshes' bytes
+        (``mesh_format.meshed_by``), each structure by what decides its own (``mesh_format.structured_by``): another
+        release's, its library copied where this one's is linked, is the same folder, and prune keeps it; another
+        mesher's it removes."""
         import cad._libcad
         from cad._engine import mesh_format
-        from cad._engine.render.kept import Parts, page_reader
-        from cad._viewer import assets, derived
+        from cad._engine.giving import structure_name
+        from cad._engine.render.kept import Parts
 
-        def install(sources: str, module: str, when: int):
-            """An install of its own: its wheel's sources' digest, its page's module, its library's time."""
+        def install(sources: str, when: int):
+            """An install of its own: its wheel's sources' digest, its library's time."""
             library = self.root / f"libcad-{when}.so"
             library.write_bytes(b"the same library")
             os.utime(library, ns=(when, when))
             return [mock.patch.object(cad._libcad, "SOURCES", sources),
-                    mock.patch.object(cad._libcad, "library", return_value=library),
-                    mock.patch.object(assets, "page_module", return_value=module)]
+                    mock.patch.object(cad._libcad, "library", return_value=library)]
 
         def under(patches, work):
             for patch in patches:
@@ -309,38 +308,27 @@ class CacheTest(unittest.TestCase):
                 for patch in patches:
                     patch.stop()
 
-        def keep(module: str):
-            reader, pages = Parts(), derived.Store(module)
-            self.assertTrue(reader.put(f"{module}-part", b"m" * 4096, {}))
-            self.assertTrue(pages.put("mesh", f"{module}@t", b"p" * 4096))
-            self.assertTrue(pages.put("fact", f"{module}/face/1", b"{}"))
-            self.assertTrue(pages.put("structure", f"xbf:{module}:arm", b"{}"))
-            return reader.folder, pages.meshes.folder, pages.page.folder, pages.structures.folder
+        def keep(name: str):
+            reader = Parts()
+            self.assertTrue(reader.put(f"{name}-part", b"m" * 4096, {}))
+            self.assertTrue(reader.put(structure_name(f"/models/{name}.xbf", "1-2"), b"{}", {}))
+            return reader.folder
 
-        this = install("a" * 64, "ab" * 32, 10**18)
-        native, meshes, facts, structures = under(this, lambda: keep("ab" * 32))
-        theirs = under(install("b" * 64, "cd" * 32, 2 * 10**18), lambda: keep("cd" * 32))
-        self.assertEqual(theirs[:2], (native, meshes), "one folder for each mesher's meshes, whichever install")
-        self.assertEqual(theirs[3], structures, "one folder for the structures of one number, whichever module")
-        self.assertNotEqual(native, meshes, "the library's meshes and the module's apart")
-        self.assertEqual(theirs[2], self.cache / "parts" / page_reader("cd" * 32))
+        this = install("a" * 64, 10**18)
+        native = under(this, lambda: keep("this"))
+        self.assertEqual(under(install("b" * 64, 2 * 10**18), lambda: keep("theirs")), native,
+                         "one folder for each mesher's meshes, whichever install")
         with mock.patch.object(mesh_format, "MESHING", mesh_format.MESHING + 1):
-            other = under(install("c" * 64, "ef" * 32, 3 * 10**18), lambda: keep("ef" * 32))
-        self.assertTrue(set(other[:3]).isdisjoint({native, meshes, facts}))
-        self.assertEqual(other[3], structures, "a structure is read on where only a mesh's bytes change")
+            other = under(install("c" * 64, 3 * 10**18), lambda: keep("other"))
+        self.assertNotEqual(other, native)
         with mock.patch.object(mesh_format, "STRUCTURE", mesh_format.STRUCTURE + 1):
-            renumbered = under(install("d" * 64, "ab" * 32, 4 * 10**18), lambda: keep("ab" * 32))
-        self.assertEqual(renumbered[:3], (native, meshes, facts))
-        self.assertNotEqual(renumbered[3], structures)
+            under(install("d" * 64, 4 * 10**18), lambda: keep("renumbered"))
         self.assertEqual(under(this, lambda: _run("prune"))[0], 0)
-        self.assertTrue(all(folder.is_dir() for folder in (native, meshes, facts, structures)),
-                        "this install's and the shared")
-        # (The renumbered install's module is this one's: its meshes are this install's, by the same names.)
-        self.assertEqual(len(list(native.rglob("*.part"))), 2, "both modules' meshes of this mesher")
-        self.assertEqual(len(list(meshes.rglob("*.part"))), 2, "both modules' pages' meshes of this mesher")
-        self.assertEqual(len(list(structures.rglob("*.part"))), 3, "the three modules' structures of this number")
-        self.assertFalse(any(folder.exists() for folder in (theirs[2], *other[:3], renumbered[3])),
-                         "another module's facts, another mesher's, another structure number's")
+        self.assertTrue(native.is_dir(), "this install's and the shared")
+        held = {name: Parts().path(f"{name}-part", native).is_file() for name in ("this", "theirs", "renumbered")}
+        self.assertEqual(held, {"this": True, "theirs": True, "renumbered": True}, "each install's meshes of this mesher")
+        self.assertEqual(len(list(native.rglob("*.part"))), 6, "and each install's structure, by what decides its bytes")
+        self.assertFalse(other.exists(), "another mesher's")
 
     def test_prune_json_answers_in_one_document_by_kind_what_it_removed_and_freed_and_what_it_kept(self) -> None:
         """``prune --json``: one document and nothing else -- by kind (``KINDS``) the paths removed and the disk that
