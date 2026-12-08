@@ -39,6 +39,9 @@ class CompactStdoutTests(unittest.TestCase):
         # `cad list --json`: the home's read of a place, a row a file; `cad delete --json`: what it forgot.
         "packages/cad/src/cad/_cli/list_.py",
         "packages/cad/src/cad/_cli/delete.py",
+        # `cad build --remote --json` and a verb on a document's link under --json: the command's own JSON, as the
+        # remote answered it, and a refusal's with what the remote said beside it.
+        "packages/cad/src/cad/_cli/remote.py",
         # A manufacturing check refused before it ran (`cad dfm part.stl --process cnc --json`).
         "packages/cad/src/cad/_cli/document_types.py",
         # Every GENERATED CLI (`cadgen <format> <verb>`) serializes its Result

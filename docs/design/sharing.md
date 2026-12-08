@@ -24,7 +24,8 @@ cad delete https://cad.fun/p/<id>    # the account's document deleted, with its 
 ```
 
 FILE is turned into the file's canonical path (`ids.canonical`) before anything else: a path read from the folder
-the command runs in, a link this computer's copy of it (**A link names this computer's copy**). A model's script is
+the command runs in. A document's link is no file of this computer's and is refused, naming `cad clone` (**A link is
+on the remote**). A model's script is
 refused in one line naming the `cad build SCRIPT.py::MODEL` that writes its `.xbf` (`wrong_type`, exit 2); so are a
 folder, a file of no kind the remote keeps, and a robot description or a KiCad file, which stay on this computer
 (`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an STL, a 3MF, a GLB and a DXF (`sharing.KINDS`).
@@ -349,9 +350,8 @@ and one with none clones as its `.xbf` alone. The command it prints is `cad buil
 
 The file the link is of goes into the library with the link it came from and whether the signed-in account owns it
 (**What is kept**) -- its read says where it is in the account (`location`) to its owner alone --, written by the
-running viewer service as a push is, so that it is among the viewer's Recents, the link names it on this computer
-(**A link names this computer's copy**), and, of one the account owns, a push of it commits that document's next
-version. Any other clone pushed goes to a name of its own. Where the library cannot keep it, a line says so. A clone
+running viewer service as a push is, so that it is among the viewer's Recents and, of one the account owns, a push
+of it commits that document's next version. Any other clone pushed goes to a name of its own. Where the library cannot keep it, a line says so. A clone
 is a clone on the computer that pushed the document too: its files are written, into a folder of its own.
 
 `--json` is one object: `link`, `owned` (and, where it is, `location`, its name in the account, and `shared`),
@@ -375,30 +375,35 @@ its name, its link and whether it is shared, and asks, as every command that des
 terminal the question; elsewhere (an agent, a pipe, `--json`) nothing happens without `--yes`
 (`confirmation_required`, exit 2, naming the same command with `--yes`). A link that names no document of the
 account's -- none, or another account's shared one, which is its owner's to delete -- is `not_found`. No file of
-this computer's is touched, and the library keeps the file's entry: a push of the file then makes a new document.
+this computer's is touched. What this computer kept of a push as that document goes with it: the `remote` record of
+its id is dropped from each entry of the library that holds one (the entry itself stays, with its star), and the
+files are said (`--json`: `forgot`), so a push of such a file then makes a new document, by the file's own name.
 `cad delete PATH` is the other half and never reaches the remote: it forgets this computer's record of the push, the
 document stays, and, since one name is one document, a later push of the file under the same name is that
 document's next version; the line it prints says so, with the `cad delete LINK` that deletes it.
 
 Nothing in the commands stops sharing a document while keeping it: that is its page's.
 
-## A link names this computer's copy
+## A link is on the remote
 
-Wherever cad takes a document -- the source of every verb (`cad snapshot`, `cad inspect`, `cad export`, a check), a
-Quick Edit packet's `input` (and a job's), a ref's FILE, `cad viewer`'s FILEs and `cad push`'s -- a document's link
-of the remote `CAD_REMOTE_URL` names or of `https://cad.fun` (`<origin>/p/<id>`) names this computer's copy of what
-it is of, so that a shared page's prompt reads here as a local page's does:
+A path is on this computer; a document's link -- `<origin>/p/<id>`, of the remote `CAD_REMOTE_URL` names or of
+`https://cad.fun` (`sharing.document_link`) -- is on the remote. A link never stands for a file of this computer's,
+on the computer that pushed the document or cloned it either: what a command does with one follows from where the
+document is (cli.md's **Work on the remote**).
 
-- **a file this computer pushed**: the file pushed as the document of that id, by its entry's `remote` in the
-  library;
-- **else a clone of it**: the file of the clone's the link is of, by its entry's `origin`, whose file is there; a
-  model's `.xbf` is there with nothing run;
-- **else** -- none, or one whose file is gone -- it is refused in one line, ``<link> is a document this computer has
-  no copy of: run `cad clone <link>`.`` (`not_found`, exit 2, with `next`).
+- **`cad inspect`, `cad snapshot`, `cad export`, `cad dfm`** run on the remote, on the document as the account holds
+  it now, as the signed-in account, and answer here; a Quick Edit packet's `input` (and a job's) that is a link is
+  drawn there too. A selector after the link, `<link>#<selector>`, is the ref it is in the document: `cad inspect
+  'https://cad.fun/p/<id>#head_shell/f:...'`.
+- **`cad viewer LINK`** is the document's page on the remote, opened in the browser.
+- **`cad clone LINK`** writes its files here, and **`cad delete LINK`** deletes the account's document.
+- **`cad fea`, `cad push`**, a snapshot's `OUT.png` and an export's `DST` work on files of this computer's, and
+  refuse a link in one line: ``<link> is a document on cad.fun, not a file of this computer's: ... `cad clone
+  <link>` writes its files here`` (`wrong_type`, exit 2, with `next`). The CAD app's `cad_open` and `cad_show`
+  refuse one the same way.
 
-A selector after the link, `<link>#<selector>`, is the same in the copy as in the document: `cad inspect
-'https://cad.fun/p/<id>#head_shell/f:...'`. A link of another origin is no document's name. Nothing of it goes
-through the viewer service's knowledge of a model: the library's entries are this computer's own.
+A link of another origin is no document's name. A link to a page of this computer's own viewer (the one `cad viewer`
+prints) is not a document's link: it is the file that page shows.
 
 ## What is kept
 

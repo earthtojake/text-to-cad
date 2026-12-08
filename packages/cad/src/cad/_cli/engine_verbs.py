@@ -12,10 +12,11 @@ ordinary Python scripts call decorated models explicitly.
     cad inspect DOC [REF] [--query Q] [--json]   what a document holds and its build closure, or what a ref names (``refs``)
 
 SRC and DOC are a file or a link: an on-disk CAD file's path, its type by its suffix (``cad._cli.verbs``), a
-model's the ``.xbf`` file it is saved as, which ``cad run SCRIPT.py`` prints; or a link to one. A script is never a
-source: no verb imports or builds one. Wherever a verb takes a document -- SRC, DOC, a packet's input, a ref's FILE
--- a cad.fun page names this computer's copy of it (``sharing.local``), and a page of this computer's viewer the
-file it shows (``linked``).
+model's the ``.xbf`` file it is saved as, which ``cad run SCRIPT.py`` prints; or a link. A script is never a
+source: no verb imports or builds one. A path is on this computer, and so is a page of this computer's viewer, which
+is the file it shows (``linked``); a cad.fun page is a document on cad.fun, and a verb given one runs there
+(``cad._cli.remote``, which ``cad._cli.verbs`` hands it to before any verb here reads it): no file of this
+computer's stands in for it, and a verb here that is handed one all the same refuses it (``linked``).
 
 The ``cad`` command runs each verb by its name (``parser_for``, ``run``); the engine's own entry,
 ``python -m cad._cli.engine_verbs VERB ...``, takes the same verbs as subcommands (``main``). A verb's failure
@@ -152,9 +153,9 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
 
 # What every verb that takes a document says of it, after the files it takes, in these words alone: a file or a
 # link (``linked``).
-_LINKED = ("; or a link: a page of this computer's viewer (the link cad viewer prints), or a cad.fun page "
-           "(https://cad.fun/p/<id>), which names this computer's copy of it: the file pushed or shared, or the copy "
-           "cad clone wrote")
+_OWN_PAGE = "; or a link to a page of this computer's viewer (the link cad viewer prints): the file it shows"
+_LINKED = (_OWN_PAGE + "; or a document's link (https://cad.fun/p/<id>): the document on cad.fun, where the command "
+           "then runs, as the signed-in account (cad login), and answers here")
 
 
 # A key as JSON with its double quotes taken out spells one: bare, after an object's opening or a comma.
@@ -253,7 +254,7 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
     from cad._engine import snapshot
 
     _standard_input(args)
-    args.document = linked(args.document)
+    args.document = linked(args.document, command=prog)
     if args.job is not None:
         return _snapshot_job(args, prog)
     if getattr(args, "out_folder", None) is not None:
@@ -276,20 +277,22 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
     except Exception as error:  # noqa: BLE001 - a failed render is the command's answer
         raise Failed(f"{type(error).__name__}: {error}") from None
     told_state(args.document, "drawing")
-    if args.json:
-        print(json.dumps(report))
-    else:
-        timings = report["timings"]
-        print(f"wrote {report['output']} ({report['width']}x{report['height']}, {report['displayMode']}"
-              f"{', preview' if report['preview'] else ''}) in {timings['totalMs'] / 1000:.2f}s")
+    print(json.dumps(report) if args.json else drawn_line(report, report["output"]))
     return 0
+
+
+def drawn_line(report: dict[str, Any], path: Any) -> str:
+    """The line ``cad snapshot`` says of a picture it wrote at ``path`` (``report``: what was drawn)."""
+    return (f"wrote {os.fspath(path)} ({report['width']}x{report['height']}, {report['displayMode']}"
+            f"{', preview' if report['preview'] else ''}) in {report['timings']['totalMs'] / 1000:.2f}s")
 
 
 def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
     """``cad snapshot --job PACKET [SRC] [--out DIR]``: every picture the job names (``api.snapshot(job=)``),
     each one that names no path in ``--out``, a line each saying the file it wrote; with ``--json``, ``{"ok": true,
-    "pictures": [what each drew, its "output" the file]}``. The packet's input, and each job's, that is a link is the
-    file it names (``_linked_inputs``), where no SRC is drawn in their place."""
+    "pictures": [what each drew, its "output" the file]}``. Where no SRC is drawn in their place, the packet's input,
+    and each job's, that is a page of this computer's viewer is the file it shows (``_linked_inputs``); and a job
+    whose inputs are a document's link is drawn on the remote, its pictures written here (``remote.job_link``)."""
     import time
 
     from cad._engine import api, snapshot
@@ -302,6 +305,11 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
     except snapshot.SnapshotRefused as error:
         raise _refusal(error) from None
     if args.document is None:
+        from cad._cli import remote
+
+        link = remote.job_link(job)
+        if link is not None:
+            return remote.run("snapshot", args, link, prog)
         job = _linked_inputs(job)
     started = time.perf_counter()
     try:
@@ -320,29 +328,26 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
                           "timings": {"totalMs": round((time.perf_counter() - started) * 1000)}}))
     else:
         for picture in drawn:
-            report = picture.report
-            print(f"wrote {os.fspath(picture.path)} ({report['width']}x{report['height']}, {report['displayMode']}"
-                  f"{', preview' if report['preview'] else ''}) in {report['timings']['totalMs'] / 1000:.2f}s")
+            print(drawn_line(picture.report, picture.path))
     return 0
 
 
-def linked(text: str | None, *, ref: bool = False) -> str | None:
-    """``text`` -- a document's name, or with ``ref`` a ref's -- with the document's link it starts with in the name
-    of this computer's copy of that document (``sharing.local``), a ``#<selector>`` after it kept; refused in one line
-    where this computer has none (``not_found``, with the command that makes one). So with the link to a page of this
-    server, the page ``cad viewer`` prints, the file it shows (``_own_page``). Any other text, and None, as it is."""
+def linked(text: str | None, *, ref: bool = False, command: str = "this command") -> str | None:
+    """``text`` -- a document's name, or with ``ref`` a ref's -- as the file of this computer's it names: a link to a
+    page of this server, the page ``cad viewer`` prints, is the file it shows (``_own_page``), a ``#<selector>`` after
+    it kept. A document's link (a cad.fun page) names no file of this computer's: it is refused in one line that says
+    so, with the clone that writes its files here (``remote.here``; ``command`` the one it names) -- the verbs that
+    run on the remote take one before this is asked (``cad._cli.verbs``). Any other text, and None, as it is."""
     if text is None:
         return None
-    if "://" not in str(text):  # no link of either kind: a name, as it is, with nothing of the sharing read
+    if "://" not in str(text):  # no link of either kind: a name, as it is
         return str(text)
-    from cad._share import sharing
-    from cad._cli.errors import Failure
+    from cad._cli import remote
 
-    try:
-        named = sharing.local(str(text), ref=ref)
-    except sharing.NoCopy as missing:
-        raise Failure(str(missing), "not_found", next=missing.next) from None
-    return named if named != str(text) else _own_page(named)
+    if remote.names(str(text)):
+        raise remote.here(str(text), command, "a ref into the file it reads" if ref else
+                          "a file of this computer's")
+    return _own_page(str(text))
 
 
 def _own_page(text: str) -> str:
@@ -392,8 +397,8 @@ def _own_page(text: str) -> str:
 
 
 def _linked_inputs(found: Any) -> Any:
-    """A packet, a job or a list of jobs (``snapshot.parse_job``) with its input, and each job's, that is a link named
-    by the file it names (``linked``)."""
+    """A packet, a job or a list of jobs (``snapshot.parse_job``) with its input, and each job's, that is a link to a
+    page of this computer's viewer named by the file it shows (``linked``)."""
 
     def named(item: Any) -> Any:
         if isinstance(item, dict) and isinstance(item.get("input"), str):
@@ -635,8 +640,8 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     from cad._engine import api
     from cad._engine.addresses import parts
 
-    # A document's link, as DOC or as a ref's FILE: this computer's copy of it, a selector after it the same there.
-    args.document, args.ref = linked(args.document), linked(args.ref, ref=True)
+    # A page of this computer's viewer, as DOC or as a ref's FILE: the file it shows, a selector after it the same.
+    args.document, args.ref = linked(args.document, command=prog), linked(args.ref, ref=True, command=prog)
     referred = args.ref is not None or parts(str(args.document))[1] is not None  # REF, or a FILE#REF's
     query = args.query or (None if referred else "summary")
     try:
@@ -646,7 +651,15 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     except api.EngineError as error:
         raise Failed(str(error)) from None
     told_state(args.document, "inspecting")
-    if "mesh" in found and not args.json:
+    inspect_said(found, query, args.json)
+    return 0
+
+
+def inspect_said(found: dict[str, Any], query: str | None, as_json: bool, *, rebuild: bool = True) -> None:
+    """What ``cad inspect`` prints of what it found (``api.inspect``'s answer, for ``query``): the JSON, or of a
+    summary its words and the document's build closure, then, with ``rebuild``, how to build it again from the
+    files of this computer's the closure names (``_rebuild``: not said of a document that is on the remote)."""
+    if "mesh" in found and not as_json:
         mesh = found["mesh"]
         print(plain(f"{mesh['path']}  a mesh (GLB)"))
         print(f"nodes       {mesh['nodes']}")
@@ -654,7 +667,7 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
         rows = [plain(f"{row['name']}  {_said.number(row['duration'])} s") for row in mesh["animations"]]
         print("animations" + "".join(f"\n  {row}" for row in rows) if rows else "animations  none")
         print("closure     none: a mesh carries none, only an .xbf does")
-    elif query in ("summary", "structure") and not args.json:
+    elif query in ("summary", "structure") and not as_json:
         print(summary_text(found["summary"]))
         path = Path(str(found["summary"]["state"].get("path") or ""))
         if found["closure"] is None and path.suffix.lower() in (".step", ".stp"):
@@ -664,10 +677,10 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
         else:
             print("closure")
             print(json.dumps(found["closure"], indent=2))
-            _rebuild(found["closure"], path)
+            if rebuild:
+                _rebuild(found["closure"], path)
     else:
         print(json.dumps(found, indent=2))
-    return 0
 
 
 def _rebuild(closure: dict, path: Path) -> None:
@@ -886,7 +899,7 @@ def _status(args: argparse.Namespace, _prog: str) -> int:
     script's worker the record lists (``engine.live.LiveModels.models``: its script, state, memory, how long since it
     was used, whether a page watches it), and each document's reader (``readers.listed``: its file, the same). Read
     from the record and the viewer's door; nothing is started, and nothing running is a line, never a failure. Then
-    the remote's account (``cad._account.client.summary``), its usage asked within 2 seconds at most, and whether
+    the remote's account (``cad._account.client.summary``), confirmed by it within 2 seconds at most, and whether
     sharing is on here and agreed to (``cad._share.sharing.settings``: the share setting, the first share's yes).
     Where the record's lock cannot be had (``record.refusal``: another process holds it, or its file cannot be
     opened), the record is read without it and the line under the workers' count says why, as for a refused folder."""

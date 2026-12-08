@@ -1087,12 +1087,32 @@ Their tests run the commands against the service's own code, in process, behind 
 one for the store's links (`tests/python/packages/cad/remote_service.py`, over the stand-ins the service's own tests
 use); no test reaches AWS.
 
+## CAD work from a computer
+
+`cad build --remote FILE.py[::MODEL]` and `cad inspect`, `cad snapshot`, `cad export` and `cad dfm` given a document's
+link (`packages/cad/src/cad/_cli/remote.py`; the client is `cad._share.tasks`, its requests the account's) speak the
+tasks' routes (**Tasks**): `POST /api/tasks?wait=0`, so that the task's id is held before anything is waited for,
+`GET /api/tasks/<id>?wait=20` until it has ended, and `DELETE /api/tasks/<id>` on an interrupt, or as a tool call's
+command is stopped. A verb's `source` is the document's id, its other arguments the catalogue's; a build sends
+`name`, `code` and `model`. A result's files are read from their links with no bearer, and written where the command
+writes them on the computer; a result too long for an answer is read from its `link` the same way. A refusal is the
+command's failure in its own words: a start's 429 is said and not waited out (with `running`, the account's tasks
+at once; without, its requests a minute), a read's 429 is asked again after its `Retry-After`, a read answered sooner
+than it asked (**Limits**: the waits an account holds) is asked again a second later, a 409 names
+the build in the way, a 501 says the remote runs no CAD work. The CLI's **Work on the remote** says what each
+command takes, prints and writes. Their tests run the commands against the service's own tasks, in process, the CAD
+functions' side run by their own handler with a command that stands in for `cad`, and once with the command itself
+(`tests/python/packages/cad/share/test_remote_work.py`, over `remote_service.py`).
+
 ## Not built yet
 
 - The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; there are no quotas.
 - Signing a client in by `private_key_jwt` (not offered: the metadata does not name it), remembering an app's consent
   (each authorization asks again), and the city and country of a device flow's address on its page.
-- A client of the tasks: `cad build --remote` and a verb on a link have no client of `/api/tasks` yet.
+- Of the tasks' client on a computer: a wait for the account's limit (a 429 is said, with what runs, and the
+  command run again), an export or a snapshot written to a place of the account's (`dst`: the command writes to this
+  computer, and `cad push` puts a file in the account), and, for an agent app's tool, an answer before the task ends
+  with a tool that waits for it, as this server's `cad_wait` (a call waits as the command does).
 - Of a build: a module that reads another file of the account's (a build has its one module), and a build's other
   documents (a child model's, a derived file's).
 - Of the CAD functions: a build function sized to its build (a small one pays for ten times the memory it uses); a

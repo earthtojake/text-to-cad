@@ -6,9 +6,11 @@ file a folder or a ``.zip`` too, ``--as`` naming the kind where DST cannot; ``ca
 document holds, a robot description's
 conformance check (``--strict``, ``--packages``, ``--urdf``), and with ``--interference`` or ``--ranges`` a B-rep's
 interference check or its joint stops; ``cad snapshot FILE OUT.png`` draws it; ``cad dfm FILE`` checks that a part
-can be made; ``cad fea FILE`` is a B-rep's stress study. A link is the file it names on this computer
-(``engine_verbs.linked``). A file whose type lacks the verb
-is refused in one line naming the types that have it, before anything runs (``wrong_type``, exit 2); each type's
+can be made; ``cad fea FILE`` is a B-rep's stress study. A path is on this computer, and a link to a page of this
+computer's viewer is the file it shows (``engine_verbs.linked``); a document's link (``https://cad.fun/p/<id>``) is
+on the remote, where ``inspect``, ``snapshot``, ``export`` and ``dfm`` then run (``cad._cli.remote``), each
+answering here as it does of a file, and ``cad fea``, which solves on this computer, refuses one. A file whose type
+lacks the verb is refused in one line naming the types that have it, before anything runs (``wrong_type``, exit 2); each type's
 options are its own, and its runner (``cad._cli.document_types.OPERATIONS``) parses them with the verb's name
 as its program's.
 
@@ -81,11 +83,11 @@ def _files_said(verb: str, mode: str | None = None) -> str:
 def _source_said(verb: str) -> str:
     """What ``cad <verb>`` takes as its source, said in its help with no file named (``build_parser``): every file it
     takes, by its suffix, not the first type's alone (a model's .xbf), and what else its types' sources are."""
-    from cad._cli.engine_verbs import _LINKED
+    from cad._cli.engine_verbs import _LINKED, _OWN_PAGE
 
     files = _files_said(verb)
     if verb == "fea":
-        return f"the part or the assembly: a {files} file, a model's .xbf read as the file it is{_LINKED}"
+        return f"the part or the assembly: a {files} file, a model's .xbf read as the file it is{_OWN_PAGE}"
     if verb == "dfm":
         return (f"the file to check, its type by its suffix: {files}, a model's .xbf checked as the file it is"
                 f"{_LINKED}")
@@ -185,8 +187,10 @@ def _type_of(verb: str, source: str) -> str:
 
     shown = web_link(named)  # a link that ``linked`` left as it was: no document's, and no page of this server's
     if shown is not None:
+        takes = ("a page of this computer's viewer" if verb == "fea" else
+                 "a document's, https://cad.fun/p/<id>, or a page of this computer's viewer")
         raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes a file ({_files_said(verb)}) or a "
-                      "link (a cad.fun page, https://cad.fun/p/<id>, or a page of this computer's viewer)", "wrong_type")
+                      f"link ({takes})", "wrong_type")
     suffix = Path(named).suffix
     found = by_extension(suffix) if suffix else None
     if found is None:
@@ -212,7 +216,7 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     source = _source(verb, argv)
     if source is None:
         raise Failure(f"cad {verb} needs a file: {USAGES[verb][0]}", "usage")
-    document_type = _type_of(verb, str(linked(source)))
+    document_type = _type_of(verb, str(linked(source, command=f"cad {verb}")))
     operation = operation_for(verb, document_type, mode)
     if operation is None:
         if verb == "dfm" and document_type in ("kicad_pcb", "kicad_sch"):
@@ -342,10 +346,18 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
 
         return answered(VERBS["snapshot"][2], parser_for("snapshot", prog).parse_args(argv), prog)
     try:
-        # The source as it is resolved (a cad.fun page, a page of this server's: the file it names), for
-        # every runner to read alike: a generated parser reads its source as a path, which would mangle a link.
         at = _source_at(verb, argv)
-        if at is not None and (named := str(linked(argv[at]))) != argv[at]:
+        if at is not None and "://" in argv[at]:
+            from cad._cli import remote
+
+            if remote.names(argv[at]):
+                # A document's link: the document is on the remote, and the verb runs there.
+                if verb not in remote.VERBS:
+                    raise remote.here(argv[at], f"cad {verb}", "a file of this computer's, which it solves here")
+                return remote.verb(verb, argv, at, prog)
+        # The source as it is resolved (a page of this server's: the file it shows), for every runner to read
+        # alike: a generated parser reads its source as a path, which would mangle a link.
+        if at is not None and (named := str(linked(argv[at], command=prog))) != argv[at]:
             argv = [*argv[:at], named, *argv[at + 1:]]
         document_type, operation, mode = resolve(verb, argv)
     except Failure as failure:
