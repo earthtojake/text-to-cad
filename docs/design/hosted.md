@@ -1220,11 +1220,11 @@ a document whose own event is over that (about a thousand files) cannot be said 
 stage lets through 100 messages a second, 200 at once (`DefaultRouteSettings`). The events function has API
 Gateway's 29 seconds to answer a message.
 
-*How long it takes* (measured on a trial stage, through CloudFront, from us-east): a connection opens in about
-0.12 s (0.6 s where the function starts anew) and a watch is answered in about 0.06 s. A change reaches a socket
-0.05 to 0.5 s after its commit returns while changes follow one another within seconds, and 0.3 to 1.4 s after one
-that comes alone: Lambda reads a quiet stream less often. The publisher's first call after a deployment adds about
-half a second.
+*How long it takes* (measured on staging, through CloudFront, from us-east, with sign-in's credentials): a
+connection opens in about 0.13 s, with a token or a session alike (0.6 to 0.8 s where the function starts anew), and
+a watch is answered in about 0.06 s. A change reaches a socket 0.1 to 0.5 s after its commit returns (on a trial stage
+before, up to 1.4 s after one that comes alone: Lambda reads a quiet stream less often). The publisher's first call
+after a deployment adds about half a second.
 
 *Through CloudFront*, a page opens `wss://<address>/api/events`. A WebSocket API answers at its stage's path alone
 (`/events`; anything below it is 403), so the behaviour for `/api/events` runs a CloudFront function that sends a
