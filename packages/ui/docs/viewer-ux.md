@@ -103,7 +103,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   right and hides while the panel peeks.
 - Display and Preview are control-sized tiles (28px; 36px on a phone) 2px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
   muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
-  navbar is hidden, and Preview's own bar stands in its place.
+  navbar is hidden, and Preview's own bar, transparent over the picture, stands in its place.
 - **The app menu** (the logo's), over every file and the home, also while a file loads or after it failed: Back to
   home; Language, the host's switches (Telemetry) and Theme; Send feedback, GitHub, Discord; a muted footer with the
   version and "Made by". Its rows come from the host; settings rows keep it open. A file's view settings are never here.
@@ -681,8 +681,9 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   which lifts once the picture has settled: after at least 700ms, and by 6s at the latest.
 - **It hides** the navbar, the strip and its row, the corner, Quick Edit, the update line, the Display card and the
   panel (kept as it was, out of sight). Leaving brings them back as they were. **Its bar** stands in the navbar's place
-  at its height and with its rule, on the frosted surface the panel is (the model shows through it): the file's name
-  at the left, as the navbar's; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
+  at its height, transparent: no surface, blur or rule, so the picture runs under it to the view's top edge, as a
+  presentation does. Its ink is the backdrop's and its hover a wash of that ink, so it reads on any backdrop: the
+  file's name at the left, as the navbar's; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
   and Exit preview (X) at the right; tooltips below.
 - **The bar comes and goes** with the playbar: up on entry, hidden after 2s without pointer movement over the view
   (`PREVIEW_IDLE_MS`) or at once when the pointer leaves, back on a move, a tap or keyboard focus. It stays while
@@ -805,5 +806,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **A frosted navbar, strip and Quick Edit, the model running under the navbar.** Tried: thin glass over a busy model
   read as washed out, and the bars lost their edge. They keep their solid surfaces; only the panel, which covers the
   most model, is frosted, and as dense as the navbar beside it.
+- **A surface under Preview's bar.** A frosted bar cut a band off the top of the picture Preview presents; the bar
+  is the backdrop's ink alone, and goes with the pointer.
 - **A Motion tab beside Joints, and a Reset on the transport.** One subject is one tab, with one Reset.
 - **Pencil and Shapes as two tools.** Draw is the one drawing tool, and its row holds them all.

@@ -627,18 +627,29 @@ test('a toolbar button under the pointer is seen on its surface in the dark, ove
 });
 
 // Preview's chrome over the model is drawn in the backdrop's ink, not the app's: in the dark app over a light backdrop
-// (the viewport's Background light, so Preview's own backdrop its light blue-grey), its bar is the light frost, and its
-// name and its buttons read dark on it, as the navbar's do on the navbar.
-test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in the dark app, at 4.5:1 or more', async (t) => {
+// (the viewport's Background light, so Preview's own backdrop its light blue-grey), its bar has no surface (no fill,
+// blur or rule: the picture runs under it to the view's top edge), and its name and its buttons read dark on the
+// backdrop, as the navbar's do on the navbar. The navbar of the tools view keeps its opaque surface.
+test('Preview\'s bar is transparent and takes the backdrop\'s ink: dark text on a light backdrop in the dark app, at 4.5:1 or more; the navbar opaque', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness&background=light`);
   const pane = page.getByTestId('one');
   await pane.getByRole('group', { name: 'Interaction tools' }).waitFor();
   assert.equal(await pane.evaluate(element => Boolean(element.closest('.dark'))), true, 'the dark app');
+  const surface = element => { const style = getComputedStyle(element);
+    return { fill: style.backgroundColor, blur: style.backdropFilter, rule: [style.borderBottomWidth, style.borderBottomColor] }; };
+  const navbar = await page.locator('[data-viewer-navbar]').first().evaluate(surface);
+  assert.ok(/^rgb\(/.test(navbar.fill) && navbar.rule[0] === '1px' && !/, 0\)$/.test(navbar.rule[1]), `the tools view's navbar is opaque, with its rule: ${JSON.stringify(navbar)}`);
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   const bar = pane.locator('[data-preview-bar]');
   await bar.waitFor();
+  assert.equal(await page.locator('[data-viewer-navbar]').count(), 0, 'the navbar is hidden in Preview');
+  const drawn = await bar.evaluate(surface);
+  assert.deepEqual([drawn.fill, drawn.blur, /, 0\)$|transparent/.test(drawn.rule[1])], ['rgba(0, 0, 0, 0)', 'none', true], `Preview's bar has no surface: ${JSON.stringify(drawn)}`);
+  // The picture runs under it: Preview's view starts at the view's top edge, not under the bar.
+  const [view, top] = await Promise.all([pane.locator('[data-preview-view]').first().boundingBox(), bar.boundingBox()]);
+  assert.ok(view.y <= top.y + 0.5, `the picture runs under the bar: ${JSON.stringify({ view, top })}`);
   // The cover lifted and faded out (it fades over the bar as it goes).
   await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
   await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="one"] [data-scheme][aria-hidden="true"].z-40')]
@@ -647,7 +658,7 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
   const box = await bar.boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 120);
   await page.waitForFunction(() => getComputedStyle(document.querySelector('[data-testid="one"] [data-preview-bar]')).opacity === '1');
-  // The ground the bar's ink stands on, as drawn: its frost over the backdrop, read between its name and its controls.
+  // The ground the bar's ink stands on, as drawn: the backdrop itself, read between its name and its controls.
   const shot = PNG.sync.read(await page.screenshot({ clip: { x: box.x + box.width / 2 - 8, y: box.y + box.height / 2 - 4, width: 16, height: 8 } }));
   const ground = [0, 1, 2].map(channel => {
     let sum = 0;
@@ -663,7 +674,7 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
     return { scheme: element.getAttribute('data-scheme'), ground, name: ratio(rgb(getComputedStyle(name).color), ground), button: ratio(rgb(getComputedStyle(button).color), ground) };
   }, ground);
   assert.equal(read.scheme, 'light');
-  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on its frost: ${JSON.stringify(read)}`);
+  assert.ok(read.name >= 4.5 && read.button >= 4.5, `the bar reads on the backdrop: ${JSON.stringify(read)}`);
   assert.deepEqual(errors, []);
 });
 
