@@ -133,6 +133,9 @@ RETRY_SECONDS = 300.0
 # The command that makes the base again at once, each step said as it comes: ``cad run`` makes it itself
 # (``Making.follow``).
 RETRY = 'cad run -c "import build123d"'
+# The tool that makes it again at once where the engine is the CAD app's (``cad mcp``: ``launch.APP``), whose agent may
+# have no `cad` command at all: its build makes the base in the process it runs, as ``cad build`` does (``ensure``).
+RETRY_TOOL = "cad_build"
 
 
 # --- the installation ------------------------------------------------------------------------------
@@ -409,7 +412,16 @@ def _span(seconds: float) -> str:
 def _next(cause: str, left: float | None) -> str:
     """What the person can do next about a failed making of the base, the engine's (``kernel``): the engine
     tries again by itself ``left`` seconds from now for a failure that can clear by itself (``PASSING``), and
-    never until asked for one that cannot; ``RETRY`` tries at once."""
+    never until asked for one that cannot; ``RETRY`` tries at once. Where the engine is the CAD app's (``cad mcp``:
+    ``launch.APP``), which runs no viewer and whose agent may have no `cad` command, in its own words: it tries again
+    as it starts again (a new chat starts it), and a call of its build tool (``RETRY_TOOL``) tries at once."""
+    from cad._update.launch import APP
+
+    if APP:
+        again = f"{'once this computer is online, ' if cause == 'network' else ''}calling {RETRY_TOOL} again tries now"
+        if cause in PASSING and left is not None:
+            return f"CAD tries again on a request {_span(left)} from now; {again}."
+        return f"CAD does not try again by itself until it starts again (a new chat starts it); {again}."
     if cause in PASSING and left is not None:
         return f"cad tries again on a request {_span(left)} from now; `{RETRY}` tries now, saying each step."
     return f"cad does not try again until the viewer restarts; `{RETRY}` tries again, saying each step."

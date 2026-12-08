@@ -20,7 +20,9 @@ class Stubbed:
     """``serve.serve`` with every collaborator a stand-in: no base made, no router made, no host read."""
 
     def stubbed(self, app):
-        patches = [mock.patch.object(serve, "start_base"), mock.patch.object(serve, "App", return_value=app),
+        from cad._update import launch
+
+        patches = [mock.patch.object(launch, "APP", False), mock.patch.object(serve, "start_base"), mock.patch.object(serve, "App", return_value=app),
                    mock.patch("cad._mcp.core.Core"),
                    mock.patch.object(serve, "claim_stdin", return_value=io.BytesIO(b"")),
                    mock.patch.object(serve, "claim_stdout", return_value=io.BytesIO()),

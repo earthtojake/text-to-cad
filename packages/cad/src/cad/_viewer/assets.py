@@ -47,7 +47,8 @@ def runtime_build_hint(path: Path | str, *, overridable: bool = True) -> str:
     rather than committed -- nothing in the repository carries it, and a clone that has
     never bundled simply has no directory -- so the fix is to run the bundler. In an
     INSTALLED cad the wheel carries it and its absence is a packaging regression, so
-    the fix is to reinstall.
+    the fix is to reinstall -- in the CAD app an agent app started, to start it again from its
+    package (``launch.repair``).
     """
     if _in_source_checkout():
         return (
@@ -55,11 +56,12 @@ def runtime_build_hint(path: Path | str, *, overridable: bool = True) -> str:
             "and never committed: run scripts/bundle/bundle.sh to produce it. "
             f"Expected it at {path}."
         )
-    from cad._update.launch import COMMAND, reinstall_command
+    from cad._update.launch import APP, COMMAND, reinstall_command, repair
 
+    again = f"To put it back, {repair()}" if APP else f"Install {COMMAND} again: run `{reinstall_command()}`"
     return (
         f"This installation of {COMMAND} is incomplete: {path} should ship inside the "
-        f"distribution. Install {COMMAND} again: run `{reinstall_command()}`"
+        f"distribution. {again}"
         + (", or point the matching CAD_*_DIR environment variable at a directory "
            "that holds it." if overridable else ".")
     )

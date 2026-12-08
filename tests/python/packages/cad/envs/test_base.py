@@ -340,6 +340,34 @@ class BaseTest(unittest.TestCase):
             self.assertEqual(self.refused().cause, "network")
             self.assertEqual(fake.asked(), ["venv", "pip --offline", "pip"] * 2, "made again once the pause is over")
 
+    def test_the_cad_app_s_engine_names_its_build_tool_and_no_cad_command(self) -> None:
+        # The CAD app (`cad mcp`, ``launch.APP``) runs no viewer, and its agent may have no `cad` command at all (an
+        # agent app runs it with uvx): what to do next names the tool that makes the base again at once, a build.
+        from cad._update import launch
+
+        offline = "error: Failed to fetch: `https://pypi.org/simple/build123d/`\n  Caused by: dns error: failed to lookup address"
+        now = [0.0]
+        with mock.patch.object(launch, "APP", True), self.kernel(base.Making(clock=lambda: now[0]), Fake(*[(2, offline)] * 2)):
+            first = self.refused()
+            now[0] = 60.0
+            later = self.refused()
+        self.assertTrue(str(first).endswith(". CAD tries again on a request 5 min from now; once this computer is "
+                                            "online, calling cad_build again tries now."), str(first))
+        self.assertTrue(str(later).endswith("(its try 60 s ago; nothing made since). CAD tries again on a request 4 min "
+                                            "from now; once this computer is online, calling cad_build again tries now."),
+                        str(later))
+
+        def uv(step: list[str], folder: Path, settings=None) -> subprocess.CompletedProcess:
+            return subprocess.CompletedProcess(step, 2, "", "error: Failed to inspect Python interpreter")
+
+        with mock.patch.object(launch, "APP", True), self.kernel(base.Making(), uv):
+            stays = self.refused()
+        self.assertTrue(str(stays).endswith(". CAD does not try again by itself until it starts again (a new chat starts "
+                                            "it); calling cad_build again tries now."), str(stays))
+        for said in (first, later, stays):
+            self.assertNotIn("cad run", str(said))
+            self.assertNotIn("viewer", str(said))
+
     def test_each_failure_names_its_cause_where_it_is_classified(self) -> None:
         recipe = base.recipe(self.installation)
         install = ["uv", "pip", "install", "--python", "py", f"cad[build123d]=={RELEASE}"]

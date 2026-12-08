@@ -23,8 +23,25 @@ LAUNCHER = ("uvx", "--no-config", "--managed-python", "--python", PYTHON, "--fro
 COMMAND = "cad"
 
 
+# Whether this process serves the CAD app to the agent app that started it (``cad mcp``), which runs from wherever that app's server line ran it -- a ``uvx`` line, from uv's
+# cache, where no `cad` command need be installed at all. Its words of what to do next then name what that app's
+# person and agent can do (``repair``, ``cad._envs.base._next``), never a `cad` command they may not have. Set as such a
+# process starts (``cad._mcp.stdio.transport.serve``).
+APP = False
+
+
 def reinstall_command() -> str:
     """``uv tool install --force cad``: cad installed again whole, which puts back what an installation lacks. The one
     repair, as cad's own update runs it and the skills' Setup line names it; it names no release, which would pin the
     install and keep it from updating."""
     return f"uv tool install --force {COMMAND}"
+
+
+def repair() -> str:
+    """What puts back an installation that lacks a file of its own, in words a hint ends with: ``cad`` installed again
+    (``reinstall_command``); in the CAD app (``APP``), the app started again from its package -- a new chat starts it --,
+    and where it lacks the file still, uv's copy of the package cleared first, which the next start fetches again."""
+    if APP:
+        return (f"start a new chat, which starts the CAD app again; where it says this again, clear uv's copy of "
+                f"{COMMAND} (`uv cache clean {COMMAND}`) and start one again")
+    return f"install {COMMAND} again: `{reinstall_command()}`"

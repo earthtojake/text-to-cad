@@ -204,10 +204,13 @@ def _declared(params: Any, launched: Any) -> None:
 
 def serve() -> int:
     """Serve the host on standard input and output until it closes them, or ends this process: the base made first, on a
-    thread of its own and never waited for (``start_base``)."""
+    thread of its own and never waited for (``start_base``). What it says to do next names no `cad` command
+    (``launch.APP``)."""
     from cad._mcp.core import Core
+    from cad._update import launch
 
     logging.basicConfig(stream=sys.stderr, level=logging.INFO, format="cad mcp: %(message)s")
+    launch.APP = True  # what it says to do next names no `cad` command, which need not be installed
     output = claim_stdout()
     requests = claim_stdin()
     # Which host started this process, read from its parents while the host starts to greet it.
