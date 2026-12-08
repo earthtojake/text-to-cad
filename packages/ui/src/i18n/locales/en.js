@@ -239,7 +239,7 @@ export default {
   "menu.feedback": "Send feedback",
   "menu.madeBy": "Made by @{handle}",
 
-  // Settings, the dialog of the person's own settings the app menu opens (`file-viewer/navigation/SettingsDialog.jsx`),
+  // Settings, the dialog of the person's own settings the navbar's cog opens (`file-viewer/navigation/SettingsDialog.jsx`),
   // and the navbar's Donate and Discord buttons (`file-viewer/navigation/CommunityButtons.jsx`).
   "menu.settings": "Settings",
   "settings.appearance": "Appearance",
@@ -276,7 +276,7 @@ export default {
   "consent.shareUsageEnvironment": "Telemetry (set by your environment)",
   "consent.telemetryInfo": "Anonymous usage data and crash reports that help improve text-to-cad. Your prompts, models and files are never sent.",
 
-  // The colour schemes (the app menu's Theme, the web home's appearance button).
+  // The colour schemes (Settings' Theme).
   "appearance.system": "System",
   "appearance.light": "Light",
   "appearance.dark": "Dark",

@@ -237,7 +237,7 @@ the launch's `_meta` first (`host/capability.ts`).
   opens, goes to it. The sidebar (`cad_home`) and a tab with nothing to show open on it; a
   model opened from it is shown in place. The home has the same navbar (the logo's menu, Back
   and Forward and Full size; no file, so no ⋯); it starts with its control
-  row, its links the app menu's.
+  row, its links the app menu's and the navbar's.
 - **A view browses from its file's folder.** The file name in the navbar opens the name menu:
   Models, and Files, the explorer, starting at the file's folder. A pick shows the file in
   place. Nothing says where a view may browse: a tab, a card and the web viewer browse the
@@ -261,7 +261,7 @@ the launch's `_meta` first (`host/capability.ts`).
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
   panel's toggle, then its logo and app menu, the file's name (no name menu) and its ⋯ (no Open in › Browser; File
-  info, the file's facts), then at the right the view's Display and Preview, then Full size where the host offers it,
+  info, the file's facts), then at the right Donate, Discord and the Settings cog, the view's Display and Preview, then Full size where the host offers it,
   then the update button.
   Preview's bar hides the
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent reads it
@@ -293,7 +293,7 @@ the launch's `_meta` first (`host/capability.ts`).
   blob URL that replaces it, and the chunk's debug
   id is the one its edited text and map decide (`@cad/core/chunk-ids`), never the
   id of the unedited chunk the viewer may ship. It is on by default once
-  a `cad` command has said so, once, and nothing asks. The app menu's **Telemetry**
+  a `cad` command has said so, once, and nothing asks. Settings' **Telemetry**
   switch (`appSettings`, through `/api/v1/settings`' `telemetry`) changes the answer, one answer for
   this app and the browser viewer. No tool of the agent's reads or changes it:
   the person answers in the menu or with `cad telemetry`. Opt-out deletes the
@@ -589,7 +589,7 @@ scripts/install/dev_install.py codex          # run it in the Codex app
 ```
 
 `scripts/test/test-js.sh --select mcp` is what CI runs: the type check, the tests,
-then the build. A build names itself in the app menu (`vite.config.mjs`, through
+then the build. A build names itself in Settings' About (`vite.config.mjs`, through
 `@cad/ui/build-id`): the release's own build shows `v<VERSION>`, any other
 `v<VERSION>-dev.<commit>`, the commit of the checkout it was built from. `scripts/install/dev_install.py --help` lists every host it takes (CONTRIBUTING.md, "Test In Agent Apps"). A checkout's `cad mcp` serves `apps/mcp/dist` when it exists
 (`CAD_MCP_APP_DIR` overrides it); a wheel serves `cad_server/_runtime/mcp`,

@@ -185,7 +185,7 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   const live = useMemo(createLiveRegistry, []);
   const tabStore = useMemo(() => createTabStore(memoryTabRecord()), []);
   const context = useHostContext(bridge);
-  // The person's theme, from the app menu: System follows the host's; Light or Dark is theirs, over
+  // The person's theme, from Settings: System follows the host's; Light or Dark is theirs, over
   // it, for as long as this view is open (its tab store is the view's own).
   const tabSettings = useSyncExternalStore(tabStore.settings.subscribe, tabStore.settings.getSnapshot, tabStore.settings.getSnapshot);
   const preference = tabSettings.appearance;
@@ -278,9 +278,9 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   }, [bridge, sync, superseded, direct]);
 
   // The usage stats text-to-cad sends (its telemetry), the same as the browser viewer's: nothing asks here (a
-  // cad command says it once), and the app menu's switch changes it.
+  // cad command says it once), and Settings' switch changes it.
   // The person's language: inferred from the host's locale (its context's `locale`), else the frame's
-  // browser languages, until they choose one in the app menu, which their settings keep for every CAD
+  // browser languages, until they choose one in Settings, which their settings keep for every CAD
   // view (`useLanguage`, the same as the browser viewer's).
   const { locale, language } = useLanguage(client.language, { preferred: [context.locale, ...(navigator.languages ?? [navigator.language])] });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);

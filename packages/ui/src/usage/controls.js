@@ -85,7 +85,7 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'quick_edit_copy', 'quick_edit_queue', 'quick_edit_send',
   // Quick Edit's bar coming, and put away by its X: whether it is in the way.
   'quick_edit_shown', 'quick_edit_dismissed', 'board_side', 'board_dimension',
-  // The navbar, its file menu and its name menu's Models and Files (the explorer), and the app menu and Settings.
+  // The navbar, its file menu and its name menu's Models and Files (the explorer), the app menu, Settings (the cog) and the community buttons.
   'navbar_back', 'navbar_forward', 'models', 'models_open', 'models_filter',
   'explorer', 'explorer_filter', 'file_copy_path', 'file_copy_link', 'file_reveal', 'file_open_app', 'home',
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',

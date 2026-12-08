@@ -142,17 +142,17 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   }), [client, server.pick, show]);
   const appearance = useTabAppearance(tabStore);
   const changeColorScheme = useCallback((value: string) => tabStore.settings.update({ appearance: value as Appearance }), [tabStore]);
-  // The app menu's Theme row, over every file and on the home.
+  // Settings' Theme, over every file and on the home.
   const colorScheme = useMemo(() => ({ preference: appearance.preference, onPreferenceChange: changeColorScheme }), [appearance.preference, changeColorScheme]);
   useEffect(() => { applyColorSchemeToDocument(appearance.colorScheme, document.documentElement); }, [appearance.colorScheme]);
-  // The person's language: inferred from the browser's languages until they choose one in the app menu,
+  // The person's language: inferred from the browser's languages until they choose one in Settings,
   // which their settings keep for every CAD view (`useLanguage`); read with the server's description
   // (`main.tsx`), so the page's first paint is already in it.
   const { locale, language } = useLanguage(client.language, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
   // The usage stats text-to-cad sends (its telemetry), the same as the CAD app's: nothing asks here (a
-  // cad command says it once), and the app menu's switch changes it. The answer is the person's,
+  // cad command says it once), and Settings' switch changes it. The answer is the person's,
   // shared with the CAD app.
   const { appSettings } = useAnalyticsConsent(client.consent, locale);
   // What's new: once after a release with notes is installed, over the home or a file's view, kept

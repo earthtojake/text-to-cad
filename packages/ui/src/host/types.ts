@@ -47,7 +47,7 @@ export interface ViewerLinks {
   release: string;
   x: string;
   github: string;
-  /** The community's chat: the app menu's Discord, and the navbar's Discord button. Empty: neither is offered. */
+  /** The community's chat: the app menu's Discord, and the navbar's Discord button (Settings' Community shows or hides it). Empty: neither is offered. */
   discord: string;
   /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
   donate?: string;

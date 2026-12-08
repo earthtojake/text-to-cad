@@ -560,18 +560,19 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
 });
 
 it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
-  // The harness under the real FileViewer, whose navbar's right holds nothing of its own but a
-  // standing alert's icon and the view's controls (Display and Preview).
+  // The harness under the real FileViewer, whose navbar's right holds a standing alert's icon first, then the
+  // host's Donate and Discord, Settings, and the view's controls (Display and Preview).
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file', extension: 'harness', size: 1 }) } });
   render(<FileViewer file="/models/one.harness" host={host as any} renderers={[createHarnessRenderer({ preferences: tabSettings() })]}
     state={{}} onStateChange={() => {}} />);
   await screen.findByRole('button', { name: 'Preview' });
-  const right = () => [...document.querySelector('[data-viewer-navbar] > div')!.querySelectorAll('a, button')].map(node => node.getAttribute('aria-label'));
+  const right = () => [...document.querySelector('[data-viewer-navbar] > div')!.querySelectorAll('a, button')].map(node => node.getAttribute('aria-label') ?? node.textContent);
   const card = () => screen.queryByRole('alert');
   const stage = (name: string) => act(() => { fireEvent.click(document.querySelector(`[data-harness-stage="${name}"]`)!); });
-  // View then Preview at the row's right (its panel's toggle is the row's first control, at its left).
-  const view = ['Display', 'Preview'];
+  // Donate, Discord and Settings, then View and Preview at the row's right (its panel's toggle is the row's first
+  // control, at its left).
+  const view = ['Donate', 'Discord', 'Settings', 'Display', 'Preview'];
   expect([right(), barButtons()]).toEqual([view, ['Display', 'Preview']]);
   stage('failed');
   expect(card()!.textContent).toContain('Harness update failed');

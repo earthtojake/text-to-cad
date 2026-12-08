@@ -502,7 +502,7 @@ class TabServerTest(_Session):
         png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode("ascii")
         [entry] = self.http("PATCH", "/api/v1/documents", {"action": "thumbnail", "path": self.bracket, "png": png})[1]["documents"]
         self.assertEqual(self.http("GET", f"/api/v1/documents/{entry['id']}/thumbnail"), (200, base64.b64decode(png)))
-        # The home's Open, and the person's answer on the app menu's Share anonymous usage data: the CAD app's own.
+        # The home's Open, and the person's answer on Settings' Telemetry: the CAD app's own.
         with mock.patch.object(FilePicker, "choose", return_value=self.loose):
             self.assertEqual(self.http("POST", "/api/v1/local/pick", {}), (200, {"path": self.loose.replace(os.sep, "/")}))
         with mock.patch.object(self.server.analytics, "choose", return_value={}) as answered:

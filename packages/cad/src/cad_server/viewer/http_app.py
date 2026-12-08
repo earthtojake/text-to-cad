@@ -687,7 +687,7 @@ class CadApp:
                     or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
-                raise ApiError(409, "this server keeps no usage stats", "change it in the app menu of CAD's page in your browser")
+                raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
             share = telemetry["share"]
         return self.settings(share)
 
@@ -1391,7 +1391,7 @@ class CadApp:
     # --- usage stats (telemetry) --------------------------------------------
 
     def _consent(self, share=None) -> dict:
-        """The app menu's Share anonymous usage data toggle: whether usage stats are shared (``share``,
+        """Settings' Telemetry switch: whether usage stats are shared (``share``,
         the key a change names too) and why, and, from the person's click, their answer, which changes it whenever. Nothing asks: telemetry is on by default once a
         ``cadgen`` command has said so (``cad_server/analytics.py``)."""
         from cad_server.analytics import PRIVACY_URL

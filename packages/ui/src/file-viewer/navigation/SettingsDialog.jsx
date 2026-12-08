@@ -27,8 +27,8 @@ const SECTION_CLASS = "flex min-h-[calc(var(--cad-control)+4px)] w-full shrink-0
   + "hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/45 aria-selected:bg-accent [&_svg]:size-glyph-sm [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
 /**
- * Settings: the person's own settings, as one large dialog (`docs/viewer-ux.md`, "Settings"), opened from the app
- * menu (`AppMenu.jsx`), which hands it `open` and `onOpenChange` and gets the focus back (`returnFocus`, the logo) as it
+ * Settings: the person's own settings, as one large dialog (`docs/viewer-ux.md`, "Settings"), opened by the navbar's
+ * cog (`SettingsButton.jsx`), which hands it `open` and `onOpenChange` and gets the focus back (`returnFocus`) as it
  * closes. Its header is the title and its X; at its left a search, then the sections (`settingsSections.js`), a hairline
  * between their groups, the one shown on a soft fill; at its right the section's name and its rows, each a label, one
  * muted sentence and one control. A change is made, and kept, as it is made: there is no OK, Apply or Cancel. The
@@ -90,7 +90,7 @@ function SettingsCard({ menu, returnFocus }) {
       event.preventDefault();
       if (mobile) paneRef.current?.closest("[role=dialog]")?.focus(); else searchRef.current?.focus();
     }}
-    // It gives the focus back to what opened it (the logo), as a menu does: it has no trigger of its own to hand it to.
+    // It gives the focus back to what opened it (the cog), as a menu does.
     onCloseAutoFocus={event => { if (!returnFocus?.current) return; event.preventDefault(); returnFocus.current.focus({ preventScroll: true }); }}
     onEscapeKeyDown={event => { if (searching && document.activeElement === searchRef.current) { event.preventDefault(); setQuery(""); } }}>
     <div className="flex h-[calc(var(--cad-control)+20px)] shrink-0 items-center justify-between gap-2 border-b border-border pr-2.5 pl-4">

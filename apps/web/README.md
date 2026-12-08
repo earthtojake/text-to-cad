@@ -469,7 +469,7 @@ person is shown nothing new, and nothing shows while the engine is gone.
 ### Usage stats (telemetry)
 
 The server's usage stats (`cad_server/analytics.py`) are on by default once a `cad` command has said
-so, once, in its output; nothing in the Viewer asks. **Telemetry** in the app menu turns
+so, once, in its output; nothing in the Viewer asks. **Telemetry** in Settings (the navbar's cog) turns
 them off or on, and the answer is kept in the user's state directory, so one answer counts for
 both apps. The page reads and answers it through the CAD client (`consent`, `/api/v1/settings`' `telemetry`),
 and reports a person touching the page (at most every 2 s) to `/api/v1/local/activity`; a
@@ -514,10 +514,11 @@ and the web stay consistent without host-specific copies of those controls.
 The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
 left the logo (the C mark, on the home and over a file alike), which opens the app menu, then the open file's name (no glyph),
-which opens the name menu (Models and Files), with its ⋯ (Export, over a file that writes formats). The app menu holds Back to home (the home), the
-person's settings (Language — Automatic or a named language —, Telemetry, Theme), Send feedback (a new issue titled "Feedback: "),
-GitHub, Discord and, in gray, the version (a link to its release notes) and "Made by @…"
-(X), as in the CAD app, over a file and on the home alike.
+which opens the name menu (Models and Files), with its ⋯ (Export, over a file that writes formats). The app menu holds Back to home (the home),
+Send feedback (a new issue titled "Feedback: "), GitHub and Discord. At the right, Donate and Discord (each with an X that hides it) and
+the Settings cog, which opens the person's settings (Theme and the model view's, Language — Automatic or a named language —, Telemetry,
+which community buttons show, and the version, a link to its release notes, and "Made by @…"), as in the CAD app, over a file and on the
+home alike.
 Its first control, before the logo, is the panel's toggle; at its right end the view portals its own Display (the
 plain cube) and a 3D file's or a board's Preview;
 in Preview the navbar gives way to Preview's own bar. This host
@@ -547,7 +548,7 @@ beside the server's description (`main.tsx`), into the client's catalog, so its 
 server says it in time; the paint never waits for it, and until the catalog answers the name's place is empty and the
 title "text-to-cad". Moving between documents, the name is the home's card's, or the one a document had when it
 was shown before, until the catalog's; a file opened by its path and not found is named by its path's last segment.
-Appearance (System, Light, Dark) is the app menu's Theme row, the tab's choice (`colorScheme`,
+Appearance (System, Light, Dark) is Settings' Theme, the tab's choice (`colorScheme`,
 over a file and on the home); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
 app's, exported alongside the docs brand assets. See

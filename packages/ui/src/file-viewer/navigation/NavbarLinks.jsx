@@ -8,7 +8,7 @@ import { issueUrl } from "./links.js";
 /**
  * The host's links (`ViewerHost.links`, built by `viewerLinks` in `links.js`), as the viewer shows
  * them. The app menu (`AppMenu.jsx`) holds Send feedback (`feedbackUrl`), GitHub and Discord (`useOutwardLinks`);
- * Settings' About (`SettingsDialog.jsx`) the version (its release notes) and "Made by @…" (`MadeBy`, the host's X
+ * Settings' About (`settingsSections.js`) the version (its release notes) and "Made by @…" (the host's X
  * account); the navbar's own buttons Donate and Discord (`CommunityButtons.jsx`), over a file and on the home alike. Every link opens the host's way: a page that can open one itself follows an ordinary link to a new tab; a page in a
  * frame that cannot hands it to `links.open` (the host's own browser).
  */
@@ -59,16 +59,4 @@ export function useOutwardLinks(links, platform) {
     github: link("github", "GitHub", links?.github, GitHubMark),
     discord: link("discord", "Discord", links?.discord, DiscordMark),
   };
-}
-
-/**
- * Who made it: "Made by @handle", the host's X account, in Settings' About.
- * @param {{ links: import("../../host/types.js").ViewerLinks, onError?: (error: Error) => void }} props
- */
-export function MadeBy({ links, onError }) {
-  const { t } = useI18n();
-  const follow = useFollow(links, onError);
-  const handle = String(links.x || "").replace(/\/+$/, "").split("/").pop();
-  if (!links.x || !handle) return null;
-  return <a href={links.x} target="_blank" rel="noreferrer" onClick={follow} className="text-muted-foreground underline-offset-2 outline-none hover:text-foreground hover:underline focus-visible:text-foreground focus-visible:underline" data-link="made-by">{t("menu.madeBy", { handle })}</a>;
 }

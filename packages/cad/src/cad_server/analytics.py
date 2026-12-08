@@ -494,8 +494,8 @@ FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "d
 # receiver's ``CONTROLS``): the strip's tools and Preview, each a mode that stays on (Explode and Clip, popovers
 # from their tiles, a use each time one opens), their modes and settings,
 # Display's and Preview's settings, the routines and Position, the sidebar's sections and trees, a part's menu,
-# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its name menu's Models and Files, its Donate and Discord) and app menu's
-# items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
+# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its name menu's Models and Files, its Donate, Discord
+# and Settings), the app menu's and Settings' items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
 # mode's name) only where it is one.
 CONTROLS = frozenset({
     # Draw is Pencil and Shapes as one tool ("draw"); "pencil" and "shapes" are older releases'.
@@ -991,7 +991,7 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
 
 def choose(share: bool, *, by: str, path: Path | None = None,
            forget: Callable[[str], bool] | None = None) -> dict[str, Any]:
-    """Keep the person's choice (``_choose``): the app menu's switch, ``cad telemetry off``. Given ``forget`` (a
+    """Keep the person's choice (``_choose``): Settings' Telemetry switch, ``cad telemetry off``. Given ``forget`` (a
     person at a terminal waits for it), the deletion a no owes is asked for there and then."""
     return _choose(share, by=by, path=path, forget=forget)
 

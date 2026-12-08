@@ -362,7 +362,7 @@ with their size, and the person deletes them once no such release is left.
 
 `analytics.py` describes each batch by the release that counted it and `app`, the agent app that ran it,
 detected (the MCP handshake's client name, else the markers an app sets in its shell, else `unknown`). A
-no, wherever it is said (`cad telemetry off`, the app menu's switch), is kept in the settings and asks the
+no, wherever it is said (`cad telemetry off`, Settings' Telemetry switch), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
 
 **A run of `cad plugin install` is counted as it ends** (`cli/plugin.py`'s `_count`,

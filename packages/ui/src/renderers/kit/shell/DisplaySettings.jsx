@@ -25,7 +25,7 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  * (`usage/controls.js`) is the group's `onChange`'s.
  */
 
-// The Background's icons, the app menu's Theme's own: the screen, the sun and the moon.
+// The Background's icons, Settings' Theme's own: the screen, the sun and the moon.
 const BACKGROUND_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 // Which section each group stands in: the file's own (kept with its view, in this tab), then the person's, the same in
 // every file and every CAD view (kept in their settings): the Background, the Navigation and Show grid, in that order.

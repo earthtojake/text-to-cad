@@ -271,7 +271,7 @@ export default {
   "consent.shareUsageEnvironment": "Telemetri (ortamınız tarafından ayarlanmış)",
   "consent.telemetryInfo": "text-to-cad'ın geliştirilmesine yardımcı olan anonim kullanım verileri ve çökme raporları. İstemleriniz, modelleriniz ve dosyalarınız hiçbir zaman gönderilmez.",
 
-  // The colour schemes (the app menu's Theme, the web home's appearance button).
+  // The colour schemes (Settings' Theme).
   "appearance.system": "Sistem",
   "appearance.light": "Açık",
   "appearance.dark": "Koyu",

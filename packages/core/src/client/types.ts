@@ -299,7 +299,7 @@ export interface CadWorkspaceService {
   openInApps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
   /** Open one of the document's files (`target`, from `openInApps`) in one of its apps, or `"default"`, the OS's own (`POST /api/v1/local/open`). */
   openIn(id: string, target: string, app: string): Promise<void>;
-  /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
+  /** Whether the person's usage stats are sent; with `share`, their answer (Settings' Telemetry switch). */
   consent(share?: boolean): Promise<CadConsent>;
   /** The model area's Background, the person's for every CAD view: System (the default: the app's theme), Light or Dark. */
   background: PersonSetting<ViewportBackground>;

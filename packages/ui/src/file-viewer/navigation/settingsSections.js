@@ -30,7 +30,7 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 
 /**
  * Settings' sections, in their list's groups: what the person sees (Appearance, Language), what leaves the computer and
- * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the app menu:
+ * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
  * `colorScheme` (Theme, the tab's), `display` (the person's Background, Navigation and Show grid: `ViewerHost`'s, the
  * Display card's second section), `language`, `appSettings` (the host's switches: Telemetry), `community` (whether
  * the navbar shows Donate and Discord: `ViewerHost.community`, a row only where `links` has that link) and `links`.

@@ -27,7 +27,7 @@ function everything() {
   return { menu, calls };
 }
 
-// The dialog as the app menu holds it: open while asked, the focus back on what opened it as it closes.
+// The dialog as the navbar's cog holds it: open while asked, the focus back on what opened it as it closes.
 function Opener({ menu }: { menu: object }) {
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);

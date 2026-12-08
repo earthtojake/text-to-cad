@@ -95,10 +95,10 @@ bar in its place and gives it back as it closes. Over a file, left to right:
 - the text-to-cad "C" logo (named Menu, with no chevron; the same 16px mark over the home),
   which opens the app menu
   (`navigation/AppMenu.jsx`): Back to home where the host has a home
-  (`navigation.home`), the person's settings (`appSettings`), Send feedback, GitHub,
-  Discord and, in gray, the version and who made it. FileViewer builds it from
-  `host.links`, `appSettings` and `environment.platform`. A host with no home has the
-  logo and the menu too, without Back to home;
+  (`navigation.home`), then Send feedback, GitHub and Discord. FileViewer builds it from
+  `host.links` and `environment.platform`. A host with no home has the
+  logo and the menu too, without Back to home. The person's settings are not here: the
+  navbar's Settings cog, at the right, opens them;
 - Back and Forward, where the host keeps the view's own history (`history`, a
   `ViewerHistory`: the CAD app's views; a browser's page has its own and hands none): two
   arrows, each there always and disabled where it has nowhere to go;

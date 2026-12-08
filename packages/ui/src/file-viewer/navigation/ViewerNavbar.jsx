@@ -17,6 +17,7 @@ import { useViewerMobile } from "../responsive.js";
 
 import { AppMenu } from "./AppMenu.jsx";
 import { CommunityButtons } from "./CommunityButtons.jsx";
+import { SettingsButton } from "./SettingsButton.jsx";
 import { OpenInMark } from "./appMarks.jsx";
 import { openInMenu } from "./entry-menu.js";
 import { FolderExplorer } from "./FolderExplorer.jsx";
@@ -32,12 +33,12 @@ const TAB_CONTROLS = Object.freeze({ models: "models", files: "explorer" });
 /**
  * The row above a file and above the host's home, in every host: the same row whatever is open, so a
  * person finds each control in the same place. Over the home it has only the logo (its menu without
- * Back to home), Back and Forward, Donate and Discord and the host's actions. Preview hides it, drawing its own bar in its
+ * Back to home), Back and Forward, Donate, Discord and Settings, and the host's actions. Preview hides it, drawing its own bar in its
  * place, and a compact view (an offscreen picture) has none.
  *
  * Left, in this order: the panel's toggle, over a file with a panel (below); the text-to-cad logo (the C mark, over the home and over a document
  * alike), which opens the app's menu (`AppMenu`: Back to home
- * where the host has a home, then Settings, the person's own in a dialog, then feedback and links); Back and Forward,
+ * where the host has a home, then feedback and links); Back and Forward,
  * where the host keeps the view's own history (`history`), on a desktop's row alone (a phone's has
  * no room for them); the open document's name, which opens the name menu (Models, the host's library's models, and Files, the explorer)
  * where the view can show another; and the ⋯ menu of what can be done with the document: Copy path,
@@ -49,14 +50,13 @@ const TAB_CONTROLS = Object.freeze({ models: "models", files: "explorer" });
  * open or shut, its tooltip naming its key, its icon on the panel's inset (`--panel-inset`, 16px), the line every
  * text and control in the panel beside it stands on.
  *
- * Right, only what a host or a file adds, in this order: first, the project's Donate and Discord buttons
- * (`CommunityButtons`, each where the host links to it and the person has not hidden it), over a file and the home
- * alike; the file's own actions (the viewer's
- * one: a dismissed alert's icon, which brings its card back); the view's own controls, Display (the plain cube) then,
- * where the view has it, Preview, which the view on screen portals into the row's view slot (`../navbarSlots.js`);
- * the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the host's update button
- * while its install is behind or an update is underway or failed (`update`, the blue `UpdateButton` from `@cad/ui/update`).
- * The colour scheme is Settings', opened from the app menu.
+ * Right, left to right: the file's own actions, where it has one (the viewer's one: a dismissed alert's icon, which
+ * brings its card back); the project's Donate and Discord buttons (`CommunityButtons`, each where the host links to it
+ * and the person has not hidden it); Settings (`SettingsButton`: the cog, the one way into the person's settings);
+ * the view's own controls, Display (the plain cube) then, where the view has it, Preview, which the view on screen
+ * portals into the row's view slot (`../navbarSlots.js`); the host's own actions (`actions`: the CAD app's Full size,
+ * inline); last, outermost, the host's update button while its install is behind or an update is underway or failed
+ * (`update`, the blue `UpdateButton` from `@cad/ui/update`). Over the home the same, without the view's controls.
  *
  * Nothing here is drawn for its own sake: a control appears only where it does something.
  */
@@ -270,12 +270,12 @@ const HOME_ROW_STYLE = Object.freeze({ containerType: "inline-size", containerNa
 /**
  * Where Home's controls stand on the row: on the grid's column, so the logo's mark (and Back and Forward after it), then
  * "Recent" and its count, start over the grid's first tile, as the logo precedes the file's name on a file's page, and
- * the search and Open end over its last tile. The trailing controls -- the host's actions and, outermost, the update
- * button -- keep the row's right end, as on a file's page, so the update button is always the navbar's top-right
+ * the search and Open end over its last tile. The trailing controls -- Donate and Discord, Settings, the host's actions
+ * and, outermost, the update button -- keep the row's right end, as on a file's page, so the update button is always the navbar's top-right
  * corner. The row's background stays full width: the left inset is the row's padding (the logo stays the row's first
  * child, the one button over the home and every file), the right one the home's own controls' margin, short of the
  * trailing controls. In a pane narrower than the column they meet the row's own padding, as on a file's page.
- * Measured whenever the row changes size.
+ * Measured whenever the row or the trailing controls change size (a community button hidden, the update shown).
  */
 function useHomeColumn(header, trail, on) {
   const [insets, setInsets] = useState(null);
@@ -375,7 +375,7 @@ export function ViewerNavbar({ onHome: goHome, menu = null, history = null, file
     {/* The panel's toggle first, where the file has a panel (the home has none), then the logo, edge to edge. Its icon
         stands on the panel's inset, 16px in: the row's 8px, 2px here and its 28px tile's own 6px round its 16px icon. */}
     {file && panels?.left ? <span className="ml-0.5 flex shrink-0 items-center"><PanelToggleButton toggle={panels.left} /></span> : null}
-    {onHome || menu ? <LogoMenu onHome={onHome} menu={menu} /> : null}
+    {onHome || menu?.links ? <LogoMenu onHome={onHome} menu={menu} /> : null}
     {/* A phone's row has no room for them: Back and Forward are a desktop's alone. */}
     {history && !mobile ? <HistoryButtons viewHistory={history} /> : null}
     {file ? <span className="flex min-w-0 items-center">
@@ -399,8 +399,9 @@ export function ViewerNavbar({ onHome: goHome, menu = null, history = null, file
         <div ref={homeSlots.right} className="flex shrink-0 items-center gap-2" data-navbar-home-right="" />
       </div> : null}
       <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
-        <CommunityButtons links={menu?.links} community={menu?.community} />
         {trailing}
+        <CommunityButtons links={menu?.links} community={menu?.community} />
+        {menu ? <SettingsButton menu={menu} /> : null}
         {/* The view's settings, the view's own (Display, then Preview where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
         {file && viewSlot ? <div ref={viewSlot} className="flex shrink-0 items-center gap-0.5 empty:hidden" data-navbar-view="" /> : null}

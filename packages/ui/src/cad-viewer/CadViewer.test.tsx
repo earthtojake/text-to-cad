@@ -201,12 +201,12 @@ test('a model document on screen is pictured by its id once it settles, once per
   await vi.waitFor(() => expect(kept).toEqual([['build 1', id], ['build 2', id]]));
 });
 
-test("the person's settings and the host's links go to the app menu over every file and the home; the home has no links of its own", async () => {
+test("the person's settings and the host's links go to the navbar (Settings, the app menu) over every file and the home; the home has no links of its own", async () => {
   const client = cadClient();
   const appSettings = [{ id: 'analytics', label: 'Share anonymous usage data', checked: false, onCheckedChange: () => {} }];
   render(<CadViewer client={client as never} host={ports(client, { links: viewerLinks({ version: '0.7.4' }) })} tabStore={createTabStore(memoryTabRecord())}
     live={createLiveRegistry()} file="/models/parts/a.step" library={library} appSettings={appSettings} onShow={() => {}} />);
-  // FileViewer's navbar logo opens them (its own suite).
+  // FileViewer's navbar holds them: its cog opens Settings, its logo the app menu (its own suite).
   expect(props().appSettings).toBe(appSettings);
   expect(props().host.links).toEqual(expect.objectContaining({ version: '0.7.4' }));
   const home = render(props().presentation!.home as ReactElement);

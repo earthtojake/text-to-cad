@@ -138,8 +138,8 @@ it('draws the navbar over every file, named by its name, and over the home with 
   expect(navbar()).toBeNull();
   cleanup();
   // The home has the same navbar: the logo's menu, Back and Forward where the host keeps the view's
-  // history, Donate and Discord where the host links to them, and the host's actions, as over a file; no file, no box
-  // for view controls.
+  // history, Donate and Discord where the host links to them, Settings, and the host's actions, as over a file; no
+  // file, no box for view controls.
   const back = vi.fn();
   open({ host: { ...host, links: viewerLinks({ version: '0.7.4' }), navigation: { openFile() {}, home() {} } }, file: null,
     history: { canGoBack: true, canGoForward: false, back, forward() {} },
@@ -147,7 +147,7 @@ it('draws the navbar over every file, named by its name, and over the home with 
     presentation: { home: <p>home</p> } } as any);
   await screen.findByText('home');
   expect([labels(), document.querySelector('[data-file-name]'), document.querySelector('[data-navbar-view]')])
-    .toEqual([['Menu', 'Back', 'Forward', 'Donate', 'Discord', 'Full size'], null, null]);
+    .toEqual([['Menu', 'Back', 'Forward', 'Donate', 'Discord', 'Settings', 'Full size'], null, null]);
   expect((screen.getByRole('button', { name: 'Forward' }) as HTMLButtonElement).disabled).toBe(true);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Back' }));
   expect(back).toHaveBeenCalledOnce();
@@ -309,17 +309,17 @@ it('draws Back and Forward between the logo and the file\'s name where the host 
   rect.mockRestore();
 });
 
-it('opens the app menu from the logo: Back to home where the host has a home, Settings and the host\'s links; its ⋯ offers what the host can do with the file', async () => {
+it('opens the app menu from the logo: Back to home where the host has a home and the host\'s links; its ⋯ offers what the host can do with the file', async () => {
   const user = userEvent.setup({ skipHover: true });
   const home = vi.fn();
   const perform = { 'copy-path': vi.fn(), reveal: vi.fn() };
   const links = viewerLinks({ version: '0.7.4', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x' });
   open({ host: { ...host, links, environment: { colorScheme: 'light', platform: 'win32' }, navigation: { openFile() {}, home }, fileActions: { platform: 'win32', perform } } } as any);
   await screen.findByText('shown');
-  expect(labels()).toEqual(['Menu', 'File actions', 'Donate', 'Discord']);
+  expect(labels()).toEqual(['Menu', 'File actions', 'Donate', 'Discord', 'Settings']);
   await user.click(screen.getByRole('button', { name: 'Menu' }));
   const menu = document.querySelector('[data-app-menu]')!;
-  expect([...menu.querySelectorAll('[role^="menuitem"]')].map(item => item.textContent)).toEqual(['Back to home', 'Settings', 'Send feedback', 'GitHub', 'Discord']);
+  expect([...menu.querySelectorAll('[role^="menuitem"]')].map(item => item.textContent)).toEqual(['Back to home', 'Send feedback', 'GitHub', 'Discord']);
   // Send feedback: a new issue on the project's tracker, begun "Feedback: ", for the person to
   // finish, naming the version and the platform; no label: the project has none for feedback.
   const feedback = new URL(screen.getByRole('menuitem', { name: 'Send feedback' }).getAttribute('href')!);
@@ -346,7 +346,7 @@ it('opens the app menu from the logo: Back to home where the host has a home, Se
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy path']);
 });
 
-it('Settings, from the app menu, holds the person\'s settings the file viewer is handed: Theme, the host\'s Background, Navigation and Show grid, Language, Telemetry, Community and the version', async () => {
+it('Settings, the navbar\'s cog, holds the person\'s settings the file viewer is handed: Theme, the host\'s Background, Navigation and Show grid, Language, Telemetry, Community and the version', async () => {
   const user = userEvent.setup({ skipHover: true });
   const theme = vi.fn(), share = vi.fn(), grid = vi.fn(), discord = vi.fn();
   let background = 'system';
@@ -358,8 +358,7 @@ it('Settings, from the app menu, holds the person\'s settings the file viewer is
     appSettings: [{ id: 'analytics', label: 'Share anonymous usage data', checked: true, onCheckedChange: share }] } as any);
   await screen.findByText('shown');
   // The view reads in the language the host names (`environment.locale`): Settings too.
-  await user.click(screen.getByRole('button', { name: 'メニュー' }));
-  await user.click(screen.getByRole('menuitem', { name: '設定' }));
+  await user.click(screen.getByRole('button', { name: '設定' }));
   const dialog = await screen.findByRole('dialog', { name: '設定' });
   expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['外観', '言語', 'プライバシー', 'コミュニティ', '情報']);
   expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['theme', 'background', 'grid']);
@@ -378,7 +377,7 @@ it('Settings, from the app menu, holds the person\'s settings the file viewer is
     .toEqual([[['dark']], [['light']], [[false]], [[false]], [[false]]]);
 });
 
-it('draws Donate and Discord at the start of the navbar\'s right end over a file and the home; a button\'s X hides it for the host to keep', async () => {
+it('draws the navbar\'s right end in its order over a file and the home: the file\'s actions, Donate, Discord, Settings, the view\'s, the host\'s; a button\'s X hides it for the host to keep', async () => {
   const user = userEvent.setup({ skipHover: true });
   let discord = true;
   const hide = vi.fn((value: boolean) => { discord = value; });
@@ -388,15 +387,15 @@ it('draws Donate and Discord at the start of the navbar\'s right end over a file
     navbarActions={<button type="button" aria-label="Full size" />} presentation={{ home: <p>home</p> } as any} />;
   const { rerender } = render(view(FILE));
   await screen.findByText('shown');
-  const right = () => [...navbar()!.lastElementChild!.querySelectorAll('[data-community], [aria-label="Full size"]')]
-    .map(node => node.getAttribute('data-community') ?? node.getAttribute('aria-label'));
-  expect(right()).toEqual(['donate', 'discord', 'Full size']);
+  const right = () => [...navbar()!.lastElementChild!.querySelectorAll('[data-community], [data-navbar-settings], [data-navbar-view], [aria-label="Full size"]')]
+    .map(node => node.getAttribute('data-community') ?? node.getAttribute('aria-label') ?? 'view');
+  expect(right()).toEqual(['donate', 'discord', 'Settings', 'view', 'Full size']);
   rerender(view(null));
   await screen.findByText('home');
-  expect(right()).toEqual(['donate', 'discord', 'Full size']);
+  expect(right()).toEqual(['donate', 'discord', 'Settings', 'Full size']);
   await user.click(screen.getByRole('button', { name: 'Hide the Discord button' }));
   rerender(view(null));
-  expect([hide.mock.calls, right()]).toEqual([[[false]], ['donate', 'Full size']]);
+  expect([hide.mock.calls, right()]).toEqual([[[false]], ['donate', 'Settings', 'Full size']]);
 });
 
 it('opens the explorer from the file\'s name where the host\'s files can be browsed, and a pick there is shown through the host', async () => {

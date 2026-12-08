@@ -32,7 +32,7 @@ the phone's. Every primitive and shared class reads them; script that counts pix
 
 | Token (Tailwind) | Desktop | Phone | What uses it |
 | --- | --- | --- | --- |
-| `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons, panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields |
+| `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons (the Settings cog, Donate and Discord), panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields, a segmented control's options, the scale's text button (`Button size="control"`) |
 | `--cad-icon-button` (`size-icon-button`) | 24 | 36 | small icon buttons (a card's X), a settings card's controls, the `xs` button |
 | `--cad-row` (`min-h-row`), `--cad-row-sm` | 28, 24 | 36 | menu and dropdown items, the panel's tree rows; the explorer's rows |
 | `--cad-chip` (`h-chip`) | 20 | 28 | chips |
@@ -58,7 +58,7 @@ holds.
 
 | Step | Desktop | Phone | Used for |
 | --- | --- | --- | --- |
-| `text-tiny` | 11/16 | 13/18 | tooltips, key hints, small metadata (the zoom's percentage, the app menu's version, the Home's ages) |
+| `text-tiny` | 11/16 | 13/18 | tooltips, key hints, small metadata (the zoom's percentage, the Home's ages) |
 | `text-xs` | 12/16 | 14/20 | Quick Edit's bar and chips, sub-toolbars, the update status, every menu, list and context menu, toasts |
 | `text-ui` | 13/20 | 15/20 | the navbar and file name, dialogs, the Home, Quick Edit's note, the loading line, status screens; `text-sm` and `text-base` are aliases |
 | `text-heading` | 15/20, 600 | 17/22, 600 | the one heading: the Home's without a navbar, its welcome title, the CAD app's notice |
@@ -125,7 +125,7 @@ Only the rule under the panel's tabs and a menu's separators run full width. A s
 
 ## Colour
 
-The app's theme (System, Light or Dark, from the app menu) colours the chrome. The viewport's scheme (Display's
+The app's theme (System, Light or Dark, Settings' Theme) colours the chrome. The viewport's scheme (Display's
 Background) colours the picture and what belongs to it.
 
 ### The palette
@@ -148,6 +148,7 @@ blue-grey in dark, over a canvas a step deeper in each.
 | `--brand-text`, `--brand-icon` | #2a6fd0, #2f7de0 | #6aaeff | a search's match; the tool in hand's glyph, the changed dot |
 | `--brand-subtle` | the brand 18% into the background | 22% | a selected row |
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
+| `--donate`, `--discord` | #ff5e5b, #5865f2 | #ff5e5b, #5865f2 | the navbar's Donate (Ko-fi's red) and Discord (Discord's blurple), under white words and glyphs |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
   selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's chosen layout and its focused
@@ -159,8 +160,15 @@ blue-grey in dark, over a canvas a step deeper in each.
   `--brand`); its glyph is a download arrow, or a restart arrow where a release is installed and
   only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
-- **A link in the chrome** (the app menu's version, "Made by") is muted `text-tiny` that turns the foreground and
-  underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
+- **Other services' colours, once**: the navbar's Donate and Discord (`CommunityButtons.jsx`) are filled in their
+  services' own marks' colours, `--donate` (Ko-fi's red) and `--discord` (Discord's blurple), the same in both themes,
+  their words and glyphs white; their hover and their X's a black wash (10%, 15%) over the fill. They are the one
+  exception to "never a button's fill": they are other services' marks, not the chrome's, and a person knows them by
+  their colours. White on Discord's blurple is 4.6:1; on Ko-fi's red it is 3:1, enough for its medium-weight words and
+  its glyph beside a mark that says what it is, as Ko-fi's own buttons are. No other control takes these colours.
+- **A link in the chrome** is muted `text-tiny` that turns the foreground and underlined under the pointer or
+  keyboard focus; a link out from a row of Settings is an outline button (`Button size="control"`), its words and a ↗.
+  A slider's colours are its own `--slider-*` tokens.
 - **One blue, in three strengths, for the chrome and the model alike.** What is focused, picked or in hand is blue,
   and every blue that says so is one of these; nothing else is blue but the logo and what a file draws in its own
   colours (a board's layers, a render look's lights and palettes, the X/Y/Z axes, the measurements' series).
@@ -256,7 +264,8 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
    whole view and over the docked panel where they meet; and the panel's peek over all of them (`z-40`).
 3. **The top layer** (`data-view-top-layer`, `z-50`): the strip, its rows, the tool stack and Quick Edit.
 4. **The Display card**, on the same z and drawn after it (`SETTINGS_CARD_LAYER_CLASS`), over the strip and corner.
-5. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs and sheets.
+5. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs (Settings among
+   them) and sheets.
 
 ### Motion
 
@@ -311,6 +320,7 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 | A number a slider sets | `SliderField` | `kit/inspector/SliderField.jsx` |
 | A number with no range | `FileSheetNumberProperty` | `kit/inspector/FileSheet.js` |
 | On or off | `Switch` | `primitives/switch.jsx` |
+| One of a few ways to show the same thing (Settings' Theme, Background and Navigation) | `SegmentedControl` | `primitives/segmented-control.jsx` |
 | A chip | `Badge`, as `ReferenceChips` draws it | `kit/tools/quick-edit/ReferenceChips.jsx` |
 | Settings over the view | `SettingsCard` | `kit/view-settings/SettingsCard.jsx` |
 | A tab's Reset and Save | `PanelActions` | `kit/inspector/PanelActions.jsx` |
@@ -320,6 +330,8 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 | Loading | `LoadingStep`, over `Progress` | `loading/LoadingStep.jsx` |
 | A status screen | `EmptyState` with a `StatusAction` | `file-viewer/navigation/EmptyState.jsx` |
 | A dialog, a sheet | `Dialog` or `AlertDialog`; `Sheet` | `primitives/dialog.jsx`, `primitives/sheet.jsx` |
+| The person's settings, and the navbar's way in | `SettingsDialog`, its rows `settingsSections.js`; `SettingsButton` | `file-viewer/navigation/` |
+| The navbar's Donate and Discord | `CommunityButtons` | `file-viewer/navigation/CommunityButtons.jsx` |
 
 - **Label and value.** A control's label is `FieldLabel`: muted, regular, the size of where it stands, truncating.
   Its value is the foreground. No control styles its own label. Why: Figma's rule; the eye finds values by colour.
@@ -339,6 +351,9 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | The tool in hand | `ToolbarButton active` | the neutral pressed fill (dark: the foreground at 16%), its glyph `--brand-icon`, no hint |
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
 | Navbar items (logo, Back, Forward, the name, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; Display and Preview a 16px muted glyph |
+| The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
+| The navbar's Donate and Discord | `CommunityButtons` | the control tall, `rounded-md`, filled `--donate` or `--discord`; a glyph (14px) and `text-xs` medium words in white, `--cad-pad` in, then an X (the icon button, white at 80%) 2px from its end; a phone's is the glyph alone, the control square, no X |
+| A link out from a row of Settings | `Button variant="outline" size="control"` | the control tall, `--cad-pad` in at each side, `text-ui` at regular weight, its words and a ↗ (the glyph token) |
 | A tab's actions | `PANEL_ACTION_CLASS` | the control tall, 8px in, regular weight; Reset ghost, Save `default` while it can save |
 | A status screen's action; the Home's Open | `StatusAction`; `Button variant="outline"` | outline, the control tall, `text-ui` at regular weight (Open with a 16px FolderOpen), never a filled primary |
 | Quick Edit's actions | `Button`, `size-control` | square and icon only, 4px apart; the rightmost `default`, the others `secondary` |
@@ -450,9 +465,19 @@ the playback scrubber import the slider primitive. Why: no site brings its own s
 - **On or off is a `Switch`**: shadcn's, 24 × 14 (36 × 20 on a phone), the primary colour when on and the muted
   foreground at 35% when off, at its row's right end. **A section that turns on and off carries its switch on its
   heading row** and folds to the heading alone while off (Preview's Orbit and Floor).
-- **In a menu, on or off is a checkbox item**: a tick at the right, the menu kept open. The app menu's host settings
-  draw a 14px box at their row's right end, filled with the primary colour while on.
+- **In a menu, on or off is a checkbox item**: a tick at the right, the menu kept open. Settings' on/off rows
+  (Telemetry, Show Donate button, Show Discord button, Show grid) are switches at their row's right end.
 - `Checkbox` (`primitives/checkbox.jsx`) is shadcn's box at `--cad-check`; no viewer surface draws one today.
+
+### The segmented control
+
+- **A segmented control** (`SegmentedControl`) is one choice of a few ways to show the same thing, side by side on one
+  muted track (`bg-muted`), the chosen one raised on it (the page's colour and `shadow-xs`; in dark, the accent). Each
+  option is a toggle (`aria-pressed`) the control tall, its face drawn 2px in, so the track shows 2px round the faces
+  and 4px between them, and its corners are a face's (`rounded-control`) + 2. An icon option is the control + 4 wide,
+  its glyph the glyph token. The group is one Tab stop, on the chosen option; ← and → (Home, End) choose the neighbour
+  and wrap, and pressing the chosen one does nothing. Settings' Theme, Background and Navigation use it. Why: System, Light and
+  Dark are one choice, and three loose tiles read as three.
 
 ### Chips
 
@@ -519,6 +544,17 @@ with one).
 - **Dialogs** are shadcn's `Dialog` and `AlertDialog` as shipped, on `text-ui`: one centred card, at most 28rem and
   1rem in from the window's sides, 24px in, `rounded-lg`, over a black overlay at 50%. A dialog has no corner X; it
   closes by its own buttons, Escape or a press outside. The viewer's are What's new and the Home's Delete.
+- **Settings** (`file-viewer/navigation/SettingsDialog.jsx`, opened by the navbar's cog) is the one large dialog: the
+  same `Dialog`, 85% of the window each way at most 60rem by 44rem (a phone's the whole window, square), no padding of
+  its own. A header the control + 20 tall, the title at `text-heading` and an X (the icon button: the control square,
+  a muted glyph) over a hairline. At its left a column (a quarter, 13rem to 16rem) under a hairline at its right: the
+  search (`Input`), then the sections as rows the control + 4 tall, a glyph and a name, the one shown on the accent
+  fill, a hairline between their groups; no uppercase heading. At its right a `ScrollArea`: the section's name at
+  `text-heading` (medium), its sub-headings muted at medium weight, then its rows: the control + 24 tall at least, a
+  label over a muted `text-xs` sentence at the left and ONE control at the right (`Switch`, `SegmentedControl`,
+  `ValueDropdown`, or an outline button for a link out), a hairline under each but the last. No footer. Why a dialog:
+  what is visited rarely and holds sections, sentences and a search does not fit a menu, and a dialog's focus trap and
+  Escape are the platform's.
 - **Sheets** are shadcn's `Sheet`: three quarters of the window wide, at most 20rem. The phone's panel is one, 85%
   wide, with no scrim (its overlay is clear, so a press beside it closes it and reaches nothing under it), sliding with
   the peek's timings and closed by a 48px swipe towards its edge ([A phone](viewer-ux.md#a-phone)).
@@ -591,6 +627,9 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "the type scale and the strip's proportions, as drawn" | the 40px strip of 28px tiles, the 32px head with its rule under the strip, panel and menu text 12/16, the navbar 13/20, a tooltip 11/16 |
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
 | … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
+| `file-viewer/navigation/SettingsDialog.test.tsx`, `SettingsButton.test.tsx` | Settings' sections and their groups, a row only where the host keeps its setting, one control a row and each writing its setting, the search by label and sentence (Enter, Escape), the sections' keys, the focus held and given back to the cog, a phone's whole-window card; the cog's name, hint and open state |
+| `file-viewer/navigation/CommunityButtons.test.tsx` | Donate and Discord where the host links to them and the person shows them, their fills, a press following the link the host's way, the X hiding one, a phone's glyph-only square with no X |
+| `primitives/segmented-control.test.tsx` | the segmented control's pressed state, its one Tab stop and its keys, and its measures from the scale's tokens |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |
 

@@ -27,7 +27,7 @@ export interface ViewReporter {
  * One view: the shared viewer over this host — the model a launch names, by its absolute path,
  * or with none, the home (the library, and Open) — under the navbar: its logo and
  * app menu, Back and Forward, the file's name and menus (its ⋯: Copy path, and Open in › Browser and
- * the file manager), and at the right the host's Full size. A view browses from its model's folder, shows what is opened in place, and adds what it
+ * the file manager), and at the right Donate, Discord, the Settings cog and the host's Full size. A view browses from its model's folder, shows what is opened in place, and adds what it
  * shows to the library. Everything differs by data — what a Quick Edit can do in the chat, whether
  * the view has a home — never by where the view is.
  *
@@ -48,16 +48,16 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   /** Its fetch, for the files a Quick Edit makes. */
   tunnel: typeof fetch;
   colorScheme: 'light' | 'dark'; platform: string; reporter: ViewReporter;
-  /** The person's theme, the app menu's Theme rows. */
+  /** The person's theme, Settings' Theme. */
   theme?: ColorSchemeSetting;
-  /** The language the view reads in, and the person's choice of it: the app menu's Language row. */
+  /** The language the view reads in, and the person's choice of it: Settings' Language. */
   locale?: string;
   language?: LanguageSetting;
   /** The view's one call each second: it carries what this view's client would otherwise poll for. */
   sync: ViewSync;
   /** What the chat takes from a Quick Edit: context for the next message, a message now, or neither (Copy Prompt alone). */
   chat: ChatReach;
-  /** This app's on/off settings, in the app menu: analytics. */
+  /** This app's on/off settings, in Settings' Privacy: analytics. */
   appSettings?: readonly AppSetting[];
   /** What's new, where the view has the page to say it over (a tab): `CadViewerProps.whatsNew`. */
   whatsNew?: { entry: string | null; onDismiss(): void };

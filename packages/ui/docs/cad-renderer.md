@@ -1252,8 +1252,7 @@ Explode and Clip follow Measure on the strip; Explode only with two or more part
 (hidden, never disabled, once the document is known; idle until it is). Each is a popover from
 its tile (`kit/tools/model-effects/ModelTools.jsx`'s `useModelTools`), not a tool in hand, with
 no enable checkbox: Explode's name, its slider, its amount and Reset explode; Clip's axis
-(`ClipAxisSelect`, "X ⌄", whose dropdown holds the axes as one row of buttons, as the app menu's Theme row
-draws its own, then a rule, Part colours and Reverse), its slider, its amount and Reset clip
+(`ClipAxisSelect`, "X ⌄", whose dropdown holds the axes as one row of buttons, then a rule, Part colours and Reverse), its slider, its amount and Reset clip
 (`ModelViewControls.js`). Opening one takes up no tool and leaves the selection as it is; an
 edit applies the effect and the slider at zero removes it; Reset puts the amount back at zero —
 Clip's axis and settings stay. The effect stays on the model when the popover closes and under
@@ -1617,12 +1616,12 @@ snapshot job, and a picture of each ([annotations](annotation.md#lifetime-and-ca
 
 The file navbar is [FileViewer's](file-viewer.md#the-navbar-and-the-explorer): the panel's toggle, where the
 file has a panel, then the logo,
-which opens the app menu (Back to home, the person's settings, feedback, the links, the
-version), Back and Forward where the host keeps the view's history, the file's name (which
+which opens the app menu (Back to home, feedback, the links), Back and Forward where the host keeps the view's history, the file's name (which
 opens the explorer) and its ⋯ menu at the left (the web viewer's Export is a submenu of the
-⋯); at the right only what a host or a file adds: the renderer's actions, then the view's own controls, Display
-and Preview, which the view portals into the navbar's view slot, then, outermost, the host's actions
-(the CAD app's Full size). Every host has the navbar; only Preview, which draws its own bar, and a compact view are
+⋯); at the right the renderer's actions (a dismissed alert's icon), then Donate and Discord where the host links to
+them, the Settings cog (the person's settings: Appearance, Language, Privacy, Community, About), then the view's own
+controls, Display and Preview, which the view portals into the navbar's view slot, then the host's actions (the CAD
+app's Full size) and, outermost, the update button while it shows. Every host has the navbar; only Preview, which draws its own bar, and a compact view are
 without it. The CAD renderers publish one navbar action, for as long as an alert card's alert
 stands: the card's own icon, which puts a card the model survives away and brings it back (see
 [Inspect, Render and live revisions](#inspect-render-and-live-revisions)). What a person

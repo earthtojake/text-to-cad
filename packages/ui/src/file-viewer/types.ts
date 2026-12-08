@@ -168,7 +168,7 @@ export interface AppSetting {
   onCheckedChange: (checked: boolean) => void;
 }
 /**
- * The person's colour scheme: System, Light or Dark, Settings' Theme (from the app menu, over every file). The host keeps
+ * The person's colour scheme: System, Light or Dark, Settings' Theme (the navbar's cog, over every file). The host keeps
  * it and resolves System (the web against the OS, the CAD app against its host's theme).
  */
 export interface ColorSchemeSetting {
@@ -269,12 +269,12 @@ export interface FileViewerProps {
   renderers: readonly RendererRegistration[];
   state: FileViewerState;
   onStateChange: (next: FileViewerState) => void;
-  /** The person's colour scheme: Settings' Theme, opened from the app menu the navbar's logo opens over every file. */
+  /** The person's colour scheme: Settings' Theme, opened by the navbar's cog over every file. */
   colorScheme?: ColorSchemeSetting;
-  /** The person's language: Settings' Language, from the app menu over every file (Automatic, or one they chose). */
+  /** The person's language: Settings' Language, by the navbar's cog over every file (Automatic, or one they chose). */
   language?: LanguageSetting;
   /**
-   * The person's on/off settings: Settings' Privacy (from the app menu the navbar's logo opens over every file), a
+   * The person's on/off settings: Settings' Privacy (the navbar's cog, over every file), a
    * switch each.
    */
   appSettings?: readonly AppSetting[];

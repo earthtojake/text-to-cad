@@ -20,7 +20,7 @@ and no folder lists one.
 
 The host contains `files`, optional native `fileActions`, `clipboard`,
 `promptContext`, the optional `promptFiles`, `navigation` (the optional `openFile(path)` and
-`home()`), the optional `links` (the app menu's), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
+`home()`), the optional `links` (the app menu's, Settings' and the navbar's Donate and Discord), the optional `community` (whether the person shows Donate and Discord: [below](#host-chrome-slots)), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
 person used, counted once by the shared UI for every host — see below), the optional `background` (Display's
@@ -555,7 +555,7 @@ every host, the navbar steps aside for Preview's own bar. Over the home the navb
 to home), Back and Forward where the host hands a `history`, then the home's own controls on the grid's column —
 **Recent** and its count where a file shows its name, the search and Open at the right (`ModelLibrary` portals them
 into the navbar's slots, `file-viewer/navbarSlots.js`) — and the host's actions, outermost; no panel toggles. The
-home's type filter and layout switch stand in a light row over its grid, and its links are the app menu's. Left: the text-to-cad
+home's type filter and layout switch stand in a light row over its grid, and its links are the navbar's. Left: the text-to-cad
 logo (the "C" mark, 16px, over the home and over a document alike),
 which opens the app menu (`AppMenu`, `file-viewer/navigation/AppMenu.jsx`), then Back and
 Forward where the host hands a `history`, then the open file's name, with no glyph, and its ⋯ menu. The
@@ -567,28 +567,35 @@ show another document: Models, where the host hands FileViewer its library (`rec
 browsed (`files.list` and `files.search`) from the file's folder or a model's `folder`; it is
 plain text where there is neither; the ⋯ offers Copy path and Reveal in Finder / Show in Explorer / Show in file
 manager, each where `fileActions` can do it, and is absent where it can do none (no
-right-click on the name). Right, only what a host or a file adds: the renderer's navigation
-actions first, then the view's own Display and Preview, which the view portals into the navbar's view slot (below),
-then the host's actions (`navbarActions`: `CadViewer` hands it the host's
-`fullSize`, the CAD app's Full size), outermost.
+right-click on the name). Right, left to right: the file's own actions first (the renderer's navigation actions, a
+dismissed alert's icon), only where there are some; then **Donate** and **Discord** (`CommunityButtons.jsx`), where
+the host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below);
+then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then the view's own Display
+and Preview, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:
+`CadViewer` hands it the host's `fullSize`, the CAD app's Full size); and the update button outermost, while it
+shows. Over the home the same, without the view's: Donate, Discord, Settings, Full size, the update.
 
 The app menu is FileViewer's, built from the host's `navigation.home`, `links` and
-`environment.platform` and the person's `FileViewerProps.appSettings` (which `CadViewer`
-passes on), the same over a file and over the home. It is a dropdown on the floating surface.
-First **Back to home**, where the host has a home; then the person's settings, a press keeping
-the menu open: **Language** (`language`, below), the host's on/off settings (`appSettings`,
-below) as checkbox items, checked at the right, and **Theme** (`colorScheme`, below); then,
+`environment.platform`, the same over a file and over the home. It is a dropdown on the floating surface.
+First **Back to home**, where the host has a home; then,
 where the host has a tracker
 (`links.issues`), **Send feedback**, a link to a new issue titled "Feedback: "
 (`feedbackUrl`, `NavbarLinks.jsx`), for the person to finish, naming the version and
 `environment.platform` — it has no label: the project has none for feedback, and what is
-said may be a bug, a request or a question — then **GitHub** and **Discord**; and last, in
-gray, two rows: "v<version>" and under it "Made by @<handle>": the version links its release notes
-(`links.release`) and `MadeBy` the host's X account. The version is the release's own build's
+said may be a bug, a request or a question — then **GitHub** and **Discord**. A host with no home and no links has
+no logo.
+
+**Settings** (`SettingsDialog.jsx`, its sections `settingsSections.js`) is FileViewer's too, the dialog the navbar's
+cog opens, built from the person's `FileViewerProps.appSettings`, `colorScheme` and `language` (which `CadViewer`
+passes on) and the host's `background`, `navigationGizmo`, `showGrid`, `community` and `links`: **Appearance**
+(Theme, then the model view's Background, Navigation and Show grid, the same choices as Display's lower section),
+**Language**, **Privacy** (the host's on/off settings), **Community** (whether Donate and Discord show, where the host
+links to them) and **About**: the version, a link to its release notes (`links.release`), and "Made by @<handle>",
+the host's X account. The version is the release's own build's
 as it is (`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit
 it was built from, `-dirty` with uncommitted changes): `viewerLinks({ version, build })`,
 where each app's Vite config names the build through `@cad/ui/build-id`, and a new
-issue names it the same way. The home has no links of its own: they are this menu's, over
+issue names it the same way. The home has no links of its own: they are the navbar's, over
 the home as over a file.
 
 An alert card's Report Issue opens a new issue too,
@@ -600,10 +607,10 @@ directory in anything else is `~/`. A label is a suggestion: GitHub applies a UR
 for someone with triage access to the repository and drops them for everyone else. A link opens
 the ordinary way unless the host supplies
 `links.open` (a page in a sandboxed frame hands it to its host), which every link of the
-menu follows. The colour scheme is the menu's Theme row (`colorScheme`, a `CadViewer`
+menu, of Settings and of the navbar follows. The colour scheme is Settings' Theme (`colorScheme`, a `CadViewer`
 prop), over a file and on the home alike; no host has a light/dark button of its own, and
 Display holds no appearance control. `language` (`{ locale, inferred, choice, onChoiceChange }`, a `CadViewer` prop) is the person's
-language for the app menu's Language row: `choice` null is Automatic, `inferred` what Automatic
+language for Settings' Language: `choice` null is Automatic, `inferred` what Automatic
 means; both apps keep the choice in the person's settings (`/api/v1/settings`' `language`, the
 `language` section of `settings.json`), so it holds for every CAD view. `navigationGizmo` (`{ value, onChange }`, a
 `ViewerHost` field: `"axes"`, the axis balls, the default, or `"cube"`) is the person's navigation, the control every 3D
@@ -614,10 +621,14 @@ person comes back to the page, in the one read that brings the Background too), 
 a host that keeps it itself hands its own, and one with neither gets the axis balls and no row. `showGrid` (`{ value, onChange }`) is the person's Show
 grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, on by
 default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither keeps the grid per file, as
-before. Display's card puts these, with the Background, in its lower section, the person's, under the file's own. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
-hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: checkbox items of the app menu, in the
-order they come (Telemetry, in both apps), the same in the
-logo's menu and the home's; nothing of them reaches a renderer, and Display holds none. The
+before. Display's card puts these, with the Background, in its lower section, the person's, under the file's own, and
+Settings' Appearance holds them too. `community` (`{ donate, discord }`, each `{ value, onChange }` or null) is
+whether the person shows the navbar's Donate and Discord: `CadViewer` reads and keeps it through its client's
+`community` (`/api/v1/settings`' `community`, the `community` section of `settings.json`, both shown by default), so
+both apps share one choice; a button's X and Settings' Community switch change it, and a host with neither shows
+both with no X. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
+hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: switches in Settings'
+Privacy, in the order they come (Telemetry, in both apps), the same over a file and the home; nothing of them reaches a renderer, and Display holds none. The
 host owns what each one does and where it is kept.
 `@cad/ui/consent` is the usage stats toggle both apps share:
 `useAnalyticsConsent(consent, locale)`, which turns the host's consent call into its `appSettings` row

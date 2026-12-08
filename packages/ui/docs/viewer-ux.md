@@ -15,7 +15,7 @@ around it are few, and each stands in the same place for every file.
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, floating over the picture's top | Left: the panel toggle, the logo's app menu, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Display, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, floating over the picture's top | Left: the panel toggle, the logo's app menu (Back to home, the links), Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, the Settings cog, Display, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **The corner**, top right of the view | Camera navigation only: a 3D view's axis balls (their yellow centre ball Home) or view cube, the person's choice; one "100%" zoom menu on a flat view | Display settings, tools, +/− buttons | The corner is where the picture is looked at from. A setting or a tool there would mix moving the camera with changing the picture |
@@ -76,9 +76,12 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   Forward where the host keeps the view's history (the CAD app; desktop only, disabled with nowhere to go); the file's
   name (no glyph; a chevron where it opens the name menu); its ⋯. Past the toggle they have no fill at rest, the
   accent fill on hover and while their menu is open, and no tooltip, since each says what it is.
-- **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
-  then a failed update's), Display, Preview, the host's actions (the CAD app's Full size), then, outermost, the update
-  button. Over the home: a failed update's put-away icon, then the update button. The trailing controls keep the row's
+- **Right**, left to right: the file's own actions, only where it has some (a put-away alert's icon: red for an
+  error, amber for a warning; a file's first, then a failed update's); Donate and Discord; the Settings cog; Display;
+  Preview; the host's actions (the CAD app's Full size); then, outermost, the update button while it shows. Over the
+  home: a failed update's put-away icon, Donate, Discord, Settings, Full size, then the update button. Why: what the
+  file says comes first, nearest the file's name; then what is always there and the same everywhere (the community's
+  and the person's); then the view's; then the host's, at the edge. The trailing controls keep the row's
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
@@ -104,9 +107,21 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 - Display and Preview are control-sized tiles (28px; 36px on a phone) 2px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
   muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
   navbar is hidden, and Preview's own bar, transparent over the picture, stands in its place.
+- **The Settings cog** (`navigation/SettingsButton.jsx`), over every file and the home, in both hosts, also while a
+  file loads or after it failed: a control-sized tile with the cog glyph, muted at rest, in the accent fill while
+  [Settings](#settings) is open, its tooltip "Settings" below (none on a phone). It is the one way to Settings. Why: a
+  person looks for their settings at a page's top-right, and one way in is one place to learn.
 - **The app menu** (the logo's), over every file and the home, also while a file loads or after it failed: Back to
-  home; Language, the host's switches (Telemetry) and Theme; Send feedback, GitHub, Discord; a muted footer with the
-  version and "Made by". Its rows come from the host; settings rows keep it open. A file's view settings are never here.
+  home; Send feedback, GitHub, Discord. Its links come from the host. No setting is here: they are all Settings', and
+  a file's view settings are Display's.
+- **Donate and Discord** (`navigation/CommunityButtons.jsx`), after the file's own actions, over every file and the
+  home, each where the host links to it (`links.donate`, the project's Ko-fi; `links.discord`) and the person has not
+  hidden it. Each is a filled button the control tall in its mark's colour (Ko-fi's red, Discord's blurple) with white
+  words and glyph (a mug with a heart; Discord's mark), and a small X at its end. A press opens the link the host's
+  way; the X hides that button, which unticks its switch in Settings' Community, where it is shown again. Both are
+  shown by default, and the choice is the person's, kept in `settings.json` and the same in every view and both apps.
+  Why: the project lives on its community and its donors, and a person who does not want to be asked says so once.
+  On a phone each is its glyph alone, the control square, with no X ([A phone](#a-phone)).
 - **The name menu**, a 17.5rem popover under the name that moves nothing, has two tabs: Models (the library's models by
   last activity, at most 8; the home has the rest) and Files (an explorer from the file's folder, one folder at a time,
   its filter searching the files under it). It opens on Models over a model and on Files over a file. Its filter takes
@@ -118,7 +133,8 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 #### The home
 
 - The same navbar, with "Recent" and its count after the logo (whose menu has no Back to home), and at the right the
-  search and Open (where the host has a file chooser), lined up with the library's column. No toggle and no ⋯.
+  search and Open (where the host has a file chooser), lined up with the library's column, then Donate, Discord, the
+  Settings cog and the host's actions at the row's end. No toggle and no ⋯.
 - A centred column at most 1128px wide on 24px gutters, 20px under the navbar, with no hero (`library/ModelLibrary.tsx`,
   the `.cad-library` rules). A filter row: the type filter (All, Models, Files, only when both kinds are listed) at the
   left, the grid/list switch at the right.
@@ -126,6 +142,38 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   Each has a pin and a ⋯ (Open, Copy path, Copy link, Reveal, Pin, Delete, which asks first), shown on hover or focus
   and always on touch. Pinned cards come first, then by last activity. With nothing opened yet the page shows the C
   mark, "Nothing opened yet", one line, Open file, and the formats the viewer opens.
+
+### Settings
+
+The person's own settings, in one dialog (`navigation/SettingsDialog.jsx`, its rows as data in
+`navigation/settingsSections.js`), opened by the navbar's Settings cog over every file and the home, in both hosts.
+
+- **The card**: 85% of the window each way, at most 60rem by 44rem, centred over the page dimmed; a phone's is the whole
+  window. Its header is the title and an X over a hairline. No footer: a change is made, and kept, as it is made.
+- **At its left** (a quarter of its width), a search, then the sections, each a glyph and a name, a hairline between
+  their groups and a soft fill on the one shown: Appearance and Language; Privacy and Community; About. On a phone the
+  sections are a row under the search.
+- **At its right**, the section's name and its rows, a hairline between them, under sub-headings where a section has
+  more than one kind of row. A row is a label, one muted sentence saying what it does, and ONE control: a switch, a
+  segmented control, a dropdown or a link out.
+
+  | Section | Rows |
+  |---|---|
+  | Appearance | Interface: Theme (System, Light, Dark; the tab's). Model view: Background (System, Light, Dark), Navigation (Axis balls, View cube), Show grid: the person's, the same three as Display's second section |
+  | Language | Language: Automatic (naming what it infers), then each language in its own name |
+  | Privacy | Telemetry (the host's switch; set by the environment, shown and not changeable) |
+  | Community | Show Donate button, Show Discord button, each where the host links to it |
+  | About | Version and its Release notes; Made by and its X account |
+
+- A row is there only where the host keeps that setting, and a section with no row is left out.
+- **The search** narrows every section to the rows whose label or sentence holds its words, each under its section's
+  name; Enter takes the first row's control, and Escape in it empties it before it closes the dialog.
+- **Keys**: the dialog holds the focus until it closes, and gives it back to the cog; Escape closes it. The sections
+  are one Tab stop, ↑ and ↓ (← and → on a phone), Home and End showing the section reached. It opens on its search,
+  but on a phone, where the keyboard is not raised. Where motion is not welcome it does not zoom in or out.
+- **Not here**: a file's own settings (Display's first section), actions, and a way to another page (the app menu's).
+- Why a dialog and not a menu: what is visited rarely and holds sections, sentences and a search does not fit
+  a 12rem menu, and a dialog's focus trap and Escape are the platform's.
 
 ### The panel
 
@@ -307,7 +355,12 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   never the window, so a narrow desktop window works as a phone. Its sizes are the phone scale
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
-- **The navbar** is 48px, with no Back or Forward (no room). Display and Preview stay in it, without tooltips.
+- **The navbar** is 48px, with no Back or Forward (no room). Its right end keeps its order. Display, Preview and the
+  Settings cog stay in it, without tooltips. Donate and Discord are their glyphs alone, 36px squares in their colours, named for assistive technology, with no X: there
+  is no room for their words, and an X beside a button a thumb is reaching for is a mistake waiting. Settings'
+  Community hides them.
+- **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
+  opens.
 - **The panel is a sheet** from the left, under the navbar and over the model: 85% of the width, at most
   20rem, with no scrim, on the frosted surface (a frost layer of its own, always mounted, that slides with it: WebKit
   dropped a frost carried by the sheet's own mount and slide on alternate opens). It slides in over 100ms and out over
@@ -774,9 +827,11 @@ The server keeps Background and Language across viewers. Each viewer keeps its o
   gives one back when its file is shown again. A file not yet shown opens fitted, at the defaults.
 - **Never kept**: the tool in hand (every open starts in Select), the selection, measurements, ink, an open card, menu
   or peek, the phone's sheet, Orbit, and where a routine was.
-- **The person's own settings** (the language, the telemetry switch, the What's new already seen, the Navigation) are
-  the host's, kept in `settings.json` in the state folder and the same everywhere. The app menu changes them, and
-  Display's card the Navigation; a file's view settings are never there.
+- **The person's own settings** (the language, the telemetry switch, the What's new already seen, the Background,
+  Navigation and Show grid, whether the navbar shows Donate and Discord) are the host's, kept in `settings.json` in the
+  state folder and the same everywhere. Settings changes them, Display's card the Background, Navigation and Show grid
+  too, and a navbar button's X its own; a file's view settings are never there. The theme is the tab's (above), and
+  Settings' Theme changes it.
 
 ## Keyboard
 
@@ -809,10 +864,11 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 
 - Every hint is the one `TooltipHint` ([Tooltips](design-system.md#tooltips)); below is which controls have one.
 - **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets, the zoom,
-  the navbar's Display and Preview, and Preview's bar; to the right of the panel toggle.
-- **No hint** where the control says what it is: the logo, Back, Forward, the name, the ⋯, the X on a chip or a card,
+  the navbar's Settings, Display and Preview, and Preview's bar; to the right of the panel toggle.
+- **No hint** where the control says what it is: the logo, Back, Forward, the name, the ⋯, Donate and Discord, the X on
+  a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's Display and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's Settings, Display and Preview have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.

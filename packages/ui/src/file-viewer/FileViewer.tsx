@@ -299,8 +299,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     ? { source, folder, onOpen: onOpenFile, onFolderChange: onExplorerFolderChange } : null,
     [navigationPath, folder, source, onOpenFile, onExplorerFolderChange]);
   const recentMenu = useMemo(() => recent && onOpenFile ? { list: () => recent.list(), onOpen: onOpenFile } : null, [recent, onOpenFile]);
-  // The logo's app menu: the host's links and the person's settings, which it opens in Settings (Back to home is
-  // `onHome`). Settings' Model view holds the person's Background, Navigation and Show grid too, where the host keeps
+  // The navbar's: the host's links (the logo's app menu, whose Back to home is `onHome`; Donate and Discord) and the
+  // person's settings, which its cog opens in Settings. Settings' Model view holds the person's Background, Navigation and Show grid too, where the host keeps
   // them (the Display card's second section, the same choices); its Community, the navbar's Donate and Discord.
   const setBackground = host.background?.update;
   const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid ? {

@@ -71,14 +71,14 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    * card's.
    */
   onThumbnail?(png: Blob, file: string): Promise<unknown>;
-  /** The person's colour scheme, its rows in the app menu over every file and on the home. */
+  /** The person's colour scheme, Settings' Theme over every file and on the home. */
   colorScheme?: ColorSchemeSetting;
   /**
-   * The person's language, its row in the app menu over every file and on the home: Automatic
+   * The person's language, Settings' Language over every file and on the home: Automatic
    * (what the context infers) or one they chose. The language in force is the host's `environment.locale`.
    */
   language?: LanguageSetting;
-  /** The host's on/off settings, in the app menu the logo opens over every file and on the home (analytics). */
+  /** The host's on/off settings, Settings' Privacy over every file and on the home (analytics). */
   appSettings?: readonly AppSetting[];
   /** The host's notice: a file's viewport, top-right, once the file is on screen; never the home. */
   notice?: ReactNode;
