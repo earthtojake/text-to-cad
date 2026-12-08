@@ -43,8 +43,8 @@ test("a section's planes are written in the field's own frame", () => {
 
 test("a field takes a section and is capped only where its library can say what is solid", () => {
   const scene = buildFieldScene(THREE, payload());
-  assert.match(drawn(scene).material.fragmentShader, /^precision highp sampler3D;\n#define FIELD_CAPS\n/);
-  assert.match(drawn(scene).material.fragmentShader, /fieldClipped\(origin, direction, tEntry, tExit, cap\)/);
+  assert.match(drawn(scene).userData.depthMaterial.fragmentShader, /^precision highp sampler3D;\n#define FIELD_CAPS\n/);
+  assert.match(drawn(scene).userData.depthMaterial.fragmentShader, /fieldClipped\(origin, direction, tEntry, tExit, cap\)/);
   scene.setClipPlanes([new THREE.Plane(new THREE.Vector3(0, 1, 0), 0)]);
   drawn(scene).onBeforeRender({ getCurrentViewport: target => target.set(0, 0, 10, 10) }, null, new THREE.PerspectiveCamera());
   assert.equal(drawn(scene).material.uniforms.uClipCount.value, 1);
@@ -52,7 +52,7 @@ test("a field takes a section and is capped only where its library can say what 
   drawn(scene).onBeforeRender({ getCurrentViewport: target => target.set(0, 0, 10, 10) }, null, new THREE.PerspectiveCamera());
   assert.equal(drawn(scene).material.uniforms.uClipCount.value, 0);
   const older = buildFieldScene(THREE, payload({ entry: { march: "gsl_march" } }));
-  assert.doesNotMatch(drawn(older).material.fragmentShader, /#define FIELD_CAPS/);
+  assert.doesNotMatch(drawn(older).userData.depthMaterial.fragmentShader, /#define FIELD_CAPS/);
 });
 
 // A renderer as a pick meets it: what it was asked to draw, and the two texels the pick shader would write
@@ -194,7 +194,7 @@ test("a field's bodies are its rows, named as the model returns them, each hidde
   // The hook gsl's union asks is answered by the bodies left out, a bit each.
   const material = drawn(scene).material;
   assert.equal(scene.hideable, true);
-  assert.match(material.fragmentShader, /uniform int uFieldHidden;\nbool gsl_isShapeVisible\(uint shapeIndex\) \{\n  return shapeIndex > 30u/);
+  assert.match(drawn(scene).userData.depthMaterial.fragmentShader, /uniform int uFieldHidden;\nbool gsl_isShapeVisible\(uint shapeIndex\) \{\n  return shapeIndex > 30u/);
   scene.setHiddenParts(["b2", "nothing"]);
   assert.deepEqual([material.uniforms.uFieldHidden.value, scene.hiddenParts(), drawn(scene).visible], [1 << 2, ["b2"], true]);
   scene.setFocusedParts(["gear1"]);
@@ -216,4 +216,55 @@ test("a field's bodies are its rows, named as the model returns them, each hidde
   // A model that names no bodies is one, the first; a gsl without the hook cannot leave one out alone.
   const plain = buildFieldScene(THREE, payload());
   assert.deepEqual([plain.nodeTree.map(row => row.id), plain.hideable], [["b1"], false]);
+});
+
+test("a field is three's physical material over the marched surface: every replacement is held to the three installed", () => {
+  const scene = buildFieldScene(THREE, payload({ code: "// the library" }));
+  const material = drawn(scene).material;
+  assert.equal(material.isMeshPhysicalMaterial, true);
+  assert.equal(material.uniformsGroups.length, 1);
+  // Three's own program, as it compiles it, with the triangle's surface replaced by the field's. A three that moves
+  // a chunk a replacement names is refused by that chunk, and fails here first.
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  material.onBeforeCompile(shader, null);
+  assert.ok(shader.fragmentShader.startsWith("precision highp sampler3D;\n#define FIELD_CAPS\n// the library"));
+  assert.match(shader.fragmentShader, /fieldSurface\(fieldPoint, fieldNormal, fieldDirection, fieldShape\);/);
+  assert.match(shader.fragmentShader, /vec3 normal = fieldNormal;/);
+  assert.match(shader.fragmentShader, /vec4 diffuseColor = vec4\( uSurface\[fieldShape % 32\], opacity \);/);
+  assert.doesNotMatch(shader.fragmentShader, /#include <(clipping_planes_fragment|normal_fragment_begin)>/);
+  assert.doesNotMatch(shader.fragmentShader, /varying vec3 vViewPosition;/);
+  assert.match(shader.vertexShader, /gl_Position = vec4\( position\.xy, 0\.0, 1\.0 \);/);
+  assert.equal(shader.uniforms.uSurface, material.uniforms.uSurface);
+  assert.throws(() => material.onBeforeCompile({ uniforms: {}, vertexShader: "void main() {}", fragmentShader: "" }, null),
+    /this three's has no `#include <project_vertex>`/);
+  // Two scenes of one field share one program (its Preview compiles nothing); another field's is its own.
+  assert.equal(drawn(buildFieldScene(THREE, payload({ code: "// the library" }))).material.customProgramCacheKey(), material.customProgramCacheKey());
+  assert.notEqual(drawn(buildFieldScene(THREE, payload({ code: "// another" }))).material.customProgramCacheKey(), material.customProgramCacheKey());
+});
+
+test("a field wears the host's look: its fill, its finish, Flat, X-ray's opacity and a surface model", () => {
+  const scene = buildFieldScene(THREE, payload({ bodies: [{ index: 1, name: "a" }, { index: 2, name: "b" }] }));
+  const material = drawn(scene).material;
+  const colours = () => material.uniforms.uSurface.value.slice(1, 3).map(colour => colour.toArray().map(value => Math.round(value * 1000) / 1000));
+  const told = colours();
+  assert.notDeepEqual(told[0], told[1], "as built, the bodies are told apart");
+  const look = { materialSettings: { roughness: 0.4, metalness: 0.1, specularIntensity: 0.5, envMapIntensity: 1, emissiveIntensity: 0.05,
+    fillColor: "#808080" }, surface: { style: "shaded", opacity: 1 }, scheme: "light" };
+  scene.setSurfaceLook(look);
+  assert.deepEqual([material.roughness, material.metalness, material.specularIntensity, material.transparent, material.depthWrite],
+    [0.4, 0.1, 0.5, false, true]);
+  assert.equal(material.uniforms.uLift.value, 0.05);
+  const [first, second] = colours();
+  assert.deepEqual(first, second, "under a look every body wears the one fill, as a mesh file's bodies do");
+  // Parts: each its own of the palette.
+  scene.setSurfaceLook({ ...look, materialSettings: { ...look.materialSettings, overrideSourceColors: true, cycleColors: true, fillColors: ["#d08040", "#4080d0"] } });
+  assert.notDeepEqual(colours()[0], colours()[1]);
+  // X-ray's opacity: drawn see-through, writing no depth; Flat: colour without shading.
+  scene.setSurfaceLook({ ...look, surface: { style: "flat", opacity: 0.3 } });
+  assert.deepEqual([material.opacity, material.transparent, material.depthWrite, material.uniforms.uFlat.value], [0.3, true, false, 1]);
+  const plain = material.customProgramCacheKey();
+  scene.setSurfaceLook({ ...look, brdf: "occt" });
+  assert.notEqual(material.customProgramCacheKey(), plain);
+  scene.setSurfaceLook(null);
+  assert.deepEqual([material.opacity, material.transparent, colours()], [1, false, told]);
 });

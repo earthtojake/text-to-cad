@@ -330,7 +330,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
-| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Animation (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid), Background, Show grid | Axis balls or cube | No |
+| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Animation (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid), Background, Show grid | Axis balls or cube | Yes |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -347,7 +347,11 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   bodies it returns, as the engine finds them), not its `@scene` box, which is only how far the march looks; a model
   whose bounds the engine cannot give is framed by that box. While the view moves the field is drawn as a draft, fewer
   pixels and fewer steps a ray at a level that follows how long the frames take, and each next still frame refines it
-  until the picture is whole. It has no Preview: Render's studio lights meshes.
+  until the picture is whole. It is lit as a mesh is: its material is three's physical one, the marched point,
+  normal and body in place of a triangle's (`fieldScene.js`; the replacements are written against three r187's
+  `meshphysical` chunks, refused by name and held to the three installed by its tests), so the stage's lights, its
+  environment and the Display card's look reach it, and Preview draws it in Render's studio, at the values on screen.
+  It casts and takes no shadow.
 
 ### A board in 3D
 

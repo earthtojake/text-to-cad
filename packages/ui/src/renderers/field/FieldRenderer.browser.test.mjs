@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { pressInPreview } from '../harness/preview.mjs';
 
 // A field as the engine answers one (`GET /api/v1/documents/gsl/<id>/field`), written by hand so the
 // test needs no gsl: a ball about the origin whose radius is a slider, its march the ray's own
@@ -482,6 +483,45 @@ test('a model that reads its clock plays in the panel\'s Animation tab, its fiel
   // Let go (the tab's Reset), it is drawn at time 0 again.
   await pane.locator('[data-animation-reset]').click();
   await waitFor(async () => Math.abs((await radius()) - rest) <= 2, 'the ball is back at its radius at time 0');
+  assert.deepEqual(errors, []);
+});
+
+// Preview: in by the navbar's Preview, out by Exit preview in Preview's bar, each once its cover is gone.
+async function togglePreview(page, pane, enter) {
+  const press = pane.getByRole('button', { name: enter ? 'Preview' : 'Exit preview', exact: true });
+  if (enter) await press.click(); else await pressInPreview(page, pane, press);
+  await pane.getByRole('button', { name: enter ? 'Exit preview' : 'Preview', exact: true }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('[data-testid="one"] [data-preview-cover]')
+    && document.querySelector('[data-testid="one"] [aria-busy="false"]'));
+}
+
+test('the field is lit by the stage as a mesh is, and Preview draws it in Render\'s studio, on its floor, at the values on screen', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  assert.deepEqual(await pane.locator('[data-navbar-view-controls]').getByRole('button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
+    ['Display', 'Preview'], 'the navbar\'s: Display, then Preview');
+  // A draft on screen goes to Preview with it: the slider at its low end, the ball small.
+  const at = drawnBox(await capture(page)).radius;
+  const slider = await openParameters(pane);
+  await slider.focus();
+  await slider.press('Home');
+  await waitFor(async () => drawnBox(await capture(page)).radius < at * 0.4, 'the ball shrinks to a radius of 2');
+  // The ball as Preview draws it: the light surface over the studio's dark backdrop.
+  const lit = image => { let count = 0; for (let at = 0; at < image.data.length; at += 4) if (image.data[at] + image.data[at + 1] + image.data[at + 2] > 450) count += 1; return count; };
+  await togglePreview(page, pane, true);
+  await page.waitForFunction(() => window.__cadStage()?.studioGround);
+  const small = await capture(page);
+  assert.ok(lit(small) > 200, `the ball is drawn in Preview, lit: ${lit(small)} pixels`);
+  const middle = pixel(small, small.width / 2, small.height / 2);
+  assert.ok(middle.every(value => value > 150), `the middle of Preview is the ball: ${middle}`);
+  await togglePreview(page, pane, false);
+  await page.waitForFunction(() => !window.__cadStage()?.studioGround);
+  // At the slider's other end, Preview's ball is the larger: what it draws is the value on screen.
+  await slider.press('End');
+  await togglePreview(page, pane, true);
+  await waitFor(async () => lit(await capture(page)) > lit(small) * 4, 'Preview draws the ball at its new radius');
+  await togglePreview(page, pane, false);
   assert.deepEqual(errors, []);
 });
 

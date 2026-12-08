@@ -7,6 +7,7 @@ import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
+import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { failureAlert } from "../kit/status/loadAlerts.js";
 import { useSceneToolState, useSceneTools } from "../kit/tools/sceneTools.jsx";
 import { PointerPick } from "../kit/tools/select/usePointerPick.js";
@@ -85,12 +86,17 @@ function FieldSurface({ view, data }) {
   }), [selection.active, measure.drafting, measure.selected.length, visibility.isolated.length]);
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
-    features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: false, preview, scene, sceneEffects: true,
+    features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     animation, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
+  // Preview's own scene: the editor's sibling, at the values on screen, lit by Render's studio as a mesh is; its frames
+  // a draft while its camera moves (`FieldQuality`), as the editor's are.
+  const previewScene = usePreviewScene(scene, previewing);
+  const previewView = useMemo(() => ({ scene: previewScene,
+    overlay: viewport => <FieldQuality viewport={viewport} scene={previewScene} /> }), [previewScene]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,
   // and Save writes the values into the file the field drawn was read from (`loaded.revision`).
@@ -140,7 +146,7 @@ function FieldSurface({ view, data }) {
     onShowAll={() => { usage.used("hidden_show_all"); visibility.showAll(); }}
     onUndo={visibility.undoable ? () => { usage.used("hidden_undo"); visibility.undoHide(); } : null}
     isolatedCount={visibility.isolated.length} onExitIsolate={() => { usage.used("hidden_exit_isolate"); visibility.exitIsolate(); }} /> : null;
-  return <RendererShell shell={shell} tools={strip} sidebar={sidebar} fileSections={fileSections} promptNotes={parameters.notes}
+  return <RendererShell shell={shell} tools={strip} sidebar={sidebar} fileSections={fileSections} promptNotes={parameters.notes} previewView={previewView}
     contextMenuItems={contextMenuItems} inspect={inspect} subToolbar={sceneTools.subToolbar ?? visibilityRow}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameBody}
     onClearReferences={() => { selection.clear(); measure.select([]); }}

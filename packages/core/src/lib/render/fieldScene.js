@@ -14,10 +14,15 @@
 // Nothing here knows GSL: the library is taken as it is, and a slider is a
 // number written into the block.
 //
-// A field shades itself, by one light of its own.
+// A field is lit as a mesh is: its material is three's physical one, whose fragment is given the
+// marched point, normal and body in place of a triangle's, so the stage's lights, its environment,
+// its tone curve and the surface look the host resolves (`setSurfaceLook`: its finish, its fills,
+// Flat, X-ray's opacity, a surface model) reach it as they reach a mesh, and Preview's studio too.
 
 import { PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_HIGHLIGHT_BLEND } from "../viewer/partHighlight.js";
 import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
+import { SURFACE_BRDFS } from "../viewer/surfaceBrdf.js";
+import { resolveMaterialFillBaseColor } from "../viewer/surfaceMaterials.js";
 import { selectionColorsFor } from "../viewportTheme.js";
 import { createFieldQuality } from "./fieldQuality.js";
 
@@ -171,23 +176,85 @@ void main() {
 }
 `;
 
-// A plain shading of the surface by its gradient.
-const FRAGMENT = `
-uniform vec3 uLight;
-
-void main() {
-  vec3 point;
-  vec3 normal;
-  vec3 direction;
-  int shape;
-  fieldSurface(point, normal, direction, shape);
-  float lit = 0.32 + 0.68 * max(dot(normal, uLight), 0.0);
-  float rim = 0.12 * pow(1.0 - max(dot(normal, -direction), 0.0), 3.0);
-  gl_FragColor = vec4(uSurface[shape % ${FIELD_SURFACE_SLOTS}] * (lit + rim), 1.0);
-  #include <tonemapping_fragment>
-  #include <colorspace_fragment>
-}
+// The field lit as a mesh is: three's physical program, its triangle's position, normal and colour
+// replaced by the marched surface's. Each pair is one replacement of three's own text, written against
+// three r187's `meshphysical` chunks: a three whose program has not the text a replacement names is
+// refused by that text (`rewritten`), and `fieldScene.test.js` holds every replacement to the three
+// installed, so a three that moves a chunk fails there, by name, never as a blank view.
+const LIT_UNIFORMS = `
+uniform mat4 uSceneToView;
+uniform float uLift;
+uniform float uFlat;
 `;
+export const FIELD_LIT_FRAGMENT = Object.freeze([
+  // The view position is the marched point's, not a varying of the triangle that covers the view.
+  ["varying vec3 vViewPosition;", "vec3 vViewPosition;"],
+  ["void main() {", `void main() {
+  vec3 fieldPoint;
+  vec3 fieldNormal;
+  vec3 fieldDirection;
+  int fieldShape;
+  fieldSurface(fieldPoint, fieldNormal, fieldDirection, fieldShape);
+  vViewPosition = -(uSceneToView * vec4(fieldPoint, 1.0)).xyz;
+  fieldNormal = normalize(mat3(uSceneToView) * fieldNormal);`],
+  ["vec4 diffuseColor = vec4( diffuse, opacity );", `vec4 diffuseColor = vec4( uSurface[fieldShape % ${FIELD_SURFACE_SLOTS}], opacity );`],
+  // A section cuts the field along its ray (`fieldClipped`), never the triangle.
+  ["#include <clipping_planes_fragment>", ""],
+  // The look's lift: a trace of the surface's own colour (`surfaceLook.js`).
+  ["vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = diffuseColor.rgb * uLift;"],
+  ["#include <normal_fragment_begin>", "float faceDirection = 1.0;\n\tvec3 normal = fieldNormal;\n\tvec3 nonPerturbedNormal = normal;"],
+  // "Flat": colour without shading.
+  ["#include <opaque_fragment>", "if ( uFlat > 0.5 ) { outgoingLight = diffuseColor.rgb; }\n\t#include <opaque_fragment>"]
+]);
+export const FIELD_LIT_VERTEX = Object.freeze([
+  ["#include <project_vertex>", "vec4 mvPosition = vec4( transformed, 1.0 );\n\tgl_Position = vec4( position.xy, 0.0, 1.0 );"]
+]);
+
+function rewritten(text, replacements) {
+  for (const [found, put] of replacements) {
+    if (!text.includes(found)) throw new Error(`A field is drawn by three's physical program, and this three's has no \`${found}\`.`);
+    text = text.replace(found, put);
+  }
+  return text;
+}
+
+// A short digest of a library's text: what a field's program is cached by, so a second scene of the same field (its
+// Preview) compiles nothing.
+function digest(text) {
+  let hash = 0x811c9dc5;
+  for (let at = 0; at < text.length; at += 1) hash = Math.imul(hash ^ text.charCodeAt(at), 0x01000193);
+  return `${(hash >>> 0).toString(16)}:${text.length}`;
+}
+
+// The field's lit material: three's physical one over the field's own uniforms and block. `setModel`: the surface
+// model its lighting is drawn by (`viewer/surfaceBrdf.js`'s), or three's own for none.
+function litMaterial(THREE, uniforms, group, fragment) {
+  const material = new THREE.MeshPhysicalMaterial({ name: "field", side: THREE.FrontSide, roughness: 1, metalness: 0 });
+  const key = digest(fragment);
+  let model = null;
+  material.uniforms = uniforms;
+  material.uniformsGroups = [group];
+  material.onBeforeCompile = (shader, renderer) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = rewritten(shader.vertexShader, FIELD_LIT_VERTEX);
+    shader.fragmentShader = `${fragment}\n${LIT_UNIFORMS}\n${rewritten(shader.fragmentShader, FIELD_LIT_FRAGMENT)}`;
+    model?.onBeforeCompile(shader, renderer);
+  };
+  material.customProgramCacheKey = () => `field:${key}:${model ? model.customProgramCacheKey() : ""}`;
+  return {
+    material,
+    setModel(next = null) {
+      if (model === next) return;
+      model = next;
+      material.needsUpdate = true;
+    }
+  };
+}
+
+const clamp01 = (value, fallback = 0) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? Math.min(Math.max(number, 0), 1) : fallback;
+};
 
 // Each body's colour, by its index (0 is no body): the first a neutral grey, as a part with no
 // colour of its own is drawn, the rest told apart, six colours round.
@@ -309,7 +376,8 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uRayOrigin: { value: new THREE.Vector3() },
     uRayDirection: { value: new THREE.Vector3(0, 0, -1) },
     uRayPixelScale: { value: 1e-3 },
-    uLight: { value: new THREE.Vector3(0.35, -0.45, 0.82).normalize() },
+    uLift: { value: 0 },
+    uFlat: { value: 0 },
     uSurface: { value: SURFACES.map((rgb) => new THREE.Vector3(...rgb)) },
     uFieldHidden: { value: 0 },
     ...fieldClipUniforms(THREE)
@@ -331,11 +399,8 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
   const hideable = VISIBLE_HOOK.test(payload.code);
   const code = hideable ? payload.code.replace(VISIBLE_HOOK, VISIBLE_BY_MASK) : payload.code;
   const library = `precision highp sampler3D;\n${payload.entry?.field === "gsl_field" ? "#define FIELD_CAPS\n" : ""}${code}\n${FIELD_CLIP_GLSL}`;
-  const material = new THREE.ShaderMaterial({
-    name: "field", uniforms, uniformsGroups: [group], vertexShader: VERTEX,
-    fragmentShader: `${library}\n${CAST}\n${SURFACE}\n${FRAGMENT}`,
-    depthTest: true, depthWrite: true, transparent: false, toneMapped: true
-  });
+  const dressed = litMaterial(THREE, uniforms, group, `${library}\n${CAST}\n${SURFACE}`);
+  const material = dressed.material;
   // The same field drawn as its depth along the view, and one ray of it cast for a pick: the same
   // uniforms, the same block.
   const depthMaterial = new THREE.ShaderMaterial({
@@ -560,13 +625,53 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     setClipPlanes(planes) {
       clipPlanes = Array.isArray(planes) ? planes : [];
     },
-    // A field is shaded by its own fragment, and takes no shadow: the host's looks leave it alone, but for the scheme
-    // a selection is drawn in.
+    /**
+     * Wear the look the host resolved (`viewer/surfaceLook.js`'s, as a mesh file's bodies wear it): each body the
+     * look's fill (Parts: the palette's, by its index), raised to its colour power; its finish, its lift, Flat, its
+     * opacity (below 1, X-ray: the first surface along each ray, blended, writing no depth) and its surface model.
+     * The body's own colours (told apart) for none. A selection is drawn in the look's scheme.
+     */
     setSurfaceLook(look) {
       scheme = look?.scheme === "dark" ? "dark" : "light";
+      const settings = look?.materialSettings || {};
+      const power = Number(look?.colorPower) > 0 ? Number(look.colorPower) : 1;
+      base.forEach((colour, slot) => {
+        if (!look) { colour.setRGB(...SURFACES[slot]); return; }
+        const found = resolveMaterialFillBaseColor(THREE, settings, settings.cycleColors === true ? Math.max(slot - 1, 0) : 0);
+        colour.setRGB(found.r ** power, found.g ** power, found.b ** power);
+      });
+      const number = (value, fallback) => (value != null && Number.isFinite(Number(value)) ? Number(value) : fallback);
+      material.roughness = look ? clamp01(settings.roughness) : 1;
+      material.metalness = look ? clamp01(settings.metalness) : 0;
+      material.clearcoat = look ? clamp01(settings.clearcoat) : 0;
+      material.clearcoatRoughness = look ? clamp01(settings.clearcoatRoughness) : 0;
+      material.specularIntensity = look && settings.specularIntensity !== undefined ? clamp01(settings.specularIntensity) : 1;
+      material.envMapIntensity = look ? Math.max(number(settings.envMapIntensity, 0), 0) : 1;
+      uniforms.uLift.value = look ? clamp01(settings.emissiveIntensity) : 0;
+      uniforms.uFlat.value = look?.surface?.style === "flat" ? 1 : 0;
+      const opacity = look?.surface ? clamp01(look.surface.opacity, 1) : 1;
+      const seeThrough = opacity < 0.999;
+      if (material.transparent !== seeThrough) { material.transparent = seeThrough; material.needsUpdate = true; }
+      material.opacity = opacity;
+      material.depthWrite = !seeThrough;
+      const model = look?.brdf ? SURFACE_BRDFS[look.brdf] || null : null;
+      model?.prepare(THREE);
+      dressed.setModel(model);
       paint();
     },
+    // A field takes no shadow, and casts none: three's shadow pass would draw the triangle that covers the view.
     setShadowReception() {},
+    /**
+     * A second scene of the same field (the viewer's Preview beside its editor): its own materials, uniforms and
+     * textures, at the sliders' values and the time this one is drawn at now. Its program is this one's (cached by
+     * the library's text), so it compiles nothing.
+     */
+    createSibling() {
+      const sibling = buildFieldScene(THREE, payload, textures, { now });
+      for (const [name, member] of sliders) sibling.setParameter(name, Number(member.uniform.value));
+      if (clock) sibling.setTime(Number(clock.uniform.value));
+      return sibling;
+    },
     /** How much of the GPU a frame takes (`fieldQuality.js`): its draft's pixel ratio cap, read by the view. */
     quality,
     /**
