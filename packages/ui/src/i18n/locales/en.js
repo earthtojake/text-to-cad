@@ -389,6 +389,7 @@ export default {
   "animation.motionTab": "Motion",
   "animation.clip": "Animation",
   "animation.sequence": "Sequence",
+  "animation.time": "Time",
   "animation.reset": "Reset",
   "display.navigation": "Navigation",
   "display.navigation.axes": "Axis balls",

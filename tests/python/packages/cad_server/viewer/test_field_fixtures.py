@@ -40,6 +40,12 @@ class TheBrowserFixturesAreCurrent(unittest.TestCase):
         self.assertEqual(ball["region"], [-20, -20, -20, 20, 20, 20])
         self.assertFalse(ball["timed"])
 
+    def test_the_pulse_reads_its_clock(self) -> None:
+        pulse = json.loads((FIXTURES / "pulse.gsl.field.json").read_text(encoding="utf-8"))
+        self.assertTrue(pulse["timed"])
+        self.assertEqual([uniform["name"] for uniform in pulse["uniforms"]], ["time"])
+        self.assertEqual(pulse["sliders"], [])
+
 
 if __name__ == "__main__":
     unittest.main()

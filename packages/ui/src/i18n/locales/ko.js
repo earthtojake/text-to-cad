@@ -372,6 +372,7 @@ export default {
   "animation.motionTab": "모션",
   "animation.clip": "애니메이션",
   "animation.sequence": "시퀀스",
+  "animation.time": "시간",
   "animation.reset": "재설정",
   "display.navigation": "탐색",
   "display.navigation.axes": "축 공",

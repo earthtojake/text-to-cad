@@ -1,7 +1,8 @@
 """Write the field renderer's browser-test fixtures: what a GSL document's ``field``
 (``GET /api/v1/documents/gsl/<id>/field``) answers for each model here.
 
-For each model (``ball.gsl``, a ball whose radius is a ``@range`` slider) this script asks gsl for
+For each model (``ball.gsl``, a ball whose radius is a ``@range`` slider; ``pulse.gsl``, one whose
+radius follows the model's clock) this script asks gsl for
 the model's shader (``cad.omega._shader``) and writes ``<name>.field.json``: the payload as the
 route answers it (``cad_server._internal.fields.keep``), keyed ``<name>`` rather than by the digest
 the server keeps it under, which names the gsl that wrote it. So the browser test draws what gsl
@@ -20,7 +21,7 @@ import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-MODELS = ("ball.gsl",)
+MODELS = ("ball.gsl", "pulse.gsl")
 
 
 def fixture_payloads() -> dict[str, dict]:

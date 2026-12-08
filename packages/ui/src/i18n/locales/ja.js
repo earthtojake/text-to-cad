@@ -372,6 +372,7 @@ export default {
   "animation.motionTab": "モーション",
   "animation.clip": "アニメーション",
   "animation.sequence": "シーケンス",
+  "animation.time": "時間",
   "animation.reset": "リセット",
   "display.navigation": "ナビゲーション",
   "display.navigation.axes": "軸ボール",

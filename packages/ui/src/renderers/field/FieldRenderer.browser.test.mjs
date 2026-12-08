@@ -36,6 +36,8 @@ const field = (overrides = {}) => ({
 // What gsl itself writes of a ball whose radius is a slider (`__fixtures__/ball.gsl`), as the route answers it: its
 // library marches the field, so this is the page drawing real gsl output (the Python suite holds it current).
 const GSL_BALL = JSON.parse(await readFile(new URL('./__fixtures__/ball.gsl.field.json', import.meta.url), 'utf8'));
+// And of a ball whose radius follows the model's clock (`__fixtures__/pulse.gsl`): 6 + 4 sin(time).
+const GSL_PULSE = JSON.parse(await readFile(new URL('./__fixtures__/pulse.gsl.field.json', import.meta.url), 'utf8'));
 
 // What the routes answer now, and what was asked of them: each request, and the body of each Save.
 let served = { status: 200, body: field() };
@@ -323,6 +325,37 @@ test('Clip cuts gsl\'s ball by one plane, and the field caps its own cut', async
   assert.ok(covered(cut) > whole * 0.3, `the lower half and its cap are drawn: ${covered(cut)} of ${whole}`);
   assert.notDeepEqual(pixel(cut, box.x, box.y), pixel(cut, 12, 12), 'the middle of what is left is the cap, not the stage');
   assert.deepEqual(errors, []);
+});
+
+test('a model that reads its clock plays in the panel\'s Animation tab, its field drawn at the time it runs to; a still one has no tab', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const still = await open(t);
+  await ready(still.pane);
+  await openParameters(still.pane);
+  assert.equal(await still.pane.locator('[data-animation-section]').count(), 0, 'a still model has no Animation tab');
+
+  served = { status: 200, body: GSL_PULSE };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  const radius = async () => drawnBox(await capture(page)).radius;
+  const rest = await radius();
+  await pane.locator('[data-navbar-panel="left"]').first().waitFor();
+  const shut = pane.locator('[data-navbar-panel="left"][aria-expanded="false"]');
+  if (await shut.count()) await shut.click();
+  // Its one tab: the panel names none (a tab of its own is a model's with parameters too).
+  assert.equal(await pane.locator('[data-flat-panel-tab]').count(), 0);
+  const section = pane.locator('[data-animation-section]');
+  await section.waitFor();
+  assert.equal(await section.locator('[role="slider"][aria-label="Animation time"]').getAttribute('aria-valuemax'), '60');
+  // Played, the ball swells as its time runs (6 at 0, 10 a quarter turn on); paused, it stays where it is.
+  await section.getByRole('button', { name: 'Play animation', exact: true }).click();
+  await waitFor(async () => (await radius()) > rest * 1.2, 'the ball swells with the model\'s time');
+  await section.getByRole('button', { name: 'Pause animation', exact: true }).click();
+  await section.getByRole('button', { name: 'Play animation', exact: true }).waitFor();
+  // Let go (the tab's Reset), it is drawn at time 0 again.
+  await pane.locator('[data-animation-reset]').click();
+  await waitFor(async () => Math.abs((await radius()) - rest) <= 2, 'the ball is back at its radius at time 0');
+  assert.deepEqual([...still.errors, ...errors], []);
 });
 
 test('a model gsl does not compile says why, in gsl\'s words', async (t) => {

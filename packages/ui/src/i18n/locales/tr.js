@@ -386,6 +386,7 @@ export default {
   "animation.motionTab": "Hareket",
   "animation.clip": "Animasyon",
   "animation.sequence": "Sıra",
+  "animation.time": "Zaman",
   "animation.reset": "Sıfırla",
   "display.navigation": "Gezinme",
   "display.navigation.axes": "Eksen topları",

@@ -10,6 +10,7 @@ import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
 import ParametersSection from "../kit/inspector/ParametersSection.jsx";
 import { FIELD_DECLINED_LIVE_COMMANDS, FIELD_TOOL, FIELD_TOOL_MODES } from "./tools.js";
+import { useFieldClock } from "./useFieldClock.js";
 import { useFieldParameters } from "./useFieldParameters.js";
 import { useFieldScene } from "./useFieldScene.js";
 
@@ -29,6 +30,9 @@ function FieldSurface({ view, data }) {
   [document.catalogError, loaded.error, document.modelKey, scene, t]);
 
   const shellRef = useRef(null);
+  const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
+  // A model that reads its clock plays in the panel's Animation tab, its time drawn as it runs (`useFieldClock.js`).
+  const animation = useFieldClock(scene, t("animation.time"), requestFrame);
   const preview = usePreviewState();
   // Select, Draw, Measure (two points on the surface, `fieldScene.js`'s `pick`) and Clip.
   const tools = useSceneToolState({ toolModes: FIELD_TOOL_MODES, previewing: preview.previewing, fileKey: document.modelKey,
@@ -52,14 +56,13 @@ function FieldSurface({ view, data }) {
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
     features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: false, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
-    live, escape, deleteSelection: measure.removeSelected
+    animation, live, escape, deleteSelection: measure.removeSelected
   });
   shellRef.current = shell;
   useDeclinedSelectReference(document);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,
   // and Save writes the values into the file the field drawn was read from (`loaded.revision`).
-  const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
   const parameters = useFieldParameters({ client: document.client, file: view.file.path, scene, revision: loaded.revision, onChange: requestFrame });
   const fileSections = scene && parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 

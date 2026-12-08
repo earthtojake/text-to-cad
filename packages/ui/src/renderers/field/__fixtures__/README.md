@@ -1,7 +1,8 @@
 # Field renderer fixtures
 
 The GSL models the field renderer's browser test opens: `ball.gsl`, a ball about the
-origin whose radius is a `@range` slider.
+origin whose radius is a `@range` slider, and `pulse.gsl`, a ball whose radius follows the
+model's clock (`time`).
 
 Beside each is what the engine answers for it: `<name>.field.json` is the payload a GSL
 document's `field` (`GET /api/v1/documents/gsl/<id>/field`) answers, as gsl writes it,

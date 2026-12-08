@@ -373,6 +373,7 @@ export default {
   "animation.motionTab": "運動",
   "animation.clip": "動畫",
   "animation.sequence": "序列",
+  "animation.time": "時間",
   "animation.reset": "重設",
   "display.navigation": "導覽",
   "display.navigation.axes": "座標軸球",
