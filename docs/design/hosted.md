@@ -1136,7 +1136,7 @@ look is the site's to give), never framed or cached, their forms posting to the 
 | `/v1/account` | GET, DELETE | the account (`id`, `email`, `name`, `identities`), read by a token or the browser; deleted by the browser, with `{"confirm": "<its email>"}` |
 | `/v1/tokens` | GET, POST | personal tokens, listed and made by the browser |
 | `/v1/tokens/<id>` | DELETE | a personal token revoked by the browser |
-| `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); the server is not built here yet (501) |
+| `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); POST, the MCP server (**The MCP server**, below) |
 
 `/v1/account`, `/v1/tokens` and the API's resource `<ORIGIN>/v1` keep the Worker's versioned prefix, which `cad`
 and the page call today; the service's own API has none. Deleting an account ends its grants first, then deletes its
@@ -1359,16 +1359,84 @@ warm): an upload's answer 0.14 to 0.18 s, a PUT of a few KB to S3 by its link ab
 a read, a share, a star or a settings change about 0.1 s each, and a page's socket hears a commit, or a delete,
 0.3 to 0.4 s after it returns.
 
+**The MCP server** (`cad_fun/mcp.py`, over `views.py`, `tunnel.py` and `work.py`) is `<origin>/mcp` on the API
+function: the computer's tools, by their local names and shapes, over the account's documents, for an agent app that
+signed the person in (an access token of the `<origin>/mcp` audience, or a personal token). One tool set, two
+backends: where a tool here answers what the local one answers, its schema and its answer are the local ones; where
+it cannot, the difference is said below.
+
+*The transport* is Streamable HTTP, stateless, JSON only: each POST is one JSON-RPC message (a batch only where the
+version header is absent or `2025-03-26`), answered `application/json`; a notification `202`; any other method `405`
+(`Allow: POST`), a body that is not JSON `415`, an `Accept` that takes neither JSON nor an event stream `406`, a
+version header the server does not speak `400`, a message over 5 MiB `413`. Versions `2025-11-25`, `2025-06-18`,
+`2025-03-26` and `2024-11-05`; an `initialize` of another is answered with the newest. No session id is issued and
+none is read. A caller with no token, or a token of another audience (the API's, `/v1`), is challenged `401`
+(`error="invalid_token"` for the second); a tool whose scope the token lacks is `403`, `WWW-Authenticate: Bearer
+error="insufficient_scope", scope="..."`, as the Worker answers it. Reads need `cad:read`; `cad_push`, `cad_clone`,
+`cad_delete` and the CAD work need `cad:build`.
+
+*The tools*, listed in this order:
+
+| Tool | Here | Where it differs from the local tool, and why |
+| --- | --- | --- |
+| `cad_open {source}` | opens a document in a new CAD tab: its launch (`{protocol: 11, page: "viewer", model: <id>, surface: "agent", browser: <origin>/p/<id>, version}`), and in `_meta` the read (`dev.texttocad/document`), the service's facts (`dev.texttocad/server`) and the view's capability (`dev.texttocad/httpToken`) | `source` is a path in the account (`parts/arm.xbf`) or a link to a document (`<origin>/p/<id>`, or cad.fun's), never a computer's file; another account's document only where it is shared |
+| `cad_show {source, view?}` | sends a document to the thread's CAD view: `{delivered, view?, seen?, opening?}` | the same answers; which view is the thread's is told by the app's `_meta.threadId`, and a show made while a tab cad_open opened has not yet synced is held for it (a minute) |
+| `cad_list {place?, search?}` | the account's home: `recents` or `starred`, the local row's keys beside `location` and `shared` | no projects or folders: the account's documents are named by path, not kept in folders |
+| `cad_push {name, text \| content \| sha256+size}` | commits a document's next version: a small file in the call (at most 3 MiB), else an upload link | no local tool: a computer's files are already its own |
+| `cad_clone {link, folder?}` | copies a share (its files, and its source where it was shared with it) into a folder of the account; a model's scripts answered as text (up to 256 KB) | no local tool: a clone on a computer writes files there |
+| `cad_delete {source}` | deletes the account's document | the local tool forgets a file the computer keeps; here the document is the file |
+| `cad_sync {view, surface, app, model?, focused?, seen?, watch?, cursor?}` | the page's: says the view is open and takes the requests waiting for it, and answers the events of what it watches since `cursor` (`events.since`, the event socket's) | `nextSyncMs` 2000, not 1000: each sync is a function's call; the page alone calls it (`app`: the account's view capability) |
+| `cad_http {method, url, headers, body?}` | the page's: one request to this service, answered `{status, headers, body (base64), encoding?}` as the local tunnel answers it | the document's file, `/app` and `/libcad/*` are read from S3 in ranges, as bytes (the API answers a file by a `307` a page in an app's frame cannot follow) |
+| `cad_build`, `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`, `cad_wait` | the CAD work, over the work seam (below) | listed only where a task mechanism is given: none is yet, so none is listed |
+
+*Views.* A view is a CAD tab that syncs: the `Views` table (key `account`, `view:<id>`), one item a view with its
+surface, thread, model, when it last synced and whether it is in sight, and the requests waiting for it; a sync is one
+`UpdateItem` that says the view and takes its requests (`ALL_OLD`), a show one conditional append. A view is live for
+75 s after its last sync (30 minutes while out of sight); items expire an hour after (TTL). An account's views are
+the account's, not a connection's: the server is stateless and an app's session is unknown to it, so the thread is the
+app's `_meta.threadId` where it gives one. Where no view of the account has synced, cad_open cannot tell whether the
+app shows CAD tabs, and says so, with the browser link (the local server knows its client).
+
+*The page* is the computer's MCP app (`apps/mcp`'s `shell.html` and its `app.js`, and the viewer's core under
+`libcad/`), kept in the bucket under `site/mcp/` and `site/libcad/` (`hosted_aws.py page`), served as
+`ui://cad/<build>/app.html` (`text/html;profile=mcp-app`, the local CSP: `connectDomains` and `resourceDomains`
+`data:` and `blob:`, clipboard writes), and any build's URI is answered with the current one. It speaks the local
+wire, `cad_sync` and `cad_http`, which this server answers; its requests run in the function, as the account (their
+`authorization` and `cookie` dropped), never over the network. `apps/mcp`'s hosted page speaks the Worker's wire
+(packs, a manifest) and is not what is served here.
+
+*Limits*, Lambda's: an answer of at most 6 MB (6,291,456 bytes) and a request of at most 6 MB. A message at most
+5 MiB; an answer at most 6,000,000 bytes, a larger one refused, saying so (a tool's as its error, any other as `-32603`); `cad_http` reads at
+most 4 MiB a reply (the local tunnel's), so a page reads a large file in ranges; `cad_push` takes at most 3 MiB in the
+call (base64 grows it by a third under the request's ceiling), else answers a link to upload by.
+
+*The work seam* (`cad_fun/work.py`) is how the CAD tools reach the CAD functions, none of which is built yet: a `Work`
+is `start(account, kind, arguments) -> Task`, `wait(account, task, seconds) -> Task | None` and `cancel(account,
+task) -> Task | None`; a `Task` is `{id, kind, state, created, updated, result, images, message}`, its kind `build`,
+`inspect`, `snapshot`, `export` or `dfm`, its state `queued`, `running`, `done`, `failed` or `cancelled`. A verb's
+arguments are `{document: {id, version, account}, arguments}` (the tool's own, checked against its schema from the
+catalogue, `tools.generated.json`, the Worker's); a build's `{name, code?, model?}`. A tool waits up to 20 s; a task
+still running is answered `{task, state}`, and `cad_wait {task}` waits again (the local tools block until the work
+ends: a function's call cannot). MCP tasks are offered beside it (`tasks/get`, `tasks/result`, `tasks/cancel`, the
+`task` parameter of `tools/call`), `tasks/result` bounded the same way. The tests run it over a stand-in.
+
+*How long it takes* (staging, through CloudFront, from us-east, with an access token an app was given): after the
+function idled 20 minutes, an `initialize` 0.79 s (a function's start), then `tools/list` 0.18 s and `cad_list`
+0.22 s; warm, `initialize`, `tools/list`, `cad_list`, `cad_show` and `cad_sync` 0.06 to 0.12 s each, `cad_push` of a
+small file and `cad_open` 0.13 to 0.16 s, a sync hearing a push 0.11 s after it returns, `cad_http` of a document's
+read 0.06 to 0.1 s, and of the 1.9 MB `/app` or a 4 MiB range of the view core about 0.4 s.
+
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
-bytes depend on its contents alone (about 470 KB): no numpy, no kernel, no page. It is imported with nothing beside
+bytes depend on its contents alone (about 960 KB): no numpy, no kernel, no page. It is imported with nothing beside
 it before it is used. The three functions run the one package, each from its own entry.
 
 **The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
 `cad-fun-production`, or a trial's own name, deleted when the trial is done): the bucket (private, TLS only, its
 lifecycle rules, CORS for reads and uploads), the tables (deletion protection and point-in-time recovery in production), the API
 function, its log (two weeks), its role (it reads the accounts' bytes, the site and the tables; it writes the
-accounts' bytes, by the links it signs, and their documents, feed and settings, and nothing else)
+accounts' bytes, by the links it signs and as the MCP server, their documents, feed and settings, and the MCP
+server's views, and nothing else)
 and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address answers as
 CloudFront's does, every route asking who calls); the sign-in section, marked apart: sign-in's four tables, what the
 API function may do beside its reads (write sign-in's tables and the tokens table, delete an account's documents,
@@ -1388,8 +1456,9 @@ sections beside these without moving them: the VPC with no internet the CAD func
 each behind a parameter where it is optional.
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (and `delete` for any stage but production, and
-the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, and, on any stage but
-production, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)`
+the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `page`, the MCP app's page
+and the viewer's core put in the bucket, `end`, a session or personal token a file holds ended and the file deleted,
+and, on any stage but production, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)`
 (`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/README.md` says how.
@@ -1397,7 +1466,8 @@ environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/R
 **Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
 function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
 device flow, email codes, GitHub, sessions, tokens and the account), the event socket called as API Gateway and the
-feed's stream call its functions (`test_aws_events.py`), and the package, over stand-ins for S3, DynamoDB, SSM, SES,
+feed's stream call its functions (`test_aws_events.py`), the MCP server (`test_aws_mcp.py`: the transport, the
+tools and their refusals, views, the tunnel, and the work seam over a stand-in), and the package, over stand-ins for S3, DynamoDB, SSM, SES,
 the providers and the WebSocket API's management client written for them (`aws_fakes.py`: the calls the service
 makes, as boto3's low-level clients take them, with the conditions, updates and transactions it writes, a table's
 stream and what each connection was told), the standard library and cad's source alone; the package answers every
@@ -1409,5 +1479,5 @@ and country of a device flow's address on its page; the push and clone
 client over the documents API (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD
 functions; the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
 of a shared document; the `settings` event; the artifact store (`/api/derived`); a document's pictures and counts of
-parts; the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes
+parts; the viewer's page on the static site; the MCP server's CAD tools (`cad_build` and the verbs: the seam is built, no task mechanism yet); reports and takedowns; a custom domain; a sweep of bytes
 no document names.

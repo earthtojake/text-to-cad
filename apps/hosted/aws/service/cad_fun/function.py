@@ -17,10 +17,12 @@ with the answer, its cookie added to the answer's (``HostedApp.renewal``).
 
 The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
 ``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``,
-``OAUTH_TABLE``, ``ORIGIN`` and ``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets
-are under, read once an instance at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``,
-the SHA-256 of this function's package, which the service's facts name it by. Its clients and route table are made
-once an instance, as it starts (``app_of_environment``).
+``OAUTH_TABLE``; the MCP server's ``VIEWS_TABLE`` (``mcp.py``: without it, ``/mcp`` answers 501); ``ORIGIN`` and
+``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets are under, read once an instance
+at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's
+package, which the service's facts name it by. Its clients and route table are made once an instance, as it starts
+(``app_of_environment``). The task mechanism the MCP server's CAD work runs on (``work.Work``) is not given yet, so
+those tools are not offered.
 """
 
 from __future__ import annotations
@@ -42,6 +44,7 @@ from .auth.routes import Auth
 from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secrets_of, settings_of
 from .auth.store import AuthTables
 from .storage import Store, Tables
+from .views import Views
 
 __all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "handler", "request_of"]
 
@@ -139,7 +142,9 @@ def app_of_environment(environ=os.environ) -> HostedApp:
                 mailer=SesMailer(boto3.client("sesv2", region_name=region), sender) if sender else None,
                 http=Fetcher(), origins=origins_of(environ))
     digest = environ.get("CODE_DIGEST") or "0" * 64
-    return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth)
+    views = Views(dynamodb, environ["VIEWS_TABLE"]) if environ.get("VIEWS_TABLE") else None
+    return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
+                     views=views)
 
 
 def _settings(environ, ssm_of):

@@ -4,9 +4,11 @@ memory.
 Each takes the calls the service makes as boto3's low-level clients take them, with their arguments' names and
 shapes, and answers or refuses as AWS does, an error carrying botocore's ``response`` (its ``Error`` ``Code``, and a
 cancelled transaction's ``CancellationReasons``). Only what the service uses is here: S3's ``put_object`` (with
-``IfNoneMatch`` and ``ChecksumSHA256``), ``head_object``, ``get_object``, ``list_objects_v2``, ``delete_objects`` and
+``IfNoneMatch`` and ``ChecksumSHA256``), ``head_object``, ``get_object`` (whole, or a ``Range``), ``copy_object``,
+``list_objects_v2``, ``delete_objects`` and
 ``generate_presigned_url`` (a link this stand-in reads back, ``fetch``); DynamoDB's ``get_item``, ``put_item``,
-``update_item`` (``SET`` of a value, a sum, ``if_not_exists`` and ``list_append``), ``delete_item``, ``query`` (a
+``update_item`` (``SET`` of a value, a sum, ``if_not_exists`` and ``list_append``; ``REMOVE``; the item before
+or after it), ``delete_item``, ``query`` (a
 table's key or an index's, in either order, a page at a time, ``begins_with`` among its key's conditions) and
 ``transact_write_items`` of puts and updates, with the conditions the service writes (``attribute_exists``,
 ``attribute_not_exists``, a comparison with a value or another attribute, joined by ``AND`` and ``OR``); SSM's
@@ -43,6 +45,7 @@ TABLES = {
     "codes": {"key": ("id", None)},
     "oauth": {"key": ("pk", "sk")},
     "connections": {"key": ("connection", None), "indexes": {"account": ("account", None)}},
+    "views": {"key": ("account", "key")},
 }
 # How many items this stand-in reads in one ``batch_get_item``: fewer than it is asked for at once, so the rest come
 # back to be asked again, as DynamoDB gives back what did not fit its answer.
@@ -65,6 +68,10 @@ class _Body:
 
     def read(self) -> bytes:
         return self._data.read()
+
+
+def _etag(body: bytes) -> str:
+    return '"' + hashlib.md5(body).hexdigest() + '"'
 
 
 class FakeS3:
@@ -92,11 +99,28 @@ class FakeS3:
 
     def head_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
         found = self._object(Bucket, Key, "404")
-        return {"ContentLength": len(found["Body"]), "ContentType": found["ContentType"]}
+        return {"ContentLength": len(found["Body"]), "ContentType": found["ContentType"], "ETag": _etag(found["Body"])}
 
-    def get_object(self, *, Bucket: str, Key: str) -> dict[str, Any]:
+    def get_object(self, *, Bucket: str, Key: str, Range: str | None = None) -> dict[str, Any]:
+        """The object, or the part ``Range`` (``bytes=<first>-<last>``) asks for, as S3 answers it: ``ContentRange``,
+        its last byte clamped to the object; ``InvalidRange`` for a first byte past its end."""
         found = self._object(Bucket, Key, "NoSuchKey")
-        return {"Body": _Body(found["Body"]), "ContentLength": len(found["Body"]), "ContentType": found["ContentType"]}
+        body = found["Body"]
+        answer = {"ContentType": found["ContentType"], "ETag": _etag(body)}
+        if Range is None:
+            return {**answer, "Body": _Body(body), "ContentLength": len(body)}
+        first, last = (int(each) for each in re.fullmatch(r"bytes=(\d+)-(\d+)", Range).groups())
+        if first >= len(body):
+            raise ClientError("InvalidRange", "The requested range is not satisfiable")
+        last = min(last, len(body) - 1)
+        return {**answer, "Body": _Body(body[first:last + 1]), "ContentLength": last - first + 1,
+                "ContentRange": f"bytes {first}-{last}/{len(body)}"}
+
+    def copy_object(self, *, Bucket: str, Key: str, CopySource: dict[str, str], ContentType: str = "",
+                    MetadataDirective: str = "COPY") -> dict[str, Any]:
+        found = self._object(CopySource["Bucket"], CopySource["Key"], "NoSuchKey")
+        self.objects[(Bucket, Key)] = {"Body": found["Body"], "ContentType": ContentType or found["ContentType"]}
+        return {"CopyObjectResult": {"ETag": _etag(found["Body"])}}
 
     def generate_presigned_url(self, operation: str, *, Params: dict[str, Any], ExpiresIn: int) -> str:
         assert operation in ("get_object", "put_object"), operation
@@ -347,7 +371,9 @@ class FakeDynamoDB:
             raise ClientError("ConditionalCheckFailedException", "The conditional request failed")
         new = self._updated(held, Key, UpdateExpression, names, values)
         self._write(TableName, key, new)
-        assert ReturnValues in ("NONE", "ALL_NEW"), ReturnValues
+        assert ReturnValues in ("NONE", "ALL_NEW", "ALL_OLD"), ReturnValues
+        if ReturnValues == "ALL_OLD":
+            return {"Attributes": dict(held)} if held is not None else {}
         return {"Attributes": dict(new)} if ReturnValues == "ALL_NEW" else {}
 
     def delete_item(self, *, TableName: str, Key: dict[str, Any], ConditionExpression: str | None = None,

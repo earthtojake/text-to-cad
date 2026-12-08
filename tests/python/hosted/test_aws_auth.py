@@ -162,7 +162,13 @@ class MetadataTest(unittest.TestCase):
                                  f'Bearer realm="OAuth", resource_metadata="{ORIGIN}/.well-known/oauth-protected-'
                                  f'resource/mcp"{error}, scope="cad:read cad:build"')
         token = service.token(service.account("alice"))
-        self.assertEqual(service.call("POST", "/mcp", token=token)["statusCode"], 501)
+        self.assertEqual(payload(pinged(service, token)), {"jsonrpc": "2.0", "id": 1, "result": {}})
+
+
+def pinged(service: Service, token: str) -> dict:
+    """The MCP server's answer to a ping, called with ``token``."""
+    return service.call("POST", "/mcp", token=token, headers={"content-type": "application/json"},
+                        body=b'{"jsonrpc":"2.0","id":1,"method":"ping"}')
 
 
 class AuthorizationTest(unittest.TestCase):
@@ -256,7 +262,7 @@ class AuthorizationTest(unittest.TestCase):
         pair = payload(self.token(grant_type="authorization_code", code=code, client_id=client,
                                   redirect_uri="https://app.example/callback", code_verifier=self.verifier))
         self.assertEqual(self.service.call("GET", "/v1/account", token=pair["access_token"])["statusCode"], 401)
-        self.assertEqual(self.service.call("POST", "/mcp", token=pair["access_token"])["statusCode"], 501)
+        self.assertEqual(payload(pinged(self.service, pair["access_token"])), {"jsonrpc": "2.0", "id": 1, "result": {}})
 
     def test_revocation(self) -> None:
         client = payload(self.register())["client_id"]

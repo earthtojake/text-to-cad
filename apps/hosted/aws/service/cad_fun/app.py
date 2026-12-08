@@ -60,9 +60,12 @@ from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
 
 from . import documents, event_socket
 from .auth.basics import origin_of
+from .mcp import McpServer
 from .preferences import Preferences
 from .storage import LINK_SECONDS, Conflict, Missing, Store, TooLarge
+from .views import Views
 from .who import Asker, Who
+from .work import Work
 
 __all__ = ["ABSENT", "Facts", "HostedApp", "OWNER_ONLY", "ROUTES", "VISITOR"]
 
@@ -96,9 +99,18 @@ class Facts:
 class HostedApp:
     """The route table (the module) over an account's documents (``store``), asking ``who`` who is asking."""
 
-    def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None) -> None:
+    def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None, views: Views | None = None,
+                 work: Work | None = None) -> None:
         self.store, self.who, self.facts, self.auth = store, who, facts, auth
         self.preferences = Preferences(store, lambda: self.facts.release)
+        # Where a document's file is answered with its bytes, not a link: the CAD app's page's reads (``tunnel.py``),
+        # ``inline(response, account, listed)``.
+        self.inline: Any = None
+        # The MCP server at /mcp (``mcp.py``), where there is a views table: sign-in hands it its callers.
+        self.mcp = McpServer(self, views, work, secret=auth.origin_secret if auth is not None else None) \
+            if views is not None else None
+        if self.mcp is not None and auth is not None:
+            auth.serve_mcp = self.mcp.serve
 
     def handle(self, request, response) -> None:
         """Answer one request, exactly once: sign-in's routes first (``auth.routes.Auth``), then the table's."""
@@ -375,6 +387,8 @@ class HostedApp:
         listed = next((each for each in [*record["files"], *(record.get("source") or ())] if each["name"] == name), None)
         if listed is None:
             raise ApiError(404, f"{name} is no file of document {ident} now", "read the files its read lists")
+        if self.inline is not None:  # the CAD app's page, through cad_http: the bytes themselves (tunnel.py)
+            return self.inline(response, record["account"], listed)
         link = self.store.link(record["account"], listed["version"], content_type_for_path(name), LINK_SECONDS)
         response.send_empty(307, [("location", link), ("cache-control", "no-store"), (VERSION_HEADER, listed["version"])])
 

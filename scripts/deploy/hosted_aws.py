@@ -6,12 +6,15 @@
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
+    scripts/deploy/hosted_aws.py end --stage S --file FILE
+    scripts/deploy/hosted_aws.py page --stage S [--app DIR] [--view-core DIR]
     scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
     scripts/deploy/hosted_aws.py delete --stage S
 
 ``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
-written as a zip whose bytes depend on its contents alone; it is then imported with nothing beside it, so a module it
+written as a zip whose bytes depend on its contents alone, with the verb tools' catalogue (``tools.generated.json``,
+as ``cad_fun/catalogue.json``, which the MCP server's CAD work lists); it is then imported with nothing beside it, so a module it
 needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
 ``apps/hosted/aws/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
@@ -33,7 +36,11 @@ reads them as it first needs them: one already running keeps what it read. ``tok
 (``cad_pat_...``) of the account an email address signs in to (made where there is none), with both scopes or
 ``cad:read`` alone, and writes it to ``--out``, never to the terminal. ``session`` (any stage but production) signs the address in
 as a browser would and writes the session's cookie (``cad_session=...``) to ``--out``: a test's way in where no
-provider is set up. ``seed`` commits files as one document of an account through the service's storage (the first
+provider is set up. ``end`` ends the session or the personal token a file of ``session`` or ``token`` holds, and
+deletes the file: a test's credential lives no longer than the test. ``page`` puts the CAD app's page that the MCP
+server mounts in the stage's static site: ``shell.html`` and ``app.js`` from ``--app`` (``apps/mcp``'s build,
+``apps/mcp/dist``) as ``site/mcp/``, and the view core's files from ``--view-core`` (the viewer's build's
+``libcad``, ``apps/web/dist/libcad``) as ``site/libcad/``. ``seed`` commits files as one document of an account through the service's storage (the first
 file the document's own), a new one or, with ``--document``, the next version of the account's document of that id,
 and prints its id and link.
 
@@ -61,11 +68,13 @@ ROOT = Path(__file__).resolve().parents[2]
 SERVICE = ROOT / "apps" / "hosted" / "aws" / "service"
 TEMPLATE = ROOT / "apps" / "hosted" / "aws" / "template.yaml"
 CAD = ROOT / "packages" / "cad" / "src"
+# The verb tools' catalogue (``python -m cad._mcp.catalog --json``), carried in the package for the MCP server.
+CATALOGUE = ROOT / "apps" / "hosted" / "src" / "mcp" / "tools.generated.json"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
-           "cad_fun.event_socket", "cad_fun.publisher")
+           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp")
 # Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
 SECRETS = {"github-client-id": "CAD_GITHUB_CLIENT_ID", "github-client-secret": "CAD_GITHUB_CLIENT_SECRET",
            "google-client-id": "CAD_GOOGLE_CLIENT_ID", "google-client-secret": "CAD_GOOGLE_CLIENT_SECRET",
@@ -125,6 +134,7 @@ def package(out: Path, *, python: str | None = None) -> tuple[Path, str]:
                 files[module.relative_to(root).as_posix()] = module.read_bytes()
     if not any(name.startswith("cad/") for name in files):
         raise SystemExit("the function imports no module of cad: its package would not be the service")
+    files["cad_fun/catalogue.json"] = CATALOGUE.read_bytes()
     version = _version()
     # What cad reads its own version from, beside its package (cad._internal.version.declared_version).
     files[f"cad-{version}.dist-info/METADATA"] = f"Metadata-Version: 2.1\nName: cad\nVersion: {version}\n".encode()
@@ -330,6 +340,47 @@ def session(stage: str, email: str, out: Path) -> None:
     print(json.dumps({"account": account, "written": str(out)}, indent=2))
 
 
+def end(stage: str, path: Path) -> None:
+    """The session or personal token ``path`` holds ended, and the file deleted."""
+    store, found = _store(stage)
+    from cad_fun.auth.accounts import Accounts
+    from cad_fun.auth.sessions import COOKIE, Sessions
+    from cad_fun.auth.tokens import PREFIX
+    from cad_fun.storage import item
+    from cad_fun.who import digest
+
+    held = path.read_text(encoding="utf-8").strip()
+    if held.startswith(f"{COOKIE}="):
+        Sessions(store.dynamodb, found["SessionsTable"],
+                 Accounts(store.dynamodb, found["AccountsTable"], found["IdentitiesTable"])).end(held.split("=", 1)[1])
+        what = "session"
+    elif held.startswith(PREFIX):  # the tokens table keeps its digest alone
+        store.dynamodb.delete_item(TableName=found["TokensTable"], Key=item({"digest": digest(held)}))
+        what = "token"
+    else:
+        raise SystemExit(f"{path} holds no session cookie and no personal token")
+    path.unlink()
+    print(json.dumps({"ended": what, "deleted": str(path)}))
+
+
+def page(stage: str, app: Path, view_core: Path) -> None:
+    """The CAD app's page and the view core's files put in the stage's static site (the module)."""
+    found = outputs(stage)
+    if found is None:
+        raise SystemExit(f"there is no stack {stack(stage)}")
+    sent = [(app / "shell.html", "site/mcp/shell.html", "text/html; charset=utf-8"),
+            (app / "app.js", "site/mcp/app.js", "text/javascript; charset=utf-8")]
+    sent += [(each, f"site/libcad/{each.name}", None) for each in sorted(view_core.iterdir()) if each.is_file()]
+    for path, key, _type in sent:
+        if not path.is_file():
+            raise SystemExit(f"{path} is not there: build apps/mcp and the viewer first")
+    for path, key, content_type in sent:
+        types = {".wasm": "application/wasm", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
+        aws("s3api", "put-object", "--bucket", found["Bucket"], "--key", key, "--body", str(path), "--content-type",
+            content_type or types.get(path.suffix, "application/octet-stream"))
+        print(f"{key} {path.stat().st_size} bytes", flush=True)
+
+
 def seed(stage: str, account: str, paths: list[str], document: str | None = None) -> None:
     store, found = _store(stage)
     files = []
@@ -358,6 +409,8 @@ def main(argv: list[str] | None = None) -> int:
                        ("secrets", "put sign-in's secrets from the environment (never printed)"),
                        ("token", "make a personal token of an email's account, written to a file"),
                        ("session", "sign an email in as a browser, its cookie written to a file (not production)"),
+                       ("end", "end the session or personal token a file holds, and delete the file"),
+                       ("page", "put the CAD app's page and the view core's files in the static site"),
                        ("seed", "commit files as one document of an account, or as its next version")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--stage", required=True, type=_stage, metavar="STAGE")
@@ -371,6 +424,11 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--out", type=Path, required=True)
         if name == "token":
             command.add_argument("--read-only", action="store_true", help="cad:read alone")
+        if name == "end":
+            command.add_argument("--file", type=Path, required=True)
+        if name == "page":
+            command.add_argument("--app", type=Path, default=ROOT / "apps" / "mcp" / "dist")
+            command.add_argument("--view-core", type=Path, default=ROOT / "apps" / "web" / "dist" / "libcad")
         if name == "seed":
             command.add_argument("--account", required=True)
             command.add_argument("--document", help="the account's document these files are the next version of")
@@ -389,6 +447,10 @@ def main(argv: list[str] | None = None) -> int:
         token(arguments.stage, arguments.email, arguments.out, arguments.read_only)
     elif arguments.command == "session":
         session(arguments.stage, arguments.email, arguments.out)
+    elif arguments.command == "end":
+        end(arguments.stage, arguments.file)
+    elif arguments.command == "page":
+        page(arguments.stage, arguments.app, arguments.view_core)
     else:
         seed(arguments.stage, arguments.account, arguments.files, arguments.document)
     return 0

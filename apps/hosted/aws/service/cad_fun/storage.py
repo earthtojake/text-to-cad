@@ -246,6 +246,15 @@ class Store:
             ExpiresIn=seconds)
         return {"sha256": sha, "url": url, "method": "PUT", "headers": headers}
 
+    def copy_blob(self, source: str, account: str, sha: str) -> None:
+        """The bytes of ``sha`` that the account ``source`` holds, copied among ``account``'s (a clone of a share),
+        where it holds none of them yet."""
+        if self.held(account, sha) is not None:
+            return
+        self.s3.copy_object(Bucket=self.bucket, Key=blob_key(account, _sha(sha)),
+                            CopySource={"Bucket": self.bucket, "Key": blob_key(source, _sha(sha))},
+                            ContentType="application/octet-stream", MetadataDirective="REPLACE")
+
     def link(self, account: str, sha: str, content_type: str, seconds: int = LINK_SECONDS) -> str:
         """A link that reads the bytes of ``sha`` for ``seconds``, answered as ``content_type``."""
         return self.s3.generate_presigned_url(
@@ -262,6 +271,33 @@ class Store:
                 return None
             raise
         return found["Body"].read()
+
+    def part(self, key: str, span: tuple[int, int] | None = None, *, head: bool = False) -> dict[str, Any] | None:
+        """The bytes the bucket holds at ``key`` (an account's, ``blob_key``, or the static site's, ``SITE``), or the
+        part of them ``span`` (``(first, last)``, inclusive) asks for, read as that part alone; with ``head``, none
+        of them. ``{"body", "first", "last", "total", "etag"}``, ``body`` None where ``span`` starts past their end
+        (or with ``head``); None where there are none."""
+        try:
+            if head:
+                found = self.s3.head_object(Bucket=self.bucket, Key=key)
+                total = int(found["ContentLength"])
+                return {"body": None, "first": 0, "last": total - 1, "total": total, "etag": found.get("ETag")}
+            asked = {"Range": f"bytes={span[0]}-{span[1]}"} if span is not None else {}
+            found = self.s3.get_object(Bucket=self.bucket, Key=key, **asked)
+        except Exception as error:  # noqa: BLE001
+            code = error_code(error)
+            if code in ("404", "NoSuchKey", "NotFound"):
+                return None
+            if code == "InvalidRange":
+                return self.part(key, head=True)
+            raise
+        body = found["Body"].read()
+        ranged = found.get("ContentRange")  # bytes <first>-<last>/<total>
+        if ranged:
+            first, last, total = (int(each) for each in ranged.split(" ", 1)[1].replace("/", "-").split("-"))
+        else:
+            first, last, total = 0, len(body) - 1, len(body)
+        return {"body": body, "first": first, "last": last, "total": total, "etag": found.get("ETag")}
 
     # --- documents -----------------------------------------------------------------------------------------------
 
