@@ -22,7 +22,7 @@ from typing import Any
 
 from cad._internal.atomic_replace import replace_atomic
 
-__all__ = ["SCHEMA", "TIMEOUT", "folder", "keep", "kept", "key", "shader", "version"]
+__all__ = ["SCHEMA", "TIMEOUT", "Unavailable", "folder", "keep", "kept", "key", "shader", "version"]
 
 #: The payload's version, which the page reads (``fieldScene.js``'s ``FIELD_SCHEMA_VERSION``).
 SCHEMA = 1
@@ -30,6 +30,11 @@ SCHEMA = 1
 _KEPT = 2
 #: The longest gsl may take to write one field (s).
 TIMEOUT = 300.0
+
+
+class Unavailable(RuntimeError):
+    """gsl cannot run on this computer: the environment of ``cad[omega]`` was not made (no omega-core wheel for this
+    platform, or uv's words), or the gsl found said nothing of itself. No model's fault."""
 
 
 def key(model: Path | str, gsl: str) -> tuple[str, tuple[tuple[Any, ...], ...]]:
@@ -53,7 +58,10 @@ def _python() -> str:
     """The Python that runs ``cad.omega._shader``: this one where it holds omega-core, else ``cad[omega]``'s."""
     from cad_server._internal import integration_env
 
-    return integration_env.environment("omega", lambda _line: None, engine=False)
+    try:
+        return integration_env.environment("omega", lambda _line: None, engine=False)
+    except integration_env.Failed as error:
+        raise Unavailable(str(error)) from None
 
 
 def run(command: list[str], timeout: float) -> subprocess.CompletedProcess:
@@ -83,23 +91,21 @@ def run(command: list[str], timeout: float) -> subprocess.CompletedProcess:
 
 
 def version() -> str:
-    """Which ``gsl`` writes the field (``cad.omega._shader.version``), asked where omega-core is.
-    ``cad.omega._shader.ShaderRefused`` where it cannot say."""
-    from cad.omega._shader import ShaderRefused
-
+    """Which ``gsl`` writes the field (``cad.omega._shader.version``), asked where omega-core is. ``Unavailable``
+    where there is none to ask, or it cannot say."""
     try:
         done = run([_python(), "-P", "-m", "cad.omega._shader", "--version"], 60.0)
     except subprocess.TimeoutExpired:
-        raise ShaderRefused("gsl did not say its version in 60 s") from None
+        raise Unavailable("gsl did not say its version in 60 s") from None
     if done.returncode != 0:
-        raise ShaderRefused(done.stderr.strip() or f"gsl's version was not read (exit {done.returncode})")
+        raise Unavailable(done.stderr.strip() or f"gsl's version was not read (exit {done.returncode})")
     return done.stdout.strip()
 
 
 def shader(model: Path, out_dir: Path, *, timeout: float = TIMEOUT) -> dict[str, Any]:
     """``cad.omega._shader.payload`` of ``model``, its textures written into ``out_dir``, in a process of its own
     (``run``). ``cad.omega._shader.ShaderRefused`` in gsl's whole words when it writes none, or when it took longer
-    than ``timeout`` seconds and was stopped."""
+    than ``timeout`` seconds and was stopped; ``Unavailable`` where gsl cannot run here."""
     from cad.omega._shader import ShaderRefused
 
     try:

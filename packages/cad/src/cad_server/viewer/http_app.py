@@ -1518,7 +1518,8 @@ class CadApp:
         """``GET /api/v1/documents/gsl/<id>/field``: what the page marches a GSL model with, the shader library
         omega's gsl writes of it: ``fields.py`` owns the rules. It is made off the request and kept by the
         model's bytes, answered 202 while it is made, 304 for the key a request names (``If-None-Match``),
-        compressed where the browser takes it. A model gsl does not compile is a 400 in gsl's words."""
+        compressed where the browser takes it. A model gsl does not compile is a 400 in gsl's words; a gsl that
+        cannot run on this computer a 503, ``gsl_unavailable``, with its own hint."""
         from .compressed import Coded, send
 
         status, body, key = self.fields.response(path or "", if_none_match=request.header("if-none-match"))

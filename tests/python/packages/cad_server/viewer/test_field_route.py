@@ -267,6 +267,7 @@ class FieldRoute(unittest.TestCase):
         app = create_cad_app(host="127.0.0.1", port=0, dist_dir="")
         self.shader = Shader()
         app.fields = FieldAnswers(version=GSL, shader=self.shader, hold_seconds=30)
+        self.app = app
         server = handler_module.serve(app, "127.0.0.1", 0)
         self.port = server.server_address[1]
         app.port = self.port
@@ -321,6 +322,24 @@ class FieldRoute(unittest.TestCase):
         reply = json.loads(body)
         self.assertIn("nothing_named_this", reply["error"])
         self.assertTrue(reply.get("hint"))
+
+    def test_a_gsl_that_cannot_run_here_is_said_as_such_held_and_never_a_crash(self) -> None:
+        from cad_server._internal import fields, integration_env
+
+        crashes = []
+        words = "omega-core has no wheel for Windows: cad[omega] installs on macOS and Linux alone"
+        self.app.fields = FieldAnswers(hold_seconds=30, on_crash=crashes.append)
+        with mock.patch.object(integration_env, "environment", side_effect=integration_env.Failed(words)) as made:
+            api = self.opened()
+            for _ in range(2):
+                status, _, body = self.request("GET", f"{api}/field")
+                self.assertEqual(status, 503, body[:400])
+                reply = json.loads(body)
+                self.assertEqual((reply["error"], reply["code"]), (words, "gsl_unavailable"))
+                self.assertNotIn("fix the model", reply["hint"])
+        self.assertEqual(made.call_count, 1, "held: gsl is not looked for again on the next request")
+        self.assertEqual(crashes, [])
+        self.assertFalse(any((fields.folder("x").parent).glob("*")), "nothing is kept of it")
 
     def test_the_kind_says_what_it_answers_and_another_route_names_them(self) -> None:
         status, _, body = self.request("GET", f"{self.opened()}/plot")

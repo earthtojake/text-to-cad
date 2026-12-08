@@ -11,7 +11,9 @@ It is made off the request, one piece of work per model at a time (every request
 request waits on it as long as ``hold_seconds``, then answers 202 ``{"state": "compiling", "retryMs"}`` and is
 asked again; neither gsl nor the reading of the model's files runs on a request's thread. gsl writes ``COMPILES``
 fields at once, the rest waiting their turn, and each in a process of its own that is stopped, gsl with it, past
-``fields.TIMEOUT`` (a refusal, kept until the model changes).
+``fields.TIMEOUT`` (a refusal, kept until the model changes). Where gsl cannot run on this computer at all
+(``fields.Unavailable``: no omega-core for this platform, or its environment not made) every model is answered 503
+``gsl_unavailable`` in those words, for ``UNAVAILABLE_SECONDS``, before gsl is looked for again.
 
 The key is what the field is made of: the model's bytes, the bytes of what it reads, and the ``gsl`` that writes it
 (``fields.key``). The work reads them, and reads them again once gsl has written the field: where they moved
@@ -39,7 +41,7 @@ from typing import Any
 from .backend import absolute_path
 from .scanner import node_basename
 
-__all__ = ["COMPILES", "HELD", "HOLD_SECONDS", "SETTLED", "FieldAnswers"]
+__all__ = ["COMPILES", "HELD", "HOLD_SECONDS", "SETTLED", "UNAVAILABLE_SECONDS", "FieldAnswers"]
 
 # How long a request waits on a field before it answers 202.
 HOLD_SECONDS = 2.0
@@ -50,6 +52,8 @@ SETTLED = 2.0
 # How many fields gsl writes at once: a model saved again and again, or many open at once, queue for these, each
 # read again as it is once its turn comes, so what waited is never written of a version since replaced.
 COMPILES = 2
+# How long (s) a gsl that cannot run here (``fields.Unavailable``) is answered as such without being asked again.
+UNAVAILABLE_SECONDS = 60.0
 # How many times the work writes the field again of a model that moved while gsl wrote it, before it answers the
 # last of them.
 _AGAIN = 3
@@ -101,6 +105,8 @@ class FieldAnswers:
         self._held: OrderedDict[str, _Work] = OrderedDict()
         self._keys: dict[str, _Known] = {}
         self._slots = threading.BoundedSemaphore(COMPILES)
+        # gsl's refusal to run here, and until when (``time.monotonic``) it stands for every model.
+        self._unavailable: tuple[float, dict] | None = None
 
     @staticmethod
     def _model(file_ref) -> str | None:
@@ -132,6 +138,10 @@ class FieldAnswers:
         candidate = self._model(file_ref)
         if candidate is None:
             return 404, {"error": "Not found"}, ""
+        with self._lock:
+            unavailable = self._unavailable
+        if unavailable is not None and time.monotonic() < unavailable[0]:
+            return 503, unavailable[1], ""
         field_key = self._known(candidate)
         if field_key and if_none_match and if_none_match.strip() in (f'"{field_key}"', f'W/"{field_key}"'):
             return 304, b"", field_key
@@ -225,6 +235,14 @@ class FieldAnswers:
                 if now == field_key:
                     break
                 field_key = now
+        except fields.Unavailable as error:
+            # Not the model's: gsl cannot run on this computer. Said as it is, for every model, a while.
+            keep = False
+            work.status, work.body = 503, {
+                "error": str(error), "code": "gsl_unavailable",
+                "hint": "this is not the model's fault: gsl (cad[omega]) cannot run here, as the error says"}
+            with self._lock:
+                self._unavailable = time.monotonic() + UNAVAILABLE_SECONDS, work.body
         except Exception as error:  # noqa: BLE001 - answered as the GET funnel answers a route's bug
             keep = False
             if self._on_crash is not None:
