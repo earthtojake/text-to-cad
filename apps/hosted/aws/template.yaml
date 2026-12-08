@@ -913,6 +913,75 @@ Resources:
           return request;
         }
 
+  # The static site's front page: a browser signed in (its session's cookie, which no page's script can read) goes to
+  # its home, as the Worker's front page sent it; any other is shown the landing page. Decided here, before the cache,
+  # so the cached landing page is the same for everyone.
+  SiteRequest:
+    Type: AWS::CloudFront::Function
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-site-request
+      AutoPublish: true
+      FunctionConfig:
+        Comment: / is the landing page, or the home for a browser signed in
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          if (request.uri === '/' || request.uri === '/index.html') {
+            if (request.cookies.cad_session) {
+              return {statusCode: 302, statusDescription: 'Found',
+                      headers: {location: {value: '/home'}, 'cache-control': {value: 'no-store'}}};
+            }
+            request.uri = '/landing.html';
+          }
+          return request;
+        }
+
+  # The security headers of the static site's front pages (the landing page, the install guide, the terms, the privacy
+  # policy, the rules), as the Worker gave its own pages: their own files alone, a script of the site's and no inline
+  # one, never framed, no referrer to another site. Their stylesheet, script and pictures carry them too, harmlessly.
+  SitePagesHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Condition: HasCode
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub cad-fun-${Stage}-site-pages
+        Comment: The front pages' policy
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: same-origin, Override: true}
+          ContentTypeOptions: {Override: true}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+        CustomHeadersConfig:
+          Items:
+            - {Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true}
+
+  # The viewer's built files (its scripts, its workers, its styles), named by their content: its workers are scripts
+  # whose answer's policy is theirs, so it is the page's own (``cad_fun/page.py``) but for its inline scripts, which a
+  # worker has none of: its own origin, WebAssembly, and the bucket's links to a document's bytes.
+  ViewerAssetsHeaders:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Condition: HasCode
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub cad-fun-${Stage}-viewer-assets
+        Comment: The viewer's files' policy, its workers'
+        SecurityHeadersConfig:
+          ContentSecurityPolicy:
+            Override: true
+            ContentSecurityPolicy: !Sub "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://${Bucket.RegionalDomainName}; font-src 'self' data:; connect-src 'self' data: blob: https://${Bucket.RegionalDomainName}; worker-src 'self' blob:; frame-ancestors 'none'; base-uri 'self'; form-action 'none'"
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+          ContentTypeOptions: {Override: true}
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
+        CustomHeadersConfig:
+          Items:
+            - {Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true}
+
   SiteAccess:
     Type: AWS::CloudFront::OriginAccessControl
     Condition: HasCode
@@ -933,7 +1002,7 @@ Resources:
         HttpVersion: http2and3
         IPV6Enabled: true
         PriceClass: PriceClass_100
-        DefaultRootObject: index.html
+        DefaultRootObject: landing.html
         Origins:
           - Id: site
             DomainName: !GetAtt Bucket.RegionalDomainName
@@ -955,15 +1024,36 @@ Resources:
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
-        # The static site: the page's files, cached as CloudFront's managed CachingOptimized policy says.
+        # The static site: its front pages and their files, cached as CloudFront's managed CachingOptimized policy says,
+        # which keeps each as long as its own Cache-Control (the deploy's: a page revalidated, a file named by its
+        # content for good); the landing page at / (SiteRequest).
         DefaultCacheBehavior:
           TargetOriginId: site
           ViewerProtocolPolicy: redirect-to-https
           Compress: true
           AllowedMethods: [GET, HEAD]
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
-        # The API and the documents' pages: never cached, every header but Host sent on (Authorization among them).
+          ResponseHeadersPolicyId: !Ref SitePagesHeaders
+          FunctionAssociations:
+            - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
         CacheBehaviors:
+          # The viewer's built files, under their own policy (ViewerAssetsHeaders).
+          - PathPattern: /assets/*
+            TargetOriginId: site
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
+          # The view core, where the viewer's build carries it: its worker and its WebAssembly, under the same policy.
+          - PathPattern: /libcad/*
+            TargetOriginId: site
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+            ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
+          # The API and the viewer's page: never cached, every header but Host sent on (Authorization among them).
           # The event socket, before the API's other paths: the upgrade passed to the WebSocket API (EventsRequest).
           - PathPattern: /api/events
             TargetOriginId: events
@@ -978,6 +1068,16 @@ Resources:
             ViewerProtocolPolicy: redirect-to-https
             Compress: true
             AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          # The account's home: the viewer's page, for a browser signed in (cad_fun/page.py).
+          - PathPattern: /home
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
             CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
             FunctionAssociations:

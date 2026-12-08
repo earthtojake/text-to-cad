@@ -214,6 +214,10 @@ Resources:
                   - cloudfront:GetOriginAccessControl
                   - cloudfront:GetCachePolicy
                   - cloudfront:GetOriginRequestPolicy
+                  - cloudfront:CreateResponseHeadersPolicy
+                  - cloudfront:UpdateResponseHeadersPolicy
+                  - cloudfront:DeleteResponseHeadersPolicy
+                  - cloudfront:GetResponseHeadersPolicy
                 Resource: "*"
 
 Outputs:

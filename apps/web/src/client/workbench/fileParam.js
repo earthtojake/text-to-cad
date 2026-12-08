@@ -4,7 +4,8 @@
  * has named it. The home, at `/`, at a place on it its query names: `/` Recents, `/?view=pinned` Starred (the word its
  * address shipped with), `/?project=<id>` a project's page at its top, `&path=<folder>` at a folder of it (below its
  * root, `/`-separated). A path that names no id is the home, and a query that names no place is Recents, as is one that
- * names a place there is no more (`?view=standalone`, the documents in no project: they are in Recents).
+ * names a place there is no more (`?view=standalone`, the documents in no project: they are in Recents). On a service
+ * whose documents are an account's, the home is the account's, at `/home` (`pageAddress`'s `home`).
  */
 import { documentOfPage, documentPage } from "@cad/core/lib/documentPages.js";
 
@@ -46,11 +47,12 @@ export function readDefaultFileParam() {
 /**
  * The address, in this origin, of the document `id`'s page, or with none of the home at `place` (Recents with none):
  * its path, the place's parameter, then whatever else the page's address carries (`search`: its link, so the address
- * opens in another browser too) and its hash. Never another place's parameter.
+ * opens in another browser too) and its hash. Never another place's parameter. The home is at `home`: `/` on a
+ * computer's service, an account's `/home` on a hosted one (whose `/` is its own front page).
  * @param {{ id?: string, place?: HomePlace | null }} [target]
- * @param {{ search?: string, hash?: string }} [carried]
+ * @param {{ search?: string, hash?: string, home?: string }} [carried]
  */
-export function pageAddress({ id = "", place = null } = {}, { search = window.location.search, hash = window.location.hash } = {}) {
+export function pageAddress({ id = "", place = null } = {}, { search = window.location.search, hash = window.location.hash, home = "/" } = {}) {
   const query = new URLSearchParams();
   if (!id && place?.view === "project" && place.project) {
     query.set("project", place.project);
@@ -58,5 +60,5 @@ export function pageAddress({ id = "", place = null } = {}, { search = window.lo
   } else if (!id && place && VIEWS.has(place.view)) query.set("view", place.view);
   for (const [name, value] of new URLSearchParams(search)) if (!PLACE_PARAMETERS.includes(name)) query.append(name, value);
   const rest = query.toString();
-  return `${id ? documentPage(id) : "/"}${rest ? `?${rest}` : ""}${hash}`;
+  return `${id ? documentPage(id) : home}${rest ? `?${rest}` : ""}${hash}`;
 }

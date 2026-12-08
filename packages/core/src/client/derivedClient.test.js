@@ -11,7 +11,7 @@ import test from 'node:test';
 
 import { VIEW_CORE_UNREADABLE } from '../lib/xbf/libcad.js';
 import { derivedId, xbfStem } from '../lib/xbf/xbfDocument.js';
-import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
+import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, DERIVED_NOT_OFFERED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
 
 const WIRE = JSON.parse(readFileSync(new URL('../lib/xbf/derived-wire.json', import.meta.url), 'utf8'));
 
@@ -154,6 +154,9 @@ test('a store that makes fails a read it refuses, in its words: a document its b
     : refusing.fetch(url, init)) }).of('d1', 'v');
   await assert.rejects(store.read('', 'structure', ['xbf:v:old']), error => error.code === VIEW_CORE_UNREADABLE
     && error.message === 'old.xbf is an xbf/8 file' && error.hint === 'build it again' && error.status === 422);
+  // A service that makes no pieces at all (a hosted one, for now): nothing of it is drawn there, which is no failure.
+  const none = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: '/api/derived is not offered by the hosted service' }), { status: 501 }) }).of('d1', 'v');
+  await assert.rejects(none.read('', 'structure', ['xbf:v:a']), error => error.code === DERIVED_NOT_OFFERED && error.status === 501);
   const gone = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: 'no document d1 is here', hint: '', path: '/m/a.xbf' }), { status: 404 }) }).of('d1', 'v');
   await assert.rejects(gone.read('', 'structure', ['xbf:v:a']), error => error.status === 404 && error.path === '/m/a.xbf' && !error.code);
   const dropped = createEngineDerived({ fetch: async () => { throw new TypeError('Failed to fetch'); } }).of('d1', 'v');

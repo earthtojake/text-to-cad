@@ -38,6 +38,9 @@ export const ANSWER_MOST = 256 * 2 ** 20;
 // stops this client asking (`off`): the hosted service's are one per revision (and a share's), so another revision is
 // asked afresh; a local viewer's is one per page, and answers none of 401 and 410.
 const FINAL = new Set([401, 403, 404, 405, 409, 410, 501]);
+/** The code of a store's refusal where its service makes no pieces at all (`501`): nothing of the document can be drawn
+ * there, and nothing failed. */
+export const DERIVED_NOT_OFFERED = 'derived-not-offered';
 
 /**
  * One answer's pieces, in the order asked: each its bytes (a copy of its own, so that one piece held keeps no other),
@@ -208,12 +211,14 @@ function pause(ms, signal) {
 }
 
 /** A store that makes refusing a read, as the page's error: its words (`{"error", "hint"}`), its status, and, for a
- * document its backend cannot read (422), `view-core-unreadable`. */
+ * document its backend cannot read (422), `view-core-unreadable`; for a service that makes no pieces at all (501: a
+ * hosted service draws no model yet), `derived-not-offered`. */
 async function refusal(response) {
   const said = await response.json().catch(() => null);
   const words = typeof said?.error === 'string' && said.error ? said.error : `The viewer answered ${response.status}.`;
   return Object.assign(new Error(words), { status: response.status,
     ...(response.status === 422 ? { code: VIEW_CORE_UNREADABLE } : {}),
+    ...(response.status === 501 ? { code: DERIVED_NOT_OFFERED } : {}),
     ...(typeof said?.hint === 'string' ? { hint: said.hint } : {}),
     ...(typeof said?.path === 'string' ? { path: said.path } : {}) });
 }

@@ -10,7 +10,7 @@ const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 const ROW = { id: ID, kind: 'step', name: 'bracket.step', path: 'C:/work/bracket.step', project: { id: 'p1', path: 'bracket.step' },
   folder: false, gone: false, version: 'v1', size: 10, updated: 5, opened: 6, starred: false, picture: '77', parts: 3 };
 const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'win32',
-  capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true } };
+  capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true, account: false, projects: true, openIn: true } };
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
 function engine(answer) {
@@ -40,7 +40,8 @@ test('what the engine does for who asks is the data it said, false for what it d
   assert.deepEqual(Object.keys(workspace.server).sort(), ['capabilities', 'identityToken', 'instance', 'notices', 'platform', 'release',
     'update'], 'what the page reads of the engine, and nothing else');
   assert.deepEqual({ ...createWorkspace({ server: { capabilities: { pickAny: true } } }).server.capabilities },
-    { pick: false, pickAny: false, reveal: false, link: false, activity: false }, 'no chooser: no chooser of either');
+    { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: false, projects: false, openIn: false },
+    'no chooser: no chooser of either, and nothing it did not say');
 });
 
 test('a place is one read with the engine\'s row; a search sends its words and answers no revision', async () => {

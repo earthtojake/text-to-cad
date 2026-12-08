@@ -33,7 +33,7 @@ export function createXbfRenderer({ client, ...options }: XbfRendererOptions) {
     id: 'xbf',
     // An .xbf and a STEP are this one's, above any renderer that takes whatever the viewer calls CAD.
     priority: 110,
-    matches: (file) => ENGINE_DOCUMENT_FILE.test(file.path),
+    matches: (file) => ENGINE_DOCUMENT_FILE.test(file.path) || ENGINE_DOCUMENT_FILE.test(file.name),
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

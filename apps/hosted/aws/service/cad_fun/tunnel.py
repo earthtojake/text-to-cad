@@ -7,7 +7,7 @@ launch and loads the app through ``cad_http`` (``GET /app``), and the app it loa
 computer's ``cad mcp`` serves, which speaks the local service's routes (``/api/*``) as this service answers them. Both
 are in the bucket's static site (``SITE``: ``mcp/shell.html``, ``mcp/app.js``), beside the view core's files the page
 reads (``libcad/``: its manifest, its WebAssembly module and their texts), put there by the deploy
-(``scripts/deploy/hosted_aws.py page``): about 16 MB together, which the function's package (under 1 MB, imported
+(``scripts/deploy/hosted_aws.py site``): about 16 MB together, which the function's package (under 1 MB, imported
 at each cold start) does not carry. The shell is read once an instance, the first time it is listed or read; the
 rest a range at a time as the page asks. The resource's URI is the computer's form, ``ui://cad/<build>/app.html``,
 its build the first 16 hex of the shell's SHA-256, and any build's URI reads as the current shell. Where the bucket

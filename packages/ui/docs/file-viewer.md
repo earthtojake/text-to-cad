@@ -42,7 +42,9 @@ unmount.
 
 Use `defineFileRenderer<T>` to keep the prepared payload paired with its lazy
 component. A definition supplies `id`, numeric `priority`, `matches`, `prepare`,
-and `load`, and optionally `fallback`. Larger priorities win.
+and `load`, and optionally `fallback`. Larger priorities win. This package's renderers match a file by its path's
+suffix or its name's: a document no computer holds (a hosted service's) has no path but its id, and its own file's
+name says what draws it.
 Duplicate IDs and equal-priority matches
 produce explicit errors. At most one registration may declare `fallback: true`;
 it runs only when no ordinary registration matches. Registration construction

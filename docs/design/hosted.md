@@ -288,6 +288,11 @@ zip are the share service's, byte for byte, for the same manifest and packs (tes
 
 ## The home
 
+*The Worker's viewer pages, this section and the next, are what it served; the page that read them (`apps/web`'s
+hosted entry, `openHosted`) is gone: `apps/web` is now one page over the local wire, which the service on AWS serves
+(**The service on AWS**, **The viewer's page**). The Worker's `/home` and `/p/<id>` show nothing until it is
+removed.*
+
 `GET /home` is the account's home, the page a browser signed in lands on: the viewer's built client as a document's
 page serves it (below), under the same policy, its head marked `<meta name="cad-page" content="home">` after its base,
 since the viewer serves its own page at any path of one segment and tells the home by the mark. A browser with no
@@ -1066,7 +1071,7 @@ rest for the next read. No route holds a request open on work. Routes:
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false: none names the event socket, which a page finds as it finds the local one |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys ([wire-format.md](wire-format.md)): `account` true (its documents are a signed-in account's), every other false (`pick`, `pickAny`, `reveal`, `link`, `activity`; `projects`, the home has none; `openIn`, it opens nothing in an app of the asker's): none names the event socket, which a page finds as it finds the local one |
 | `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`) and `shared`; a search matches the name, the link and the location; `projects` none; a project's place 404 |
 | `POST /api/home` | a change to what the home shows, the local wire (**The account's documents**) |
 | `GET`, `PUT /api/settings` | the account's settings, the local wire (**The account's documents**) |
@@ -1078,12 +1083,13 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
 | `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET .../export?format=&version=` | asked as locally (`x-cad-viewer`, else 403) of a document the asker reads, then 501, naming `GET /api/server`'s capabilities: the hosted service writes no exports yet, and its pages write their own |
-| `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
+| `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/signin?next=/home` |
+| `GET /p/<id>` | the viewer's page, where the asker owns the document or it is shared (and its account not suspended); any other id, one `404` page, the same whether a document of it exists, which to a browser signed in to no one carries the link to sign in and come back (`/signin?next=/p/<id>`) |
 | `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
 
 `/api/derived`, `/api/projects`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
-change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
+change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the pages
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
 a suspended account, and for a credential without the scope the request needs (`cad:read` to read, `cad:build` to
 change something); another account's document is a 404, as one that is not there, but where it is shared (**A
@@ -1323,7 +1329,7 @@ its account answers a visitor. The routes that answer one, and nothing else:
 
 | Route | To a visitor of a shared document |
 | --- | --- |
-| `GET /p/<id>` | the page (public for any id, as before: it holds nothing of the account) |
+| `GET /p/<id>` | the viewer's page (any other id: the one `404` page, the same for a document that is not there) |
 | `GET /api/server` | the service's facts (public, as before) |
 | `GET /api/documents/<id>` | the read, without what only its owner reads (`location`, `shared`, `link`) |
 | `GET /api/documents/<id>/file?name=` | a file of its `files` or its `source`, as its owner reads it |
@@ -1332,7 +1338,8 @@ its account answers a visitor. The routes that answer one, and nothing else:
 Any other route, and these for a document that is not shared or whose account is suspended, answer a visitor as a
 document that is not there: 401 with no credential (sign in), 404 with another account's. A visitor reaches no home,
 no other document, no change (a delete, a share, a star, a preview, a commit) and no event socket. The page of a
-shared document a visitor opens therefore reads it once: the socket admits accounts alone, and a watch names only the
+shared document a visitor opens therefore reads it once: the socket admits accounts alone (its handshake is refused,
+and the page closes it for good and shows the document as it read it, not live), and a watch names only the
 account's own documents. A visitor's watch of the one shared document would need an anonymous connection, admitted
 by the document's id alone, held under the owner's account (so the publisher reaches it), metered nowhere: a public
 surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
@@ -1402,7 +1409,7 @@ app's `_meta.threadId` where it gives one. Where no view of the account has sync
 app shows CAD tabs, and says so, with the browser link (the local server knows its client).
 
 *The page* is the computer's MCP app (`apps/mcp`'s `shell.html` and its `app.js`, and the viewer's core under
-`libcad/`), kept in the bucket under `site/mcp/` and `site/libcad/` (`hosted_aws.py page`), served as
+`libcad/`), kept in the bucket under `site/mcp/` and `site/libcad/` (`hosted_aws.py site`), served as
 `ui://cad/<build>/app.html` (`text/html;profile=mcp-app`, the local CSP: `connectDomains` and `resourceDomains`
 `data:` and `blob:`, clipboard writes), and any build's URI is answered with the current one. It speaks the local
 wire, `cad_sync` and `cad_http`, which this server answers; its requests run in the function, as the account (their
@@ -1492,6 +1499,44 @@ tenth of a cent; the rule is free. Each queued account's run is a query of its d
 free). The two indexes add a write to
 each change of an account's queue fields and to each session made or ended (on demand, $0.625 a million writes).
 
+**The static site** (`apps/hosted/aws/site.mjs`, which `hosted_aws.py site` runs and puts in the bucket's `site/`,
+CloudFront's default origin): the front pages, each a whole page of the service's frame drawn as the Worker draws its
+own (`apps/hosted/src/pages/`, the front two from the documentation site's components, **The front pages** above), the
+landing page (`landing.html`, at `/`), the guide to connecting an agent (`/install`), `/terms`, `/privacy` and
+`/acceptable-use`, with their stylesheet and script (`site/cad-fun.<hash>.css|js`), the guide as JSON
+(`/site/connect.json`, which the viewer's empty home shows), the agents' pictures (`agents/`) and the logo's files
+(`brand/`, `favicon.ico`). What they say of connecting an agent names the stage's own origin: its MCP server at
+`<origin>/mcp`. Beside them the viewer's page (`index.html`, `assets/`, and `libcad/` where its build carries the
+view core: apps/web's build, the computer's own) and the CAD app's page the MCP server reads (`mcp/`). Each file is put
+with its type and how long it is kept: a file named by its content a year, `immutable`; the pictures a day; a page,
+and anything else that keeps its name across deploys, `no-cache` (CloudFront's CachingOptimized keeps each as its
+`Cache-Control` says, and asks the bucket again for a `no-cache` one). A put deletes nothing: a page loaded before
+it still finds its files. At `/` a CloudFront function (`SiteRequest`) sends a browser with a session's cookie to
+`/home` and shows any other the landing page, before the cache, so the cached landing page is everyone's.
+
+*Security headers*, set where the answer is made, so each carries the policy of what it is: the front pages and their
+files, a CloudFront response-headers policy (`SitePagesHeaders`: the Worker's pages' own, `default-src 'none'`, the
+site's own script, style and pictures, never framed, `Referrer-Policy: same-origin`, `nosniff`, HSTS and
+`X-Robots-Tag: noindex`), since an object in S3 carries no such header of its own; the viewer's files under
+`/assets/*` and `/libcad/*`, another (`ViewerAssetsHeaders`), since a worker's policy is its script's answer's and
+the viewer's workers need what its page does (WebAssembly, the bucket's links); and the viewer's page itself, the
+function's (**The viewer's page**), since its policy names its inline scripts by their hashes and the bucket's
+address, which only what reads the page knows.
+
+**The viewer's page** (`cad_fun/page.py`, `app.py`) is the computer's own (`apps/web`), one page for the home and
+every document, speaking the local wire to this origin with the session's cookie: no other client, no other wire.
+The function reads the static site's `index.html` and answers it at `/home` and `/p/<id>` (above), `<base href="/">`
+first in its head, under its own headers: `Content-Security-Policy` its own files, `'wasm-unsafe-eval'` (its mesh
+decoders), each inline script by its SHA-256 (never `'unsafe-inline'`), its event socket (`wss://<host>`) and the
+bucket's address, where a file's `307` sends it; `X-Frame-Options: DENY`; `Referrer-Policy: same-origin` (no
+referrer to another site; a `no-referrer` page's changes would carry `Origin: null`, which the session refuses);
+`nosniff`; `Cache-Control: private, no-cache` and `Vary: Cookie`. What it does on this service, told by `GET
+/api/server`'s `account` ([apps/web](../../apps/web/README.md#on-a-hosted-service)): the home at `/home`, a read the
+service answers 401 sending the browser to sign in and back, the account and Sign out in the panel's foot, a home row's
+Share and copy link, Copy share link, Stop sharing and Delete, the guide when the home is empty, a document named in a
+prompt by its link, and a visitor's page not live. No drawing of a model is made here yet (`/api/derived` and a
+document's exports answer 501): the page says so where it would draw one, and everything else of it works.
+
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
 bytes depend on its contents alone (about 960 KB): no numpy, no kernel, no page. It is imported with nothing beside
@@ -1512,9 +1557,10 @@ calls itself again, and nothing else), and the hourly rule that calls it; the ev
 API, its three routes and its stage, the events function, the connections table, the feed table's stream and the
 publisher it calls, each function with a log and a role of its own (the events function's reads who is asking as the
 API function does, and holds no secret); and CloudFront: the static site from `site/` through an origin access
-control, the default; `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
+control, the default (its landing page at `/` by the function `SiteRequest`, its pages' headers by a response-headers
+policy, the viewer's files under `/assets/*` and `/libcad/*` by another: **The static site**); `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
 anything else to the HTTP API; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
-`/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) from the HTTP API, never cached, every header but `Host` sent on, and a
+`/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) and the viewer's page at `/home` from the HTTP API, never cached, every header but `Host` sent on, and a
 CloudFront function that sends the host a viewer asked for as `x-forwarded-host`, which the links name, and the
 viewer's address as `x-viewer-address`, beside the origin secret, the HTTP API's origin's own header, which vouches for
 it. The stack is made in two steps (its bucket and tables first, since the function's package is kept in that
@@ -1525,8 +1571,8 @@ each behind a parameter where it is optional.
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (`--sweep-grace <seconds>` the stack's
 `SweepGraceSeconds`, a day unless a trial shortens it; and `delete` for any stage but production, and
-the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `page`, the MCP app's page
-and the viewer's core put in the bucket, `end`, a session or personal token a file holds ended and the file deleted,
+the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `site`, the static site
+built for the stage and put in the bucket (**The static site**), `end`, a session or personal token a file holds ended and the file deleted,
 and, on any stage but production, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)`
 (`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
@@ -1548,8 +1594,8 @@ route, a watch and a change in a process with nothing but itself and the stand-i
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
 and country of a device flow's address on its page; builds and reads on the CAD
-functions; the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
-of a shared document; the `settings` event; the artifact store (`/api/derived`) and a document's exports (`GET .../export`); a document's pictures and counts of
-parts; the viewer's page on the static site; the MCP server's CAD tools (`cad_build` and the verbs: the seam is built, no task mechanism yet); reports and takedowns; a custom domain; an
+functions; the CAD app's sync over `events.since`; a visitor's watch
+of a shared document; the `settings` event; the artifact store (`/api/derived`) and a document's exports (`GET .../export`), so the viewer's page draws no model
+yet, and says so; a document's pictures and counts of parts; the MCP server's CAD tools (`cad_build` and the verbs: the seam is built, no task mechanism yet); reports and takedowns; a custom domain; an
 index of the documents that name each byte, which a sweep of an account of very many documents would need (each run
 reads all of an account's documents).

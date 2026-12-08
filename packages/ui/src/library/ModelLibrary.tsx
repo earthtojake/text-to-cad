@@ -898,7 +898,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const fixed = (view: "recents" | "pinned", Icon: PlaceRow["Icon"]): PlaceRow => ({ place: { view }, key: view, label: t(PLACE_NAMES[view]), Icon });
   const places = {
     lead: flat ? [{ ...fixed("recents", Box), label: t("home.place.models") }] : [fixed("recents", Clock), fixed("pinned", Star)],
-    projects: flat ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
+    projects: flat || !workspace.server.capabilities.projects ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
       key: placeKey({ view: "project", project: project.id }), label: project.name, Icon: Folder, missing: project.missing })),
     current: here, onVisit: visit, onAddProject: importFolder,
     loading: projects === null && !projectsFailed,

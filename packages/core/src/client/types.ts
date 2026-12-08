@@ -356,10 +356,13 @@ export interface CadClientOptions {
 /**
  * What a local engine does for who asks (`GET /api/server`'s `capabilities`), as data: a chooser for the home's Import
  * (`pick`), one chooser of a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens (`reveal`), the page's
- * link (`link`), usage counted (`activity`).
+ * link (`link`), usage counted (`activity`); whether its documents are a signed-in account's (`account`: a hosted
+ * service's), whether it keeps projects, folders opened as one (`projects`), and whether it opens a document's files in
+ * the computer's apps (`openIn`).
  */
 export interface WorkspaceCapabilities {
   pick: boolean; pickAny: boolean; reveal: boolean; link: boolean; activity: boolean;
+  account: boolean; projects: boolean; openIn: boolean;
 }
 /** The engine's own facts, as its `engine` event says them: this start of it, its code's token, its release, its update and the project's notices. */
 export interface EngineFacts {
@@ -405,6 +408,10 @@ export interface HomeRow {
   starred: boolean;
   picture: string | null;
   parts: number | null;
+  /** An account's document's (a hosted service's row): whether anyone with its link reads it; absent elsewhere. */
+  shared?: boolean;
+  /** An account's document's: the account's name of it (`parts/arm.xbf`), null for none; absent elsewhere. */
+  location?: string | null;
 }
 /** A folder a person opened as a project: when it was first and last opened as one (seconds), and whether its folder is gone. */
 export interface HomeProject {

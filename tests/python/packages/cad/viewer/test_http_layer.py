@@ -309,7 +309,10 @@ class ServerInfo(HttpLayerTestCase):
         self.assertEqual(info["release"], cad.__version__)
         self.assertEqual(list(info), ["instance", "identityToken", "release", "update", "notices", "platform",
                                       "capabilities"])
-        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity"])
+        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity", "account", "projects",
+                                              "openIn"])
+        # A computer's documents are its files, in its projects, each opened in an app of its own.
+        self.assertEqual((capabilities["account"], capabilities["projects"], capabilities["openIn"]), (False, True, True))
         self.assertEqual(headers["cache-control"], "no-store")
         # This start of the engine: a page that sees another one reloads. One per process, so it is
         # the same at every ask.

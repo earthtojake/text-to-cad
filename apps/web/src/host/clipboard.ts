@@ -55,8 +55,8 @@ export const browserClipboard: WebClipboard = {
 };
 
 /**
- * A page with no engine behind it (a share's, `BundleApp.tsx`): every copy the browser's own clipboard, a picture
- * as a PNG clipboard item, as the service it is served from keeps no clipboard of this computer's.
+ * What the page copies without asking the engine (the guide to connecting an agent, `GetStarted.tsx`): every copy the
+ * browser's own clipboard, a picture as a PNG clipboard item.
  */
 export const pageClipboard: WebClipboard = {
   writeText: copyTextToClipboard,

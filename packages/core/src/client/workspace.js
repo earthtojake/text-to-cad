@@ -39,7 +39,8 @@ async function refusal(response, otherwise) {
 function capabilitiesOf(value) {
   const said = record(value) || {};
   return Object.freeze({ pick: said.pick === true, pickAny: said.pick === true && said.pickAny === true, reveal: said.reveal === true,
-    link: said.link === true, activity: said.activity === true });
+    link: said.link === true, activity: said.activity === true, account: said.account === true, projects: said.projects === true,
+    openIn: said.openIn === true });
 }
 
 /** The engine's own facts, as its `engine` event and `GET /api/server` say them (`instance`, `release`, `update`, `notices`). */
@@ -63,7 +64,10 @@ function rowOf(value) {
   return Object.freeze({ id: text(said.id), kind: textOrNull(said.kind), name: text(said.name), path: text(said.path),
     project: project ? Object.freeze({ id: text(project.id), path: text(project.path) }) : null, folder: said.folder === true,
     gone: said.gone === true, version: textOrNull(said.version), size: numberOrNull(said.size), updated: numberOrNull(said.updated),
-    opened: numberOrNull(said.opened), starred: said.starred === true, picture: textOrNull(said.picture), parts: numberOrNull(said.parts) });
+    opened: numberOrNull(said.opened), starred: said.starred === true, picture: textOrNull(said.picture), parts: numberOrNull(said.parts),
+    // An account's document's (a hosted service's row), where the row says them.
+    ...(typeof said.shared === 'boolean' ? { shared: said.shared } : {}),
+    ...('location' in said ? { location: textOrNull(said.location) } : {}) });
 }
 
 /** One project, as the home's read lists them. */

@@ -50,7 +50,7 @@ export function createDxfRenderer({ client, ...options }: DxfRendererOptions) {
   return defineFileRenderer<PreparedDxfDocument>({
     id: 'dxf',
     priority: 100,
-    matches: (file) => DXF_FILE.test(file.path),
+    matches: (file) => DXF_FILE.test(file.path) || DXF_FILE.test(file.name),
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

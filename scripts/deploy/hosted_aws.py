@@ -7,7 +7,7 @@
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
     scripts/deploy/hosted_aws.py end --stage S --file FILE
-    scripts/deploy/hosted_aws.py page --stage S [--app DIR] [--view-core DIR]
+    scripts/deploy/hosted_aws.py site --stage S [--origin URL] [--viewer DIR] [--app DIR]
     scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
     scripts/deploy/hosted_aws.py delete --stage S
 
@@ -38,10 +38,12 @@ reads them as it first needs them: one already running keeps what it read. ``tok
 ``cad:read`` alone, and writes it to ``--out``, never to the terminal. ``session`` (any stage but production) signs the address in
 as a browser would and writes the session's cookie (``cad_session=...``) to ``--out``: a test's way in where no
 provider is set up. ``end`` ends the session or the personal token a file of ``session`` or ``token`` holds, and
-deletes the file: a test's credential lives no longer than the test. ``page`` puts the CAD app's page that the MCP
-server mounts in the stage's static site: ``shell.html`` and ``app.js`` from ``--app`` (``apps/mcp``'s build,
-``apps/mcp/dist``) as ``site/mcp/``, and the view core's files from ``--view-core`` (the viewer's build's
-``libcad``, ``apps/web/dist/libcad``) as ``site/libcad/``. ``seed`` commits files as one document of an account through the service's storage (the first
+deletes the file: a test's credential lives no longer than the test. ``site`` builds the stage's static site
+(``apps/hosted/aws/site.mjs``, with Node: the front pages naming the stage's origin, ``--origin`` else the stack's
+``Origin``; the viewer's page and its files from ``--viewer``, ``apps/web/dist``; the CAD app's page the MCP server
+mounts from ``--app``, ``apps/mcp/dist``) and puts it in the bucket's ``site/``, each file with its type and how long
+it is kept, the files a page names before the pages: nothing is deleted, so a page loaded before keeps its files.
+``seed`` commits files as one document of an account through the service's storage (the first
 file the document's own), a new one or, with ``--document``, the next version of the account's document of that id,
 and prints its id and link.
 
@@ -63,6 +65,7 @@ import sys
 import tempfile
 import tomllib
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -74,6 +77,8 @@ CATALOGUE = ROOT / "apps" / "hosted" / "src" / "mcp" / "tools.generated.json"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
+# The static site's build (Node), which writes the files and their list.
+SITE_BUILD = ROOT / "apps" / "hosted" / "aws" / "site.mjs"
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
            "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper")
 # Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
@@ -193,7 +198,25 @@ def parameter(stage: str, name: str) -> str:
                  if each["ParameterKey"] == name), "")
 
 
-def _deploy_stack(stage: str, key: str = "", digest: str = "", **more: str | None) -> None:
+def uncommented(template: str) -> str:
+    """The template without its whole-line comments, which are for its readers: what CloudFormation is sent, which
+    takes a template of at most 51,200 bytes in the call. A block's text (``|``, a function's code) is kept as it is."""
+    kept, block = [], None
+    for line in template.splitlines(keepends=True):
+        indent = len(line) - len(line.lstrip(" "))
+        if block is not None and (not line.strip() or indent > block):
+            kept.append(line)
+            continue
+        block = None
+        if line.lstrip().startswith("#"):
+            continue
+        kept.append(line)
+        if line.rstrip().endswith(("|", "|-", ">", ">-")):
+            block = indent
+    return "".join(kept)
+
+
+def _deploy_stack(stage: str, key: str = "", digest: str = "", bucket: str = "", **more: str | None) -> None:
     print(f"deploying {stack(stage)}{' (its bucket and tables)' if not key else ''} ...", flush=True)
     given = [f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
              *(f"{name}={value}" for name, value in more.items() if value is not None)]
@@ -201,8 +224,13 @@ def _deploy_stack(stage: str, key: str = "", digest: str = "", **more: str | Non
         # The parameters from a file of the owner's alone: the origin secret among them is never a command's argument.
         overrides = Path(folder, "parameters.json")
         _write_secret(overrides, json.dumps(given))
+        sent = Path(folder, "template.yaml")
+        sent.write_text(uncommented(TEMPLATE.read_text(encoding="utf-8")), encoding="utf-8")
+        # Once the stack's bucket is there, the template goes through it (under deploy/, deleted in a month): a
+        # template sent in the call is held to 51,200 bytes.
+        through = ["--s3-bucket", bucket, "--s3-prefix", "deploy/templates"] if bucket else []
         made = subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", stack(stage),
-                               "--template-file", str(TEMPLATE), "--capabilities", "CAPABILITY_IAM",
+                               "--template-file", str(sent), *through, "--capabilities", "CAPABILITY_IAM",
                                "--no-fail-on-empty-changeset", "--tags", "service=cad-fun", f"stage={stage}",
                                "--parameter-overrides", f"file://{overrides}"])
     if made.returncode != 0:
@@ -240,10 +268,11 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
     grace = str(sweep_grace) if sweep_grace is not None else None
-    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, SweepGraceSeconds=grace)
+    _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch,
+                  SweepGraceSeconds=grace)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
-        _deploy_stack(stage, key, digest, Origin=address, OriginSecret=vouch)
+        _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
     print(json.dumps(outputs(stage), indent=2))
 
 
@@ -365,22 +394,34 @@ def end(stage: str, path: Path) -> None:
     print(json.dumps({"ended": what, "deleted": str(path)}))
 
 
-def page(stage: str, app: Path, view_core: Path) -> None:
-    """The CAD app's page and the view core's files put in the stage's static site (the module)."""
+def site(stage: str, viewer: Path, app: Path, origin: str | None = None) -> None:
+    """The stage's static site built and put in its bucket (the module)."""
     found = outputs(stage)
     if found is None:
         raise SystemExit(f"there is no stack {stack(stage)}")
-    sent = [(app / "shell.html", "site/mcp/shell.html", "text/html; charset=utf-8"),
-            (app / "app.js", "site/mcp/app.js", "text/javascript; charset=utf-8")]
-    sent += [(each, f"site/libcad/{each.name}", None) for each in sorted(view_core.iterdir()) if each.is_file()]
-    for path, key, _type in sent:
-        if not path.is_file():
-            raise SystemExit(f"{path} is not there: build apps/mcp and the viewer first")
-    for path, key, content_type in sent:
-        types = {".wasm": "application/wasm", ".json": "application/json", ".txt": "text/plain; charset=utf-8"}
-        aws("s3api", "put-object", "--bucket", found["Bucket"], "--key", key, "--body", str(path), "--content-type",
-            content_type or types.get(path.suffix, "application/octet-stream"))
-        print(f"{key} {path.stat().st_size} bytes", flush=True)
+    origin = (origin or parameter(stage, "Origin") or found.get("Address", "")).rstrip("/")
+    if shutil.which("node") is None:
+        raise SystemExit("Node (node) is not on PATH: the static site is built with it")
+    with tempfile.TemporaryDirectory(prefix="cad-fun-site-") as folder:
+        built = subprocess.run(["node", str(SITE_BUILD), "--origin", origin, "--out", folder, "--viewer", str(viewer),
+                                "--app", str(app)])
+        if built.returncode != 0:
+            raise SystemExit("the static site was not built")
+        listed = json.loads(Path(folder, "site.json").read_text(encoding="utf-8"))
+        # What a page names first, then the pages: a page put never names a file not there yet.
+        pages = [each for each in listed if each["type"].startswith("text/html")]
+        files = [each for each in listed if not each["type"].startswith("text/html")]
+
+        def put(each: dict) -> None:
+            aws("s3api", "put-object", "--bucket", found["Bucket"], "--key", f"site/{each['path']}",
+                "--body", str(Path(folder, each["path"])), "--content-type", each["type"],
+                "--cache-control", each["cache"])
+
+        for group in (files, pages):
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                list(pool.map(put, group))
+        size = sum(Path(folder, each["path"]).stat().st_size for each in listed)
+    print(f"put {len(listed)} files ({size} bytes) in site/ for {origin}", flush=True)
 
 
 def seed(stage: str, account: str, paths: list[str], document: str | None = None) -> None:
@@ -412,7 +453,7 @@ def main(argv: list[str] | None = None) -> int:
                        ("token", "make a personal token of an email's account, written to a file"),
                        ("session", "sign an email in as a browser, its cookie written to a file (not production)"),
                        ("end", "end the session or personal token a file holds, and delete the file"),
-                       ("page", "put the CAD app's page and the view core's files in the static site"),
+                       ("site", "build the static site and put it in the stage's bucket"),
                        ("seed", "commit files as one document of an account, or as its next version")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--stage", required=True, type=_stage, metavar="STAGE")
@@ -430,9 +471,10 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--read-only", action="store_true", help="cad:read alone")
         if name == "end":
             command.add_argument("--file", type=Path, required=True)
-        if name == "page":
+        if name == "site":
+            command.add_argument("--origin", help="the origin the pages name; the stack's Origin by default")
+            command.add_argument("--viewer", type=Path, default=ROOT / "apps" / "web" / "dist")
             command.add_argument("--app", type=Path, default=ROOT / "apps" / "mcp" / "dist")
-            command.add_argument("--view-core", type=Path, default=ROOT / "apps" / "web" / "dist" / "libcad")
         if name == "seed":
             command.add_argument("--account", required=True)
             command.add_argument("--document", help="the account's document these files are the next version of")
@@ -453,8 +495,8 @@ def main(argv: list[str] | None = None) -> int:
         session(arguments.stage, arguments.email, arguments.out)
     elif arguments.command == "end":
         end(arguments.stage, arguments.file)
-    elif arguments.command == "page":
-        page(arguments.stage, arguments.app, arguments.view_core)
+    elif arguments.command == "site":
+        site(arguments.stage, arguments.viewer, arguments.app, arguments.origin)
     else:
         seed(arguments.stage, arguments.account, arguments.files, arguments.document)
     return 0

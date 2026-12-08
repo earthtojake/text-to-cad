@@ -12,7 +12,7 @@ const require = createRequire(import.meta.url);
 const temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-web-started-'));
 const output = join(temporary, 'started.mjs');
 await build({
-  stdin: { contents: `export {GetStarted, pageGuide, CONNECT_ID} from './GetStarted.tsx';
+  stdin: { contents: `export {GetStarted} from './GetStarted.tsx';
     export {act,createElement} from 'react'; export {createRoot} from 'react-dom/client';`, resolveDir: fileURLToPath(new URL('.', import.meta.url)) },
   bundle: true, platform: 'node', format: 'esm', jsx: 'automatic', outfile: output, loader: { '.css': 'empty', '.svg': 'dataurl' },
   banner: { js: `import {createRequire} from 'node:module'; const require=createRequire(import.meta.url);` },
@@ -34,7 +34,7 @@ for (const [key, value] of Object.entries({ window, document: window.document, n
 }
 
 // The page before the modules: what opens over the page (the steps' dialog) finds its document as it loads.
-const { GetStarted, pageGuide, CONNECT_ID, act, createElement, createRoot } = await import(pathToFileURL(output).href);
+const { GetStarted, act, createElement, createRoot } = await import(pathToFileURL(output).href);
 after(() => rm(temporary, { recursive: true, force: true }));
 
 // A guide as the service's page carries one: two chat apps and three coding agents a page names, and two it does not.
@@ -83,19 +83,6 @@ async function shown() {
 const press = (node, type = 'click') => act(async () => { node.dispatchEvent(new window.MouseEvent(type, { bubbles: true, cancelable: true, button: 0 })); });
 const choose = (element, name) => press([...element.querySelectorAll('[role=tab]')].find(tab => tab.textContent === name), 'mousedown');
 const text = node => node.textContent.replace(/\s+/g, ' ').trim();
-
-test('the page carries the guide as JSON, and what is not one is none', () => {
-  assert.equal(pageGuide(window.document), null);
-  const script = window.document.createElement('script');
-  script.type = 'application/json';
-  script.id = CONNECT_ID;
-  script.textContent = JSON.stringify(guide).replace(/</g, '\\u003c');
-  window.document.head.append(script);
-  assert.deepEqual(pageGuide(window.document), guide);
-  script.textContent = '{"agents":[]}';
-  assert.equal(pageGuide(window.document), null);
-  script.remove();
-});
 
 test('the screen is the logo, its heading, the named apps as tabs, and the two steps in order: connect, then ask', async () => {
   const { element, close } = await shown();
