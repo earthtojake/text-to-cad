@@ -81,7 +81,9 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   Preview; the host's actions (the CAD app's Full size); then, outermost, the update button while it shows. Over the
   home: a failed update's put-away icon, Donate, Discord, Settings, Full size, then the update button. Why: what the
   file says comes first, nearest the file's name; then what is always there and the same everywhere (the community's
-  and the person's); then the view's; then the host's, at the edge. The trailing controls keep the row's
+  and the person's); then the view's; then the host's, at the edge. They are one row: each the control tall (28px;
+  36px on a phone; Discord the icon buttons' square, Donate as tall with its words; the update button its own 24px), and
+  2px apart, every pair alike, with no margin round a group (`lib/navbarRow.js`). The trailing controls keep the row's
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:

@@ -74,7 +74,8 @@ export function CommunityButtons({ links = null, community = null }) {
     follow?.(event);
   };
   const donateLabel = t("community.donate");
-  return <div className="mr-1 flex shrink-0 items-center gap-1" data-navbar-community="">
+  // One of the row's controls each: the row's 2px between them (`lib/navbarRow.js`), and no margin of the group's own.
+  return <div className="flex shrink-0 items-center gap-0.5" data-navbar-community="">
     {donate ? (mobile
       ? <a href={links.donate} target="_blank" rel="noreferrer" aria-label={donateLabel} onClick={openDonate} data-community="donate"
         className={cn("grid size-control shrink-0 place-items-center rounded-md outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring/45 [&_svg]:size-glyph",
