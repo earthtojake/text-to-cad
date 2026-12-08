@@ -90,7 +90,7 @@ how to turn it off, and the [terms of service](https://www.texttocad.dev/terms-o
 govern using text-to-cad. Publishing is separate: `cad push` uploads the file you name and
 the assets its view needs (of a model, its `.xbf` and the source that made it, unless you
 say `--no-source`) to your cad.fun account, which only you can read; `--share`,
-only once you have said yes, makes a link anyone can open it
-and download it with until the share is deleted. The viewer's share setting turns sharing off.
+only once you have said yes, lets anyone with its link open it and download it, as
+each later push leaves it, until you stop sharing it or delete it. The viewer's share setting turns sharing off.
 cad.fun is a separate service, with its own [terms of use](https://cad.fun/terms) and
 [privacy policy](https://cad.fun/privacy).

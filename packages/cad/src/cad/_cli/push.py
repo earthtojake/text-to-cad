@@ -1,38 +1,40 @@
 """``cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]`` -- each file committed to the account on
-the remote (``cad._share.sharing``; the engine's **Sharing**), a new revision where its name is there; ``--share``
-makes or moves its public link.
+the remote (``cad._share.sharing``; the engine's **Sharing**): the next version of the account's document of its
+name, or a new one; ``--share`` makes it readable by anyone with its link.
 
 - FILE is a document's file the remote keeps (``sharing.KINDS``: a model's ``.xbf``, a STEP, an STL, a 3MF, a GLB, a
-  DXF; a link this computer has a copy of is taken too), turned at
-  once into the file's canonical path. A model's script is refused in a line naming ``cad run --share SCRIPT.py``; a
-  robot description and a KiCad file in a line saying they stay on this computer; a folder, and any other file, are
-  refused. What goes is what a share of it held: the file and the assets its viewing reads, never code among them
-  (``sharing.file_sources``, ``sharing.ASSETS``), and beside a model's ``.xbf`` its source, unless ``--no-source``:
-  the files its build record names, inside its project, each whose bytes are the ones the record holds for it, less
-  what the project's own rules skip (``sharing.source_files``), each said before anything is uploaded. A model whose
-  code was modified after its ``.xbf`` was last made goes as that run made it, a line saying so and naming ``cad
-  run`` of its script (``sharing.edited``).
+  DXF; a link this computer has a copy of is taken too), turned at once into the file's canonical path. A model's
+  script is refused in a line naming the ``cad build SCRIPT.py::MODEL`` that writes its ``.xbf``; a robot description
+  and a KiCad file in a line saying they stay on this computer; a folder, and any other file, are refused. What goes
+  is the file and the assets its viewing reads, never code among them (``sharing.file_sources``, ``sharing.ASSETS``),
+  and beside a model's ``.xbf`` its source, unless ``--no-source``: the files its build record names, inside its
+  project, each whose bytes are the ones the record holds for it, less what the project's own rules skip
+  (``sharing.source_files``), each said before anything is uploaded. A model whose code was modified after its
+  ``.xbf`` was last made goes as that build made it, a line saying so and naming the ``cad build`` of its script
+  (``sharing.edited``).
 - Its name there is its path under its project (``sharing.source_root``'s rule for a model, ``sharing.root_of``'s for
   any other file) after the project folder's own name (``arm/XBF/arm.xbf``), or ``--name`` (one FILE alone); a file
   this computer pushed before goes to the name it went to then, and a file ``cad clone`` wrote of a document the
-  account owns to that document's (``sharing.pushed``). A name the remote takes no file by is refused, naming
-  ``--name``.
-- This process uploads the packs the account lacks and commits the file's manifest (``sharing.push``), as the
-  signed-in account (``cad._account.client``: with none, ``signin_required``, naming ``cad login``) -- never the
-  server, so an agent app's sandbox sees the connection and its network rules apply.
-- ``--share`` makes the file's public link, or moves it to the revision just pushed (``POST /v1/shares``); the source
-  goes with it unless ``--no-source``. The first share on a computer needs the person's yes: without ``--yes`` it is
-  refused before anything is uploaded, in lines an agent can pass on (what goes, where, who can open it, how long,
-  how to delete it), naming the same command with ``--yes``, which records the agreement (``sharing.keep``). Sharing
-  turned off (the ``share`` setting) refuses every ``--share``, ``--yes`` or not.
+  account owns to that document's (``sharing.pushed``). One name is one document of the account's: a push to a name
+  that is there is its next version, whichever computer pushed the last. A name the remote takes no document by is
+  refused, naming ``--name``.
+- This process uploads each file whose bytes the account lacks, by a link the remote signs for it, and commits the
+  document (``sharing.push``), as the signed-in account (``cad._account.client``: with none, ``signin_required``,
+  naming ``cad login``) -- never the viewer service, so an agent app's sandbox sees the connection and its network
+  rules apply.
+- ``--share`` makes the document readable by anyone with its link, which is the document's own: sharing is a flag
+  on it, so a later push of the file changes what they see, shared again or not, until the person stops sharing it
+  or deletes it. So a push to a document that is shared already (``_before``: the one this computer pushed the file
+  as, read first) is a share too, and is held to the same two rules. The first share on a computer needs the
+  person's yes: without ``--yes`` it is refused before anything is uploaded, in lines an agent can pass on (what
+  goes, where, who can open it, how long, how to end it), naming the same command with ``--yes``, which records the
+  agreement (``sharing.keep``). Sharing turned off (the ``share`` setting) refuses every share, ``--yes`` or not.
 
 It prints, a file at a time, what travelled, the folder its files go from with each file's path there, what was left
-out, the link of the account's own copy and, shared, the share's two links; ``--json`` answers in one object. The
-library keeps, in the file's entry, what it is on the remote (``sharing.remote_record``), and the cache where each of
-its files lives there (``sharing.STORED``): the next push sends only what changed.
-
-``cad run --share SCRIPT.py`` publishes each ``.xbf`` its run's models made through ``publish``, as ``cad push X.xbf
---share`` would.
+out, the document's link and who can open it; ``--json`` answers in one object. The library keeps, in the file's
+entry, what it is on the remote (``sharing.remote_record``: the document's id, its name and the version pushed), so
+its link names the file here and the next push goes to the same document. Nothing else is kept: the account says
+which bytes it holds, each time, and only the others travel.
 """
 
 from __future__ import annotations
@@ -50,15 +52,17 @@ from cad._share import sharing
 
 DEFAULT_PROG = "cad push"
 DESCRIPTION = (
-    "Push a file to your cad.fun account: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF, a new revision where "
-    "its name is there already. What goes is the file and, beside a model's .xbf, its source: the files its build "
-    "record names (its script, modules, the files its build read, its dependency files) inside its project, each only "
-    "where its bytes are the ones the record holds, less what the project's own rules skip (.gitignore, git's "
-    "excludes, export-ignore, another repository inside it) and hidden files; --no-source leaves it out, and it says "
-    "each file of it before anything is uploaded. Its name there is its path under its project after the project "
-    "folder's name (arm/XBF/arm.xbf), or --name. --share makes the file's public link, anyone with it opening and "
-    "downloading the revision pushed, with no sign-in, or moves it to this revision; the first share on a computer "
-    "needs the person's yes (--yes). It needs a sign-in: cad login.")
+    "Push a file to your cad.fun account: a model's .xbf, a STEP, an STL, a 3MF, a GLB or a DXF, the next version of "
+    "your document of its name, or a new document. What goes is the file and, beside a model's .xbf, its source: the "
+    "files its build record names (its script, modules, the files its build read, its dependency files) inside its "
+    "project, each only where its bytes are the ones the record holds, less what the project's own rules skip "
+    "(.gitignore, git's excludes, export-ignore, another repository inside it) and hidden files; --no-source leaves "
+    "it out, and it says each file of it before anything is uploaded. Only the files the account lacks are uploaded. "
+    "Its name there is its path under its project after the project folder's name (arm/XBF/arm.xbf), or --name. It "
+    "prints the document's link, which only you open, signed in, unless it is shared. --share shares it: anyone with "
+    "its link opens and downloads it, with no sign-in, as it is now and as each later push leaves it, until you stop "
+    "sharing it or delete it; the first share on a computer needs the person's yes (--yes), and so does a push to a "
+    "document that is shared already. It needs a sign-in: cad login.")
 KINDS = {**sharing.KIND_WORDS, "3mf": "a 3MF"}
 # What stays on this computer, by its type's id, in a line's words.
 LOCAL = {"urdf": "a robot description", "srdf": "a robot description", "mjcf": "a robot description",
@@ -76,14 +80,15 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
                         help="its name in the account (parts/bracket.xbf), of one FILE; by default its path under its "
                              "project, after the project folder's name")
     parser.add_argument("--share", action="store_true",
-                        help="make the file's public link, or move it to the revision pushed: anyone with it opens "
-                             "and downloads that revision, with no sign-in")
+                        help="share the document: anyone with its link opens and downloads it, with no sign-in, as "
+                             "it is now and as each later push leaves it")
     parser.add_argument("--no-source", action="store_true",
                         help="push the document's files alone: not the source that made it (a model's script, "
                              "modules, the files its build read and its dependency files), which goes by default")
     parser.add_argument("-y", "--yes", action="store_true",
-                        help="with --share: the person agreed to sharing, kept for this computer; the first share on a "
-                             "computer never asks, and without it is refused, saying what goes")
+                        help="the person agreed to sharing, kept for this computer; the first share on a computer "
+                             "(--share, or a push to a document that is shared already) never asks, and without it is "
+                             "refused, saying what goes")
     parser.add_argument("--json", action="store_true", help="answer in one JSON object")
     return parser
 
@@ -96,8 +101,6 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     args = parser.parse_args(words)
     if args.name is not None and len(args.files) > 1:
         parser.error("--name names one FILE's file: push the others on their own")
-    if args.yes and not args.share:
-        parser.error("--yes is the person's yes to sharing: it goes with --share")
     from cad._cli.engine_verbs import found_here
 
     found_here()
@@ -133,8 +136,6 @@ def _target(target: str) -> tuple[str, str]:
     names (``engine_verbs.linked``), else a path read from this folder. Refused by the failure contract, as ``cad viewer`` refuses a FILE, where it is no file the
     remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
     file of no document type, a robot description and a KiCad file (``LOCAL``)."""
-    import shlex
-
     from cad._engine.ids import canonical
     from cad.registry import type_of
     from cad._cli.errors import Failure
@@ -143,8 +144,11 @@ def _target(target: str) -> tuple[str, str]:
     target = str(linked(target))
     script = target.partition("::")[0]
     if script.lower().endswith(".py"):
-        raise Failure(f"{target} is a model's script, not a CAD file: `cad run --share {shlex.quote(script)}` runs it "
-                      "and pushes each .xbf it writes, or push the model's .xbf", "wrong_type")
+        from cad._cli.clone import _command
+
+        built = _command("build", target if "::" in target else f"{script}::MODEL")
+        raise Failure(f"{target} is a model's script, not a CAD file: build the model (`{built}`), then push the "
+                      ".xbf that writes", "wrong_type")
     path = os.path.abspath(os.path.join(os.getcwd(), os.path.expanduser(target)))
     if os.path.isdir(path):
         raise Failure(f"{target} is a folder: push one of its files", "wrong_type")
@@ -236,17 +240,17 @@ def _named(path: str, kind: str, projects: list[str]) -> str:
 
 
 def _checked_name(name: str, kind: str, given: bool) -> str:
-    """``name`` as the account takes a file's: a path a manifest's files and source both take (``sharing.sharable``,
-    ``sharing.source_name``), of at most ``sharing.PATH_BYTES``, ending in a suffix of the file's ``kind``; the
-    failure that says why not, naming ``--name`` where it was not ``given``."""
+    """``name`` as the account takes a document's: a path a document's files and source both take
+    (``sharing.sharable``, ``sharing.source_name``), of at most ``sharing.PATH_BYTES``, ending in a suffix of the
+    file's ``kind``; the failure that says why not, naming ``--name`` where it was not ``given``."""
     from cad._cli.errors import Failure
 
     suffixes = sharing.KINDS[kind]
     problem = None
     if not name or len(name.encode("utf-8")) > sharing.PATH_BYTES or not sharing.sharable(name) \
             or not sharing.source_name(name):
-        problem = ("no name a file of the account takes: a relative path, '/' between its folders, no hidden or empty "
-                   "segment, no '..', nothing a system cannot name")
+        problem = ("no name a document of the account takes: a relative path, '/' between its folders, no hidden or "
+                   "empty segment, no '..', nothing a system cannot name")
     elif not name.lower().endswith(suffixes):
         problem = f"a {kind} file's name ends in {' or '.join(suffixes)}"
     if problem is None:
@@ -277,8 +281,8 @@ def _name(path: str, kind: str, given: str | None, origin: str, projects: list[s
 
 
 def _goes(kind: str, sources: Any) -> str:
-    """What a share of a file of ``kind`` (its type's id) holds of it, in words: its files (``sources``), which anyone
-    with the link can open and download."""
+    """What a shared document of ``kind`` (its type's id) holds, in words: its files (``sources``), which anyone with
+    the link can open and download."""
     files = "the model's .xbf" if kind == "xbf" else "the file itself"
     if sources is not None and len(sources.files) > 1:
         files += f" with {len(sources.files) - 1} file{'s' if len(sources.files) != 2 else ''} it draws from"
@@ -289,7 +293,7 @@ def agreement_lines(origin: str, command: str, goes: str, sources: Any = None, s
     """What the first share says, refused, for the person to agree to: what goes (``goes``: ``_goes``), from where and
     by which paths, and what is left out (``sources``: ``_files``); of a model, its source that goes with it
     (``source``: ``_source``, ``SOURCE``), or what its ``.xbf`` names of its code where none goes (``CODE``); where,
-    who can open it, for how long, how to delete it, and the command that goes on once they agree."""
+    who can open it, for how long, how to end it, and the command that goes on once they agree."""
     return [
         "sharing needs the person's yes, once on this computer; nothing was uploaded.",
         f"  What goes: {goes}{', and the source that made it' if source is not None and source.files else ''}. "
@@ -298,13 +302,16 @@ def agreement_lines(origin: str, command: str, goes: str, sources: Any = None, s
         "another kind (a script, a hidden or a settings file), and a link goes only to such a file inside the project. "
         "A source file is read only to check that its bytes are the ones the build record holds.",
         *(f"  {line}" for line in (_files(sources) if sources is not None else [])),
-        *(f"  {line}" for line in ([SOURCE, *_source(source)] if source is not None and source.files else
-                                   [CODE, *_source(source)] if source is not None and sources.kind == "xbf" else
+        *(f"  {line}" for line in ([SOURCE, *_source(source, sources.file)] if source is not None and source.files else
+                                   [CODE, *_source(source, sources.file)] if source is not None
+                                   and sources.kind == "xbf" else
                                    [CODE] if sources is not None and sources.kind == "xbf" else [])),
-        f"  Where: the account this computer is signed in to at {origin}, which keeps the file; the link opens the "
-        "revision pushed now, and a later push changes nothing anyone sees until it is shared again.",
+        f"  Where: the account this computer is signed in to at {origin}, which keeps the document. Its link is the "
+        "document's own: it opens the document as it is, so each later push of the file changes what anyone with the "
+        "link sees, for as long as it is shared.",
         "  Who: anyone with the link can open it and download what goes, with no sign-in.",
-        f"  How long: until the share or the file is deleted, on {origin}/account.",
+        f"  How long: until the person stops sharing it or deletes it, on its page at {origin} (`cad delete LINK` "
+        "deletes it too).",
         f"Ask the person; once they agree, run `{command}`. The share setting turns sharing off on this computer.",
     ]
 
@@ -321,40 +328,83 @@ SOURCE = ("Its source goes too, for anyone with the link to read, build and edit
           "before anything is uploaded, on every push. `--no-source` pushes its files alone.")
 
 
-def ready(*, share: bool, yes: bool, origin: str, command: str, lines: list[str] | None = None) -> None:
-    """What a push needs before anything is uploaded: with ``share``, sharing on; a sign-in to ``origin``
-    (``cad._account.client.credential``: ``signin_required`` naming ``cad login``); and with ``share``, the person's
-    yes (recorded with ``yes``; refused without it in ``lines``, ``agreement_lines``' by default), asked once the rest
-    holds. Each refusal is the failure contract's."""
-    from cad._account import client
+def ready(*, share: bool, yes: bool, origin: str, command: str, lines: list[str] | None = None,
+          already: Sequence[str] = ()) -> None:
+    """What a share needs before anything is uploaded (``share``: asked with ``--share``, or a push to a document that
+    is shared already, ``already`` naming each such file's): sharing on, and the person's yes (recorded with ``yes``;
+    refused without it in ``lines``, ``agreement_lines``' by default). Each refusal is the failure contract's. A push
+    that shares nothing needs neither."""
     from cad._cli.errors import Failure
 
+    if not share:
+        return
     kept = sharing.settings()
-    if share and not kept["on"]:
-        raise Failure("sharing is off on this computer, so nothing was uploaded: the person turns it on in the "
-                      "share setting", "declined")
-    try:
-        client.credential(origin)
-    except client.Unreachable as error:
-        raise Failure(f"the sign-in to {client.host(origin)} could not be refreshed: {error}") from None
-    if share and not kept["agreed"]:
+    shared = (f"{', '.join(already)} {'is' if len(already) == 1 else 'are'} shared already, so a push changes what "
+              "anyone with the link sees; ") if already else ""
+    if not kept["on"]:
+        raise Failure(f"{shared}sharing is off on this computer, so nothing was uploaded: the person turns it on in "
+                      "the share setting" + (", or stops sharing the document on its page" if already else ""),
+                      "declined")
+    if not kept["agreed"]:
         if not yes:
-            raise Failure("\n".join(lines if lines is not None else agreement_lines(
+            said = lines if lines is not None else agreement_lines(
                 origin, command, "each file pushed, which anyone with its link can open in the hosted viewer and "
-                "download")), "confirmation_required", next=[command], user_action=True)
+                "download")
+            raise Failure("\n".join([*([shared.rstrip("; ") + "."] if already else []), *said]),
+                          "confirmation_required", next=[command], user_action=True)
         try:
             sharing.keep(agree=True)
         except OSError as error:
             raise Failure(f"could not keep the person's agreement, so nothing was uploaded: {error}") from None
 
 
+def signed_in(origin: str) -> None:
+    """A sign-in to ``origin``, which every push needs (``cad._account.client.credential``: ``signin_required``
+    naming ``cad login`` where there is none)."""
+    from cad._account import client
+    from cad._cli.errors import Failure
+
+    try:
+        client.credential(origin)
+    except client.Unreachable as error:
+        raise Failure(f"the sign-in to {client.host(origin)} could not be refreshed: {error}") from None
+
+
+def _before(account: Any, path: str, name: str) -> dict[str, Any] | None:
+    """The account's document the file at ``path`` goes to as ``name``, as it is before this push: the read of the
+    one this computer pushed it as, or cloned as its owner (``sharing.pushed``), where it is the account's document
+    of that name still; None where the library keeps none, where it is gone, or where it is of another name now (the
+    push then goes to whichever document has the name, or makes one)."""
+    from cad._account import client
+    from cad._cli.errors import Failure
+    from cad._engine.ids import is_id
+
+    kept = sharing.pushed(path, account.origin) or {}
+    cloned = kept.get("origin") if isinstance(kept.get("origin"), dict) else {}
+    link = sharing.link_of(cloned["link"]) if isinstance(cloned.get("link"), str) else None
+    ident = kept.get("id") if "origin" not in kept else (
+        cloned.get("id") if cloned.get("owned") is True and link is not None
+        and link.origin.lower() == account.origin.lower() else None)
+    if not is_id(ident):
+        return None
+    try:
+        read = account.read(ident)
+    except (sharing.Unreachable, client.Unreachable) as error:
+        raise Failure(_unreached(account.origin, error)) from None
+    except sharing.Refused as refusal:
+        if refusal.status == 404:
+            return None
+        raise _refused(refusal, path) from None
+    return read if read.get("location") == name else None
+
+
 # --- push --------------------------------------------------------------------------------------------------------
 
 
 def publish(targets: list[tuple[str, str]], *, name: str | None = None, share: bool, with_source: bool, yes: bool,
-            as_json: bool, prog: str, command: str, brief: bool = False) -> int:
+            as_json: bool, prog: str, command: str) -> int:
     """Each of ``targets`` (``(canonical path, kind)``) pushed, and with ``share`` shared (see the module), said a file
-    at a time -- ``brief``: one line each, its link (``cad run --share``'s) -- or, ``as_json``, in one object."""
+    at a time or, ``as_json``, in one object."""
     from cad._state.services import remote_url
 
     origin = remote_url()
@@ -363,69 +413,66 @@ def publish(targets: list[tuple[str, str]], *, name: str | None = None, share: b
     for path, kind in targets:
         sources, source, edited = _sources(path, kind, with_source, projects)
         gathered.append((path, kind, sources, source, edited, _name(path, kind, name, origin, projects)))
-    first = share and not sharing.settings()["agreed"]
+    signed_in(origin)
+    account = sharing.Account(origin, _waiting(prog))
+    before = [_before(account, path, named) for path, _kind, _sources_, _source_, _edited, named in gathered]
+    already = [row[0] for row, read in zip(gathered, before) if read is not None and read.get("shared") is True]
     lines = None
-    if first and len(gathered) == 1:
+    if (share or already) and not sharing.settings()["agreed"] and len(gathered) == 1:
         path, kind, sources, source, _edited, _named_ = gathered[0]
         lines = agreement_lines(origin, command, _goes(kind, sources), sources, source)
-    ready(share=share, yes=yes, origin=origin, command=command, lines=lines)
+    ready(share=share or bool(already), yes=yes, origin=origin, command=command, lines=lines, already=already)
     answers = []
-    for path, kind, sources, source, edited, named in gathered:
-        answers.append(_one(origin, path, kind, sources, source, edited, named, share=share,
-                            with_source=with_source, as_json=as_json, prog=prog, brief=brief))
+    for (path, kind, sources, source, edited, named), read in zip(gathered, before):
+        answers.append(_one(account, path, kind, sources, source, edited, named, read, share=share,
+                            as_json=as_json, prog=prog))
     if as_json:
         print(json.dumps({"ok": True, "remote": origin, "files": answers}, separators=(",", ":")), flush=True)
     return 0
 
 
-def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: list[str], name: str, *, share: bool,
-         with_source: bool, as_json: bool, prog: str, brief: bool) -> dict[str, Any]:
+def _one(account: Any, path: str, kind: str, sources: Any, source: Any, edited: list[str], name: str,
+         before: dict[str, Any] | None, *, share: bool, as_json: bool, prog: str) -> dict[str, Any]:
     from cad._account import client
-    from cad._engine.ids import file_id
     from cad._cli.errors import Failure
 
-    try:
-        pointer = sharing.document(sources)
-    except sharing.Unsharable as error:
-        raise Failure(f"{path} cannot be pushed: {error}") from None
+    origin = account.origin
     # What of this computer's goes as source is said before anything is uploaded, on every push that sends any.
-    listed = source is not None and bool(source.files) and not brief
+    listed = source is not None and bool(source.files)
     if listed:
-        for line in _source(source):
+        for line in _source(source, path):
             print(line if not as_json else f"{prog}: {line}", file=sys.stderr if as_json else sys.stdout, flush=True)
-    ident = file_id(path)
-    folder = sharing.folder_of(ident)
-    # The manifest's name, which its zip's folder is named for: a model's .xbf's stem (its model's name, as @xbf
-    # names the file), else the file's name.
-    title = sharing.share_name(Path(path).stem if kind == "xbf" else os.path.basename(path))
-    remote = sharing.Remote(origin, _waiting(prog))
     try:
-        pushed = sharing.push(remote, name, sources, source, title=title, document=pointer,
-                              stored=sharing.stored(folder))
-        shared = remote.share(pushed.entry["id"], with_source) if share else None
+        pushed = sharing.push(account, name, sources, source, shared=True if share else None)
     except (sharing.Unreachable, client.Unreachable) as error:
         raise Failure(_unreached(origin, error)) from None
     except sharing.Refused as refusal:
         raise _refused(refusal, path) from None
     except (sharing.Unsharable, OSError) as error:
         raise Failure(f"{path} cannot be pushed: {error}") from None
-    entry = pushed.entry
-    sharing.keep_stored(folder, pushed.stored)
+    read = pushed.read
+    named = read["location"] if isinstance(read.get("location"), str) and read["location"] else name
+    link = sharing.Link(origin, read["id"]).view
+    shared = read.get("shared") is True
+    # Whether this push made the document, and whether it changed it: one read before it was there (the remote says
+    # a document never changed since it was made is new, each time), and changed where its version is another now.
+    known = before is not None and before.get("id") == read["id"]
+    made = pushed.made and not known
+    changed = True if made else before.get("version") != read["version"] if known else None
     unkept = None
     try:
-        sharing.keep(remote=sharing.remote_record(path, origin, entry, shared))
+        sharing.keep(remote=sharing.remote_record(path, origin, read["id"], named, read["version"]))
     except OSError as error:
         unkept = str(error)
     if unkept is not None:
-        print(f"{prog}: warning: this computer's library could not keep the push ({unkept}): a link of it names no "
-              "copy here, and the next push of the file goes to its own name", file=sys.stderr, flush=True)
+        print(f"{prog}: warning: this computer's library could not keep the push ({unkept}): its link names no "
+              "copy here", file=sys.stderr, flush=True)
     what = _what(kind, sources) + (f", and its source ({_count(len(source.files))})"
                                    if source is not None and source.files else "")
     if as_json:
-        return {"path": path, "name": entry["name"], "revision": entry["revision"],
-                "link": entry.get("link"), "made": pushed.made,
-                "share": None if shared is None else {"link": shared["link"], "zip": shared["zip"]},
-                "sent": {"what": what, **pushed.travelled, "format": sharing.FORMAT},
+        return {"path": path, "name": named, "id": read["id"], "version": read["version"], "link": link,
+                "made": made, "changed": changed, "shared": shared,
+                "sent": {"what": what, **pushed.travelled},
                 "files": {"count": len(sources.files), "bytes": sources.size, "file": sources.shared,
                           "root": sources.root, "paths": [file.path for file in sources.files]},
                 "left_out": [{"path": left, "reason": why,
@@ -437,20 +484,13 @@ def _one(origin: str, path: str, kind: str, sources: Any, source: Any, edited: l
                     "left_out": [{"path": left, "reason": why} for left, why in source.left_out],
                     "withheld": source.withheld or None},
                 "edited": edited, "kept": unkept is None}
-    host = client.host(origin)
-    if brief:
-        link = shared["link"] if shared is not None else entry.get("link")
-        print(f"{'Shared' if shared is not None else 'Pushed'} {path} as "
-              f"{entry['name']} (revision {entry['revision']}): {link}   "
-              f"({'anyone with the link' if shared is not None else 'only you, signed in'})", flush=True)
-        return {}
-    print(f"Pushed {path} to {host} as {entry['name']} (revision {entry['revision']}): {what}; "
-          f"{_travelled(pushed)}.", flush=True)
+    state = ("a new document" if made else "its next version" if changed else "unchanged" if changed is False
+             else "your document of that name")
+    print(f"Pushed {path} to {client.host(origin)} as {named} ({state}): {what}; {_travelled(pushed)}.", flush=True)
     for line in _notes(sources, source, edited, path, listed=listed):
         print(line)
-    if shared is not None:
-        print(f"Shared: {shared['link']}   (anyone with the link)      Files: {shared['zip']}")
-    print(f"Your copy: {entry.get('link')}   (only you, signed in)", flush=True)
+    print(f"Link: {link}   ({'shared: anyone with the link opens and downloads it' if shared else 'only you, signed in'})",
+          flush=True)
     return {}
 
 
@@ -467,14 +507,16 @@ def _waiting(prog: str) -> Any:
 
 def _unreached(origin: str, error: Exception) -> str:
     """What a request the remote did not answer whole says: its answer cut off part way (``sharing.Cut``), which
-    another try may get whole; else that the network here does not reach it, which a sandbox may be why of."""
+    another try may get whole; else that the network here does not reach it, which a sandbox may be why of: the
+    remote's own host, and the one its files are stored at, which an upload's and a download's link names."""
     from urllib.parse import urlsplit
 
     if isinstance(error, sharing.Cut):
         return f"the transfer with the remote was cut off part way: {error}. Try again"
     host = urlsplit(origin).netloc or origin
     return (f"the network here does not reach the remote: {error}. Where a sandbox limits the hosts this shell may "
-            f"reach, it must allow {host}")
+            f"reach, it must allow {host}, and the host its files are stored at, which its links for an upload and a "
+            "download name")
 
 
 def _refused(refusal: Any, file: str) -> Any:
@@ -488,8 +530,8 @@ def _refused(refusal: Any, file: str) -> Any:
 
 
 def _files(sources: Any) -> list[str]:
-    """What of this computer's goes, a line each: the files' root and each file's path under it, as the manifest and
-    its zip hold them; then the files left out, by why (``_left``)."""
+    """What of this computer's goes, a line each: the files' root and each file's path under it, as the document
+    holds them; then the files left out, by why (``_left``)."""
     went = [f"Its files, from {sources.root}: {', '.join(file.path for file in sources.files)}"] if sources.files else []
     return went + _left(sources)
 
@@ -506,11 +548,22 @@ def _left(sources: Any) -> list[str]:
     return lines
 
 
-def _source(source: Any) -> list[str]:
-    """What of this computer's goes as the source, a line each: its root and each file's path under it, as the zip
-    holds them beside its files; then the files of it left out, by why."""
-    from cad._cli.clone import _command
+def _build(xbf: str | None, script: str) -> str:
+    """The command that builds the model at ``xbf`` again from ``script``: ``cad build SCRIPT::MODEL``, its model the
+    function its build record names; the script alone where it names none."""
+    from cad._cli.clone import build_command
+    from cad._engine import previous
 
+    try:
+        told = (previous.of(Path(xbf)) or {}).get("source") or {} if xbf else {}
+    except (OSError, UnicodeDecodeError, ValueError):
+        told = {}
+    return build_command(script, told.get("function"))
+
+
+def _source(source: Any, xbf: str | None = None) -> list[str]:
+    """What of this computer's goes as the source of the model at ``xbf``, a line each: its root and each file's path
+    under it, as the document holds them beside its files; then the files of it left out, by why."""
     lines = [f"Its source, from {source.root}: {', '.join(file.path for file in source.files)}"] if source.files else []
     if source.withheld:
         lines.append(f"Its source does not go: {source.withheld}")
@@ -518,7 +571,7 @@ def _source(source: Any) -> list[str]:
         paths = [path for path, reason in source.left_out if reason == why]
         if paths:
             lines.append(f"Of its source, {said}: {', '.join(paths)}"
-                         + (f"; `{_command('run', source.file)}` makes the model again from them"
+                         + (f"; `{_build(xbf, source.file)}` makes the model again from them"
                             if why == "changed" and source.file else ""))
     return lines
 
@@ -530,11 +583,10 @@ def _count(files: int) -> str:
 def _notes(sources: Any, source: Any, edited: list[str], path: str, *, listed: bool = False) -> list[str]:
     """What the file's files are, and are not, a line each: the files' root and their paths under it, the files left
     out, by why (``_files``); its source and what of it was left out (``_source``); of a model whose code was modified
-    after it was last made (``edited``), that the push holds its last run, and the run that makes it again."""
+    after it was last made (``edited``), that the push holds its last build, and the build that makes it again."""
     from cad._engine import previous
-    from cad._cli.clone import _command
 
-    lines = _files(sources) + (_source(source) if source is not None and not listed else [])
+    lines = _files(sources) + (_source(source, path) if source is not None and not listed else [])
     if edited:
         try:
             told = (previous.of(Path(path)) or {}).get("source") or {}
@@ -542,10 +594,10 @@ def _notes(sources: Any, source: Any, edited: list[str], path: str, *, listed: b
             told = {}
         script = previous.absolute(told.get("path"), Path(os.path.dirname(path))) or edited[0]
         lines.append(f"Its code changed after {path} was last made ({', '.join(edited)}): the push "
-                     "holds the model as that run made it"
-                     + (", and of its source only the files as that run read them (each edited one left out)"
+                     "holds the model as that build made it"
+                     + (", and of its source only the files as that build read them (each edited one left out)"
                         if source is not None and source.files else "")
-                     + f"; to push the edit, run it (`{_command('run', script)}`), then push it again")
+                     + f"; to push the edit, build it (`{_build(path, script)}`), then push it again")
     return lines
 
 
@@ -563,8 +615,8 @@ def _travelled(pushed: Any) -> str:
     """What went this time, in words."""
     files, size = pushed.travelled["files"], pushed.travelled["bytes"]
     if not files:
-        return "nothing changed, nothing uploaded"
-    return f"{_count(files)}{'' if pushed.made else ' changed'}, {_size(size)} uploaded"
+        return "nothing uploaded, the account holds every file of it"
+    return f"{_count(files)}, {_size(size)} uploaded"
 
 
 def _size(count: int) -> str:

@@ -113,9 +113,10 @@ ADAPTERS: dict[str, frozenset[str]] = {
     "server": frozenset({"command", "start", "stop", "status", "port", "rotate_token", "yes"}),
     # The viewer's home with no viewer: a place of it read as the home reads it (its name or a project's folder, a
     # search of it), and a file or a project of it forgotten by its path. The home's read and its forgetting are the
-    # viewer's own (``cad._viewer.home``), no function a signature mirrors.
-    "list": frozenset({"place", "search", "json"}),
-    "delete": frozenset({"source", "json"}),
+    # viewer's own (``cad._viewer.home``), no function a signature mirrors. With --remote the account's home on the
+    # remote, read as the same rows; and a document of it deleted by its link, with the person's yes (--yes).
+    "list": frozenset({"place", "search", "remote", "json"}),
+    "delete": frozenset({"source", "yes", "json"}),
     # What runs, read and never started, and stopping it: the viewer's and the workers' lines, no function's.
     "status": frozenset({"json"}),
     "stop": frozenset({"workers", "json"}),
@@ -134,7 +135,7 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # The viewer launcher: the launch contract (reuse, replace or start on its one port, the --json announce
     # line) is not a function signature to mirror.
     "viewer": frozenset({"files", "host", "port", "json", "no_open", "dist", "api_only"}),
-    # Files committed to the account on the remote, their name there (--name) and a public link (--share): the
+    # Files committed to the account on the remote, their name there (--name) and shared by their link (--share): the
     # person's agreement to sharing (--yes), a model's source left out (--no-source) and an upload this process makes
     # mirror no function.
     "push": frozenset({"files", "name", "share", "no_source", "yes", "json"}),

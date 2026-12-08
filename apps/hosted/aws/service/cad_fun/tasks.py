@@ -61,8 +61,16 @@ settled again.
 * ``script:<the name's SHA-256>``: the bytes a module's name was last built from (``code``, their SHA-256), kept
   with no end: what a build that sends no code builds, where the account still holds them.
 
-**An account deleted** takes its tasks with it (``Tasks.forget``): each one not ended is asked to stop, every item
-of the account's here is deleted, and so is what its tasks left under ``tmp/tasks/<account>/``.
+**An account being deleted** starts no task (who is asking refuses its every credential) and commits nothing (a
+task of it that settles meanwhile fails: ``Store.commit`` refuses the account). Its deletion takes its tasks with it
+(``sweeper.Sweeper._tasks``): each one not ended is asked to stop, every item of the account's here is deleted, and
+so is what its tasks left under ``tmp/tasks/<account>/``.
+
+**The sweep** of bytes no document names (``sweeper``) is told of the bytes a task writes among the account's: a
+build's code as it is kept (``Store.put_blob``) and a file copied at settling (``Store.dirty``), each named by a
+document only once its task's commit is written. A commit waits on a sweep and asks which bytes are held after it,
+so one whose file a sweep took copies it again from the task's prefix; one whose code a sweep took (bytes held from
+before, older than the sweep's grace and named by nothing) fails, saying so, to be sent again.
 
 A task that has not ended by its ``deadline`` (the time its function may take, and ``QUEUE_SECONDS`` to start) is
 read as failed: ``not_started`` where no function took it, ``lost`` where one did and never answered (it ran out of
@@ -371,20 +379,30 @@ class Tasks:
         body = self.store.s3.get_object(Bucket=self.store.bucket, Key=key)["Body"].read()
         return hashlib.sha256(body).hexdigest(), len(body)
 
-    def _kept(self, account: str, key: str, most: int) -> str:
-        """The object ``key`` kept among the account's bytes (copied within the bucket, by its SHA-256): which."""
+    def _kept(self, account: str, key: str, most: int) -> tuple[str, Callable[[], None]]:
+        """The object ``key`` kept among the account's bytes (copied within the bucket, by its SHA-256): which, and
+        what copies it there again (a sweep may take bytes no document names yet: the commit that finds them gone
+        asks for them once more). Bytes copied are marked for the sweep (``Store.dirty``), which takes them later
+        where the commit that would name them never happens."""
         sha, _size = self._sha(key, most)
-        if self.store.held(account, sha) is None:
+
+        def copy() -> None:
             self.store.s3.copy_object(Bucket=self.store.bucket, Key=blob_key(account, sha),
                                       CopySource={"Bucket": self.store.bucket, "Key": key},
                                       ContentType="application/octet-stream", MetadataDirective="REPLACE")
-        return sha
+            self.store.dirty(account)
 
-    def _committed(self, account: str, location: str, sha: str, source: list[tuple[str, str]] = (),
-                   parameters: Any = None) -> dict[str, Any]:
-        """The bytes ``sha`` committed as the account's document named ``location`` (its own file, by that name's
-        last part), with ``source`` where it is a model's: its next version, or a new document. The one commit
-        path's (``documents.commit``), its refusals the task's."""
+        if self.store.held(account, sha) is None:
+            copy()
+        return sha, copy
+
+    def _committed(self, account: str, location: str, kept: tuple[str, Callable[[], None]],
+                   source: list[tuple[str, str]] = (), parameters: Any = None) -> dict[str, Any]:
+        """The bytes ``kept`` (``_kept``'s) committed as the account's document named ``location`` (its own file, by
+        that name's last part), with ``source`` where it is a model's: its next version, or a new document. The one
+        commit path's (``documents.commit``, which waits on a sweep of the account and is refused for an account
+        being deleted), its refusals the task's."""
+        sha, copy = kept
         kind = file_kind(location)
         payload: dict[str, Any] = {"name": location, "kind": kind,
                                    "files": [{"name": location.rsplit("/", 1)[-1], "sha256": sha}]}
@@ -395,7 +413,13 @@ class Tasks:
         try:
             given = documents.checked_commit(payload)
             new = self.store.claimed(account, given["location"]) is None  # the account names no document so yet
-            committed = documents.commit(self.store, account, given)
+            try:
+                committed = documents.commit(self.store, account, given)
+            except Missing as missing:
+                if sha not in missing.shas:
+                    raise
+                copy()  # a sweep took the file between its copy and this commit: it is still under the task's prefix
+                committed = documents.commit(self.store, account, given)
         except (ValueError, ApiError, Missing, Conflict, TooLarge) as refused:
             words = str(refused) if not isinstance(refused, Missing) else "the account no longer holds its bytes"
             raise _Refused({"reason": "too_large" if isinstance(refused, TooLarge) else "failed",
@@ -412,7 +436,7 @@ class Tasks:
             raise _Unread("a build names the document it made") from None
         if file_kind(name) is None or name == request["name"]:
             raise _Unread(f"{name} is no document")
-        sha = self._kept(account, temporary_key(account, ident, OUT + name), MAX_DOCUMENT)
+        kept = self._kept(account, temporary_key(account, ident, OUT + name), MAX_DOCUMENT)
         report = said.get("report") if isinstance(said.get("report"), dict) else {}
         try:
             parameters = recorded(parameters_record(report.get("parameters"))) or None
@@ -420,7 +444,7 @@ class Tasks:
             parameters = None
         left = said.get("left_out") if isinstance(said.get("left_out"), list) else []
         source = [(request["name"].rsplit("/", 1)[-1], request["code"])]
-        return {"document": self._committed(account, name, sha, source, parameters),
+        return {"document": self._committed(account, name, kept, source, parameters),
                 "report": report, "warm": said.get("warm") is True,
                 "left_out": [{"name": _text(each.get("name"), 500), "bytes": each.get("bytes")} for each in left[:100]
                              if isinstance(each, dict) and isinstance(each.get("bytes"), int)],
@@ -442,8 +466,8 @@ class Tasks:
                 raise _Unread("a read names each file it wrote") from None
         dst = request.get("dst")
         if dst is not None and len(names) == 1:
-            sha = self._kept(account, temporary_key(account, ident, OUT + names[0]), MAX_DOCUMENT)
-            result["document"] = self._committed(account, dst, sha)
+            kept = self._kept(account, temporary_key(account, ident, OUT + names[0]), MAX_DOCUMENT)
+            result["document"] = self._committed(account, dst, kept)
             return result
         total = 0
         for name in names:
@@ -659,29 +683,6 @@ class Tasks:
         if found is None or int(found.get("ContentLength") or 0) > most:
             return None
         return self.store.s3.get_object(Bucket=self.store.bucket, Key=key)["Body"].read()
-
-    def forget(self, account: str) -> int:
-        """What the account's tasks hold, gone (the module's **An account deleted**): how many tasks were asked to
-        stop. The ``cancel`` mark of each of those is left where it is (its function reads it; the temporary
-        prefix lets it go in a day)."""
-        mine = self.table.query("#account = :account", {"#account": "account"}, {":account": account})
-        running = [each for each in mine if each["sk"].startswith("task:") and each.get("state") not in ENDED]
-        for task in running:
-            self.store.s3.put_object(Bucket=self.store.bucket, Key=temporary_key(account, task["id"], CANCEL),
-                                     Body=b"", ContentType="application/octet-stream")
-        for each in mine:
-            self.table.delete({"account": account, "sk": each["sk"]})
-        kept = {temporary_key(account, task["id"], CANCEL) for task in running}
-        prefix, token = temporary_key(account, "", "")[:-1], None
-        while True:
-            listed = self.store.s3.list_objects_v2(Bucket=self.store.bucket, Prefix=prefix,
-                                                   **({"ContinuationToken": token} if token else {}))
-            keys = [{"Key": each["Key"]} for each in listed.get("Contents", []) if each["Key"] not in kept]
-            for start in range(0, len(keys), 1000):
-                self.store.s3.delete_objects(Bucket=self.store.bucket, Delete={"Objects": keys[start:start + 1000]})
-            token = listed.get("NextContinuationToken")
-            if not token:
-                return len(running)
 
 
 # --- the routes --------------------------------------------------------------------------------------------------

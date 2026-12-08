@@ -1,15 +1,15 @@
-"""A KiCad board and a KiCad schematic, which stay on this computer: ``cad push`` refuses each, and what a share of
-each held -- gathered as ``sharing.file_sources`` gathers it -- clones back from a share's link that serves those
-files, as another computer clones one.
+"""A KiCad board and a KiCad schematic, which stay on this computer: ``cad push`` refuses each, and what a document of
+each would hold -- gathered as ``sharing.file_sources`` gathers it -- clones back from a link whose remote lists
+those files, as another computer clones one.
 
-What a share of each held: the file itself and what a clone needs to open it and work on it -- of a board, its project
+What a document of each would hold: the file itself and what a clone needs to open it and work on it -- of a board, its project
 file, its custom rules, its project's footprint and symbol libraries and the 3D model files its footprints name in the
 project (a VRML name with the STEP beside it); of a schematic, every sheet of its hierarchy, its project file and its
 project's symbol libraries -- each at its path under the files' root, which a checkout's root caps; never a file of the
 folder that neither names (a note, the person's local settings, a sheet no sheet draws), nor a library of KiCad's, nor
 code (a script among a library's footprints). A file outside the root, one named and gone, and one of no design file's
-kind, is left out and said. A clone writes every file byte for byte, and keeps the file the share is of, as its zip
-names it: the board, or the sheet that was shared.
+kind, is left out and said. A clone writes every file byte for byte, and keeps the file the document is of, the first
+its read lists: the board, or the sheet that was shared.
 
 No engine and no KiCad run. The fixtures are made in a temporary folder: the KiCad suite's board and schematic, and
 STEPs build123d writes.
@@ -17,7 +17,6 @@ STEPs build123d writes.
 
 from __future__ import annotations
 
-import gzip
 import json
 import os
 import shutil
@@ -29,7 +28,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from tests.python.packages.cad import remote_stub
+from tests.python.packages.cad import remote_service
 from tests.python.support import viewer_service
 from tests.python.support.kicad_board import BOARD, MODELS, write_board
 from tests.python.support.kicad_schematic import write_schematic, write_symbol_libraries
@@ -61,7 +60,7 @@ def _symbols(*names: str) -> str:
 
 class KiCadShare(unittest.TestCase):
     """The commands, run as a person runs them, each with a state, a cache and an engine folder of its own, and the
-    stand-in remote beside them."""
+    service beside them."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -69,7 +68,8 @@ class KiCadShare(unittest.TestCase):
 
         cls.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="share-kicad-")))
         cls.addClassCleanup(shutil.rmtree, cls.base, True)
-        cls.remote = remote_stub.start(cls.addClassCleanup, personal={"cad_pat_test"})
+        cls.remote = remote_service.start(cls.addClassCleanup)
+        cls.token = cls.remote.account("kim")[1]
         patch = mock.patch.dict(os.environ, NO_PROXY)
         patch.start()
         cls.addClassCleanup(patch.stop)
@@ -115,7 +115,7 @@ class KiCadShare(unittest.TestCase):
     def cad(self, *args: str, cwd: Path, **more: str) -> Any:
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base))
         return subprocess.run([sys.executable, "-m", "cad._cli", *args], cwd=cwd, env={
-            **os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_REMOTE_URL": self.remote.url, "CAD_TOKEN": "cad_pat_test",
+            **os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_REMOTE_URL": self.remote.url, "CAD_TOKEN": self.token,
             "CAD_TELEMETRY": "0", "CAD_UPDATE_CHECK": "0", "CAD_STATE_DIR": str(other / "state"),
             "CAD_CACHE_DIR": str(other / "cache"), "CAD_RUNTIME_DIR": str(other / "engine"), "PYTHONIOENCODING": "utf-8",
             **NO_PROXY, **more}, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8",
@@ -127,15 +127,14 @@ class KiCadShare(unittest.TestCase):
 
         return sharing.file_sources(str(target), kind, projects=[])
 
-    def cloned(self, found: Any, ident: str) -> tuple[dict[str, Any], Path]:
-        """``found``'s files as a share's link serves them (a zip of one folder, naming its document), cloned by the
-        share's link on another computer: what it said, and the folder it wrote."""
-        self.remote.zips[ident] = remote_stub.zipped(remote_stub.safe(Path(found.file).name), [
-            (file.path, gzip.compress(file.read(), mtime=0)) for file in found.files])
-        self.remote.documents[ident] = found.shared
+    def cloned(self, found: Any) -> tuple[dict[str, Any], Path]:
+        """``found``'s files as a remote's read lists them (the document's own the first), cloned by the link on
+        another computer, signed out: what it said, and the folder it wrote."""
+        files = sorted(found.files, key=lambda file: (file.path != found.shared, file.path))
+        link = self.remote.listed([(file.path, file.read()) for file in files])
         other = Path(tempfile.mkdtemp(prefix="elsewhere-", dir=self.base))
         folder = other / "cloned"
-        done = self.cad("clone", f"{self.remote.url}/p/{ident}", str(folder), "--json", cwd=other)
+        done = self.cad("clone", link, str(folder), "--json", cwd=other, CAD_TOKEN="")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout), folder
 
@@ -155,7 +154,7 @@ class KiCadShare(unittest.TestCase):
                 found = json.loads(refused.stdout)
                 self.assertEqual(found["reason"], "wrong_type")
                 self.assertIn(f"{target} is {said}, which stays on this computer", found["error"])
-        self.assertEqual(self.remote.seen, [])
+        self.assertEqual(self.remote.paths(), [])
 
     def test_a_board_s_share_held_its_project_and_clones_back_byte_for_byte(self) -> None:
         from cad._share import sharing
@@ -172,9 +171,8 @@ class KiCadShare(unittest.TestCase):
                                                (str(self.board / "models" / "gone.step"), "gone"),
                                                (str(self.board / "lib" / "blinky.pretty" / "make_footprints.py"),
                                                 "kind")})
-        self.assertEqual(sharing.document(found), {"kind": "kicad_pcb", "name": "blinky.kicad_pcb",
-                                                   "file": "blinky.kicad_pcb"})
-        cloned, folder = self.cloned(found, "K" * 22)
+        self.assertIsNone(sharing.forbidden(found))
+        cloned, folder = self.cloned(found)
         self.assertEqual((cloned["file"], cloned["files"]["count"], cloned["owned"]),
                          (str(folder / "blinky.kicad_pcb"), len(expected), False))
         self.assertEqual(cloned["next"], [f"cad viewer {folder / 'blinky.kicad_pcb'}"])
@@ -184,13 +182,13 @@ class KiCadShare(unittest.TestCase):
         expected = sorted(["divider.kicad_pro", "divider.kicad_sch", "load.kicad_sch", "sym-lib-table",
                            *self.libraries])
         # Its root sheet, and the sheet it draws, shared on its own: each a share of the same files.
-        for shared, ident in (("divider.kicad_sch", "S" * 22), ("load.kicad_sch", "T" * 22)):
+        for shared in ("divider.kicad_sch", "load.kicad_sch"):
             with self.subTest(shared=shared):
                 found = self.gathered(self.schematic / shared, "kicad_sch")
                 self.assertEqual(([file.path for file in found.files], found.shared, found.left_out),
                                  (expected, shared, ()))
-                # A clone keeps the sheet that was shared, which the share's zip names.
-                cloned, folder = self.cloned(found, ident)
+                # A clone keeps the sheet that was shared, the first its read lists.
+                cloned, folder = self.cloned(found)
                 self.assertEqual(cloned["file"], str(folder / shared))
                 self.same_files(folder, self.schematic, expected)
 

@@ -102,9 +102,3 @@ class Tokens:
             if each["id"] == ident:
                 return self.table.delete({"digest": each["digest"]}) is not None
         return False
-
-    def forget(self, account: str) -> None:
-        """Deletes every token of the account."""
-        for each in self.table.query("#account = :account", {"#account": "account"}, {":account": account},
-                                     index=INDEX):
-            self.table.delete({"digest": each["digest"]})

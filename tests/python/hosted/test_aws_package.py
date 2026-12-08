@@ -132,8 +132,8 @@ class PackageTest(unittest.TestCase):
                               "cad_fun/publisher.py", "cad_fun/documents.py", "cad_fun/preferences.py",
                               "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py", "cad_fun/mcp.py", "cad_fun/views.py", "cad_fun/tunnel.py",
-                              "cad_fun/tasks.py", "cad_fun/verbs.py", "cad_fun/tools.py", "cad/_mcp/catalog.py"},
-                             names)
+                              "cad_fun/tasks.py", "cad_fun/verbs.py", "cad_fun/tools.py", "cad/_mcp/catalog.py",
+                              "cad_fun/sweeper.py"}, names)
         # Not the kernel's side, the page, or the CAD functions' own code (the command's parsers are there: a task's
         # arguments and the MCP server's verb tools are read off them, cad_fun/verbs.py), and no copy of the
         # catalogue beside them.
@@ -185,7 +185,8 @@ class TemplateTest(unittest.TestCase):
                 if TABLES[name].get("stream"):  # the stream its publisher reads
                     self.assertIn(f"StreamSpecification: {{StreamViewType: {TABLES[name]['stream']}}}", section)
         self.assertIn(f"Runtime: python{self.runtime()}", template)
-        for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler"):
+        for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler",
+                      "cad_fun.sweeper.handler"):
             self.assertIn(f"Handler: {entry}", template)
             self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
 
@@ -232,7 +233,19 @@ Resources:
         template = TEMPLATE.read_text(encoding="utf-8")
         compact = script.compact(template)
         self.assertEqual(script.compact(compact), compact)
-        self.assertLess(len(compact.encode("utf-8")), script.TEMPLATE_BYTES)
+        self.assertLess(len(compact.encode("utf-8")), 2**20)  # what CloudFormation takes from a bucket
+        # A new stage's stack is first its bucket alone, which a request carries whatever the template grows to:
+        # the template's own words for it, with the parameters and conditions as they are.
+        first = script.first(compact)
+        self.assertLess(len(first.encode("utf-8")), script.TEMPLATE_BYTES // 4)
+        self.assertEqual(re.findall(r"^  (\w+):$", first.split("\nResources:\n")[1], re.M), ["Bucket", "Bucket"])
+        self.assertEqual(re.findall(r"Type: (AWS::\S+)", first.split("\nResources:\n")[1]), ["AWS::S3::Bucket"])
+        bucket = re.search(r"\n  Bucket:\n.*?\n(?=  \S)", compact.split("\nResources:\n")[1], re.S).group(0)
+        self.assertIn(bucket, first)
+        self.assertTrue(first.endswith("Outputs:\n  Bucket:\n    Value: !Ref Bucket\n"))
+        for section in ("Parameters", "Conditions"):
+            whole = re.search(rf"^{section}:\n(?:  .*\n)+", compact, re.M).group(0)
+            self.assertIn(whole, first)
         self.assertNotIn("\n\n  ", compact.split("FunctionCode")[0])
         # Every line that is the template's own is there, in its order.
         code = [line.rstrip() for line in template.splitlines() if line.strip() and not line.lstrip().startswith("#")]

@@ -321,13 +321,13 @@ plugin install` installs, is `latest`, the newest of all.
   code the terminal shows is the check. A way to make that page show them as anything but
   text, or to make the service keep them past the answer or the code's 10 minutes, is a
   vulnerability.
-- A share that `cad clone` writes outside the folder it names, or whose files make a
+- A document that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a
   repository's bare form is refused, whatever origin served it, and the clone itself runs
-  and builds nothing. It writes only the assets of the share's kind (the same closed list
+  and builds nothing. It writes only the assets of the document's kind (the same closed list
   `cad push` sends by) and, beside a model's `.xbf`, the source its build record names,
-  each file byte for byte: a zip that holds anything else -- a file the record does not
+  each file byte for byte: a document that lists anything else -- a file the record does not
   name or of other bytes than it holds, a hidden file or folder, a file Python, a loader or
   Windows runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`,
   `.fwork`, `.dll`, `.dylib`, `.pth`, `.exe`, `.com`, `.bat`, `.cmd` or `.ps1`, or under a
@@ -343,7 +343,7 @@ plugin install` installs, is `latest`, the newest of all.
   `__init__.py` is imported ahead of a `.py` of its name, and a module named like one of
   Python's own (`json.py`) ahead of that one: code to read like any other. A model's source
   is the code of whoever shared it: any command the person then runs in that folder runs
-  it -- a test runner, an install from its dependency files, and the printed `cad run`,
+  it -- a test runner, an install from its dependency files, and the printed `cad build`,
   which first installs what the script's header and the project's `pyproject.toml`,
   `uv.lock`, `uv.toml` or requirements name, from wherever they point (a package index, a
   URL; a packaged project built by its own build backend), before the model's code runs.
@@ -378,10 +378,10 @@ plugin install` installs, is `latest`, the newest of all.
   never through a link), read once, never waiting on a pipe or reading a device, and sent as
   the bytes it was judged by or not at all. The list is of names and kinds: a file of a
   listed suffix whose contents are a script is not looked into, and is written as that
-  kind's file. A share pins one revision; shared with `--no-source` its readers get no source
-  from then on, and pushed and shared again it moves to the new revision, the one it pinned
-  going within a day once nothing pins it. Deleting the file removes every revision and share
-  of it at once.
+  kind's file. A shared document's link shows it as its last push left it: a later push
+  changes what anyone with the link reads, so a push to a document that is shared already is
+  held to the same yes as a share, and one with `--no-source` leaves its readers no source.
+  Deleting the document (`cad delete LINK`, or its page) ends its link for everyone.
 
 Out of scope: what someone who already has your token, a link or
 your session cookie, or already runs code as you, can do; and effects on your

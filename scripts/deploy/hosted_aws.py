@@ -4,6 +4,7 @@
     scripts/deploy/hosted_aws.py package [--out DIR]
     scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME]
     scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE]] [--origin URL] [--mail-from ADDRESS]
+                                        [--sweep-grace SECONDS]
     scripts/deploy/hosted_aws.py warm --stage S
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
@@ -22,17 +23,19 @@ needs and does not carry fails here, not in the function. ``deploy`` makes the s
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
-sign-in codes are mailed from (kept as it was where not given). The stage's origin secret, which CloudFront sends
+sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`` is the sweeper's grace (the stack's
+``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
 a file, never a command's argument. ``delete`` empties the stack's bucket and its image repository and deletes the
 stack (never production's: its tables refuse it). A stage is ``staging``, ``production``, or a trial's own name, a
 stack of its own that is deleted when the trial is done.
 
-The template is sent compact (``compact``: without its comments and blank lines), since CloudFormation takes
-51,200 bytes of a template sent with the request (``TEMPLATE_BYTES``); once the stage has its bucket, one that is
-larger even so is sent through the bucket's ``deploy/`` (CloudFormation then takes 1 MB), so only a new stage's first
-step must fit.
+CloudFormation takes 51,200 bytes of a template sent with a request (``TEMPLATE_BYTES``) and 1 MB of one read from
+a bucket, and the stack's own bucket is the only one there is. So the template is sent compact (``compact``: without
+its comments and blank lines); a new stage's stack is first made of the template's bucket alone (``first``: the
+template cut to that one resource, a few hundred bytes); and from then on a template larger than a request takes,
+compact, is sent through that bucket's ``deploy/``, where the packages are.
 
 ``image`` builds the CAD functions' container image (``apps/hosted/aws/Dockerfile``) with docker, for Linux x86_64:
 cad's wheel is built first, by ``scripts/release/wheel_contents.py``, around the native library ``--library`` names
@@ -91,7 +94,8 @@ CAD = ROOT / "packages" / "cad" / "src"
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
-           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.tasks", "cad_fun.verbs")
+           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper", "cad_fun.tasks",
+           "cad_fun.verbs")
 # The CAD functions' image: its recipe, the native library cad's wheel is built around, and that wheel's platform.
 DOCKERFILE = ROOT / "apps" / "hosted" / "aws" / "Dockerfile"
 LIBRARY = ROOT / "packages" / "libcad" / "dist" / "libcad.so"
@@ -282,8 +286,23 @@ def _empty_repository(stage: str) -> None:
             json.dumps(images[start:start + 100]))
 
 
-_COMMENT = re.compile(r"""((?:[^\s'"#]|'[^']*'|"(?:[^"\\]|\\.)*"|\s+(?!#)|(?<!\s)#)*?)\s+#.*""")
-_BLOCK = re.compile(r"""^(\s*)(?:[^\s'"#]|'[^']*'|"(?:[^"\\]|\\.)*"|\s+(?!#)|(?<!\s)#)*[|>][+-]?\d?$""")
+def _code(line: str) -> str:
+    """A template's line without the comment at its end: what precedes a ``#`` that follows a space outside a quoted
+    scalar (YAML's own rule for where a comment begins)."""
+    quote, at = "", 0
+    while at < len(line):
+        character = line[at]
+        if quote == "'" and line[at:at + 2] == "''" or quote == '"' and character == "\\":
+            at += 1  # a quote doubled in a single-quoted scalar, an escape in a double-quoted one: the next is its
+        elif quote:
+            if character == quote:
+                quote = ""
+        elif character in "'\"" and (at == 0 or line[at - 1] in " [{,:"):
+            quote = character  # a quote opens a scalar only where one may begin
+        elif character == "#" and at and line[at - 1] in " \t":
+            return line[:at].rstrip()
+        at += 1
+    return line.rstrip()
 
 
 def compact(text: str) -> str:
@@ -301,21 +320,33 @@ def compact(text: str) -> str:
             block = None
         if not line.strip() or line.lstrip().startswith("#"):
             continue
-        ended = _COMMENT.fullmatch(line)
-        if ended:
-            line = ended.group(1)
-        line = line.rstrip()
-        opened = _BLOCK.match(line)
-        if opened:
-            block = len(opened.group(1))
+        line = _code(line)
+        if re.search(r"(?:^|[\s:])[|>][+-]?\d?$", line):
+            block = indent
         kept.append(line)
     while kept and not kept[-1].strip():
         kept.pop()
     return "\n".join(kept) + "\n"
 
 
+def first(text: str) -> str:
+    """A template cut to its bucket: every top-level section as it is, but ``Resources`` and ``Outputs``, which keep
+    their ``Bucket`` alone. What a new stage's stack is made as; the whole template then changes nothing of it."""
+    kept: list[str] = []
+    section, keeping = "", True
+    for line in text.splitlines():
+        if line[:1] not in (" ", ""):
+            section, keeping = line.split(":")[0], True
+        elif section in ("Resources", "Outputs") and line.startswith("  ") and line[2:3] != " ":
+            keeping = line.rstrip() == "  Bucket:"
+        if keeping:
+            kept.append(line)
+    return "\n".join(kept) + "\n"
+
+
 def _deploy_stack(stage: str, key: str = "", digest: str = "", **more: str | None) -> None:
-    print(f"deploying {stack(stage)}{' (its bucket, tables and repository)' if not key else ''} ...", flush=True)
+    bucket = (outputs(stage) or {}).get("Bucket")
+    print(f"deploying {stack(stage)}{' (its bucket)' if not bucket else ''} ...", flush=True)
     given = [f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
              *(f"{name}={value}" for name, value in more.items() if value is not None)]
     with tempfile.TemporaryDirectory(prefix="cad-fun-parameters-") as folder:
@@ -323,14 +354,10 @@ def _deploy_stack(stage: str, key: str = "", digest: str = "", **more: str | Non
         overrides = Path(folder, "parameters.json")
         _write_secret(overrides, json.dumps(given))
         template = Path(folder, "template.yaml")
-        template.write_text(compact(TEMPLATE.read_text(encoding="utf-8")), encoding="utf-8")
-        through: list[str] = []
-        if template.stat().st_size > TEMPLATE_BYTES:
-            bucket = (outputs(stage) or {}).get("Bucket")
-            if not bucket:
-                raise SystemExit(f"the template is {template.stat().st_size} bytes compact: a new stage's first step "
-                                 f"sends it with the request, which takes {TEMPLATE_BYTES}")
-            through = ["--s3-bucket", bucket, "--s3-prefix", "deploy/templates"]
+        sent = compact(TEMPLATE.read_text(encoding="utf-8"))
+        template.write_text(sent if bucket else first(sent), encoding="utf-8")
+        through = (["--s3-bucket", bucket, "--s3-prefix", "deploy/templates"]
+                   if template.stat().st_size > TEMPLATE_BYTES else [])
         made = subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", stack(stage),
                                "--template-file", str(template), *through, "--capabilities", "CAPABILITY_IAM",
                                "--no-fail-on-empty-changeset", "--tags", "service=cad-fun", f"stage={stage}",
@@ -383,14 +410,14 @@ def warm(stage: str) -> None:
 
 
 def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, with_image: bool = False,
-           library: Path | None = None) -> None:
+           library: Path | None = None, sweep_grace: int | None = None) -> None:
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
     bucket = found["Bucket"]
     image_uri = None  # as the stack has it
     if with_image:
-        if "ImagesRepository" not in found:  # a stack made before it had a repository: that first, the rest as it is
+        if "ImagesRepository" not in found:  # a stack with no repository yet: that first, the rest as it is
             _deploy_stack(stage, parameter(stage, "CodeKey"), parameter(stage, "CodeDigest"))
             found = outputs(stage) or {}
         image_uri = push_image(stage, found["ImagesRepository"], library)
@@ -401,7 +428,9 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
-    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri)
+    grace = str(sweep_grace) if sweep_grace is not None else None
+    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
+                  SweepGraceSeconds=grace)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, Origin=address, OriginSecret=vouch)
@@ -590,6 +619,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--library", type=Path, help="with --image: the native library cad's wheel is built around")
             command.add_argument("--origin", help="the service's origin; CloudFront's address by default")
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
+            command.add_argument("--sweep-grace", type=int, metavar="SECONDS",
+                                 help="how old unnamed bytes must be before the sweep takes them (a day by default)")
         if name == "secrets":
             command.add_argument("--new-code-key", action="store_true", help="make the email codes' key if none")
         if name in ("token", "session"):
@@ -613,7 +644,8 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "image":
         image(arguments.tag, arguments.library)
     elif arguments.command == "deploy":
-        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library)
+        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
+               arguments.sweep_grace)
     elif arguments.command == "warm":
         warm(arguments.stage)
     elif arguments.command == "delete":

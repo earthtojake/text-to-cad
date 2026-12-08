@@ -719,6 +719,7 @@ class McpServer:
                     upload = self.store.upload(asker.account, sha, size)
                 except TooLarge as large:
                     raise ToolFailed(f"cad_push: {large}", "too_large") from None
+                self.store.dirty(asker.account)
                 headers = " ".join(f"-H '{key}: {value}'" for key, value in upload["headers"].items()
                                    if key != "content-length")
                 return _text(f"PUT the bytes of {name} to this link once, within 15 minutes (curl -T FILE {headers} "

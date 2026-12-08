@@ -24,7 +24,7 @@ from tests.python.support.tmp_root import temporary_directory
 from cad._mcp import catalog
 from cad_fun import tasks as tasks_module
 from cad_fun import verbs
-from cad_fun.storage import blob_key
+from cad_fun.storage import SWEEP_GRACE, blob_key
 from cad_fun.tasks import ACCOUNT_BUILDS, ACCOUNT_TASKS, KINDS, MAX_WAIT, QUEUE_SECONDS, SECONDS, temporary_key
 
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
@@ -597,29 +597,49 @@ class ScriptTest(unittest.TestCase):
         self.assertEqual(self.service.s3.fetch(self.service.invoked[-1][2]["files"][0]["url"])[0],
                          (CODE + "# changed\n").encode())
 
-    def test_an_account_forgotten_leaves_no_task_and_stops_what_runs(self) -> None:
+    def test_an_account_being_deleted_starts_nothing_and_its_deletion_takes_its_tasks(self) -> None:
         done = self.service.started(self.token, BUILD)
         self.service.built(self.alice, done)
         running = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
         self.assertTrue(self.service.took(self.alice, running))
-        waiting = self.service.started(self.token, {"kind": "build", "name": "robots/hand.py", "code": CODE})
+        self.service.document(self.alice, {"hand.xbf": b"an xbf"}, location="robots/hand.xbf")
+        waiting = self.service.started(self.token, {"kind": "inspect", "source": "robots/hand.xbf"})
+        settling = self.service.started(self.token, {"kind": "build", "name": "robots/foot.py", "code": CODE})
+        self.assertTrue(self.service.took(self.alice, settling))
         bob = self.service.account("bob")
         other = self.service.started(self.service.token(bob), BUILD)
         prefix = f"tmp/tasks/{self.alice}/"
         self.assertTrue([key for _bucket, key in self.service.s3.objects if key.startswith(prefix)])
-        self.assertEqual(self.service.tasks.forget(self.alice), 2)
-        # Nothing of its tasks is in the table: not a task, a running count, a build's lock or a script's text.
-        self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if key[0] == self.alice], [])
-        # Under its prefix only the marks that stop what runs, which the functions read (and a day takes).
+        self.service.auth.accounts.begin_deletion(self.alice)
+        # From the mark: no task is started, read or canceled (no credential of the account is taken), by the API
+        # or by a tool, and one that ends meanwhile commits nothing.
+        self.assertEqual(self.service.post(self.token, BUILD)["statusCode"], 401)
+        self.assertEqual(self.service.call("GET", f"/api/tasks/{done}", token=self.token)["statusCode"], 401)
+        asked = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {
+            "name": "cad_build", "arguments": {"name": "robots/arm.py"}}}).encode()
+        self.assertEqual(self.service.call("POST", "/mcp", token=self.token, body=asked,
+                                           headers={"content-type": "application/json"})["statusCode"], 401)
+        ended = self.service.built(self.alice, settling, "robots/foot.xbf")
+        self.assertEqual((ended["state"], "being deleted" in ended["error"]), ("failed", True))
+        self.assertIsNone(self.service.store.claimed(self.alice, "robots/foot.xbf"))
+        # The deletion: each task still going asked to stop, then nothing of its tasks in the table (not a task, a
+        # running count, a build's lock or a script's text), and under its prefix only the marks that stop them.
+        self.assertEqual(self.service.sweeper.run({"delete": self.alice}, self.service.clock() + 300),
+                         {self.alice: "settling"})
+        self.assertEqual([key for key in self.service.dynamodb.items[TASKS] if self.alice in repr(key)], [])
         self.assertEqual(sorted(key for _bucket, key in self.service.s3.objects if key.startswith(prefix)),
                          sorted(temporary_key(self.alice, each, tasks_module.CANCEL) for each in (running, waiting)))
         self.assertTrue(self.service.stopping(self.alice, running))
         self.assertFalse(self.service.took(self.alice, waiting))  # one that had not begun never does
         # An invocation that ends afterwards settles nothing: there is no task to believe it by.
-        self.assertEqual(self.service.call("GET", f"/api/tasks/{done}", token=self.token)["statusCode"], 404)
+        self.assertEqual(self.service.ended({"account": self.alice, "task": running, "key": "k"}, {"ran": True}),
+                         {"settled": False, "why": "the record is not this task's"})
         # Another account's are as they were.
         self.assertEqual(self.service.tasks.get(bob, other)["state"], "queued")
-        self.assertEqual(self.service.tasks.forget(self.alice), 0)
+        # Once nothing begun before the mark can write any more, the marks go with the account's last trace.
+        self.service.clock.now += SWEEP_GRACE + 1
+        self.assertEqual(self.service.scheduled()[self.alice], "done")
+        self.assertEqual([key for _bucket, key in self.service.s3.objects if self.alice in key], [])
 
 
 class PackageTest(unittest.TestCase):

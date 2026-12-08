@@ -23,6 +23,7 @@ service/cad_fun/            # the API function's code (the package the function 
   events.py                 # what changed of what a reader names since its cursor, from the account's feed
   event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds
   publisher.py              # the feed's stream: each change said to the account's sockets that watch it
+  sweeper.py                # an account's deletion in the background, and the sweep of bytes no document names
   tasks.py                  # the task mechanism: a build or a verb started, read, canceled and settled; /api/tasks
   verbs.py                  # the command's verbs and their arguments, read off cad's own catalogue
   tools.py                  # the MCP server's CAD tools (cad_build, the verbs, cad_wait), each a task
@@ -38,7 +39,7 @@ template.yaml               # the stack cad-fun-<stage>: the bucket, the tables,
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
 
-Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, the providers and the
+Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, Lambda, the providers and the
 WebSocket API's management client written for them (`tests/python/hosted/aws_fakes.py`: the calls the service makes,
 as boto3's low-level clients take them), with the standard library and cad's source alone;
 `scripts/test/test-hosted.sh` runs them (CI's `hosted` job), or alone:
@@ -46,8 +47,8 @@ as boto3's low-level clients take them), with the standard library and cad's sou
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
   tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_documents \
-  tests.python.hosted.test_aws_events tests.python.hosted.test_aws_mcp tests.python.hosted.test_aws_package \
-  tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_work
+  tests.python.hosted.test_aws_events tests.python.hosted.test_aws_mcp tests.python.hosted.test_aws_sweep \
+  tests.python.hosted.test_aws_package tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_work
 ```
 
 No test reaches AWS. `test_aws_work.py` runs the CAD functions' handlers with a command that stands in for `cad`
@@ -63,6 +64,7 @@ scripts/deploy/hosted_aws.py package                     # tmp/hosted-aws/functi
 scripts/deploy/hosted_aws.py deploy --stage staging      # the stack cad-fun-staging, made or changed; its addresses
 scripts/deploy/hosted_aws.py image                       # the CAD functions' image, built here with docker
 scripts/deploy/hosted_aws.py deploy --stage staging --image   # the same, the image pushed and its functions deployed
+scripts/deploy/hosted_aws.py deploy --stage trial --sweep-grace 120   # a trial's sweep: unnamed bytes go at 2 minutes
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
 CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
 $operator token --stage staging --email me@example.com --out tmp/token    # a personal token, written to the file
@@ -88,8 +90,9 @@ image they have; a stack that never had one has no CAD functions: a task is refu
 lists no CAD tool. Deleting a stack that has them waits for Lambda to give up their network interfaces, which can
 take half an hour.
 
-A stack is made in two steps, since the function's package is kept in its own bucket: its bucket and tables first,
-then everything; a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
+A stack is made in two steps, since the function's package is kept in its own bucket: its bucket first (the
+template cut to that one resource), then everything, the template sent without its comments, and through the
+bucket once it is larger than CloudFormation takes with a request; a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
 CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the address codes are
 mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from the environment
 (its `--help` names the variables) and never printed, beside `origin-secret`, which `deploy` makes once a stage and

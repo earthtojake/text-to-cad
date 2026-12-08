@@ -5,9 +5,10 @@ read with the hourly version check (``cad/_update/newest.py``: ``/notices``; the
 ``CAD_API_URL`` points both at another -- a local receiver -- when it is http(s).
 
 The remote, ``https://cad.fun``: the hosted service ``cad login`` signs in to and the account's commands reach
-(``cad/_account``; ``cad push``, ``cad run --share`` and ``cad clone``: ``cad/_share/sharing.py``), asked only by those
-commands, which a person runs by name, and by ``cad status``'s account line. ``CAD_REMOTE_URL`` points them at another
-origin when it is http(s) (a test's stand-in, staging), else the ``remote`` setting does (``cad/_state/remote.py``).
+(``cad/_account``; ``cad push``, ``cad clone``, ``cad list --remote`` and ``cad delete LINK``:
+``cad/_share/sharing.py``), asked only by those commands, which a person runs by name, and by ``cad status``'s account
+line. ``CAD_REMOTE_URL`` points them at another origin when it is http(s) (a test's stand-in, staging), else the
+``remote`` setting does (``cad/_state/remote.py``).
 """
 
 from __future__ import annotations

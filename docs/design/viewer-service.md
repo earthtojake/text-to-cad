@@ -71,9 +71,10 @@ cad/
                          #   recorder and the sender (recorder, send)
   _share/                # `cad push`'s and `cad clone`'s client of the account's remote: a file's names and
                          #   links, a pushed file's files and a model's source (what its build record
-                         #   names, less its project's ignore rules: ignored), the packs of the files the
-                         #   remote lacks and the cad-file/1 manifest, the remote's API (urllib, in the
-                         #   command's own process), and what is kept of each push and clone (sharing)
+                         #   names, less its project's ignore rules: ignored), the upload of the bytes the
+                         #   account lacks and the document's commit, its read, its files and its delete,
+                         #   the remote's API (urllib, in the command's own process), and what is kept of
+                         #   each push and clone (sharing)
   _envs/                 # the environments models run in (base, extras, integration_env, scan), and what
                          #   blocks the kernel's load on Windows (kernel_load_hint)
   _state/                # the state folder's own: the library of documents (library), the folder and its
@@ -156,7 +157,7 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   document, by kind -- `environments`, `releases`, `gone`, `unused`, `hulls`, `parts`, `aside` -- the paths removed and
   the bytes freed, the bytes freed in all, what came of uv's cache, `uv`, and each path kept, of which kind, and
   why); `clean` removes all of the cache but the documents' folders (`documents/<id>/`), refused while the viewer runs. `prune` runs beside a viewer: it keeps
-  what is in use (an environment a process runs from, a file's folder while it is being shared) and says so. Each
+  what is in use (an environment a process runs from) and says so. Each
   cap is about what the CAD kernel's environment takes, so neither costs more than the kernel; each is made
   again when it is next needed. Only these, cad's update and the viewer (once, as it starts) delete a past
   release's files; the viewer removes what `prune` removes of cad's own by `prune`'s rules, quietly (`base.tidy`,
@@ -202,25 +203,28 @@ cad_server/              # forwarders alone: the modules earlier releases run by
 - **`cad telemetry [status|on|off]`**: the person's answer about usage stats and crash reports.
 - **`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`**: each file (a CAD file the viewer opens,
   turned into its canonical path; a model by its `.xbf`; a script, a robot description and a KiCad file refused)
-  uploaded to the account's remote as its next revision, named by its path under its project or `--name`: its files
-  (the file and the assets its viewing reads: a model's `.xbf`, said where its code changed since its last run) and, of
-  a model, unless `--no-source`, its source (the files its build record names inside its project, of the bytes it
-  records, less what its ignore rules skip, each listed before anything is uploaded); the command uploads the packs
-  the remote lacks itself, so an agent app's sandbox sees the connection, and pushing it again sends only what
-  changed. It needs a sign-in (`cad login`). `--share` makes its public link, which the hosted viewer opens, reading
-  those files themselves as the viewer does, or moves it to the revision pushed; the first share on a computer is
-  refused without `--yes`, the person's yes, in lines that say what goes, where and who can open it.
+  uploaded to the account's remote as the next version of its document, named by its path under its project or
+  `--name`, or as a new document: its files (the file and the assets its viewing reads: a model's `.xbf`, said where
+  its code changed since its last build) and, of a model, unless `--no-source`, its source (the files its build record
+  names inside its project, of the bytes it records, less what its ignore rules skip, each listed before anything is
+  uploaded); the command uploads the bytes the account lacks itself, so an agent app's sandbox sees the connection,
+  and pushing it again sends only what changed. It needs a sign-in (`cad login`), and prints the document's link,
+  which the hosted viewer opens, reading those files themselves as the viewer does. `--share` makes the document
+  readable by anyone with that link, as each later push leaves it; the first share on a computer, and a push to a
+  document shared already, is refused without `--yes`, the person's yes, in lines that say what goes, where and who
+  can open it.
   Sharing is on
   unless the viewer's share setting turned it off, which refuses every share; `cad status` says which. The
-  agreement, the setting, a push in its file's entry of the library and the cache's folders are written by the
+  agreement, the setting and a push in its file's entry of the library are written by the
   viewer service that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).
-  **`cad clone LINK [FOLDER]`**: a share's or an own document's files downloaded by the command
+  **`cad clone LINK [FOLDER]`**: the files of a document of the account's, or of one shared by its link, downloaded by the command
   itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
   names, byte for byte, else the whole clone refused; its author's code, which it says), and the file the link is of
   added to the library with the link it came from; it runs and builds nothing and makes no project, and prints the
-  command that shows it and, of a model with its source, the `cad run` that builds it again. Of a share this computer
-  pushed, it downloads nothing and says where its file is. A link names this computer's copy of it wherever cad
-  takes a document, as the library holds them: the file pushed as it, else the file its clone wrote.
+  command that shows it and, of a model with its source, the `cad build` that builds it again. A link names this
+  computer's copy of it wherever cad takes a document, as the library holds them: the file pushed as it, else the file
+  its clone wrote. **`cad list --remote`** lists the account's documents and **`cad delete LINK`** deletes one, asked
+  first (**Sharing**: **Listing and deleting**).
 
 No command removes cad, and installing it is uv's (`uv tool install cad`, `uv tool uninstall cad`).
 One command can install it with uv where a computer has none: `cad mcp` run from uv's cache, which
@@ -449,12 +453,12 @@ sandbox cannot start the viewer service, it says so and updates nothing.
 
 The data folder (the state folder, `cad._state.places.state_dir`) is `cad` in the platform's place for state (`~/Library/Application Support/cad` on macOS,
 `~/.local/state/cad` on Linux and Windows) or the folder `CAD_STATE_DIR` names: settings, the library
-(`library.json`, which this user alone may read, as it holds the keys of their shares: the project folders, and the
-files a person opened, starred, built, shared or imported, a shared file's entry with each share of it and an
-imported file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
+(`library.json`, which this user alone may read: the project folders, and the
+files a person opened, starred, built, pushed or cloned, a pushed file's entry with its document on each remote and a
+cloned file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the viewer service derived of a
-document (a file's count and picture, `documents/<id>/note.json`, which names the file; its kept checks;
-where a shared file's share keeps its files, `documents/<id>/stored.json`), the environments, bytecode, parts' hulls,
+document (a file's count and picture, `documents/<id>/note.json`, which names the file; its kept checks),
+the environments, bytecode, parts' hulls,
 the parts' meshes the stills keep and what the viewer's pages derived of the documents they showed (`parts/`, a
 folder a reader: `/api/derived`, [wire format](wire-format.md)) and the integrations' private homes, all made again on demand. A file's folder goes with its file, and the hulls are
 held to

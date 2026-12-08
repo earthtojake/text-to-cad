@@ -1,5 +1,5 @@
 {
- "about": "cad_list runs `cad list [PLACE] --json`: the home's read of the place (what the viewer's GET /api/home answers), or its refusal.",
+ "about": "cad_list runs `cad list [PLACE] --json`: the home's read of the place (what the viewer's GET /api/home answers), or its refusal. With remote true it is the signed-in account's home on the remote: here no account is signed in, and what it answers is held where a remote answers it (tests/python/packages/cad/share).",
  "files": {
   "notes.txt": "no document\n"
  },
@@ -98,6 +98,39 @@
     "ok": false,
     "error": "<string>",
     "reason": "invalid_argument"
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "remote": true
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "signin_required",
+    "userActionRequired": true,
+    "next": [
+     "cad login"
+    ]
+   }
+  },
+  {
+   "call": {
+    "name": "cad_list",
+    "arguments": {
+     "remote": true,
+     "place": "{work}"
+    }
+   },
+   "isError": true,
+   "structuredContent": {
+    "ok": false,
+    "error": "<string>",
+    "reason": "not_found"
    }
   }
  ]

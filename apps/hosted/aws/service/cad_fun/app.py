@@ -325,8 +325,10 @@ class HostedApp:
         raise self._absent(ident)
 
     def _suspended(self, account: str) -> bool:
+        """Whether the account's shared documents are refused their visitors: it is suspended, gone, or being
+        deleted."""
         accounts = getattr(self.auth, "accounts", None)
-        return accounts is not None and accounts.suspension(account) is not None
+        return accounts is not None and accounts.withheld(account)
 
     def _changed(self, asker: Asker, ident: str, values: dict[str, Any], places: list[str]) -> dict[str, Any]:
         try:

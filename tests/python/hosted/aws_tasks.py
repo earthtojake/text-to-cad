@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import dataclasses
 import hashlib
 import io
 import json
@@ -63,7 +64,7 @@ def _with_forms(s3: Any) -> None:
                     MetadataDirective: str) -> dict[str, Any]:
         assert MetadataDirective == "REPLACE"
         source = s3._object(CopySource["Bucket"], CopySource["Key"], "NoSuchKey")
-        s3.objects[(Bucket, Key)] = {"Body": source["Body"], "ContentType": ContentType}
+        s3.objects[(Bucket, Key)] = {"Body": source["Body"], "ContentType": ContentType, "LastModified": s3.clock()}
         return {}
 
     s3.generate_presigned_post, s3.head_object, s3.copy_object = generate_presigned_post, head_object, copy_object
@@ -116,6 +117,8 @@ class TaskService(Service):
         super().__init__(work=lambda store: Tasks(store, TASKS, Functions("f-build", "f-read"), self._invoke,
                                                   clock=self.clock, sleep=self._sleep, new_id=self._id), **options)
         self.tasks = self.app.tasks
+        # An account's deletion takes its tasks: the sweeper is told their table, as the stack tells it.
+        self.sweeper.names = dataclasses.replace(self.sweeper.names, tasks=TASKS)
         _with_forms(self.s3)
         self.carry = FakeCarry(self.s3)
         self.dynamodb.schemas[TASKS] = {"key": ("account", "sk")}

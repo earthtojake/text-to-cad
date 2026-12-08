@@ -17,15 +17,19 @@ from cad_fun.auth.accounts import Identity  # noqa: E402
 from cad_fun.auth.routes import Auth  # noqa: E402
 from cad_fun.auth.settings import SesMailer, origins_of, secrets_of, settings_of  # noqa: E402
 from cad_fun.auth.store import AuthTables  # noqa: E402
-from cad_fun.function import answer  # noqa: E402
+from cad_fun.function import answer, deletion_of  # noqa: E402
 from cad_fun.storage import Store, Tables  # noqa: E402
+from cad_fun.sweeper import Names, Sweeper  # noqa: E402
 from cad_fun.views import Views  # noqa: E402
 
-from tests.python.hosted.aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSes, FakeSsm  # noqa: E402
+from tests.python.hosted.aws_fakes import (  # noqa: E402
+    FakeDynamoDB, FakeHttp, FakeLambda, FakeS3, FakeSes, FakeSockets, FakeSsm)
 
 TABLES = Tables(accounts="t-accounts", documents="t-documents", feed="t-feed", tokens="t-tokens")
 AUTH = AuthTables(identities="t-identities", sessions="t-sessions", codes="t-codes", oauth="t-oauth")
 VIEWS = "t-views"
+CONNECTIONS = "t-connections"
+SWEEPER = "t-sweeper"
 HOST = "d123.cloudfront.example"
 ORIGIN = f"https://{HOST}"
 SECRETS = "/cad-fun/test/"
@@ -48,21 +52,24 @@ class Clock:
 
 class Service:
     """The function's route table, sign-in and store over fresh stand-ins (``secrets``: SSM's parameters under the
-    stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names."""
+    stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names. Its
+    sweeper (``sweeper``) is called as the stack calls it: by a deletion, without waiting (``functions``, which
+    ``sweeps`` runs), and by its schedule (``scheduled``)."""
 
     def __init__(self, *, secrets: dict[str, str] | None = None, origin: str = "", mail: bool = True,
                  ssm: FakeSsm | None = None, work: Any = None) -> None:
-        self.s3 = FakeS3()
+        self.clock = Clock()
+        self.s3 = FakeS3(self.clock)
         self.dynamodb = FakeDynamoDB({"accounts": TABLES.accounts, "documents": TABLES.documents,
                                       "feed": TABLES.feed, "tokens": TABLES.tokens, "identities": AUTH.identities,
                                       "sessions": AUTH.sessions, "codes": AUTH.codes, "oauth": AUTH.oauth,
-                                      "views": VIEWS})
+                                      "views": VIEWS, "connections": CONNECTIONS})
         given = {"origin-secret": VOUCH, **(secrets or {})}
         self.ssm = ssm or FakeSsm({SECRETS + name: value for name, value in given.items()})
         self.ses = FakeSes()
         self.http = FakeHttp()
-        self.clock = Clock()
-        self.store = Store(self.s3, self.dynamodb, BUCKET, TABLES, clock=self.clock)
+        self.slept: list[float] = []
+        self.store = Store(self.s3, self.dynamodb, BUCKET, TABLES, clock=self.clock, sleep=self.sleep)
         held = []
 
         def settings():
@@ -77,6 +84,31 @@ class Service:
         # ``work``: the task mechanism, or what makes it over this service's store (``aws_tasks.TaskService``).
         self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views,
                              work=work(self.store) if callable(work) else work)
+        self.functions = FakeLambda()
+        self.auth.start_deletion = deletion_of(self.functions, SWEEPER)
+        self.sockets = FakeSockets()
+        self.sweeper = Sweeper(self.store, Names(AUTH.identities, AUTH.sessions, AUTH.oauth, VIEWS, CONNECTIONS),
+                               sockets=self.sockets, again=lambda event: self.functions.invoke(
+                                   FunctionName=SWEEPER, InvocationType="Event", Payload=json.dumps(event).encode()))
+
+    def sleep(self, seconds: float) -> None:
+        """The store's pause: the clock moved on by it."""
+        self.slept.append(seconds)
+        self.clock.now += seconds
+
+    def sweeps(self, seconds: float = 300.0) -> list[dict]:
+        """Each call of the sweeper a deletion asked for, run in turn (each given ``seconds``), with those it asks
+        for itself: what each said."""
+        said = []
+        while self.functions.invoked:
+            name, event = self.functions.invoked.pop(0)
+            assert name == SWEEPER, name
+            said.append(self.sweeper.run(event, self.clock() + seconds))
+        return said
+
+    def scheduled(self, seconds: float = 300.0) -> dict:
+        """The sweeper's scheduled call: what it said of each account."""
+        return self.sweeper.run({"source": "aws.events"}, self.clock() + seconds)
 
     def account(self, name: str, email: str | None = None) -> str:
         """The account a GitHub identity named ``name`` signs in to (made the first time)."""

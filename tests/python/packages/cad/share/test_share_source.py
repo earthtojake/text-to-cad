@@ -409,7 +409,7 @@ class SourceTest(unittest.TestCase):
 
         with mock.patch("os.open", watched):
             # An import's check of what it wrote: the pipe inside is no file, and nothing outside is opened.
-            checked = _finishes(self, lambda: sharing.checked_source(folder, "copy", "m.xbf", "xbf", ["model.py"]))
+            checked = _finishes(self, lambda: sharing.checked_source(folder, "m.xbf", "xbf", ["model.py"]))
             self.assertEqual(checked["differs"], [{"path": "data.json", "why": "missing"}, *(
                 {"path": row["recorded"], "why": "outside"} for row in found["outside"])])
             # cad inspect's recipe: the same rule from the document's folder.
@@ -420,17 +420,17 @@ class SourceTest(unittest.TestCase):
             _finishes(self, lambda: sharing.edited(str(xbf), 0.0, home=str(self.home)))
         self.assertEqual([path for path in opened if not path.startswith(str(folder))], [])
         lines = said.getvalue().splitlines()
-        self.assertTrue(lines[0].startswith("rebuild     cad run "), lines)
+        self.assertTrue(lines[0].startswith("rebuild     cad build "), lines)
         self.assertIn(f"  missing     {inside}", lines)  # a pipe is no file to read
         self.assertIn("  outside     /dev/zero", [line.split("  (")[0] for line in lines])
 
-    def test_the_run_a_clone_and_inspect_print_is_quoted_for_the_shell(self) -> None:
+    def test_the_build_a_clone_and_inspect_print_is_quoted_for_the_shell(self) -> None:
         from cad._engine import previous
 
         folder = _write(self.base / "a folder", {"my plate.py": ""})
         found = previous.recipe(self.record(folder, "my plate.py"), folder)
-        self.assertEqual(found["run"], f"cad run '{folder / 'my plate.py'}'" if os.name != "nt"
-                         else f'cad run "{folder / "my plate.py"}"')
+        self.assertEqual(found["build"], f"cad build '{folder / 'my plate.py'}::plate'" if os.name != "nt"
+                         else f'cad build "{folder / "my plate.py"}::plate"')
 
 
 def previous_of(xbf: Path) -> dict[str, Any]:

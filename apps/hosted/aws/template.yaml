@@ -4,18 +4,22 @@
 # prefix); the tables (accounts and their feed's number, documents, the change feed, personal tokens); the API
 # function, its role, its log and the HTTP API in front of it; sign-in (its tables and what the function may do with
 # them); the event socket (a WebSocket API, its function, the connections it holds, and the publisher the change
-# feed's stream calls); the CAD functions (the tasks table, the image's repository and, once the stack is given an
-# image, the two functions that run a build and a read, the network with no way out that they run in, and the function
-# that settles a task as its invocation ends); and CloudFront in front, the one address a person and a program reach:
-# /api/events upgraded goes to the WebSocket API, /api/*, the documents' pages /p/* and sign-in's paths to the API
-# function, the rest to the static site. Nothing here costs anything while nothing asks it: storage, on-demand
-# tables, requests, the seconds a function runs and the minutes a socket is open are paid as they are used.
+# feed's stream calls); the sweeper (an account's deletion and the sweep of the bytes no document names, a function
+# the API calls without waiting for it and a rule calls each hour); the CAD functions (the tasks table, the image's
+# repository and, once the stack is given an image, the two functions that run a build and a read, the network with no
+# way out that they run in, and the function that settles a task as its invocation ends); and CloudFront in front, the
+# one address a person and a program reach: /api/events upgraded goes to the WebSocket API, /api/*, the documents'
+# pages /p/* and sign-in's paths to the API function, the rest to the static site. Nothing here costs anything while
+# nothing asks it: storage, on-demand tables, requests, the seconds a function runs and the minutes a socket is open
+# are paid as they are used (the sweeper's hourly call, a moment when nothing is queued, is within Lambda's free
+# requests).
 #
-# A stack is made in two steps, because the function's package is kept in the stack's own bucket: with no CodeKey,
-# the bucket, the tables and the repository alone; then, the package uploaded to deploy/, everything (the CAD
-# functions where ImageUri names their image). A later stage adds a custom domain (CloudFront's aliases and
-# certificate) beside these, behind its own parameter. The deploy script sends this file without its comments
-# (CloudFormation takes 51,200 bytes of a template with a request). docs/design/hosted.md says what each part is for.
+# A stack is made in two steps, because the function's package is kept in the stack's own bucket: first the bucket
+# alone (the deploy script cuts this file to it); then, the package uploaded to deploy/, everything (with no CodeKey,
+# the tables and the repository alone; the CAD functions where ImageUri names their image). A later stage adds a
+# custom domain (CloudFront's aliases and certificate) beside these, behind its own parameter. The deploy script
+# sends this file without its comments, and through the bucket when it is larger than the 51,200 bytes CloudFormation
+# takes with a request. docs/design/hosted.md says what each part is for.
 
 AWSTemplateFormatVersion: "2010-09-09"
 Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
@@ -50,6 +54,13 @@ Parameters:
     Description: >-
       The value CloudFront sends the function with every request (x-cad-origin-secret), which vouches for the viewer's
       address it gives. The deploy script makes it once a stage and keeps it in SSM, where the function reads it.
+  SweepGraceSeconds:
+    Type: Number
+    Default: 86400
+    MinValue: 60
+    Description: >-
+      How old bytes no document names must be before the sweep takes them, and how long a deleted account's last
+      trace is kept (cad_fun/sweeper.py): a day, so an upload in flight is never taken; a trial shortens it.
   # --- the CAD functions' parameters ---
   ImageUri:
     Type: String
@@ -142,14 +153,25 @@ Resources:
 
   # --- the tables ----------------------------------------------------------------------------------------------------
   # Each on demand: nothing is paid while nothing is read or written.
-  Accounts:  # id -> seq (the feed's last number), epoch (the feed's token, which its cursors name), created
+  # id -> seq (the feed's last number), epoch (the feed's token, which its cursors name), created; deleting; and the
+  # sweep's: sweep_queue and sweep_due while it is queued, sweep_mark, sweep_gen and sweep_until (its lease)
+  Accounts:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
       DeletionProtectionEnabled: !If [IsProduction, true, false]
       PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
-      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: sweep_queue, AttributeType: S}
+        - {AttributeName: sweep_due, AttributeType: N}
       KeySchema: [{AttributeName: id, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: sweep-due  # the accounts queued for the sweeper (or being deleted), the soonest due first
+          KeySchema:
+            - {AttributeName: sweep_queue, KeyType: HASH}
+            - {AttributeName: sweep_due, KeyType: RANGE}
+          Projection: {ProjectionType: KEYS_ONLY}
 
   Documents:  # id -> account, kind, name, version, files, facts, parameters, created, updated, starred, seq
     Type: AWS::DynamoDB::Table
@@ -308,6 +330,8 @@ Resources:
           MCP_ORIGIN: !Ref Origin
           SECRETS_PATH: !Sub /cad-fun/${Stage}/
           MAIL_FROM: !Ref MailFrom
+          SWEEPER_FUNCTION: !Sub cad-fun-${Stage}-sweeper
+          SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
           # The CAD functions (below): where the stack has none, the API offers no task and no CAD tool.
           TASKS_TABLE: !Ref Tasks
           BUILD_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-build", ""]
@@ -379,8 +403,14 @@ Resources:
     Type: AWS::DynamoDB::Table
     Properties:
       BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions: [{AttributeName: digest, AttributeType: S}]
+      AttributeDefinitions:
+        - {AttributeName: digest, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
       KeySchema: [{AttributeName: digest, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account  # an account's sessions, which its deletion deletes
+          KeySchema: [{AttributeName: account, KeyType: HASH}]
+          Projection: {ProjectionType: KEYS_ONLY}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 
   Codes:  # id: code:<id> -> an email code's HMAC and tries; count:<what>:<digest> -> a rate's count; until expires
@@ -404,8 +434,9 @@ Resources:
         - {AttributeName: sk, KeyType: RANGE}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 
-  # What sign-in may do beside the API's reads: its tables; an account's tokens; an account deleted whole (its
-  # documents, its feed and its bytes); its secrets read; and a code mailed from MailFrom alone.
+  # What sign-in may do beside the API's reads: its tables; an account's tokens; an account's deletion begun (its
+  # item marked, the sweeper called without waiting for it, which deletes the rest); its secrets read; and a code
+  # mailed from MailFrom alone.
   SigninPolicy:
     Type: AWS::IAM::RolePolicy
     Condition: HasCode
@@ -426,11 +457,8 @@ Resources:
               - !GetAtt Tokens.Arn
               - !Sub "${Tokens.Arn}/index/account-created"
           - Effect: Allow
-            Action: [dynamodb:DeleteItem]
-            Resource: [!GetAtt Documents.Arn, !GetAtt Feed.Arn]
-          - Effect: Allow
-            Action: s3:DeleteObject
-            Resource: !Sub "${Bucket.Arn}/accounts/*"
+            Action: lambda:InvokeFunction
+            Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-sweeper"
           - Effect: Allow  # the path is asked for with its slash, which its ARN keeps
             Action: ssm:GetParametersByPath
             Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/"
@@ -441,6 +469,152 @@ Resources:
               Resource: "*"
               Condition: {StringEquals: {"ses:FromAddress": !Ref MailFrom}}
             - !Ref AWS::NoValue
+
+  # --- the sweeper ---------------------------------------------------------------------------------------------------
+  # One function (cad_fun/sweeper.py), called by the API without waiting for it to delete an account just marked, by
+  # itself to go on with a deletion its time ran out on, and each hour by a rule, for the accounts queued and due
+  # (an account's bytes swept, a deletion that stopped taken up again). It runs a few seconds an hour when nothing is
+  # queued, and nothing between its calls.
+  SweeperLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-sweeper
+      RetentionInDays: 14
+
+  # What the sweeper reads and deletes, and no more: the queue and an account's item (its lease, its tombstone);
+  # an account's rows of every table, found by its key or index and deleted in batches; its identities, each where it
+  # still names it; its bytes (listed under accounts/, deleted); its sockets closed; and itself called again. Of an
+  # account's tasks (the CAD functions' section): its rows, each task still going marked to stop, and what they left
+  # under the temporary prefix.
+  SweeperRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: sweeper
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${SweeperLog.Arn}"
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem]
+                Resource: !GetAtt Accounts.Arn
+              - Effect: Allow
+                Action: dynamodb:Query
+                Resource:
+                  - !Sub "${Accounts.Arn}/index/sweep-due"
+                  - !Sub "${Documents.Arn}/index/account-updated"
+                  - !GetAtt Feed.Arn
+                  - !Sub "${Tokens.Arn}/index/account-created"
+                  - !Sub "${Sessions.Arn}/index/account"
+                  - !GetAtt OAuth.Arn
+                  - !GetAtt Views.Arn
+                  - !Sub "${Connections.Arn}/index/account"
+                  - !GetAtt Tasks.Arn
+              - Effect: Allow
+                Action: dynamodb:GetItem  # a document the feed says changed, read again
+                Resource: !GetAtt Documents.Arn
+              - Effect: Allow
+                Action: dynamodb:BatchWriteItem
+                Resource:
+                  - !GetAtt Documents.Arn
+                  - !GetAtt Feed.Arn
+                  - !GetAtt Tokens.Arn
+                  - !GetAtt Sessions.Arn
+                  - !GetAtt OAuth.Arn
+                  - !GetAtt Views.Arn
+                  - !GetAtt Connections.Arn
+                  - !GetAtt Tasks.Arn
+              - Effect: Allow
+                Action: dynamodb:DeleteItem
+                Resource: !GetAtt Identities.Arn
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+                Condition: {StringLike: {"s3:prefix": ["accounts/*", "tmp/tasks/*"]}}
+              - Effect: Allow
+                Action: s3:DeleteObject
+                Resource: !Sub "${Bucket.Arn}/accounts/*"
+              - Effect: Allow  # a deleted account's tasks: one still going marked to stop, what they left deleted
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+              - Effect: Allow
+                Action: execute-api:ManageConnections
+                Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
+              - Effect: Allow
+                Action: lambda:InvokeFunction
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-sweeper"
+
+  Sweeper:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-sweeper
+      Description: cad-fun's sweeper, an account's deletion and the sweep of the bytes no document names
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.sweeper.handler
+      MemorySize: 512
+      Timeout: 300
+      Role: !GetAtt SweeperRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref SweeperLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          IDENTITIES_TABLE: !Ref Identities
+          SESSIONS_TABLE: !Ref Sessions
+          OAUTH_TABLE: !Ref OAuth
+          VIEWS_TABLE: !Ref Views
+          CONNECTIONS_TABLE: !Ref Connections
+          EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
+          SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
+          TASKS_TABLE: !Ref Tasks
+
+  # A call that fails is not tried again: the next hour's call takes up what is left.
+  SweeperCalls:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Sweeper
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+
+  SweeperSchedule:
+    Type: AWS::Events::Rule
+    Condition: HasCode
+    Properties:
+      Description: cad-fun's sweeper, each hour
+      ScheduleExpression: rate(1 hour)
+      State: ENABLED
+      Targets:
+        - Id: sweeper
+          Arn: !GetAtt Sweeper.Arn
+
+  SweeperScheduleInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Sweeper
+      Action: lambda:InvokeFunction
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt SweeperSchedule.Arn
 
   # --- the event socket ----------------------------------------------------------------------------------------------
   # /api/events as a WebSocket (cad_fun/event_socket.py): API Gateway holds each connection and calls the events
@@ -1308,6 +1482,9 @@ Outputs:
   Function:
     Condition: HasCode
     Value: !Ref Api
+  SweeperFunction:
+    Condition: HasCode
+    Value: !Ref Sweeper
   ImagesRepository:
     Description: Where the CAD functions' image is pushed
     Value: !GetAtt Images.RepositoryUri

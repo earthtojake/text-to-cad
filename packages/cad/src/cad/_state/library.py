@@ -6,9 +6,8 @@
      "projects": {"<project id>": {"root": "/abs/folder", "created": 1764000000.0, "opened": 1764000100.0}},
      "files": {"<file id>": {"path": "/abs/file.xbf", "created": 1764000000.0, "opened": 1764000100.0,
                              "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
-                             "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
-                                                            "share": {"id": "<share id>",
-                                                                      "link": "https://cad.fun/p/<share id>"}}},
+                             "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf",
+                                                            "version": "<the version pushed last>"}},
                              "origin": {"link": "https://cad.fun/p/<document id>", "owned": true,
                                         "id": "<document id>", "name": "plate.xbf"}}}}
 
@@ -17,8 +16,9 @@ a CAD file a page opened, a launch named (``cad viewer FILE``: its link outlives
 person pinned, a run wrote as a model's ``.xbf``, ``cad push`` pushed or ``cad clone`` wrote, keyed by
 ``ids.file_id`` of its canonical ``path``: ``created`` when the library first knew it, ``opened`` once a page opened
 it, ``pinned`` only when true, ``reached`` only while a page named it by another path that still
-reaches it (a file in a linked folder); ``remote`` only once it is pushed, by each remote's origin: its file there
-(the document's id, the file's name and the revision last pushed) and, once shared, the share's id and link;
+reaches it (a file in a linked folder); ``remote`` only once it is pushed, by each remote's origin: the document
+it is there (its id, which its link is made of, its name in the account, which the next push commits to, and the
+version this computer pushed last); whether it is shared is the account's to say, never kept;
 ``origin`` only for a file a clone wrote, the link it came from and whether the account owns it, with, of one it
 owns, its document's id and its file's name, which a push of it commits to again. ``cad._share.sharing`` keeps
 both. Nothing else is kept of a document: it is its file, and everything said of it is read from the file or worked
@@ -450,10 +450,9 @@ class Notes:
 
     def forget(self, ident: str) -> bool:
         """What the cache keeps of the file of id ``ident``, removed: its folder, whole (``documents/<id>``: the note
-        and the picture, and what else is kept there by the file's id -- its kept checks, a board's kept exports,
-        where the files of its last push live), each made again when the file is next opened, built, checked or
-        pushed. Whether there was one. Nothing kept by a part's geometry or a file's bytes is its alone (a part's
-        mesh, a page's pieces: ``parts/``), and stays."""
+        and the picture, and what else is kept there by the file's id -- its kept checks, a board's kept exports),
+        each made again when the file is next opened, built or checked. Whether there was one. Nothing kept by a
+        part's geometry or a file's bytes is its alone (a part's mesh, a page's pieces: ``parts/``), and stays."""
         global _WRITTEN
         if not is_id(ident):
             return False

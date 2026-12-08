@@ -52,13 +52,15 @@ class Preferences:
         return found.get("settings") if isinstance(found.get("settings"), dict) else None
 
     def _keep(self, account: str, prior: dict[str, Any] | None, kept: dict[str, Any]) -> bool:
-        """Write ``kept`` where the account's settings are still ``prior``; False where they moved meanwhile."""
-        condition = "attribute_not_exists(#settings)" if prior is None else "#settings = :prior"
+        """Write ``kept`` where the account's settings are still ``prior`` (and it is not being deleted); False where
+        they moved meanwhile."""
+        condition = ("attribute_not_exists(#settings)" if prior is None else "#settings = :prior") \
+            + " AND attribute_not_exists(#deleting)"
         values = {":kept": kept, **({":prior": prior} if prior is not None else {})}
         try:
             self.store.dynamodb.update_item(
                 TableName=self.store.tables.accounts, Key=item({"id": account}), UpdateExpression="SET #settings = :kept",
-                ConditionExpression=condition, ExpressionAttributeNames={"#settings": "settings"},
+                ConditionExpression=condition, ExpressionAttributeNames={"#settings": "settings", "#deleting": "deleting"},
                 ExpressionAttributeValues=item(values))
         except Exception as error:  # noqa: BLE001 -- only a condition that failed is taken
             if error_code(error) != "ConditionalCheckFailedException":

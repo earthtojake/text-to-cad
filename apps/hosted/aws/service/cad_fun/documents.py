@@ -89,7 +89,10 @@ def uploads(store: Store, account: str, payload: Any) -> dict[str, Any]:
     for sha, size in held.items():
         if size is not None and size != sizes[sha]:
             raise ValueError(f"the bytes of {sha} are {size} bytes, not {sizes[sha]}")
-    return {"uploads": [store.upload(account, sha, sizes[sha]) for sha, size in held.items() if size is None],
+    links = [store.upload(account, sha, sizes[sha]) for sha, size in held.items() if size is None]
+    if links:
+        store.dirty(account)  # bytes the links write are named by nothing until a commit names them
+    return {"uploads": links,
             "held": [sha for sha, size in held.items() if size is not None],
             "expires": int(store.clock()) + UPLOAD_SECONDS}
 

@@ -952,30 +952,29 @@ styles the render does not know fails it. The guide's making is tested there too
 ## The account on a computer
 
 `cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
-[cli.md](cli.md), **The account**) speak the routes the Worker serves: `POST /oauth/device` (with the computer's
+[cli.md](cli.md), **The account**) speak the routes the Worker serves, and the service on AWS as it serves them: `POST /oauth/device` (with the computer's
 name and `cad <version>`, for the page that approves the sign-in to show) and the device
 grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, which rotates the pair, `POST
 /oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "identities", "plan", "limits",
-"usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a
-keychain in memory.
+"usage"}`; the service on AWS answers `id`, `email`, `name` and `identities`, with no quotas yet). Their tests run against a stand-in for
+those routes (`tests/python/packages/cad/remote_stub.py`) and against the service on AWS itself, in process
+(`remote_service.py`, below), with a keychain in memory.
 
 ## Publishing from a computer
 
-`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]` and `cad clone LINK
-[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`; the client is `cad._share.sharing`, its
-requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
-`PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
-`missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
-clone downloads `/p/<id>.zip` or `/v1/documents/<id>/zip` with the bearer, and asks
-`GET /v1/documents/<id>/manifest` once, and of no document of its own `GET /v1/shares`, whether the account owns
-what it cloned: of the configured remote's links, or
-another origin's where a sign-in is kept for it; a share of any other origin is cloned with no bearer. No route here
-redirects the bearer's requests; the client follows a redirect to another origin without it. The library keeps a push's file there
-(`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the
-same file; the design page **Sharing** says what goes, what is said and what is kept. Neither command signs in: without a
-sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow. Their tests run
-against `tests/python/packages/cad/remote_stub.py`, which answers those routes as the Worker's tests hold them; no
-test runs the CLI against the Worker itself.
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad clone LINK [FOLDER]`, `cad list --remote` and
+`cad delete LINK` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `list_.py`, `delete.py`; the client is
+`cad._share.sharing`, its requests the account's, `cad._account.client`) speak the documents API of the service on
+AWS (**The service on AWS**), no route of the Worker's: `POST /api/uploads` and a `PUT` to each link it answers, `POST
+/api/documents` (a commit's `missing` bytes uploaded again and a `conflict` committed again, once each), `GET
+/api/documents/<id>` and `/file?name=`, `DELETE /api/documents/<id>` and `GET /api/home`. The file route's redirect
+to the store is followed without the bearer. The library keeps a push's document there (`remote`: its id, name and
+version) and a clone's link (`origin`), so the next push of either commits to the same document; the design page
+**Sharing** says what goes, what is said, what is kept and the protocol as the client speaks it. No command signs
+in: without a sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow.
+Their tests run the commands against the service's own code, in process, behind a local HTTP server and a second
+one for the store's links (`tests/python/packages/cad/remote_service.py`, over the stand-ins the service's own tests
+use); no test reaches AWS.
 
 ## Not built yet
 
@@ -1023,7 +1022,8 @@ id, which the page checks (`@cad/core`'s `isDocumentId`); it is referred to by i
 
 **Bytes** (`cad_fun/storage.py`). Each file's bytes are kept once an account, at `accounts/<account>/blobs/<sha256>`:
 written once (`If-None-Match: *`, S3 checking the SHA-256 as it takes them), never changed, never shared between
-accounts. A file's version is its SHA-256, so the bytes a key names are that version for good. The bucket also holds
+accounts. A file's version is its SHA-256, so the bytes a key names are that version for good; bytes no document
+names are swept a day after they were written (**Deletion and the sweep**, below). The bucket also holds
 `site/` (the static site CloudFront serves), `deploy/` (the function's packages, deleted a month after they are
 written) and `tmp/` (deleted a day after it is written).
 
@@ -1031,12 +1031,12 @@ written) and `tmp/` (deleted a day after it is written).
 
 | Table | Key | What it holds |
 | --- | --- | --- |
-| accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names |
+| accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
 | documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
 | identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
-| sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires` |
+| sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires`; the index `account` lists an account's, which its deletion deletes |
 | codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window: both until they expire |
 | oauth | `pk`, `sk` | the authorization server's records, each JSON in `data` until it expires: clients (`client:<id>`), an account's grants and access tokens (`account:<account>`: `grant:<id>`, `token:<grant>:<digest>`), consents, device flows, sign-in round trips and the refresh tokens used once |
 | connections | `connection` | an open event socket, by API Gateway's id of it: its `account`, the credential that admitted it (`via`: `bearer` or `cookie`), the address it asked (`origin`), `connected`, `expires` (the table's TTL, 2 hours and 10 minutes on), and what it watches: `documents`, `places`, their digest (`named`) and the feed's `cursor` when it said so; the index `account` lists an account's |
@@ -1045,8 +1045,10 @@ written) and `tmp/` (deleted a day after it is written).
 those that are not), then one transaction: the account's `seq` moved on by one (conditional on the number read), the
 document written (a new one conditional on no document of its id; a changed one on the version it was read at, and
 refused, `Conflict`, where the caller expected another) and the change written at that number. Two commits of one
-account at once take turns: the one whose number was taken reads it again. It changes the account's item only where
-it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every
+account at once take turns: the one whose number was taken reads it again. The transaction is conditional too on the
+account not being deleted and on the sweep's generation being the one read before the bytes were asked after, and a
+commit waits while a sweep holds the account's lease (**Deletion and the sweep**, below). It changes the account's item
+only where it numbers the feed (an update, not a write of the item), so who the account is stays as sign-in wrote it. So every
 change to a document or to what an account's home lists has its number in the account's feed, in order, and the event
 socket reads the feed as the local one reads the watcher (**The event socket**, below): what changed after a cursor,
 each subject once at its latest state; a cursor older than the feed keeps, or of another epoch, reads the current
@@ -1141,8 +1143,9 @@ look is the site's to give), never framed or cached, their forms posting to the 
 | `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); POST, the MCP server (**The MCP server**, below) |
 
 `/v1/account`, `/v1/tokens` and the API's resource `<ORIGIN>/v1` keep the Worker's versioned prefix, which `cad`
-and the page call today; the service's own API has none. Deleting an account ends its grants first, then deletes its
-tokens, documents, feed, bytes, identities and the account (its sessions sign in no one after, and go at their time).
+and the page call today; the service's own API has none. Deleting an account (`DELETE /v1/account`, or the account
+page's form) answers at once (`204`, the page's "deleted"): the account is marked as being deleted, and from then no
+credential of it is taken; the sweeper deletes the rest (**Deletion and the sweep**, below).
 
 **Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
 `github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
@@ -1306,9 +1309,8 @@ read link 5 minutes.
 *A delete*, `DELETE /api/documents/<id>`, its owner's alone, answered `{"id", "gone": true}`: one transaction of the
 document, its name's claim and its change in the feed, which names it with no version, so a page watching it hears
 `{"id", "gone": true}` and its home's places move; its link answers no one after (404 to its owner, as to anyone).
-Its bytes are left: another document of the account may name them, and the index the account's documents are read
-by follows its table by a moment, so a delete of bytes no document names now could take those a commit of the same
-moment names. A sweep takes bytes no document names a day after they were written (not built yet).
+Its bytes are left: another document of the account may name them. The sweep takes the bytes no document names
+once they are a day old (**Deletion and the sweep**, below).
 
 *A share*, `POST /api/documents/<id>/share` `{"shared": true|false}`, its owner's alone, answered with the owner's
 read: a document is shared by a flag on it. Its link is its own, `<origin>/p/<id>`; anyone with it reads the document
@@ -1354,7 +1356,7 @@ has seen everything up to it, which its first read keeps, so the next release's 
 
 *A clone* needs a document's files with what each is, and its source: its read lists both (`files`, its own first,
 then its assets; `source`), each with its size and SHA-256, and its file route reads each of either, to its owner and
-to a visitor of a shared document alike. Nothing is missing for it; `cad clone` itself still reads the Worker's zip.
+to a visitor of a shared document alike. Nothing is missing for it, and `cad clone` reads it so (**Sharing**).
 
 *How long it takes* (measured on staging, through CloudFront, from us-east, with a personal token, the function
 warm): an upload's answer 0.14 to 0.18 s, a PUT of a few KB to S3 by its link about 0.15 s, a commit 0.15 to 0.2 s,
@@ -1384,8 +1386,8 @@ error="insufficient_scope", scope="..."`, as the Worker answers it. Reads need `
 | `cad_open {source}` | opens a document in a new CAD tab: its launch (`{protocol: 11, page: "viewer", model: <id>, surface: "agent", browser: <origin>/p/<id>, version}`), and in `_meta` the read (`dev.texttocad/document`), the service's facts (`dev.texttocad/server`) and the view's capability (`dev.texttocad/httpToken`) | `source` is a path in the account (`parts/arm.xbf`) or a link to a document (`<origin>/p/<id>`, or cad.fun's), never a computer's file; another account's document only where it is shared |
 | `cad_show {source, view?}` | sends a document to the thread's CAD view: `{delivered, view?, seen?, opening?}` | the same answers; which view is the thread's is told by the app's `_meta.threadId`, and a show made while a tab cad_open opened has not yet synced is held for it (a minute) |
 | `cad_list {place?, search?}` | the account's home: `recents` or `starred`, the local row's keys beside `location` and `shared` | no projects or folders: the account's documents are named by path, not kept in folders |
-| `cad_push {name, text \| content \| sha256+size}` | commits a document's next version: a small file in the call (at most 3 MiB), else an upload link | no local tool: a computer's files are already its own |
-| `cad_clone {link, folder?}` | copies a share (its files, and its source where it was shared with it) into a folder of the account; a model's scripts answered as text (up to 256 KB) | no local tool: a clone on a computer writes files there |
+| `cad_push {name, text \| content \| sha256+size}` | commits a document's next version: a small file in the call (at most 3 MiB), else an upload link | what the caller can reach: a computer's tool takes the path of a file there; here the call carries the content (a small file), or asks for a link the client PUTs the bytes to |
+| `cad_clone {link, folder?}` | copies a share (its files, and its source where it was shared with it) into a folder of the account; a model's scripts answered as text (up to 256 KB) | where the clone lands: a computer's tool writes the files into a folder there; here they land in the account, as its documents |
 | `cad_delete {source}` | deletes the account's document | the local tool forgets a file the computer keeps; here the document is the file |
 | `cad_sync {view, surface, app, model?, focused?, seen?, watch?, cursor?}` | the page's: says the view is open and takes the requests waiting for it, and answers the events of what it watches since `cursor` (`events.since`, the event socket's) | `nextSyncMs` 2000, not 1000: each sync is a function's call; the page alone calls it (`app`: the account's view capability) |
 | `cad_http {method, url, headers, body?}` | the page's: one request to this service, answered `{status, headers, body (base64), encoding?}` as the local tunnel answers it | the document's file, `/app` and `/libcad/*` are read from S3 in ranges, as bytes (the API answers a file by a `307` a page in an app's frame cannot follow) |
@@ -1442,12 +1444,75 @@ function idled 20 minutes, an `initialize` 0.79 s (a function's start), then `to
 small file and `cad_open` 0.13 to 0.16 s, a sync hearing a push 0.11 s after it returns, `cad_http` of a document's
 read 0.06 to 0.1 s, and of the 1.9 MB `/app` or a 4 MiB range of the view core about 0.4 s.
 
+**Deletion and the sweep** (`cad_fun/sweeper.py`, the sweeper function: Python 3.13 on arm64, 512 MB, at most 5
+minutes a call). One function, called three ways: by the API, without waiting for it, to delete an account just
+marked; by itself, to go on with a deletion its time ran out on; and each hour by an EventBridge rule, for the
+accounts queued and due (the accounts table's index `sweep-due`). Nothing of it runs between its calls, and every
+piece of work it does is bounded and done again from what is left: a call stops before its time does, and the next
+goes on.
+
+*An account's deletion.* `DELETE /v1/account` (or the account page's form) marks the account's item `deleting` and
+queues it, due at once, then calls the sweeper and answers `204`. From the mark, no credential of the account is
+taken (a session, a personal token, an access token: who is asking reads the account's standing; a refresh, a code's
+exchange and a device flow's poll are refused, so no grant or token is made for it), nothing it shared answers a
+visitor, and no change of its documents is written (every change's transaction is conditional on the mark's absence).
+The sweeper then deletes, in batches, its tasks (each one still going marked to stop, then their rows and what
+they left under the temporary prefix: **Tasks**, below), its event sockets (closed, then their rows), sessions, personal tokens, grants
+and access tokens, views, documents and their names' claims, feed, bytes, and its identities and address, each
+where it still names this account; its item is cut to a tombstone (its id, the mark, the queue's fields), its email,
+name and settings gone with the rest. The tombstone is due once nothing begun before the mark can write anything of
+the account (a request's 30 seconds; an upload's link signed before it, until the grace has passed); the call that
+finds it due deletes everything once more and then the tombstone. A deletion that stops is taken up by the next call,
+its own or the hour's: the account stays queued until the tombstone is gone. An email code, a device flow, a consent
+or a sign-in's round trip is not kept by the account and ends in its minutes. *Signing in* with the same identity or
+address during the deletion or after it makes a new, empty account with a new id: the old one is none to sign-in from
+the mark, and the deletion leaves the identity and address items the new account holds.
+
+*The sweep* takes, per account, the bytes no version of a current document names (uploaded and never committed, the
+version a commit left behind, a deleted document's) once they are older than the grace. What may leave such bytes (an
+upload's link, bytes written or copied, a commit, a delete) queues the account (`sweep_queue`, `sweep_due` the grace
+on, kept where it was sooner) and writes its `sweep_mark` anew. A run reads every document of the account from the
+index `account-updated`, then, a segment of at most 5,000 keys at a time: takes the account's lease, moving its
+generation on (`sweep_gen`; `sweep_until`, a minute); reads the feed's changes since its read of the index less 5
+minutes, consistently, and each document they name again; deletes the listed bytes no document named that are older
+than the grace, no request sent later than 30 seconds into the lease, by an S3 client that sends each once and gives
+up after 15 seconds; and gives the lease back once every delete answered (else lets it run out). A run that runs out
+of time keeps where it reached and goes on in the next; one that reached the end takes the account off the queue,
+unless it left bytes too young (due when they are old enough) or the mark moved while it ran (due a grace on).
+
+*Why a commit never names bytes the sweep took.* A commit reads the account's item, waits while a lease is held (10
+seconds at most, then `409`), keeps the generation it read, asks S3 which of its bytes are held, and writes its one
+transaction conditional on the generation being the one it read. Take a segment that deletes bytes `b` under a lease
+taken at `L`, and a commit naming `b`. If its transaction was written before `L`, the segment saw it: in the index, or
+in the feed's changes it read under the lease, which reach back past any lag of the index. If it read the generation
+before `L` and wrote after, the lease moved the generation, so its transaction is refused and its next turn reads the
+item again, after `L`: the last case. If it read the item after `L`, it waited for the lease to be given back (every
+delete answered) or to run out (30 seconds past the last delete sent, which itself is given up on after 15), so it
+asked S3 after the segment's deletes and is told `b` is missing (`409` `missing`: send it again). The argument needs
+every write that names bytes to be a commit (a star or a share keeps the files it had), the index to follow its table
+by less than the 5 minutes less a request's 30 seconds, S3 to have done or dropped a delete within the lease, and the
+functions' clocks to agree to well within those 15 seconds; it needs no grace. *The grace* (`SweepGraceSeconds`, a
+day; at least a minute) keeps an upload from being taken before its client commits it: a link may be started for 15
+minutes, and one PUT of a document's largest file, 4 GiB, takes about 18 hours at 64 KiB/s, so a day covers a slow
+client with room. A trial shortens it by the stack's parameter, nothing else.
+
+*Only a document's current version is kept*: nothing reads a version a commit left behind or a deleted document's,
+but a read link signed before (5 minutes); the bucket keeps no object versions, and the sweep takes the bytes after the
+grace. A file's bytes a later commit names again (the same SHA-256) are named, and kept.
+
+*What it costs* (us-east-2's list prices): the hourly call, when nothing is due, is a query of the index and about
+0.2 s of a 512 MB function: about 720 calls and 70 GB-seconds a month, within Lambda's free tier and otherwise about a
+tenth of a cent; the rule is free. Each queued account's run is a query of its documents, an S3 list a thousand keys
+($0.005 a thousand lists), the feed's tail, and its item written twice a segment and once at the end (S3's deletes are
+free). The two indexes add a write to
+each change of an account's queue fields and to each session made or ended (on demand, $0.625 a million writes).
+
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
 bytes depend on its contents alone (about 1.9 MB, half of it the command's catalogue and parsers, which the tasks'
 verbs and the MCP server's verb tools are read off): no numpy, no kernel, no page, none of `cad_fun/work`. It is
-imported with nothing beside it before it is used. The API function, the events function, the publisher and the
-`finish` function run the one package, each from its own entry.
+imported with nothing beside it before it is used. The API function, the events function, the publisher, the
+sweeper and the `finish` function run the one package, each from its own entry.
 
 **Tasks** (`cad_fun/tasks.py`) are the one way the service offers work that outlasts a request: a build of a model
 from its code, and the command's verbs on a document. There is one mechanism, with two callers that start, read and
@@ -1502,9 +1567,25 @@ writing what it made), `work` (the function's whole) and `settle` (the service's
 task (its request, state, times, result or error as JSON; a result over 200 KB is an object of the temporary prefix
 instead); `run:<id>`, one for each task of the account that has not ended; `lock:<name>`, the build of a module
 going now; and `script:<the name's SHA-256>`, the bytes a module's name was last built from, kept with no end. A
-state moves by a conditional write, to its end by whoever ends it first. An account deleted takes all of it
-(`Tasks.forget`): each task not ended is asked to stop, every item of the account's is deleted, and so is what its
-tasks left under `tmp/tasks/<account>/`.
+state moves by a conditional write, to its end by whoever ends it first.
+
+*An account being deleted* starts no task and reads none (who is asking takes no credential of it, at `/api/tasks`
+as at `/mcp`), and a task of it that settles meanwhile commits nothing (the commit refuses the account, and the task
+fails saying so). Its deletion takes its tasks first of all (the sweeper's `_tasks`, **Deletion and the sweep**,
+above): each task that has not ended is marked to stop, which the function running it hears within a second and one
+not yet begun reads before it begins; every item of the account's in the tasks table is deleted; and what its tasks
+left under `tmp/tasks/<account>/` is deleted, all but those marks, which go with the account's last trace. An
+invocation that ends afterwards finds no task to settle. An instance that served the account stays the account's
+until Lambda retires it, and nothing invokes it again.
+
+*The sweep* is told of the bytes a task writes among the account's: a build's code as it is kept, and the built
+file copied at settling (`Store.dirty`), each named by a document only once the task's commit is written. The commit
+is the one every commit is (it waits on a sweep's lease and asks which bytes are held after it), so a built file a
+sweep took in between is copied again from the task's prefix and committed. A build's code is safe while it is
+younger than the sweep's grace (a day; a build has 20 minutes at most); bytes of the same text held from before,
+named by nothing and older than the grace, can be taken while the build runs, and the task then fails saying the
+account no longer holds them, to be sent again. A trial whose grace is shorter than a build can lose a long build's
+code the same way.
 
 *What a function is given.* A CAD function holds no credential of the service's (Isolation, below), so each
 invocation carries what its task needs, as links the API signs for that task alone and that die with it
@@ -1678,8 +1759,10 @@ accounts' bytes, by the links it signs and as the MCP server, their documents, f
 server's views, and nothing else)
 and the HTTP API in front of it (one `$default` route to the function; its own `execute-api` address answers as
 CloudFront's does, every route asking who calls); the sign-in section, marked apart: sign-in's four tables, what the
-API function may do beside its reads (write sign-in's tables and the tokens table, delete an account's documents,
-feed and bytes, read its secrets' path, and mail from `MailFrom` alone); the event socket's section: the WebSocket
+API function may do beside its reads (write sign-in's tables and the tokens table, call the sweeper, read its secrets'
+path, and mail from `MailFrom` alone: it deletes no byte); the sweeper's section: its function, log and role (it reads
+and deletes an account's rows, each table by its key or index, its bytes under `accounts/`, closes its sockets and
+calls itself again, and nothing else), and the hourly rule that calls it; the event socket's section: the WebSocket
 API, its three routes and its stage, the events function, the connections table, the feed table's stream and the
 publisher it calls, each function with a log and a role of its own (the events function's reads who is asking as the
 API function does, and holds no secret); the CAD functions' section, marked apart: the image's repository and the
@@ -1694,21 +1777,24 @@ anything else to the HTTP API; `/api/*`, `/p/*` and sign-in's paths (`/signin*`,
 `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) from the HTTP API, never cached, every header but `Host` sent on, and a
 CloudFront function that sends the host a viewer asked for as `x-forwarded-host`, which the links name, and the
 viewer's address as `x-viewer-address`, beside the origin secret, the HTTP API's origin's own header, which vouches for
-it. The stack is made in two steps (its bucket and tables first, since the function's package is kept in that
-bucket). The API function is told the tasks table and, where the stack has them, the two functions (`TASKS_TABLE`,
+it. The stack is made in two steps (its bucket first, since the function's package is kept in that bucket and the
+template is read from it; then everything). The API function is told the tasks table and, where the stack has them, the two functions (`TASKS_TABLE`,
 `BUILD_FUNCTION`, `READ_FUNCTION`): without them it offers no task and lists no CAD tool. Nothing in the stack costs
 anything while it is not used, but what its bucket, its tables and its repository keep. A later stage adds a custom
 domain (CloudFront's aliases and certificate) beside these, behind a parameter.
 
 *The template's size.* CloudFormation takes a template of 51,200 bytes with a request, and of 1 MB from a bucket.
-The template is 57.8 KB as it is read, a quarter of it the comments that say what each resource is for, so the
+The template is 65.9 KB as it is read, a quarter of it the comments that say what each resource is for, so the
 deploy script sends it compact (`compact`: without its comment lines, the comments at its lines' ends and its blank
-lines, a block scalar's lines untouched; what CloudFormation reads is the same): 43.8 KB. Once a stage has its
-bucket, a template larger even so is sent through the bucket's `deploy/` prefix, where the packages are; only a new
-stage's first step, which has no bucket yet, must fit a request. No resource stands for this.
+lines, a block scalar's lines untouched; what CloudFormation reads is the same): 49.7 KB, under the limit by too
+little to count on. So the size is taken off the path altogether, with no resource standing for it: a new stage's
+stack is first made of the template's bucket alone (`first`: the template cut to that one resource and its output,
+3.8 KB, in the template's own words, so the whole template then changes nothing of it), and from then on a template
+larger than a request takes is sent through that bucket's `deploy/` prefix, where the packages are.
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
-pushed, deployed and warmed too; `warm`, the warm-up alone; and `delete` for any stage but production, and
+pushed, deployed and warmed too; `--sweep-grace <seconds>` the stack's `SweepGraceSeconds`, a day unless a trial
+shortens it; `warm`, the warm-up alone; and `delete` for any stage but production, and
 the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `page`, the MCP app's page
 and the viewer's core put in the bucket, `end`, a session or personal token a file holds ended and the file deleted,
 and, on any stage but production, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)`
@@ -1728,8 +1814,10 @@ the template's names and the CAD functions' roles) and the CAD functions (`test_
 the API, run as its function's invocation runs it with a command that stands in for `cad` and the stand-in bucket
 answering the task's links, and read back: what is placed, left and settled, the run's environment, a cancel and a
 timeout leaving no process and no file, the warm-up; and, where the checkout has the kernel, a build, an inspect and
-a warm-up with the command itself, and that the process which asks for a build loads no kernel), and the package,
-over stand-ins for S3, DynamoDB, SSM, SES,
+a warm-up with the command itself, and that the process which asks for a build loads no kernel), the sweeper
+(`test_aws_sweep.py`: an account's deletion and its credentials refused at once, a deletion that stops and goes on,
+signing in again, the sweep after the grace and never of a committed byte, a commit racing a sweep, and its role
+against the calls it makes), and the package, over stand-ins for S3, DynamoDB, SSM, SES, Lambda,
 the providers and the WebSocket API's management client written for them (`aws_fakes.py`: the calls the service
 makes, as boto3's low-level clients take them, with the conditions, updates and transactions it writes, a table's
 stream and what each connection was told), the standard library and cad's source alone; the package answers every
@@ -1737,9 +1825,8 @@ route, a watch and a change in a process with nothing but itself and the stand-i
 
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
-and country of a device flow's address on its page; the push and clone
-client over the documents API and a client of the tasks (`cad push` and `cad clone` speak the Worker's today, and
-`cad build --remote` and a verb on a link have no client of `/api/tasks` yet); a build of a module that reads
+and country of a device flow's address on its page; a client of the tasks (`cad build --remote` and a verb on a
+link have no client of `/api/tasks` yet); a build of a module that reads
 another file of the account's (a build has its one module), a build's other documents (a child model's, a derived
 file's) and the pieces a page draws a document from (one more kind of read); a build function sized to its build (a
 small one pays for ten times the memory it uses); a cap on the workers an instance keeps (each module built in an
@@ -1748,5 +1835,6 @@ build function has); an image whose first read costs no account a wait without t
 in a zone the warm-up did not reach still fetches what it reads); a read of a document of more than 64 files;
 the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
 of a shared document; the `settings` event; the artifact store (`/api/derived`); a document's pictures and counts of
-parts; the viewer's page on the static site; reports and takedowns; a custom domain; a sweep of bytes
-no document names.
+parts; the viewer's page on the static site; reports and takedowns; a custom domain; an
+index of the documents that name each byte, which a sweep of an account of very many documents would need (each run
+reads all of an account's documents).
