@@ -93,7 +93,12 @@ class Auth:
         self.signin = Signin(settings=settings, accounts=self.accounts, sessions=self.sessions, kv=self.kv,
                              codes=Table(dynamodb, auth.codes), mailer=mailer, http=http, clock=clock)
         self.credentials = Credentials(personal=self.tokens.caller, access=self._access,
-                                       signed_in=self.sessions.signed_in, suspension=self.accounts.suspension)
+                                       signed_in=self.sessions.signed_in, standing=self.accounts.standing)
+        # No grant or token is made for an account that is gone or being deleted.
+        self.provider.live = self.accounts.live
+        # Starts the deletion of an account just marked as being deleted (the sweeper, called without waiting for
+        # it; ``function`` gives it): where it is none, or fails, the sweeper's schedule finds the account queued.
+        self.start_deletion: Callable[[str], None] | None = None
         s = self.signin
         provider_metadata = {"GET": _Route(self.metadata), "OPTIONS": _Route(self.preflight)}
         resource_metadata = {"GET": _Route(self.resource_metadata), "OPTIONS": _Route(self.preflight)}
@@ -385,12 +390,15 @@ class Auth:
         json_answer(response, 200, found)
 
     def delete_account(self, account: str) -> None:
-        """Deletes ``account``: its grants first, so no computer or app acts for it again, then its tokens, its
-        documents, feed and bytes, and the account itself (its sessions sign in no one after)."""
-        self.provider.forget(account)
-        self.tokens.forget(account)
-        self.store.forget(account)
-        self.accounts.forget(account)
+        """Deletes ``account``: marked as being deleted now, so no credential of it is taken from this moment (its
+        sessions, personal tokens, grants and access tokens alike) and nothing of it changes; then the sweeper,
+        started without waiting for it, deletes everything of it (``sweeper.py``)."""
+        if not self.accounts.begin_deletion(account) or self.start_deletion is None:
+            return
+        try:
+            self.start_deletion(account)
+        except Exception:  # noqa: BLE001 -- logged: the sweeper's schedule finds the account queued
+            traceback.print_exc(file=sys.stderr)
 
     def _confirms(self, account: str, confirm: Any) -> bool | None:
         """Whether ``confirm`` is the account's email, as deleting it asks (in any case); None where there is no
@@ -401,7 +409,8 @@ class Auth:
         return isinstance(confirm, str) and normal_email(confirm) == found["email"]
 
     def account_delete(self, request: Any, response: Any, caller: Asker) -> None:
-        """``DELETE /v1/account {"confirm": "<the account's email>"}``: 204, and the browser's session ended."""
+        """``DELETE /v1/account {"confirm": "<the account's email>"}``: 204 at once, the account gone to every
+        credential, and the browser's session ended; its data is deleted after (``delete_account``)."""
         body = _json_of(request)
         confirmed = self._confirms(caller.account, body.get("confirm") if isinstance(body, dict) else None)
         if confirmed is None:
@@ -535,7 +544,7 @@ class Auth:
         elif token:
             given = self.provider.validate(site, site.mcp_resource, token)
             held = (given["account"], frozenset(given["scope"])) if given else None
-        if held and self.accounts.suspension(held[0]):
+        if held and self.accounts.standing(held[0]) != "":  # gone, being deleted, or suspended
             held = None
         metadata = f"{site.mcp_origin}/.well-known/oauth-protected-resource/mcp"
 

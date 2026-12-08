@@ -229,8 +229,9 @@ def account_page(response: Any, found: dict[str, Any], tokens: list[dict[str, An
               f'  <label>Expires <select name="days"><option value="">never</option>{days}</select></label>\n'
               '  <label><input type="checkbox" name="build" value="1" checked> may change files (cad:build)</label>\n'
               '  <button class="btn">Make a token</button>\n</form></section>\n'
-              "<section><h2>Delete the account</h2>\n<p>This deletes at once every file of it, its personal tokens, "
-              "and signs out every browser, computer and app signed in to it. It cannot be undone.</p>\n"
+              "<section><h2>Delete the account</h2>\n<p>This signs out at once every browser, computer and app "
+              "signed in to it, and deletes every file, share and personal token of it within minutes. It cannot be "
+              "undone.</p>\n"
               '<form method="post" action="/account">\n  <input type="hidden" name="action" value="delete-account">\n'
               f"  <label>Type its email, {e(found['email'])}, to confirm "
               '<input name="confirm" required autocomplete="off"></label>\n'
@@ -248,5 +249,6 @@ def confirm_page(response: Any, title: str, what: str, action: str, ident: str, 
 
 
 def deleted_page(response: Any, headers: list[tuple[str, str]]) -> None:
-    page(response, "Account deleted", '<h1>Your account was deleted</h1>\n<p class="lead">Its files and personal '
-         "tokens are gone, and every browser, computer and app signed in to it is signed out.</p>", headers=headers)
+    page(response, "Account deleted", '<h1>Your account was deleted</h1>\n<p class="lead">Every browser, computer '
+         "and app signed in to it is signed out and its shares are closed; its files and personal tokens are being "
+         "deleted. Signing in again makes a new, empty account.</p>", headers=headers)

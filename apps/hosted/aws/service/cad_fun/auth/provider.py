@@ -342,6 +342,8 @@ class Provider:
 
     def __init__(self, kv: Kv, http: Http, *, clock: Callable[[], float] = time.time) -> None:
         self.kv, self.http, self.clock = kv, http, clock
+        # Whether an account may be given tokens: False for one that is gone or being deleted (``Accounts.live``).
+        self.live: Callable[[str], bool] = lambda account: True
         self._documents: dict[str, tuple[float, dict[str, Any]]] = {}
 
     # --- metadata ------------------------------------------------------------------------------------------------
@@ -780,6 +782,8 @@ class Provider:
         grant = self._grant(parts[0], parts[1])
         if not grant:
             raise OAuthError("invalid_grant", "Grant not found or authorization code expired")
+        if not self.live(grant["userId"]):
+            raise OAuthError("invalid_grant", "The account no longer exists")
         if grant.get("authCodeId") != sha256(code):
             raise OAuthError("invalid_grant", "Invalid authorization code")
         if grant["clientId"] != client["clientId"]:
@@ -825,6 +829,8 @@ class Provider:
         grant = self._grant(parts[0], parts[1])
         if not grant:
             raise OAuthError("invalid_grant", "Grant not found")
+        if not self.live(grant["userId"]):
+            raise OAuthError("invalid_grant", "The account no longer exists")
         digest = sha256(presented)
         if digest not in (grant.get("refreshTokenId"), grant.get("previousRefreshTokenId")):
             raise OAuthError("invalid_grant", "Invalid refresh token")
@@ -905,8 +911,3 @@ class Provider:
     def grants(self, account: str) -> list[dict[str, Any]]:
         """The account's grants: each computer and app that acts for it."""
         return [grant for _sk, grant in self.kv.under(f"account:{account}", "grant:")]
-
-    def forget(self, account: str) -> None:
-        """Ends every grant of the account."""
-        for grant in self.grants(account):
-            self.revoke_grant(account, grant["id"])

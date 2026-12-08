@@ -2,7 +2,7 @@
 """Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
-    scripts/deploy/hosted_aws.py deploy --stage S [--origin URL] [--mail-from ADDRESS]
+    scripts/deploy/hosted_aws.py deploy --stage S [--origin URL] [--mail-from ADDRESS] [--sweep-grace SECONDS]
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
@@ -20,7 +20,8 @@ needs and does not carry fails here, not in the function. ``deploy`` makes the s
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
-sign-in codes are mailed from (kept as it was where not given). The stage's origin secret, which CloudFront sends
+sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`` is the sweeper's grace (the stack's
+``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
 a file, never a command's argument. ``delete`` empties the stack's bucket and deletes the stack (never
@@ -74,7 +75,7 @@ CATALOGUE = ROOT / "apps" / "hosted" / "src" / "mcp" / "tools.generated.json"
 RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
-           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp")
+           "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper")
 # Sign-in's secrets: each SSM parameter's name under /cad-fun/<stage>/, and the environment variable it is put from.
 SECRETS = {"github-client-id": "CAD_GITHUB_CLIENT_ID", "github-client-secret": "CAD_GITHUB_CLIENT_SECRET",
            "google-client-id": "CAD_GOOGLE_CLIENT_ID", "google-client-secret": "CAD_GOOGLE_CLIENT_SECRET",
@@ -226,7 +227,7 @@ def origin_secret(stage: str) -> str:
     return made
 
 
-def deploy(stage: str, origin: str | None = None, mail_from: str | None = None) -> None:
+def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, sweep_grace: int | None = None) -> None:
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
@@ -238,7 +239,8 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None) 
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
-    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from, OriginSecret=vouch)
+    grace = str(sweep_grace) if sweep_grace is not None else None
+    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, SweepGraceSeconds=grace)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, Origin=address, OriginSecret=vouch)
@@ -417,6 +419,8 @@ def main(argv: list[str] | None = None) -> int:
         if name == "deploy":
             command.add_argument("--origin", help="the service's origin; CloudFront's address by default")
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
+            command.add_argument("--sweep-grace", type=int, metavar="SECONDS",
+                                 help="how old unnamed bytes must be before the sweep takes them (a day by default)")
         if name == "secrets":
             command.add_argument("--new-code-key", action="store_true", help="make the email codes' key if none")
         if name in ("token", "session"):
@@ -438,7 +442,7 @@ def main(argv: list[str] | None = None) -> int:
         target, digest = package(arguments.out)
         print(f"{target} {target.stat().st_size} bytes sha256 {digest}")
     elif arguments.command == "deploy":
-        deploy(arguments.stage, arguments.origin, arguments.mail_from)
+        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.sweep_grace)
     elif arguments.command == "delete":
         delete(arguments.stage)
     elif arguments.command == "secrets":
