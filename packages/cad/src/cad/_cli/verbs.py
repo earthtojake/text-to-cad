@@ -183,7 +183,7 @@ def _type_of(verb: str, source: str) -> str:
                       f"model, writes its .xbf and prints its path, which cad {verb} takes", "wrong_type")
     from cad._engine.addresses import web_link
 
-    shown = web_link(named)  # a link that ``linked`` left as it was: no share's, and no page of this server's
+    shown = web_link(named)  # a link that ``linked`` left as it was: no document's, and no page of this server's
     if shown is not None:
         raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes a file ({_files_said(verb)}) or a "
                       "link (a cad.fun page, https://cad.fun/p/<id>, or a page of this computer's viewer)", "wrong_type")

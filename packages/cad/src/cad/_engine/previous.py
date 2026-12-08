@@ -546,13 +546,14 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
     """How to build again the document whose closure is ``record`` (its paths relative to ``folder``, the
     document's): its script and function, every file the record names -- the script, its modules, the files its build
     read and its dependency files -- each by its path here with the SHA-256 of its bytes as the build recorded it (None
-    where the record holds none, as an earlier schema's does), and the command that builds it (``run``), quoted for
-    this system's shell. Each path once as the record spells it, on every system alike: where names are compared
-    without their case, two spellings of one file are two, for the reader to judge, never one taken for the other.
+    where the record holds none, as an earlier schema's does), and the command that builds it (``build``: ``cad build
+    SCRIPT::MODEL``, its model the function the record names), quoted for this system's shell. Each path once as the
+    record spells it, on every system alike: where names are compared without their case, two spellings of one file
+    are two, for the reader to judge, never one taken for the other.
     Only what lies in ``within`` (``folder`` where none is given), by its text alone
     (``contained``); every other path it names is ``outside``, never touched: ``recorded``, as the record spells it,
     and ``path``, absolute where ``recorded_path`` makes one of it, else None; its script among them where it lies
-    outside, ``script`` and ``run`` None then. None for a record of no script (a shape handed over).
+    outside, ``script`` and ``build`` None then. None for a record of no script (a shape handed over).
     Nothing here reads a file."""
     import shlex
     import subprocess
@@ -585,10 +586,12 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
             seen.add(path)
             files.append({"path": path, "sha256": sha256 if isinstance(sha256, str) else None})
     if script is None:
-        return {"script": None, "function": source.get("function"), "files": files, "outside": outside, "run": None}
-    quoted = subprocess.list2cmdline([script]) if os.name == "nt" else shlex.quote(script)
-    return {"script": script, "function": source.get("function"), "files": files, "outside": outside,
-            "run": f"cad run {quoted}"}
+        return {"script": None, "function": source.get("function"), "files": files, "outside": outside, "build": None}
+    function = source.get("function")
+    target = f"{script}::{function}" if isinstance(function, str) and function else script
+    quoted = subprocess.list2cmdline([target]) if os.name == "nt" else shlex.quote(target)
+    return {"script": script, "function": function, "files": files, "outside": outside,
+            "build": f"cad build {quoted}"}
 
 
 def located(record: dict[str, Any], folder: Path) -> dict[str, Any]:

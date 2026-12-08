@@ -5,7 +5,7 @@ else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad ru
 and set of integrations, ``cad._envs.base``), the engine's bytecode, hulls, MJCF assets, integrations'
 homes, kept interference measurements, the software stills' light, each part's mesh the stills read back by its
 geometry key and what a viewer's pages derived of the documents they read (``OWN``: ``parts/``), and what the engine derived of each document (``documents/<id>/``: the file's note
-and picture, a KiCad board's kept exports, kept checks, and where a shared file's share's files are).
+and picture, a KiCad board's kept exports, kept checks).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.
 
@@ -51,10 +51,10 @@ from typing import Any
 DEFAULT_PROG = "cad cache"
 COMMANDS = ("dir", "prune", "clean")
 #: How long a document's folder whose note names no file -- one a build wrote before a note named its file, or one with
-#: no note -- goes unwritten before ``prune`` removes it: a month, longer than a share lives (7 days) and than a
-#: project is left for a holiday, so what goes is what a person has left behind. Its file may be there still: what the
-#: folder held (the file's count and picture, kept checks, a board's kept exports, where a share's files are) is made again as the file
-#: is next opened, built, checked or shared, and the note it writes then names it.
+#: no note -- goes unwritten before ``prune`` removes it: a month, longer than a project is left for a holiday, so
+#: what goes is what a person has left behind. Its file may be there still: what the folder held (the file's count
+#: and picture, kept checks, a board's kept exports) is made again as the file is next opened, built or checked, and
+#: the note it writes then names it.
 UNUSED_DAYS = 30
 #: The most disk the parts' convex hulls (``hulls/``) may take. A gibibyte is about what the CAD kernel's own
 #: environment takes, so the hulls never cost more than the kernel does: room for the hulls of thousands of parts.

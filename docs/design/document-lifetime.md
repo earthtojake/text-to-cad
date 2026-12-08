@@ -51,8 +51,8 @@ names the folder, `places.state_dir`), holds what a person keeps in cad and noth
  "projects": {"<project id>": {"root": "/abs/folder", "created": 1764000000.0, "opened": 1764000100.0}},
  "files": {"<file id>": {"path": "/abs/file.xbf", "created": 1764000000.0, "opened": 1764000100.0,
                          "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
-                         "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf", "revision": 2,
-                                                        "share": {"id": "<share id>", "link": "https://cad.fun/p/<share id>"}}},
+                         "remote": {"https://cad.fun": {"id": "<document id>", "name": "plate.xbf",
+                                                        "version": "<the version pushed last>"}},
                          "origin": {"link": "https://cad.fun/p/<document id>", "owned": true,
                                     "id": "<document id>", "name": "plate.xbf"}}}}
 ```
@@ -62,7 +62,7 @@ file is keyed by its id (`ids.file_id` of its canonical `path`), so an id is one
 function of the path, never read back as its authority. An entry is made when a page opens the file (`opened`),
 when a person pins it (`pinned`, kept only while true), and when a command or the viewer first finds a model's
 `.xbf` by the id its build recorded (**An id's path**), so a model a run just built answers its page's link wherever
-its file is, and when `cad push` pushes it (`remote`: its file on each remote and, once shared, its share) or `cad clone`
+its file is, and when `cad push` pushes it (`remote`: its document on each remote, by its id, its name there and the version pushed last) or `cad clone`
 writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned
@@ -78,7 +78,7 @@ done (`folder.Folder.read`: on Windows its open is refused for that moment, neve
 a read and a write under the state folder's one lock (`file_lock.state`) with the file read again under it, so the
 processes that write it -- the viewer service, each `cad mcp`, a command that pushes or clones a file -- never undo one
 another's change, whichever release they are. What a release does not know is kept as it was read: a field of the top
-level, a field of an entry or of a share, and a row that names no path or is keyed by no id. Adding a field is free;
+level, a field of an entry or of what it keeps of a remote, and a row that names no path or is keyed by no id. Adding a field is free;
 renaming, removing or retyping one is not (`test_state_formats.py` holds the file as it is). A file that does not read
 is set aside as `library.json.unreadable`, said once on stderr, and started again.
 

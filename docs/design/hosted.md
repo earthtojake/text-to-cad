@@ -952,30 +952,29 @@ styles the render does not know fails it. The guide's making is tested there too
 ## The account on a computer
 
 `cad login`, `cad logout` and `cad status`'s account line (`packages/cad/src/cad/_account`; the CLI's side is in
-[cli.md](cli.md), **The account**) speak the routes the Worker serves: `POST /oauth/device` (with the computer's
+[cli.md](cli.md), **The account**) speak the routes the Worker serves, and the service on AWS as it serves them: `POST /oauth/device` (with the computer's
 name and `cad <version>`, for the page that approves the sign-in to show) and the device
 grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, which rotates the pair, `POST
 /oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "identities", "plan", "limits",
-"usage"}`). Their tests run against a stand-in for those routes (`tests/python/packages/cad/remote_stub.py`) and a
-keychain in memory.
+"usage"}`; the service on AWS answers `id`, `email`, `name` and `identities`, with no quotas yet). Their tests run against a stand-in for
+those routes (`tests/python/packages/cad/remote_stub.py`) and against the service on AWS itself, in process
+(`remote_service.py`, below), with a keychain in memory.
 
 ## Publishing from a computer
 
-`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]` and `cad clone LINK
-[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`; the client is `cad._share.sharing`, its
-requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
-`PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
-`missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
-clone downloads `/p/<id>.zip` or `/v1/documents/<id>/zip` with the bearer, and asks
-`GET /v1/documents/<id>/manifest` once, and of no document of its own `GET /v1/shares`, whether the account owns
-what it cloned: of the configured remote's links, or
-another origin's where a sign-in is kept for it; a share of any other origin is cloned with no bearer. No route here
-redirects the bearer's requests; the client follows a redirect to another origin without it. The library keeps a push's file there
-(`remote`: its id, name, revision and share) and a clone's link (`origin`), so the next push of either commits to the
-same file; the design page **Sharing** says what goes, what is said and what is kept. Neither command signs in: without a
-sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow. Their tests run
-against `tests/python/packages/cad/remote_stub.py`, which answers those routes as the Worker's tests hold them; no
-test runs the CLI against the Worker itself.
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad clone LINK [FOLDER]`, `cad list --remote` and
+`cad delete LINK` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `list_.py`, `delete.py`; the client is
+`cad._share.sharing`, its requests the account's, `cad._account.client`) speak the documents API of the service on
+AWS (**The service on AWS**), no route of the Worker's: `POST /api/uploads` and a `PUT` to each link it answers, `POST
+/api/documents` (a commit's `missing` bytes uploaded again and a `conflict` committed again, once each), `GET
+/api/documents/<id>` and `/file?name=`, `DELETE /api/documents/<id>` and `GET /api/home`. The file route's redirect
+to the store is followed without the bearer. The library keeps a push's document there (`remote`: its id, name and
+version) and a clone's link (`origin`), so the next push of either commits to the same document; the design page
+**Sharing** says what goes, what is said, what is kept and the protocol as the client speaks it. No command signs
+in: without a sign-in each fails `signin_required`, naming `cad login`, the one command that starts the device flow.
+Their tests run the commands against the service's own code, in process, behind a local HTTP server and a second
+one for the store's links (`tests/python/packages/cad/remote_service.py`, over the stand-ins the service's own tests
+use); no test reaches AWS.
 
 ## Not built yet
 
@@ -1353,7 +1352,7 @@ has seen everything up to it, which its first read keeps, so the next release's 
 
 *A clone* needs a document's files with what each is, and its source: its read lists both (`files`, its own first,
 then its assets; `source`), each with its size and SHA-256, and its file route reads each of either, to its owner and
-to a visitor of a shared document alike. Nothing is missing for it; `cad clone` itself still reads the Worker's zip.
+to a visitor of a shared document alike. Nothing is missing for it, and `cad clone` reads it so (**Sharing**).
 
 *How long it takes* (measured on staging, through CloudFront, from us-east, with a personal token, the function
 warm): an upload's answer 0.14 to 0.18 s, a PUT of a few KB to S3 by its link about 0.15 s, a commit 0.15 to 0.2 s,
@@ -1406,8 +1405,7 @@ route, a watch and a change in a process with nothing but itself and the stand-i
 
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
-and country of a device flow's address on its page; the push and clone
-client over the documents API (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD
+and country of a device flow's address on its page; builds and reads on the CAD
 functions; the CAD app's sync over `events.since`, and the page's client opening the event socket; a visitor's watch
 of a shared document; the `settings` event; the artifact store (`/api/derived`); a document's pictures and counts of
 parts; the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes

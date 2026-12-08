@@ -553,24 +553,24 @@ class ClosureTest(unittest.TestCase):
         # A lock edited builds nothing again: the dependencies are recorded, never keyed.
         (self.folder / "uv.lock").write_text("version = 1\n# edited\n", encoding="utf-8")
         self.assertEqual(self.plate()["cache"], {"used": True, "from": "xbf"})
-        # The recipe: the script and its function, each file the record names by its path here, and its run.
+        # The recipe: the script and its function, each file the record names by its path here, and its build.
         found = previous.recipe(record, self.xbf.parent, self.folder)
         self.assertEqual((found["script"], found["function"]), (str(self.script), "plate"))
-        # Judged against the .xbf's own folder alone, the script beside it lies outside: no run of it, and it is said.
+        # Judged against the .xbf's own folder alone, the script beside it lies outside: no build of it, and it is said.
         alone = previous.recipe(record, self.xbf.parent)
-        self.assertEqual((alone["script"], alone["run"]), (None, None))
+        self.assertEqual((alone["script"], alone["build"]), (None, None))
         self.assertIn({"recorded": "../plate.py", "path": str(self.script)}, alone["outside"])
         self.assertEqual([entry["path"] for entry in found["files"]],
                          [str(self.folder / name) for name in ("plate.py", "dims.py", "depth.json", "pyproject.toml",
                                                                "uv.lock")])
-        self.assertTrue(found["run"].startswith("cad run ") and found["run"].endswith("plate.py"))
+        self.assertTrue(found["build"].startswith("cad build ") and found["build"].endswith("plate.py::plate"))
         said = subprocess.run([sys.executable, "-m", "cad._cli", "inspect", str(self.xbf)], capture_output=True,
                               text=True, encoding="utf-8", cwd=self.folder,
                               env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_TELEMETRY": "0"})
         self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
         lines = said.stdout.splitlines()
         at = next(index for index, line in enumerate(lines) if line.startswith("rebuild "))
-        self.assertIn(found["run"], lines[at])
+        self.assertIn(found["build"], lines[at])
         self.assertEqual([line.split()[0] for line in lines[at + 1:at + 6]], ["as", "as", "as", "as", "changed"])
         self.assertTrue(lines[at + 5].endswith("uv.lock"))
 

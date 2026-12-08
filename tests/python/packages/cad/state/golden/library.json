@@ -9,8 +9,8 @@
     "<id:copy>": {
       "created": 1764000000.0,
       "origin": {
-        "id": "CCCCCCCCCCCCCCCCCCCCCC",
-        "link": "https://cad.fun/p/CCCCCCCCCCCCCCCCCCCCCC",
+        "id": "0a1b2c3d-0000-4000-8000-00000000000c",
+        "link": "https://cad.fun/p/0a1b2c3d-0000-4000-8000-00000000000c",
         "name": "copy.xbf",
         "owned": true
       },
@@ -27,13 +27,9 @@
       "path": "<work>/plate.xbf",
       "remote": {
         "https://cad.fun": {
-          "id": "PPPPPPPPPPPPPPPPPPPPPP",
+          "id": "0a1b2c3d-0000-4000-8000-00000000000a",
           "name": "plate.xbf",
-          "revision": 2,
-          "share": {
-            "id": "SSSSSSSSSSSSSSSSSSSSSS",
-            "link": "https://cad.fun/p/SSSSSSSSSSSSSSSSSSSSSS"
-          }
+          "version": "5555555555555555555555555555555555555555555555555555555555555555"
         }
       }
     }

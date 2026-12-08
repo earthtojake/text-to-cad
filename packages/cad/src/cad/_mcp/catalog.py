@@ -1,21 +1,27 @@
 """The verb tools' one catalogue: ``cad_build``, ``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``,
-``cad_list`` and ``cad_delete``, each read off its command's own parser (``cad._cli.verbs.build_parser``: every
-document type's options of the verb in one; ``cad._cli.build``'s, ``cad._cli.list_``'s and ``cad._cli.delete``'s),
-for the two servers that offer them -- ``local``, the ``cad mcp`` an agent app starts (``server.py``), and ``hosted``,
-the remote's MCP server -- so neither describes a tool by hand and neither can drift from the command it runs. Three
-are local alone (``LOCAL_ONLY``): ``cad_build`` builds a script of the computer's in the environment ``cad run`` makes
-for it there, ``cad_list`` reads what the viewer's home lists of the computer, and ``cad_delete`` forgets a file or a
-project of it. The hosted service has tools of its own by those names, an account's, which are no command's, so the
-copy it imports holds the tools it offers alone (``as_json``).
+``cad_list``, ``cad_delete``, ``cad_push`` and ``cad_clone``, each read off its command's own parser
+(``cad._cli.verbs.build_parser``: every document type's options of the verb in one; ``cad._cli.build``'s,
+``cad._cli.list_``'s, ``cad._cli.delete``'s, ``cad._cli.push``'s and ``cad._cli.clone``'s), for the two servers that
+offer them -- ``local``, the ``cad mcp`` an agent app starts (``server.py``), and ``hosted``, the remote's MCP server
+-- so neither describes a tool by hand and neither can drift from the command it runs. Five are local alone
+(``LOCAL_ONLY``): ``cad_build`` builds a script of the computer's in the environment ``cad run`` makes for it there,
+``cad_list`` reads what the viewer's home lists of the computer (or, asked, of the account), ``cad_delete`` forgets
+a file or a project of it (or, given a link, deletes the account's document), and ``cad_push`` and ``cad_clone``
+move a document between the computer and the account, one way each, which only the computer's side can do. The
+hosted service has tools of its own by some of those names, an account's, which are no command's, so the copy it
+imports holds the tools it offers alone (``as_json``).
 
 A tool is its command: its name ``cad_<verb>``, its title the command (``cad inspect``), its description the verb's
 summary and its forms (``verbs.SUMMARIES``, ``verbs.USAGES``), and one argument per positional and option of the
 parser, each with the parser's own help, but ``--help`` and ``--json``, which every run gives; where that help
 speaks of what a call has not, it says what the call does (a call has no standard input, and hosted no ``--out``:
 ``_NO_STANDARD_INPUT``, ``_JOB_FOLDER``). An option is the argument of its name (``--min-volume`` is
-``min_volume``); one that is repeated is an array, one that takes N words an array of N, a switch a boolean. The command's first positional, the file (``cad build``'s script and model, ``FILE.py::MODEL``; ``cad delete``'s path), is ``source`` in every tool that
-takes one (``cad list`` takes a place of the home, ``place``); the file a
-local tool writes (``cad export``'s DST, ``cad snapshot``'s OUT.png) is ``dst``. An argument is offered where it
+``min_volume``); one that is repeated is an array, one that takes N words an array of N, a switch a boolean. The
+command's first positional, the file (``cad build``'s script and model, ``FILE.py::MODEL``; ``cad delete``'s path or
+link; ``cad push``'s FILE, one a call), is ``source`` in every tool that takes one (``cad list`` takes a place of the
+home, ``place``; ``cad clone`` a document's ``link``); the file a
+local tool writes (``cad export``'s DST, ``cad snapshot``'s OUT.png), and the folder ``cad clone`` writes (its FOLDER,
+which its tool requires: a call has no folder of its own to default to), is ``dst``. An argument is offered where it
 means something (``servers``): a path of the computer's (``dst``, ``--out``, a robot description's ``--packages`` and
 ``--urdf``, a printer's settings file) and a KiCad file's ``--as`` locally alone, and hosted a source names a file of
 the account's, and an export takes its ``format`` (``--as``'s kinds the account keeps) in place of a ``dst``.
@@ -46,10 +52,11 @@ __all__ = ["HOSTED_FORMATS", "IMAGES", "LOCAL_ONLY", "Refused", "SERVERS", "VERB
 SERVERS = ("local", "hosted")
 #: The commands that are tools, in the order a server lists them. ``cad fea`` is none: a study's solve writes a folder
 #: of results on the computer that runs it.
-VERBS = ("build", "inspect", "snapshot", "export", "dfm", "list", "delete")
+VERBS = ("build", "inspect", "snapshot", "export", "dfm", "list", "delete", "push", "clone")
 #: The tools only the local server offers, with every argument: ``cad build`` builds a script of the computer's, ``cad
-#: list`` reads the home of the computer's viewer and ``cad delete`` forgets a file or a project of it.
-LOCAL_ONLY = frozenset({"build", "list", "delete"})
+#: list`` reads the home of the computer's viewer and ``cad delete`` forgets a file or a project of it, and ``cad
+#: push`` and ``cad clone`` move a document between the computer and the account.
+LOCAL_ONLY = frozenset({"build", "list", "delete", "push", "clone"})
 #: The kinds a hosted export writes: the document kinds an account keeps, of ``--as``'s.
 HOSTED_FORMATS = ("step", "glb", "stl", "3mf", "dxf", "xbf")
 #: The pictures a tool's result carries as image content beside its JSON (see the module): ``cad_snapshot``'s, each a
@@ -61,11 +68,15 @@ _ANSWERS_IMAGES = frozenset({"snapshot"})
 _UNTAKEN = frozenset({"-h", "--help", "--json"})
 # Each verb's positionals by their parser's names, as its tools name them: the file is ``source`` in every tool, the
 # file a local tool writes ``dst``.
-_POSITIONALS = {"document": "source", "source": "source", "target": "source", "destinations": "dst", "out": "dst"}
+_POSITIONALS = {"document": "source", "source": "source", "target": "source", "files": "source",
+                "destinations": "dst", "out": "dst", "folder": "dst"}
+# The positionals a tool requires that its command defaults: ``cad clone``'s FOLDER is ``./<name>`` in a shell's own
+# folder, and a call has none.
+_REQUIRED = frozenset({("clone", "dst")})
 # The options a tool offers locally alone: each names a path of the computer that runs it, or a KiCad file's kind.
 _LOCAL_ONLY = {"inspect": frozenset({"--packages", "--urdf", "--strict"}), "snapshot": frozenset({"--out"}),
                "export": frozenset({"--as"}), "dfm": frozenset({"--printer"}), "build": frozenset(),
-               "list": frozenset(), "delete": frozenset()}
+               "list": frozenset(), "delete": frozenset(), "push": frozenset(), "clone": frozenset()}
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
 _LOCAL_SCRIPT = "The script by its absolute path, then ::MODEL (/work/bracket.py::bracket)."
@@ -80,17 +91,24 @@ _NO_STANDARD_INPUT = (", a file of it, or - to read it from standard input", " o
 _JOB_FOLDER = "each output at its path or, naming none, in --out"
 _JOB_FOLDER_SAID = {"local": "each output at its path or, naming none, in out",
                     "hosted": "each output answered as an image"}
-# What each tool does to the computer it runs on, by server: locally an export and a snapshot write the file their
-# ``dst`` names, replacing one that is there, and a delete changes what cad keeps of a file and destroys nothing of
-# the person's (the file stays as it is); hosted every verb tool only reads the account's files.
+# What each tool does, by server: locally an export and a snapshot write the file their ``dst`` names, replacing one
+# that is there; a list reads, the computer's home or, asked, the account's on the remote; a delete of a path changes
+# what cad keeps of a file and destroys nothing of the person's, and of a link deletes the account's document, which
+# cannot be undone; a push replaces the account's document of the file's name with the file as it is now, and may
+# make it readable by anyone; a clone writes a folder that is not there yet, never over a file. The four that reach
+# the remote say so (``openWorldHint``). Hosted every verb tool only reads the account's files.
 _READS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 _WRITES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False}
-_FORGETS = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
+_LISTS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True}
+_DELETES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True}
+_PUSHES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True}
+_CLONES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}
 _ANNOTATIONS = {"build": _WRITES, "inspect": _READS, "snapshot": _WRITES, "export": _WRITES, "dfm": _READS,
-                "list": _READS, "delete": _FORGETS}
+                "list": _LISTS, "delete": _DELETES, "push": _PUSHES, "clone": _CLONES}
 _OUTPUT = {"type": "object"}
 # The tools that are a command of its own, no verb on a file, each with the module that holds its parser.
-_COMMANDS = {"build": "cad._cli.build", "list": "cad._cli.list_", "delete": "cad._cli.delete"}
+_COMMANDS = {"build": "cad._cli.build", "list": "cad._cli.list_", "delete": "cad._cli.delete",
+             "push": "cad._cli.push", "clone": "cad._cli.clone"}
 
 
 class Refused(ValueError):
@@ -166,7 +184,7 @@ def _arguments(verb: str) -> list[dict[str, Any]]:
         if not action.option_strings:
             name = _POSITIONALS.get(action.dest, action.dest)
             # One value each: ``cad export``'s DST is one destination, though its parser reads more to refuse them.
-            place = {"position": place_of, "required": bool(action.required)}
+            place = {"position": place_of, "required": bool(action.required) or (verb, name) in _REQUIRED}
             place_of += 1
             if name == "source" and verb in LOCAL_ONLY:
                 positionals.append({"name": name, "servers": ["local"], **place,
@@ -222,8 +240,11 @@ def _description(verb: str) -> str:
                 "kind, name, path, project, whether it is a folder or gone, its version, size, when it changed and "
                 "was opened, whether it is starred, its picture and its count of parts), what a project's top folder "
                 "leads with (recent), the projects, and whether the place held more than it lists (truncated). It "
-                "reads this computer's files and starts no viewer. Its form: cad list [PLACE] [-q WORDS]; --search "
-                "is search.")
+                "reads this computer's files and starts no viewer. With remote true it lists your cad.fun account's "
+                "documents instead (place recents, starred or projects there; it needs a sign-in, `cad login`): the "
+                "same read, each row's path its link (which cad_clone, cad_delete and every tool's source take), "
+                "with its name in the account (location) and whether anyone with the link reads it (shared). Its "
+                "form: cad list [--remote] [PLACE] [-q WORDS]; --search is search.")
     if verb == "delete":
         return ("Forget what this computer keeps of a file or of a project, and delete nothing: the file, and every "
                 "file in a project's folder, stays exactly as it is. Of a file the home lists (cad_list), there or "
@@ -234,7 +255,34 @@ def _description(verb: str) -> str:
                 "building it makes it known again. Of a project's own folder it forgets the project: nothing in the "
                 "folder changes, and its files stay in Recents. Runs `cad delete` with --json and answers its JSON: "
                 "what it forgot, a file (its row as the home listed it) or a project. A path this computer keeps "
-                "nothing of is refused (not_found). Its form: cad delete PATH.")
+                "nothing of is refused (not_found). Given a document's link (https://cad.fun/p/<id>, as cad_push and "
+                "cad_list with remote answer it) in place of a path, it deletes that document of the signed-in "
+                "account's on cad.fun instead, with its link, for anyone it was shared with too. That cannot be "
+                "undone: without yes it changes nothing and is refused (confirmation_required), so ask the person "
+                "first, naming the document, and pass yes true only once they have agreed. No file of this "
+                "computer's is touched. Its forms: cad delete PATH; cad delete LINK [--yes].")
+    if verb == "push":
+        return ("Upload a file of this computer's to the signed-in cad.fun account: a model's .xbf, a STEP, an STL, "
+                "a 3MF, a GLB or a DXF (build a model's script first, cad_build, and push the .xbf it writes). It "
+                "becomes the next version of the account's document of its name, or a new document; only the files "
+                "the account lacks are uploaded. Beside a model's .xbf goes its source (the files its build record "
+                "names, inside its project) unless no_source is true. Runs `cad push` with --json and answers its "
+                "JSON: for each file its name in the account, the document's id, version and link, whether the push "
+                "made it or changed it, whether it is shared, and what went. Only the account opens the link, signed "
+                "in, unless the document is shared. share true makes it readable by anyone with its link, with no "
+                "sign-in, as it is now and as each later push leaves it: the first share on a computer is refused "
+                "(confirmation_required) with what would go, for you to ask the person, and yes true says they "
+                "agreed. It needs a sign-in (`cad login`, which a person runs). Its form: cad push FILE [--name "
+                "NAME] [--share] [--no-source] [--yes]; one file a call.")
+    if verb == "clone":
+        return ("Write the files of a cad.fun document into a new folder of this computer's: the signed-in "
+                "account's own, or one shared by its link (no sign-in needed). A model's .xbf, to open, inspect, "
+                "measure and export, and its source where the document holds it, only the files its build record "
+                "names, byte for byte; a file document's file and its assets. It runs nothing and builds nothing. "
+                "Runs `cad clone` with --json and answers its JSON: the folder, the document's file there, each "
+                "file written, and of a model with its source its script, the `cad build` that builds it again "
+                "(build) and a warning to read before running anything there: the source is its author's code. "
+                "dst is the folder, one not there yet or an empty one. Its form: cad clone LINK FOLDER.")
     from cad._cli.verbs import SUMMARIES, USAGES
 
     summary = SUMMARIES[verb]

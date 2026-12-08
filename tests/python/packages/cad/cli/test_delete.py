@@ -166,8 +166,9 @@ class WithNoViewer(DeleteCase):
         self.assertNotIn("other.xbf", listed())
 
     def test_what_the_library_kept_of_a_push_and_of_a_clone_goes_with_the_entry_and_is_said(self) -> None:
-        remote = {"https://cad.example": {"id": "abcdefghijklmnopqrstuv", "name": "plate.stl"}}
-        origin = {"link": "https://cad.example/p/abcdefghijklmnopqrstuv"}
+        ident = "0a1b2c3d-0000-4000-8000-00000000000a"
+        remote = {"https://cad.example": {"id": ident, "name": "plate.stl", "version": "5" * 64}}
+        origin = {"link": f"https://cad.example/p/{ident}"}
 
         def keep(data: dict) -> None:
             data["files"][file_id(self.plate)].update(remote=remote, origin=origin)
@@ -180,7 +181,15 @@ class WithNoViewer(DeleteCase):
         self.state.library.update(keep)
         self.assertEqual(run(str(self.plate))[1], (
             f"forgot {slashed(self.plate)}: off Recents, this computer's record of its push to https://cad.example "
-            "too (the file there stays), where it was cloned from too; the file itself is untouched\n"))
+            f"too (the document there stays: `cad delete https://cad.example/p/{ident}` deletes it, and until then a "
+            "push of the file under the same name is its next version), where it was cloned from too; the file "
+            "itself is untouched\n"))
+        # A record a build before this protocol kept holds no id of a document's: no link is said of it.
+        self.state.library.opened(self.plate)
+        remote["https://cad.example"] = {"id": "abcdefghijklmnopqrstuv", "name": "plate.stl", "revision": 2}
+        self.state.library.update(keep)
+        self.assertIn("its push to https://cad.example too (the document there stays), where it was cloned from too",
+                      run(str(self.plate))[1])
 
     def test_a_projects_own_folder_is_forgotten_as_a_project_and_nothing_in_it_changes(self) -> None:
         before = self.files()
@@ -208,12 +217,16 @@ class WithNoViewer(DeleteCase):
                 (str(unopened), "not_found", f"this computer keeps nothing of {unopened}: `cad list` lists what it "
                                              "knows"),
                 ("https://cad.example/p/abcdefghijklmnopqrstuv", "invalid_argument",
-                 "https://cad.example/p/abcdefghijklmnopqrstuv is a link, not a path: cad delete forgets a file or a "
-                 "project of this computer, by its path")):
+                 "https://cad.example/p/abcdefghijklmnopqrstuv is no document's link (<origin>/p/<id>) and no path: "
+                 "cad delete forgets a file or a project of this computer by its path, and deletes a document of "
+                 "your account's by its link")):
             with self.subTest(named=named):
                 self.assertEqual(run(named), (2, "", f"cad delete: {words}\n"))
                 code, out, err = run(named, "--json")
                 self.assertEqual((code, err, json.loads(out)), (2, "", {"ok": False, "error": words, "reason": reason}))
+        # --yes is the yes to deleting an account's document, by its link: a path asks nothing, and takes none.
+        code, out, err = run(str(self.plate), "--yes", "--json")
+        self.assertEqual((code, err, json.loads(out)["reason"]), (2, "", "usage"))
         self.assertEqual((self.files(), self.entries(), home.State().projects.get(self.project["id"]) is not None),
                          (before, entries, True), "nothing was forgotten and nothing changed")
 

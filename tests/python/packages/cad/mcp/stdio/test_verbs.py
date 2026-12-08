@@ -67,6 +67,9 @@ class VerbTools(unittest.TestCase):
             **os.environ, "CAD_RUNTIME_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
             "CAD_CACHE_DIR": str(self.tmp / "cache"), "CAD_UPDATE_CHECK": "0", "CAD_VIEWER_DIST": str(page),
             "CAD_MCP_APP_DIR": str(page), "CAD_MCP_PRESENTATION": "tabs", "UV_TOOL_DIR": str(self.tmp / "tools"),
+            # The account's tools (cad_push, cad_clone, cad_list with remote, cad_delete of a link) find no account
+            # signed in and a remote nothing listens at: each exchange of theirs is a refusal.
+            "CAD_REMOTE_URL": "http://127.0.0.1:9", "CAD_TOKEN": "",
             "CI": ""}, self.addCleanup)
         self.work = self.tmp / "work"
         self.work.mkdir()
@@ -106,8 +109,9 @@ class VerbTools(unittest.TestCase):
 
     def test_each_tool_answers_its_exchanges_as_its_command_prints_them(self) -> None:
         files = sorted(DATA.glob("*.json"))
-        self.assertEqual(sorted(path.stem for path in files), ["cad_build", "cad_delete", "cad_dfm", "cad_export",
-                                                               "cad_inspect", "cad_list", "cad_snapshot"])
+        self.assertEqual(sorted(path.stem for path in files), ["cad_build", "cad_clone", "cad_delete", "cad_dfm",
+                                                               "cad_export", "cad_inspect", "cad_list", "cad_push",
+                                                               "cad_snapshot"])
         stdio = Stdio(self, self.env)
         stdio.result("initialize", CODEX)
         listed = {tool["name"] for tool in stdio.result("tools/list")["tools"]}
