@@ -135,11 +135,9 @@ src/
                    #   backends: engineDocuments.js (a local engine's, its bytes through
                    #   fileCache.js, its changes from a host's events port, applied by
                    #   eventFeed.js: eventSocket.js is the web's), localFiles.js (one document read from a set of
-                   #   files, with no engine: files in hand or a share's), share.js (a
-                   #   share opened by its link; a hosted document or share by its
-                   #   page); exports.js: a stored document's exports, written by its
-                   #   backend; libcad.js: a document's exports made in the page
-                   #   (a share's, a file's)
+                   #   files, with no engine: files in hand); exports.js: a stored
+                   #   document's exports, written by its backend; libcad.js: a
+                   #   document's exports made in the page (a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
   connect/         # the shape of a hosted service's guide to connecting an agent app (every
@@ -199,7 +197,7 @@ Where the mechanism is written:
 |---|---|
 | [docs/render-pipeline.md](docs/render-pipeline.md) | The family scene builders and the staged render (`renderModel` → `captureModel`), the unified display state, the two lighting recipes, the photographic rig, display modes and CAD edges |
 | [docs/resource-ownership.md](docs/resource-ownership.md) | Ownership and disposal, the selector/BVH demand boundary, reuse across a rebuild, the decode worker pool |
-| [docs/documents.md](docs/documents.md) | How a page reads a document: the Documents interface, its backends (a local engine, a share, files in hand), the page's memory of files and a host's store behind it, the events port, a type's reader |
+| [docs/documents.md](docs/documents.md) | How a page reads a document: the Documents interface, its backends (a local engine, files in hand), the page's memory of files and a host's store behind it, the events port, a type's reader |
 | [docs/workspace-services.md](docs/workspace-services.md) | The workspace service, its two implementations, and what a Worker is handed |
 | [src/lib/render/fixtures/README.md](src/lib/render/fixtures/README.md) | The GLB fixtures the core and UI suites open, and how each is regenerated |
 
@@ -268,16 +266,16 @@ none. An engine's client reads it by the engine's document routes (`client/engin
 /api/documents/<id>` or `?path=`, its files at `GET /api/documents/<id>/file?name=`) with the client's own fetch,
 through the page's one bounded memory of files keyed by document, name and version (`client/fileCache.js`, with the
 host's store behind it where it gives one: `store`), its changes heard from the host's events port (`events`: the
-web's one socket per tab, `client/eventSocket.js`; the CAD app's sync; each answer applied by `client/eventFeed.js`); a share's and a file's in hand never change.
+web's one socket per tab, `client/eventSocket.js`; the CAD app's sync; each answer applied by `client/eventFeed.js`); a file's in hand never changes.
 The core is one per client (`createViewCoreAt`, `lib/xbf/libcad.js`): its module is beside the page
 (`/libcad/manifest.json`, naming the module by its digest, `libcad.<16 hex>.wasm`, and its SHA-256: cad's server
-serves them from the libcad package, the share service from the viewer's build, which puts a copy there), read with
+serves them from the libcad package, the hosted service from the viewer's build, which puts a copy there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. The manifest's SHA-256 names the
 module before its bytes come, so a page asks its stores under it at once and a document whose artifacts the viewer needs
 to draw it they hold is drawn before the module arrives: the module is fetched beside, not before, at the first
 artifact none holds or once the document is drawn, and the core runs no bytes but those it names (a page whose server's build is another since is
 told to reload, `VIEW_CORE_STALE`). So every document drawn downloads the module in the background (some 14 MB), a
-share opened on a phone among them, even where its stores held all of it and the person never picks, measures or
+document opened on a phone among them, even where its stores held all of it and the person never picks, measures or
 exports: the module is fetched while the build that named it is served, so what the person asks of the document next
 (an element's facts, an export, a part of a new version no store holds) does not wait for it, and a page left open
 across a deploy still has its own build's module (the CAD app's frames keep it). That trade, the module's bytes for a
@@ -295,10 +293,8 @@ and an element's facts. Where it comes from is the document's backend's (`CadDoc
    being made, derives none of them and writes nothing back. A piece the version the page holds no longer has is the
    document moved, and it is opened again (`DOCUMENT_MOVED`); one the reader cannot read is refused with the
    reader's words (`VIEW_CORE_UNREADABLE`);
-2. any other (a hosted revision's `.xbf`, whose store is what the service's machine made of it as it built it,
-   `HostedService.derived`, read-only, the same client over the revision's `/pieces`; a parameter preview, a share
-   file and a file in hand, which have none) is looked for in its store first, then derived by the view core, which
-   alone reads the document.
+2. any other (a parameter preview and a file in hand) is looked for in its store first, where it has one, then
+   derived by the view core, which alone reads the document.
 
 Every server of pieces answers one read alike, held to one table (`lib/xbf/derived-wire.json`). A piece is named by
 its kind and what it is of: a structure by its file's version and the name it is read under, a part's buffer by its
@@ -329,11 +325,10 @@ tests) and the environment image the page's build holds, which the host provides
 
 `openLocalDocument({ path, files | read, list?, kind?, id?, versions?, packages?, urdf?, references?, leftOut? })`
 (`client/localFiles.js`) is the same service over ONE document read from a set of files, with no engine behind the
-page: the one reader of a set of files, whether they are in the page's hands (a file dropped or picked, a test's) or
-a hosted revision's (`openHosted`, below, through `openFilesDocument`). It reads the document first (`openFilesDocument`, a `CadDocument` it answers as
+page: the one reader of a set of files in the page's hands (a file dropped or picked, a test's). It reads the document first (`openFilesDocument`, a `CadDocument` it answers as
 `client.document` and opens by its `documents`): its kind (`kind`, else its suffix's), its name, its files -- each by
-its path in the set, with its size and its version, its SHA-256 (`versions`, where the set knows them, as a share's
-manifest does; else made of its bytes), the document's own first -- its version (its own file's of a kernel document,
+its path in the set, with its size and its version, its SHA-256 (`versions`, where the set knows them; else made of its
+bytes), the document's own first -- its version (its own file's of a kernel document,
 else a digest of its files' paths and versions), its id (`id`, else one made of its version) and `read(path)`, a
 file's bytes, a copy of its own each time, each read from the set once; nothing changes after (no `watch`), and a
 kernel document's exports are the page's (`exports`, written by the view core). `files` maps paths to bytes or Blobs;
@@ -347,7 +342,7 @@ lists its files and whose robot does not resolve opens with every file listed, a
 `.kicad_pro` beside it, the schematic's project file and every sheet of its hierarchy from the root, found as the
 reader finds it (`lib/kicad/projectFiles.js`). An SRDF's URDF is found beside it by listing, or named by `urdf`;
 `packages` names a ROS package's folder for `package://`, `references` the file each absolute reference names, and
-`leftOut` each file a share left out, why and in words (a share's manifest's): the document's `facts`. The service
+`leftOut` each file the set left out, why and in words: the document's `facts`. The service
 answers the document itself (`documents`, which every renderer reads, by its id or its path in the set). What needs an
 engine it leaves out: it has no workspace ([workspace services](docs/workspace-services.md)).
 
@@ -356,9 +351,9 @@ A robot description is resolved in the page, on every host, by `lib/urdf/robotDe
 validators under it (`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), refused where and as the engine
 refused it. It reads the robot's document (`loadRobotDocument(document)`, `lib/urdf/loadRobot.js`), whatever its
 backend: its files are every file the robot is drawn from (an engine's: every file the engine reads of it, wherever it
-is; a share's or a local document's: its files by their paths among them), and its `facts` what resolves the names a
+is; a local document's: its files by their paths among them), and its `facts` what resolves the names a
 description holds (an SRDF's `urdf`, each ROS package's folder in `packages`, the file each absolute reference names in
-`references`, each file there that no page reads in `unsent`, each file a share left out in `leftOut`). The
+`references`, each file there that no page reads in `unsent`, each file the set left out in `leftOut`). The
 descriptions are read as the resolver asks for them; it names each mesh file by its name among the document's files
 and each primitive by `robot-primitive:<sha256>` (its GLB, made in the page), and every mesh is then read by that name
 and decoded (`lib/render/meshDocument.js`), into the part list its scene is made from. A robot changes when any of its
@@ -371,27 +366,6 @@ and inspection. The resolver is held to the engine's record by one fixture, `lib
 (the descriptions, among them juno's and lyra's and the robots of the engine's former payload tests, and
 `expected.json`, what the engine resolved each to before the page became the one resolver), which
 `robotDescription.test.js` holds it to, every number within one unit of its twelfth decimal or 1e-9 of itself.
-
-`openHosted(address, service)` (`client/share.js`) opens a hosted service's document or share (both at `/p/<id>`,
-which is which the service says: `readHostedAddress(href, kind)`). `service` is the host's reads of the service
-(`HostedService`): `manifest()`, a revision's manifest (`cad-file/1`, plain JSON), `pack(id)`, one of its packs, as
-it is stored, and, where it keeps them, `derived(revision)`, the store of what a page reads of that revision's `.xbf`
-(`createDerivedClient` over `/v1/documents/<id>/pieces` or `/v1/shares/<id>/pieces`), which `openHosted` gives the
-revision's document. The manifest names the document (`name`), the document among its files (`document`: its kind, its name
-and its own file; of a robot, what its page needs beside them) and lists its files and, where the source that made the
-document travels with them, its source (`source`, which the service serves in the zip, `/p/<id>.zip`), each by its
-path with its size, its SHA-256 and the ranges of packs its gzip member lies in, in order. A file is read by fetching
-each pack it names once, kept while the revision is open, joining the ranges, gunzipping them (`DecompressionStream`)
-and checking the size and the SHA-256. The packs of the document's own file are fetched ahead as soon as the manifest
-is read, `SHARE_PREFETCH` (6) at a time, and a read's packs go ahead of the rest; a pack only the source names is never
-fetched. The files are opened by the one reader of a set of files, through the page's memory of files, each file's
-version its SHA-256 and the document's id made of its kind and id (the same in every revision); a document's page
-follows its revisions by asking for the manifest with the revision it holds every 3 s while it is visible
-([docs/documents.md](docs/documents.md), "The backends"). It fails with one of three codes: `SHARE_DAMAGED`, a
-manifest that is not one, or a file not as it says; `SHARE_UNAVAILABLE`, a pack the service did not give (the next
-read asks again); and `SHARE_UNSUPPORTED`, a document this viewer does not open. A failure of `manifest()` (a document
-or share the service has none of) is the host's, passed on as it is. A manifest names a document's kind by its type's
-id (`threemf`), which the page opens by its reader's spelling (`3mf`).
 
 A Quick Edit's message names each file on the engine's computer by its absolute path. The page makes a Quick Edit's snapshot packet itself (below), and asks the
 engine nothing for it. The annotation format, and

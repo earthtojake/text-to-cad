@@ -1,9 +1,8 @@
 # Hosted on AWS
 
-The hosted service rebuilt on AWS in Python, beside the Cloudflare Worker (`apps/hosted`) it replaces: the local
-viewer service's API, answered from accounts' documents kept in S3 and DynamoDB, by a Lambda function behind
-CloudFront. What it does and how is [docs/design/hosted.md](../../../docs/design/hosted.md#the-service-on-aws); this
-page is how to work on it.
+The hosted service on AWS, in Python: the local viewer service's API, answered from accounts' documents kept in S3
+and DynamoDB, by a Lambda function behind CloudFront. What it does and how is
+[docs/design/hosted.md](../../../docs/design/hosted.md); this page is how to work on it.
 
 **MAY DEPEND ON** — the `cad` package's source (`packages/cad/src`), whose modules it imports where the local
 service has the same code (its request and answer, its refusals, its document version, its home's places and
@@ -18,7 +17,7 @@ service/cad_fun/            # the API function's code (the package the function 
   page.py                   # the viewer's page at /home and /p/<id>: its headers, sign-in, the page of nothing
   storage.py                # an account's bytes (S3, by SHA-256), documents and change feed (DynamoDB); commits
   who.py                    # who is asking: a personal token, an access token or the browser's session
-  auth/                     # sign-in and the account, the Worker's routes and wire kept (routes.py: all of them)
+  auth/                     # sign-in and the account (routes.py: all of their routes)
   function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
   events.py                 # what changed of what a reader names since its cursor, from the account's feed
   event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds

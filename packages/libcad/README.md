@@ -932,4 +932,4 @@ nothing of a binary. No script changes OCCT's source. `scripts/core.sh` and `scr
 output in `dist/`; cad's wheel carries the texts and the notice in `cad/_libcad/licenses/` and in its metadata. The viewer's build writes a copy of the
 module with the same files beside it in `libcad/` (`apps/web/scripts/libcadAssets.mjs`, which refuses to ship a
 module without them), which cad's server serves wherever it serves the module (the viewer's page, the CAD app's
-tunnel) and the share service deploys.
+tunnel) and the hosted service's deploy puts in its site.

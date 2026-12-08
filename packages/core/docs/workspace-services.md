@@ -30,10 +30,9 @@ and neither asks anything on a timer.
   the page cannot load the engine's addresses (`inline`: the CAD app's frame).
 
 The service over a set of files (`openLocalDocument`, `client/localFiles.js`) is the other implementation of the
-documents: one document read from its files, through a read of a path's bytes (files held in the page, or a hosted
-revision's packs, `openHosted`), with no request per element and no workspace: its document never changes (no `watch`), its
+documents: one document read from its files, through a read of a path's bytes (files held in the page), with no request per element and no workspace: its document never changes (no `watch`), its
 exports are the page's own (a kernel document's, by the view core) and a model's parameters are read only. The look a
-kernel document is drawn in is the page's own on every host, never a share's or an engine's: core's record of it and
+kernel document is drawn in is the page's own on every host, never an engine's: core's record of it and
 the image the host provides once (`provideXbfLookEnvironment`).
 
 A Worker is handed bytes, never an address or a service: the STL worker a copy of an STL's bytes, transferred (a

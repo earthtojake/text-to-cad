@@ -87,7 +87,7 @@ src/app/         # routes; docs/ is the documentation, docs-md/ its pages as Mar
 src/components/  # site components incl. the CAD hero renderers; docs/ is the documentation's
 src/lib/         # site utilities; docs/ is the documentation's map, sources and registry
 src/cad-fun/     # cad.fun's landing page and install guide, from this site's components; never routed
-                 # here: apps/hosted's build renders them (apps/hosted/site.mjs), and its tests hold them
+                 # here: apps/hosted's build renders them (apps/hosted/site/render.mjs), and its tests hold them
 content/         # the documentation's own pages, Markdown
 public/hero/     # the hero's GLB, a plain file (never LFS)
 scripts/         # loading-icon export and verification; the install scripts' copy into public/

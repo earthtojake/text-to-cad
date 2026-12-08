@@ -293,20 +293,17 @@ plugin install` installs, is `latest`, the newest of all.
 - `api.texttocad.dev`: anything beyond its documented behaviour (version feed,
   consented analytics), including a way to make the feed name a release it should
   not.
-- The hosted service (`cad.fun` and `mcp.cad.fun`, [apps/hosted](apps/hosted/README.md)):
-  a way to read an account's files or builds without its sign-in, or a share without its
-  link; to act for an account
+- The hosted service (`cad.fun`, [apps/hosted](apps/hosted/README.md)):
+  a way to read an account's documents without its sign-in, or a shared document without its
+  link, or one its owner has not shared; to act for an account
   without its sign-in or a token it made, or to sign a person's browser in to an
   account not theirs; to make it keep or log a token, a code or a
-  secret; to reach beyond an account's own machine from it; or to make its pages fetch
-  from another origin. What a build sends of its documents for a page to read (the
-  artifacts the viewer needs to draw the document) is the account's own claim about them, as its files are, which
-  its script can change: a way for them to reach another account, or to take the service
-  down, is in scope; changing one's own is not. Its operator's routes (`/v1/admin/...`, which take down shares and
-  suspend accounts) are in scope too: a way to reach them without the operator's key, to
-  tell whether they are on, or to read a share taken down or act for an account suspended.
-  Content shared on it that breaks its rules is no vulnerability: report it at
-  `cad.fun/report` or to contact@cad.fun ([ABUSE.md](apps/hosted/ABUSE.md)).
+  secret; to reach another account's documents, bytes or events from it; or to make its pages fetch
+  from another origin. What an account puts in its documents is its own claim about them: a way for it to reach
+  another account, or to take the service down, is in scope; changing one's own is not. So is a way to act for an
+  account an operator suspended, or to read what it shared.
+  Content shared on it that breaks its rules is no vulnerability: report it to contact@cad.fun
+  ([ABUSE.md](apps/hosted/ABUSE.md)).
 - `cad` sending the account's credential anywhere but the origin it belongs to: a
   personal token in `CAD_TOKEN` goes to the configured remote alone, a sign-in to the
   origin it was made with, either only over https or to this computer itself (plain
