@@ -20,8 +20,6 @@ from urllib.parse import quote
 
 from cad._viewer.picker import FilePicker
 from cad._viewer import reveal
-from cad._mcp.stdio.browser import deliver
-from cad._mcp.browser import OPEN, OPENED
 from cad._mcp.stdio.transport import initialize_params
 from cad._mcp.protocol import RequestContext, RpcError
 from cad._mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
@@ -90,7 +88,6 @@ class _Session(unittest.TestCase):
     offered: dict = {}
     launcher: dict | None = None
     presentation: str | None = None  # the development switch, ``CAD_MCP_PRESENTATION``
-    viewer_url = None
 
     def setUp(self) -> None:
         self.tmp = Path(os.path.realpath(tempfile.mkdtemp()))  # as the viewer spells every path (ids.canonical)
@@ -105,38 +102,32 @@ class _Session(unittest.TestCase):
         page = self.tmp / "app"
         page.mkdir()
         (page / "shell.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
-        # What is opened in a browser, recorded and never opened: through the redirect file
-        # (``browser_open``) in this test's own engine folder, on a machine with a display. A text
-        # host's page is opened by the stdio peer (``call`` delivers each result as it does), the
-        # card's Open in browser by the server (``browser_opener``).
+        # The CAD app needs no viewer service and opens no browser: whatever would reach either is recorded, and a
+        # test that says so finds nothing there (``opened``: a browser opened; ``asked``: the viewer service asked,
+        # started or looked for, in this test's own engine folder, where none runs).
         self.opened: list[str] = []
-        engine = self.tmp / "opener"
+        self.asked: list[object] = []
+        engine = self.tmp / "engine"
         engine.mkdir(mode=0o700)
-        from cad._mcp.stdio import browser as transport
+        import webbrowser
+
+        from cad._engine import client
         from cad._viewer import browser_open
         for patched in (mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}),
-                        mock.patch.object(browser_open, "display_refusal", return_value=None),
-                        mock.patch.object(transport, "display_refusal", return_value=None)):
+                        mock.patch.object(webbrowser, "open", lambda target, *_a, **_k: self.opened.append(target) or True),
+                        mock.patch.object(browser_open, "open_page", lambda url, **_k: self.opened.append(url)),
+                        mock.patch.object(client, "request", lambda message, *_a, **_k: self.asked.append(message)),
+                        mock.patch.object(client, "start", lambda *_a, **_k: self.asked.append("start")),
+                        mock.patch.object(client, "_connect", lambda *_a, **_k: self.asked.append("connect"))):
             patched.start()
             self.addCleanup(patched.stop)
-        self.server = session(self.tmp / "state", page=AppPage(page), viewer_url=self.viewer_url,
-                             browser_opener=lambda target: self.opened.append(target) or True)
+        self.server = session(self.tmp / "state", page=AppPage(page))
         self.initialized = greet(self.server, self.client, self.offered, self.launcher, self.presentation)
 
-    def record(self, target: str) -> bool:
-        self.opened.append(target)
-        return True
-
     def call(self, name: str, arguments: dict | None = None, meta: dict | None = None) -> dict:
-        """A tool's result as the host is given it: through the stdio peer, which opens what it asks
-        and tells the server whether it opened (``tell``)."""
+        """A tool's result as the host is given it."""
         context = RequestContext(1, {"threadId": "t", **(meta or {})})
-        return deliver(self.server.handle("tools/call", {"name": name, "arguments": as_page(self.server, name, arguments)}, context),
-                       self.record, self.tell)
-
-    def tell(self, url: str, opened: bool) -> None:
-        """The stdio peer's word on a page it was asked to open, on its session (``Proxy._tell``)."""
-        self.server.notify(OPENED, {"url": url, "opened": opened})
+        return self.server.handle("tools/call", {"name": name, "arguments": as_page(self.server, name, arguments)}, context)
 
     def launch(self, name: str, arguments: dict | None = None, meta: dict | None = None) -> dict:
         return self.call(name, arguments, meta)["structuredContent"]["launch"]
@@ -455,32 +446,22 @@ class TabServerTest(_Session):
             self.call("cad_open", {"source": self.bracket})
             self.assertEqual(self.call("cad_sync", {"view": "tab-2", "surface": "agent"})["structuredContent"]["requests"], [])
 
-    def test_a_tabs_launches_and_shows_carry_their_page_for_open_in_browser_and_the_file_handlers_none(self) -> None:
-        asked = []
-
-        def page(model=None) -> str:
-            asked.append(model)
-            return f"http://127.0.0.1:3245/{'doc' if model else ''}?token=t"
-
-        self.server._viewer_url = page
-        # The sidebar's home, the thread's tab and the agent's: each the page of what it shows, and no
-        # engine origin (a tab's card always has its channel).
-        for name, arguments, url in (("cad_home", {}, "http://127.0.0.1:3245/?token=t"),
-                                     ("cad_open", {"source": self.bracket}, "http://127.0.0.1:3245/doc?token=t"),
-                                     ("cad_tab", {}, "http://127.0.0.1:3245/doc?token=t")):
-            launch = self.launch(name, arguments)
-            self.assertEqual((launch.get("browser"), "engine" in launch), (url, False), name)
-        # A show the sync carries to a tab carries its page too.
+    def test_no_launch_or_show_carries_a_page_of_the_viewer_service_nor_asks_it_for_one(self) -> None:
+        # The sidebar's home, the thread's tab, the agent's and the file handler's: none carries the viewer service's
+        # page (so the card offers no Open in > Browser and no Copy link), and none asks the service anything.
+        for name, arguments, meta in (("cad_home", {}, None), ("cad_open", {"source": self.bracket}, None),
+                                      ("cad_tab", {}, None),
+                                      ("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}},
+                                       {"openai/resource": {"path": self.bracket}})):
+            launch = self.launch(name, arguments, meta)
+            self.assertNotIn("browser", launch, name)
+        # A show the sync carries to a tab carries none either: it carries the document's read itself.
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
         self.call("cad_show", {"source": self.loose, "view": "v1"})
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
-        self.assertEqual((event["launch"]["model"], event["launch"]["browser"]), (self.loose, "http://127.0.0.1:3245/doc?token=t"))
-        # A show the sync carries is the page's alone: it carries the document's read itself.
+        self.assertEqual((event["launch"]["model"], "browser" in event["launch"]), (self.loose, False))
         self.assertEqual(event["launch"]["document"]["local"]["path"], self.loose.replace(os.sep, "/"))
-        # The file handler shows its file alone, with no Open in browser: no page is asked for it.
-        before = len(asked)
-        launch = self.launch("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}}, {"openai/resource": {"path": self.bracket}})
-        self.assertEqual((launch["surface"], "browser" in launch, "engine" in launch, len(asked)), ("file", False, False, before))
+        self.assertEqual((self.asked, self.opened), ([], []))
 
     def test_a_tool_a_release_removed_answers_with_its_command_and_is_never_listed(self) -> None:
         # A session opened before the update still holds them: its agent is told the command, not "unknown tool".
@@ -692,55 +673,12 @@ class TabServerTest(_Session):
                 self.assertGreaterEqual(self.http("POST", "/api/local/reveal", {"path": path})[0], 400, path)
             run.assert_called_once()
 
-    def test_the_tabs_open_in_browser_opens_the_page_from_this_process_through_a_redirect_file(self) -> None:
-        from cad._mcp.browser import ViewerUnavailable
-        from cad._viewer import browser_open
-
-        engine = self.tmp / "engine"
-        engine.mkdir(mode=0o700)
-        opened: list[tuple[str, str]] = []
-
-        def opener(target: str) -> bool:
-            path = Path(local_path(target))
-            opened.append((target, path.read_text(encoding="utf-8")))
-            if os.name != "nt":
-                self.assertEqual(path.stat().st_mode & 0o777, 0o600)
-            return True
-
-        asked: list[str | None] = []
-        self.server._viewer_url = lambda model=None: asked.append(model) or \
-            "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
-        self.server._browser_opener = opener
-        route = "http://cad.invalid/api/local/browser/open"
-        # The page names the document it shows by its id, whose file the route asks the page of.
+    def test_the_card_has_no_route_that_opens_a_browser(self) -> None:
+        # The card's Open in > Browser was this process opening the viewer service's page: gone with the page it
+        # opened, the route answers as any route the app does not serve, and nothing opens or is asked.
         ident = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]["id"]
-        with mock.patch.dict(os.environ, {"CAD_RUNTIME_DIR": str(engine)}), \
-                mock.patch.object(browser_open, "display_refusal", return_value=None):
-            self.assertEqual(self.http("POST", route, {"model": ident}), (200, {"opened": True}))
-            self.assertEqual(asked, [self.bracket])
-            self.assertEqual(self.http("POST", route, {"model": None}), (200, {"opened": True}))
-            self.assertEqual(len(opened), 2)
-            for (target, page), url in zip(opened, ("http://127.0.0.1:3245/doc?token=t", "http://127.0.0.1:3245/?token=t")):
-                self.assertTrue(target.startswith("file:") and "token" not in target, target)
-                self.assertIn(f"url={url}", page)
-            # A read is refused, the body names a document and never a URL, and an agent never reaches it.
-            self.assertEqual(self.http("GET", route)[0], 405)
-            self.assertEqual(self.http("POST", route, {"model": 7})[0], 400)
-            agent = self.call("cad_http", {"method": "POST", "url": route, "body": base64.b64encode(b"{}").decode()})
-            self.assertTrue(agent["isError"])
-            self.assertEqual(len(opened), 2)
-            # No browser here, or no page: 503 in words, when the card opens its launch's page through its host.
-            self.server._browser_opener = lambda _target: False
-            status, answer = self.http("POST", route, {})
-            self.assertEqual((status, "no browser" in answer["error"]), (503, True))
-
-            def refuse(_model=None) -> str:
-                raise ViewerUnavailable("The viewer client is not built")
-
-            self.server._viewer_url = refuse
-            self.assertEqual(self.http("POST", route, {}), (503, {"error": "The viewer client is not built"}))
-        with mock.patch.object(browser_open, "display_refusal", return_value="there is no display to open a browser on"):
-            self.assertEqual(self.http("POST", route, {}), (503, {"error": "there is no display to open a browser on"}))
+        self.assertEqual(self.http("POST", "http://cad.invalid/api/local/browser/open", {"model": ident})[0], 404)
+        self.assertEqual((self.asked, self.opened), ([], []))
 
     def test_an_opened_view_starts_no_kernel_process(self) -> None:
         # A view reads its document's bytes itself, a STEP's as a model's or a mesh's: its launch starts nothing in the
@@ -839,11 +777,10 @@ class TabServerTest(_Session):
 
 class HeadlessCodexTest(_Session):
     """A Codex whose launcher is unknown (Windows, a wrapper) is offered its tools; a call whose turn says ``exec``
-    shows no app, and its cad_show opens the model's page in the person's browser and answers with its URL."""
+    shows no app: its cad_show and cad_open succeed and say nothing was shown and where the model's page is, so the
+    agent shows it another way, starting, asking and opening nothing."""
 
     client = CODEX
-    # The engine's launch registers the model and answers its page, `/p/<id>`.
-    viewer_url = staticmethod(lambda model=None: "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
     EXEC = {"threadId": "t", **CODEX_EXEC_TURN}
 
     def call(self, name: str, arguments: dict | None = None, meta: dict | None = None) -> dict:
@@ -852,23 +789,38 @@ class HeadlessCodexTest(_Session):
     def test_its_answer_carries_no_app_capability(self) -> None:
         self.assertNotIn("_meta", self.call("cad_show", {"source": self.bracket}))
 
-    def test_cad_show_opens_the_model_in_the_browser_and_says_so_with_its_url(self) -> None:
-        told = []
-        self.server._browser_opened = told.append
-        shown = self.call("cad_show", {"source": self.bracket})
-        # Text alone: an app that shows a result's structured content shows it in place of its text.
-        self.assertNotIn("structuredContent", shown)
-        self.assertEqual(shown["content"][0]["text"],
-                         f"{self.bracket} opened in your browser at http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab.\n"
-                         "This app shows no CAD view itself: give the user this URL. The page follows the model: "
-                         "rebuilds for a document, saves for a file, so show a model once, not after every rebuild.")
-        # Opened once, through a redirect file (the page's token is on no command line), and the engine
-        # told by the peer that it opened.
-        (target,) = self.opened
-        self.assertTrue(target.startswith("file:"), target)
-        self.assertEqual(told, [self.bracket])
-        # The Viewer adds the model to the library once it shows it; a link alone adds nothing.
+    def test_cad_show_and_cad_open_succeed_and_say_to_show_the_page_another_way(self) -> None:
+        for tool in ("cad_show", "cad_open"):
+            with self.subTest(tool=tool):
+                shown = self.call(tool, {"source": self.bracket})
+                # Text alone, and no error: an app that shows a result's structured content shows it in place of
+                # its text.
+                self.assertEqual(sorted(shown), ["content"])
+                self.assertEqual([part["text"] for part in shown["content"]],
+                                 ["This app shows no CAD view, so nothing was shown. Show the model's page another way: "
+                                  f"its url is what `cad viewer --json {self.bracket}` prints."])
+        # No viewer service is started, asked or looked for, and no browser opened; the library is the viewer's to
+        # add the model to once it shows it.
+        self.assertEqual((self.asked, self.opened), ([], []))
         self.assertEqual(self.server.app.library.read()["files"], {})
+
+    def test_a_path_with_a_space_is_quoted_in_the_command(self) -> None:
+        spaced = self.workspace / "my parts" / "arm.stl"
+        spaced.parent.mkdir()
+        spaced.write_bytes(STL)
+        said = self.call("cad_show", {"source": str(spaced)})["content"][0]["text"]
+        self.assertIn(f'`cad viewer --json "{spaced}"`', said)
+
+    def test_a_document_on_the_remote_is_answered_with_its_page(self) -> None:
+        link = "https://cad.fun/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
+        for tool in ("cad_show", "cad_open"):
+            with self.subTest(tool=tool):
+                shown = self.call(tool, {"source": link})
+                self.assertNotIn("isError", shown)
+                self.assertEqual(shown["content"][0]["text"],
+                                 "This app shows no CAD view, so nothing was shown. Show the model's page another way: "
+                                 f"it is {link}.")
+        self.assertEqual((self.asked, self.opened), ([], []))
 
     def test_cad_show_takes_a_path_and_says_so(self) -> None:
         # A model is shown by its .xbf's path, as every file is; no text tells the agent to type an id.
@@ -883,167 +835,15 @@ class HeadlessCodexTest(_Session):
                                                         "optionally view; source is a CAD file's absolute path (a "
                                                         "model's .xbf, which building it writes) or a link.")
 
-    def test_a_model_a_read_refuses_opens_no_page(self) -> None:
+    def test_a_model_a_read_refuses_is_refused_as_ever(self) -> None:
         cut = self.workspace / "parts" / "cut.xbf"
         cut.write_bytes(XBF[: len(XBF) // 2])
-        self.server._viewer_url = lambda model=None: self.fail("a page was asked for a model a read refuses")
         for tool in ("cad_show", "cad_open"):
             with self.subTest(tool=tool):
                 refused = self.call(tool, {"source": str(cut)})
                 self.assertTrue(refused.get("isError"), refused)
                 self.assertEqual(refused["content"][0]["text"], f"{cut} is no .xbf cad wrote: it is cut short")
-        self.assertEqual(self.opened, [])
-
-    def test_a_model_a_browser_page_shows_already_is_not_opened_again(self) -> None:
-        self.server._in_browser = lambda model: model == self.bracket
-        shown = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(shown.startswith(f"{self.bracket} is already open in your browser at "
-                                         "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab; nothing was opened."), shown)
-        self.assertIn("give the user this URL", shown)
-        self.assertEqual(self.opened, [])
-
-    def test_where_no_browser_opens_the_answer_is_the_url(self) -> None:
-        from cad._mcp.stdio import browser as transport
-        from cad._viewer import browser_open
-
-        refusal = "there is no display to open a browser on"
-        with mock.patch.object(browser_open, "display_refusal", return_value=refusal), \
-                mock.patch.object(transport, "display_refusal", return_value=refusal):
-            shown = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(shown.startswith("No browser can be opened from here (there is no display to open a browser on); "
-                                         f"{self.bracket}'s page is http://127.0.0.1:3245/"), shown)
-        self.assertEqual(self.opened, [])
-
-    def test_the_server_asks_its_stdio_peer_to_open_the_page_and_opens_nothing_itself(self) -> None:
-        # The engine runs in the environment of whatever started it: its open could reach another
-        # person's browser, or none. Its answer names the page; the peer opens it and strips the ask.
-        import webbrowser
-
-        from cad._viewer import browser_open
-
-        def refuse(*_args, **_kwargs):
-            raise AssertionError("the server opened a browser")
-
-        told: list[str] = []
-        self.server._browser_opened = told.append
-        context = RequestContext(1, self.EXEC)
-        with mock.patch.object(webbrowser, "open", refuse), mock.patch.object(browser_open, "open_page", refuse):
-            raw = self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}}, context)
-        link = "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
-        self.assertEqual(raw["_meta"], {OPEN: {"url": link, "said": f"{self.bracket} opened in your browser at {link}.",
-                                               "failed": "No browser can be opened from here ({reason}); "
-                                                         f"{self.bracket}'s page is {link}."}})
-        # Asked, not opened: nothing counts the page as open in a browser until the peer says it opened.
-        self.assertEqual((self.opened, told), ([], []))
-        delivered = deliver(raw, self.record, self.tell)
-        self.assertNotIn("_meta", delivered)
-        (target,) = self.opened
-        self.assertTrue(target.startswith("file:") and "token" not in target, target)
-        self.assertEqual(told, [self.bracket])
-        # Where the peer's open fails, its words say so in place of the claim that it opened.
-        failed = deliver(self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.loose}}, context),
-                         lambda _target: False)["content"][0]["text"]
-        self.assertTrue(failed.startswith("No browser can be opened from here (no browser could be started here"), failed)
-        self.assertNotIn("opened in your browser", failed)
-
-    def test_a_page_the_peer_opened_is_open_and_a_second_show_opens_nothing(self) -> None:
-        pages: set[str] = set()
-        self.server._in_browser, self.server._browser_opened = pages.__contains__, pages.add
-        first = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(first.startswith(f"{self.bracket} opened in your browser at "), first)
-        self.assertEqual(pages, {self.bracket})  # the peer said it opened
-        again = self.call("cad_show", {"source": self.bracket})["content"][0]["text"]
-        self.assertTrue(again.startswith(f"{self.bracket} is already open in your browser at "), again)
-        self.assertEqual(len(self.opened), 1)
-
-    def test_a_page_the_peer_could_not_open_is_not_open_and_the_next_show_opens_it_again(self) -> None:
-        pages: set[str] = set()
-        self.server._in_browser, self.server._browser_opened = pages.__contains__, pages.add
-        tried: list[str] = []
-
-        def failing(target: str) -> bool:  # a BROWSER that exits non-zero
-            tried.append(target)
-            return False
-
-        context = RequestContext(1, self.EXEC)
-        for attempt in (1, 2):
-            shown = deliver(self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}}, context),
-                            failing, self.tell)["content"][0]["text"]
-            self.assertTrue(shown.startswith("No browser can be opened from here (no browser could be started here (no "
-                                             f"display, or no browser to open)); {self.bracket}'s page is "
-                                             "http://127.0.0.1:3245/"), (attempt, shown))
-        self.assertEqual((len(tried), pages), (2, set()))
-
-    def test_a_word_on_a_page_this_session_did_not_ask_its_peer_for_counts_nothing_as_open(self) -> None:
-        told: list[str] = []
-        self.server._browser_opened = told.append
-        link = "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
-        context = RequestContext(1, self.EXEC)
-        # Never asked: a client's word alone counts no page as open.
-        self.server.notify(OPENED, {"url": link, "opened": True})
-        self.server.notify(OPENED, {"url": "http://127.0.0.1:3245/elsewhere", "opened": True})
-        # Asked of this session's peer: another session's word on that page is not this one's.
-        other = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url,
-                       browser_opened=told.append)
-        other.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {},
-                                                      "clientInfo": self.client}), None)
-        self.assertIn(OPEN, self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
-                                               context)["_meta"])
-        other.notify(OPENED, {"url": link, "opened": True})
-        self.assertEqual(told, [])
-        # The peer's first word settles the ask: an open it said failed stays unopened, whatever follows.
-        self.server.notify(OPENED, {"url": link, "opened": False})
-        self.server.notify(OPENED, {"url": link, "opened": True})
-        self.assertEqual(told, [])
-        self.assertIn(OPEN, self.server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
-                                               context)["_meta"])
-        self.server.notify(OPENED, {"url": link, "opened": True})
-        self.server.notify(OPENED, {"url": link, "opened": True})
-        self.assertEqual(told, [self.bracket])
-
-    def test_a_client_with_no_stdio_peer_is_given_the_url_and_nothing_opens(self) -> None:
-        # A direct HTTP client: no peer said it opens a browser, so nothing does.
-        told = []
-        server = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url,
-                        browser_opened=told.append)
-        server.handle("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": self.client}, None)
-        shown = server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
-                              RequestContext(1, self.EXEC))
-        self.assertNotIn("_meta", shown)
-        self.assertTrue(shown["content"][0]["text"].startswith(
-            f"{self.bracket}'s page is http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab; nothing was opened, "
-            "as this client opens no browser.\nThis app shows no CAD view itself: give the user this URL."), shown)
-        # Its word that the page opened anyway is no open this server asked for.
-        server.notify(OPENED, {"url": "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab", "opened": True})
-        self.assertEqual((self.opened, told), ([], []))
-
-    def test_a_peer_that_can_open_no_browser_is_asked_for_none(self) -> None:
-        from cad._mcp.stdio import browser as transport
-        from cad._viewer import browser_open
-
-        refusal = "this is a remote session with no display to open a browser on"
-        with mock.patch.object(browser_open, "display_refusal", return_value=refusal), \
-                mock.patch.object(transport, "display_refusal", return_value=refusal):
-            server = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url)
-            server.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {},
-                                                           "clientInfo": self.client}), None)
-        shown = server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
-                              RequestContext(1, self.EXEC))
-        self.assertNotIn("_meta", shown)
-        self.assertTrue(shown["content"][0]["text"].startswith(
-            "No browser can be opened from here (this is a remote session with no display to open a browser on); "
-            f"{self.bracket}'s page is http://127.0.0.1:3245/"), shown)
-
-    def test_a_viewer_that_will_not_start_leaves_the_command_to_run(self) -> None:
-        from cad._mcp.browser import ViewerUnavailable
-
-        def refuse(_model=None) -> str:
-            raise ViewerUnavailable("no port")
-
-        self.server._viewer_url = refuse
-        failed = self.call("cad_show", {"source": self.bracket})
-        self.assertTrue(failed["isError"])
-        self.assertIn(f"`cad viewer --host 127.0.0.1 --json {self.bracket}`", failed["content"][0]["text"])
+        self.assertEqual((self.asked, self.opened), ([], []))
 
 
 class CodexExecTest(_Session):
@@ -1053,34 +853,28 @@ class CodexExecTest(_Session):
 
     client = CODEX
     launcher = CODEX_APP
-    viewer_url = staticmethod(lambda model=None: "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token=t")
     EXEC = CODEX_EXEC_TURN
     # The Codex app's own turn (its app server's, measured): no trigger.
     APP = {"x-codex-turn-metadata": {"sandbox": "seatbelt"}}
 
     def greet(self, launcher: dict | None, offered: dict | None = None, **kwargs) -> Server:
-        server = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url,
-                        browser_opener=lambda target: self.opened.append(target) or True, **kwargs)
+        server = session(self.tmp / "state", app=self.server.app, page=self.server.page, **kwargs)
         greet(server, CODEX, offered, launcher)
         return server
 
-    def test_an_exec_turn_opens_the_browser_once_and_never_claims_a_tab(self) -> None:
-        pages: set[str] = set()
-        self.server._in_browser = lambda model: model in pages
-        self.server._browser_opened = pages.add
+    def test_an_exec_turn_never_claims_a_tab_and_says_to_show_the_page_another_way(self) -> None:
         opened = self.call("cad_open", {"source": self.bracket}, self.EXEC)
-        self.assertNotIn("structuredContent", opened)
-        self.assertNotIn("_meta", opened)
+        self.assertEqual(sorted(opened), ["content"])
         text = opened["content"][0]["text"]
-        self.assertTrue(text.startswith(f"{self.bracket} opened in your browser at http://127.0.0.1:3245/"), text)
+        self.assertTrue(text.startswith("This app shows no CAD view, so nothing was shown."), text)
+        self.assertIn(f"`cad viewer --json {self.bracket}`", text)
         self.assertNotIn("tab", text)
-        self.assertEqual(len(self.opened), 1)
-        # The next turn (`codex exec resume`, a new server process: the engine still knows the page).
-        again = self.greet(None, in_browser=lambda model: model in pages)
-        shown = deliver(again.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
-                                     RequestContext(1, {"threadId": "t", **self.EXEC})), self.record)["content"][0]["text"]
-        self.assertTrue(shown.startswith(f"{self.bracket} is already open in your browser at http://127.0.0.1:3245/"), shown)
-        self.assertEqual(len(self.opened), 1)
+        # The next turn (`codex exec resume`, a new server process) answers alike.
+        again = self.greet(None)
+        shown = again.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
+                             RequestContext(1, {"threadId": "t", **self.EXEC}))
+        self.assertEqual(shown, opened)
+        self.assertEqual((self.asked, self.opened), ([], []))
 
     def test_a_server_codex_exec_launched_offers_no_tools_whatever_it_declares(self) -> None:
         # codex-cli 0.153 sends no turn metadata: the launcher alone says it. Codex 0.169 declares the MCP Apps
@@ -1094,13 +888,14 @@ class CodexExecTest(_Session):
                                   RequestContext(1, {"threadId": "t"}))
         self.assertEqual(self.opened, [])
 
-    def test_an_exec_turn_where_no_launcher_is_read_opens_the_browser_though_it_declares_views(self) -> None:
+    def test_an_exec_turn_where_no_launcher_is_read_shows_no_tab_though_it_declares_views(self) -> None:
         # Windows: no launcher read, the extension declared; the turn's metadata comes first.
         server = self.greet(None, RENDERS_APPS)
-        opened = deliver(server.handle("tools/call", {"name": "cad_open", "arguments": {"source": self.bracket}},
-                                       RequestContext(1, {"threadId": "t", **self.EXEC})), self.record)
-        self.assertTrue(opened["content"][0]["text"].startswith(f"{self.bracket} opened in your browser"), opened)
-        self.assertEqual(len(self.opened), 1)
+        opened = server.handle("tools/call", {"name": "cad_open", "arguments": {"source": self.bracket}},
+                               RequestContext(1, {"threadId": "t", **self.EXEC}))
+        self.assertTrue(opened["content"][0]["text"].startswith("This app shows no CAD view"), opened)
+        self.assertNotIn("structuredContent", opened)
+        self.assertEqual((self.asked, self.opened), ([], []))
 
     def test_the_codex_apps_own_turns_keep_their_tabs_and_open_no_browser(self) -> None:
         opened = self.call("cad_open", {"source": self.bracket}, self.APP)
@@ -1123,19 +918,19 @@ class CodexExecTest(_Session):
 
 class UnconfirmedCodexTest(_Session):
     """A Codex client nothing else speaks for (its launcher unknown, no turn metadata): its name gives it
-    Codex's catalog, never the claim that a tab opened, and the model's web page goes with each answer."""
+    Codex's catalog, never the claim that a tab opened, and each answer says to show the model's page another way too."""
 
     client = CODEX
-    viewer_url = staticmethod(lambda model=None: "http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token=t")
 
     def test_cad_open_says_where_the_model_is_either_way_and_opens_no_browser(self) -> None:
         opened = self.call("cad_open", {"source": self.bracket})
         self.assertEqual([part["text"] for part in opened["content"]],
                          [f"Where this app shows CAD tabs, {self.bracket} opens in a new CAD tab with this answer. Do not "
                           "tell the user a tab opened. Use cad_show next: it says where a model went.",
-                          UNPROVEN.format(link=self.viewer_url())])
+                          UNPROVEN.format(model=self.bracket)])
+        self.assertIn(f"`cad viewer --json {self.bracket}`", opened["content"][1]["text"])
         self.assertEqual(opened["structuredContent"]["launch"]["model"], self.bracket)
-        self.assertEqual(self.opened, [])
+        self.assertEqual((self.asked, self.opened), ([], []))
 
     def test_a_view_reaching_the_server_proves_tabs_over_a_turn_that_says_exec(self) -> None:
         self.call("cad_open", {"source": self.bracket})

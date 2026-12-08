@@ -55,14 +55,9 @@ class _Core(unittest.TestCase):
         page.mkdir()
         (page / "shell.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
         app = router(self.tmp / "state")
-        self.launched: list[dict] = []
-
-        def launch(options: dict) -> dict:
-            self.launched.append(options)
-            return {"url": "http://127.0.0.1:1/page"}
 
         def opened(params: dict):
-            return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"), launch=launch)
+            return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"))
 
         self.opened = opened
         self.core = Core(opened)

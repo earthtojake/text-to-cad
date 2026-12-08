@@ -8,7 +8,6 @@ import base64
 import http.client
 import json
 import os
-import re
 import secrets
 import sys
 import tempfile
@@ -20,7 +19,6 @@ from urllib.parse import urlsplit
 
 from cad._engine.client import request
 from cad._mcp.stdio.transport import initialize_params
-from cad._mcp.browser import OPENED
 from tests.python.support import viewer_service
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad/_update/editable.py``).
@@ -28,7 +26,7 @@ RELEASE = __import__("cad").__version__
 
 INIT = {'protocolVersion': '2025-11-25', 'clientInfo': {'name': 'codex-mcp-client'}, 'capabilities': {}}
 TEXT = {'protocolVersion': '2025-11-25', 'clientInfo': {'name': 'some-cli'}, 'capabilities': {}}
-# What a `codex exec` turn's call carries: the turn shows no app, so a show opens the person's browser.
+# What a `codex exec` turn's call carries: the turn shows no app, so a show says nothing was shown.
 HEADLESS = {'x-codex-turn-metadata': {'turn_trigger': 'exec'}}
 # A ``BROWSER`` that records each page it is given, and who gave it (its parent's pid), and opens nothing.
 RECORDER = """import json, os, sys
@@ -104,7 +102,7 @@ class HttpSessionsTest(unittest.TestCase):
     def recorded(self):
         return [json.loads(line) for line in self.opened.read_text(encoding='utf-8').splitlines()] if self.opened.exists() else []
 
-    def test_a_client_with_no_stdio_peer_is_given_the_url_and_nothing_opens(self):
+    def test_a_text_turn_s_show_says_nothing_was_shown_and_nothing_opens(self):
         headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
 
         def post(message, **more):
@@ -121,15 +119,14 @@ class HttpSessionsTest(unittest.TestCase):
         _, shown = post({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
                          'params': {'name': 'cad_show', 'arguments': {'source': str(model.resolve())},
                                     '_meta': HEADLESS}}, **session)
-        self.assertNotIn('_meta', shown)
-        self.assertRegex(shown['content'][0]['text'], '^' + re.escape(str(model.resolve()))
-                         + r'\'s page is http://127\.0\.0\.1:\d+/\S+; nothing was opened, as this client opens no '
-                         r'browser\.\n')
+        self.assertEqual(sorted(shown), ['content'])
+        self.assertEqual(shown['content'][0]['text'], "This app shows no CAD view, so nothing was shown. Show the model's "
+                         f"page another way: its url is what `cad viewer --json {model.resolve()}` prints.")
         self.assertEqual(self.recorded()[before:], [])
-        # A relay's word that a page opened is a notification, answered with nothing.
-        link = shown['content'][0]['text'].split(' is ', 1)[1].split('; ', 1)[0]
-        status, _, _ = call('POST', '/mcp', json.dumps({'jsonrpc': '2.0', 'method': OPENED, 'params': {
-            'url': link, 'opened': True}}).encode('utf-8'), {**headers, **session})
+        # An earlier release's relay's word that a page opened is a notification, answered with nothing.
+        status, _, _ = call('POST', '/mcp', json.dumps({'jsonrpc': '2.0', 'method': 'notifications/dev.texttocad/opened',
+                                                        'params': {'url': 'http://127.0.0.1:1/', 'opened': True}}).encode('utf-8'),
+                            {**headers, **session})
         self.assertEqual(status, 202)
 
     def test_an_app_that_declares_no_views_completes_its_connection_with_no_tools(self):

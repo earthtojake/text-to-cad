@@ -30,13 +30,11 @@ The server never waits for a view to show a model.
 
 Codex greets the server alike from its app, ``codex exec`` and its terminal UI. ``cad mcp`` reads which program
 launched it (``host.presentation``); where that is unknown (Windows, a wrapper), a call whose turn says
-``exec`` is served as an app with no views, before anything the host declared: ``cad_open`` and ``cad_show``
-open the model's page in the web viewer in the person's browser (``browser.py``) -- unless a browser page reads that
-document already -- and answer with its URL. The session never opens it: the stdio transport does, in the agent's own
-environment, from the request the answer carries (``browser.OPEN``), and says whether it opened
-(``browser.OPENED``), which alone counts the page as open there; a client with no such transport gets the URL alone.
+``exec`` is served as an app with no views, before anything the host declared: ``cad_open`` and ``cad_show`` succeed
+and say that this app shows no CAD view, so the agent shows the model's page another way, and where that page is
+(``_no_pane``). Nothing here starts, asks or opens the viewer service: that is the person's own.
 Where nothing says yet, ``cad_open`` claims no tab: it says the tab opens with its answer where the host shows
-CAD tabs, and until a view calls back its answers give the model's web page too (``UNPROVEN``).
+CAD tabs, and until a view calls back its answers say to show the model's page another way too (``UNPROVEN``).
 
 ``CAD_MCP_PRESENTATION=tabs|text`` in ``cad mcp``'s environment forces a presentation on any client: a
 development switch, for testing.
@@ -95,10 +93,6 @@ FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
 # page, then the page its model. A show never waits for it: the tab shows the model as it first syncs, within as long
 # after the show.
 _OPENED_WITHIN = 60.0
-# How many pages a session asked its stdio peer to open are kept until the peer's word on each
-# (``Server.notify``): it answers before its host has the result, so only an ask whose word never
-# came (its process gone mid-open) is ever let go, oldest first.
-_ASKED_KEPT = 16
 
 # What a session offered no tools runs instead: the `cad` command, which every host's agent runs in its shell.
 COMMANDS = ("To export a model, inspect it or snapshot it for yourself, run `cad export model.xbf model.step`, "
@@ -119,10 +113,6 @@ INSTRUCTIONS = (
     "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. " + VERBS
 )
 
-# What a page opened in the person's browser does after it opens, true of a document and of a file alike.
-FOLLOWS = ("The page follows the model: rebuilds for a document, saves for a file, so show a model once, "
-           "not after every rebuild.")
-
 # A session offered no tools (``text``: see the module): what it is told instead.
 NO_TOOLS_INSTRUCTIONS = (
     "This CAD server offers no tools here: this app shows no CAD views. Use the `cad` command. " + COMMANDS
@@ -132,7 +122,12 @@ NO_TOOLS_INSTRUCTIONS = (
 
 # What an answer that shows a model adds where nothing says the host shows CAD tabs (a Codex whose launcher is
 # unknown), until a view has called back in the session (``_call``).
-UNPROVEN = "Until a CAD tab opens in this thread, give the user this link too, to open the model in their browser: {link}"
+UNPROVEN = ("Until a CAD tab opens in this thread, nothing says this app shows one: show the model's page another way "
+            "too (its url is what `cad viewer --json {model}` prints).")
+# What a show answers in an app that shows no CAD view (``_no_pane``): never an error, the agent's cue to show the
+# model's page another way. ``{page}`` says where that page is: a file of this computer's by ``cad viewer --json``, a
+# document on the remote at its link.
+NO_PANE = "This app shows no CAD view, so nothing was shown. Show the model's page another way: {page}."
 
 _ICON_SVG = (
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.86 -1.2 5.56 5.56" fill="currentColor">'
@@ -333,9 +328,6 @@ _APP_TOKEN_SCHEMA = {"type": "string", "description": "The view's capability, fr
 _DOCUMENT_META = "dev.texttocad/document"
 _SERVER_META = "dev.texttocad/server"
 _HOME_META = "dev.texttocad/home"
-# The card's Browser (its file menu's Open in): this process opens the web viewer's page of the document the card
-# shows (``_open_in_browser``), a route of the app's alone -- an agent's request never reaches it.
-_BROWSER_OPEN_ROUTE = "/api/local/browser/open"
 
 
 def _stamped(launch: dict[str, Any]) -> dict[str, Any]:
@@ -389,6 +381,11 @@ def _text(text: str, structured: dict[str, Any] | None = None, *, error: bool = 
     if error:
         result["isError"] = True
     return result
+
+
+def _argument(path: str) -> str:
+    """``path`` as one word of a command a person types: in double quotes where it holds a space."""
+    return f'"{path}"' if any(character.isspace() for character in path) else path
 
 
 def file_uri_path(value: Any) -> str | None:
@@ -476,9 +473,7 @@ def pictures(answer: dict[str, Any], folder: str | None, images: dict[str, Any])
 
 
 class Server:
-    def __init__(self, *, router, caller, page: AppPage | None = None, viewer_url=None, browser_opener=None,
-                 in_browser=lambda model: False, browser_opened=lambda model: None,
-                 app_token: str | None = None) -> None:
+    def __init__(self, *, router, caller, page: AppPage | None = None, app_token: str | None = None) -> None:
         """One MCP session's server. ``router`` gives the engine's one router (``EngineApp.default_app``), which
         serves this session's views as ``caller`` (``http_app.Caller``: the session's recorder and its agent's
         folder): nothing of the router is this session's own."""
@@ -497,20 +492,6 @@ class Server:
         # says; and ``_contacted`` once a view called back, which only a host that draws them does.
         self.renders: bool | None = None
         self._contacted = False
-        self._viewer_url = viewer_url
-        self._browser_opener = browser_opener  # what opens a page's redirect file: ``webbrowser.open``
-        # Whether a browser page reads a document now (the engine's ``Server.in_page``), and telling
-        # the engine a browser opened on one (``Server.page_opening``): a host with no app opens each once.
-        self._in_browser = in_browser
-        self._browser_opened = browser_opened
-        # The stdio peer's browser (``browser.transport_browser``): it opens the page a text host's
-        # cad_show names, and says whether it can; None for a client with no such peer.
-        self._peer_browser: dict[str, Any] | None = None
-        # The pages this session asked its peer to open (``browser.OPEN``), each model by its page's
-        # URL until the peer says whether it opened (``notify``): only a page it says opened counts as
-        # open in the person's browser, so a show after a failed open opens it again.
-        self._asked: dict[str, str] = {}
-        self._asked_lock = threading.Lock()
         # The capability a page's launch delivers it (``_call``): the stdio peer's for its host where it
         # sends one, so it outlives this session (``shim.Proxy.app``), else this session's own.
         self._app_token = app_token or secrets.token_urlsafe(32)
@@ -561,29 +542,14 @@ class Server:
             raise
 
     def notify(self, method: str, params: Any) -> None:
-        """A notification from this session's client, which answers nothing. Two are read. A cancellation
+        """A notification from this session's client, which answers nothing. One is read: a cancellation
         (``notifications/cancelled``, ``{"requestId"}``) stops the call in flight it names (``_stop_calls``); one that
-        names none (it ended, or never was) is nothing. And the stdio
-        peer's word on a page this session asked it to open (``browser.OPENED``, ``{"url",
-        "opened"}``): the first word on a page settles its ask, and only an open counts, from then, as
-        the page open in the person's browser (``browser_opened``). A word on any page this session
-        has no ask for -- never asked, another session's, or settled already -- is ignored, so no
-        client can have a page counted as open that its peer was not asked to open."""
-        from .browser import OPENED
-
+        names none (it ended, or never was) is nothing. Any other is ignored."""
         if method == "notifications/cancelled":
             cancelled = params.get("requestId") if isinstance(params, dict) else None
             if isinstance(cancelled, (str, int, float)) and not isinstance(cancelled, bool):
                 self._stop_calls(lambda call: call.context is not None and call.context.request_id == cancelled
                                  and not isinstance(call.context.request_id, bool))
-            return
-        url = params.get("url") if method == OPENED and isinstance(params, dict) else None
-        if not isinstance(url, str):
-            return
-        with self._asked_lock:
-            model = self._asked.pop(url, None)
-        if model is not None and params.get("opened") is True:
-            self._browser_opened(model)
 
     def close(self) -> None:
         """This session ends (its client gone, or this process leaving): every call still in flight stopped, the verb
@@ -631,7 +597,6 @@ class Server:
         presentation, self.renders, why = host.presentation(client, offered, transport.get("launcher"),
                                                             transport.get("presentation"))
         self._app = client.get("name") if isinstance(client.get("name"), str) else None
-        self._peer_browser = transport.get("browser") if isinstance(transport.get("browser"), dict) else None
         self.tabs, self.text = presentation == "tabs", presentation == "text"
         self._tools = None
         extensions = sorted(offered["extensions"]) if isinstance(offered.get("extensions"), dict) else []
@@ -757,7 +722,6 @@ class Server:
                 if read is not None:
                     meta[_DOCUMENT_META] = read
                 meta.update(self._started(launch))
-                self._reach(launch)
                 if name in _AGENT_TOOLS and self._cards(context) is None:
                     self._unproven(result, launch)
             if name in _AGENT_TOOLS and not self._attended:
@@ -796,12 +760,13 @@ class Server:
 
     def _unproven(self, result: dict[str, Any], launch: dict[str, Any]) -> None:
         """A model shown where nothing says the host shows CAD tabs (a Codex whose launcher is unknown, before any
-        view called back): the answer given the model's web page too (``UNPROVEN``), where the engine gave one and
-        the answer does not say it already."""
-        link = launch.get("browser")
+        view called back): the answer says too to show its page another way (``UNPROVEN``), where it does not say it
+        already."""
+        model = launch.get("model")
         content = result.get("content")
-        if isinstance(link, str) and isinstance(content, list) and not any(link in str(part.get("text")) for part in content):
-            content.append({"type": "text", "text": UNPROVEN.format(link=link)})
+        said = UNPROVEN.format(model=_argument(model)) if isinstance(model, str) else None
+        if said and isinstance(content, list) and not any(said in str(part.get("text")) for part in content):
+            content.append({"type": "text", "text": said})
 
     def _refused(self, name: Any, reason: str) -> None:
         """A call answered with an error before any tool ran, counted all the same (``cad/_telemetry/recorder.py``): one
@@ -859,9 +824,8 @@ class Server:
             return None
 
     def _shown(self, model: str) -> dict[str, Any]:
-        """The launch a show hands a view on its sync (``views``), the page's alone: with its page and its read."""
+        """The launch a show hands a view on its sync (``views``), the page's alone: with its read."""
         launch = self._launch(model)
-        self._reach(launch)
         read = self._read(model)
         if read is not None:
             launch["document"] = read
@@ -890,23 +854,6 @@ class Server:
         except Exception:  # noqa: BLE001 - the page reads what is missing itself
             LOG.exception("could not read what the launch's page starts on")
         return started
-
-    def _reach(self, launch: dict[str, Any]) -> None:
-        """Stamp a launch the page is handed with ``browser``, the web viewer's page of what it shows (the
-        home's with no model), the same link a text client's ``cad_show`` gives the agent (``_browser_url``),
-        which the tab's Open in browser opens, and its notice links where the host carries none of its calls.
-        The file handler's carry none: it shows its file alone, with no Open in > Browser. Nor do launches
-        where this server was given no engine (``viewer_url``), or the engine gives no page."""
-        if self._viewer_url is None or launch.get("surface") == "file":
-            return
-        from .browser import ViewerUnavailable
-
-        try:
-            link = self._viewer_url(launch.get("model") or None)
-        except ViewerUnavailable as failure:
-            LOG.info("the launch carries no page: %s", failure)
-            return
-        launch["browser"] = link
 
     def _model_path(self, value: Any) -> str:
         """An existing CAD file, from the absolute path a caller named, or from a link to a page of this computer's
@@ -1011,10 +958,10 @@ class Server:
             LOG.info("a view called back: %s shows CAD views", self._app or "this app")
 
     def _tool_cad_open(self, arguments, context):
-        model = self._drawable(arguments.get("source"))
         cards = self._cards(context)
         if cards is False:
-            return self._show_in_browser(model)
+            return self._no_pane(self._remote_or_drawable(arguments.get("source")))
+        model = self._drawable(arguments.get("source"))
         launch = self._launch(model, surface="agent")
         self._opened = time.monotonic()
         if cards:
@@ -1053,7 +1000,7 @@ class Server:
 
     def _tool_cad_show(self, arguments, context):
         if self._no_app(context):
-            return self._show_in_browser(self._drawable(arguments.get("source")))
+            return self._no_pane(self._remote_or_drawable(arguments.get("source")))
         model = self._drawable(arguments.get("source"))
         # A model shown goes beside this thread: Codex keeps the sidebar page running while the
         # person is in a thread, so a model sent there lands where nobody is looking.
@@ -1069,13 +1016,8 @@ class Server:
             # it shows the model as it first syncs (``_register``).
             self._pending = (model, time.monotonic())
             said = f"The CAD tab cad_open opened is still opening; it shows {model} once it opens."
-            if self._cards(context) is None and self._viewer_url is not None:
-                from .browser import ViewerUnavailable
-
-                try:
-                    said += "\n" + UNPROVEN.format(link=self._browser_url(model))
-                except ViewerUnavailable:
-                    pass
+            if self._cards(context) is None:
+                said += "\n" + UNPROVEN.format(model=_argument(model))
             return _text(said, {"delivered": 0, "opening": True})
         if view is None:
             self._model = model
@@ -1100,101 +1042,31 @@ class Server:
                          "looks at it.", {"delivered": 1, "view": view.id, "seen": False})
         return _text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
 
-    def _browser_url(self, model: str | None = None) -> str:
-        """The web viewer's page of ``model`` (a CAD file's absolute path), or of the home without one: the engine's own (``browser.viewer_url``), started if none runs. Raises
-        ``ViewerUnavailable`` where the engine can give none."""
-        from .browser import viewer_url
+    def _remote_or_drawable(self, value: Any) -> str:
+        """What a show in an app with no pane names: a document's link on the remote as it is (its page is where the
+        person opens it), else the file it is shown from (``_drawable``)."""
+        from cad._cli import remote
 
-        return (self._viewer_url or viewer_url)(model)
+        if isinstance(value, str) and remote.names(value.strip()):
+            return value.strip()
+        return self._drawable(value)
 
-    def _open_in_browser(self, method: str, body: bytes) -> dict[str, Any]:
-        """``POST /api/local/browser/open`` with ``{"model": <id> | null}``, the card's Open in browser: ``model``
-        the id of the document the page shows, as its page's link and its reads carry it, whose file this route
-        finds (``locate``; 404 where none is), and this process opens the web viewer's page of that file (the
-        home's with none) in the person's browser, through an owner-only redirect file so the page's token is on no
-        command line (``browser_open``) -- a host may not follow a link to a loopback page, and Codex
-        does not. ``{"opened": true}``, or 503 in words where no page or no browser can be opened
-        here (no display, a remote shell), when the card opens its launch's page (``browser``)
-        through its host instead. The request names a document, never a URL."""
-        from cad._engine.ids import is_id
-        from cad._viewer import browser_open
-        from .browser import ViewerUnavailable
-        from .tunnel import _result
+    def _no_pane(self, model: str) -> dict[str, Any]:
+        """A show in an app that shows no CAD view (a ``codex exec`` turn's, its terminal UI's): never an error, and
+        nothing started, asked or opened -- the viewer service is the person's own. The answer says that nothing was
+        shown, the agent's cue to show the model's page another way, and where that page is (``NO_PANE``): a file of
+        this computer's by ``cad viewer --json`` and its path, a document on the remote at its link. Text alone: an app that shows a result's structured content shows it in place of
+        the text, and the agent would not get this guidance."""
+        from cad._cli import remote
 
-        json_type = {"content-type": "application/json"}
+        if remote.names(model):
+            from cad._share import sharing
 
-        def refused(status: int, error: str) -> dict[str, Any]:
-            return _result(status, json_type, json.dumps({"error": error}).encode("utf-8"))
-
-        if method.upper() != "POST":
-            return _result(405, {"allow": "POST"}, b"")
-        try:
-            asked = json.loads(body or b"{}")
-        except ValueError:
-            return refused(400, "the body is not JSON")
-        model = asked.get("model") if isinstance(asked, dict) else None
-        if model is not None and not is_id(model):
-            return refused(400, "model is the id of the document the page shows")
-        cannot = browser_open.display_refusal()  # said before a page is asked of the engine
-        if cannot is not None:
-            return refused(503, cannot)
-        path = None if model is None else self.app._file_of(model)
-        if model is not None and path is None:
-            return refused(404, f"no file of document {model} is on this computer")
-        try:
-            self._open_page(self._browser_url(path))
-        except (ViewerUnavailable, browser_open.CannotOpen) as failure:
-            return refused(503, str(failure))
-        return _result(200, json_type, b'{"opened":true}')
-
-    def _open_page(self, url: str) -> None:
-        """Open ``url`` in the person's browser through an owner-only redirect file
-        (``browser_open``); ``CannotOpen`` in words where no browser can be opened here."""
-        import webbrowser
-
-        from cad._viewer import browser_open
-
-        browser_open.open_page(url, opener=self._browser_opener or webbrowser.open)
-
-    def _show_in_browser(self, model: str) -> dict[str, Any]:
-        """A host with no app: the model's page in the CAD Viewer this machine runs, started if none
-        is, to be opened in the person's browser unless a browser page reads that document already;
-        the answer says which, with the page's URL for the agent to give the person. This process
-        opens nothing: it runs in the environment of whatever started the engine, not the agent's.
-        The host's stdio peer opens the page, from the request the answer carries (``browser.OPEN``,
-        ``browser.deliver``), and nothing counts it as open until the peer says it opened
-        (``notify``); a client with no peer is given the URL in words."""
-        from .browser import OPEN, ViewerUnavailable
-
-        self._model = model
-        try:
-            link = self._browser_url(model)
-        except ViewerUnavailable as failure:
-            raise ToolFailed(f"This app cannot show CAD views, and CAD's viewer gave no browser page ({failure}). Run "
-                             f"`cad viewer --host 127.0.0.1 --json {model}` and open the url it prints.",
-                             "no_viewer") from failure
-        cannot = f"No browser can be opened from here ({{reason}}); {model}'s page is {link}."
-        peer = self._peer_browser
-        asked = None
-        if self._in_browser(model):
-            said = f"{model} is already open in your browser at {link}; nothing was opened."
-        elif peer is None:
-            said = f"{model}'s page is {link}; nothing was opened, as this client opens no browser."
-        elif isinstance(peer.get("refusal"), str):
-            said = cannot.replace("{reason}", peer["refusal"])
+            page = f"it is {sharing.document_link(model)[0].view}"
         else:
-            said = f"{model} opened in your browser at {link}."
-            asked = {"url": link, "said": said, "failed": cannot}
-            with self._asked_lock:
-                self._asked[link] = model
-                while len(self._asked) > _ASKED_KEPT:
-                    del self._asked[next(iter(self._asked))]
-        # Text alone: an app that shows a result's structured content shows it in place of the text, and the agent
-        # would not get this guidance.
-        result = _text(f"{said}\nThis app shows no CAD view itself: give the user this URL. {FOLLOWS}")
-        if asked is not None:
-            result["_meta"] = {OPEN: asked}
-        return result
+            self._model = model
+            page = f"its url is what `cad viewer --json {_argument(model)}` prints"
+        return _text(NO_PANE.format(page=page))
 
     # the verb tools -------------------------------------------------------------
 
@@ -1414,8 +1286,4 @@ class Server:
         self._app_only({_APP_TOKEN_ARGUMENT: headers.pop(_APP_TOKEN_HEADER, None)})
         self._contact()
         method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
-        from cad._viewer import url_norm
-
-        if url_norm.request_pathname(url) == _BROWSER_OPEN_ROUTE:
-            return _data(self._open_in_browser(method, body))
         return _data(self.tunnel.serve(method=method, url=url, headers=headers, body=body))
