@@ -947,7 +947,7 @@
       ],
       "program": {
         "name": "gsl",
-        "minimum": "0.1.1",
+        "minimum": "0.2.0",
         "override": "CAD_GSL"
       }
     },

@@ -268,9 +268,10 @@ def _judge_volume(findings, measurements: dict, proved: Bracket, where: str) -> 
     measurements["field_volume_mm3"] = [low, high]
     # The bracket always holds, so a mesh outside it is wrong however wide it is.
     if not low * (1.0 - VOLUME_MARGIN) <= volume <= high * (1.0 + VOLUME_MARGIN):
-        lost = volume < low
+        why = ("something the field holds was not meshed (a wall thinner than a mesh cell)" if volume < low
+               else "the mesh holds more than the field")
         findings.add("error", "volume_mismatch", f"the mesh holds {volume:.6g} mm3 and the field {low:.6g} to "
-                     f"{high:.6g} mm3: {'something the field holds was not meshed (a wall thinner than a mesh cell)' if lost else 'the mesh holds more than the field'}",
+                     f"{high:.6g} mm3: {why}",
                      path=where, hint="mesh finer (gsl compile --subdivision) or thicken the thin walls")
         return
     width = (high - low) / high if high > 0 and low > 0 else float("inf")

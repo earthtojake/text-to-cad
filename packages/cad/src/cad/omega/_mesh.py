@@ -1,4 +1,4 @@
-"""``mesh``: a GSL model meshed on request into a GLB, judged before it is handed over, and kept, as ``cad omega
+"""``mesh``: a GSL model meshed on request into a GLB, judged before it is handed over, and kept, as ``cad gsl
 mesh FILE [OUT]`` does.
 
 A model is its field. What a person or an agent asks of it while it is being written -- how big, how heavy, how
@@ -19,9 +19,8 @@ Three things make the mesh one that can be trusted and is not paid for twice:
   what made it: the model's bytes, the bytes of the files it imports, the values, the depth and the ``gsl``.
   Asked for again with nothing changed, it is copied, not meshed.
 
-Meshing is ``gsl eval``'s ``mesh`` (omega-core 0.1.2 or later): one indexed GLB, a node for each of the model's
-returns, a normal at every vertex from the field's gradient. A ``gsl`` that has no such question is said so, with
-what to do.
+Meshing is ``gsl eval``'s ``mesh``: one indexed GLB, a node for each of the model's returns, a normal at every
+vertex from the field's gradient.
 """
 
 from __future__ import annotations
@@ -291,14 +290,7 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
             try:
                 answer = _meshed(gsl, target, defs, depth, half, making)
             except omega_core.EvalError as error:
-                said = str(error)
-                if 'op "mesh"' in said and "one of" in said:
-                    findings.add("error", "gsl_cannot_mesh", f"this gsl's eval has no mesh ({gsl}): it is older "
-                                 "than the one cad gsl mesh needs", path=where,
-                                 hint="set CAD_GSL to the gsl of omega-core 0.1.2 or later; `cad gsl validate` meshes "
-                                      "with this one")
-                else:
-                    findings.add("error", "compile_failed", f"gsl refused the model: {said}", path=where)
+                findings.add("error", "compile_failed", f"gsl refused the model: {error}", path=where)
                 return refused()
             try:
                 triangles = read_glb(making)

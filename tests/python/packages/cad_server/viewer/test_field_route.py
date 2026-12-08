@@ -388,7 +388,7 @@ def _gsl_shades() -> bool:
     return False
 
 
-@unittest.skipUnless(_gsl_shades(), "needs a gsl whose eval has shader (omega-core 0.1.2 or later: set CAD_GSL)")
+@unittest.skipUnless(_gsl_shades(), "needs omega-core's gsl (cad[omega]: macOS and Linux)")
 class Shades(unittest.TestCase):
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -434,22 +434,6 @@ class Shades(unittest.TestCase):
         broken.write_text("@scene(40)\nreturn nothing_named_this(p);\n", encoding="utf-8")
         with self.assertRaisesRegex(ShaderRefused, r"\d+:\d+: undefined identifier: nothing_named_this"):
             fields.shader(broken, out)
-
-
-@unittest.skipUnless(HAS_OMEGA, "needs omega-core (cad[omega]: macOS and Linux)")
-class OlderGsl(unittest.TestCase):
-    def test_a_gsl_with_no_shader_is_refused_with_what_to_do(self) -> None:
-        import omega_core
-
-        from cad.omega import _shader
-
-        with tempfile.TemporaryDirectory() as folder, \
-                mock.patch.object(_shader, "_asked", side_effect=omega_core.EvalError(
-                    'op "shader": one of eval, extremum, certify, bounds, surface, volume, describe or render')):
-            model = Path(folder) / "ball.gsl"
-            model.write_text(BALL, encoding="utf-8")
-            with self.assertRaisesRegex(_shader.ShaderRefused, "CAD_GSL"):
-                _shader.payload(model, Path(folder))
 
 
 if __name__ == "__main__":

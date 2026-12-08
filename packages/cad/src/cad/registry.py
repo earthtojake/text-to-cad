@@ -473,9 +473,9 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                  "is, and a GSL model's own operations (`cad gsl validate`, `cad gsl mesh`) run it",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
-        probe=Probe("gsl", "0.1.1", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
+        probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
                                     "and Linux), which the cad command installs on first need (a script run with cad "
-                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.1.1 "
+                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.2.0 "
                                     "or newer", "CAD_GSL"),
         modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
         # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.

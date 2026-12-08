@@ -6,8 +6,8 @@ mesh is held to the field before anyone is handed it, and a mesh that passed is 
 model with the same values is never meshed twice.
 
 What reads a GLB and names a mesh's key is numpy and the standard library, tested everywhere. What runs ``gsl``
-needs one whose ``eval`` meshes (omega-core 0.1.2 or later; ``CAD_GSL`` names another than the extra's): those
-tests skip, by name, where the ``gsl`` found does not. Every model is written by the test into a temporary folder.
+needs omega-core's (``CAD_GSL`` names another than the extra's): those tests skip, by name, where the ``gsl``
+found does not. Every model is written by the test into a temporary folder.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ def _gsl_meshes() -> bool:
 
 
 MESHES = _gsl_meshes()
-NEEDS_MESH = "needs a gsl whose eval meshes (omega-core 0.1.2 or later: set CAD_GSL)"
+NEEDS_MESH = "needs omega-core's gsl (cad[omega]: macOS and Linux)"
 
 
 def write_glb(path: Path, bodies: list[tuple[np.ndarray, np.ndarray]]) -> Path:
@@ -130,7 +130,7 @@ class Key(unittest.TestCase):
     def key(self, **changed) -> str:
         from cad.omega._mesh import key
 
-        given = {"defs": "", "depth": None, "gsl": "gsl 0.1.3"} | changed
+        given = {"defs": "", "depth": None, "gsl": "gsl 0.2.0"} | changed
         return key(self.model, given["defs"], given["depth"], given["gsl"])
 
     def test_the_same_model_values_depth_and_gsl_have_one_key(self) -> None:
@@ -138,7 +138,7 @@ class Key(unittest.TestCase):
         self.assertRegex(self.key(), r"^[0-9a-f]{64}$")
 
     def test_the_values_the_depth_and_the_gsl_each_change_it(self) -> None:
-        keys = {self.key(), self.key(defs="r = 6;\n"), self.key(depth=7), self.key(gsl="gsl 0.1.4")}
+        keys = {self.key(), self.key(defs="r = 6;\n"), self.key(depth=7), self.key(gsl="gsl 0.2.1")}
         self.assertEqual(4, len(keys))
 
     def test_an_edit_of_the_model_or_of_a_file_it_reads_changes_it(self) -> None:
@@ -174,7 +174,7 @@ class Key(unittest.TestCase):
         moved.write_bytes(self.model.read_bytes())
         from cad.omega._mesh import key
 
-        self.assertEqual(self.key(), key(moved, "", None, "gsl 0.1.3"))
+        self.assertEqual(self.key(), key(moved, "", None, "gsl 0.2.0"))
 
 
 @unittest.skipUnless(MESHES, NEEDS_MESH)
@@ -303,26 +303,6 @@ class Mesh(unittest.TestCase):
         self.assertFalse(result.ok)
         self.assertEqual({"compile_failed"}, self.codes(result))
         self.assertIn("nothing_named_this", " ".join(finding.message for finding in result.findings))
-
-
-@unittest.skipUnless(HAS_OMEGA, "needs omega-core (cad[omega]: macOS and Linux)")
-class OlderGsl(unittest.TestCase):
-    def test_a_gsl_whose_eval_does_not_mesh_is_named_with_what_to_do(self) -> None:
-        import omega_core
-
-        from cad.gsl import mesh
-        from cad.omega import _mesh
-
-        with tempfile.TemporaryDirectory() as folder, \
-                mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(Path(folder) / "cache")}), \
-                mock.patch.object(_mesh, "_meshed", side_effect=omega_core.EvalError(
-                    'op "mesh": one of eval, extremum, certify, bounds, surface, volume, describe or render')):
-            model = Path(folder) / "ball.gsl"
-            model.write_text(BALL, encoding="utf-8")
-            result = mesh(model)
-        self.assertFalse(result.ok)
-        self.assertEqual(["gsl_cannot_mesh"], [finding.code for finding in result.findings])
-        self.assertIn("CAD_GSL", result.findings[0].hint or "")
 
 
 if __name__ == "__main__":
