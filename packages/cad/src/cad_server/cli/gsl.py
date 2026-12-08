@@ -1,4 +1,4 @@
-"""``cad gsl <operation>``: the GSL document type's commands (validate, mesh).
+"""``cad gsl <operation>``: the GSL document type's commands (validate, export, snapshot).
 
 The operations and their options are ``cad_server.cli.document_types``', from the registry
 (``cad.registry``); ``python -m cad_server.cli.gsl <operation> ...`` runs what the ``cad`` command does.

@@ -1,5 +1,5 @@
-"""``mesh``: a GSL model meshed on request into a GLB, judged before it is handed over, and kept, as ``cad gsl
-mesh FILE [OUT]`` does.
+"""``mesh``: a GSL model meshed on request into a GLB, judged before it is handed over, and kept: the one mesh
+``cad gsl validate`` judges, ``cad gsl export`` writes and ``cad gsl snapshot`` draws.
 
 A model is its field. What a person or an agent asks of it while it is being written -- how big, how heavy, how
 thin, what it looks like -- the field answers without a mesh (``cad run gsl eval``, ``cad run gsl render``), in
@@ -37,13 +37,13 @@ from typing import Any
 
 from cad.results import CheckResult
 
-__all__ = ["DEFAULT_DEPTH", "MESHES_KEPT", "bound", "digest", "key", "made_of", "mesh", "read_glb", "reads",
-           "statements"]
+__all__ = ["DEFAULT_DEPTH", "MESHES_KEPT", "body_names", "bound", "digest", "key", "made_of", "mesh", "read_glb",
+           "reads", "statements"]
 
 #: The octree depth ``gsl`` meshes at when none is named (its ``--subdivision``).
 DEFAULT_DEPTH = 9
 #: What a kept mesh is keyed with besides its inputs: raised when what is kept, or how it is judged, changes.
-_KEPT = 2
+_KEPT = 3
 #: How many meshes cad's cache keeps, the least recently used removed past them: a mesh is megabytes, made again
 #: on request (``cad cache clean`` removes them all).
 MESHES_KEPT = 32
@@ -203,9 +203,50 @@ def _declared(gsl: Path, target: Path) -> set[str]:
         return {name for name in session.document(target).describe().names if name != "return"}
 
 
+#: A name in a model's text, where it is no package's member and no call: ``gear1`` in ``rotateZ(gear1, a)``.
+_NAMED = re.compile(r"(?<![A-Za-z0-9_.])[A-Za-z_][A-Za-z0-9_]*(?![A-Za-z0-9_.(])")
+
+
+def body_names(returns: list[str], names: set[str] | frozenset[str]) -> list[str]:
+    """A short name for each of a model's returns, as gsl's ``describe`` gives them (their text): the return itself
+    where it is a name (``housing``), else the first of the model's top-level ``names`` it reads
+    (``transform.translate(gear1, [..])`` is ``gear1``), else ``body N``; one that repeats an earlier gets a
+    number (``pin 2``)."""
+    named: list[str] = []
+    for index, text in enumerate(returns):
+        text = str(text).strip()
+        found = next((match.group(0) for match in _NAMED.finditer(text) if match.group(0) in names), None)
+        base = name = found or f"body {index + 1}"
+        again = 2
+        while name in named:
+            name, again = f"{base} {again}", again + 1
+        named.append(name)
+    return named
+
+
+def _renamed(glb: Path, names: dict[str, str]) -> None:
+    """The nodes and meshes of the binary glTF at ``glb`` named again by ``names`` (old to new), in place; its
+    binary chunk untouched."""
+    import struct
+
+    data = glb.read_bytes()
+    (length,) = struct.unpack_from("<I", data, 12)
+    document = json.loads(data[20:20 + length])
+    for kind in ("nodes", "meshes"):
+        for item in document.get(kind) or ():
+            if item.get("name") in names:
+                item["name"] = names[item["name"]]
+    text = json.dumps(document, separators=(",", ":")).encode("utf-8")
+    text += b" " * (-len(text) % 4)
+    rest = data[20 + length:]
+    glb.write_bytes(data[:8] + struct.pack("<I", 20 + len(text) + len(rest)) + struct.pack("<I", len(text))
+                    + b"JSON" + text + rest)
+
+
 def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, out: Path) -> dict[str, Any]:
     """``gsl eval``'s ``mesh`` of ``target`` with ``defs`` over its ``@scene`` box, written to ``out``: its
-    answer (the bodies and what their triangles say). Raises ``omega_core.EvalError`` in gsl's words."""
+    answer (the bodies and what their triangles say), each body and its node in the GLB named short
+    (``body_names``). Raises ``omega_core.EvalError`` in gsl's words."""
     import omega_core
 
     request: dict[str, Any] = {"op": "mesh", "source": str(target), "out": str(out),
@@ -215,7 +256,14 @@ def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, 
     if depth:
         request["subdivision"] = int(depth)
     with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
-        return dict(session.request(request))
+        answer = dict(session.request(request))
+        described = session.document(target).describe()
+    returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
+    short = dict(zip(returns, body_names(returns, {name for name in described.names if name != "return"})))
+    _renamed(out, short)
+    answer["bodies"] = [dict(body, name=short.get(str(body.get("name")), body.get("name")))
+                        for body in answer.get("bodies") or ()]
+    return answer
 
 
 def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), depth: int | None = None,
@@ -370,7 +418,8 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
     measurements = dict(measurements, glb=str(written), cached=cached)
     low, high = measurements["bbox_min"], measurements["bbox_max"]
     size = " x ".join(f"{b - a:.4g}" for a, b in zip(low, high))
-    summary = (f"OK {where} -> {display_path(written)}: {measurements['triangles']} triangles, "
+    arrow = "" if out is None else f" -> {display_path(written)}"
+    summary = (f"OK {where}{arrow}: {measurements['triangles']} triangles, "
                f"{measurements['volume_mm3']:.6g} mm3, {size} mm, in @scene({2 * half:g})"
                + (" (kept from an earlier mesh)" if cached else ""))
     result = result_from_findings(target, findings.deduplicated(), strict=strict, summary=summary)

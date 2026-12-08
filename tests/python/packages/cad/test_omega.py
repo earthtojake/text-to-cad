@@ -9,10 +9,12 @@ absent. Every model is written by the test into a temporary folder.
 from __future__ import annotations
 
 import importlib.util
+import os
 import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
@@ -134,6 +136,10 @@ class Check(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        # validate keeps the mesh it judged, in a cache of the test's own.
+        cache = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.folder / "cache")})
+        cache.start()
+        self.addCleanup(cache.stop)
 
     def model(self, name: str, text: str) -> Path:
         path = self.folder / f"{name}.gsl"

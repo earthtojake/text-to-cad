@@ -38,7 +38,7 @@ TYPES = {
     "srdf": ("snapshot", "validate"),
     "kicad_pcb": ("export", "snapshot", "inspect", "drc"),
     "kicad_sch": ("export", "snapshot", "inspect", "erc"),
-    "gsl": ("validate", "mesh"),
+    "gsl": ("export", "snapshot", "validate"),
 }
 COMMANDS = ("serve", "status", "stop", "delete", "server", "mcp", "run", "requirement", "doctor", "cache", "setup",
             "viewer", "telemetry", "update", "plugin")

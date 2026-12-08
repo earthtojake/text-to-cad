@@ -1,4 +1,5 @@
-"""``cad gsl mesh``: a GSL model meshed on request, judged as ``cad gsl validate`` judges one, and kept.
+"""``cad gsl export`` and the one mesh behind it: a GSL model meshed on request, judged as ``cad gsl validate``
+judges one, and kept.
 
 A model is asked about through its field (``cad run gsl eval``, ``cad run gsl render``) and meshed only when a
 file is wanted. ``mesh`` is that step: omega's ``gsl eval`` meshes the model with the values given into a GLB, the
@@ -49,6 +50,16 @@ def _gsl_meshes() -> bool:
 
 MESHES = _gsl_meshes()
 NEEDS_MESH = "needs omega-core's gsl (cad[omega]: macOS and Linux)"
+
+
+TWO = ("@scene(60)\n@range(2.0, 10.0)\nr = 6.0;\nhousing = length(p - [-12.0, 0.0, 0.0]) - r;\n"
+       "pin = length(p - [12.0, 0.0, 0.0]) - 4.0;\nreturn housing, transform.translate(pin, [0.0, 0.0, 3.0]);\n")
+
+
+def glb_json(path: Path) -> dict:
+    """The JSON chunk of a binary glTF."""
+    data = path.read_bytes()
+    return json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
 
 
 def write_glb(path: Path, bodies: list[tuple[np.ndarray, np.ndarray]]) -> Path:
@@ -177,6 +188,28 @@ class Key(unittest.TestCase):
         self.assertEqual(self.key(), key(moved, "", None, "gsl 0.2.0"))
 
 
+class Names(unittest.TestCase):
+    def test_a_body_is_named_by_its_return_or_the_first_name_it_reads(self) -> None:
+        from cad.omega._mesh import body_names
+
+        names = {"gear1", "gear2", "angle", "pin"}
+        self.assertEqual(["gear1", "gear2", "body 3", "pin", "pin 2"], body_names(
+            ["gear1", "transform.translate(transform.rotateZ(gear2, angle), [30, 0, 0])", "sphere(4)", "pin",
+             "transform.translate(pin, [0, 0, 3])"], names))
+
+    def test_a_glb_s_nodes_and_meshes_are_named_again_and_its_triangles_kept(self) -> None:
+        from cad.omega._mesh import _renamed, read_glb
+
+        with tempfile.TemporaryDirectory() as folder:
+            glb = write_glb(Path(folder) / "two.glb", [(np.eye(3), [[0, 1, 2]]), (np.eye(3) * 2, [[0, 1, 2]])])
+            before = read_glb(glb)
+            names = {node.get("name"): f"renamed {index}" for index, node in enumerate(glb_json(glb)["nodes"])}
+            _renamed(glb, names)
+            self.assertEqual(sorted(names.values()), sorted(node["name"] for node in glb_json(glb)["nodes"]))
+            np.testing.assert_array_equal(before, read_glb(glb))
+            self.assertEqual(glb.stat().st_size, struct.unpack_from("<I", glb.read_bytes(), 8)[0])
+
+
 class Bound(unittest.TestCase):
     def test_the_entries_used_last_are_kept_and_the_rest_removed(self) -> None:
         from cad.omega._mesh import bound
@@ -213,7 +246,7 @@ class Mesh(unittest.TestCase):
         return {finding.code for finding in result.findings if finding.severity == "error"}
 
     def test_a_sound_part_is_written_as_a_glb_whose_volume_is_the_field_s(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
         from cad.omega._check import measure
         from cad.omega._mesh import read_glb
 
@@ -233,7 +266,7 @@ class Mesh(unittest.TestCase):
         self.assertEqual((0, 0), (written["open_edges"], written["non_manifold_edges"]))
 
     def test_a_value_given_moves_the_part_and_the_volume_it_is_held_to(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
 
         result = mesh(self.model("ball", BALL), self.folder / "big.glb", define=("r=12",), depth=6)
         self.assertTrue(result.ok, result.findings)
@@ -246,7 +279,7 @@ class Mesh(unittest.TestCase):
     def test_a_mesh_that_cannot_be_written_whole_leaves_nothing_where_it_was_asked_for(self) -> None:
         import shutil
 
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
 
         model, out = self.model("ball", BALL), self.folder / "made" / "ball.glb"
 
@@ -260,16 +293,63 @@ class Mesh(unittest.TestCase):
         self.assertTrue(mesh(model, out, depth=6).ok)
         self.assertEqual([path.name for path in out.parent.iterdir()], ["ball.glb"])
 
-    def test_a_mesh_is_written_as_a_glb_and_no_other_name(self) -> None:
-        from cad.gsl import mesh
+    def test_an_export_writes_the_format_its_suffix_names_and_refuses_one_it_does_not_write(self) -> None:
+        from cad.gsl import export
+        from cad.omega._mesh import read_glb
 
-        result = mesh(self.model("ball", BALL), self.folder / "ball.stl", depth=6)
-        self.assertFalse(result.ok)
-        self.assertIn("cad glb export", " ".join(finding.message for finding in result.findings))
-        self.assertFalse((self.folder / "ball.stl").exists())
+        out = self.folder / "made" / "ball.glb"
+        result = export(self.model("ball", BALL), out, depth=6)
+        self.assertTrue(result.ok, result.findings)
+        self.assertRegex(result.summary, r"^OK .*ball\.gsl -> .*ball\.glb: ")
+        self.assertEqual(len(read_glb(out)), result.measurements["triangles"])
+        refused = export(self.model("ball", BALL), self.folder / "ball.obj", depth=6)
+        self.assertFalse(refused.ok)
+        self.assertIn(".glb, .stl, .3mf", " ".join(finding.message for finding in refused.findings))
+        self.assertFalse((self.folder / "ball.obj").exists())
+
+    def test_validate_judges_the_mesh_export_writes_a_body_for_each_return_named_short(self) -> None:
+        from cad.gsl import export, validate
+        from cad.omega import _mesh
+
+        model = self.model("two", TWO)
+        judged = validate(model, depth=6)
+        self.assertTrue(judged.ok, judged.findings)
+        self.assertRegex(judged.summary, r"^OK .*two\.gsl: \d+ triangles")
+        self.assertEqual(["housing", "pin"], [body["name"] for body in judged.measurements["bodies"]])
+        with mock.patch.object(_mesh, "_meshed", side_effect=AssertionError("meshed again")):
+            written = export(model, self.folder / "two.glb", depth=6)
+        self.assertTrue(written.measurements["cached"], "export writes the very mesh validate judged")
+        self.assertEqual(["omega", "housing", "pin"], [node.get("name") for node in glb_json(self.folder / "two.glb")["nodes"]])
+
+    def test_a_snapshot_draws_the_checked_mesh_as_a_glb_named_for_the_model_and_a_failed_one_nothing(self) -> None:
+        import contextlib
+        import io
+
+        from cad_server.cli import document_types
+        from cad_server.engine import cli as engine_cli
+
+        drawn = []
+
+        def answered(_runner, args, _prog) -> int:
+            drawn.append((Path(args.document).name, Path(args.document).read_bytes()[:4], args.out, args.display))
+            return 0
+
+        model = self.model("ball", BALL)
+        with mock.patch.object(engine_cli, "answered", answered):
+            self.assertEqual(0, document_types.OPERATIONS[("gsl", "snapshot")](
+                [str(model), str(self.folder / "ball.png"), "--depth", "6", "--define", "r=6", "--display", "xray"],
+                "cad gsl snapshot"))
+            said = io.StringIO()
+            with contextlib.redirect_stdout(said), contextlib.redirect_stderr(said):
+                status = document_types.OPERATIONS[("gsl", "snapshot")](
+                    [str(model), str(self.folder / "big.png"), "--depth", "6", "--define", "r=25"], "cad gsl snapshot")
+        self.assertEqual([("ball.glb", b"glTF", str(self.folder / "ball.png"), "xray")], drawn)
+        self.assertNotEqual(0, status)
+        self.assertIn("cut_off", said.getvalue())
+        self.assertFalse((self.folder / "big.png").exists())
 
     def test_the_same_model_and_values_are_meshed_once(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
         from cad.omega import _mesh
 
         model = self.model("ball", BALL)
@@ -287,7 +367,7 @@ class Mesh(unittest.TestCase):
         self.assertFalse(mesh(model, depth=6).measurements["cached"])
 
     def test_with_no_file_named_the_mesh_is_where_it_is_kept(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
 
         result = mesh(self.model("ball", BALL), depth=6)
         self.assertTrue(result.ok, result.findings)
@@ -296,7 +376,7 @@ class Mesh(unittest.TestCase):
         self.assertEqual(self.folder / "cache" / "omega", kept.parent)
 
     def test_a_part_that_leaves_its_scene_is_refused_and_nothing_is_written_or_kept(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
 
         out = self.folder / "cut.glb"
         model = self.model("ball", "@scene(40)\nr = 8.0;\nball = length(p) - r;\nreturn ball;\n")
@@ -309,7 +389,7 @@ class Mesh(unittest.TestCase):
         self.assertFalse(mesh(model, out, define=("r=25",), depth=6).ok)
 
     def test_a_value_outside_a_name_s_range_is_not_gsl_s_to_refuse_and_the_mesh_it_makes_is_judged(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
 
         # `@range` is the slider's form: gsl refused a value by `.min` and `.max` alone, which omega-core 0.2.0 removed.
         result = mesh(self.model("ball", BALL), define=("r=25",), depth=6)
@@ -318,7 +398,7 @@ class Mesh(unittest.TestCase):
         self.assertIn("cut_off", self.codes(result))
 
     def test_a_model_without_scene_and_a_value_that_is_no_number_are_refused_before_gsl_runs(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
         from cad.omega import _mesh
 
         with mock.patch.object(_mesh, "_meshed", side_effect=AssertionError("gsl ran")):
@@ -328,7 +408,7 @@ class Mesh(unittest.TestCase):
             self.assertEqual({"bad_define"}, self.codes(bad))
 
     def test_a_value_for_a_name_the_model_does_not_declare_is_refused_with_the_names_it_does(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
         from cad.omega import _mesh
 
         with mock.patch.object(_mesh, "_meshed", side_effect=AssertionError("gsl meshed")):
@@ -339,7 +419,7 @@ class Mesh(unittest.TestCase):
         self.assertIn("ball, r", message)
 
     def test_a_model_gsl_refuses_is_said_in_gsl_s_words(self) -> None:
-        from cad.gsl import mesh
+        from cad.omega._mesh import mesh
 
         result = mesh(self.model("broken", "@scene(40)\nreturn nothing_named_this(p);\n"))
         self.assertFalse(result.ok)

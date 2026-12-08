@@ -43,8 +43,7 @@ __all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPE
 
 #: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
 #: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
-OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate",
-              "mesh")
+OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate")
 #: What an integration does to its tool's own files, which are no document type (files we check or write and
 #: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
@@ -384,9 +383,10 @@ _TYPES = (
         (Operation("validate", "mesh it with gsl and check the mesh against the field: it compiles, it is closed and "
                                "manifold, it points outward, it stops short of the @scene box, and its volume is "
                                "the field's", "omega"),
-         Operation("mesh", "write it as a GLB, with values for its names, once a mesh is wanted: the mesh is checked "
-                           "against the field as validate does before it is written, and kept, so the same model and "
-                           "values are meshed once", "omega"))),
+         Operation("export", "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate "
+                             "checks, written only once it has passed, and kept, so the same model and values are "
+                             "meshed once", "omega"),
+         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"))),
 )
 
 #: Every document type, by id, in the table's order.
@@ -470,7 +470,7 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
     "omega": Integration(
         "omega", "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit "
                  "(signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it "
-                 "is, and a GSL model's own operations (`cad gsl validate`, `cad gsl mesh`) run it",
+                 "is, and a GSL model's own operations (`cad gsl validate`, `export`, `snapshot`) run it",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
         probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
