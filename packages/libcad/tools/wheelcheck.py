@@ -13,7 +13,7 @@ macOS library is built for macOS 11.0 (MACOS_DEPLOYMENT_TARGET, scripts/occt-con
 platform's own tools: readelf and nm (ELF), otool, nm and codesign (Mach-O), objdump (PE).
 
 ``wheel``: the wheel is cad's at its release (VERSION) and a platform's, it carries that very library (by its SHA-256)
-and no other, OCCT's licence texts and the notice, no page module (that ships in _static), and the digest of this tree's core
+and no other, OCCT's licence texts and the notice, no WebAssembly module, and the digest of this tree's core
 sources; its metadata requires no libcad; a manylinux wheel is one auditwheel (on PATH) finds consistent with its tag.
 
 ``install``: the wheel, on its own platform, installed by pip into a fresh environment of the Python that runs this,
@@ -23,7 +23,7 @@ answers and ``cad inspect`` reads FILE, an .xbf an engine wrote. What Publish Re
 before anything is uploaded, and what cad wheels asks of the wheel it builds.
 
 ``compare``: REF_DIR and OUT_DIR each hold xbf/ and step/, tools/smoke.py's folders of the same documents. Each is held
-by tools/compare.py, the bars the modules are held to: an .xbf's answers by the parity bar, a STEP's with --libm
+by tools/compare.py, the bars two builds of the core are held to: an .xbf's answers by the parity bar, a STEP's with --libm
 (the two platforms' C maths libraries may round OCCT's STEP transfer apart in a last bit: a part's shape bytes
 counted, not failed). Beside that verdict, the largest relative difference of any number two answers hold at the same
 place (the structure's, the elements' and measures' JSON; a mesh's node positions and normals where the two
@@ -63,7 +63,7 @@ ALLOWED = {
            r"api-ms-win-core-[\w-]+\.dll", r"bcrypt\.dll"],
 }
 NAMES = {"elf": "libcad.so", "macho": "libcad.dylib", "pe": "libcad.dll"}
-# OCCT's licence texts, and the notice that the modules use OCCT, which go wherever the modules go (licenses/).
+# OCCT's licence texts, and the notice that the library uses OCCT, which go wherever the library goes (licenses/).
 LICENCES = ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt")
 
 
@@ -158,8 +158,8 @@ def wheel(path: Path, built: dict | None) -> dict:
         missing = [text for text in LICENCES if f"cad/_libcad/licenses/{text}" not in names]
         if missing:
             wrong.append(f"cad/_libcad/licenses lacks {missing}")
-        if any(name.startswith("cad/_libcad/modules/") for name in names):
-            wrong.append("carries cad/_libcad/modules: the page's module ships with the page's build alone (cad/_static)")
+        if any(name.endswith(".wasm") for name in names):
+            wrong.append("carries a WebAssembly module: no page reads one")
         # The digest of the core's sources it was built from (scripts/sources.py): the tree's, which built it.
         record["sources"] = archive.read("cad/_libcad/SOURCES").decode().strip() if "cad/_libcad/SOURCES" in names else None
         if record["sources"] != sources.digest():
@@ -237,8 +237,8 @@ def install(path: Path, document: Path) -> dict:
 # A STEP export written on another platform: the same text, every number within STEP_APART of the reference's,
 # relative to the larger of the two and 1 (a length in mm, a direction's component), as compare.py holds a
 # structure's numbers. The C maths libraries round OCCT's STEP writer apart in a last bit now and then (measured: a
-# coordinate of about 1e-14 mm, 8.9e-16 apart); compare.py holds the modules' STEP byte for byte, their maths being
-# the same everywhere.
+# coordinate of about 1e-14 mm, 8.9e-16 apart); compare.py holds a STEP byte for byte, unless
+# told --libm.
 STEP_APART = 1e-12
 NUMBER = rb"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?"
 

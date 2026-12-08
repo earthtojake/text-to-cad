@@ -224,7 +224,7 @@ class PublishGate(unittest.TestCase):
         self.assertIn('if [ "$found" != "$wanted" ]; then', script)
         # Each wheel that ships carries the runtime the bundle built, by its own listing.
         for path in ("cad/_static/viewer/index.html", "cad/_static/mcp/shell.html", "cad/_static/mcp/app.js",
-                     "cad/_static/viewer/libcad/manifest.json", "cad/_libcad/licenses/LICENSE_LGPL_21.txt"):
+                     "cad/_libcad/licenses/LICENSE_LGPL_21.txt"):
             self.assertIn(f'"{path}",', script.split("== the runtime in each of cad's wheels", 1)[1])
         install = publish.split("- name: Install the built wheels and exercise them\n", 1)[1].split("\n      - name: ", 1)[0]
         self.assertIn("dist/cad-[0-9]*-manylinux_2_28_x86_64.whl", install)

@@ -8,8 +8,7 @@
         scripts/library.sh left in its dist/ for this system), OCCT's licence texts and the notice in licenses/, and
         the digest of the core's sources (scripts/sources.py) as SOURCES -- then built (`python -m build --wheel`,
         else `uv build --wheel`, else `pip wheel`) and tagged py3-none-TAG (a manylinux tag the library's build holds
-        to, say), else this machine's platform. The page's module goes in with the page's build (_static/viewer/libcad,
-        scripts/bundle/bundle.sh). The source tree is never written. Prints the wheel.
+        to, say), else this machine's platform. The source tree is never written. Prints the wheel.
     wheel_contents.py build OUT --cores DIR
         cad's wheel for each platform a release ships, into OUT: one for each folder DIR holds, as Publish Release's
         core job hands a platform's over (cad-core-<target>: that platform's native library, and `platform`, a

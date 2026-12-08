@@ -1,8 +1,7 @@
 """libcad: what is read from a kernel file (an .xbf, a STEP) or a drawing (a DXF), answered by one C++ core on OCCT.
 
-The same source (packages/libcad) is built twice: natively, as the library this package loads with ctypes
-(``open``), and into the WebAssembly module the viewer's page runs, which ships with the page's build
-(``cad/_static/viewer/libcad/``). cad's wheel carries the library, built from the same core as this loader, beside it
+The source (packages/libcad) is built natively, as the library this package loads with ctypes (``open``). cad's
+wheel carries the library, built from the same core as this loader, beside it
 (``library``); a checkout reads what packages/libcad's scripts built into its ``dist/``. Bytes in, bytes out: a document's structure and a part's facts are
 JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here parses them.
 
