@@ -119,10 +119,10 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
   then a failed update's), Display, Preview, the host's actions (the "Not live" mark, below), then, outermost, the
   update button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the
   search and Import), so the update button is always the navbar's top-right corner.
-- **"Not live"** (`NotLiveMark.jsx`): while the page does not hear its backend (the web page's stream lost), the
+- **"Not live"** (`NotLiveMark.jsx`): while the page does not hear its backend (the web page's socket lost), the
   words "Not live" in the row's muted text, among the host's actions, over a file and over the home; no icon, no
   colour, nothing to press, and a hint that says changes to files show again once CAD is back. It goes by itself when
-  the stream is back, and the page catches up on what changed meanwhile. Everything on screen stays and keeps working.
+  the socket is back, and the page catches up on what changed meanwhile. Everything on screen stays and keeps working.
   Why: the page reads and draws files itself, so a backend gone takes nothing off screen; the navbar is the one bar
   over every page, so the mark is where a person finds it again, and never over the model. An update's restart is the
   update button's to say: no mark meanwhile.

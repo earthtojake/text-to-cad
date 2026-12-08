@@ -126,7 +126,7 @@ generation (its structure's `version`, which a check of it compares; a page read
 `.xbf` instead, as of any file) is a token of its build's own: a rebuild is a new generation, and no generation is a counter that
 a restart starts again. A document is what its last run made: a run of the same revision in the worker
 that holds the last build (nothing ran, or it ran to the same bytes) keeps its generation and leaves its `.xbf`
-as it was, so no page's stream says it, and an export of the revision it shows still writes it. After a restart a run says
+as it was, so no page's socket says it, and an export of the revision it shows still writes it. After a restart a run says
 no delta against the build before: the facts it compares are memory's.
 
 **The store.** A model's store is its `.xbf`; the viewer service keeps no copy of it. Its cache folder (`places.cache_dir`:
@@ -161,7 +161,7 @@ built itself: no body runs or is replayed. A model taken writes its other declar
 of the document it took (**Exports**): each translated, compared with the file, and written only where it differs
 or is missing, so a declared file someone deleted or edited is written again from the document with nothing run.
 A verb given an `.xbf`'s path reads the file in the command's own process; a page given it serves the file, as it
-serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's stream**), and it names no model --
+serves any file, and shows the model's parameters while a live worker holds it: its version is the file's, the page reads the file again when its bytes change (**The page's events**), and it names no model --
 no worker kept warm; `made_by` is the file's own record (`provenance`), whatever holds it.
 
 An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they

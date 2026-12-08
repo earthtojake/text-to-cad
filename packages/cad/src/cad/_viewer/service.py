@@ -1101,10 +1101,10 @@ def _exposure(server: Any) -> str:
 
 
 def _visible(server: Any) -> int:
-    """How many pages the service serves are in view now: the browser pages' event streams open on it
-    (``watcher.Watcher.pages``). A page holds its stream while it is shown alone, and closes it as it is hidden
-    (``@cad/core``'s ``createEventStream``), so an open stream is a page that says it is in view; one closed, hidden
-    or dropped -- a tab closed, a browser gone, a computer asleep -- is seen by the service itself, as its stream ends.
+    """How many pages the service serves are in view now: the browser pages' event sockets open on it
+    (``watcher.Watcher.pages``). A page holds its socket while it is shown alone, and closes it as it is hidden
+    (``@cad/core``'s ``createEventSocket``), so an open socket is a page that says it is in view; one closed, hidden
+    or dropped -- a tab closed, a browser gone, a computer asleep -- is seen by the service itself, as its socket ends.
     What cad's own update waits on before it restarts the service (``auto_update_helper.quiet``)."""
     watcher = getattr(server, "watcher", None) if server is not None else None
     return int(getattr(watcher, "pages", 0) or 0)

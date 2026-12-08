@@ -1,9 +1,11 @@
 // The engine's document routes as a browser suite's fixture server answers them (`docs/wire-format.md` of cad's
-// engine, "The document routes and the event stream"), for the documents it holds: a document's read by its path or
+// engine, "The document routes and the event socket"), for the documents it holds: a document's read by its path or
 // its id (`GET /api/documents?path=`, `GET /api/documents/<id>`), its file's bytes at their version
-// (`GET /api/documents/<id>/file?name=`, `x-cad-version`), and the page's event stream (`GET /api/events?doc=`), whose
-// first events are each document's state and which says each document's new version as the suite writes one
-// (`changed`). A route under any prefix (a pane's `/one`) is answered alike.
+// (`GET /api/documents/<id>/file?name=`, `x-cad-version`), and the page's event socket (`GET /api/events`, upgraded:
+// `upgrade`, which the suite's server hands its `upgrade` event), whose first batch for what the page says it watches
+// is each document's state and which says each document's new version as the suite writes one (`changed`). A route
+// under any prefix (a pane's `/one`) is answered alike.
+import { acceptEventSocket } from './eventSocket.mjs';
 
 const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'original'], step: ['step', 'stl', 'threemf', 'glb', 'dxf', 'xbf'], dxf: [],
   glb: ['stl', 'threemf'], stl: ['threemf', 'glb'], '3mf': ['stl', 'glb'],
@@ -19,6 +21,7 @@ const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'o
  *   (`files`: its name, its own first, its version and its bytes) and what its reader needs beside them (`facts`).
  */
 export function documentRoutes(documents) {
+  // The page's event sockets open, each with the documents it last said it watches.
   const streams = new Set();
   const kindOf = document => document.kind || document.path.split('.').pop().toLowerCase().replace('stp', 'step');
   const nameOf = document => document.path.split('/').pop();
@@ -32,7 +35,9 @@ export function documentRoutes(documents) {
     ...(document.facts ? { facts: document.facts() } : {}),
     ...(document.parameters ? { parameters: document.parameters() } : {}) });
   const json = (response, status, body) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
-  const say = (response, document) => response.write(`event: document\ndata: ${JSON.stringify({ id: document.id, version: versionOf(document), files: read(document).files })}\n\n`);
+  const eventOf = document => ({ event: 'document', data: { id: document.id, version: versionOf(document), files: read(document).files } });
+  let said = 0;
+  const say = (socket, events) => socket.send({ events, cursor: `c${++said}` });
   return {
     /** Whether the request was one of these routes, answered. */
     answer(request, response, url) {
@@ -40,12 +45,7 @@ export function documentRoutes(documents) {
       if (at < 0 || request.method !== 'GET') return false;
       const rest = url.pathname.slice(at);
       if (rest === '/api/events') {
-        const watched = url.searchParams.getAll('doc');
-        response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
-        const stream = { response, watched };
-        streams.add(stream);
-        request.on('close', () => streams.delete(stream));
-        for (const document of documents) if (watched.includes(document.id)) say(response, document);
+        json(response, 426, { error: "the viewer's events are a WebSocket: GET /api/events, upgraded", hint: 'open it as a WebSocket' });
         return true;
       }
       if (rest === '/api/documents') {
@@ -72,15 +72,27 @@ export function documentRoutes(documents) {
       }
       return false;
     },
-    /** Say a document's version now to every stream that watches it (a build wrote it again). */
-    changed(id) {
-      for (const { response, watched } of streams) {
-        if (!watched.includes(id)) continue;
-        const document = documents.find(each => each.id === id);
-        if (document) say(response, document);
-      }
+    /** A page's event socket (the server's `upgrade` event): each watch it says answered with what it names now. */
+    upgrade(request, socket, head) {
+      const url = new URL(request.url, 'http://test');
+      if (!url.pathname.endsWith('/api/events')) { socket.destroy(); return; }
+      const stream = { socket: null, watched: [] };
+      stream.socket = acceptEventSocket(request, socket, head, (message) => {
+        if (message?.keepalive) { say(stream.socket, []); return; }
+        stream.watched = [...(message?.watch?.documents ?? [])];
+        say(stream.socket, documents.filter(document => stream.watched.includes(document.id)).map(eventOf));
+      });
+      if (!stream.socket) { socket.destroy(); return; }
+      streams.add(stream);
+      stream.socket.onClose(() => streams.delete(stream));
     },
-    /** Every stream ended (the server closing). */
-    close() { for (const { response } of streams) response.end(); streams.clear(); },
+    /** Say a document's version now to every socket that watches it (a build wrote it again). */
+    changed(id) {
+      const document = documents.find(each => each.id === id);
+      if (!document) return;
+      for (const stream of streams) if (stream.watched.includes(id)) say(stream.socket, [eventOf(document)]);
+    },
+    /** Every socket closed (the server closing). */
+    close() { for (const stream of streams) stream.socket.close(); streams.clear(); },
   };
 }

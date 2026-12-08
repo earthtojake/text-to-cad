@@ -1353,21 +1353,31 @@ class Commands:
 
 
 class Shown:
-    """A viewer page in view: its event stream (``GET /api/events``) held open on the computer's port with the page
-    token, as a page holds it while shown, until ``hide`` closes it, as a page hidden does."""
+    """A viewer page in view: its event socket (``GET /api/events``, upgraded to a WebSocket) held open on the
+    computer's port with the page token, saying it watches Recents, as a page holds it while shown, until ``hide``
+    closes it, as a page hidden does."""
 
     def __init__(self, box: Box) -> None:
+        import base64
+        import os as _os
+
+        key = base64.b64encode(_os.urandom(16)).decode()
         self.socket = socket.create_connection(("127.0.0.1", box.port), timeout=SECONDS)
-        self.socket.sendall(f"GET /api/events?home=recents HTTP/1.1\r\nHost: 127.0.0.1:{box.port}\r\n"
+        self.socket.sendall(f"GET /api/events HTTP/1.1\r\nHost: 127.0.0.1:{box.port}\r\nUpgrade: websocket\r\n"
+                            f"Connection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n"
                             f"Authorization: Bearer {box.token}\r\n\r\n".encode())
         head = b""
         while b"\r\n\r\n" not in head:
             chunk = self.socket.recv(4096)
             if not chunk:
-                raise Failed(f"{box.label}: the page's event stream was refused")
+                raise Failed(f"{box.label}: the page's event socket was refused")
             head += chunk
-        if not head.startswith(b"HTTP/1.1 200"):
-            raise Failed(f"{box.label}: the page's event stream: {head[:200]!r}")
+        if not head.startswith(b"HTTP/1.1 101"):
+            raise Failed(f"{box.label}: the page's event socket: {head[:200]!r}")
+        # What it watches, one masked text frame, as a browser sends it.
+        said = json.dumps({"watch": {"documents": [], "places": ["recents"]}, "cursor": None}).encode()
+        mask = _os.urandom(4)
+        self.socket.sendall(bytes([0x81, 0x80 | len(said)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(said)))
 
     def hide(self) -> None:
         self.socket.close()

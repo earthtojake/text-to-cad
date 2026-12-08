@@ -1,4 +1,4 @@
-"""The HTTP contract: both browser gates, the API's routes (``/api``), the event stream (``watcher.py``), the SPA, and
+"""The HTTP contract: both browser gates, the API's routes (``/api``), the event socket (``watcher.py``), the SPA, and
 the hand-over to an earlier release's open page (``HANDOVER_ROUTE``).
 
 The API has no version number: the page, the CAD app and the viewer service are one release's, and ship together. The one
@@ -268,10 +268,9 @@ _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 # What a document's routes under /api are, said with a 404 among them.
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
                   "POST .../preview")
-# How often an event stream with nothing to say sends a comment (``_events``), and how often, meanwhile, it looks
-# whether its page has left.
+# How long an event socket with nothing to say waits before it pings its page (``_event_socket``): well inside the
+# minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
-_STREAM_LOOK = 0.5
 # How long an event socket waits for a change before it looks whether its page said something.
 _SOCKET_LOOK = 0.25
 # What a page may say on its event socket (``CadApp._event_socket``), and what it may watch.
@@ -847,7 +846,7 @@ class CadApp:
         return {"release": _release(), "instance": INSTANCE, "identityToken": self.identity_token}
 
     def server_read(self) -> dict:
-        """``GET /api/server``: who this viewer service is -- the facts its event stream says (``engine_facts``:
+        """``GET /api/server``: who this viewer service is -- the facts its event socket says (``engine_facts``:
         ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
         (``platform``: darwin, win32 or linux) -- and what it does here for whoever asks (``capabilities``)."""
         return {**self.engine_facts(), "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
@@ -976,7 +975,7 @@ class CadApp:
         if "notices" in payload:
             notices.dismiss(payload["notices"])
         answer = self.settings(share)
-        self.watcher.refresh()  # every page's stream says the settings as they are now
+        self.watcher.refresh()  # every page's socket says the settings as they are now
         return answer
 
     @staticmethod
@@ -1223,16 +1222,19 @@ class CadApp:
         self._limit(request, derived.KINDS[kind])
         send_json(response, 200, {"kept": store.put(kind, request.query.get("id"), request.body())})
 
-    # --- the event stream: /api/events ---------------------------------------------------
+    # --- the event socket: /api/events ---------------------------------------------------
 
     def _events(self, request, response) -> None:
-        """``GET /api/events``: one page's events, over the WebSocket the request upgrades to (``_event_socket``), or,
-        asked without an upgrade, as an event stream (``_event_stream``)."""
+        """``GET /api/events``: one page's events, over the WebSocket the request upgrades to (``_event_socket``).
+        Asked without an upgrade it is a 426 that says so (``Upgrade: websocket``): the viewer holds no event stream
+        of another kind."""
         from . import websocket
 
-        if websocket.asks_upgrade(request):
-            return self._event_socket(request, response)
-        return self._event_stream(request, response)
+        if not websocket.asks_upgrade(request):
+            raise ApiError(426, "the viewer's events are a WebSocket: GET /api/events, upgraded",
+                           "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the viewer must pass "
+                           "the upgrade on", [("upgrade", "websocket"), ("connection", "Upgrade")])
+        return self._event_socket(request, response)
 
     def _event_socket(self, request, response) -> None:
         """``GET /api/events``, upgraded to a WebSocket (``websocket.py``): one page's event socket. Its messages are
@@ -1273,50 +1275,8 @@ class CadApp:
             return
         _EventSocket(self, socket).serve()
 
-    def _event_stream(self, request, response) -> None:
-        """``GET /api/events?doc=<id>&doc=<id>&home=<place>``: one page's event stream
-        (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the viewer service (``engine``), each
-        document's files (``document``) and its build where one is under way or failed (``build``), each place of the
-        home's revision (``home``), the settings (``settings``) -- then each change as it comes, and a comment every
-        ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves, the viewer service stops or the page token
-        it was admitted under is replaced (``Response.stands``); a page that
-        connects again reads the current state again. Its documents are watched while it is open (law 18). A name it
-        cannot watch -- an id that is no document's, a place that is none, an export job (``export=<job>``, which an
-        earlier release's page names: the viewer runs none) -- is left out and said, one ``refused`` event each
-        (``{"kind": "document" | "place" | "export", "name", "error"}``, as a sync says it), and the rest stand; only an
-        address that names something else than ``doc``, ``home`` and ``export`` is a 400 -- and ``token``, the credential
-        every route takes (a printed link's), which the gate has read."""
-        unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export", "token")})
-        if unknown:
-            raise ApiError(400, f"an event stream names doc, home and export, not {', '.join(unknown)}",
-                           "name documents by doc=<id>, places by home=<place>, export jobs by export=<job>")
-        refused: list = []
-        documents, places, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"),
-                                                  request.query.get_all("export"), refused)
-        if not response.streams:
-            raise ApiError(400, "an event stream needs a connection of its own", "read the documents' routes instead")
-        with self.watcher.subscribe(self, documents, places, page=self.page) as subscription:
-            stream = response.events()
-            events, cursor = subscription.since(None)
-            events[1:1] = [*fixed, *(("refused", item) for item in refused)]
-            beat = time.monotonic()
-            while not stream.gone:
-                for name, data in events:
-                    if not stream.send(name, data):
-                        return
-                if events:
-                    beat = time.monotonic()
-                elif time.monotonic() - beat >= HEARTBEAT_SECONDS:
-                    if not stream.comment():
-                        return
-                    beat = time.monotonic()
-                if not subscription.wait(cursor, max(0.0, min(_STREAM_LOOK, beat + HEARTBEAT_SECONDS - time.monotonic()))) \
-                        or stream.left():
-                    return
-                events, cursor = subscription.since(cursor)
-
     def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list]:
-        """What a stream or a caller without one names (``_events``, ``events_since``): each document by id, with its
+        """What a socket or a caller without one names (``_event_socket``, ``events_since``): each document by id, with its
         file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
         (``home.parse_place``); and a preview's ``document`` event each, what it is now (a preview never changes). A
         name that is none of these -- an id that is no document id, a place that is none, any export job (an earlier
@@ -1358,8 +1318,8 @@ class CadApp:
         return documents, checked, fixed
 
     def events_since(self, idents, places, exports, cursor: str | None) -> dict:
-        """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents``, the
-        ``places`` of the home are now (``cursor`` None: the stream's first events), else what changed of them since
+        """The events a caller that holds no socket reads (the CAD app's sync): what the documents ``idents``, the
+        ``places`` of the home are now (``cursor`` None: a socket's first events), else what changed of them since
         ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next, opaque (one of another
         engine, or given for other documents or places, reads as none). A name that is none of these, and every export
         job ``exports`` names (an earlier page's: the viewer runs none), is left out, the rest answered, and said in
@@ -1387,7 +1347,7 @@ class CadApp:
             return self._watcher
 
     def engine_facts(self) -> dict:
-        """What a page's event stream says of the viewer service (``engine``), as ``GET /api/server`` and the update button's
+        """What a page's event socket says of the viewer service (``engine``), as ``GET /api/server`` and the update button's
         route (``POST /api/local/update``) say them: this start of it (``instance``: a page that sees another one is
         served by a viewer service that restarted), the code and client it runs (``identityToken``), its ``release`` (a page
         that followed an update reloads once it is another), what the update button shows (``update``:
@@ -1443,7 +1403,7 @@ class CadApp:
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
         entry, made where it had none, and counted), ``picture`` (``png``) and ``count`` (``parts``), each with the
         ``version`` of the file it was read at (its state token, its bytes' ``x-cad-version``) and kept only while the
-        file is that version. A file that is gone is unstarred all the same. Every page's stream says each place as it
+        file is that version. A file that is gone is unstarred all the same. Every page's socket says each place as it
         is now, at once."""
         from cad._state.library import reaching
         from cad._state.folder import file_version
@@ -1494,7 +1454,7 @@ class CadApp:
                     self.analytics.opened_document(ident)
                 else:
                     self.analytics.opened(path)
-        self.watcher.refresh_home()  # every page's stream says its place as it is now
+        self.watcher.refresh_home()  # every page's socket says its place as it is now
         entry = self.library.read()["files"].get(ident) or {}
         reached = reaching(entry.get("reached"), path) or self._reached_by.get(ident)
         return {"row": row_of(self, ident, path, entry=entry, reached=reached)[0]}
@@ -1558,7 +1518,7 @@ class CadApp:
             raise ApiError(404, f"no folder at {payload['path']}", "name a folder that exists, by its absolute path") from None
         except Refused as refusal:
             raise ApiError(400, str(refusal), refusal.hint) from None
-        self.watcher.refresh_home()  # every page's stream says its place as it is now
+        self.watcher.refresh_home()  # every page's socket says its place as it is now
         send_json(response, 201 if made else 200, {"project": public(record), "made": made})
 
     def _remove_project(self, response, ident) -> None:
@@ -1569,7 +1529,7 @@ class CadApp:
 
         if not self.projects.remove(ident):
             raise ApiError(404, f"no project {ident}", "GET /api/home?place=projects lists the projects")
-        self.watcher.refresh_home()  # every page's stream says its place as it is now
+        self.watcher.refresh_home()  # every page's socket says its place as it is now
         send_json(response, 200, {"projects": listed_projects(self.library, self.projects)})
 
     # --- local: this computer's -------------------------------------------------
@@ -1866,7 +1826,7 @@ class CadApp:
         answer = ask(True)
         if "failed" in answer:
             raise ApiError(409, str(answer["failed"]), hint)
-        self.watcher.refresh()  # every page's stream says the update as it is now
+        self.watcher.refresh()  # every page's socket says the update as it is now
         return 202, self.engine_facts()
 
     def _report_activity(self, payload: dict) -> None:

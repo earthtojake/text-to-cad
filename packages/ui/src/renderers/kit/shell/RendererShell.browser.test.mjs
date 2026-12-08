@@ -44,13 +44,14 @@ after(async () => {
 
 /**
  * A server for one test: the harness page, and `route(url, root, response)` for the workspace
- * behind it (it answers `true` for what it served). A harness-only renderer's files are its own,
- * so an empty catalog serves it, and the fonts it asks for are not found.
+ * behind it (it answers `true` for what it served), and `upgrade` for its page's event socket (a document's routes'
+ * own). A harness-only renderer's files are its own, so an empty catalog serves it, and the fonts it asks for are not
+ * found.
  */
 /** A mesh file the engine holds as its document (`/api/documents`, its bytes by name), at `/models/<name>`. */
 const meshDocument = (name, bytes) => documentRoutes([{ path: `/models/${name}`, id: name, version: () => 'v1', size: () => bytes.length, bytes: () => bytes }]);
 
-async function serve(t, route = () => false) {
+async function serve(t, route = () => false, upgrade = (_request, socket) => socket.destroy()) {
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
@@ -60,11 +61,22 @@ async function serve(t, route = () => false) {
     else if (/\.(woff2|ttf)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
+  // An upgraded socket is the server's no longer (`closeAllConnections` passes it by) but still one of its connections.
+  const sockets = new Set();
+  server.on('upgrade', (request, socket, head) => {
+    sockets.add(socket);
+    socket.on('close', () => sockets.delete(socket));
+    upgrade(request, socket, head);
+  });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  // Closed with its connections: a test's after-hooks run in the order they were added, so this runs before the
-  // page's close, and a request the page still has open (a held or long one) kept `close` waiting for ever: the spec
-  // stalled between tests, idle.
-  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+  // Closed with its connections, the page's event socket among them: a test's after-hooks run in the order they were
+  // added, so this runs before the page's close, and a request the page still has open (a held or long one, or the
+  // socket) kept `close` waiting for ever: the spec stalled between tests, idle.
+  t.after(() => new Promise(resolve => {
+    server.close(resolve);
+    server.closeAllConnections();
+    for (const socket of sockets) socket.destroy();
+  }));
   return `http://127.0.0.1:${server.address().port}`;
 }
 
@@ -714,7 +726,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   const origin = await serve(t, (url, root, response, request) => {
     requests.push(`${url.pathname}${url.search}`);
     return part.answer(request, response, url);
-  });
+  }, part.upgrade);
   // A Retina page: the drawing buffer is device pixels, and a quality switch resizes it.
   const { page, errors } = await newPage(t, { deviceScaleFactor: 2, timeout: 10000 });
   await page.addInitScript(() => {
@@ -870,7 +882,7 @@ test('every view draws through the one GPU device: a view that goes leaves it an
   const origin = await serve(t, (url, root, response, request) => {
     if (part.answer(request, response, url)) return true;
     return false;
-  });
+  }, part.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => {
     window.Worker = undefined;
@@ -965,7 +977,7 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const origin = await serve(t, (url, root, response, request) => {
     if (plate.answer(request, response, url)) return true;
     return false;
-  });
+  }, plate.upgrade);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
   await page.goto(`${origin}/?file=plate.stl`);

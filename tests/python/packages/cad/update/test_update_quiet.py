@@ -2,7 +2,7 @@
 every ``cad`` command holds while it runs and the update's switch takes (``in_use``), and the viewer's pages in view,
 which the switch waits on (``auto_update_helper.quiet``).
 
-Real processes, real locks and a real viewer's event streams, each in folders of the test's own; every step awaits
+Real processes, real locks and a real viewer's event sockets, each in folders of the test's own; every step awaits
 what it asserts (a line a process says, a lock taken, a count the viewer reports), and nothing sleeps for a time.
 """
 
@@ -23,7 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 from tests.python.support import viewer_service
-from tests.python.support.event_stream import Events
+from tests.python.support.event_socket import Socket
 from tests.python.support.paths import SOURCE_PATH, add_sources
 
 SRC = add_sources()
@@ -375,8 +375,8 @@ with mock.patch("cad._engine.client._sandboxed", return_value=False):
 
 
 class PagesTest(unittest.TestCase):
-    """The viewer's pages in view, which the switch waits on: the browser pages' event streams open on a real viewer
-    service (a page closes its stream while it is hidden, ``@cad/core``'s ``createEventStream``)."""
+    """The viewer's pages in view, which the switch waits on: the browser pages' event sockets open on a real viewer
+    service (a page closes its socket while it is hidden, ``@cad/core``'s ``createEventSocket``)."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -385,15 +385,15 @@ class PagesTest(unittest.TestCase):
 
         cls.http = client.request({"op": "http"})
 
-    def stream(self) -> Events:
-        stream = Events(self.http["port"], "/api/events?home=recents",
-                        headers={"Authorization": f"Bearer {self.http['token']}"})
-        self.addCleanup(stream.close)
-        self.assertEqual(stream.next()[0], "engine")
-        return stream
+    def page(self) -> Socket:
+        page = Socket(self.http["port"], headers={"Authorization": f"Bearer {self.http['token']}"})
+        self.addCleanup(page.close)
+        page.watch(homes=["recents"])
+        self.assertEqual(page.next()[0], "engine")
+        return page
 
     def until(self, count: int) -> int:
-        """``helper.visible()``, awaited until it is ``count`` (the viewer notices a closed stream within a look)."""
+        """``helper.visible()``, awaited until it is ``count`` (the viewer notices a closed socket within a look)."""
         deadline = time.monotonic() + PATIENCE
         seen = helper.visible()
         while seen != count and time.monotonic() < deadline:
@@ -403,17 +403,18 @@ class PagesTest(unittest.TestCase):
 
     def test_an_open_page_is_in_view_and_a_closed_or_dropped_one_is_not(self) -> None:
         self.assertEqual(self.until(0), 0)
-        first, second = self.stream(), self.stream()
+        first, second = self.page(), self.page()
         self.assertEqual(self.until(2), 2)
         first.close()
-        self.assertEqual(self.until(1), 1, "a page hidden or closed closes its stream")
+        self.assertEqual(self.until(1), 1, "a page hidden or closed closes its socket")
         second.close()
         self.assertEqual(self.until(0), 0)
         # A page whose connection drops, its process gone with no goodbye: counted closed.
         code = """import socket, sys
-from tests.python.support.event_stream import Events
-stream = Events(int(sys.argv[1]), "/api/events?home=recents", headers={"Authorization": "Bearer " + sys.argv[2]})
-print("open", stream.next()[0], flush=True)
+from tests.python.support.event_socket import Socket
+page = Socket(int(sys.argv[1]), headers={"Authorization": "Bearer " + sys.argv[2]})
+page.watch(homes=["recents"])
+print("open", page.next()[0], flush=True)
 sys.stdin.readline()
 """
         page = Process(code, {**os.environ, "PYTHONPATH": SOURCE_PATH}, str(self.http["port"]), self.http["token"])
@@ -431,7 +432,7 @@ sys.stdin.readline()
         self.addCleanup(shutil.rmtree, record.parent, True)
         told = {"record": str(record), "at": 1.0, "asked": False}
         record.write_text(json.dumps({"at": 1.0, "outcome": "underway"}), encoding="utf-8")
-        stream = self.stream()
+        page = self.page()
         self.assertEqual(self.until(1), 1)
         released = threading.Event()
 
@@ -439,14 +440,14 @@ sys.stdin.readline()
             """Each look while a page is in view: the page closed at the first, as a person hiding it does."""
             if not released.is_set():
                 released.set()
-                stream.close()
+                page.close()
             threading.Event().wait(0.05)
 
         helper.pages(told, log, lambda phase=None, **more: marks.append((phase, more)), sleep=waited)
         self.assertTrue(released.is_set(), "it waited while the page was in view")
         self.assertEqual(marks, [("waiting", {"quiet": "pages"})])
         self.assertEqual(self.until(0), 0)
-        self.stream()
+        self.page()
         self.assertEqual(self.until(1), 1)
         marks.clear()
         helper.pages({**told, "asked": True}, log, lambda phase=None, **more: marks.append(phase),

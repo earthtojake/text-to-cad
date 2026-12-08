@@ -50,7 +50,7 @@ The workers alone are keyed otherwise: by the canonical path of the script a wor
 environment and cad release of the Python a build of it named where that is not the base's (**Running a
 model**), a process's key, not a document's.
 
-A page watches a document (law 18) while its event stream names it, or once it completed a sync within
+A page watches a document (law 18) while its event socket names it, or once it completed a sync within
 `serve.LIVE` seconds (`serve.Server.watch`, for every kind of document); its heartbeats name the document by its id
 (`ids.file_id`: a file's, a model's its `.xbf`'s). While a page watches a model a live worker holds, the viewer holds
 a lease in that worker's `watch/` folder, renewed while the page watches it (`LiveModels.watch`). To admit a new
@@ -125,7 +125,7 @@ update`, the viewer's button: `Service.update`, begun at once, whatever the swit
 turned it off (`cad update auto off`), when the hourly check finds a newer release (`cad._update.check.main`,
 `cad._update.auto.trigger`). A viewer service's start is never the update. A detached update helper (`cad/_update/updater.py`, started as `cad_server._internal.auto_update_helper`, the release it
 updates to, run by uv from its cache and outside any Windows app package) waits, unless a person asked, until no page
-of the viewer is in view (its `status`'s `visible`: the browser pages' event streams open, `Watcher.pages`), then
+of the viewer is in view (its `status`'s `visible`: the browser pages' event sockets open, `Watcher.pages`), then
 until no `cad` command runs (`_update/in_use.py`: the lock every command holds shared, taken exclusively for the
 switch, so a command that starts meanwhile waits for it), however long either takes; then it stops the viewer service, as
 `cad stop` does, runs `uv tool upgrade cad` (on Windows after moving uv's `cad.exe` aside
@@ -205,7 +205,7 @@ browser's last use of it, on any port, and a page that lost its viewer service k
 and reloads itself when the viewer service answers again. Whoever holds a live link or session reaches the
 user's folders whenever the viewer service runs. `cad server --rotate-token` replaces the token, once the person says yes
 (**Consent**, `--yes`), in the state folder every release reads, and tells every running viewer service to take it at once (`{"op": "token"}`, `Service.retoken`): every link and session made
-before stops working now, in every viewer service, and an event stream one opened ends. One that cannot be told (a
+before stops working now, in every viewer service, and an event socket one opened closes. One that cannot be told (a
 server of 0.11.11 or earlier) is said, and
 takes the new token as it starts again. `cad status` says the
 port and where it came from: the default, `--port`, `CAD_VIEWER_PORT`, or `rolled from 3245
@@ -233,7 +233,7 @@ opened under that name, or once its running operations finish (`Sessions.release
 
 Each session owns its tool server, view registry and immutable UI resource. `cad_http` is app-only, as `cad_sync`
 is, and absent where no page is drawn: no agent reaches a router's route. `cad_sync` carries the router's events of
-what a view watches since its cursor (the ones a page's event stream carries), and those documents stay watched while
+what a view watches since its cursor (the ones a page's event socket carries), and those documents stay watched while
 it syncs. Launch results carry the app capability (one for each `cad mcp`'s session, or the one an earlier relay names
 for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content,
 structured content or the resource. The page sends it in `x-cad-app`; the session's tool server checks it before dispatch and strips

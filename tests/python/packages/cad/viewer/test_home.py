@@ -1,10 +1,10 @@
 """The home's one read per place (``GET /api/home``), its one row, its changes (``POST /api/home``, the projects opened
-and forgotten) and each place's revision on the event stream (``cad._viewer.home``, ``watcher.py``), against a
+and forgotten) and each place's revision on the event socket (``cad._viewer.home``, ``watcher.py``), against a
 live engine's application of this test's own and real files in a folder of its own.
 
 Every place answers one shape, every list one row; a place's revision in its read is the one its ``home`` event
 carries, moves on every change to what the place shows and on no other; a change made through the engine reaches
-every stream at once. Nothing waits on a fixed time: each step awaits what it asserts.
+every socket at once. Nothing waits on a fixed time: each step awaits what it asserts.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from cad._viewer import document_files
 from cad._viewer import home as home_module
 from cad._viewer import walker as walker_module
 from cad._viewer import watcher as watcher_module
-from tests.python.support.event_stream import PATIENCE, EngineFixture
+from tests.python.support.event_socket import PATIENCE, EngineFixture
 
 PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(32)).decode("ascii")
 # A file of every document kind, by the extension that names it, and one that is no document.
@@ -157,14 +157,14 @@ class OneReadPerPlace(HomeTestCase):
                 self.assertEqual((got, set(answer)), (status, {"error", "hint"}))
         self.assertEqual(self.fixture.request("PUT", "/api/home", {})[0], 405)
 
-    def test_a_place_has_one_name_on_the_read_and_on_the_stream(self) -> None:
+    def test_a_place_has_one_name_on_the_read_and_on_the_socket(self) -> None:
         status, refused = self.fixture.request("GET", f"/api/home?place={self.folder}/")
         self.assertEqual(status, 400)
         self.assertIn("recents, starred, projects or project/<id>", refused["error"], "it names the places there are")
-        stream = self.fixture.events(homes=[f"{self.folder}/"])
-        self.addCleanup(stream.close)
-        _name, said = stream.until(lambda name, data: name == "refused")
-        self.assertEqual((said["kind"], said["name"]), ("place", f"{self.folder}/"), "the stream refuses it by name")
+        events = self.fixture.events(homes=[f"{self.folder}/"])
+        self.addCleanup(events.close)
+        _name, said = events.until(lambda name, data: name == "refused")
+        self.assertEqual((said["kind"], said["name"]), ("place", f"{self.folder}/"), "the socket refuses it by name")
         refused = self.fixture.app.events_since([], [f"{self.folder}/", self.folder], [], None)
         self.assertEqual([(entry["kind"], entry["name"]) for entry in refused["refused"]], [("place", f"{self.folder}/")])
         self.assertEqual([event["data"]["place"] for event in refused["events"] if event["event"] == "home"], [self.folder])
@@ -226,10 +226,10 @@ class TheServer(HomeTestCase):
         self.assertTrue(all(type(value) is bool for value in capabilities.values()))
         self.assertEqual((capabilities["link"], capabilities["activity"]), (False, False),
                          "this engine's application gives no link and counts no use")
-        stream = self.fixture.events()
-        self.addCleanup(stream.close)
-        name, engine = stream.next()
-        self.assertEqual((name, engine), ("engine", {key: server[key] for key in engine}), "what its stream says of it")
+        events = self.fixture.events()
+        self.addCleanup(events.close)
+        name, engine = events.next()
+        self.assertEqual((name, engine), ("engine", {key: server[key] for key in engine}), "what its socket says of it")
 
 
 class ARowThatIsGone(HomeTestCase):
@@ -339,10 +339,10 @@ class TheRevision(HomeTestCase):
     def setUp(self) -> None:
         super().setUp()
         self.places = [*self.PLACES, self.folder, f"{self.folder}/sub"]
-        self.stream = self.fixture.events(homes=self.places)
-        self.addCleanup(self.stream.close)
+        self.events = self.fixture.events(homes=self.places)
+        self.addCleanup(self.events.close)
         self.said: dict[str, str] = {}
-        first = [self.stream.next() for _ in range(len(self.places) + 2)]
+        first = [self.events.next() for _ in range(len(self.places) + 2)]
         self.assertEqual([name for name, _data in first], ["engine", *["home"] * len(self.places), "settings"])
         for _name, data in first[1:-1]:
             self.said[data["place"]] = data["revision"]
@@ -352,7 +352,7 @@ class TheRevision(HomeTestCase):
         """Await a ``home`` event of each of ``places``: each says the revision its read answers now, another one."""
         waiting = set(places)
         while waiting:
-            _name, data = self.stream.until(lambda name, data: name == "home" and data["place"] in waiting)
+            _name, data = self.events.until(lambda name, data: name == "home" and data["place"] in waiting)
             if data["revision"] == self.read(data["place"])["revision"]:
                 self.assertNotEqual(data["revision"], self.said[data["place"]], data["place"])
                 self.said[data["place"]] = data["revision"]
@@ -419,7 +419,7 @@ class TheRevision(HomeTestCase):
         self.moved(*self.places)
         self.assertTrue(self.read("projects")["projects"][0]["missing"])
 
-    def test_a_change_made_through_the_engine_reaches_every_stream_at_once(self) -> None:
+    def test_a_change_made_through_the_engine_reaches_every_socket_at_once(self) -> None:
         # The watcher states nothing from now on: what it says, it says because it was told.
         with mock.patch.object(watcher_module, "LOOK", 3600.0):
             self.fixture.app.watcher.poke()
@@ -432,7 +432,7 @@ class TheRevision(HomeTestCase):
             self.assertEqual(self.fixture.request("DELETE", f"/api/projects/{ident}")[0], 200)
             self.moved(*self.places)
             self.fixture.request("DELETE", f"/api/projects/{self.project['id']}")
-            _name, data = self.stream.until(lambda name, data: name == "home" and data["place"] == self.folder)
+            _name, data = self.events.until(lambda name, data: name == "home" and data["place"] == self.folder)
             self.assertIsNone(data["revision"], "a place that names nothing now")
 
 
@@ -456,20 +456,20 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
         with mock.patch.object(home_module, "LIMIT", 2):
             for place in ("recents", "starred"):
                 with self.subTest(place=place):
-                    stream = self.fixture.events(homes=[place])
-                    self.addCleanup(stream.close)
-                    _name, first = stream.until(lambda name, data: name == "home")
+                    events = self.fixture.events(homes=[place])
+                    self.addCleanup(events.close)
+                    _name, first = events.until(lambda name, data: name == "home")
                     before = self.read(place)
                     self.assertEqual(([row["name"] for row in before["rows"]], before["truncated"], first["revision"]),
                                      (["drawing.dxf", "part.step"], True, before["revision"]))
                     self.looks()  # nothing is left for the watcher to find but what changes next
                     paths[0].write_bytes(f"written for {place}".encode())  # past the cut, and the newest now
-                    _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
+                    _name, moved = events.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
                     after = self.read(place)
                     self.assertEqual(([row["name"] for row in after["rows"]], moved["revision"]),
                                      (["mesh.stl", "drawing.dxf"], after["revision"]))
                     os.utime(paths[0], (1000, 1000))
-                    stream.until(lambda name, data: name == "home" and data["revision"] == before["revision"])
+                    events.until(lambda name, data: name == "home" and data["revision"] == before["revision"])
 
     def test_an_entry_in_another_projects_top_folder_reads_no_place_again_and_a_project_gone_reads_each(self) -> None:
         other = self.fixture.base / "other"
@@ -478,9 +478,9 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
         places = ["recents", "projects", f"{self.folder}/sub", f"project/{ident}"]
         counts, counting = self.reads()
         with mock.patch.object(watcher_module, "RACY_NS", 0), counting:
-            stream = self.fixture.events(homes=places)
-            self.addCleanup(stream.close)
-            said = dict(self.stream_first(stream, places))
+            events = self.fixture.events(homes=places)
+            self.addCleanup(events.close)
+            said = dict(self.socket_first(events, places))
             self.looks()
             counts.clear()
             for at in range(3):  # an editor's files of a moment, in the other project's top folder
@@ -495,23 +495,23 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
             other.rmdir()
             waiting = set(places)
             while waiting:
-                _name, data = stream.until(lambda name, data: name == "home" and data["place"] in waiting)
+                _name, data = events.until(lambda name, data: name == "home" and data["place"] in waiting)
                 self.assertNotEqual(data["revision"], said[data["place"]])
                 waiting.discard(data["place"])
             self.assertTrue(self.read("projects")["projects"][0]["missing"])
 
-    def stream_first(self, stream, places):
-        """A stream's first ``home`` events, ``(place, revision)`` each."""
+    def socket_first(self, events, places):
+        """A socket's first ``home`` events, ``(place, revision)`` each."""
         found = []
         while len(found) < len(places):
-            _name, data = stream.until(lambda name, data: name == "home")
+            _name, data = events.until(lambda name, data: name == "home")
             found.append((data["place"], data["revision"]))
         return found
 
     def test_a_place_whose_read_fails_is_read_again_until_it_reads(self) -> None:
-        # The place does not read until the test lets it: the stream says it as not read, and the watcher reads it
+        # The place does not read until the test lets it: the socket says it as not read, and the watcher reads it
         # again at its looks, each failing, until it reads. Nothing here waits on which read a first event comes
-        # from: the stream's first events are the state as it is when the stream reads them, and a read that
+        # from: the socket's first events are the state as it is when the socket reads them, and a read that
         # succeeded by then (the watcher's thread reads a failed place again every look) would be what it says.
         real, reads = watcher_module.read, threading.Condition()
         failing, failed = True, []
@@ -525,15 +525,15 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
             return real(app, place, words)
 
         with mock.patch.object(watcher_module, "read", read):
-            stream = self.fixture.events(homes=["recents"])
-            self.addCleanup(stream.close)
-            _name, first = stream.until(lambda name, data: name == "home")
+            events = self.fixture.events(homes=["recents"])
+            self.addCleanup(events.close)
+            _name, first = events.until(lambda name, data: name == "home")
             self.assertEqual(first, {"place": "recents", "revision": None}, "it did not read")
             with reads:
-                # Read again while it fails: by the watcher's looks, past the stream's own first one.
+                # Read again while it fails: by the watcher's looks, past the socket's own first one.
                 self.assertTrue(reads.wait_for(lambda: len(failed) >= 3, PATIENCE), failed)
                 failing = False
-            _name, read_again = stream.until(lambda name, data: name == "home")
+            _name, read_again = events.until(lambda name, data: name == "home")
         self.assertEqual(set(failed), {"recents"})
         self.assertEqual(read_again["revision"], self.read("recents")["revision"], "read again, it reads")
 
@@ -560,9 +560,9 @@ class TheWatchersBound(HomeTestCase):
         rows = {os.path.normpath(str(path)) for path in files}
         with mock.patch.object(watcher_module, "HOME_LOOKS", 4), \
                 mock.patch.object(watcher_module.Watcher, "_looking", looking):
-            stream = self.fixture.events(homes=[place])
-            self.addCleanup(stream.close)
-            _name, first = stream.until(lambda name, data: name == "home")
+            events = self.fixture.events(homes=[place])
+            self.addCleanup(events.close)
+            _name, first = events.until(lambda name, data: name == "home")
             with seen:
                 start = len(looks)
                 self.assertTrue(seen.wait_for(lambda: len(looks) >= start + 6, PATIENCE))
@@ -572,7 +572,7 @@ class TheWatchersBound(HomeTestCase):
             # A file written in place, its folder's entries as they were: seen in its turn.
             with files[-1].open("ab") as written:
                 written.write(b"\n")
-            _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
+            _name, moved = events.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
             self.assertEqual(moved["revision"], self.read(place)["revision"])
 
     def test_a_folder_changed_within_its_times_grain_is_read_again_until_the_grain_has_passed(self) -> None:
@@ -589,9 +589,9 @@ class TheWatchersBound(HomeTestCase):
 
     def test_an_entry_added_within_the_grain_of_its_folders_time_is_seen_all_the_same(self) -> None:
         place = f"{self.folder}/sub"
-        stream = self.fixture.events(homes=[place])
-        self.addCleanup(stream.close)
-        _name, first = stream.until(lambda name, data: name == "home")
+        events = self.fixture.events(homes=[place])
+        self.addCleanup(events.close)
+        _name, first = events.until(lambda name, data: name == "home")
         watcher, folder = self.fixture.app.watcher, os.path.normpath(str(self.work / "sub"))
         real = watcher_module.look
         os.utime(folder)  # changed now ...
@@ -603,7 +603,7 @@ class TheWatchersBound(HomeTestCase):
         with mock.patch.object(watcher_module, "look", look):
             self.fixture.looked(lambda: watcher.stamps.get(folder) == frozen)
             (self.work / "sub" / "late.stl").write_bytes(b"solid t\nendsolid t\n")
-            _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
+            _name, moved = events.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
         self.assertEqual(moved["revision"], self.read(place)["revision"])
         self.assertIn("late.stl", [row["name"] for row in self.read(place)["rows"]])
 

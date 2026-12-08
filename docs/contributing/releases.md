@@ -241,7 +241,7 @@ the agents running them reach for them, and nothing shipped later can change wha
      worker. Every `cad` command holds `commands.lock` in the record folder (`CAD_RUNTIME_DIR`)
      shared while it runs (`flock` on macOS and Linux, `LockFileEx` on its first byte on Windows),
      and the worker takes it exclusively for its switch; the running viewer's `status` answers
-     `visible`, the browser pages' event streams open on it, which the worker waits to be 0. So every
+     `visible`, the browser pages' event sockets open on it, which the worker waits to be 0. So every
      later release keeps that file, those locks and that field. A release before them holds no lock
      and says no `visible`: its commands and pages are not waited for, once.
    - **`told`** is written by the older release and read by the newer. A worker may use any key that

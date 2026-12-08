@@ -18,7 +18,7 @@ from cad._viewer import handler as handler_module
 from cad._viewer import http_app
 from cad._viewer import websocket as websocket_module
 from tests.python.support.event_socket import BINARY, CLOSE, PING, PONG, TEXT, PATIENCE, Socket
-from tests.python.support.event_stream import EngineFixture
+from tests.python.support.event_socket import EngineFixture
 
 
 class TheHandshake(unittest.TestCase):

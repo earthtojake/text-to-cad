@@ -13,7 +13,7 @@ import type { Workspace } from '@cad/core/client';
  *   from (`instance`) reloads the page into the same document (its address), once nothing on it is unsaved (`reload`);
  *   the same one answering was a blip: nothing is reloaded, and the page is live again. Either way it catches up: the
  *   stream's first events are the state of everything the page watches, so a document changed meanwhile is read at its
- *   new version, and a place on the home read again (`eventStream.js`).
+ *   new version, and a place on the home read again (`eventSocket.js`).
  * - **Another process.** An engine whose code is another than the one the page loaded against (`identityToken`): a dev
  *   server's rebuild is followed (`follow`: the page reloads into it); any other is never loaded into the tab, and the
  *   page says, as for a refused token, that its link no longer works (`foreign`), for good.

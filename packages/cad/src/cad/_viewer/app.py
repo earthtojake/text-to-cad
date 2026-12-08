@@ -175,7 +175,7 @@ class EngineApp:
     def retoken(self, token):
         """The user's page token replaced (``cad server --rotate-token``, ``service.Service.retoken``): taken at once,
         by every listener of this application. A link or a browser session the one before signed is refused from now
-        on, and the session's cookie is another's name; an event stream it admitted ends before it says anything more
+        on, and the session's cookie is another's name; an event socket it admitted closes before it says anything more
         (``Response.stands``)."""
         with self.lock:
             self.token = token
@@ -339,7 +339,7 @@ class EngineApp:
             if 'expired' in offered or _navigation(request):
                 return self._refused(request, response, 'expired' in offered)
             return response.send_json(403, {'error': 'cross-origin request refused'})
-        # Admitted while the token stands: an event stream it opens ends once the token is replaced (``retoken``).
+        # Admitted while the token stands: an event socket it opens closes once the token is replaced (``retoken``).
         response.stands = lambda: self.token == token
         with self.lock:
             self.active_requests += 1

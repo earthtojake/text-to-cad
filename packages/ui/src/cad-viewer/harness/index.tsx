@@ -1,14 +1,14 @@
 import { createRoot } from 'react-dom/client';
 import { unavailablePromptContext } from '@cad/core/prompt';
-import { createCadClient, createEventStream, createWorkspace } from '@cad/core/client';
+import { createCadClient, createEventSocket, createWorkspace } from '@cad/core/client';
 import { CadViewer } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, createMemoryHistory, RECENTS_PLACE } from '@cad/ui/host';
 import { createTabStore, memoryTabRecord } from '@cad/ui/tab-store';
 
-// The viewer a host composes (`CadViewer`), over the core client, the engine's workspace and the engine's one stream of
+// The viewer a host composes (`CadViewer`), over the core client, the engine's workspace and the engine's one socket of
 // events, as the spec's server answers them (`CadViewer.browser.test.mjs`): the home, a project's folder, its
 // documents and what a page records of each. The view's history is the memory's, as a page with no address keeps it.
-const events = createEventStream({ origin: location.origin });
+const events = createEventSocket({ origin: location.origin });
 const client = createCadClient({ origin: location.origin, events });
 const workspace = createWorkspace({ origin: location.origin, events });
 await workspace.engine.read().catch(() => {});

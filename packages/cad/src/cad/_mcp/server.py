@@ -1328,7 +1328,7 @@ class Server:
             return {"watchError": [{"kind": "watch", "error": str(error) or type(error).__name__}]}
         refused = answer.pop("refused", None)
         # The viewer's facts with no update button: the CAD app's release is the agent app's plugin's (the router's
-        # ``engine_facts``, whose event every page's stream shares).
+        # ``engine_facts``, whose event every page's socket shares).
         if isinstance(answer.get("events"), list):
             answer["events"] = [{**event, "data": {**event["data"], "update": None}}
                                 if event.get("event") == "engine" and isinstance(event.get("data"), dict) else event

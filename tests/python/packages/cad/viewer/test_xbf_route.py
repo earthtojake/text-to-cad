@@ -501,9 +501,9 @@ finally:
         served = self.read(self.document)
         status, headers, _ = self.request(f"/api/documents/{served['id']}/structure", {"Authorization": ""})
         self.assertEqual(status, 403)
-        # The routes under /api take the same credential, the event stream among them, and none is cross-origin.
+        # The routes under /api take the same credential, the event socket's among them, and none is cross-origin.
         for target in (f"/api/documents/{served['id']}", f"/api/documents/{served['id']}/file?name=block.xbf",
-                       f"/api/events?doc={served['id']}"):
+                       "/api/events"):
             with self.subTest(target=target):
                 self.assertEqual(self.request(target, {"Authorization": ""})[0], 403)
         status, headers, _ = self.request(f"/api/documents/{served['id']}", {"Origin": "http://example.test"})

@@ -74,6 +74,7 @@ before(async () => {
     response.statusCode = 404;
     json(response, { error: 'not found' });
   });
+  server.on('upgrade', routes.upgrade);
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true, args: (process.platform === 'darwin' && process.env.CAD_TEST_SWIFTSHADER !== '1')
     ? ['--use-angle=metal'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });

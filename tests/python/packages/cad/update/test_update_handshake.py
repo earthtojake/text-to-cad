@@ -14,8 +14,8 @@ fragment), the CAD app's module a kept shell imports (``/app``), and what a page
 directly and through the CAD app's tunnel): ``release`` (the tab that followed the update reloads once it is
 another), ``identityToken`` and then ``instance`` (any other tab sees another engine, stops, and reloads once another
 start of it answers); a 404 there leaves the tab stuck, and B answers nothing else at that address. A page of this
-release reads ``GET /api/server`` and the ``engine`` event of ``GET /api/events``: the same three facts, and ``update``,
-whose ``state`` it follows while an update works.
+release reads ``GET /api/server`` and the ``engine`` event of its event socket (``GET /api/events``, upgraded to a
+WebSocket): the same three facts, and ``update``, whose ``state`` it follows while an update works.
 
 And cad's own update from this release on (``update``), where release A, installed, starts release B's worker and
 reads what it writes: A has the person's uv build the newest cad in its cache and say its release (``build``: the
@@ -94,13 +94,14 @@ _ENGINE_KEYS = ("identityToken", "instance", "release", "update")
 def http_surface() -> dict:
     """What a page or a kept card shell of one release reads of another release's engine over HTTP: an earlier
     release's (the hand-over, ``http_app.HANDOVER_ROUTE``, directly and through the CAD app's tunnel), and this
-    release's (``GET /api/server`` and the ``engine`` event of ``GET /api/events``, which its pages reload on); the
+    release's (``GET /api/server`` and the ``engine`` event of its event socket, ``GET /api/events``, which its pages
+    reload on); the
     page a tab is at, and the CAD app's module a kept shell imports."""
     import tempfile
 
     from cad._mcp import tunnel
     from cad._viewer.http_app import HANDOVER_ROUTE, Caller
-    from tests.python.support.event_stream import EngineFixture
+    from tests.python.support.event_socket import EngineFixture
 
     fixture = EngineFixture()
     try:
@@ -117,12 +118,12 @@ def http_surface() -> dict:
             through = tunnel.ViewerTunnel(lambda: app, Caller(analytics=None, start=str(fixture.base)))
             tunneled = {route: through.serve(method="GET", url=f"http://cad.invalid{route}", headers={}, body=b"")["status"]
                         for route in (HANDOVER_ROUTE, "/api/server")}
-        stream = fixture.events()
+        events = fixture.events()
         try:
-            kind = dict((name.lower(), value) for name, value in stream.headers).get("content-type", "")
-            event, data = stream.next()
+            kind = dict((name.lower(), value) for name, value in events.headers).get("upgrade", "")
+            event, data = events.next()
         finally:
-            stream.close()
+            events.close()
     finally:
         fixture.close()
     # The CAD app's module is the route's whether or not this install has a build of it: never the page.
@@ -135,7 +136,7 @@ def http_surface() -> dict:
         "handover": {"route": HANDOVER_ROUTE, "status": handover[0], "type": handover[1], "keys": sorted(said)},
         "server": {"route": "/api/server", "status": server[0], "type": server[1],
                    "keys": sorted(key for key in _ENGINE_KEYS if key in read)},
-        "events": {"route": "/api/events", "type": kind, "first": event,
+        "events": {"route": "/api/events", "upgrade": kind, "first": event,
                    "keys": sorted(key for key in _ENGINE_KEYS if key in data)},
         "tunnel": tunneled,
         "page": {"route": "/p/<id>", "status": page[0], "type": page[1]},

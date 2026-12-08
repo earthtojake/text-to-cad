@@ -81,7 +81,7 @@ with its time, the one in flight repainted in place -- and nothing when it is no
 `api.build_script(progress=)` takes the frames instead, `False` none); a build in the run's own process says
 its frames the same way. A run killed meanwhile (a shell's time limit) leaves its build running, nothing
 cancelled, and a rerun waits for it in the worker's line. A page hears none of them: it reads the document's
-file again once the build rewrote it (**The page's stream**).
+file again once the build rewrote it (**The page's events**).
 
 Each model's report holds its last frame (`progress`), so a failed build
 says where it was; a worker that dies during a build fails it with where it was in the words.
@@ -98,13 +98,13 @@ terminal, nothing piped (`api.export(progress=)`, `api.snapshot(progress=)` and
 `api.inspect(progress=)` take the frames instead, `False` none, as `build_script` does). An export's or a
 snapshot's frames are the request's: no page is woken by them.
 
-**The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's files' changes
+**The page's events.** A page's event socket (`GET /api/events`, **Wire format**) says a document's files' changes
 as its `document` events, whoever wrote them, and nothing of any job: the viewer reads no build from the workers'
 record and sends no build's frames, so a page says only its own loading (reading its file, meshing, drawing). A build
 running is nothing to a page until the file it writes is read, and the model on screen stays meanwhile; a build that
 fails writes nothing, so the page keeps the model it shows and says nothing (the run that asked says what failed). A
 page reads a STEP itself, as it reads an `.xbf`, so its open reads nothing and waits on no import.
 A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the viewer
-looks at them each time the file is asked for and at least twice a second while a page's stream names it (by the
+looks at them each time the file is asked for and at least twice a second while a page's socket names it (by the
 viewer service's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
 the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).

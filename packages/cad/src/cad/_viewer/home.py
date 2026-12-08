@@ -1,7 +1,7 @@
 """The home: one read for each place, one row for every list in it, and each place's revision.
 
 A page's home shows one place at a time beside the projects (``GET /api/home?place=<place>[&q=<words>]``,
-``http_app``), and its event stream names the place it shows (``home=<place>``, ``watcher.py``). The places, each
+``http_app``), and its event socket names the place it shows (its watch's ``places``, ``watcher.py``). The places, each
 with one name:
 
 * ``recents``: the library's files (``cad._state.library``: a CAD file a page opened or a person starred, a

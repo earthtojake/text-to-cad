@@ -1,15 +1,26 @@
 """A WebSocket client written from RFC 6455 on a raw socket, and the viewer's event socket (``GET /api/events``) read
-through it: its handshake, its frames as they come, and its batches' events one by one, each awaited."""
+through it: its handshake, its frames as they come, and its batches' events one by one, each awaited; and a live
+engine's application on a port of a test's own, whose event sockets the tests of the watcher and of the home read and
+await (``cad._viewer.watcher``)."""
 
 from __future__ import annotations
 
 import base64
 import hashlib
+import http.client
 import json
 import os
+import shutil
 import socket
 import struct
+import tempfile
+import threading
 import time
+from pathlib import Path
+from urllib.parse import quote
+
+from cad._viewer import handler as handler_module
+from tests.python.support.router import router
 
 # How long any one awaited condition may take before the test fails: far more than the watcher's half-second look.
 PATIENCE = 20.0
@@ -151,3 +162,83 @@ class Socket:
 
     def close(self) -> None:
         self.socket.close()
+
+
+class EngineFixture:
+    """The engine's application over an engine's server held in process, served on a port of this test's own, in a
+    folder of its own with its own engine folder, state and cache."""
+
+    def __init__(self) -> None:
+        self.base = Path(os.path.realpath(tempfile.mkdtemp()))
+        self._saved = {name: os.environ.get(name) for name in ("CAD_RUNTIME_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
+        for name, folder in (("CAD_RUNTIME_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
+            os.environ[name] = str(self.base / folder)
+        self.app = router(start=str(self.base), page=True)  # the browser page's application
+        self.engine = self.app.server
+        self.http = handler_module.serve(self.app, "127.0.0.1", 0)
+        self.port = self.http.server_address[1]
+        self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
+        self.thread.start()
+        self._looks: threading.Condition | None = None
+
+    def close(self) -> None:
+        self.engine.stop()
+        self.http.shutdown()
+        self.http.server_close()
+        self.thread.join(timeout=5)
+        for name, value in self._saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def request(self, method: str, target: str, body: dict | None = None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
+        try:
+            data = json.dumps(body).encode() if body is not None else None
+            # The page's header on every request: what a change (a POST, a PUT, a DELETE) carries.
+            headers = {"x-cad-viewer": "1", **({"content-type": "application/json"} if body is not None else {})}
+            connection.request(method, target, body=data, headers=headers)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read() or b"null")
+        finally:
+            connection.close()
+
+    def document(self, name: str, data: bytes) -> tuple[Path, dict]:
+        """A file of this test's, read as its page reads it first."""
+        path = self.base / name
+        path.write_bytes(data)
+        status, read = self.request("GET", f"/api/documents?path={quote(str(path))}")
+        assert status == 200, read
+        return path, read
+
+    def events(self, *, docs=(), homes=()) -> Socket:
+        """A page's event socket on this fixture's port, opened and told to watch ``docs`` and ``homes``."""
+        events = Socket(self.port)
+        assert events.accepted, events.status
+        events.watch(docs, homes)
+        return events
+
+    def settled(self, condition) -> None:
+        """Await ``condition()`` of the watcher, which it notifies of each change it makes."""
+        watcher = self.app.watcher
+        with watcher.published:
+            assert watcher.published.wait_for(condition, PATIENCE), "the watcher never got there"
+
+    def looked(self, condition) -> None:
+        """Await ``condition()`` of the watcher as of a look it made, a change or none: asked again after each look
+        it takes in (this test's own notice of one, which the watcher gives nobody)."""
+        watcher = self.app.watcher
+        if self._looks is None:
+            self._looks = threading.Condition()
+            taken = watcher._apply
+
+            def apply(looked) -> None:
+                taken(looked)
+                with self._looks:
+                    self._looks.notify_all()
+
+            watcher._apply = apply
+        with self._looks:
+            assert self._looks.wait_for(condition, PATIENCE), "the watcher never looked that far"
