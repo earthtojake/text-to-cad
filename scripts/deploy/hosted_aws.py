@@ -4,7 +4,7 @@
     scripts/deploy/hosted_aws.py package [--out DIR]
     scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME]
     scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE]] [--origin URL] [--mail-from ADDRESS]
-                                        [--sweep-grace SECONDS]
+                                        [--sweep-grace SECONDS] [--api-concurrency N]
                                         [--reports-to ADDRESS]
     scripts/deploy/hosted_aws.py warm --stage S
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
@@ -31,7 +31,9 @@ bucket's ``deploy/`` and the whole stack made or changed, and prints its address
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
 sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`` is the sweeper's grace (the stack's
-``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). ``--reports-to`` is the
+``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). ``--api-concurrency`` is the
+API function's reserved concurrency (the stack's ``ApiConcurrency``: 50 unless given, 0 for none, kept as it was where
+not given), from which the function counts the waits it holds (``cad_fun/limits.py``). ``--reports-to`` is the
 address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once to confirm; kept as it was where not
 given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
@@ -79,10 +81,11 @@ and prints its id and link.
 The moderation commands are the operator's (``apps/hosted/ABUSE.md``), with boto3 as the others, and need no more
 than the stack's ``OperatorPolicy`` allows. ``reports`` lists the newest reports, or ``--show`` one with the state of
 the document it names (whose it is, whether it is shared or taken down); ``actions`` lists what operators did.
-``takedown`` takes a document down (one of ``cad_fun.moderation.REASONS``, and the report it answers): its files
-held, its link dead for everyone but its owner, whose home says why, and its bytes refused a share from any account;
-``restore`` undoes it. ``suspend`` refuses every credential of an account with the one line it is told; ``unsuspend``
-lifts it. Each writes who ran it (the AWS identity of the credentials), what, to what and when, kept a year.
+``takedown`` takes a document down (one of ``cad_fun.moderation.REASONS``, and the report it answers): its files held
+where the reason is one the law asks them kept for (``csam``, ``illegal``), its link dead for everyone but its owner,
+whose home says why, and its bytes refused a share from any account; ``restore`` undoes it. ``suspend`` refuses every
+credential of an account with the one line it is told; ``unsuspend`` lifts it. Each writes who ran it (the AWS identity
+of the credentials), what, to what and when, kept a year.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name.
@@ -434,7 +437,8 @@ def warm(stage: str) -> None:
 
 
 def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, with_image: bool = False,
-           library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None) -> None:
+           library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None,
+           api_concurrency: int | None = None) -> None:
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
@@ -453,8 +457,9 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
     grace = str(sweep_grace) if sweep_grace is not None else None
+    concurrency = str(api_concurrency) if api_concurrency is not None else None
     _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
-                  SweepGraceSeconds=grace, ReportsTo=reports_to)
+                  SweepGraceSeconds=grace, ReportsTo=reports_to, ApiConcurrency=concurrency)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
@@ -502,7 +507,9 @@ def _store(stage: str):
     found = outputs(stage)
     if found is None:
         raise SystemExit(f"there is no stack {stack(stage)}")
-    tables = Tables(found["AccountsTable"], found["DocumentsTable"], found["FeedTable"], found["TokensTable"])
+    # The moderation table too: what a takedown withholds is withheld from the operator's own changes.
+    tables = Tables(found["AccountsTable"], found["DocumentsTable"], found["FeedTable"], found["TokensTable"],
+                    found.get("ModerationTable", ""))
     return Store(boto3.client("s3"), boto3.client("dynamodb"), found["Bucket"], tables), found
 
 
@@ -640,7 +647,6 @@ def _moderation(stage: str):
     from cad_fun.moderation import Moderation
 
     moderation = Moderation(store.dynamodb, found["ModerationTable"], store)
-    store.share_check = moderation.check_share
     return moderation, found, _boto3().client("sts").get_caller_identity()["Arn"]
 
 
@@ -732,6 +738,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
             command.add_argument("--sweep-grace", type=int, metavar="SECONDS",
                                  help="how old unnamed bytes must be before the sweep takes them (a day by default)")
+            command.add_argument("--api-concurrency", type=int, metavar="N",
+                                 help="the API function's reserved concurrency (50 by default; 0 reserves none)")
             command.add_argument("--reports-to", metavar="ADDRESS", help="the address a new report is mailed to")
         if name in ("reports", "actions"):
             command.add_argument("--most", type=int, default=50, help="how many, the newest first")
@@ -774,7 +782,7 @@ def main(argv: list[str] | None = None) -> int:
         image(arguments.tag, arguments.library)
     elif arguments.command == "deploy":
         deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
-               arguments.sweep_grace, arguments.reports_to)
+               arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency)
     elif arguments.command == "warm":
         warm(arguments.stage)
     elif arguments.command == "delete":

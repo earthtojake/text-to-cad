@@ -318,6 +318,14 @@ plugin install` installs, is `latest`, the newest of all.
   code the terminal shows is the check. A way to make that page show them as anything but
   text, or to make the service keep them past the answer or the code's 10 minutes, is a
   vulnerability.
+- `cad build --remote`, or a verb given a document's link, sending the remote more than
+  it says, or writing here anything but what the command names. A remote build sends the
+  one script's text, its name in the account and the model to build, and no other file of
+  its folder; a verb on a link sends its options, and the JSON of a file one of them names
+  (`--job`, `--annotation`, `--measurements`, a `--display` file), and reads no other file
+  of this computer's. What the task wrote is read from its short links with no credential
+  of the account's, and written only at the path the command names, never where the
+  remote's answer says.
 - A document that `cad clone` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a

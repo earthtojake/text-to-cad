@@ -25,10 +25,13 @@ in the account, its link, whether it is shared -- and then asked, as every comma
 (``cad._cli.consent``): at a terminal the question, and elsewhere (an agent, a pipe, ``--json``) nothing without
 ``--yes``: ``confirmation_required``, exit 2, naming the same command with ``--yes``, which whoever runs it passes
 once the person has said yes. No file of this computer's is touched: the file it was pushed from, or a clone of it,
-stays, and a push of it makes a new document. A link that names no document of the account's is ``not_found`` (one
-shared by another account is its owner's to delete); any other text with ``://`` in it is no link cad delete takes
-(``invalid_argument``). ``--json``: ``{"ok": true, "deleted": "document", "remote", "id", "link", "name", "shared",
-"copy": <this computer's copy of it, or null>}``.
+stays. What this computer kept of a push as that document goes with it (``sharing.change``'s ``forget``: the
+library's ``remote`` record of its id, in each file's entry that holds one), so the next push of such a file makes a
+new document by the file's own name, and never commits to a name whose document is gone; the files are said
+(``forgot``). A link that names no document of the account's is ``not_found`` (one shared by another account is its
+owner's to delete); any other text with ``://`` in it is no link cad delete takes (``invalid_argument``).
+``--json``: ``{"ok": true, "deleted": "document", "remote", "id", "link", "name", "shared", "forgot": [each file of
+this computer's whose record of a push as it was dropped]}``.
 
 The viewer that runs forgets it for the command (``{"op": "forget"}``), as it keeps a push for ``cad push``: so a
 shell whose sandbox may not write cad's folders needs no permission, what that viewer holds of the file goes too, and
@@ -178,12 +181,17 @@ def document(named: str, *, yes: bool, as_json: bool, command: str) -> dict[str,
         from cad._cli.push import _unreached
 
         raise Failure(_unreached(link.origin, error)) from None
+    # What this computer kept of a push as that document goes with it: a push of the file makes a new one.
     try:
-        copy = sharing.copy_of(link)
-    except (sharing.NoCopy, OSError):
-        copy = None
+        forgot = sharing.pushed_as(link)
+        if forgot:
+            sharing.keep(forget=link.view)
+    except OSError as error:
+        forgot = []
+        print(f"{DEFAULT_PROG}: warning: this computer's record of the push could not be dropped "
+              f"({error.strerror or error}): `cad delete PATH` forgets it", file=sys.stderr, flush=True)
     return {"deleted": "document", "remote": link.origin, "id": link.id, "link": link.view, "name": name,
-            "shared": shared, "copy": copy}
+            "shared": shared, "forgot": forgot}
 
 
 def document_text(found: dict[str, Any]) -> str:
@@ -192,8 +200,10 @@ def document_text(found: dict[str, Any]) -> str:
 
     return (f"deleted {found['name']} from {client.host(found['remote'])}: {found['link']} opens nothing now"
             + (", for anyone it was shared with too" if found["shared"] else "")
-            + (f"; this computer's copy, {found['copy']}, is untouched, and a push of it makes a new document"
-               if found["copy"] else "; no file of this computer's was touched"))
+            + (f"; this computer's record of pushing {' and '.join(found['forgot'])} as it is dropped (the file "
+               f"{'is' if len(found['forgot']) == 1 else 's are'} untouched, and a push of "
+               f"{'it' if len(found['forgot']) == 1 else 'one'} makes a new document)"
+               if found["forgot"] else "; no file of this computer's was touched"))
 
 
 def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:

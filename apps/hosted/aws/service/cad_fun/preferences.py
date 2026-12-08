@@ -24,6 +24,7 @@ from cad._update import notices
 from cad._viewer import whats_new
 from cad._viewer.http_app import ApiError
 
+from .auth.basics import said_length
 from .storage import Store, error_code, item, plain
 
 __all__ = ["BODY_LIMIT", "SECTIONS", "Preferences"]
@@ -94,7 +95,10 @@ class Preferences:
     def change(self, account: str, request: Any) -> dict[str, Any]:
         """``PUT /api/settings`` with part of the settings: checked whole before anything is kept, as the local
         service checks it, then kept; the settings as they are now."""
-        if int(request.header("content-length") or 0) > BODY_LIMIT or len(request.body() or b"") > BODY_LIMIT:
+        said = said_length(request)
+        if said is None:
+            raise ApiError(400, "the request's Content-Length is not a number", "send the body's length in bytes")
+        if said > BODY_LIMIT or len(request.body() or b"") > BODY_LIMIT:
             raise ApiError(413, f"the request's body is over {BODY_LIMIT} bytes", "send less", [("connection", "close")])
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or not set(payload) <= set(SECTIONS):

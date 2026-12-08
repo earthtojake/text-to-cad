@@ -109,7 +109,8 @@ from cad._viewer.pages import document_page
 from . import documents
 from .auth.basics import origin_of
 from .auth.store import Table
-from .storage import LINK_SECONDS, Conflict, Missing, Store, Tables, TooLarge, _name, blob_key, error_code
+from .storage import (LINK_SECONDS, Conflict, Missing, Store, TooLarge, Withheld, _name, blob_key, error_code,
+                      tables_of_environment)
 
 __all__ = ["ACCOUNT_BUILDS", "ACCOUNT_TASKS", "BUILD", "CANCEL", "ENDED", "FUNCTIONS", "Functions", "KINDS",
            "MAX_DOCUMENT", "MAX_FILES", "MAX_PLACED", "MAX_UPLOAD", "MAX_WAIT", "OUT", "PIECES", "READS", "RESULT",
@@ -222,6 +223,8 @@ class Tasks:
                  new_id: Callable[[], str] = lambda: str(uuid.uuid4())) -> None:
         self.store, self.table, self.functions, self.invoke = store, Table(store.dynamodb, table), functions, invoke
         self.clock, self.sleep, self.new_id = clock, sleep, new_id
+        # Whether an account's wait may hold the API's instance (``limits.Limits.wait``, set by the app); None: any.
+        self.holds: Callable[[str], bool] | None = None
 
     # --- the record ----------------------------------------------------------------------------------------------
 
@@ -444,9 +447,11 @@ class Tasks:
                     raise
                 copy()  # a sweep took the file between its copy and this commit: it is still under the task's prefix
                 committed = documents.commit(self.store, account, given)
-        except (ValueError, ApiError, Missing, Conflict, TooLarge) as refused:
+        except (ValueError, ApiError, Missing, Conflict, TooLarge, Withheld) as refused:
             words = str(refused) if not isinstance(refused, Missing) else "the account no longer holds its bytes"
-            raise _Refused({"reason": "too_large" if isinstance(refused, TooLarge) else "failed",
+            reason = "too_large" if isinstance(refused, TooLarge) else "taken_down" if isinstance(refused, Withheld) \
+                else "failed"
+            raise _Refused({"reason": reason,
                             "message": f"{location} was made, and could not be kept as a document: {words}"}) from None
         return {"id": committed["id"], "kind": committed["kind"], "name": committed["name"], "location": location,
                 "version": committed["version"], "new": new}
@@ -584,14 +589,18 @@ class Tasks:
         return task
 
     def wait(self, account: str, ident: str, seconds: float) -> dict[str, Any] | None:
-        """The account's task once it has ended, or as it is when ``seconds`` have passed (None for none)."""
+        """The account's task once it has ended, or as it is when ``seconds`` have passed (None for none); as it is
+        at once where a wait that would hold is past the waits' limits (``holds``)."""
         until = self.clock() + seconds
-        pause = 0.1
+        pause, first = 0.1, True
         while True:
             found = self.get(account, ident)
             left = until - self.clock()
             if found is None or found["state"] in ENDED or left <= 0:
                 return found
+            if first and self.holds is not None and not self.holds(account):
+                return found
+            first = False
             self.sleep(min(pause, left))
             pause = min(pause * 1.5, 0.5)
 
@@ -791,8 +800,7 @@ def finished(event: dict[str, Any], context: Any) -> dict[str, Any]:
         s3 = boto3.client("s3", region_name=region,
                           config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
         store = Store(s3, boto3.client("dynamodb", region_name=region), environ["BUCKET"],
-                      Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"],
-                             environ["TOKENS_TABLE"]))
+                      tables_of_environment(environ))
         _FINISHER = of_environment(store, environ) or Tasks(store, environ["TASKS_TABLE"], Functions("", ""),
                                                             _refuse_invoke)
         if _FINISHER.invoke is not _refuse_invoke:

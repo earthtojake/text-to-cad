@@ -386,12 +386,14 @@ class TheCommandTable(unittest.TestCase):
 
     def test_every_command_that_takes_a_document_says_it_takes_a_file_or_a_link_in_the_same_words(self) -> None:
         # Its source's help, as `cad <verb> FILE --help` prints it, each type's and every verb's, an integration's
-        # operation on a document type's files, cad viewer's and cad push's: the one phrase, after the files.
+        # operation on a document type's files, cad viewer's and cad push's: the one phrase, after the files, for a
+        # page of this computer's viewer; and, of the verbs that run on the remote for one, the one phrase for a
+        # document's link, which no command that works on a file of this computer's offers.
         import argparse
 
         from cad.registry import INTEGRATIONS, by_extension
         from cad._cli import document_types, integrations, verbs
-        from cad._cli.engine_verbs import _LINKED
+        from cad._cli.engine_verbs import _LINKED, _OWN_PAGE
 
         def source(parser: argparse.ArgumentParser) -> str:
             return next(action for action in parser._actions if not action.option_strings).help or ""  # noqa: SLF001
@@ -405,9 +407,18 @@ class TheCommandTable(unittest.TestCase):
                         if any(by_extension(suffix) for suffix in entry.files_of(operation))})
         parsers.update({f"cad {name}": cli.build_parser_for(name) for name in ("viewer", "push")})
         self.assertIn("cad kicad drc", parsers)
+        remote = ("inspect", "snapshot", "export", "dfm")
+        self.assertIn(_OWN_PAGE, _LINKED)
         for named, parser in parsers.items():
             with self.subTest(named):
-                self.assertIn(_LINKED, source(parser))
+                said, verb = source(parser), named.split()[1]
+                self.assertIn(_OWN_PAGE, said)
+                if named in {f"cad {each}" for each in remote}:
+                    self.assertIn(_LINKED, said)
+                elif verb == "viewer":
+                    self.assertIn("a document's link (https://cad.fun/p/<id>): its page on cad.fun", said)
+                elif verb not in (*remote, "interference", "ranges"):
+                    self.assertNotIn("a document's link", said)
 
 
 _MJCF = ('<mujoco model="arm"><worldbody><body name="a"><joint name="j" type="hinge" range="-90 90"/>'

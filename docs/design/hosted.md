@@ -51,8 +51,8 @@ written once (`If-None-Match: *`, S3 checking the SHA-256 as it takes them), nev
 accounts. A file's version is its SHA-256, so the bytes a key names are that version for good; bytes no document
 names are swept a day after they were written (**Deletion and the sweep**, below). The bucket also holds
 `site/` (the static site CloudFront serves), `deploy/` (the function's packages, deleted a month after they are
-written), `held/` (a document's files a takedown keeps, deleted a year after they are written: **Moderation**, below)
-and `tmp/` (deleted a day after it is written).
+written), `held/` (a document's files a takedown for `csam` or `illegal` keeps, deleted a year after they are written:
+**Moderation**, below) and `tmp/` (deleted a day after it is written).
 
 **Tables** (DynamoDB, on demand: nothing is paid while nothing is read or written):
 
@@ -568,19 +568,25 @@ stack's `ReportsTo` names (SNS asks it once to confirm): the first 50 reports of
 day's last, so the form cannot be used to flood that mailbox; a notice that fails is logged, its report kept. SES is
 not used: the topic needs nothing always on and its first thousand mails a month cost nothing.
 
-**A takedown** (`Moderation.takedown`) of one document: its files (its own and its assets) copied under `held/<id>/`
-(the bucket keeps them a year, whatever happens to the account), then in one change numbered in its account's feed
+**A takedown** (`Moderation.takedown`) of one document: where its reason is one the law asks what was taken down to be
+preserved for (`HOLDS`: `csam`, `illegal`), its files (its own, its assets and its source) copied under `held/<id>/`
+(the bucket keeps them a year, whatever happens to the account), and for any other reason none (the terms promise
+deleted content is gone but what the law asks to keep); then in one change numbered in its account's feed
 (`Store.change`) its share ended and `taken_down` set (`{"reason", "at"}`), so its page hears it; then its record
-(`takedown`, with its files' digests) and a `blocked` item for each digest. From then its link answers a visitor and
-any other account as a document that is not there; its owner still reads it, and their home's row and its read carry
-`takenDown`, which the viewer's page says (Taken down, and why, with where to contest it). A share of any document,
-of any account, is refused (403, `code` `taken_down`) where the document is taken down or any of its files' digests
-is blocked: the store asks (`Store.share_check`, `Moderation.check_share`, one BatchGetItem) whenever a commit or a
-share would leave a document shared. Deleting the document or its account deletes none of the moderation table's
-items or the held files. **A restore** undoes it: the digests unblocked (each only where this takedown blocked it),
-the held copies deleted, the document, where it is still there, shared again as it was and unmarked, and the record
-marked restored, kept a year more. **A suspension** is the account's `suspended` and `suspended_reason`, as before
-(**Who is asking**), now set and lifted by a command.
+(`takedown`, with its files' digests and those it `held`) and a `blocked` item for each digest. The digests are those of
+the document the change wrote, with the first read's: a commit that lands between the read and the change has its files
+held (for those reasons) and blocked too. From then its link answers a visitor and any other account as a document that
+is not there; its owner still reads it, and their home's row and its read carry `takenDown`, which the viewer's page
+says (Taken down, and why, with where to contest it). A share of any document, of any account, is refused (403, `code`
+`taken_down`) where the document is taken down or any of its files' digests is blocked: the store asks
+(`Store.share_check`, `Moderation.check_share`, one BatchGetItem) whenever a commit or a share would leave a document
+shared. Every store made from a function's environment holds itself to it (the API's, the event socket's, the finish
+function's, the sweeper's, and the operator's commands': `Tables.moderation`), so a task's commit is refused as a push's
+is (the task fails, `reason` `taken_down`; an MCP tool's refusal says the same). Deleting the document or its account
+deletes none of the moderation table's items or the held files. **A restore** undoes it: the digests unblocked (each
+only where this takedown blocked it), the held copies (where any) deleted, the document, where it is still there, shared
+again as it was and unmarked, and the record marked restored, kept a year more. **A suspension** is the account's
+`suspended` and `suspended_reason`, as before (**Who is asking**), now set and lifted by a command.
 
 **The operator's commands** are the deploy script's (`hosted_aws.py reports`, `reports --show`, `actions`, `takedown`,
 `restore`, `suspend`, `unsuspend`), run on AWS credentials: no route of the service reaches any of it, and there is no
@@ -595,11 +601,12 @@ table (`cad_fun/limits.py`, `auth.store.count`: one conditional update a request
 
 | What | Limit | Where it came from |
 | --- | --- | --- |
-| The HTTP API, every route together | 50 requests a second, bursts of 100 (the stack's `ThrottleRate`, `ThrottleBurst`) | with the API function's 50 reserved instances (of the account's 400), what one stage may hold; well above a person's use and a few agents' |
+| The HTTP API, every route together | 50 requests a second, bursts of 100 (the stack's `ThrottleRate`, `ThrottleBurst`) | with the API function's 50 reserved instances (the stack's `ApiConcurrency`, of the account's 400), what one stage may hold; well above a person's use and a few agents' |
 | `POST /report`, `POST /oauth/register` | 1 a second, bursts of 5 | the cheapest to abuse: no account, a write each |
 | `POST /api/tasks` | 5 a second, bursts of 10 | each starts a CAD function; beside it the task mechanism's own, 6 tasks and 2 builds an account at once, and the CAD functions' reserved concurrency (`BuildConcurrency` 10, `ReadConcurrency` 20) |
 | `POST /signin/email`, `POST /signin/email/verify`, `GET /signin/github`, `GET /signin/google`, `POST /oauth/device` | 2 a second, bursts of 10 | no account; an email code or a device flow written each (the email code keeps its own counts by address) |
 | An account | 600 requests a minute, API and MCP server together | the service this one replaced |
+| A wait for a task's end (`?wait=`, `cad_wait`) that would hold | 6 begun in 20 seconds an account, 15 from everyone (30% of `ApiConcurrency`) | a wait holds an API instance up to 20 seconds, so waits hold 30 of the 50 at most (60%), and the rest answer every other request; a wait past either count is answered at once, as `wait=0` is |
 | A visitor's read of a shared document (its read, files and page) | 120 a minute by the client's address | the replaced service's public limit |
 | A client registration | 10 an hour by address | the replaced service's sign-ins: 10 |
 | A report | 5 an hour by address, 200 a day all together | a person reports a few things; 200 a day is past any honest day and bounds the table |
@@ -719,11 +726,12 @@ without the CAD functions offers none of this: the routes answer 501, and the to
 | `GET /api/tasks/<id>` | `{"id", "kind", "state", "created", "started", "ended", "timings", "result" \| "error"}`: `state` is `queued`, `running`, `done`, `failed` or `canceled`, its `result` or `error` there once it has ended |
 | `DELETE /api/tasks/<id>` | cancels it: one that waits is canceled at once, one that runs is asked to stop, which its function hears within a second and answers by killing what it started; `202 {"id", "state"}`, `409` for one that has ended |
 
-`POST` and `GET` take `?wait=<seconds>`, 20 at most (the API function's own time is 29), and hold the answer until
-the task ends or the wait runs out: a `POST` whose task ended in time answers `200` with the task as `GET` reads
-it, so a short task is one round trip. A verb that reads needs `cad:read`; a build, and an export that names a
-destination in the account, `cad:build`; a task is canceled by the scope that started it. A task is its account's:
-another's is a 404, as one that is not there. A task is kept a day.
+`POST` and `GET` take `?wait=<seconds>`, 20 at most (the API function's own time is 29), and hold the answer until the
+task ends or the wait runs out: a `POST` whose task ended in time answers `200` with the task as `GET` reads it, so a
+short task is one round trip. A wait holds an API instance, so the waits begun are counted (6 in 20 seconds an account,
+15 from everyone: **Limits**), and one past either is answered at once, as `wait=0` is. A verb that reads needs
+`cad:read`; a build, and an export that names a destination in the account, `cad:build`; a task is canceled by the scope
+that started it. A task is its account's: another's is a 404, as one that is not there. A task is kept a day.
 
 *A build's input* is one module: `name`, its file's name in the account (`robots/arm.py`); `code`, its text (a
 million characters at most), kept among the account's bytes before the task is written, so the task holds its digest
@@ -748,8 +756,8 @@ A verb's is `{"json", "files", "document"?,
 "bytes", "url"}`, `url` a link that reads it from the bucket's temporary prefix for five minutes (signed at each
 read of the task, for a day); an export with a `dst` answers its `document` instead. A failure's `error` is `{"reason", "message", ...}`: `message` is Python's own last line or the
 command's own refusal, `reason` the command's (`failed`, `usage`, `invalid_argument`, `wrong_type`, `not_found`) or
-the service's (`missing_package`, `timeout`, `too_large`, `canceled`, `not_started`, `lost`, `internal_error`), and a
-build's carries the build's own words in full (`error`, the model's frames) and the end of what it wrote (`stdout`,
+the service's (`missing_package`, `timeout`, `too_large`, `taken_down`, `canceled`, `not_started`, `lost`,
+`internal_error`), and a build's carries the build's own words in full (`error`, the model's frames) and the end of what it wrote (`stdout`,
 `stderr`). `timings` splits the task's time: `queued` (from the API's write to its function taking it: the
 invocation's wait, and an instance's start where none was warm), `cold` and `init` (whether an instance was started
 for it, and how long its process took to be ready), `prepare`, `run` and `keep` (placing the files, the command,
@@ -1081,12 +1089,32 @@ Their tests run the commands against the service's own code, in process, behind 
 one for the store's links (`tests/python/packages/cad/remote_service.py`, over the stand-ins the service's own tests
 use); no test reaches AWS.
 
+## CAD work from a computer
+
+`cad build --remote FILE.py[::MODEL]` and `cad inspect`, `cad snapshot`, `cad export` and `cad dfm` given a document's
+link (`packages/cad/src/cad/_cli/remote.py`; the client is `cad._share.tasks`, its requests the account's) speak the
+tasks' routes (**Tasks**): `POST /api/tasks?wait=0`, so that the task's id is held before anything is waited for,
+`GET /api/tasks/<id>?wait=20` until it has ended, and `DELETE /api/tasks/<id>` on an interrupt, or as a tool call's
+command is stopped. A verb's `source` is the document's id, its other arguments the catalogue's; a build sends
+`name`, `code` and `model`. A result's files are read from their links with no bearer, and written where the command
+writes them on the computer; a result too long for an answer is read from its `link` the same way. A refusal is the
+command's failure in its own words: a start's 429 is said and not waited out (with `running`, the account's tasks
+at once; without, its requests a minute), a read's 429 is asked again after its `Retry-After`, a read answered sooner
+than it asked (**Limits**: the waits an account holds) is asked again a second later, a 409 names
+the build in the way, a 501 says the remote runs no CAD work. The CLI's **Work on the remote** says what each
+command takes, prints and writes. Their tests run the commands against the service's own tasks, in process, the CAD
+functions' side run by their own handler with a command that stands in for `cad`, and once with the command itself
+(`tests/python/packages/cad/share/test_remote_work.py`, over `remote_service.py`).
+
 ## Not built yet
 
 - The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; there are no quotas.
 - Signing a client in by `private_key_jwt` (not offered: the metadata does not name it), remembering an app's consent
   (each authorization asks again), and the city and country of a device flow's address on its page.
-- A client of the tasks: `cad build --remote` and a verb on a link have no client of `/api/tasks` yet.
+- Of the tasks' client on a computer: a wait for the account's limit (a 429 is said, with what runs, and the
+  command run again), an export or a snapshot written to a place of the account's (`dst`: the command writes to this
+  computer, and `cad push` puts a file in the account), and, for an agent app's tool, an answer before the task ends
+  with a tool that waits for it, as this server's `cad_wait` (a call waits as the command does).
 - Of a build: a module that reads another file of the account's (a build has its one module), and a build's other
   documents (a child model's, a derived file's).
 - Of the CAD functions: a build function sized to its build (a small one pays for ten times the memory it uses); a

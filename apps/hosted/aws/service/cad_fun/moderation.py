@@ -19,10 +19,15 @@ The moderation table (``pk``, ``sk``; DynamoDB's TTL on ``expires``) holds:
 
 A document taken down is unshared and marked ``taken_down`` (``{"reason", "at"}``) in one change numbered in its
 account's feed (``Store.change``), so a page that shows it hears it: its link stops working for everyone but its
-owner, whose home's row says so and why (``app.row``). Its files are copied under ``held/<document>/`` first,
-preserved however the account changes (the bucket keeps them a year), and deleted by a restore. Sharing a document
+owner, whose home's row says so and why (``app.row``). Where the law asks that what was taken down be preserved
+(``HOLDS``: ``csam``, which 18 U.S.C. 2258A(h) asks a year of, and ``illegal``), its files are copied under
+``held/<document>/`` first, kept however the account changes (the bucket keeps them a year), and deleted by a
+restore; for any other reason nothing is held, as the terms promise that deleted content is gone but what the law
+asks to keep: a restore never reads the copies (it shares the owner's own document again), and the record's digests
+are what block. The files are those of the document as it was marked (``Store.change``'s record), with any a commit
+between the read and the mark added to the first. Sharing a document
 is refused (``Withheld``) where it is taken down, or where any of its files is bytes a takedown blocked
-(``check_share``, which the store asks: ``Store.share_check``).
+(``check_share``, which every store given the moderation table asks itself: ``Tables.moderation``).
 
 The operator's half (``takedown``, ``restore``, ``suspend``, ``unsuspend``, ``reports``, ``report``, ``actions``) is
 run by the deploy script's commands, on the AWS credentials of whoever runs them: no route of the service reaches it.
@@ -35,9 +40,9 @@ import time
 from collections.abc import Callable, Iterable
 from typing import Any
 
-from .storage import Store, blob_key, error_code, item, plain
+from .storage import Store, Withheld, blob_key, error_code, item, plain
 
-__all__ = ["HELD", "KEPT", "REASONS", "Moderation", "Withheld", "held_key"]
+__all__ = ["HELD", "HOLDS", "KEPT", "REASONS", "Moderation", "Withheld", "held_key"]
 
 # Why a document is reported or taken down: the rules' own list (site/pages/rules.ts, site/pages/report.ts), each with
 # the words its owner is told.
@@ -53,6 +58,10 @@ REASONS = {
 KEPT = 365 * 24 * 3600
 # Where a document taken down keeps its files: held/<document>/<sha256> (the bucket's lifecycle keeps them a year).
 HELD = "held/"
+# The reasons a takedown holds its files for: where the law asks the provider to preserve what it took down. Any
+# other holds nothing (the terms: deleted content is gone but what the law asks to keep); widening this is a change
+# of the terms first.
+HOLDS = ("csam", "illegal")
 # The most of a report's own words, of its address and of its link.
 WORDS = 2000
 ADDRESS = 254
@@ -60,8 +69,9 @@ LINK = 500
 _BATCH = 100  # the most keys one BatchGetItem asks for
 
 
-class Withheld(Exception):
-    """A share refused: the document, or bytes of it, were taken down."""
+def _files(record: dict[str, Any], *, source: bool = False) -> set[str]:
+    """The digests of a document's files (what its page draws, which a takedown blocks), and of its source too."""
+    return {each["version"] for each in [*record["files"], *((record.get("source") or ()) if source else ())]}
 
 
 def held_key(document: str, sha: str) -> str:
@@ -193,14 +203,21 @@ class Moderation:
             raise ValueError(f"{document} is taken down already")
         record = self._document(document)
         account, now = record["account"], self.clock()
-        digests = sorted({each["version"] for each in record["files"]})
-        kept = sorted({each["version"] for each in [*record["files"], *(record.get("source") or ())]})
-        for sha in kept:  # preserved first, whatever the account does next
-            self.store.s3.copy_object(Bucket=self.store.bucket, Key=held_key(document, sha),
-                                      CopySource={"Bucket": self.store.bucket, "Key": blob_key(account, sha)})
-        self.store.change(account, document, {"shared": False, "taken_down": {"reason": reason, "at": now}},
-                          self._places(record))
-        taken = {"pk": "takedown", "sk": document, "account": account, "digests": digests, "held": kept,
+        holding = reason in HOLDS
+        held: set[str] = set()
+
+        def hold(version: dict[str, Any]) -> None:
+            for sha in sorted(_files(version, source=True) - held) if holding else ():
+                self.store.s3.copy_object(Bucket=self.store.bucket, Key=held_key(document, sha),
+                                          CopySource={"Bucket": self.store.bucket, "Key": blob_key(account, sha)})
+                held.add(sha)
+
+        hold(record)  # preserved first, whatever the account does next
+        marked = self.store.change(account, document, {"shared": False, "taken_down": {"reason": reason, "at": now}},
+                                   self._places(record))
+        hold(marked)  # a commit between the read and the mark: its files too
+        digests = sorted(_files(record) | _files(marked))
+        taken = {"pk": "takedown", "sk": document, "account": account, "digests": digests, "held": sorted(held),
                  "reason": reason, "report": report, "shared": bool(record.get("shared")), "at": now, "by": by}
         self._put(taken)
         for sha in digests:

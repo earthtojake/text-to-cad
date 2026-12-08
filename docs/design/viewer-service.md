@@ -221,9 +221,9 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
   names, byte for byte, else the whole clone refused; its author's code, which it says), and the file the link is of
   added to the library with the link it came from; it runs and builds nothing and makes no project, and prints the
-  command that shows it and, of a model with its source, the `cad build` that builds it again. A link names this
-  computer's copy of it wherever cad takes a document, as the library holds them: the file pushed as it, else the file
-  its clone wrote. **`cad list --remote`** lists the account's documents and **`cad delete LINK`** deletes one, asked
+  command that shows it and, of a model with its source, the `cad build` that builds it again. A link is on the
+  remote, never a file of this computer's: `cad inspect`, `cad snapshot`, `cad export` and `cad dfm` given one run
+  there, and `cad viewer LINK` opens it in the browser (the CLI's **Work on the remote**). **`cad list --remote`** lists the account's documents and **`cad delete LINK`** deletes one, asked
   first (**Sharing**: **Listing and deleting**).
 
 No command removes cad, and installing it is uv's (`uv tool install cad`, `uv tool uninstall cad`).

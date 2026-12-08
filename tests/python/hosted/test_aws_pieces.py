@@ -262,6 +262,13 @@ class VisitorTest(Drawn):
         self.make()
         self.assertEqual(self.read("mesh", [mesh("part-b")], document, token=None), [b"mesh of part-b" + MODEL[:8]])
 
+    def test_a_document_taken_down_is_drawn_for_its_owner_alone(self) -> None:
+        document = self.commit("bracket.step", MODEL, shared=True)
+        self.make()
+        self.service.moderation.takedown(document["id"], "copyright", "operator@example.com")
+        self.assertEqual(self.ask("mesh", [mesh("part-b")], document, token=None)["statusCode"], 401)
+        self.assertEqual(self.read("mesh", [mesh("part-b")], document), [b"mesh of part-b" + MODEL[:8]])
+
 
 class VersionTest(Drawn):
     def test_a_new_version_reads_no_piece_of_the_last_and_stops_its_making(self) -> None:

@@ -60,9 +60,9 @@ from cad._viewer.http_app import ApiError
 from cad._viewer.pages import PAGE_PREFIX
 
 from . import documents, events
-from .auth.basics import origin_of
+from .auth.basics import origin_of, said_length
 from .auth.provider import cors
-from .storage import Conflict, Missing, TooLarge, blob_key
+from .storage import Conflict, Missing, TooLarge, Withheld, blob_key
 from .tools import ENDED, RELATED_TASK, WAIT_SECONDS, Failed, Tools, checked, task_of
 from .tunnel import MIME, RESOURCE_META, Page, Tunnel
 from .views import POLL_SECONDS, Views
@@ -247,7 +247,10 @@ class McpServer:
         if version is not None and version not in PROTOCOL_VERSIONS:
             return send(400, _rpc_error(None, _INVALID_REQUEST, f"MCP-Protocol-Version {version} is not served: "
                                                                 f"{', '.join(PROTOCOL_VERSIONS)}"))
-        if int(request.header("content-length") or 0) > MESSAGE_BYTES or len(request.body() or b"") > MESSAGE_BYTES:
+        said = said_length(request)
+        if said is None:
+            return send(400, _rpc_error(None, _INVALID_REQUEST, "The request's Content-Length is not a number."))
+        if said > MESSAGE_BYTES or len(request.body() or b"") > MESSAGE_BYTES:
             return send(413, _rpc_error(None, _INVALID_REQUEST, (
                 f"A message to this server carries {MESSAGE_BYTES // 2 ** 20} MiB at most (its whole body): put a "
                 "larger file in the account by the upload link cad_push answers when called with its sha256 and size.")))
@@ -763,6 +766,8 @@ class McpServer:
             raise ToolFailed(str(conflict), "conflict") from None
         except TooLarge as large:
             raise ToolFailed(str(large), "too_large") from None
+        except Withheld as withheld:
+            raise ToolFailed(str(withheld), "taken_down") from None
 
     def _tool_cad_clone(self, arguments, asker, request, thread):
         """A share copied into the account: its files and source, each one's bytes copied among the account's where it

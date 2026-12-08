@@ -4,7 +4,8 @@
 ``cad._cli.list_``'s, ``cad._cli.delete``'s, ``cad._cli.push``'s and ``cad._cli.clone``'s), for the two servers that
 offer them -- ``local``, the ``cad mcp`` an agent app starts (``server.py``), and ``hosted``, the remote's MCP server
 -- so neither describes a tool by hand and neither can drift from the command it runs. Five are local alone
-(``LOCAL_ONLY``): ``cad_build`` builds a script of the computer's in the environment ``cad run`` makes for it there,
+(``LOCAL_ONLY``): ``cad_build`` builds a script of the computer's in the environment ``cad run`` makes for it there
+(or, with ``remote``, sends its text to be built on the remote),
 ``cad_list`` reads what the viewer's home lists of the computer (or, asked, of the account), ``cad_delete`` forgets
 a file or a project of it (or, given a link, deletes the account's document), and ``cad_push`` and ``cad_clone``
 move a document between the computer and the account, one way each, which only the computer's side can do. The
@@ -24,7 +25,9 @@ local tool writes (``cad export``'s DST, ``cad snapshot``'s OUT.png), and the fo
 which its tool requires: a call has no folder of its own to default to), is ``dst``. An argument is offered where it
 means something (``servers``): a path of the computer's (``dst``, ``--out``, a robot description's ``--packages`` and
 ``--urdf``, a printer's settings file) and a KiCad file's ``--as`` locally alone, and hosted a source names a file of
-the account's, and an export takes its ``format`` (``--as``'s kinds the account keeps) in place of a ``dst``.
+the account's, and an export takes its ``format`` (``--as``'s kinds the account keeps) in place of a ``dst``. A local
+tool whose source is a document's link runs its command on the remote, as the command does (``cad._cli.remote``):
+the same tool, its arguments the same, what it writes written on the computer.
 
 A tool answers its command's JSON, as its result's structured content and its text; ``cad_snapshot`` answers beside
 it each picture the command drew, as MCP image content (``images``: a PNG, base64), so an agent that cannot open a
@@ -96,15 +99,18 @@ _JOB_FOLDER_SAID = {"local": "each output at its path or, naming none, in out",
 # that is there; a list reads, the computer's home or, asked, the account's on the remote; a delete of a path changes
 # what cad keeps of a file and destroys nothing of the person's, and of a link deletes the account's document, which
 # cannot be undone; a push replaces the account's document of the file's name with the file as it is now, and may
-# make it readable by anyone; a clone writes a folder that is not there yet, never over a file. The four that reach
-# the remote say so (``openWorldHint``). Hosted every verb tool only reads the account's files.
+# make it readable by anyone; a clone writes a folder that is not there yet, never over a file. Every local one but
+# a list of the computer's own reaches the remote where it is asked to -- a verb given a document's link runs there,
+# a build with ``remote`` builds there -- and says so (``openWorldHint``). Hosted every verb tool only reads the
+# account's files.
 _READS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
-_WRITES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": False}
+_READS_ANY = {**_READS, "openWorldHint": True}
+_WRITES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True}
 _LISTS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": True}
 _DELETES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True}
 _PUSHES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True}
 _CLONES = {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}
-_ANNOTATIONS = {"build": _WRITES, "inspect": _READS, "snapshot": _WRITES, "export": _WRITES, "dfm": _READS,
+_ANNOTATIONS = {"build": _WRITES, "inspect": _READS_ANY, "snapshot": _WRITES, "export": _WRITES, "dfm": _READS_ANY,
                 "list": _LISTS, "delete": _DELETES, "push": _PUSHES, "clone": _CLONES}
 _OUTPUT = {"type": "object"}
 # The tools that are a command of its own, no verb on a file, each with the module that holds its parser.
@@ -231,8 +237,15 @@ def _description(verb: str) -> str:
                 "writing the files it declares. Runs `cad build` with --json and answers its JSON: the build's report "
                 "(its files, among them the .xbf to show or read). Its forms: cad build FILE.py::MODEL; cad build "
                 "FILE.py, for a script with one model (with several, nothing is built and the answer lists each "
-                "one's address in models). Each option is the argument of its name (--with-editable is "
-                "with_editable), one that repeats an array.")
+                "one's address in models). With remote true the script is built on cad.fun instead, as the "
+                "signed-in account (`cad login`, which a person runs): its text is sent and built there, the answer "
+                "is the same report with the document the build committed to the account (document: its id, its "
+                "name there, its version, whether it is new, its link) and the task that built it; name is the "
+                "module's name in the account (parts/arm.py). A remote build is one module, with no other file of "
+                "its folder, and the packages cad.fun holds: it takes none of the environment's options, and a "
+                "module that needs more is refused saying what (build it without remote, then cad_push the .xbf). "
+                "Each option is the argument of its name (--with-editable is with_editable), one that repeats an "
+                "array.")
     if verb == "list":
         return ("List what the viewer's home shows of this computer, a place at a time: recents (the files a page "
                 "opened, a person starred or a run wrote, starred first, then the latest), starred, projects (the "

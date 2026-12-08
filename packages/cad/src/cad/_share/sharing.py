@@ -50,17 +50,17 @@ What is here is the command's half of the remote's routes for a document, the AP
   unread (``EXECUTED``), a file Python runs at start-up); nothing of it is run; a model's source written only where
   it is what the build record its ``.xbf`` holds names, byte for byte, else the whole clone refused
   (``checked_source``); the document, which the library keeps with the link it came from;
-- **a link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a document, a link
-  of the remote this computer uses or of cad.fun names this computer's copy of it -- the file it pushed as that
-  document, else the file a clone of it wrote, as the library holds them --, a ``#<selector>`` after it the same in
-  the copy as in the document; a link this computer has no copy of is refused in a line naming the clone that makes
-  one (``NoCopy``);
+- **a link as a document's name** (``document_link``): wherever cad takes a document, a link of the remote this
+  computer uses or of cad.fun names the document there, with a ``#<selector>`` after it where a ref is taken; never
+  a file of this computer's, which a path names. What works on it there, and what refuses it, is the commands'
+  (``cad._cli.remote``);
 - **what is kept** (``change``): the person's agreement to the first share and whether sharing is on (the settings'
   ``share`` section: ``{"agreed": <ISO time>, "on": false}``, on where ``on`` is absent); in the library
   (``cad._state.library``), a pushed file's entry's ``remote``, by each remote's origin: the document there, its id
-  (which its link is made of, so the link names this file here), its name in the account (which the next push
-  commits to) and the version this computer pushed last (``remote_record``); and a cloned file's entry's ``origin``,
-  the link it came from and, where the account owns it, the document's id and name there (``origin_record``). A
+  (which its link is made of), its name in the account (which the next push commits to) and the version this
+  computer pushed last (``remote_record``), dropped once that document is deleted there (``forget``: the next push
+  of the file then makes a new document, by the file's own name); and a cloned file's entry's ``origin``, the link
+  it came from and, where the account owns it, the document's id and name there (``origin_record``). A
   command asks the running viewer service to write the library (``{"op": "share"}``: ``answer``), which writes it as
   it writes every change of it, and writes it itself where none answers. Nothing else of a push is kept: the account
   says which bytes it holds, each time.
@@ -1822,8 +1822,7 @@ def checked_source(folder: Path | str, document: str, kind: str, source: list[st
 
 def origin_record(link: Link, file: Path | str, *, name: str | None = None) -> dict[str, Any]:
     """What the library keeps of a clone (``change``'s ``origin``): the link it came from, the file it wrote that the
-    link is of (the document's own, absolute), in whose entry it is kept, so the link names it here (``copy_of``),
-    and, where the signed-in account owns it (``name``: the document's name there, which only its owner reads), its
+    link is of (the document's own, absolute), in whose entry it is kept, and, where the signed-in account owns it (``name``: the document's name there, which only its owner reads), its
     id and that name (``owned``), which a push of the file commits to again."""
     return {"path": os.path.abspath(file), "link": link.view, "owned": name is not None,
             **({"id": link.id, "name": name} if name is not None else {})}
@@ -1862,20 +1861,12 @@ def _remote(row: Any) -> bool:
 # --- a link as a document's name --------------------------------------------------------------------------------
 
 
-class NoCopy(LookupError):
-    """A link that names nothing on this computer (``copy_of``): its words, a line, and the command that would make a
-    copy (``next``)."""
-
-    def __init__(self, words: str, next: tuple[str, ...] = ()) -> None:  # noqa: A002 - the failure contract's key
-        super().__init__(words)
-        self.next = next
-
-
 def document_link(text: object) -> tuple[Link, str | None] | None:
-    """A link where cad takes a document -- a document's (``<origin>/p/<id>``), of the remote this computer uses
-    (``remote_url``) or of cad.fun -- and the ``#<selector>`` after it where a ref is taken, as ``(link, selector)``,
-    the selector None where it has none; None for any other text: a path, a document's id, a link of another
-    origin."""
+    """A link that names a document on the remote wherever cad takes a document -- a document's (``<origin>/p/<id>``),
+    of the remote this computer uses (``remote_url``) or of cad.fun -- and the ``#<selector>`` after it where a ref is
+    taken, as ``(link, selector)``, the selector None where it has none; None for any other text: a path, a
+    document's id, a link of another origin. Such a link is the document there, never a file of this computer's:
+    a command given one works on the remote (``cad._cli.remote``) or refuses it."""
     from cad._state.services import REMOTE, remote_url
 
     if not isinstance(text, str):
@@ -1892,44 +1883,16 @@ def _same(text: Any, link: Link) -> bool:
     return found is not None and found.id == link.id and found.origin.lower() == link.origin.lower()
 
 
-def copy_of(link: Link) -> str:
-    """The path of this computer's copy of what ``link`` names, as the library holds it: the file pushed as the
-    document of the link's id (an entry's ``remote``); else the file a clone of it wrote (an entry's ``origin``),
-    there still. ``NoCopy``, in a line naming the clone that makes one, for a link this computer has no copy of."""
-    command = f"cad clone {link.view}"
+def pushed_as(link: Link) -> list[str]:
+    """The files of this computer's the library holds a push of as the document ``link`` names (their entries'
+    ``remote``, at the link's origin, with its id): the paths, there or gone."""
+    found = []
     for entry in _library().read()["files"].values():
-        path = entry.get("path")
-        if not isinstance(path, str) or not os.path.isfile(path):
-            continue
-        pushed = entry.get("remote")
-        kept = pushed.get(link.origin) if isinstance(pushed, dict) else None
-        if isinstance(kept, dict) and kept.get("id") == link.id:
-            return path
-    for entry in _library().read()["files"].values():
-        path = entry.get("path")
-        if not isinstance(path, str) or not os.path.isfile(path):
-            continue
-        cloned = entry.get("origin")
-        if isinstance(cloned, dict) and _same(cloned.get("link"), link):
-            return path
-    raise NoCopy(f"{link.view} is a document this computer has no copy of: run `{command}`.", (command,))
-
-
-def local(text: str, *, ref: bool = False) -> str:
-    """``text`` -- a document's name, or with ``ref`` a ref's (``FILE#SELECTOR``) -- with the link it starts with
-    (``document_link``) in the name of this computer's copy of what it names (``copy_of``), its ``#<selector>`` kept:
-    a ref's selector is the same in the copy as in the document. A ref's file is JSON-quoted where it holds a ``#`` or a
-    quote, as the refs grammar reads one. Any other text as it is; ``NoCopy`` where this computer has no copy."""
-    found = document_link(text)
-    if found is None:
-        return text
-    link, selector = found
-    name = copy_of(link)
-    if selector is None:
-        return name
-    if ref and ("#" in name or '"' in name):
-        name = json.dumps(name, ensure_ascii=False)
-    return f"{name}#{selector}"
+        kept = entry.get("remote")
+        row = kept.get(link.origin) if isinstance(kept, dict) else None
+        if isinstance(row, dict) and row.get("id") == link.id and isinstance(entry.get("path"), str):
+            found.append(entry["path"])
+    return sorted(found)
 
 
 def pushed(path: str, origin: str) -> dict[str, Any] | None:
@@ -2017,16 +1980,39 @@ def _keep_origin(row: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
     return put
 
 
+def _forget(link: Link) -> Callable[[dict[str, Any]], None]:
+    """The library changed to keep no push as the document ``link`` names: each entry's ``remote`` at the link's
+    origin with its id dropped."""
+
+    def drop(data: dict[str, Any]) -> None:
+        for entry in data["files"].values():
+            kept = entry.get("remote")
+            if isinstance(kept, dict) and isinstance(kept.get(link.origin), dict) \
+                    and kept[link.origin].get("id") == link.id:
+                del kept[link.origin]
+                if not kept:
+                    del entry["remote"]
+
+    return drop
+
+
 def change(request: dict[str, Any]) -> dict[str, Any]:
     """One change of what is kept, in this process: ``{"set": "on"|"off"}``, ``{"agree": true}``, ``{"remote": <a
-    push's record>}`` (``remote_record``: kept in its file's entry, at its remote) or ``{"origin": <a clone's
-    record>}`` (``origin_record``: its file's entry holds its link). ``{"ok": true, "settings"}``, or ``{"failed"}``
-    in one line for a change it does not take. ``OSError`` where the state folder cannot be written."""
+    push's record>}`` (``remote_record``: kept in its file's entry, at its remote), ``{"origin": <a clone's
+    record>}`` (``origin_record``: its file's entry holds its link) or ``{"forget": <a document's link>}`` (every
+    push kept as that document dropped: it was deleted there). ``{"ok": true, "settings"}``, or ``{"failed"}`` in one
+    line for a change it does not take. ``OSError`` where the state folder cannot be written."""
     from cad._state.settings import update_section
 
-    asked = [name for name in ("set", "agree", "remote", "origin") if name in request]
+    asked = [name for name in ("set", "agree", "remote", "origin", "forget") if name in request]
     if len(asked) != 1 or len(request) != 1:
-        return {"failed": "a change of what sharing keeps is one of set, agree, remote or origin"}
+        return {"failed": "a change of what sharing keeps is one of set, agree, remote, origin or forget"}
+    if "forget" in request:
+        link = link_of(request["forget"]) if isinstance(request["forget"], str) else None
+        if link is None:
+            return {"failed": "not a document's link"}
+        _library().update(_forget(link))
+        return {"ok": True, "settings": settings()}
     if "set" in request:
         if request["set"] not in ("on", "off"):
             return {"failed": "sharing is set on or off"}
