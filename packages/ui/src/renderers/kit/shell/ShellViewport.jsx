@@ -702,7 +702,7 @@ const ShellViewport = forwardRef(function ShellViewport({
     const stage = () => {
       const active = runtimeRef.current;
       const ground = active?.photographicStudio?.ground || null;
-      return active ? { gridRadius: active.gridRadius ?? null, bounds: active.modelBounds || null,
+      return active ? { gridRadius: active.gridRadius ?? null, gridVisible: active.gridHelper?.visible === true, bounds: active.modelBounds || null,
         floorZ: active.modelFloorZBelowModel ?? null, studioGroundZ: active.photographicGroundZ ?? null,
         studioGround: ground ? { size: ground.scale.x, center: [ground.position.x, ground.position.y] } : null,
         // How many planes cut the model just now (Clip).
