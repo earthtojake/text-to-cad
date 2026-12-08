@@ -19,7 +19,7 @@ from unittest import mock
 from urllib.parse import urlencode
 
 from tests.python.hosted.aws_service import BUCKET, MODERATION, ORIGIN, Service, payload
-from tests.python.hosted.test_aws_documents import MESH, XBF, Api, sha
+from tests.python.hosted.test_aws_documents import GUARD, MESH, XBF, Api, sha
 from tests.python.support.paths import REPO_ROOT
 
 from cad_fun.limits import (ACCOUNT_A_MINUTE, NOTICES_A_DAY, REGISTRATIONS_AN_HOUR, REPORTS_AN_HOUR,  # noqa: E402
@@ -88,6 +88,24 @@ class Reporting(unittest.TestCase):
                 self.assertIn("my part", answered["body"])
         self.assertEqual(self.report(words="x" * 20_000)["statusCode"], 413)
         self.assertEqual(self.service.moderation.reports(), [])
+
+    def test_a_length_that_is_not_a_number_is_answered_400_not_failed(self) -> None:
+        said = {"content-length": "many"}
+        refused = self.service.call("POST", "/report", headers={**FORM, **said}, body=b"link=x")
+        self.assertEqual(refused["statusCode"], 400)
+        self.assertIn("could not be read", refused["body"])
+        self.assertEqual(self.service.moderation.reports(), [])
+        # And so wherever else a body's length is read: the documents API, the settings and the MCP server.
+        for method, path in (("POST", "/api/documents"), ("PUT", "/api/settings")):
+            with self.subTest(path=path):
+                answered = self.service.call(method, path, token=self.alice.token, body=b"{}",
+                                             headers={**GUARD, "content-type": "application/json", **said})
+                self.assertEqual((answered["statusCode"], payload(answered)["error"]),
+                                 (400, "the request's Content-Length is not a number"))
+        mcp = self.service.call("POST", "/mcp", token=self.alice.token, body=b'{"jsonrpc":"2.0","id":1,"method":"ping"}',
+                                headers={"content-type": "application/json", "accept": "application/json", **said})
+        self.assertEqual(mcp["statusCode"], 400)
+        self.assertIn("Content-Length is not a number", mcp["body"])
 
     def test_reports_are_bounded_from_an_address_and_from_everyone_and_so_are_the_notices(self) -> None:
         for _ in range(REPORTS_AN_HOUR):
