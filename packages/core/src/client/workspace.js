@@ -67,7 +67,14 @@ function rowOf(value) {
     opened: numberOrNull(said.opened), starred: said.starred === true, picture: textOrNull(said.picture), parts: numberOrNull(said.parts),
     // An account's document's (a hosted service's row), where the row says them.
     ...(typeof said.shared === 'boolean' ? { shared: said.shared } : {}),
-    ...('location' in said ? { location: textOrNull(said.location) } : {}) });
+    ...('location' in said ? { location: textOrNull(said.location) } : {}),
+    ...(takenDownOf(said.takenDown) ?? {}) });
+}
+
+/** A hosted document's takedown, where its row says one: why (a word) and when (seconds); null for none. */
+function takenDownOf(value) {
+  const said = record(value);
+  return said && typeof said.reason === 'string' ? { takenDown: Object.freeze({ reason: said.reason, at: numberOrNull(said.at) ?? 0 }) } : null;
 }
 
 /** One project, as the home's read lists them. */
