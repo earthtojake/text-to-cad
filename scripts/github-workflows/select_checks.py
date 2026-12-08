@@ -300,7 +300,7 @@ RULES: tuple[Rule, ...] = (
     Rule(("scripts/test/test-global.sh",), select(policy=[POLICY_SUITE])),
     Rule(("scripts/test/test-js.sh", "scripts/test/check-*.mjs"), select(flags=["core_js", "web_ui", "web_client", "mcp"])),
     Rule(("scripts/test/test-docs.sh", "scripts/brand/**"), select(flags=["docs"])),
-    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh", "scripts/test/viewer-damaged-xbf.mjs"),
+    Rule(("scripts/test/test-viewer-launch.sh", "scripts/test/test-viewer-browser.sh"),
          select(flags=["web_viewer"])),
     # What builds and checks the wheel: bundle.sh stamps metadata with sync-version.mjs.
     Rule((
