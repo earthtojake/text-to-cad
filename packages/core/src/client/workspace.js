@@ -164,6 +164,9 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     star: (id, on) => change({ action: on ? 'star' : 'unstar', id }),
     opened: id => change({ action: 'opened', id }),
+    async keepPicture(id, png, version) {
+      return change({ action: 'picture', id, png: encodeBase64(new Uint8Array(await png.arrayBuffer())), version });
+    },
     projects: Object.freeze({
       add: folder => json('/api/projects', { method: 'POST', body: { path: folder }, operation: 'projects' })
         .then(answer => ({ project: projectOf(answer?.project), made: answer?.made === true })),

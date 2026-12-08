@@ -234,8 +234,9 @@ names a document by its id.
 `onShown(shown)` says what is on screen for a host that names its page after it or tells an agent (`ViewerShown`:
 `{ document }`, the `CadDocument` read; or `{ home, name }`, the place by its name as the person reads it). The navbar
 names a document by the name its read gives (the name of the home's row it was opened from while it opens), never by
-its id. The view records the document opened (`workspace.opened(id)`); the host does not. Its picture and its count
-of parts are the engine's, drawn and counted as it serves the page the document. The navbar's project name, pressed over a
+its id. The view records the document opened (`workspace.opened(id)`); the host does not. Its count of parts is the
+engine's, and so is its picture, drawn as it serves the page the document, but a board's or a schematic's, which the
+view keeps (`workspace.keepPicture(id, png, version)`). The navbar's project name, pressed over a
 document, shows that project's folder (the document's `local.project`) with the document remembered: the home rings
 its card and offers the way back (`ModelLibrary`'s `from` and `onBack`), until another document is shown or the home
 is at another place.
@@ -495,9 +496,11 @@ of its own, and a KiCad board its fitted board, its area in the canvas colour an
 `drawPlot`'s `backdrop: "board"`, in the light theme's colours). A view that
 goes before it settles rejects it. `useModelThumbnail` hands a host one per revision of a file per mounted view (a model
 rebuilt while it is open is pictured again once its new revision is drawn), and only for the file the view still
-shows. `CadViewer` takes none: the home's pictures are the engine's, drawn of the file as it is when a page shows it
-(the same framing, 480 × 320, on transparency; a drawing on its paper), and a KiCad board or schematic, which its stills
-do not draw, has none. A picture kept at the old 4:3 still draws: a card fits it whole in its 3:2 box
+shows. One maker per kind: whoever draws a kind makes its picture. The engine pictures what it reads, drawn of the
+file as it is when a page shows it (the same framing, 480 × 320, on transparency; a drawing on its paper); a KiCad
+board or schematic is drawn by the page's own reader, so `CadViewer` takes that one's and hands it to
+`workspace.keepPicture`, by the version of the document's own file, and only where the version drawn is the one
+shown. A picture kept at the old 4:3 still draws: a card fits it whole in its 3:2 box
 (`object-contain`, bars either side) until the file is pictured again. The home draws none. A card shows the picture
 its row names (`picture`, the file as it now is), else its format's tile, so the home never reads a file nobody
 opened.

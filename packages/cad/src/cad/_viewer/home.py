@@ -74,11 +74,13 @@ from .document_files import state
 from .kinds import file_kind
 from .projects import below, public
 
-__all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "listed_projects", "parse_place", "place_of",
-           "present", "read", "row", "row_of"]
+__all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "listed_projects", "parse_place", "picture_png",
+           "place_of", "present", "read", "row", "row_of"]
 
 # The most rows Recents and Starred list.
 LIMIT = 200
+# The largest picture a page keeps of a file (a board's or a schematic's: ``pictures.PAGE_DRAWN``).
+MAX_PICTURE_BYTES = 512 * 1024
 # The places that are no project's folder.
 PLACES = ("recents", "starred", "projects")
 
@@ -167,6 +169,20 @@ def present(path: str) -> os.stat_result | None:
     if file_kind(path) is None:
         return None
     return _stat(path)[0]
+
+
+def picture_png(encoded: object) -> bytes:
+    """A picture as a page sends it, base64; ``ValueError`` for anything but a small PNG."""
+    import base64
+    import binascii
+
+    try:
+        png = base64.b64decode(encoded if isinstance(encoded, str) else "", validate=True)
+    except (ValueError, binascii.Error) as error:
+        raise ValueError("the picture is not base64") from error
+    if not png.startswith(b"\x89PNG") or len(png) > MAX_PICTURE_BYTES:
+        raise ValueError("a picture is a PNG of at most 512 KiB")
+    return png
 
 
 def _within(path: str, root: str, paths) -> str:

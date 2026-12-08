@@ -23,7 +23,7 @@ const RECENTS = { view: 'recents' as const };
 /** A document as an engine's read answers it: its file (its version another than the document's), its project, and what watching it hears (`say`). */
 function documentOf(id: string, path: string, project: object | null = null, { version = 'v1' } = {}) {
   const listeners = new Set<(change: object) => void>();
-  return { id, kind: 'step', name: path.split('/').pop()!, version, files: [{ name: path.split('/').pop()!, size: 4, version: `file-${version}` }], read: async () => new Uint8Array(),
+  return { id, kind: /\.(kicad_pcb|kicad_sch)$/.exec(path)?.[1] ?? 'step', name: path.split('/').pop()!, version, files: [{ name: path.split('/').pop()!, size: 4, version: `file-${version}` }], read: async () => new Uint8Array(),
     local: { path, project },
     watch(onChange: (change: object) => void) { listeners.add(onChange); return () => { listeners.delete(onChange); }; },
     say(change: object) { for (const listener of [...listeners]) listener(change); } };
@@ -145,7 +145,7 @@ test('a document gone from under the page keeps its name and its project, and it
   expect([gone.getByText('File does not exist'), gone.getByText('/models/real/a.step')].every(Boolean)).toBe(true);
 });
 
-test("a document on screen is said opened once, and the page takes no picture of it nor counts it: the engine draws and counts what it serves", async () => {
+test("a model on screen is said opened once, and the page takes no picture of it nor counts it: the engine draws and counts what it serves", async () => {
   const a = documentOf(A, '/models/a.step');
   const workspace = fakeWorkspace();
   const live = createLiveRegistry();
@@ -158,6 +158,30 @@ test("a document on screen is said opened once, and the page takes no picture of
   await act(async () => a.say({ type: 'version', version: 'v2', files: [{ name: 'a.step', size: 4, version: 'file-v2' }] }));
   await vi.waitFor(() => expect(workspace.changed).toContainEqual(['opened', A]));
   expect([shot.mock.calls.length, workspace.changed]).toEqual([0, [['opened', A]]]);
+});
+
+
+test("a board on screen is pictured by the page once it settles, at each version its view draws, kept by its own file's version, never of a version not shown", async () => {
+  const board = documentOf(A, '/models/a.kicad_pcb');
+  const workspace = fakeWorkspace();
+  const live = createLiveRegistry();
+  render(<CadViewer client={cadClient([board]) as never} workspace={workspace} history={createMemoryHistory({ document: A, place: RECENTS })} host={ports()}
+    tabStore={createTabStore(memoryTabRecord())} live={live} />);
+  await opened();
+  let drawn = 'v1';
+  const shot = vi.fn(async () => new Blob(['png']));
+  await act(async () => { live.binding.bind({ readState: () => ({ active: true, loading: false, resource: { kind: 'workspace-file', path: '/models/a.kicad_pcb' }, revision: drawn }),
+    capture: async () => new Blob(), thumbnail: shot }); });
+  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'file-v1']));
+  // A new version heard: pictured again, once it is drawn, by its file's new version.
+  drawn = 'v2';
+  await act(async () => board.say({ type: 'version', version: 'v2', files: [{ name: 'a.kicad_pcb', size: 4, version: 'file-v2' }] }));
+  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'file-v2']));
+  expect(shot).toHaveBeenCalledTimes(2);
+  // A version heard while the view still draws the one before: its picture is of that one, and is not kept.
+  await act(async () => board.say({ type: 'version', version: 'v3', files: [{ name: 'a.kicad_pcb', size: 4, version: 'file-v3' }] }));
+  await vi.waitFor(() => expect(shot).toHaveBeenCalledTimes(3));
+  expect(workspace.changed.filter(([what]) => what === 'picture')).toEqual([['picture', A, 'file-v1'], ['picture', A, 'file-v2']]);
 });
 
 test("the person's settings and the host's links go to the file viewer for Settings; the home has no links of its own", async () => {

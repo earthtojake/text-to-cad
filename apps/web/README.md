@@ -544,7 +544,8 @@ unstars a file over `POST /api/home` (`star`, `unstar`), and shows each card's p
 `GET /api/documents/<id>/thumbnail?v=<picture>` where its row names one; the home draws none. The document on screen
 is recorded as opened by the view (`opened`: a file joins Recents, as an `.xbf` does); its picture -- the model
 framed whole from the default direction -- is drawn by the engine as it serves the page the document, once per
-version of its file. The engine keeps the library in the user's state directory, shared with the CAD app, and the pictures in its
+version of its file, but a KiCad board's or schematic's, which the page's own reader draws, so the page takes it once
+the view settles and sends it (`picture`, with the version it is of). The engine keeps the library in the user's state directory, shared with the CAD app, and the pictures in its
 cache.
 
 ### What's new

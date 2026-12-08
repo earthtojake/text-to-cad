@@ -58,15 +58,17 @@ test('a place is one read with the engine\'s row; a search sends its words and a
   assert.deepEqual(asked.map(([method, path]) => [method, path]), [['GET', '/api/home?place=project%2Fp1'], ['GET', '/api/home?place=recents&q=arm++bracket']]);
 });
 
-test('each change is POST /api/home by the document\'s id, guarded, and answers its row', async () => {
+test('each change is POST /api/home by the document\'s id, guarded, and answers its row; a picture names the version read', async () => {
   const { asked, fetch } = engine(() => Response.json({ row: { ...ROW, starred: true } }));
   const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER });
   assert.equal((await workspace.star(ID, true)).starred, true);
   await workspace.star(ID, false);
   await workspace.opened(ID);
+  await workspace.keepPicture(ID, new Blob([new Uint8Array([1, 2, 3])]), 'v1');
   assert.deepEqual(asked.map(([method, path, body, guard]) => [method, path, body, guard]), [
     ['POST', '/api/home', { action: 'star', id: ID }, '1'], ['POST', '/api/home', { action: 'unstar', id: ID }, '1'],
-    ['POST', '/api/home', { action: 'opened', id: ID }, '1']]);
+    ['POST', '/api/home', { action: 'opened', id: ID }, '1'],
+    ['POST', '/api/home', { action: 'picture', id: ID, png: 'AQID', version: 'v1' }, '1']]);
 });
 
 test('the projects, the chooser, Reveal, Open in and the link are the engine\'s /api routes', async () => {

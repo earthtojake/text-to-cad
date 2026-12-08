@@ -1,7 +1,10 @@
 """The home's picture of each document a page shows, drawn by the engine (``Pictures``), and its count of part
 occurrences (``count``).
 
-A page asks for neither. The viewer service has a picture drawn of a document's file as it is now when a page shows it
+One maker per kind: whoever draws a kind makes its picture. The engine draws, and pictures, what it reads (a model, a
+mesh, a drawing, a robot's description: ``DRAWN``); a KiCad board or schematic is drawn by the page's own reader, so
+the page makes its picture and sends it (``PAGE_DRAWN``, ``POST /api/home`` ``picture``, which is refused of any other
+kind). A page counts nothing. The viewer service has a picture drawn of a document's file as it is now when a page shows it
 -- opens it (``POST /api/home`` ``opened``), or reads what it draws of the file's version now (``/api/derived``, a file
 of the document) -- once a version: by the document's reader where one can be had (its ``snapshot``, the stills
 ``cad snapshot`` draws, through ``making.ask``), else by a process of its own that reads the file once (``reading
@@ -12,7 +15,7 @@ still that version, and every page's home is told (``refresh_home``).
 
 The pictures are drawn one at a time, in the order asked, on one thread, each ``SETTLE`` seconds after it was asked so
 the page's own reads of the document come first. A version pictured already, or a file the stills do not draw (a
-KiCad board or schematic: ``cad snapshot`` refuses them), asks for none; a failure is left alone (a picture is a
+KiCad board or schematic, which its page pictures), asks for none; a failure is left alone (a picture is a
 nicety, and the next version asks again). Nothing is drawn once the viewer stops (``making.halt``).
 
 A kernel document's count is read from its structure as its reader makes it for a page (``count``), once a version.
@@ -28,12 +31,14 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["DRAWN", "SETTLE", "SIZE", "Pictures", "count", "draw"]
+__all__ = ["DRAWN", "PAGE_DRAWN", "SETTLE", "SIZE", "Pictures", "count", "draw"]
 
 #: The picture's size in pixels: the home card's 3:2 (``@cad/ui``'s library), twice what a wide screen draws.
 SIZE = (480, 320)
 #: The kinds of file the stills draw (``snapshot.DOCUMENTS`` and ``FILES``), as ``kinds.FILE_KINDS`` names them.
 DRAWN = frozenset({"xbf", "step", "stl", "3mf", "glb", "urdf", "srdf", "dxf"})
+#: The kinds the page's own reader draws, and so pictures (``POST /api/home`` ``picture``): a KiCad board and schematic.
+PAGE_DRAWN = frozenset({"kicad_pcb", "kicad_sch"})
 #: How long after a picture is asked for it is drawn: the page's own reads of the document first.
 SETTLE = 2.0
 #: The versions remembered as asked for, so each is pictured once.

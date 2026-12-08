@@ -10,8 +10,9 @@ export interface LiveView {
   /**
    * The model on its own, for a library card: once the view has settled — the whole file loaded
    * and drawn — framed whole from the default direction at `size`, whatever the person's camera,
-   * panels or window. Nothing on screen changes. The picture is the light viewport's, for a host that keeps
-   * one (`useModelThumbnail`); the home's are the engine's own.
+   * panels or window. Nothing on screen changes. The picture is the light viewport's, which the home keeps
+   * (`Workspace.keepPicture`) and shows in both themes: a board's or a schematic's, which the page's own reader
+   * draws; the engine draws every other kind's.
    */
   thumbnail(size: ThumbnailSize): Promise<Blob>;
 }

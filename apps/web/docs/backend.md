@@ -108,7 +108,8 @@ The home is the engine's too (`cad._viewer.home`): ONE read of a place (`GET /ap
 project, folder, gone, version, size, updated, opened, starred, picture, parts}`), with the projects, a project's
 leading files (`recent`), whether it was listed only in part (`truncated`) and the place's `revision`, which the event
 socket says again as it moves; and a change to what it shows (`POST /api/home`: star, unstar, opened). A row's
-picture and a model's part count are the engine's own, drawn and counted as it serves a page the document. A page
+picture and a model's part count are the engine's own, drawn and counted as it serves a page the document; a KiCad
+board's or schematic's picture, which the page's own reader draws, is the page's, kept by `picture`. A page
 reads a place again only when its revision moves.
 
 A file's version is its state on disk (its time and size), and a document's files each have one: a page reads a

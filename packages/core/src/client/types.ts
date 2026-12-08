@@ -499,6 +499,12 @@ export interface Workspace {
   star(id: string, on: boolean): Promise<HomeRow>;
   /** A page opened the document: it joins Recents, and the engine draws its picture and counts its parts (its row's `picture`, `parts`). */
   opened(id: string): Promise<HomeRow>;
+  /**
+   * A picture of a board or a schematic as the page drew it (the page's own reader draws those; the engine draws
+   * every other kind's, and refuses this for it), kept only while the document's own file is `version`: its file's
+   * version (`files[0].version`, the token its home row's `version` carries), never the document's.
+   */
+  keepPicture(id: string, png: Blob, version: string): Promise<HomeRow>;
   readonly projects: {
     /** A folder opened as a project: the project, and whether it was made now (false: it was one, or is inside the one answered). */
     add(folder: string): Promise<{ project: HomeProject; made: boolean }>;

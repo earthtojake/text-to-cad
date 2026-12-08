@@ -86,11 +86,12 @@ class Caller:
 _CALLER: contextvars.ContextVar[Caller | None] = contextvars.ContextVar("cad_caller", default=None)
 
 POST_GUARD_HEADER = "x-cad-viewer"
-# A change to what the home shows is a small JSON body: an action and an id (a picture and a count are the
-# viewer's own: ``pictures.py``).
-_LIBRARY_BODY_LIMIT = 64 * 1024
+# A change to what the home shows is a small JSON body, but a board's or a schematic's picture, which travels as
+# base64 in it: 512 KiB of PNG, and room for the rest, an earlier release's page's second picture included (its dark
+# theme's, which is not read).
+_LIBRARY_BODY_LIMIT = 1536 * 1024
 # The changes a page makes to what the home shows (``POST /api/home``), each with what it takes beside its id.
-_HOME_ACTIONS = {"star": (), "unstar": (), "opened": ()}
+_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "version")}
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
@@ -1479,11 +1480,16 @@ class CadApp:
     def _change_home(self, request) -> dict:
         """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
-        entry, made where it had none, and counted, and its picture asked for: ``_shown``). A file that is gone is
-        unstarred all the same. Every page's socket says each place as it is now, at once."""
+        entry, made where it had none, and counted, and its picture asked for: ``_shown``), and ``picture`` (``png``,
+        with the ``version`` of the file it was drawn at: its state token, its bytes' ``x-cad-version``; kept only while
+        the file is that version) of a kind the page's own reader draws (``pictures.PAGE_DRAWN``), a 400 of any other,
+        whose picture the viewer draws itself. A file that is gone is unstarred all the same. Every page's socket says
+        each place as it is now, at once."""
+        from cad._state.folder import file_version
         from cad._state.library import reaching
 
-        from .home import present, row_of
+        from . import pictures
+        from .home import picture_png, present, row_of
 
         self._limit(request, _LIBRARY_BODY_LIMIT)
         payload = json.loads(request.body() or b"{}")
@@ -1505,6 +1511,17 @@ class CadApp:
             self.library.pin(path, True)
         elif action == "unstar":
             self.library.pin(path, False)
+        elif action == "picture":
+            kind = file_kind(path)
+            if kind not in pictures.PAGE_DRAWN:
+                raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
+                               "send the picture of a board or a schematic alone: the page's own reader draws those")
+            version = payload.get("version")
+            if not isinstance(version, str) or not version:
+                raise ValueError("a picture takes the version of the file it was drawn at: its x-cad-version")
+            png = picture_png(payload.get("png"))
+            if version.strip('"') == file_version(path):  # a picture of other bytes than the file's now is none of it
+                self.notes.picture(path, png, version.strip('"'))
         else:
             self.library.opened(path, reached=self._reached_by.get(ident))
             self._shown(ident, path, file_kind(path))

@@ -216,8 +216,9 @@ where it has one and names a ready job's file URL (`fileUrl`). It starts no down
 browser. The workspace carries what every CAD view asks of its engine, so each host reaches it the same way: who the
 engine is and what it does here, as data (`server`, its `capabilities`: `GET /api/server`), the home (`home(place, { q
 })`: `GET /api/home`, one read of a place -- its rows, the project's leading files below it in `recent`, the projects,
-whether it is `truncated`, and its `revision` -- and `star`, `opened`: `POST /api/home`, the engine drawing an
-opened document's picture and counting its parts itself), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
+whether it is `truncated`, and its `revision` -- and `star`, `opened`, `keepPicture`: `POST /api/home`, the engine
+drawing an opened document's picture and counting its parts itself, but a board's or a schematic's picture, which the
+page draws and keeps by the version of the document's own file), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
 `inline`), the projects (`projects.add(folder)`: the project it already is, or is inside, where it is;
 `projects.remove(id)`), Import (`pick('file' | 'folder' | 'any', { start })`: a folder's chooser opening in `start`;
 either where `capabilities.pickAny` says one chooser takes both), Reveal (`reveal(path)`), Open in

@@ -310,14 +310,42 @@ class TheChanges(HomeTestCase):
         self.assertEqual([row["name"] for row in self.read("recents")["rows"]], ["model.xbf"])
         self.assertTrue(path.is_file())
 
+    def test_a_board_s_and_a_schematic_s_picture_are_the_page_s_and_a_model_s_is_the_engine_s(self) -> None:
+        # One maker per kind: the page's own reader draws a board and a schematic, so the page pictures them.
+        for name in ("board.kicad_pcb", "sheet.kicad_sch"):
+            with self.subTest(name=name):
+                path = self.work / name
+                version = stamp(path.stat())
+                self.assertIsNone(self.change("picture", path, png=PNG, version="0-0-0-0")["row"]["picture"],
+                                  "a picture of other bytes than the file's now is kept of none")
+                pictured = self.change("picture", path, png=PNG, version=f'"{version}"')["row"]  # its etag, quoted
+                self.assertEqual(self.picture(pictured), base64.b64decode(PNG))
+                # The same picture again, as a page sends one each time it shows the file, is no news.
+                written = library_module.notes_written()
+                self.assertEqual(self.change("picture", path, png=PNG, version=version)["row"], pictured)
+                self.assertEqual(library_module.notes_written(), written)
+        # The engine draws every kind it reads itself, and refuses the page's picture of one, saying so.
+        for name in ("model.xbf", "part.step", "mesh.stl", "drawing.dxf", "arm.urdf"):
+            with self.subTest(name=name):
+                path = self.work / name
+                got, answer = self.fixture.request("POST", "/api/home", {
+                    "action": "picture", "id": file_id(path), "png": PNG, "version": stamp(path.stat())})
+                self.assertEqual(got, 400)
+                self.assertIn("the viewer draws the picture of a", answer["error"])
+                self.assertIn("board or a schematic", answer["hint"])
+                self.assertIsNone(self.change("unstar", path)["row"]["picture"])
+
     def test_a_change_it_cannot_make_is_refused(self) -> None:
         path = self.work / "part.step"
         for body, status in (({"action": "pin", "id": file_id(path)}, 400), ({"action": "star"}, 400),
                              ({"action": "star", "id": slashed(path)}, 400),
                              ({"action": "star", "id": file_id(path), "png": PNG}, 400),
-                             # A page keeps no picture and no count: the engine draws and counts them.
+                             # A page counts nothing, and pictures a model of none: the engine does both.
                              ({"action": "count", "id": file_id(path), "parts": 1, "version": "v"}, 400),
                              ({"action": "picture", "id": file_id(path), "png": PNG, "version": "v"}, 400),
+                             ({"action": "picture", "id": file_id(self.work / "board.kicad_pcb"), "png": "not a png",
+                               "version": "v"}, 400),
+                             ({"action": "picture", "id": file_id(self.work / "board.kicad_pcb"), "png": PNG}, 400),
                              ({"action": "star", "id": file_id(self.work / "none.step")}, 404),
                              ({"action": "opened", "id": file_id(self.work / "notes.txt")}, 404)):
             with self.subTest(body=body):

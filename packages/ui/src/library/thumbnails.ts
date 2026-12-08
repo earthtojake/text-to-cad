@@ -17,8 +17,9 @@ export const PICTURE_CLASS = "light relative grid shrink-0 place-items-center ov
 export const ROW_PICTURE_CLASS = `${PICTURE_CLASS} h-[calc(var(--cad-control)+4px)] rounded-control ring-1 ring-inset ring-border`;
 
 /**
- * Keep a picture of each document a view shows, for a host that keeps them (the home's are the engine's own, drawn as
- * it serves a page the document; `CadViewer` takes none): once the view has settled -- the whole file loaded and
+ * Keep a picture of each document a view shows, for a host that keeps them (the home's of a board and a schematic,
+ * which the page's own reader draws: `CadViewer`; every other kind's is the engine's own, drawn as it serves a page
+ * the document): once the view has settled -- the whole file loaded and
  * drawn -- `save` is handed its picture (`LiveView.thumbnail`: the model framed whole from the default direction at the
  * card's aspect, whatever the person's camera) and the version of its document it is of (the view's own word on what it
  * drew). Once per version of a file per mounted view, so a model rebuilt while it is open is pictured again once its
