@@ -11,10 +11,10 @@ import { chromium } from 'playwright';
 // An engine document the harness can open: core's bracket (`lib/xbf/__fixtures__/bracket`, a
 // document's structure and its two part buffers, as the view core derives them: a filleted plate and
 // two instances of one peg), served as the engine's API serves it under each pane's origin
-// (`cad/_viewer/http_app.py`): its read, by its path or its id, and
-// its `.xbf` by the document routes (`documents.mjs`) -- a stand-in the harness's stand-in core reads its structure
-// from, its parts from `/fixtures/<key>.xbm` (`harness/index.tsx`) -- with the stream that says its next version. The look is the page's own (`harness/index.tsx`
-// provides its environment image, of one texel): no engine is asked for it.
+// (`cad/_viewer/http_app.py`): its read, by its path or its id, its `.xbf` (a stand-in), and what the viewer makes of
+// it -- its structure and its parts' meshes, the fixture's files -- by the document routes (`documents.mjs`), with the
+// stream that says its next version. The look is the page's own (`harness/index.tsx` provides its environment image,
+// of one texel): no engine is asked for it.
 const FIXTURES = join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const STRUCTURE = readFileSync(join(FIXTURES, 'bracket', 'structure.json'));
 const VERSION = JSON.parse(STRUCTURE).version;
@@ -52,14 +52,13 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
   let held = null;
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   const json = (response, body) => { response.setHeader('Content-Type', 'application/json'); response.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
-  const binary = (response, bytes) => { response.setHeader('Content-Type', 'application/octet-stream'); response.end(bytes); };
   const notFound = (response) => { response.statusCode = 404; json(response, { error: 'not found' }); };
   // The document's routes: its read, its `.xbf` (held back while a page opened with `hold` waits), its stream.
   const routes = documentRoutes([{ path: `/models/${FILE}`, id: 'bracket', version: () => served.version,
     bytes: () => new Promise((resolve) => {
       const answer = () => resolve(Buffer.from(fixtureXbf(JSON.parse(served.structure))));
       if (held) held.push(answer); else answer();
-    }) }]);
+    }) }], { partOf: key => { try { return readFileSync(join(FIXTURES, 'bracket', `${key}.xbm`)); } catch { return undefined; } } });
   t.after(() => routes.close());
 
   server = createServer((request, response) => {
@@ -71,11 +70,6 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
     if (routes.answer(request, response, url)) return;
     // Nothing else of the engine's is asked under a pane's origin.
     if (path.includes('/api/')) { notFound(response); return; }
-    const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
-    if (part) {
-      try { binary(response, readFileSync(join(FIXTURES, 'bracket', `${part[1]}.xbm`))); } catch { notFound(response); }
-      return;
-    }
     if (/\.(woff2|ttf)$/.test(path)) { notFound(response); return; }
     response.setHeader('Content-Type', 'text/html');
     response.end('<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/harness.css"><style>body { margin: 0 } #root > div { width: 100vw !important; height: 100vh !important }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');

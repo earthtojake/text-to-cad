@@ -2,8 +2,7 @@ import { StrictMode, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createCadClient, openLocalDocument } from '@cad/core/client';
-import { fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { createCadClient } from '@cad/core/client';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { pageToScreen, screenToPage } from '@cad/core/lib/plot2d/plot.js';
 import { PlotError } from '@cad/core/lib/kicad/board.js';
@@ -112,11 +111,18 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); while (restores.length) restores.pop()!(); });
 
 /**
- * A share's client: the board's file, read from the files held in the page as a share's are. It answers the board's
+ * A share's client: the board's file, held in the page as a share's are, the one document it answers, by the board's
  * own name, `/<name>`.
  */
-async function sharedBoard(name: string) {
-  return openLocalDocument({ path: name, files: { [name]: new TextEncoder().encode('(kicad_pcb)') } });
+function sharedBoard(name: string) {
+  const bytes = new TextEncoder().encode('(kicad_pcb)');
+  const document = { id: 'shared-board', kind: 'kicad_pcb', name, version: 'v1', files: [{ name, size: bytes.byteLength, version: 'v1' }],
+    read: async () => bytes };
+  const open = async (ref: string) => {
+    if (ref !== `/${name}`) throw Object.assign(new Error(`File does not exist: ${ref}`), { status: 404, code: 'cad-file-missing' });
+    return document;
+  };
+  return { origin: '', documents: { open }, events: null, dispose() {} } as never;
 }
 
 /**
@@ -158,8 +164,8 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
     if (!response.ok) throw new PlotError(body.error);
     return body;
   } };
-  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch,
-    viewCore: fakeCore({ partOf: () => null }), events });
+  const client = shared ? sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch,
+    events });
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The renderer's preferences: the viewport's Background among them (System unless a test picks).

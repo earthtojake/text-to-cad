@@ -1,8 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createCadClient } from '@cad/core/client';
-import { fakeCore, fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { createCadClient, createEngineDerived } from '@cad/core/client';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createDxfRenderer } from '../../../dist/renderers/dxf/index.js';
 // Loaded with the file, not inside the first test: the registration imports it lazily.
@@ -12,9 +11,8 @@ import LAYERED from './__fixtures__/layered.drawing.json';
 
 // The DXF tab's chrome and its answers to the host, mounted the way a host mounts it: the
 // FileViewer over the real DXF registration and a real CAD client, whose backend is a fetch that
-// answers the document's read and its file's bytes at their version, and an events port that says when the file is
-// written again (`rewrite`), read by the page's stand-in for the view core, which draws them as
-// the committed drawing (what the core makes of the fixture). Only the core, the canvas's 2D context and PNG
+// answers the document's read and its drawing at its version (what the viewer makes of it: the committed drawing), and
+// an events port that says when the file is written again (`rewrite`). Only the backend, the canvas's 2D context and PNG
 // encoder are stand-ins — what is PAINTED is the browser suite's; what the tab offers, what the
 // cursor says and what a host is told are decided here, above the pixels.
 
@@ -75,14 +73,21 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === FILE) {
       return json({ id: 'sample', kind: 'dxf', name: 'sample.dxf', version: revision, files: [{ name: 'sample.dxf', size: 4096, version: revision }], exports: [] });
     }
-    if (url.pathname.endsWith('/api/documents/sample/file') && url.searchParams.get('name') === 'sample.dxf') {
+    // What the viewer makes of its version: its drawing, framed as the viewer frames a read of its pieces.
+    if (url.pathname.endsWith('/api/derived') && url.searchParams.get('kind') === 'drawing' && url.searchParams.get('doc') === 'sample') {
+      if (url.searchParams.get('version') !== revision) return new Response(Uint32Array.of(0xFFFFFFFF));
       const found = await readDrawing();
-      return found instanceof Response ? found : new Response(fixtureDxf(found as object), { headers: { 'x-cad-version': revision } });
+      if (found instanceof Response) return found;
+      const bytes = new TextEncoder().encode(JSON.stringify(found));
+      const answer = new Uint8Array(4 + bytes.byteLength);
+      new DataView(answer.buffer).setUint32(0, bytes.byteLength, true);
+      answer.set(bytes, 4);
+      return new Response(answer);
     }
     return new Response('', { status: 404 });
   });
   const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch,
-    viewCore: fakeCore({ partOf: () => null }) as never, events });
+    derived: createEngineDerived({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch }), events });
 
   let commandSnapshot: Record<string, any> = {};
   const listeners = new Set<() => void>();

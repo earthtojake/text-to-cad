@@ -12,9 +12,6 @@ export * from "../lib/origin.js";
 export type * from "./types.js";
 export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineUnreachable, isEngineRefused, fetchViewer } from "./request.js";
 
-export { openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
-
-export { createViewCoreExports, VIEW_CORE_EXPORTS } from './libcad.js';
 
 export * from './exports.js';

@@ -1,5 +1,5 @@
 // A robot read from its document, on every host: an engine's (its document read and each file by the name it lists,
-// `createEngineDocuments`), a share's and files in hand (`openLocalDocument`). The payload is the page's resolver's,
+// `createEngineDocuments`), a share's and files in hand (`heldDocument` below). The payload is the page's resolver's,
 // held to the engine's former payloads by its recorded fixtures (`robotDescription.test.js`); what these hold is which
 // files a robot reads, by what name, what it reuses when one of them moves, and what it says of one it cannot draw.
 import assert from "node:assert/strict";
@@ -9,7 +9,6 @@ import test from "node:test";
 import { JSDOM } from "jsdom";
 
 import { createEngineDocuments } from "../../client/engineDocuments.js";
-import { openLocalDocument } from "../../client/localFiles.js";
 import { resetMeshDecodes } from "../render/meshDocument.js";
 import { loadRobotDocument, resolveRobotDocument, ROBOT_PRIMITIVE } from "./loadRobot.js";
 
@@ -114,26 +113,25 @@ test("a file there that no page reads is there all the same, and a mesh that can
   await assert.rejects(loadRobotDocument(await garbled.documents.open(garbled.path), { DOMParser }), /^Error: Link “a” mesh “part\.stl”: /);
 });
 
+/** A document of files a backend holds (`held`, its own first), as a share's or files in hand are given, with `facts`. */
+const heldDocument = (held, facts) => ({ id: "held", kind: [...held.keys()][0].split(".").pop(), name: [...held.keys()][0].split("/").pop(),
+  version: sha(encode([...held].map(([path, bytes]) => `${path}:${sha(bytes)}`).join("\n"))),
+  files: [...held].map(([name, bytes]) => ({ name, size: bytes.byteLength, version: sha(bytes) })), facts,
+  read: async name => held.get(name) });
+
 test("an SRDF is drawn on its URDF, which its document names; a share's robot is resolved with what its manifest says beside its files", async () => {
-  const kinds = { "robot/kinds.srdf": fixture("kinds.srdf"), "robot/kinds.urdf": fixture("kinds.urdf") };
-  const held = new Map(Object.entries(kinds));
-  const versions = new Map([...held].map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes) }]));
-  const share = await openLocalDocument({ read: async path => held.get(path) ?? null, list: () => held.keys(), versions,
-    path: "robot/kinds.srdf", kind: "srdf", urdf: "robot/kinds.urdf", DOMParser });
-  assert.equal(share.document.facts.urdf, "robot/kinds.urdf");
+  const share = heldDocument(new Map([["robot/kinds.srdf", fixture("kinds.srdf")], ["robot/kinds.urdf", fixture("kinds.urdf")]]),
+    { urdf: "robot/kinds.urdf" });
   // Its meshes are not among its files: the resolver says which, as the engine would.
-  await assert.rejects(resolveRobotDocument(share.document, { DOMParser }), /missing mesh file/);
-  share.dispose();
+  await assert.rejects(resolveRobotDocument(share, { DOMParser }), /missing mesh file/);
 
   // A mesh a share left out is said as the share's manifest said it, and the refusal names the version it is of.
   const description = '<robot name="r"><link name="a"><visual><geometry><mesh filename="../parts/tip.stl"/></geometry></visual></link></robot>';
   const leftOut = [{ name: "../parts/tip.stl", reason: "outside", said: "left out, outside the project" }];
-  const leaving = await openLocalDocument({ files: { "r.urdf": encode(description) }, path: "r.urdf", leftOut, DOMParser });
-  assert.deepEqual(leaving.document.facts, { leftOut });
-  await assert.rejects(loadRobotDocument(leaving.document, { DOMParser }), (error) => {
+  const leaving = heldDocument(new Map([["r.urdf", encode(description)]]), { leftOut });
+  await assert.rejects(loadRobotDocument(leaving, { DOMParser }), (error) => {
     assert.match(error.message, /^error: left_out_mesh_file at \/robot\/link\[@name='a'\]\/visual\/geometry\/mesh: r.urdf references mesh file '..\/parts\/tip.stl', left out, outside the project, so the viewer does not read it, as a share of the robot would not hold it$/);
-    assert.equal(error.version, leaving.document.version, "a refusal names the version it is of");
+    assert.equal(error.version, leaving.version, "a refusal names the version it is of");
     return true;
   });
-  leaving.dispose();
 });
