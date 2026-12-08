@@ -41,10 +41,10 @@ export function MeasurementsBar({ measure }) {
   const controls = useControlUsage();
   const { t } = useI18n();
   if (!chips.length) return null;
-  // As narrow as the strip, so it never crowds Quick Edit or the sidebar: the chips take two rows at
+  // As narrow as the strip, so it never crowds Quick Edit or the sidebar: the chips take one row at
   // most, the rest under "+N more", and Clear stays at the end, beside them, never wrapped under.
-  return <SubToolbar label={t("measure.measurements")} className="w-max max-w-72 flex-nowrap" data-measurements="">
-    <ReferenceChips chips={chips} label={t("measure.measurements")} below rows={2} className="min-w-0 px-0.5" />
+  return <SubToolbar label={t("measure.measurements")} className="w-max max-w-[min(100%,18rem)] flex-nowrap" data-measurements="">
+    <ReferenceChips chips={chips} label={t("measure.measurements")} below rows={1} className="min-w-0 px-0.5" />
     <SubToolbarSeparator />
     <ToolbarButton tooltip={false} label={t("measure.clear")} onClick={() => { controls.used("measure_clear"); measure.clear(); }}>
       <Trash2 className="size-3" strokeWidth={2} aria-hidden="true" />

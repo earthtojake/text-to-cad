@@ -336,7 +336,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   - The focus goes into it as it opens and back to the toggle as it closes.
 - **The strip** is one row of 36px tiles that never wraps. Tools that do not fit go, from the end, into More (an
   ellipsis, last, there only while a tool does not fit), where a tool is a row ticked while it is in hand. A slider row
-  is 20rem, and Draw's row wraps.
+  is 20rem. Draw keeps its 36px tiles in a single horizontally scrollable row.
 - **Navigation** uses gestures on a phone. Flat views keep the zoom menu at the top-right. Pinch to zoom, drag to orbit, or
   long-press for the view's menu, including Zoom to fit and Zoom to selection.
 - **Quick Edit** spans the view less 8px a side, above the safe area, and never takes the keyboard by itself.
@@ -703,11 +703,10 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
 
 - **One plain button** with no chevron. It shows what it draws with (the last one used), and its tooltip names that
   and its key ("Rectangle R"). A press takes up the last tool chosen.
-- **Its row** ("Annotation controls") is two rows, left-aligned, with no rule. The first is the seven drawing tools:
-  Pen, Highlighter, Line, Arrow, Rectangle, Ellipse, Text. The second is seven controls: Eraser, Colour, Stroke width,
+- **Its row** ("Annotation controls") is a single line, starting with the seven drawing tools:
+  Pen, Highlighter, Line, Arrow, Rectangle, Ellipse, Text. Next come Eraser, Colour, Stroke width,
   Placement (3D only), Undo, Redo, and Clear (a bin, off with no ink). Undo and Redo are off where the history has no
-  step that way, and their tooltips give their keys (⌘Z, ⇧⌘Z; Ctrl+Z, Ctrl+Y). It is the same at every width and wraps
-  on a phone. Why: the order a person reaches for them, as in design tools.
+  step that way, and their tooltips give their keys (⌘Z, ⇧⌘Z; Ctrl+Z, Ctrl+Y). When the controls exceed the viewer width, the row scrolls sideways. It may overlap the side controls. Why: the order a person reaches for them, as in design tools.
 - **Style** is kept per kind (the Pen, the Highlighter, the shapes); every stroke starts at 2px. The Pen and the
   shapes start red (#ff2d55), the Highlighter yellow (#ffe600), which draws five times wider at 35% opacity.
 - **Colour** is a grid of seven bright colours and one neutral that reads on the picture (white on a dark Background,

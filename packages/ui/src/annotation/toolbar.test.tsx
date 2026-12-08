@@ -31,13 +31,13 @@ const open = async (name: string) => {
 const choose = async (name: string) => fireEvent.click(within(screen.getByRole('toolbar', { name: 'Annotation controls' })).getByRole('button', { name }));
 const label = (element: Element) => element.getAttribute('role') === 'separator' ? '|' : element.getAttribute('aria-label');
 
-it("the drawing controls are one surface of two rows of seven: the tools that put ink down, then the Eraser, Colour, Stroke width, Placement, Undo, Redo and Clear, no rule", () => {
+it("the drawing controls are one line: the tools that put ink down, then the Eraser, Colour, Stroke width, Placement, Undo, Redo and Clear, no rule", () => {
   render(<Panel />);
   const row = screen.getByRole('toolbar', { name: 'Annotation controls' });
   const rows = [...row.children];
   expect(rows.map(element => element.getAttribute('data-annotation-row'))).toEqual(['create', 'style']);
-  // Stacked, left-aligned: the tools over what is drawn next.
-  expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-col', 'items-start']));
+  // The drawing tools and their settings share one scrollable line.
+  expect(row.className.split(/\s+/)).toEqual(expect.arrayContaining(['flex-nowrap', 'overflow-x-auto']));
   const names = (element: Element) => [...element.querySelectorAll('button')].map(button => button.getAttribute('aria-label'));
   expect(names(rows[0])).toEqual(['Pen', 'Highlighter', 'Line', 'Arrow', 'Rectangle', 'Ellipse', 'Text']);
   expect(names(rows[1])).toEqual(['Eraser', 'Colour', 'Stroke width', 'Placement', 'Undo', 'Redo', 'Clear annotations']);
@@ -53,7 +53,7 @@ it("Draw is one plain strip tool, its button the tool it draws with; the row's t
   expect(screen.queryByRole('button', { name: 'Drawing tools' })).toBeNull();
   const tools = () => within(screen.getByRole('group', { name: 'Drawing tools' })).getAllByRole('button')
     .map(item => [item.getAttribute('aria-label'), item.getAttribute('aria-pressed'), item.getAttribute('aria-keyshortcuts')]);
-  // In the order a person reaches for them: freehand, the shapes, text; then, on the second row, what changes ink already down.
+  // In the order a person reaches for them: freehand, the shapes, text; then what changes ink already down.
   expect(tools()).toEqual([['Pen', 'true', 'P'], ['Highlighter', 'false', 'Shift+P'], ['Line', 'false', 'L'], ['Arrow', 'false', 'Shift+L'],
     ['Rectangle', 'false', 'R'], ['Ellipse', 'false', 'O'], ['Text', 'false', 'T']]);
   expect(within(screen.getByRole('group', { name: 'Editing tools' })).getAllByRole('button')
@@ -179,10 +179,4 @@ it('Color is a dropdown: its button the colour in hand, its menu, with no headin
   picker.value = '#123456';
   fireEvent.change(picker);
   expect(session.style.color).toBe('#123456');
-});
-
-it("a phone's drawing tools wrap within their row where the view has no room; the second row stays under them", () => {
-  render(<Panel />);
-  expect(screen.getByRole('group', { name: 'Drawing tools' }).className.split(/\s+/)).toContain('flex-wrap');
-  expect(document.querySelector('[data-annotation-row="style"]')!.className.split(/\s+/)).toContain('flex-wrap');
 });

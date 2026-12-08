@@ -492,15 +492,13 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   await display(page, { exploded: { enabled: true, amount: 1 } });
   await page.waitForFunction(rest => window.__cadStage().bounds.max[0] > rest + 1, width);
   // Clip's slider cuts the model and resets Explode. Draw keeps its controls and remains active.
-  const drawWidth = await (async () => {
-    await pane.getByRole('button', { name: 'Draw', exact: true }).click();
-    return pane.locator('[data-annotation-controls]').evaluate(element => element.getBoundingClientRect().width);
-  })();
+  await pane.getByRole('button', { name: 'Draw', exact: true }).click();
+  await pane.locator('[data-annotation-controls]').waitFor();
   await pane.getByRole('button', { name: 'Clip', exact: true }).click();
   assert.equal(await pane.getByRole('button', { name: 'Clip', exact: true }).getAttribute('aria-expanded'), 'true');
   assert.equal(await pane.getByRole('button', { name: 'Draw', exact: true }).getAttribute('aria-pressed'), 'true');
   const clipRow = pane.getByRole('toolbar', { name: 'Clip controls' });
-  assert.equal(await clipRow.evaluate(element => element.getBoundingClientRect().width), drawWidth, 'Clip\'s row is as wide as Draw\'s');
+  await clipRow.waitFor();
   await page.getByRole('slider', { name: 'Clip amount' }).press('End');
   await page.waitForFunction(() => window.__cadStage().cut === 1 && window.cadHarness.a.controller.readState().display.exploded?.enabled !== true);
   // Put down: the cut stays, Clip's dot says so.

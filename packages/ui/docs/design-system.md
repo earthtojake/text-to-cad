@@ -121,7 +121,7 @@ One 1px `bg-border` rule parts groups: a card's sections, a panel tab's blocks (
 board's layers and its Layer display). It spans the content width with 12px of air to the nearest ink on each side (a
 switch's ink starts 5px into its row, a heading's capitals 4px into their line), and it never stands between rows.
 Only the rule under the panel's tabs and a menu's separators run full width. A sub-toolbar parts its groups with a
-16px vertical rule, hidden where a phone's row wraps. Why: groups read as groups, without a line under every row.
+16px vertical rule. Why: groups read as groups, without a line under every row.
 
 ## Colour
 
@@ -364,9 +364,9 @@ quiet button reads as a button and nothing more, and the one filled button is th
 
 - **The strip** has Figma's toolbar proportions at a 28px tile: a 40px bar with its 1px border, 5px of padding, 4px
   between tiles, 10px corners, 16px icons; a phone's uses the same classes at 36px. **A sub-toolbar** is a row at the
-  strip's proportions, 240px wide on a desktop (`SUB_TOOLBAR_WIDTH_CLASS`; a slider row is 20rem on a phone). Why:
-  the column under the strip keeps its width from one tool to the next.
-- **Draw's sub-toolbar** is two rows of seven `ToolbarButton` tiles: the seven drawing tools (Pen, Highlighter, Line,
+  strip's proportions. Rows take the width of their controls, up to the viewer's inset, and scroll horizontally when
+  necessary. A slider row is 240px wide on desktop and 20rem on a phone, bounded by the space available.
+- **Draw's sub-toolbar** is a single line of `ToolbarButton` tiles: the seven drawing tools (Pen, Highlighter, Line,
   Arrow, Rectangle, Ellipse, Text), then the Eraser, Colour, Stroke width, Placement (the globe), Undo, Redo and Clear.
 
 ### Dropdowns
