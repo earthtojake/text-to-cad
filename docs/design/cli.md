@@ -11,10 +11,6 @@ cad run [uv run's options] SCRIPT.py | -m MODULE | -c CODE | COMMAND [ARGS...]
                                              integration declares (kicad-cli) with that integration,
                                              headless; a script that imports bpy with the blender
                                              integration, on Python 3.13, the one bpy is built for
-cad run --share [--no-source] [--yes] [uv run's options] SCRIPT.py [ARGS...]
-                                             the same run; once it exits 0, each .xbf its models made
-                                             pushed and shared (cad push --share), one line each naming
-                                             its link; a run that fails shares nothing (Sharing)
 cad run mujoco-studio --model scene.xml      MuJoCo Studio's web viewer on the model, reloaded as it
                                              changes: the person opens the URL it prints
 cad requirement [INTEGRATION ...] [--json]   the exact requirement a Python of a program's own installs
@@ -243,10 +239,10 @@ person reads, and nothing is sent by default until it is said.
 nothing (`declined`, exit 1); where no one can be asked (no terminal, or CI), it changes nothing
 without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact command with `--yes`
 (`cad._cli.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
-installing is what was asked. The first share on a computer (`cad push --share`, `cad run --share`) asks for its
+installing is what was asked. The first share on a computer (`cad push --share`) asks for its
 own yes, once a computer, by the same `--yes` (**Sharing**).
 
-**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push`, `cad run --share` and
+**The account** (`cad._account`, imported by `cad login`, `cad logout`, `cad status`, `cad push` and
 `cad clone` alone). The remote is
 `CAD_REMOTE_URL` where it is an http(s) URL, else the `remote` setting `cad login URL` keeps (`cad/_state/remote.py`),
 else `https://cad.fun` (`services.remote_url()`). `cad login` signs in by the device flow (RFC 8628, client

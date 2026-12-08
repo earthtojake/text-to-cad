@@ -209,7 +209,7 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   changed. It needs a sign-in (`cad login`). `--share` makes its public link, which the hosted viewer opens, reading
   those files themselves as the viewer does, or moves it to the revision pushed; the first share on a computer is
   refused without `--yes`, the person's yes, in lines that say what goes, where and who can open it.
-  **`cad run --share SCRIPT.py`**: the same, of each `.xbf` the run's models made, once it exits 0. Sharing is on
+  Sharing is on
   unless the viewer's share setting turned it off, which refuses every share; `cad status` says which. The
   agreement, the setting, a push in its file's entry of the library and the cache's folders are written by the
   viewer service that runs, as every change of the library is, else by the command (the viewer service's **Sharing**).

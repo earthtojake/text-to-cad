@@ -362,7 +362,7 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             Nothing reaches cad.fun unless you sign in to it (<code>cad login</code>, or its own sign-in page),
-            and no file goes there unless you publish it (<code>cad push</code>, <code>cad run --share</code>).
+            and no file goes there unless you publish it (<code>cad push</code>).
             The first share on a computer is refused until you agree, and turning off{" "}
             <strong>Share by link</strong> in the viewer&rsquo;s Settings (under Privacy) refuses every share from
             that computer until you turn it on again; <code>cad status</code> says which.{" "}

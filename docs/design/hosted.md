@@ -960,8 +960,8 @@ keychain in memory.
 
 ## Publishing from a computer
 
-`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]`, `cad run --share SCRIPT.py` and `cad clone LINK
-[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`, `run.py`; the client is `cad._share.sharing`, its
+`cad push FILE... [--name NAME] [--share] [--no-source] [--yes]` and `cad clone LINK
+[FOLDER]` (`packages/cad/src/cad/_cli/push.py`, `clone.py`; the client is `cad._share.sharing`, its
 requests the account's, `cad._account.client`) speak the files' and shares' routes above: `POST /v1/packs/missing`,
 `PUT /v1/packs/<hex>` for those missing, `PUT /v1/files/<name>` with a `cad-file/1` manifest (a commit's
 `missing_packs` packed again and a `conflict` committed again, once each), and with `--share` `POST /v1/shares`. A
