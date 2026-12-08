@@ -62,8 +62,9 @@ END_TRIP = f"{_TRIP_COOKIE}=; Path=/signin; HttpOnly; Secure; SameSite=Lax; Max-
 CODE_SECONDS = 600
 CODE_TRIES = 5
 CODE_DIGITS = 8
-_HOUR, _DAY = 3600, 24 * 3600
-SIGNINS_A_MINUTE = 10
+_MINUTE, _HOUR, _DAY = 60, 3600, 24 * 3600
+SIGNINS_A_MINUTE = 10  # sign-in's requests from an address: each start, a code asked for, a code entered
+_TOO_MANY = "Too many sign-ins from here: wait a minute."
 MAILS_AN_ADDRESS_A_CLIENT = 5
 MAILS_A_CLIENT = 20
 MAILS_AN_ADDRESS_A_DAY = 20
@@ -208,6 +209,8 @@ class Signin:
         settings = self.settings()
         if not settings.github:
             return pages.signin_failed(response, "Signing in with GitHub is not set up here.", nxt, 404)
+        if not self.allowed(request):
+            return pages.signin_failed(response, _TOO_MANY, nxt, 429, [("retry-after", str(_MINUTE))])
         verifier = secret()
         state, held = self.begin_trip({"provider": "github", "next": nxt, "verifier": verifier})
         query = urlencode({"client_id": settings.github_id, "redirect_uri": f"{origin}/signin/github/callback",
@@ -221,6 +224,8 @@ class Signin:
         settings = self.settings()
         if not settings.google:
             return pages.signin_failed(response, "Signing in with Google is not set up here.", nxt, 404)
+        if not self.allowed(request):
+            return pages.signin_failed(response, _TOO_MANY, nxt, 429, [("retry-after", str(_MINUTE))])
         verifier, nonce = secret(), secret()
         state, held = self.begin_trip({"provider": "google", "next": nxt, "verifier": verifier, "nonce": nonce})
         query = urlencode({"client_id": settings.google_id, "redirect_uri": f"{origin}/signin/google/callback",
@@ -244,7 +249,7 @@ class Signin:
         try:
             status, _headers, body = self.http.request("POST", url, {
                 "Accept": "application/json", "Content-Type": "application/x-www-form-urlencoded"},
-                urlencode(form).encode(), timeout=10)
+                urlencode(form).encode(), timeout=5)
             return json.loads(body or b"null") if 200 <= status < 300 else None
         except (OSError, ValueError):
             return None
@@ -253,7 +258,7 @@ class Signin:
         try:
             status, _headers, body = self.http.request("GET", f"{_GITHUB_API}{path}", {
                 "Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json", "User-Agent": "cad.fun"},
-                timeout=10)
+                timeout=5)
             return json.loads(body or b"null") if 200 <= status < 300 else None
         except (OSError, ValueError):
             return None
@@ -355,7 +360,7 @@ class Signin:
         if key is None or self.mailer is None:
             return refused(email, "Signing in by email is not set up here.", 503)
         if not self.allowed(request):
-            return refused(email, "Too many sign-ins from here: wait a minute.", 429)
+            return refused(email, _TOO_MANY, 429, [("retry-after", str(_MINUTE))])
         client = client_address(request)
         keys, now = self._keys(email, client), self.clock()
         if peek(self.codes, keys["wrong_pair"], now) >= WRONG_AN_ADDRESS_A_CLIENT:

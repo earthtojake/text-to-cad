@@ -426,12 +426,14 @@ Resources:
       RouteKey: $default
       Target: !Sub integrations/${HttpApiFunction}
 
-  # The stage's throttling (the moderation section's): ThrottleRate a second from everyone together, and less on the
-  # routes where a request is cheapest to send and dearest to answer (ThrottledRoutes); past it, 429.
+  # The stage's throttling (the moderation section's): ThrottleRate a second from everyone together, past which 429.
+  # It is the stage's cost ceiling, not any caller's limit: a total for everyone, so a lower one on a route would let
+  # one caller take that route from everyone. Each caller's own limits are counted in the function (limits.py), by
+  # account or, where no credential comes, by address.
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     Condition: HasCode
-    DependsOn: [ReportRoute, EmailRoute, EmailVerifyRoute, GithubRoute, GoogleRoute, RegisterRoute, DeviceRoute, TasksRoute]
+    DependsOn: HttpApiRoute
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
@@ -439,15 +441,6 @@ Resources:
       DefaultRouteSettings:
         ThrottlingRateLimit: !Ref ThrottleRate
         ThrottlingBurstLimit: !Ref ThrottleBurst
-      RouteSettings:
-        "POST /report": {ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5}
-        "POST /signin/email": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
-        "POST /signin/email/verify": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
-        "GET /signin/github": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
-        "GET /signin/google": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
-        "POST /oauth/register": {ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5}
-        "POST /oauth/device": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
-        "POST /api/tasks": {ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10}
 
   HttpApiInvoke:
     Type: AWS::Lambda::Permission
@@ -594,39 +587,6 @@ Resources:
           - Effect: Allow
             Action: sns:Publish
             Resource: !Ref Reports
-
-  ReportRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /report, Target: !Sub "integrations/${HttpApiFunction}"}
-  EmailRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /signin/email, Target: !Sub "integrations/${HttpApiFunction}"}
-  EmailVerifyRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /signin/email/verify, Target: !Sub "integrations/${HttpApiFunction}"}
-  GithubRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: GET /signin/github, Target: !Sub "integrations/${HttpApiFunction}"}
-  GoogleRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: GET /signin/google, Target: !Sub "integrations/${HttpApiFunction}"}
-  RegisterRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /oauth/register, Target: !Sub "integrations/${HttpApiFunction}"}
-  DeviceRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /oauth/device, Target: !Sub "integrations/${HttpApiFunction}"}
-  TasksRoute:
-    Type: AWS::ApiGatewayV2::Route
-    Condition: HasCode
-    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /api/tasks, Target: !Sub "integrations/${HttpApiFunction}"}
 
   # The operator's: the stack's outputs read; the moderation table; a document's change (the account's number, the
   # document, the change in its feed: Store.change's transaction); an account suspended or lifted; a document's files

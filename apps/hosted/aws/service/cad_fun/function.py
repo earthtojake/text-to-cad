@@ -203,7 +203,8 @@ def app_of_environment(environ=os.environ) -> HostedApp:
         moderation = Moderation(dynamodb, environ["MODERATION_TABLE"], store)
         topic = environ.get("REPORTS_TOPIC")
         notify = notifier(boto3.client("sns", region_name=region), topic) if topic else None
-        reports = Reports(moderation, store.site_file, limits, notify, environ.get("STAGE", ""))
+        reports = Reports(moderation, store.site_file, limits, notify, environ.get("STAGE", ""),
+                          origins_of(environ)[0])
     return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
                      views=views, work=tasks.of_environment(store, environ), limits=limits,
                      reports=reports)

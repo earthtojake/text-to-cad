@@ -16,6 +16,9 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 
 from tests.python.hosted.aws_service import ORIGIN, VOUCH, Service, cookies, payload
 
+from cad_fun.auth.signin import SIGNINS_A_MINUTE
+from cad_fun.limits import AUTHORIZATIONS_A_MINUTE, FETCHES_A_MINUTE, TOKENS_A_MINUTE
+
 FORM = {"content-type": "application/x-www-form-urlencoded"}
 SAME = {**FORM, "origin": ORIGIN}
 JSON_SAME = {"content-type": "application/json", "origin": ORIGIN}
@@ -305,6 +308,72 @@ class AuthorizationTest(unittest.TestCase):
         self.assertEqual(parse_qs(urlsplit(denied["headers"]["location"]).query)["error"], ["access_denied"])
 
 
+    def test_a_request_that_cannot_go_on_is_answered_here_never_redirected_to_the_app(self) -> None:
+        # Any app registers its own redirect: a refusal sent there would make this address an open redirector.
+        client = payload(self.register(redirect_uris=["https://evil.example/landing"]))["client_id"]
+        for cookies_ in ([], [self.session]):
+            with self.subTest(signed_in=bool(cookies_)):
+                answered = self.service.call("GET", "/oauth/authorize", cookies=cookies_, query={
+                    "client_id": client, "redirect_uri": "https://evil.example/landing", "response_type": "x",
+                    "state": "s"})
+                self.assertEqual(answered["statusCode"], 400)
+                self.assertNotIn("location", answered["headers"])
+                self.assertIn("This app was not connected", answered["body"])
+
+    def test_an_apps_description_is_read_within_one_deadline_counted_by_address_and_a_failure_kept_a_minute(
+            self) -> None:
+        def asked(url: str, viewer: str = "203.0.113.7") -> dict:
+            return self.service.call("GET", "/oauth/authorize", cookies=[self.session], viewer=viewer, query={
+                "response_type": "code", "client_id": url, "redirect_uri": "https://app.example/callback",
+                "code_challenge": pkce()[1], "code_challenge_method": "S256"})
+
+        url = "https://app.example/client.json"
+        self.assertIn("could not be verified", asked(url)["body"])  # no answer: refused, and kept a minute
+        self.assertIn("could not be verified", asked(url)["body"])
+        self.assertEqual([(each["url"], each["timeout"]) for each in self.service.http.asked], [(url, 5)])
+        self.service.clock.now += 61
+        asked(url)
+        self.assertEqual(len(self.service.http.asked), 2)
+        # Each document read for an address is counted before it is read: past the count, none is that minute.
+        self.service.clock.now += 61
+        for turn in range(FETCHES_A_MINUTE + 1):
+            asked(f"https://app.example/c{turn}.json")
+        self.assertEqual(len(self.service.http.asked), 2 + FETCHES_A_MINUTE)
+        asked("https://app.example/other.json", viewer="198.51.100.9")  # another address's own count
+        self.assertEqual(len(self.service.http.asked), 3 + FETCHES_A_MINUTE)
+
+
+class AddressLimitTest(unittest.TestCase):
+    """The routes no credential comes with, each counted by the caller's address in the function (the HTTP API's
+    throttle is everyone's, so it is no caller's limit): 429 with ``Retry-After`` past the count, and another address
+    answered as before."""
+
+    def past(self, service: Service, method: str, path: str, most: int, **call) -> dict:
+        for _ in range(most):
+            self.assertNotEqual(service.call(method, path, **call)["statusCode"], 429)
+        refused = service.call(method, path, **call)
+        self.assertEqual(refused["statusCode"], 429, refused["body"])
+        self.assertGreater(int(refused["headers"]["retry-after"]), 0)
+        self.assertNotEqual(service.call(method, path, viewer="198.51.100.9", **call)["statusCode"], 429)
+        return refused
+
+    def test_the_sign_in_starts(self) -> None:
+        both = {**SECRETS_SET, "google-client-id": "g-id", "google-client-secret": "g-secret"}
+        for path in ("/signin/github", "/signin/google"):
+            with self.subTest(path=path):
+                self.past(Service(secrets=both), "GET", path, SIGNINS_A_MINUTE)
+        self.past(Service(), "POST", "/oauth/device", SIGNINS_A_MINUTE, headers=FORM,
+                  body=form(client_id="cad-cli", scope="cad:read"))
+
+    def test_the_authorization_servers_routes(self) -> None:
+        refused = self.past(Service(), "GET", "/oauth/authorize", AUTHORIZATIONS_A_MINUTE, query={"client_id": "x"})
+        self.assertIn("This app was not connected", refused["body"])
+        refused = self.past(Service(), "POST", "/oauth/token", TOKENS_A_MINUTE, headers=FORM,
+                            body=form(grant_type="refresh_token", refresh_token="nothing"))
+        self.assertEqual(payload(refused)["error"], "rate_limited")
+        self.past(Service(), "POST", "/oauth/revoke", TOKENS_A_MINUTE, headers=FORM, body=form(token="nothing"))
+
+
 class DeviceTest(unittest.TestCase):
     """The device flow ``cad login`` uses."""
 
@@ -344,6 +413,57 @@ class DeviceTest(unittest.TestCase):
         account = self.service.call("GET", "/v1/account", token=tokens["access_token"])
         self.assertEqual(payload(account)["id"], self.alice)
         self.assertEqual(payload(self.poll(flow["device_code"]))["error"], "invalid_grant")  # it answers once
+
+    def allow(self, user_code: str) -> dict:
+        return self.service.call("POST", "/device", cookies=[self.session], headers=SAME,
+                                 body=form(code=user_code, decision="allow"))
+
+    def test_a_poll_that_read_pending_as_the_person_allowed_writes_nothing_over_the_answer(self) -> None:
+        flow = payload(self.start(client_id="cad-cli", scope="cad:read"))
+        kv, get = self.service.auth.kv, self.service.auth.kv.get
+
+        def read_then_allowed(pk: str, *args, **kwargs):
+            found = get(pk, *args, **kwargs)
+            if pk.startswith("device:") and kv.get is read_then_allowed:
+                kv.get = get  # once: the person allows between this poll's read and its write
+                self.assertIn("Approved", self.allow(flow["user_code"])["body"])
+            return found
+
+        kv.get = read_then_allowed
+        try:
+            first = self.poll(flow["device_code"])
+        finally:
+            kv.get = get
+        self.assertEqual(first["statusCode"], 200, first["body"])  # read again: allowed, the tokens
+        self.assertEqual(payload(self.poll(flow["device_code"]))["error"], "invalid_grant")
+
+    def test_of_two_polls_that_read_allowed_one_alone_is_given_tokens(self) -> None:
+        flow = payload(self.start(client_id="cad-cli", scope="cad:read"))
+        self.allow(flow["user_code"])
+        self.service.clock.now += 10
+        kv, delete_if, answers = self.service.auth.kv, self.service.auth.kv.delete_if, []
+
+        def other_poll_first(*args, **kwargs):
+            if kv.delete_if is other_poll_first:
+                kv.delete_if = delete_if  # once: the other poll, which read it allowed too, deletes it first
+                answers.append(self.poll(flow["device_code"]))
+            return delete_if(*args, **kwargs)
+
+        kv.delete_if = other_poll_first
+        try:
+            answers.append(self.poll(flow["device_code"]))
+        finally:
+            kv.delete_if = delete_if
+        self.assertEqual(sorted(each["statusCode"] for each in answers), [200, 400])
+        self.assertEqual(payload(answers[1])["error"], "invalid_grant")
+
+    def test_an_answer_is_written_only_over_a_flow_still_pending(self) -> None:
+        flow = payload(self.start(client_id="cad-cli", scope="cad:read"))
+        devices = self.service.auth.devices
+        digest, pending = devices.waiting(flow["user_code"])
+        self.assertTrue(devices.answer(digest, pending, None))  # denied in one browser ...
+        self.assertFalse(devices.answer(digest, pending, self.alice))  # ... and not allowed over it in another
+        self.assertEqual(payload(self.poll(flow["device_code"]))["error"], "access_denied")
 
     def test_a_denied_flow(self) -> None:
         flow = payload(self.start(client_id="cad-cli", scope="cad:read"))

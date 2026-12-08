@@ -116,6 +116,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import unicodedata
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -796,7 +797,18 @@ def _document_named(given: str) -> str:
 
 
 def _printed(value) -> None:
-    print(json.dumps(value, indent=2, default=str, ensure_ascii=False))
+    """``value`` as JSON for the operator's terminal: any control or format character escaped (JSON escapes C0's;
+    C1's, such as U+009B, and the bidi overrides are escaped here too), so nothing a reporter typed acts on it."""
+    text = json.dumps(value, indent=2, default=str, ensure_ascii=False)
+    print("".join(f"\\u{ord(char):04x}" if char not in "\n" and unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp")
+                  else char for char in text))
+
+
+def _report_shown(report: dict, address: str) -> dict:
+    """A report as the operator is shown it: its document's link the service's own, built from the id, never the
+    address the reporter gave."""
+    document = report.get("document")
+    return {**report, "link": f"{address.rstrip('/')}/p/{document}" if document else None}
 
 
 def moderate(arguments) -> None:
@@ -813,9 +825,9 @@ def moderate(arguments) -> None:
                 "account": record["account"], "name": record["name"], "shared": bool(record.get("shared")),
                 "taken_down": record.get("taken_down") or None}
             report["takedown"] = moderation.takedown_of(report["document"]) if report.get("document") else None
-            _printed(report)
+            _printed(_report_shown(report, found.get("Address", "")))
         elif command == "reports":
-            _printed(moderation.reports(arguments.most))
+            _printed([_report_shown(each, found.get("Address", "")) for each in moderation.reports(arguments.most)])
         elif command == "actions":
             _printed(moderation.actions(arguments.most))
         elif command == "takedown":
