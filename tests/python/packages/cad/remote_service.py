@@ -72,9 +72,12 @@ class _Http:
                 self.send_header("Content-Length", str(len(data)))
                 self.send_header("Connection", "close")
                 self.end_headers()
-                if self.command != "HEAD":
-                    self.wfile.write(data)
                 self.close_connection = True
+                if self.command != "HEAD":
+                    try:
+                        self.wfile.write(data)
+                    except (BrokenPipeError, ConnectionResetError):
+                        pass  # a command that was ended as it waited (a cancel's test) reads no answer
 
             do_GET = do_POST = do_PUT = do_DELETE = do_HEAD = _any  # noqa: N815
 
@@ -90,7 +93,8 @@ class _Http:
 
 # What a stood-in run starts in place of Python where it runs a verb (``python -P -m cad._cli <verb> ...``): the
 # verb's own answer, in the shape the command gives it, and the files it writes; a build is the service's own
-# stand-in's (``aws_tasks.stub_python``). What a verb's words say picks the answer a test asks for.
+# stand-in's (``aws_tasks.stub_python``), but for a module whose text says ``# OUT=<file>``, which writes that file
+# as a model that names its own does. What a verb's words say picks the answer a test asks for.
 _VERBS = r'''
 import json, os, runpy, sys
 from pathlib import Path
@@ -98,6 +102,19 @@ from pathlib import Path
 args = sys.argv[1:]
 assert args[:2] == ["-P", "-m"], args
 module, rest = args[2], args[3:]
+if module == "cad._internal.program" and "# OUT=" in (Path.cwd() / rest[2]).read_text(encoding="utf-8"):
+    # A model that names its own file (``out="lid.xbf"``): the build writes that, beside its module.
+    here, name = Path.cwd(), rest[2]
+    code = (here / name).read_text(encoding="utf-8")
+    model = rest[3] if len(rest) > 3 else Path(name).stem
+    xbf = (here / name).parent / code.split("# OUT=", 1)[1].split()[0]
+    with open(os.environ["STUB_LOG"], "a", encoding="utf-8") as out:
+        out.write(json.dumps({"module": module, "argv": rest, "cwd": os.getcwd(), "found": [name]}) + "\n")
+    xbf.write_bytes(b"XBF " + code.encode("utf-8"))
+    print(json.dumps({"ok": True, "model": model, "source": {"script": str(here / name), "name": model,
+                                                             "xbf": str(xbf)},
+                      "files": {str(xbf): {}}, "parameters": [], "wall": 0.1, "fresh": True}), flush=True)
+    raise SystemExit(0)
 if module != "cad._cli":
     sys.argv = [UPSTREAM, *args]
     runpy.run_path(UPSTREAM, run_name="__main__")

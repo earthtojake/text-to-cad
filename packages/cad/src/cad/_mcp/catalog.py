@@ -241,9 +241,12 @@ def _description(verb: str) -> str:
                 "signed-in account (`cad login`, which a person runs): its text is sent and built there, the answer "
                 "is the same report with the document the build committed to the account (document: its id, its "
                 "name there, its version, whether it is new, its link) and the task that built it; name is the "
-                "module's name in the account (parts/arm.py). A remote build is one module, with no other file of "
-                "its folder, and the packages cad.fun holds: it takes none of the environment's options, and a "
-                "module that needs more is refused saying what (build it without remote, then cad_push the .xbf). "
+                "module's name in the account (parts/arm.py). It keeps the document named as the script, or as "
+                "::MODEL, beside it: one the model names otherwise is kept only where out names it, by its name in "
+                "the account (parts/plate.xbf), and a build refused for it says which. A remote build is one "
+                "module, with no other file of its folder, and the packages cad.fun holds: it takes none of the "
+                "environment's options, and a module that needs more is refused saying what (build it without "
+                "remote, then cad_push the .xbf). "
                 "Each option is the argument of its name (--with-editable is with_editable), one that repeats an "
                 "array.")
     if verb == "list":

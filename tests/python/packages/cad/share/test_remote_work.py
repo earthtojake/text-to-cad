@@ -153,9 +153,11 @@ class BuildTest(_Remote):
         (document,) = self.remote.documents(self.account)
         link = f"{self.remote.url}/p/{document['id']}"
         lines = out.splitlines()
-        # What a build here prints (its run line, the files under it), then the document and its link.
-        self.assertRegex(lines[0], r"^built arm cold in 0\.12s")
-        self.assertEqual(lines[1:], [
+        # What a build here prints (what the module printed, its run line, the files under it), then the document
+        # and its link.
+        self.assertEqual(lines[0], "the module printed this")
+        self.assertRegex(lines[1], r"^built arm cold in 0\.12s")
+        self.assertEqual(lines[2:], [
             "  parts/arm.xbf (kept, 0 B)", "  parts/arm.step (kept, 0 B)",
             f"Built on {self.host} as parts/arm.xbf (a new document).",
             "  left out: parts/arm.step (13 B): a build commits its model's document alone",
@@ -179,7 +181,8 @@ class BuildTest(_Remote):
         script.write_text(ARM + "# WARM\n", encoding="utf-8")
         code, out, err = run("build", "--remote", f"{script}::arm", "--json")
         self.assertEqual(code, 0, out + err)
-        said = json.loads(out)
+        said = json.loads(out)  # the one object on stdout: what the module printed is said beside it
+        self.assertEqual(err.splitlines()[1:], ["the module printed this"])
         self.assertEqual((said["ok"], said["model"], said["fresh"], said["warm"], said["remote"]),
                          (True, "arm", False, True, self.remote.url))
         self.assertEqual(said["document"], {"id": document["id"], "kind": "xbf", "name": "arm.xbf",
@@ -273,22 +276,68 @@ class BuildTest(_Remote):
         several = self.script("several.py", ARM + "# SEVERAL\n")
         code, out, err = run("build", "--remote", str(several))
         self.assertEqual((code, out.splitlines()), (2, [f"{several}::first", f"{several}::second"]))
-        self.assertIn(f"{several} declares 2 models: name one", err)
+        self.assertIn(f"{several} declares 2 models: name one, cad build --remote {several}::MODEL\n", err)
         code, out, _err = run("build", "--remote", str(several), "--json")
         found = json.loads(out)
         self.assertEqual((code, found["reason"], found["models"]),
                          (2, "usage", [f"{several}::first", f"{several}::second"]))
         failing = self.script("bad.py", ARM + "raise ValueError\n")
+        # A model that fails: what the module printed where it printed it, then the model's frames and the line
+        # that names what failed, as a build here says them, and nothing of the command's after it.
         code, out, err = run("build", "--remote", str(failing))
-        self.assertEqual((code, out), (1, ""))
-        self.assertIn("the model printed this before it failed\n", err)
-        self.assertIn("ValueError: Box width must be positive\n", err)
-        self.assertRegex(err.splitlines()[-1], rf"^cad build: the build of parts/bad\.py on {self.host} failed: ")
+        self.assertEqual((code, out), (1, "the model printed this before it failed\n"))
+        self.assertEqual(err.splitlines()[-2:], ["ValueError: Box width must be positive", "failed bad"])
+        self.assertNotIn('{"ok"', out + err)  # the run's own JSON is the command's to read, never shown
+        # --json: the build's own failure document, as a build here prints it, with the task beside it.
         code, out, err = run("build", "--remote", str(failing), "--json")
         found = json.loads(out)
-        self.assertEqual((code, found["ok"], found["reason"], found["remote"]), (1, False, "failed", self.remote.url))
-        self.assertIn("ValueError: Box width must be positive", found["detail"]["error"])
+        self.assertEqual((code, found["ok"], found["reason"], found["model"], found["remote"]),
+                         (1, False, "failed", "bad", self.remote.url))
+        self.assertIn("ValueError: Box width must be positive", found["error"])
+        self.assertRegex(found["task"], r"^[0-9a-f-]{36}$")
+        self.assertIn("the model printed this before it failed\n", err)
         self.assertEqual(self.remote.documents(self.account), [])
+
+    def test_a_build_keeps_the_scripts_own_document_and_another_only_where_the_command_names_it(self) -> None:
+        script = self.script("cover.py", ARM.replace("arm", "cover") + "# OUT=lid.xbf\n")
+        again = f"cad build --remote {script} --out parts/lid.xbf"
+        code, out, err = run("build", "--remote", str(script))
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err.splitlines()[-1], (
+            f"cad build: parts/cover.py built parts/lid.xbf on {self.host}, and it was not kept: a build there keeps "
+            "the document named as its script (parts/cover.xbf) or as the model the command names (FILE.py::MODEL), "
+            "and another only where the command names it. If parts/lid.xbf is the document to make, run it again "
+            f"with --out: `{again}`"))
+        self.assertNotIn('"out"', err)  # the remote's word for its request's field is no word of the command's
+        code, out, _err = run("build", "--remote", str(script), "--json")
+        found = json.loads(out)
+        self.assertEqual((code, found["reason"], found["out"], found["next"]), (1, "failed", "parts/lid.xbf", [again]))
+        self.assertEqual(self.remote.documents(self.account), [])
+        # Named, it is the document the build makes; the module's name in the account goes with it.
+        code, out, err = run("build", "--remote", str(script), "--out", "parts/lid.xbf", "--json")
+        self.assertEqual((code, json.loads(out)["document"]["location"]), (0, "parts/lid.xbf"), out + err)
+        self.assertEqual(self.bodies()[-1]["out"], "parts/lid.xbf")
+        code, out, _err = run("build", "--remote", str(script), "--name", "lids/cover.py", "--json")
+        self.assertEqual(json.loads(out)["next"], [f"cad build --remote {script} --name lids/cover.py --out "
+                                                   "lids/lid.xbf"])
+        # A name that is no document's is refused here, and one the remote refuses in the command's own word.
+        sent = len(self.bodies())
+        for name in ("parts/lid.py", "/parts/lid.xbf", "parts/../lid.xbf", "lid"):
+            with self.subTest(out=name):
+                code, out, _err = run("build", "--remote", str(script), "--out", name, "--json")
+                found = json.loads(out)
+                self.assertEqual((code, found["reason"]), (2, "invalid_argument"))
+                self.assertTrue(found["error"].startswith(f"--out {name}: the document the build makes"))
+        self.assertEqual(len(self.bodies()), sent)
+        code, out, _err = run("build", "--remote", str(script), "--out", "parts/notes.txt", "--json")
+        found = json.loads(out)
+        self.assertEqual((code, found["reason"]), (2, "invalid_argument"))
+        self.assertIn("--out names a document the build makes", found["error"])
+        self.assertNotIn('"out"', found["error"])
+        # A build on this computer writes the files its model declares: it takes no such name.
+        code, _out, err = run("build", str(script), "--out", "parts/lid.xbf")
+        self.assertEqual(code, 2)
+        self.assertIn("--out is the document a build makes in the account, for a build there (--remote)", err)
 
 
 class CancelTest(_Remote):
@@ -398,6 +447,39 @@ class RefusedTest(_Remote):
         found = json.loads(out)
         self.assertEqual((code, found["reason"], sorted(found["running"]), found["retry_after"], found["status"]),
                          (1, "failed", sorted(running), 10.0, 429))
+
+    def test_an_hours_seconds_spent_say_when_the_hour_ends_and_are_not_waited_out(self) -> None:
+        from cad_fun.tasks import HOUR_SECONDS
+
+        script = self.script()
+        service = self.remote.service
+        now = service.clock()
+        for function in ("build", "read"):  # what the account's tasks ran this hour: all an hour has
+            service.tasks.table.put({**service.tasks._spent(self.account, function, now),  # noqa: SLF001
+                                     "seconds": HOUR_SECONDS[function], "expires": now + 7200})
+        ends = 3600 - now % 3600
+        when = f"about {round(ends / 60)} minutes" if ends >= 120 else f"about {ends:.0f} seconds"
+        code, out, err = run("build", "--remote", str(script))
+        self.assertEqual((code, out), (1, ""))
+        self.assertEqual(err, f"cad build: {self.host} did not start the build of parts/arm.py: this account's builds "
+                              f"have run {HOUR_SECONDS['build']} seconds this hour, which is what an account's "
+                              f"builds have in one. Run it again when the hour ends, in {when}, or build on this "
+                              "computer, where there is no such limit\n")
+        self.assertEqual(len(self.asked("POST")), 1)  # asked once, and not again: the hour is not waited out
+        code, out, _err = run("build", "--remote", str(script), "--json")
+        found = json.loads(out)
+        self.assertEqual((code, found["reason"], found["seconds"], found["status"], "running" in found),
+                         (1, "failed", HOUR_SECONDS["build"], 429, False))
+        self.assertAlmostEqual(found["retry_after"], ends, delta=1)
+        # A read's seconds are its own: a verb on a link names the clone, which reads here.
+        service.tasks.table.put({**service.tasks._spent(self.account, "build", now), "seconds": 0,  # noqa: SLF001
+                                 "expires": now + 7200})
+        link = self.document()
+        code, out, err = run("inspect", link)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn(f"this account's reads have run {HOUR_SECONDS['read']} seconds this hour", err)
+        self.assertIn(f"or read it on this computer (`cad clone {link}` writes its files here), where there is no "
+                      "such limit\n", err)
 
     def test_asked_too_often_a_start_says_so_and_a_wait_for_a_task_that_runs_asks_again(self) -> None:
         script = self.script()
