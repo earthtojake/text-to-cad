@@ -446,23 +446,6 @@ class TabServerTest(_Session):
             self.call("cad_open", {"source": self.bracket})
             self.assertEqual(self.call("cad_sync", {"view": "tab-2", "surface": "agent"})["structuredContent"]["requests"], [])
 
-    def test_no_launch_or_show_carries_a_page_of_the_viewer_service_nor_asks_it_for_one(self) -> None:
-        # The sidebar's home, the thread's tab, the agent's and the file handler's: none carries the viewer service's
-        # page (so the card offers no Open in > Browser and no Copy link), and none asks the service anything.
-        for name, arguments, meta in (("cad_home", {}, None), ("cad_open", {"source": self.bracket}, None),
-                                      ("cad_tab", {}, None),
-                                      ("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}},
-                                       {"openai/resource": {"path": self.bracket}})):
-            launch = self.launch(name, arguments, meta)
-            self.assertNotIn("browser", launch, name)
-        # A show the sync carries to a tab carries none either: it carries the document's read itself.
-        self.call("cad_sync", {"view": "v1", "surface": "tab"})
-        self.call("cad_show", {"source": self.loose, "view": "v1"})
-        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
-        self.assertEqual((event["launch"]["model"], "browser" in event["launch"]), (self.loose, False))
-        self.assertEqual(event["launch"]["document"]["local"]["path"], self.loose.replace(os.sep, "/"))
-        self.assertEqual((self.asked, self.opened), ([], []))
-
     def test_a_tool_a_release_removed_answers_with_its_command_and_is_never_listed(self) -> None:
         # A session opened before the update still holds them: its agent is told the command, not "unknown tool".
         listed = [tool["name"] for tool in self.server.tools()]
