@@ -72,6 +72,11 @@ Resources:
                 Effect: Allow
                 Action: [cloudformation:ValidateTemplate, sts:GetCallerIdentity]
                 Resource: "*"
+              # What CloudFormation asks of the account as it makes a function and a policy: its limits, read alone.
+              - Sid: TheAccountsLimits
+                Effect: Allow
+                Action: [lambda:GetAccountSettings, servicequotas:GetServiceQuota, iam:GetAccountSummary]
+                Resource: "*"
               - Sid: TheBucket
                 Effect: Allow
                 Action:
@@ -80,9 +85,8 @@ Resources:
                   - s3:GetBucket*
                   - s3:PutBucket*
                   - s3:DeleteBucketPolicy
-                  - s3:GetEncryptionConfiguration
+                  - s3:Get*Configuration  # CloudFormation reads every setting a bucket has, set here or not
                   - s3:PutEncryptionConfiguration
-                  - s3:GetLifecycleConfiguration
                   - s3:PutLifecycleConfiguration
                   - s3:ListBucket
                 Resource: !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*"
@@ -104,6 +108,9 @@ Resources:
                   - dynamodb:UpdateContinuousBackups
                   - dynamodb:DescribeContinuousBackups
                   - dynamodb:DescribeStream
+                  - dynamodb:DescribeContributorInsights
+                  - dynamodb:DescribeKinesisStreamingDestination
+                  - dynamodb:GetResourcePolicy
                   - dynamodb:TagResource
                   - dynamodb:UntagResource
                   - dynamodb:ListTagsOfResource
@@ -117,6 +124,9 @@ Resources:
                   - lambda:DeleteFunction
                   - lambda:GetFunction
                   - lambda:GetFunctionConfiguration
+                  - lambda:GetFunctionCodeSigningConfig
+                  - lambda:GetFunctionRecursionConfig
+                  - lambda:GetRuntimeManagementConfig
                   - lambda:UpdateFunctionCode
                   - lambda:UpdateFunctionConfiguration
                   - lambda:AddPermission
@@ -154,12 +164,15 @@ Resources:
                   - iam:PutRolePolicy
                   - iam:DeleteRolePolicy
                   - iam:GetRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
                   - iam:TagRole
                   - iam:UntagRole
                 Resource:
                   - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
                   - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
                   - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-SweeperRole-*"
               - Sid: PassTheFunctionsRole
                 Effect: Allow
                 Action: iam:PassRole
@@ -167,7 +180,14 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
                   - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-EventsRole-*"
                   - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-PublisherRole-*"
+                  - !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-SweeperRole-*"
                 Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
+              - Sid: TheSweepersHour  # the rule that calls the sweeper each hour
+                Effect: Allow
+                Action: [events:PutRule, events:DeleteRule, events:DescribeRule, events:PutTargets,
+                         events:RemoveTargets, events:ListTargetsByRule, events:TagResource, events:UntagResource,
+                         events:ListTagsForResource]
+                Resource: !Sub "arn:${AWS::Partition}:events:${AWS::Region}:${AWS::AccountId}:rule/cad-fun-${Stage}-SweeperSchedule-*"
               - Sid: TheLog
                 Effect: Allow
                 Action:
@@ -175,6 +195,8 @@ Resources:
                   - logs:DeleteLogGroup
                   - logs:PutRetentionPolicy
                   - logs:DescribeLogGroups
+                  - logs:DescribeIndexPolicies
+                  - logs:DescribeResourcePolicies
                   - logs:TagResource
                   - logs:UntagResource
                   - logs:ListTagsForResource
@@ -194,13 +216,13 @@ Resources:
                 Effect: Allow
                 Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe,
                          sns:Unsubscribe, sns:GetSubscriptionAttributes, sns:ListSubscriptionsByTopic, sns:TagResource,
-                         sns:UntagResource, sns:ListTagsForResource]
+                         sns:UntagResource, sns:ListTagsForResource, sns:GetDataProtectionPolicy]
                 Resource: !Sub "arn:${AWS::Partition}:sns:${AWS::Region}:${AWS::AccountId}:cad-fun-${Stage}-reports"
               - Sid: TheOperatorPolicy
                 Effect: Allow
                 Action: [iam:CreatePolicy, iam:DeletePolicy, iam:GetPolicy, iam:CreatePolicyVersion,
                          iam:DeletePolicyVersion, iam:GetPolicyVersion, iam:ListPolicyVersions, iam:TagPolicy,
-                         iam:UntagPolicy]
+                         iam:UntagPolicy, iam:ListEntitiesForPolicy]
                 Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:policy/cad-fun-${Stage}-OperatorPolicy-*"
               - Sid: TheOriginSecret  # made once a stage, read at each deploy to give CloudFront
                 Effect: Allow
@@ -299,6 +321,8 @@ Resources:
                   - iam:PutRolePolicy
                   - iam:DeleteRolePolicy
                   - iam:GetRolePolicy
+                  - iam:ListRolePolicies
+                  - iam:ListAttachedRolePolicies
                   - iam:TagRole
                   - iam:UntagRole
                 Resource:
@@ -339,6 +363,7 @@ Resources:
                   - ec2:AuthorizeSecurityGroupEgress
                   - ec2:RevokeSecurityGroupEgress
                   - ec2:DescribeNetworkInterfaces
+                  - ec2:DescribeNetworkAcls
                   - ec2:DescribeAvailabilityZones
                   - ec2:CreateTags
                   - ec2:DeleteTags
