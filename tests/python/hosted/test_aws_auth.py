@@ -10,8 +10,10 @@ import contextlib
 import hashlib
 import io
 import json
+import os
 import re
 import unittest
+from unittest import mock
 from urllib.parse import parse_qs, urlencode, urlsplit
 
 from tests.python.hosted.aws_service import ORIGIN, VOUCH, Service, cookies, payload
@@ -739,6 +741,13 @@ class AdapterTest(unittest.TestCase):
         # A stage that keeps no origin secret (a stand-in's) refuses nothing.
         bare = Service(secrets={"origin-secret": ""})
         self.assertEqual(bare.call("GET", "/signin", direct=True)["statusCode"], 200)
+        # But production never answers without it: a parameter deleted, or a stack made by hand, fails closed.
+        with mock.patch.dict(os.environ, {"STAGE": "production"}), contextlib.redirect_stderr(io.StringIO()):
+            for headers in ({}, {"x-cad-origin-secret": "guessed"}):
+                with self.subTest(stage="production", headers=headers):
+                    closed = bare.call("GET", "/signin", headers=headers, direct=True)
+                    self.assertEqual((closed["statusCode"], payload(closed)["hint"]),
+                                     (503, "send it again in a moment"))
 
 
 class UnreadableSecretsTest(unittest.TestCase):

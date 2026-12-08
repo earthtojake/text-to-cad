@@ -953,6 +953,7 @@ Resources:
           CODES_TABLE: !Ref Codes
           OAUTH_TABLE: !Ref OAuth
           ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret
+          STAGE: !Ref Stage  # production answers no handshake without the origin secret (function.through_cloudfront)
           ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
           MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
 
