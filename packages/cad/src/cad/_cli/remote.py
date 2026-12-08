@@ -9,13 +9,13 @@ for, and canceled by an interrupt, which says so. ``cad fea``, ``cad push`` and 
 computer's take no such link, and say what does (``here``).
 
 **A verb on a link** (``verb``) takes the command's own options, read by the command's own parser, and sends each as
-the argument of its name (the tools' one catalogue, ``cad._mcp.catalog``: what the remote checks them against). An
-option that names a file of this computer's is read here and its JSON sent (``--job``, ``--annotation``,
-``--measurements``, a ``--display`` file); one that only a computer's own run can take is refused by name
-(``--printer``, a robot description's ``--packages`` and ``--urdf``). What the command writes is written here, where
-the same command on a file would write it: a snapshot's ``OUT.png`` (or the folder it names), a job's pictures at
-their paths or in ``--out``, an export's ``DST``, its format the one ``DST``'s suffix or ``--as`` says. Each is the
-task's file, read from the short link the remote answers for it with no credential of the account's
+the argument of its name (the option's long name, as the tools' one catalogue names it: what the remote checks
+them against). An option that names a file of this computer's is read here and its JSON sent (``--job``,
+``--annotation``, ``--measurements``, a ``--display`` file); one that only a computer's own run can take is refused
+by name (``--printer``, a robot description's ``--packages`` and ``--urdf``). What the command writes is written
+here, where the same command on a file would write it: a snapshot's ``OUT.png`` (or the folder it names), a job's
+pictures at their paths or in ``--out``, an export's ``DST``, its format the one ``DST``'s suffix or ``--as`` says.
+Each is the task's file, read from the short link the remote answers for it with no credential of the account's
 (``tasks.fetch``). A destination is a path of this computer's: the account takes a file by ``cad push``.
 
 The answer is the command's own: the remote ran ``cad <verb> --json`` and answers its JSON, which is printed as the
@@ -52,9 +52,11 @@ __all__ = ["Remote", "build", "here", "job_link", "names", "verb", "write"]
 VERBS = ("inspect", "snapshot", "export", "dfm")
 # The options of a verb that this computer's side of a remote run takes, and never the remote: where it writes.
 _HERE = {"snapshot": ("--out",), "export": ("--as",)}
-# Why the remote takes none of an option only a computer's own run does.
-_LOCAL = {"--printer": "a printer's settings file of this computer's", "--packages": "folders of this computer's",
-          "--urdf": "a file of this computer's", "--strict": "a robot description's and a drawing's own check"}
+# The options the remote takes none of, since only a computer's own run does, and why. With ``_HERE``, these are the
+# ones the tools' catalogue offers locally alone; every other option is the remote's argument of its name.
+_LOCAL = {"inspect": {"--packages": "folders of this computer's", "--urdf": "a file of this computer's",
+                      "--strict": "a robot description's and a drawing's own check"},
+          "dfm": {"--printer": "a printer's settings file of this computer's"}}
 # The options of a snapshot whose value is JSON or a file of it, read here: a path is this computer's.
 _JSON_FILES = ("job", "annotation", "measurements")
 #: The formats an export writes on the remote, by the suffix of the file that takes it.
@@ -442,28 +444,25 @@ def run(name: str, args: argparse.Namespace, source: str, prog: str) -> int:
 
 
 def _arguments(name: str, args: argparse.Namespace, host: str, link: str) -> dict[str, Any]:
-    """The verb's options as the remote takes them: each one given, as the argument of its name (the catalogue's
-    hosted tool's); an option the remote does not take refused, saying why."""
+    """The verb's options as the remote takes them: each one given, as the argument of its name (the option's long
+    name, as the tools' catalogue names it); an option the remote does not take refused, saying why."""
     from cad._cli import verbs as commands
-    from cad._mcp import catalog
 
-    entry = catalog.tool(f"cad_{name}")
-    hosted = {each["flag"]: each["name"] for each in entry["arguments"]
-              if "flag" in each and "hosted" in each["servers"]}
+    local = _LOCAL.get(name, {})
     found: dict[str, Any] = {}
     for action in commands.build_parser(name)._actions:  # noqa: SLF001 - argparse exposes no public view
         if not action.option_strings or action.dest == "help" or "--json" in action.option_strings:
             continue
-        flag = catalog._flag(action)  # noqa: SLF001 - an option's long name, as the catalogue names its argument
+        flag = max(action.option_strings, key=lambda text: (text.startswith("--"), len(text)))
         value = getattr(args, action.dest, None)
         if value is None or value is False or value == [] or value == action.default or flag in _HERE.get(name, ()):
             continue
-        if flag not in hosted:
-            why = f" ({_LOCAL[flag]})" if flag in _LOCAL else ""
-            raise Failure(f"cad {name} of a link runs on {host}, which takes no {flag}{why}: `cad clone {link}` "
-                          "writes the document's files here, where the command takes every option",
+        if flag in local:
+            raise Failure(f"cad {name} of a link runs on {host}, which takes no {flag} ({local[flag]}): `cad clone "
+                          f"{link}` writes the document's files here, where the command takes every option",
                           "invalid_argument", next=(f"cad clone {link}",))
-        found[hosted[flag]] = os.fspath(value) if isinstance(value, os.PathLike) else value
+        argument = flag.removeprefix("--").replace("-", "_")
+        found[argument] = os.fspath(value) if isinstance(value, os.PathLike) else value
     return found
 
 

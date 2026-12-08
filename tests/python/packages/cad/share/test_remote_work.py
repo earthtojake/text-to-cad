@@ -664,6 +664,26 @@ class VerbTest(_Remote):
                 self.assertIn(f"runs on {self.host}, which takes no {flag}", found["error"])
         self.assertEqual(self.bodies(), [])
 
+    def test_the_options_sent_are_the_catalogues_arguments_and_the_ones_refused_its_local_ones(self) -> None:
+        from cad._cli import remote, verbs
+        from cad._mcp import catalog
+
+        for verb in remote.VERBS:
+            with self.subTest(verb=verb):
+                entry = catalog.tool(f"cad_{verb}")
+                self.assertIn("hosted", entry["servers"])
+                hosted = {each["flag"]: each["name"] for each in entry["arguments"]
+                          if "flag" in each and "hosted" in each["servers"]}
+                here = set(remote._HERE.get(verb, ()))  # noqa: SLF001 - the command's own tables
+                local = set(remote._LOCAL.get(verb, {}))  # noqa: SLF001
+                self.assertEqual(here | local, set(catalog._LOCAL_ONLY[verb]))  # noqa: SLF001
+                for action in verbs.build_parser(verb)._actions:  # noqa: SLF001 - argparse exposes no public view
+                    flags = [flag for flag in action.option_strings if flag.startswith("--")]
+                    if not flags or action.dest == "help" or "--json" in flags or set(flags) & (here | local):
+                        continue
+                    flag = max(flags, key=len)
+                    self.assertEqual(hosted.get(flag), flag.removeprefix("--").replace("-", "_"), flag)
+
     def test_a_file_that_arrives_as_other_bytes_is_not_written(self) -> None:
         target = self.out / "bracket.step"
         target.parent.mkdir()
