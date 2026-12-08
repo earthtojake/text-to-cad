@@ -2,12 +2,14 @@
 the providers it asks over HTTPS.
 
 **Settings.** The service's origin (``ORIGIN``: the authorization server's issuer, the API's base; empty, the origin
-each request names) and the MCP server's (``MCP_ORIGIN``, the origin by default) are the stack's. The secrets are SSM
-Parameter Store's, SecureString parameters under ``/cad-fun/<stage>/`` (``SECRETS_PATH``), read once a function
-instance, at sign-in's first need of one: ``github-client-id``, ``github-client-secret``, ``google-client-id``,
-``google-client-secret`` (a provider without both is not offered) and ``email-code-key`` (the key email codes are
-kept under; none, no code is mailed). ``scripts/deploy/hosted_aws.py secrets`` puts them. Nothing secret is in the
-stack, the package or a log.
+each request names) and the MCP server's (``MCP_ORIGIN``, the origin by default) are the function's environment, read
+apart from the secrets, so a failure to read those breaks only what needs one. The secrets are SSM Parameter Store's,
+SecureString parameters under ``/cad-fun/<stage>/`` (``SECRETS_PATH``), read once a function instance, at the first
+need of one: ``github-client-id``, ``github-client-secret``, ``google-client-id``, ``google-client-secret`` (a provider
+without both is not offered), ``email-code-key`` (the key email codes are kept under; none, no code is mailed) and
+``origin-secret`` (the value CloudFront sends the function with every request, which vouches for the viewer's
+address it gives). ``scripts/deploy/hosted_aws.py secrets`` and ``deploy`` put them. Nothing secret is in the stack's
+template, the package, the function's environment or a log.
 
 **Mail** (``Mailer``): a sign-in code's, sent by SES from ``MAIL_FROM`` (``SesMailer``); none where it is not set.
 
@@ -23,24 +25,24 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any, Protocol
 
-__all__ = ["Fetcher", "Http", "Mailer", "SECRET_NAMES", "SesMailer", "Settings", "secrets_of", "settings_of"]
+__all__ = ["Fetcher", "Http", "Mailer", "SECRET_NAMES", "SesMailer", "Settings", "origins_of", "secrets_of",
+           "settings_of"]
 
 # The secrets' names under the stage's path.
 SECRET_NAMES = ("github-client-id", "github-client-secret", "google-client-id", "google-client-secret",
-                "email-code-key")
+                "email-code-key", "origin-secret")
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Sign-in's configuration: its origins, and its secrets (None for one not set)."""
+    """Sign-in's secrets (None for one not set)."""
 
-    origin: str = ""
-    mcp_origin: str = ""
     github_id: str | None = None
     github_secret: str | None = None
     google_id: str | None = None
     google_secret: str | None = None
     code_key: str | None = None
+    origin_secret: str | None = None
 
     @property
     def github(self) -> bool:
@@ -67,14 +69,19 @@ def secrets_of(ssm: Any, path: str) -> dict[str, str]:
             return found
 
 
-def settings_of(environ: Mapping[str, str], secrets: Mapping[str, str]) -> Settings:
+def origins_of(environ: Mapping[str, str]) -> tuple[str, str]:
+    """The service's origin and the MCP server's, as the environment names them ("" for the request's own)."""
     origin = environ.get("ORIGIN", "").rstrip("/")
-    return Settings(origin=origin, mcp_origin=environ.get("MCP_ORIGIN", "").rstrip("/") or origin,
-                    github_id=secrets.get("github-client-id") or None,
+    return origin, environ.get("MCP_ORIGIN", "").rstrip("/") or origin
+
+
+def settings_of(secrets: Mapping[str, str]) -> Settings:
+    return Settings(github_id=secrets.get("github-client-id") or None,
                     github_secret=secrets.get("github-client-secret") or None,
                     google_id=secrets.get("google-client-id") or None,
                     google_secret=secrets.get("google-client-secret") or None,
-                    code_key=secrets.get("email-code-key") or None)
+                    code_key=secrets.get("email-code-key") or None,
+                    origin_secret=secrets.get("origin-secret") or None)
 
 
 class Mailer(Protocol):

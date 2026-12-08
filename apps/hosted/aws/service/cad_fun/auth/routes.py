@@ -79,8 +79,9 @@ class Auth:
 
     def __init__(self, *, dynamodb: Any, tables: Tables, auth: AuthTables, store: Store,
                  settings: Callable[[], Settings], mailer: Mailer | None, http: Http,
-                 clock: Callable[[], float] = time.time) -> None:
+                 origins: tuple[str, str] = ("", ""), clock: Callable[[], float] = time.time) -> None:
         self.settings, self.store, self.clock = settings, store, clock
+        self.origin, self.mcp_origin = origins
         self.accounts = Accounts(dynamodb, tables.accounts, auth.identities, clock=clock)
         self.sessions = Sessions(dynamodb, auth.sessions, self.accounts, clock=clock)
         self.tokens = Tokens(dynamodb, tables.tokens, clock=clock)
@@ -125,10 +126,10 @@ class Auth:
     # --- the router ----------------------------------------------------------------------------------------------
 
     def site(self, request: Any) -> Site:
-        """The origins as this request reaches them: the configured ones, else the request's own."""
-        settings = self.settings()
-        origin = settings.origin or origin_of(request)
-        return Site(origin, settings.mcp_origin or origin)
+        """The origins as this request reaches them: the environment's, else the request's own (never the secrets':
+        a failure to read those leaves the metadata and every token check as they are)."""
+        origin = self.origin or origin_of(request)
+        return Site(origin, self.mcp_origin or origin)
 
     def answers(self, request: Any, response: Any) -> bool:
         """Whether ``request`` is one of sign-in's routes, its answer written where it is."""
@@ -187,6 +188,10 @@ class Auth:
         site = self.site(request)
         found = self.provider.validate(site, site.api_resource, token)
         return (found["account"], frozenset(found["scope"])) if found else None
+
+    def origin_secret(self) -> str | None:
+        """The stage's origin secret, which vouches for the viewer's address CloudFront gives (``function``)."""
+        return self.settings().origin_secret
 
     def renewal(self, request: Any, headers: dict[str, str], cookies: list[str]) -> str | None:
         """The cookie that renews the session ``request`` was answered for, where it was due (``Sessions``)."""

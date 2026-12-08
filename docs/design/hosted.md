@@ -1061,7 +1061,7 @@ rest for the next read. No route holds a request open on work. Routes:
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys (`pick`, `pickAny`, `reveal`, `link`, `activity`), every one false |
 | `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `path` the document's link, `project` null; `projects` none; a project's place 404 |
 | `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker` |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
@@ -1101,8 +1101,10 @@ registration (RFC 7591) and client metadata documents, authorization with PKCE (
 the browser, the token endpoint (codes, refresh tokens rotated with the one before still good until the next, a
 refresh token that worked once and is refused now ending its grant, and the device grant) and revocation (RFC 7009).
 Its scopes are `cad:read` and `cad:build`; its resources `<ORIGIN>/v1` (the API) and `<ORIGIN>/mcp` (the MCP server).
-A client's address, which limits count by, is the viewer's as CloudFront gives it (`x-viewer-address`), else the HTTP
-API's (`x-cad-source-ip`, which the adapter sets, in place of any the request carried). The pages are plain HTML (their
+A client's address, which limits count by, is the viewer's as CloudFront gives it (`x-viewer-address`), taken only
+from a request that carries the stage's origin secret (`x-cad-origin-secret`, which CloudFront alone adds, and the
+adapter checks and removes), else the HTTP API's (`x-cad-source-ip`, which the adapter sets, in place of any the
+request carried): a caller of the `execute-api` address names no viewer. The pages are plain HTML (their
 look is the site's to give), never framed or cached, their forms posting to the service alone.
 
 | Path | Methods | What |
@@ -1132,11 +1134,15 @@ tokens, documents, feed, bytes, identities and the account (its sessions sign in
 
 **Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
 `github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
-`scripts/deploy/hosted_aws.py secrets` from the environment and read by the function once an instance, at its first
-need of them; a provider without both of its secrets is not offered, and no code is mailed without the key. Nothing
-secret is in the stack, the package, a log or the repository. The service's origin (`ORIGIN`, the authorization
-server's issuer) is the stack's parameter `Origin`, which the deploy script sets to CloudFront's address (a domain's,
-once there is one).
+`scripts/deploy/hosted_aws.py secrets` from the environment, and `origin-secret`, a random value the deploy makes once a
+stage and passes to the stack as the `NoEcho` parameter `OriginSecret`, which CloudFront sends the HTTP API as
+`x-cad-origin-secret`. The function reads them once an instance, at its first need of them; a provider without both of
+its secrets is not offered, and no code is mailed without the key. Nothing secret is in the stack's outputs, the
+function's environment, the package, a log or the repository. A failed read breaks only what needs a secret (a
+provider's round trip, a code mailed: `500`; `/signin` then offers no provider, and no viewer's address is believed):
+the metadata, a token's check and the rest answer as before. The service's origins (`ORIGIN`, the authorization
+server's issuer, and `MCP_ORIGIN`) are the function's environment, from the stack's parameter `Origin`, which the
+deploy script sets to CloudFront's address (a domain's, once there is one).
 
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
@@ -1150,7 +1156,7 @@ accounts' bytes and the site and the tables, and nothing else) and the HTTP API 
 answers as CloudFront's does, every route asking who calls), and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
 and `/p/*` from the HTTP API, never cached, every header but `Host` sent on, and a CloudFront function that sends
 the host a viewer asked for as `x-forwarded-host`, which the links name, and the viewer's address as
-`x-viewer-address`. Its sign-in section, marked apart, holds sign-in's four tables, what the function may do beside
+`x-viewer-address`, beside the origin secret, which vouches for it. Its sign-in section, marked apart, holds sign-in's four tables, what the function may do beside
 its reads (write sign-in's tables and the tokens table, delete an account's documents, feed and bytes, read its
 secrets' path, and mail from `MailFrom` alone) and its paths in CloudFront (`/signin*`, `/signout`, `/device*`,
 `/account`, `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`, each as `/api/*`). The stack is made in two steps (its bucket

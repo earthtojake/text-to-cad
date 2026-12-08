@@ -15,7 +15,7 @@ SERVICE = add_repo_path("apps", "hosted", "aws", "service")
 from cad_fun.app import Facts, HostedApp  # noqa: E402
 from cad_fun.auth.accounts import Identity  # noqa: E402
 from cad_fun.auth.routes import Auth  # noqa: E402
-from cad_fun.auth.settings import SesMailer, secrets_of, settings_of  # noqa: E402
+from cad_fun.auth.settings import SesMailer, origins_of, secrets_of, settings_of  # noqa: E402
 from cad_fun.auth.store import AuthTables  # noqa: E402
 from cad_fun.function import answer  # noqa: E402
 from cad_fun.storage import Store, Tables  # noqa: E402
@@ -27,6 +27,8 @@ AUTH = AuthTables(identities="t-identities", sessions="t-sessions", codes="t-cod
 HOST = "d123.cloudfront.example"
 ORIGIN = f"https://{HOST}"
 SECRETS = "/cad-fun/test/"
+# The stage's origin secret, which CloudFront adds to every request it forwards.
+VOUCH = "origin-secret-of-the-test-stage"
 BUCKET = "t-bucket"
 FACTS = Facts(instance="0123456789abcdef", identity="ab" * 32, release="0.0.0-test")
 
@@ -46,27 +48,28 @@ class Service:
     """The function's route table, sign-in and store over fresh stand-ins (``secrets``: SSM's parameters under the
     stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names."""
 
-    def __init__(self, *, secrets: dict[str, str] | None = None, origin: str = "", mail: bool = True) -> None:
+    def __init__(self, *, secrets: dict[str, str] | None = None, origin: str = "", mail: bool = True,
+                 ssm: FakeSsm | None = None) -> None:
         self.s3 = FakeS3()
         self.dynamodb = FakeDynamoDB({"accounts": TABLES.accounts, "documents": TABLES.documents,
                                       "feed": TABLES.feed, "tokens": TABLES.tokens, "identities": AUTH.identities,
                                       "sessions": AUTH.sessions, "codes": AUTH.codes, "oauth": AUTH.oauth})
-        self.ssm = FakeSsm({SECRETS + name: value for name, value in (secrets or {}).items()})
+        given = {"origin-secret": VOUCH, **(secrets or {})}
+        self.ssm = ssm or FakeSsm({SECRETS + name: value for name, value in given.items()})
         self.ses = FakeSes()
         self.http = FakeHttp()
         self.clock = Clock()
         self.store = Store(self.s3, self.dynamodb, BUCKET, TABLES, clock=self.clock)
-        environ = {"ORIGIN": origin}
         held = []
 
         def settings():
             if not held:
-                held.append(settings_of(environ, secrets_of(self.ssm, SECRETS)))
+                held.append(settings_of(secrets_of(self.ssm, SECRETS)))
             return held[0]
 
         self.auth = Auth(dynamodb=self.dynamodb, tables=TABLES, auth=AUTH, store=self.store, settings=settings,
                          mailer=SesMailer(self.ses, "login@cad.example") if mail else None, http=self.http,
-                         clock=self.clock)
+                         origins=origins_of({"ORIGIN": origin}), clock=self.clock)
         self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth)
 
     def account(self, name: str, email: str | None = None) -> str:
@@ -89,11 +92,12 @@ class Service:
 
     def call(self, method: str, path: str, *, token: str | None = None, query: dict[str, str] | None = None,
              headers: dict[str, str] | None = None, body: bytes | None = None, cookies: list[str] | None = None,
-             host: str = HOST, viewer: str = "203.0.113.7") -> dict[str, Any]:
+             host: str = HOST, viewer: str = "203.0.113.7", direct: bool = False) -> dict[str, Any]:
         """The function's answer to a request of its URL, as CloudFront forwards one (its host in
-        ``x-forwarded-host``, the viewer's address in ``x-viewer-address``)."""
+        ``x-forwarded-host``, the viewer's address in ``x-viewer-address``, the origin secret beside it), or with
+        ``direct`` as a caller of the HTTP API's own address sends it, naming ``viewer`` itself."""
         sent = {"x-forwarded-host": host, "host": "abc.execute-api.us-east-2.amazonaws.com",
-                "x-viewer-address": viewer, **(headers or {})}
+                "x-viewer-address": viewer, **({} if direct else {"x-cad-origin-secret": VOUCH}), **(headers or {})}
         if token is not None:
             sent["authorization"] = f"Bearer {token}"
         event = {"version": "2.0", "rawPath": path, "rawQueryString": urlencode(query or {}), "headers": sent,

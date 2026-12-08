@@ -17,7 +17,10 @@ needs and does not carry fails here, not in the function. ``deploy`` makes the s
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
-sign-in codes are mailed from (kept as it was where not given). ``delete`` empties the stack's bucket and deletes the
+sign-in codes are mailed from (kept as it was where not given). The stage's origin secret, which CloudFront sends
+the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
+(``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
+a file, never a command's argument. ``delete`` empties the stack's bucket and deletes the
 stack (staging only: production's tables refuse it).
 
 ``secrets``, ``token``, ``session`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project
@@ -177,14 +180,36 @@ def parameter(stage: str, name: str) -> str:
 
 def _deploy_stack(stage: str, key: str = "", digest: str = "", **more: str | None) -> None:
     print(f"deploying {stack(stage)}{' (its bucket and tables)' if not key else ''} ...", flush=True)
-    given = [f"{name}={value}" for name, value in more.items() if value is not None]
-    made = subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", stack(stage),
-                           "--template-file", str(TEMPLATE), "--capabilities", "CAPABILITY_IAM",
-                           "--no-fail-on-empty-changeset", "--tags", "service=cad-fun", f"stage={stage}",
-                           "--parameter-overrides", f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
-                           *given])
+    given = [f"Stage={stage}", f"CodeKey={key}", f"CodeDigest={digest}",
+             *(f"{name}={value}" for name, value in more.items() if value is not None)]
+    with tempfile.TemporaryDirectory(prefix="cad-fun-parameters-") as folder:
+        # The parameters from a file of the owner's alone: the origin secret among them is never a command's argument.
+        overrides = Path(folder, "parameters.json")
+        _write_secret(overrides, json.dumps(given))
+        made = subprocess.run(["aws", "cloudformation", "deploy", "--stack-name", stack(stage),
+                               "--template-file", str(TEMPLATE), "--capabilities", "CAPABILITY_IAM",
+                               "--no-fail-on-empty-changeset", "--tags", "service=cad-fun", f"stage={stage}",
+                               "--parameter-overrides", f"file://{overrides}"])
     if made.returncode != 0:
         raise SystemExit(f"the stack was not deployed: aws cloudformation describe-stack-events --stack-name {stack(stage)}")
+
+
+def origin_secret(stage: str) -> str:
+    """The stage's origin secret, which CloudFront sends the function with every request: made the first time (a
+    SecureString parameter, ``/cad-fun/<stage>/origin-secret``), never shown."""
+    name = f"/cad-fun/{stage}/origin-secret"
+    found = aws("ssm", "get-parameter", "--name", name, "--with-decryption", "--query", "Parameter.Value",
+                "--output", "text", check=False)
+    if found.returncode == 0 and found.stdout.strip():
+        return found.stdout.strip()
+    if "ParameterNotFound" not in found.stderr:
+        raise SystemExit("the origin secret could not be read (ssm get-parameter refused)")
+    made = secrets.token_urlsafe(32)
+    with tempfile.TemporaryDirectory(prefix="cad-fun-secret-") as folder:
+        asked = Path(folder, "parameter.json")
+        _write_secret(asked, json.dumps({"Name": name, "Value": made, "Type": "SecureString", "Overwrite": False}))
+        aws("ssm", "put-parameter", "--cli-input-json", f"file://{asked}")
+    return made
 
 
 def deploy(stage: str, origin: str | None = None, mail_from: str | None = None) -> None:
@@ -198,10 +223,11 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None) 
         print(f"the function's package: {target.stat().st_size} bytes, {digest}", flush=True)
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
-    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from)
+    vouch = origin_secret(stage)
+    _deploy_stack(stage, key, digest, Origin=origin, MailFrom=mail_from, OriginSecret=vouch)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
-        _deploy_stack(stage, key, digest, Origin=address)
+        _deploy_stack(stage, key, digest, Origin=address, OriginSecret=vouch)
     print(json.dumps(outputs(stage), indent=2))
 
 

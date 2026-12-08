@@ -35,7 +35,9 @@ import hmac
 import json
 import re
 import secrets
+import sys
 import time
+import traceback
 from collections.abc import Callable
 from typing import Any
 from urllib.parse import quote, urlencode
@@ -131,7 +133,13 @@ class Signin:
         return count(self.codes, f"count:signin:{sha256(client_address(request))}", 60, self.clock()) <= SIGNINS_A_MINUTE
 
     def page(self, request: Any, response: Any, **choices: Any) -> None:
-        settings = self.settings()
+        """The sign-in page. Where the secrets cannot be read, it still answers, offering no provider: only a
+        provider's round trip and an email code need them."""
+        try:
+            settings = self.settings()
+        except Exception:  # noqa: BLE001 -- logged whole; the page answers without the providers
+            traceback.print_exc(file=sys.stderr)
+            settings = Settings()
         pages.signin_page(response, github=settings.github, google=settings.google, **choices)
 
     def signin_route(self, request: Any, response: Any) -> None:

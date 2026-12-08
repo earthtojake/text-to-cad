@@ -54,8 +54,9 @@ A stack is made in two steps, since the function's package is kept in its own bu
 then everything; a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
 CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the address codes are
 mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from the environment
-(its `--help` names the variables) and never printed; a function instance reads them once, so one already running
-keeps what it read until it is replaced. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket
+(its `--help` names the variables) and never printed, beside `origin-secret`, which `deploy` makes once a stage and
+hands the stack (CloudFront sends it to the HTTP API, so the function believes only CloudFront's `x-viewer-address`);
+a function instance reads them once, so one already running keeps what it read until it is replaced. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket
 and its tables. Nothing in it costs anything while it is not used but what its bucket keeps.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a

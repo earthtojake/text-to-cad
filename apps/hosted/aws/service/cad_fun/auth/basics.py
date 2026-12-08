@@ -98,8 +98,9 @@ def client_key(address: str) -> str:
 
 def client_address(request: Any) -> str:
     """The client every limit counts a request against: the address CloudFront saw it come from
-    (``x-viewer-address``, which its viewer-request function sets on every request it forwards), else the address
-    the HTTP API saw (``x-cad-source-ip``, which the function's adapter sets from the request's context)."""
+    (``x-viewer-address``, which its viewer-request function sets on every request it forwards, and the function's
+    adapter keeps only where CloudFront's origin secret vouches for it), else the address the HTTP API saw
+    (``x-cad-source-ip``, which the adapter sets from the request's context)."""
     return client_key(request.header("x-viewer-address") or request.header("x-cad-source-ip"))
 
 

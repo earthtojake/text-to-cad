@@ -159,6 +159,10 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
+              - Sid: TheOriginSecret  # made once a stage, read at each deploy to give CloudFront
+                Effect: Allow
+                Action: [ssm:GetParameter, ssm:PutParameter]
+                Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/origin-secret"
               # CloudFront's resources are named by ids it gives: they cannot be named here before they are made.
               - Sid: CloudFront
                 Effect: Allow
