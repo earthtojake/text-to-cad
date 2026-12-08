@@ -27,13 +27,14 @@
    "offset": 4,
    "type": "f32",
    "uniform": "gsl_param_4_5",
-   "value": 8
+   "value": 8,
+   "integer": false
   }
  ],
  "bodies": [
   {
    "index": 1,
-   "name": "length(p)"
+   "name": "body 1"
   }
  ],
  "region": [
@@ -43,6 +44,14 @@
   20,
   20,
   20
+ ],
+ "bounds": [
+  -8.001628875732422,
+  -8.001628875732422,
+  -8.001628875732422,
+  8.002849578857422,
+  8.002849578857422,
+  8.002849578857422
  ],
  "textures": [],
  "timed": false

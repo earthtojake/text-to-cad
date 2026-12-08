@@ -1,0 +1,9 @@
+// Two balls side by side: `left`, whose radius is a slider, and `right`, whose radius is a count.
+@scene(40)
+@range(2.0, 8.0)
+r = 6.0;
+@range(2, 8)
+n = 6;
+left = length(p - [-9.0, 0.0, 0.0]) - r;
+right = length(p - [9.0, 0.0, 0.0]) - n;
+return left, right;
