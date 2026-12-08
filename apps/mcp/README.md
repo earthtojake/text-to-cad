@@ -346,7 +346,7 @@ list CAD twice in the Code tab.
   A call refused for it answers
   `structuredContent: {"refused": "capability" | "stale"}` beside the words: `capability`, it carried none;
   `stale`, one the server does not take. The page then asks for its launch again, once (`cad_resume`, below), and
-  says it cannot connect (`Unreachable`), with Open in browser, only where none comes. The page sends `x-cad-app`
+  says it cannot connect (`Unreachable`) only where none comes. The page sends `x-cad-app`
   with HTTP calls, and the same capability as the `app` argument of `cad_sync`; both refuse a call
   without it: a host is asked to keep app-only tools from the model, and the server
   does not rely on it. The server validates
@@ -442,23 +442,22 @@ list CAD twice in the Code tab.
   viewer, whose own progress takes over.
 - **A view says why it cannot work, in words a person can act on.** Three states, never
   confused, and never a host's or a transport's own error string (`host/channel.ts`,
-  `Connection.tsx`, `tunnel.ts`'s `tunnelFailure`), and names the browser, never the viewer
-  ([Naming the page](../../packages/ui/docs/viewer-ux.md#naming-the-page)):
+  `Connection.tsx`, `tunnel.ts`'s `tunnelFailure`); where it sends the person elsewhere it names the command that
+  opens the viewer, `cad viewer` ([Naming the page](../../packages/ui/docs/viewer-ux.md#naming-the-page)):
   - **No channel.** A host can draw the page and carry none of its calls back (the Claude app's **Code tab**,
     observed 2026-10-25, answered every `tools/call` of a card with its own error, "IPC not available for MCP tool
     call"). A call the host itself refuses (a JSON-RPC error: not a timeout, not the viewer service's answer) before any
-    call came back means none: the view then shows one notice and nothing else, no home and no library: "This chat
-    can't connect to CAD's engine. Open the model in your browser instead." (the home's says "Open CAD in your
-    browser instead."), and **Open in browser**, the launch's `browser` page, through `ui/open-link` where the host
-    declares `openLinks`, else as a plain link to a new window. With no page in the launch it says "Ask your agent
-    to open the model in your browser instead." and links nothing. Where the shell's own call for the app is
+    call came back means none: the view then shows one notice and nothing else, no home, no library and no button:
+    "This chat can't connect to CAD's engine. Open the model with `cad viewer` on your computer instead." (the
+    home's says "Open CAD with `cad viewer` on your computer instead."). The CAD app opens no other page: the way on
+    is the person's own `cad viewer`, and the notice links nothing. Where the shell's own call for the app is
     refused, the shell says the same notice in its place (`host/shell.ts`'s `unconnected`, the line and its words
     `host/unreachable.js`'s).
   - **No capability the server takes.** The server answered and refused the view's capability, and asking for the
     launch again (`cad_resume`) brought none: the same notice, its line saying why: "CAD no longer recognizes this
-    view, and it couldn't reconnect by itself. Ask your agent to show the model again, or open it in your
-    browser." (the home's: "Ask your agent to open CAD again, or open CAD in your browser."), with **Open in
-    browser** where the launch gave a page. A call that carried no capability at all says the no-channel line.
+    view, and it couldn't reconnect by itself. Ask your agent to show the model again, or open it with `cad viewer`
+    on your computer." (the home's: "Ask your agent to open CAD again, or open it with `cad viewer` on your
+    computer."), and links nothing. A call that carried no capability at all says the no-channel line.
     Where the launch speaks an earlier protocol and none came again, the view says "CAD was updated. Close this
     tab and open CAD again to use the new version."
   - **The plugin stopped.** Calls came back, then four syncs in a row failed: the banner over
@@ -474,7 +473,7 @@ list CAD twice in the Code tab.
   `browser` (the viewer's page of what it shows, the same link — a page URL's `?token=`, good until the token is
   rotated ([the web README](../web/README.md#launching)) — a Codex whose launcher is unknown gives the agent with
   each show until a view calls back, loopback only), so the view needs no call to read it
-  (`cad/_mcp/server.py`, `_reach`), for Open in browser and the notice above; the shows its sync carries
+  (`cad/_mcp/server.py`, `_reach`), for Open in browser; the shows its sync carries
   carry it too, and the file handler's carry none.
 - **Nothing is held open, and a view makes one call a second while anyone can see it.** A host relays
   every call its views make through a few slots they all share, and holds a call
@@ -567,7 +566,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `release.ts` | an update's end in the view: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
 | `capability.ts` | the page's capability: the launch's result `_meta` |
 | `resume.ts` | the view's launch asked for again (`cad_resume`) where the server refused its capability or its launch speaks an earlier protocol: the launch, its result and the capability, or null where none comes |
-| `unreachable.js` | the can't-connect notice's words, which the app's notice (`Notice.tsx`) and the shell both say in one look (`src/notice.css`): the line by whether there is a page and a model, or a capability the server no longer takes (`refusalOf`), the button, and the launch's page |
+| `unreachable.js` | the can't-connect notice's words, which the app's notice (`Notice.tsx`) and the shell both say in one look (`src/notice.css`): the line by whether there is a model, and whether the server no longer takes the view's capability (`refusalOf`); it offers no button: the way on is the agent's or the person's (`cad viewer`) |
 | `clipboard.ts` | the frame's clipboard, every copy's: the asynchronous clipboard where the host grants it (the resource asks for `clipboardWrite`), else the page's own copy command, still inside the press, for text |
 
 `ModelView.tsx` is the page: the shared `CadViewer` (`@cad/ui/cad-viewer`,

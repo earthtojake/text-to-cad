@@ -15,19 +15,17 @@
  * release ships), so a view drawn again from a result whose capability the server no longer takes still loads the
  * app, which asks for its launch again (`host/resume.ts`). Where the host refuses the call, or a server of an earlier
  * release refuses it for its capability, the app cannot be loaded, so the shell says what the app's own notice says
- * (`unconnected`): this chat cannot connect to CAD's engine, or CAD no longer recognizes this view, and the browser
- * page of what it was to show.
+ * (`unconnected`): this chat cannot connect to CAD's engine, or CAD no longer recognizes this view, and the way on.
  */
 import { resolveLocale } from '@cad/ui/i18n/locale';
 import words from 'virtual:cad-shell-words';
 import { version } from '../../package.json';
 import { createBridge, HostError, type Bridge, type ToolResult } from './bridge';
-import { declaresOpenLinks } from './channel';
 import { ANOTHER_BODY, FIRST_PART, partOf, replyBody, TUNNEL_ORIGIN, wholeOfParts, type TunnelReply } from './parts';
 import { readLaunch, toolText, type Launch, type Refusal } from './server';
 import noticeCss from '../notice.css?inline';
 import { appCapability } from './capability';
-import { OPEN_IN_VIEWER, refusalOf, unreachableKey, viewerPage } from './unreachable.js';
+import { refusalOf, unreachableKey } from './unreachable.js';
 
 /** The engine's route that serves the CAD app's code (`cad/_viewer/http_app.py`). */
 export const APP_ROUTE = '/app';
@@ -138,16 +136,14 @@ export function say(message: string) {
 /**
  * What the card shows where it cannot connect (`Unconnected`), as the app's notice shows it
  * (`Notice.tsx`'s `Unreachable`): the line in the host's language (its locale, else the frame's
- * languages), and the viewer's page of what the card was to show, opened through the host where it
- * opens links (`ui/open-link`), else as an ordinary link in a new window.
+ * languages), which says the way on.
  */
-export function unconnected(bridge: Pick<Bridge, 'hostContext' | 'hostCapabilities' | 'request'>, launch: Launch,
+export function unconnected(bridge: Pick<Bridge, 'hostContext'>, launch: Launch,
   root: HTMLElement | null = document.getElementById('root'), refused: Refusal | null = null): void {
   if (!root) return;
   const languages = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language]);
   const said = words[resolveLocale([bridge.hostContext.locale, ...languages])] ?? words.en;
   const t = (key: string) => said[key] ?? words.en[key] ?? key;
-  const page = viewerPage(launch);
   document.documentElement.style.colorScheme = bridge.hostContext.theme === 'dark' ? 'dark' : 'light';
   // The app's notice (`Notice.tsx`'s `Unreachable`), element for element, in the same look (`notice.css`).
   const notice = document.createElement('div');
@@ -158,19 +154,8 @@ export function unconnected(bridge: Pick<Bridge, 'hostContext' | 'hostCapabiliti
   body.className = 'cad-notice-body';
   const line = document.createElement('p');
   line.className = 'cad-notice-line';
-  line.textContent = t(unreachableKey(Boolean(page), launch.page === 'viewer', refused));
+  line.textContent = t(unreachableKey(launch.page === 'viewer', refused));
   body.append(line);
-  if (page) {
-    const open = document.createElement('a');
-    Object.assign(open, { href: page, target: '_blank', rel: 'noopener noreferrer', textContent: t(OPEN_IN_VIEWER), className: 'cad-notice-button' });
-    if (declaresOpenLinks(bridge.hostCapabilities)) {
-      open.addEventListener('click', event => {
-        event.preventDefault();
-        void bridge.request('ui/open-link', { url: page }).catch(() => { window.open(page, '_blank', 'noopener,noreferrer'); });
-      });
-    }
-    body.append(open);
-  }
   notice.append(body);
   showNotice(notice, root);
 }

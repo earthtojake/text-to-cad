@@ -2,20 +2,14 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import App from './App';
 import type { Bridge, ToolResult } from './host/bridge';
 import { appCapability } from './host/capability';
-import { createChannel, declaresOpenLinks, declaresServerTools, type Channel } from './host/channel';
+import { createChannel, declaresServerTools, type Channel } from './host/channel';
 import { resume as resumeLaunch } from './host/resume';
-import { viewerPage } from './host/unreachable.js';
 import { createServer, type Launch, type Refusal, type Server } from './host/server';
 import { Unreachable, noticeTranslator } from './Notice';
 
 function Unconnected({ bridge, launch, refused = null }: { bridge: Bridge; launch: Launch; refused?: Refusal | null }) {
-  // Through the host where it opens links; else the link opens as an ordinary one.
-  const open = declaresOpenLinks(bridge.hostCapabilities)
-    ? (url: string) => { void bridge.request('ui/open-link', { url }).catch(() => { window.open(url, '_blank', 'noopener,noreferrer'); }); return true; }
-    : undefined;
   return <div className="h-svh">
-    <Unreachable page={viewerPage(launch)} model={launch.page === 'viewer'} refused={refused} open={open}
-      t={noticeTranslator(bridge.hostContext.locale)} />
+    <Unreachable model={launch.page === 'viewer'} refused={refused} t={noticeTranslator(bridge.hostContext.locale)} />
   </div>;
 }
 
@@ -38,8 +32,8 @@ function opened(bridge: Bridge, launch: Launch, result: ToolResult, turn: number
  * or one this server does not take, as a view a chat draws again from a result an earlier release made), the page asks
  * for its launch again, once (`host/resume.ts`; `resumed`: it was asked already), says nothing meanwhile, and starts
  * on the answer as on a launch: the same document, on a capability the server takes. Else the notice that it cannot
- * connect, which links the viewer's page instead (`Unreachable`): the host refused a call before any came back, or
- * the server refused the capability and gave no other.
+ * connect, and the way on (`Unreachable`): the host refused a call before any came back, or the server refused the
+ * capability and gave no other.
  */
 export default function Connection({ bridge, launch, result, resumed = false, resume = resumeLaunch }: {
   bridge: Bridge; launch: Launch; result: ToolResult; resumed?: boolean; resume?: typeof resumeLaunch;

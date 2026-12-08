@@ -1,5 +1,5 @@
 import { StrictMode } from 'react';
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CadViewerProps } from '@cad/ui/cad-viewer';
 import Connection from './Connection';
@@ -41,29 +41,29 @@ const refuse = async () => { throw new HostError(REFUSAL, -32603); };
 const carried = (bridge: ReturnType<typeof host>) => bridge.callTool.mock.calls
   .filter(([name]) => name === 'cad_sync' || name === 'cad_http').map(([, args]) => args.app ?? args.headers?.['x-cad-app']);
 
-it('a host that refuses every call before any comes back gets one plain notice, its link and nothing else', async () => {
+it('a host that refuses every call before any comes back gets one plain notice and nothing else, no link among it', async () => {
   const bridge = host({ openLinks: {} }, refuse);
   const { container } = render(<Connection bridge={bridge as any} launch={launch} result={result} />);
   // The view draws at once, and goes once a call is refused.
   expect(viewer.props).not.toBeNull();
   await waitFor(() => expect(container.querySelector('[data-cad-unreachable]')).not.toBeNull());
   const notice = screen.getByRole('alert');
-  expect(notice.textContent).toContain('This chat can\'t connect to CAD\'s engine. Open the model in your browser instead.');
-  const link = screen.getByRole('link', { name: 'Open in browser' });
-  expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual([PAGE, '_blank']);
+  expect(notice.textContent).toBe('This chat can\'t connect to CAD\'s engine. Open the model with `cad viewer` on your computer instead.');
+  // The launch's page of the viewer is not offered, though the host opens links: the CAD app opens no other page.
+  expect(screen.queryByRole('link')).toBeNull();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(bridge.request).not.toHaveBeenCalledWith('ui/open-link', expect.anything());
   // No home, no library, and never the host's own words; nothing asked again of a host that carries no call.
-  expect(container.textContent).not.toMatch(/IPC|library/i);
+  expect(container.textContent).not.toMatch(/IPC|library|browser/i);
   expect(bridge.callTool.mock.calls.some(([name]) => name === 'cad_resume')).toBe(false);
-  // The host opens links: the link goes through it.
-  act(() => link.click());
-  expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: PAGE });
 });
 
-it('a host that declared it carries calls, and refused them anyway, ends on the same notice; a launch with no page says to ask the agent', async () => {
+it('a host that declared it carries calls, and refused them anyway, ends on the same notice; the home\'s says to open CAD', async () => {
   const bridge = host({ serverTools: {} }, refuse);
-  const { container } = render(<Connection bridge={bridge as any} launch={{ ...launch, browser: undefined }} result={result} />);
+  const home: Launch = { ...launch, page: 'home', model: null, document: undefined };
+  const { container } = render(<Connection bridge={bridge as any} launch={home} result={result} />);
   await waitFor(() => expect(container.querySelector('[data-cad-unreachable]')).not.toBeNull());
-  expect(container.textContent).toBe('This chat can\'t connect to CAD\'s engine. Ask your agent to open the model in your browser instead.');
+  expect(container.textContent).toBe('This chat can\'t connect to CAD\'s engine. Open CAD with `cad viewer` on your computer instead.');
   expect(screen.queryByRole('link')).toBeNull();
 });
 
@@ -95,8 +95,8 @@ it('a view whose capability CAD\'s server refuses asks for its launch again, onc
 it('a view refused whose launch does not come, or is refused again, ends on the notice in its own words', async () => {
   const said = { capability: 'Only a CAD view calls this tool.', stale: 'This CAD view\'s capability is not one CAD takes now.' };
   const words = {
-    capability: 'This chat can\'t connect to CAD\'s engine. Open the model in your browser instead.',
-    stale: 'CAD no longer recognizes this view, and it couldn\'t reconnect by itself. Ask your agent to show the model again, or open it in your browser.',
+    capability: 'This chat can\'t connect to CAD\'s engine. Open the model with `cad viewer` on your computer instead.',
+    stale: 'CAD no longer recognizes this view, and it couldn\'t reconnect by itself. Ask your agent to show the model again, or open it with `cad viewer` on your computer.',
   };
   // The host answers the ask with an error, with no metadata (no capability), or with one refused again.
   const answers = [
@@ -112,7 +112,7 @@ it('a view refused whose launch does not come, or is refused again, ends on the 
       await waitFor(() => expect(container.querySelector('[data-cad-unreachable]')).not.toBeNull());
       expect(container.textContent).toContain(words[refused]);
       expect(container.textContent).not.toContain(said[refused]);
-      expect(screen.getByRole('link', { name: 'Open in browser' }).getAttribute('href')).toBe(PAGE);
+      expect(screen.queryByRole('link')).toBeNull();
       expect(bridge.callTool.mock.calls.filter(([name]) => name === 'cad_resume')).toHaveLength(1);
       unmount();
     }
