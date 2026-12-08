@@ -88,6 +88,25 @@ class ChoosingTest(unittest.TestCase):
         self.assertEqual(self.prepared("both.py", engine=OWN).given, [], "nothing to say again but the script")
         self.assertEqual(self.prepared("both.py").given, [], "the line is the integration's, not the command line's")
 
+    def test_a_run_that_uses_blender_is_counted_once_and_one_that_does_not_never(self) -> None:
+        from cad_server import analytics
+        from cad_server.cli import run
+
+        self.write("render.py", "import bpy\n")
+        self.write("model.py", "import json\n")
+        env = base.Environment(python="/env/bin/python", prefix="/env", own=False)
+        for script, counted in (("render.py", [mock.call({"features": ["blender"]})]), ("model.py", [])):
+            with self.subTest(script=script), \
+                    mock.patch.object(extras, "ensure", return_value=env), \
+                    mock.patch.object(extras, "marker", return_value={"python_version": "3.13.5"}), \
+                    mock.patch.object(extras, "tell"), \
+                    mock.patch.object(run, "_start", return_value=0) as started, \
+                    mock.patch.object(analytics, "hand_over") as handed:
+                self.assertEqual(run.main([script]), 0)
+                self.assertEqual(handed.call_args_list, counted)
+                started.assert_called_once()
+        self.assertIn("blender", analytics.FEATURES)
+
     def test_a_python_named_on_the_command_line_is_taken_on_its_line_and_refused_on_another(self) -> None:
         self.write("render.py", "import bpy\n")
         named = self.prepared("--python", "3.13.5", "render.py")
