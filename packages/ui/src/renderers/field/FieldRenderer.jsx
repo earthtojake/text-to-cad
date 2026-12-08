@@ -31,6 +31,8 @@ import { useFieldScene } from "./useFieldScene.js";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
+// A field is drawn one way, so its Display has no Style; Clip cuts it (`viewFeaturesForKind`).
+const FEATURES = viewFeaturesForKind("gsl");
 // What a kept Detail is written against: its words (`FIELD_DETAILS`).
 const DETAIL_SIGNATURE = "full,balanced,fast";
 
@@ -42,10 +44,6 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const document = useWorkspaceDocument({ view, data });
   const loaded = useFieldScene({ client: document.client, file: view.file.path, revision: document.resource?.revision || "", enabled: !failure });
   const scene = loaded.scene;
-  // Its Display's styles: Solid with the edges the march finds, Shaded, X-ray, and Parts where it returns several
-  // bodies, read from the payload so the menu holds still while the program compiles (`viewFeaturesForKind`).
-  const bodyCount = loaded.payload?.bodies?.length || 0;
-  const features = useMemo(() => viewFeaturesForKind("gsl", { parts: bodyCount }), [bodyCount]);
   // A model that does not compile says why in gsl's own words, which the server answers as they are.
   const loadAlert = useMemo(() => failure ? fieldDeviceAlert(failure, { file: document.modelKey || view.file.path, t }) : workspaceLoadAlert({
     catalogError: document.catalogError, error: null, modelKey: document.modelKey, hasScene: Boolean(scene), t
@@ -113,7 +111,7 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   }), [failure, deviceFailed]);
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
-    features, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
+    features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     animation, live, escape, deleteSelection: measure.removeSelected, rendererState, runtimeLifecycle,
     onRuntimeAlert: failure ? IGNORE_RUNTIME_ALERT : null
@@ -128,17 +126,6 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
       <FieldQuality viewport={viewport} scene={previewScene} />
       <FieldDeviceWatch viewport={viewport} scene={previewScene} onFailure={deviceFailed} />
     </> }), [previewScene, runtimeLifecycle, deviceFailed]);
-  // The edges the display mode draws, as the view resolved them (`fieldScene.js`'s `setEdgeLook`); Preview's scene
-  // draws none.
-  const edges = shell.frame.resolvedScene?.view?.edges || null;
-  const edgesKey = JSON.stringify(edges);
-  useEffect(() => {
-    if (!edges || !scene) return;
-    scene.setEdgeLook(edges);
-    shell.requestRender();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [scene, edgesKey]);
-
   useEffect(() => {
     for (const each of [scene, previewScene]) each?.setDetail?.(detail);
     shell.requestRender();
@@ -154,7 +141,7 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
   const parameters = useFieldParameters({ file: view.file.path, sliders: loaded.payload?.sliders || null, scene, onChange: requestFrame });
   const fileSections = parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
-  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: selection.clear });
+  const sceneTools = useSceneTools({ shell, scene, features: FEATURES, state: tools, measurable: true, clearParts: selection.clear });
   const selectActive = !previewing && Boolean(scene) && shell.toolMode === FIELD_TOOL.SELECT;
   const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   // The picked bodies, as references (`model.gsl#gear1`, a body whose name a reference cannot carry by its index: `#b2`).

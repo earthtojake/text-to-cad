@@ -494,77 +494,36 @@ test('a model that reads its clock plays in the panel\'s Motion tab, its field d
 });
 
 // Preview: in by the navbar's Preview, out by Exit preview in Preview's bar, each once its cover is gone.
-// Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes the field offers, an option each.
-async function displayModes(pane) {
+// Display: the navbar's (`kit/shell/DisplaySettings.jsx`): the rows its card shows, by their selects, and its switches.
+async function displayRows(pane) {
   const page = pane.page();
   await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
   const card = page.locator('[data-display-settings-card]');
   await card.waitFor();
-  await card.locator('[data-settings-select="display"]').click();
-  const options = page.getByRole('menu').locator('[data-display-mode-option]');
-  await options.first().waitFor();
-  const modes = await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-mode-option')));
-  await page.keyboard.press('Escape');
-  await page.getByRole('menu').waitFor({ state: 'detached' });
-  const rows = { modes, grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
+  await card.locator('[data-settings-select="detail"]').waitFor();
+  const rows = { selects: await card.locator('[data-settings-select]').evaluateAll(items => items.map(item => item.getAttribute('data-settings-select'))),
+    grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
     reset: await card.getByRole('button', { name: /^Reset/ }).count() > 0 };
   await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
   await card.waitFor({ state: 'detached' });
   return rows;
 }
-// The pixels one picture draws in the edges' ink (`#253443`, the viewer's) where another draws something lighter: the
-// edges one mode draws over the same surfaces as another. (The ink is near the dark stage's own colour, so it is told
-// by the difference.)
-const inkedOver = (image, under) => {
-  let count = 0;
-  for (let at = 0; at < image.data.length; at += 4) {
-    const ink = Math.abs(image.data[at] - 37) + Math.abs(image.data[at + 1] - 52) + Math.abs(image.data[at + 2] - 67) < 45;
-    if (ink && under.data[at] + under.data[at + 1] + under.data[at + 2] - (image.data[at] + image.data[at + 1] + image.data[at + 2]) > 60) count += 1;
-  }
-  return count;
-};
 const same = (a, b) => a.data.every((value, at) => Math.abs(value - b.data[at]) < 3);
-const setMode = (page, mode) => page.evaluate(next => window.cadHarness.a.controller.setDisplaySettings(next), { mode });
-// The view in a mode, once it is drawn and still.
-async function drawnIn(page, mode, before) {
-  await setMode(page, mode);
-  if (before) await waitFor(async () => !same(await capture(page), before), `${mode} is drawn`);
+// The view once it is drawn and still.
+async function drawn(page) {
   let last = await capture(page);
-  await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, `${mode} is still`);
-  if (process.env.FIELD_SHOTS) await writeFile(`${process.env.FIELD_SHOTS}/${mode}.png`, PNG.sync.write(last));
+  await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, 'the field is still');
+  if (process.env.FIELD_SHOTS) await writeFile(`${process.env.FIELD_SHOTS}/field.png`, PNG.sync.write(last));
   return last;
 }
 
-test('Display offers the looks a field draws: Solid with the edges its march finds, Shaded without, X-ray seen through, Parts for its bodies', async (t) => {
+test('a field is drawn one way: its Display has no Style, only its Detail, the grid and Reset', async (t) => {
   served = { status: 200, body: GSL_PAIR };
-  const { page, errors, pane } = await open(t);
+  const { errors, pane } = await open(t);
   await ready(pane);
-  // Hidden line and Wireframe are drawn of lines a field has not: they are not offered.
-  assert.deepEqual(await displayModes(pane), { modes: ['solid', 'shaded', 'parts', 'xray'], grid: true, reset: true });
-  // Solid: each body's outline and folds in the ink; Shaded the same surfaces without it.
-  const solid = await drawnIn(page, 'solid');
-  const shaded = await drawnIn(page, 'shaded', solid);
-  assert.ok(Math.abs(covered(shaded) - covered(solid)) < 0.01, `the same surfaces: ${covered(shaded)} and ${covered(solid)}`);
-  assert.ok(inkedOver(solid, shaded) > 200, `Solid draws the edges: ${inkedOver(solid, shaded)} pixels`);
-  assert.ok(inkedOver(shaded, solid) < 20, `Shaded draws none: ${inkedOver(shaded, solid)} pixels`);
-  // X-ray: the first surface seen through, the stage through the bodies: they stand apart from it by far less.
-  const xray = await drawnIn(page, 'xray', shaded);
-  const apart = image => { let sum = 0; for (let at = 0; at < image.data.length; at += 4) for (let c = 0; c < 3; c += 1) sum += Math.abs(image.data[at + c] - image.data[c]); return sum; };
-  assert.ok(apart(xray) < apart(shaded) * 0.6, `X-ray is seen through: ${apart(xray)} against ${apart(shaded)}`);
-  // Parts: a colour a body, with the edges.
-  const parts = await drawnIn(page, 'parts', xray);
-  assert.ok(inkedOver(parts, shaded) > 200, `Parts draws the edges: ${inkedOver(parts, shaded)} pixels`);
-  assert.deepEqual(errors, []);
-});
-
-test('a field of one body offers no Parts, and its outline is Solid\'s', async (t) => {
-  served = { status: 200, body: GSL_BALL };
-  const { page, errors, pane } = await open(t);
-  await ready(pane);
-  assert.deepEqual((await displayModes(pane)).modes, ['solid', 'shaded', 'xray']);
-  const solid = await drawnIn(page, 'solid');
-  const shaded = await drawnIn(page, 'shaded', solid);
-  assert.ok(inkedOver(solid, shaded) > 100, `Solid draws the outline: ${inkedOver(solid, shaded)} pixels`);
+  const rows = await displayRows(pane);
+  assert.ok(!rows.selects.includes('display'), `no Style: ${rows.selects}`);
+  assert.ok(rows.selects.includes('detail') && rows.grid && rows.reset, JSON.stringify(rows));
   assert.deepEqual(errors, []);
 });
 
@@ -583,8 +542,7 @@ test('each body wears the colour its file gives it, asked where the ray meets it
   served = { status: 200, body: GSL_TINTED };
   const { page, errors, pane } = await open(t);
   await ready(pane);
-  const shaded = await drawnIn(page, 'shaded');
-  const at = tints(shaded);
+  const at = tints(await drawn(page));
   assert.ok(at.warm > 300 && at.teal > 300, `warm is red and cool teal: ${JSON.stringify(at)}`);
   // r at its low end: [0.25, 0.25, 0.1], no red over its green; at its high end red again, as the ball grows.
   const slider = await openParameters(pane);
@@ -594,10 +552,6 @@ test('each body wears the colour its file gives it, asked where the ray meets it
   assert.ok(tints(await capture(page)).teal > 300, 'cool keeps its teal');
   await slider.press('End');
   await waitFor(async () => tints(await capture(page)).warm > at.warm, 'warm is red again, the larger');
-  // Parts paints every body its fill, as it does a mesh's parts: no colour of the file's.
-  const parts = await drawnIn(page, 'parts', shaded);
-  assert.deepEqual(tints(parts).teal, 0, 'Parts wears its own fills');
-  await drawnIn(page, 'shaded', parts);
   // Preview, in Render's studio, keeps the file's colours too.
   await togglePreview(page, pane, true);
   await page.waitForFunction(() => window.__cadStage()?.studioGround);
@@ -610,7 +564,7 @@ test('Display\'s Detail, and Preview\'s, is how much each ray asks of the march:
   served = { status: 200, body: GSL_TINTED };
   const { page, errors, pane } = await open(t);
   await ready(pane);
-  const full = await drawnIn(page, 'shaded');
+  const full = await drawn(page);
   await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
   const card = page.locator('[data-display-settings-card]');
   await card.waitFor();

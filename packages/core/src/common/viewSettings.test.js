@@ -197,12 +197,10 @@ test("what each kind of file offers: an engine document every mode, any other 3D
   const parts = resolveViewSettings({ mode: "parts" }, { features: viewFeaturesForKind("3mf", { parts: 3 }) });
   assert.deepEqual([parts.mode, parts.surfaces.colorMode, parts.edges.enabled], ["parts", "by-part", false]);
   assert.equal(resolveViewSettings({ mode: "parts" }, { features: viewFeaturesForKind("stl", { parts: 1 }) }).mode, "solid");
-  // A field: Solid with the edges its march finds, Shaded without, X-ray; Parts where it returns several bodies.
-  assert.deepEqual(viewFeaturesForKind("gsl", { parts: 1 }), { modes: ["solid", "shaded", "xray"], settings: ["edges", "clip"] });
-  assert.deepEqual(viewFeaturesForKind("gsl", { parts: 2 }).modes, ["solid", "shaded", "parts", "xray"]);
-  const field = mode => resolveViewSettings({ mode }, { features: viewFeaturesForKind("gsl", { parts: 2 }) });
-  assert.deepEqual(["solid", "shaded", "parts", "xray"].map(mode => field(mode).edges.enabled), [true, false, true, true]);
-  assert.deepEqual([field("xray").surfaces.opacity, field("hidden-line").mode, field("wireframe").mode], [0.22, "solid", "solid"]);
+  // A field: one look, no Style to choose, whatever its bodies; a mode saved in another file's view is Solid, with no edges.
+  assert.deepEqual(viewFeaturesForKind("gsl", { parts: 2 }), { modes: [], settings: ["clip"] });
+  const field = resolveViewSettings({ mode: "xray" }, { features: viewFeaturesForKind("gsl") });
+  assert.deepEqual([field.mode, field.edges.enabled, field.surfaces.opacity], ["solid", false, 1]);
 });
 
 test("a view is resolved from the lists it opts into, one feature at a time", () => {

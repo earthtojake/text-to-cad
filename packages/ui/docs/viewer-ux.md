@@ -241,7 +241,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   | File | The file's rows | The person's rows |
   |---|---|---|
   | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style | Background, Navigation, Show grid |
-  | GSL model | Projection, Style, Detail | Background, Navigation, Show grid |
+  | GSL model | Projection, Detail | Background, Navigation, Show grid |
   | KiCad board | Side, Mode, Projection (in 3D), Style | Background |
   | Drawing (DXF), schematic | none | Background, with no hairline and no Reset |
 
@@ -251,9 +251,8 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   file's own.
 - A 3D file's Style: Solid (the default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
-  (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. A GSL model has Solid, Shaded and X-ray, plus Parts
-  where it returns several bodies: its edges are found on the field, not read from a file, and Hidden line and
-  Wireframe, drawn of lines it has not, are left out as a mesh file's are. Render is Preview's, never a Style.
+  (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. A GSL model has no Style: it is drawn one way, its
+  surfaces lit with no edges. Render is Preview's, never a Style.
 - A GSL model's Detail: how much of the model each ray asks gsl's march for. Full (the default) asks for all of it;
   Balanced lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
   than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
@@ -341,7 +340,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
-| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Style (Solid, Shaded, X-ray; Parts where it returns several bodies), Detail, Background, Show grid | Axis balls or cube | Yes |
+| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Detail, Background, Show grid | Axis balls or cube | Yes |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -367,14 +366,10 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   Each body wears the colour and the material its file gives it (`.color`, `.material`), asked where the ray meets
   it, so a colour can vary over a body; a body with none wears the field's own, the first a neutral grey and the
   rest told apart. They are its source colours, as a mesh part's are: Part colours' Original keeps them, shaped by
-  the look as a mesh's are and as written in Preview, and Parts or a single colour fills every body instead. A
-  material's roughness, metalness and glow are drawn where a mesh's own finish is kept (not under X-ray's opacity,
-  Parts or a single colour); its index of refraction, transmission, absorption and displacement are not drawn.
-  It casts and takes no shadow. Solid, Parts and X-ray draw its edges in the mode's ink: its outline, where a surface
-  turns from the view, and its folds (a cube's edges, where two bodies meet), found pixel by pixel on the surface the
-  march met, by asking the field under the neighbouring pixels' rays whether it holds to that surface's tangent plane.
-  On Clip's cap only the rim is an edge. X-ray draws the first surface along each ray, see-through, with that
-  surface's edges: what lies behind it is not marched, so neither its surfaces nor its edges are drawn.
+  the look as a mesh's are and as written in Preview, and a single colour fills every body instead. A material's
+  roughness, metalness and glow are drawn where a mesh's own finish is kept (not under a single colour); its index of
+  refraction, transmission, absorption and displacement are not drawn. It casts and takes no shadow, and draws no
+  edges.
 - A GSL model is drawn by running the shader gsl writes of its field as it is written, or not at all. A device that
   cannot run it (its WebGL context lost while the field is on screen, no working context to run it in, a program it
   cannot compile or link, a GPU limit the field needs more of) shows one card in the view's place, with no viewport
