@@ -56,16 +56,3 @@ const notHidden = value => value !== false;
 export function useShownButton(button) {
   return usePersonSetting(button, notHidden, alwaysShown);
 }
-
-const neverYet = () => false;
-const once = value => value === true;
-
-/**
- * Whether the person has done something once, for good (false until then): Discord opened from the navbar, after
- * which its button is quiet. Kept as the grid is.
- * @param {{ getSnapshot(): boolean, subscribe(listener: () => void): () => void, update(value: boolean): void } | null | undefined} flag
- * @returns {{ value: boolean, onChange: (value: boolean) => void } | null}  null with no store.
- */
-export function useOnceFlag(flag) {
-  return usePersonSetting(flag, once, neverYet);
-}

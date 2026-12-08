@@ -23,5 +23,5 @@ export default function NavbarViewControls({ children }) {
   const { t } = useI18n();
   const slot = useNavbarViewSlot();
   if (!slot) return null;
-  return createPortal(<div role="group" aria-label={t("toolbar.view")} className="flex items-center gap-0.5" data-navbar-view-controls="">{children}</div>, slot);
+  return createPortal(<div role="group" aria-label={t("toolbar.view")} className="flex items-center gap-2" data-navbar-view-controls="">{children}</div>, slot);
 }

@@ -20,7 +20,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
-import { useNavigationGizmo, useShowGrid, useShownButton, useOnceFlag } from '../renderers/kit/camera/useNavigationGizmo.js';
+import { useNavigationGizmo, useShowGrid, useShownButton } from '../renderers/kit/camera/useNavigationGizmo.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -228,12 +228,11 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const keptGrid = useShowGrid(client.grid);
   const showGrid = host.showGrid !== undefined ? host.showGrid : keptGrid;
   // And whether the navbar shows its Donate and Discord buttons (the client's `community`), each hidden by Settings'
-  // Community (Donate by its X too), and whether Discord was opened from it once, for every CAD view.
+  // Community, for every CAD view.
   const keptDonate = useShownButton(client.community?.donate);
   const keptDiscord = useShownButton(client.community?.discord);
-  const keptDiscordOpened = useOnceFlag(client.community?.discordOpened);
-  const keptCommunity = useMemo(() => (keptDonate || keptDiscord ? { donate: keptDonate, discord: keptDiscord, discordOpened: keptDiscordOpened } : null),
-    [keptDonate, keptDiscord, keptDiscordOpened]);
+  const keptCommunity = useMemo(() => (keptDonate || keptDiscord ? { donate: keptDonate, discord: keptDiscord } : null),
+    [keptDonate, keptDiscord]);
   const community = host.community !== undefined ? host.community : keptCommunity;
   const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, showGrid, community, navigation: homed ? { openFile, home } : {} }),
     [host, client.background, navigationGizmo, showGrid, community, openFile, home, homed]);

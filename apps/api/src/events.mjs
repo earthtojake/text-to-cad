@@ -234,7 +234,7 @@ export const CONTROLS = new Set([
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
   // Settings opened, and the navbar's Donate and Discord: a press, the X that hides Donate, and Settings'
   // Community switches.
-  'settings', 'donate', 'discord', 'donate_hide', 'community_donate', 'community_discord',
+  'settings', 'donate', 'discord', 'community_donate', 'community_discord',
   // Export, by format.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',

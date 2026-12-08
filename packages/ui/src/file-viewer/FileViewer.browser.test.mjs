@@ -189,7 +189,7 @@ test("the update button is the navbar's top-right corner, over a file and over t
   await page.evaluate(() => { document.querySelector("#root > div").style.width = "1000px"; window.harness.update("none"); window.harness.open("/work/notes.txt"); });
 });
 
-test("the navbar's right end is one row of equal controls, 2px apart: Donate, Discord and Settings the icon buttons' height, with the update button outermost, over a file and the home, at a desktop's width and a phone's", async () => {
+test("the navbar's right end is one row of equal controls, 8px apart: Donate, Discord and Settings the icon buttons' height, with the update button outermost, over a file and the home, at a desktop's width and a phone's", async () => {
   await reset();
   await waitPayload("root-a notes");
   const navbar = pane().locator("[data-viewer-navbar]");
@@ -215,9 +215,9 @@ test("the navbar's right end is one row of equal controls, 2px apart: Donate, Di
       // Discord the icon buttons' square.
       const discord = controls[1];
       assert.equal(discord.right - discord.left, size, `Discord's square: ${at}`);
-      // One gap between every pair of them, the row's 2px.
+      // One gap between every pair of them, the row's 8px.
       const gaps = controls.slice(1).map((control, index) => Math.round((control.left - controls[index].right) * 10) / 10);
-      assert.deepEqual([...new Set(gaps)], [2], `one gap: ${at}`);
+      assert.deepEqual([...new Set(gaps)], [8], `one gap: ${at}`);
     }
   }
   await page.setViewportSize({ width: 1280, height: 720 });

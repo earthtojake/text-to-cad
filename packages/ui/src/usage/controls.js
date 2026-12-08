@@ -91,7 +91,7 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
   // Settings opened, and the navbar's Donate and Discord: a press on one, Donate's X hiding it, and either of
   // Settings' Community switches turned (on or off: the name, never the value).
-  'settings', 'donate', 'discord', 'donate_hide', 'community_donate', 'community_discord',
+  'settings', 'donate', 'discord', 'community_donate', 'community_discord',
   // Export, by format.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',

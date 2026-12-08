@@ -109,16 +109,13 @@ export interface ViewerHost {
    */
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
   /**
-   * Whether the navbar shows its Donate and Discord buttons (each shown by default), and what hides or shows each:
-   * Donate's X and Settings' Community; and whether the person has opened Discord from the navbar once
-   * (`discordOpened`): emphasised in Discord's colour until then, a quiet icon after. Kept for every CAD view by the
-   * host as `showGrid` is (`CadViewer`: its client's `community`). Absent: both shown, where `links` has their address,
-   * Discord emphasised, with no X and no Community section.
+   * Whether the navbar shows its Donate and Discord buttons (each shown by default), which Settings' Community hides or
+   * shows. Kept for every CAD view by the host as `showGrid` is (`CadViewer`: its client's `community`). Absent: both
+   * shown, where `links` has their address, with no Community section.
    */
   community?: {
     donate: { value: boolean; onChange(value: boolean): void } | null;
     discord: { value: boolean; onChange(value: boolean): void } | null;
-    discordOpened?: { value: boolean; onChange(value: boolean): void } | null;
   } | null;
   /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;

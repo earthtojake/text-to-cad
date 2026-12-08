@@ -114,8 +114,7 @@ export function App() {
     onRetry: () => events.push("update") }) : null;
   // A host is made once for its source, as an app makes it (FileViewer's props are compared by identity).
   const primaryHost = useMemo(() => ({ ...host(root, (path) => { opened.push(path); setFile(path); }),
-    ...(community ? { links: viewerLinks({ version: "0.9.0" }), community: { donate: { value: true, onChange() {} }, discord: { value: true, onChange() {} },
-      discordOpened: { value: false, onChange() {} } } } : null) }), [root, community]);
+    ...(community ? { links: viewerLinks({ version: "0.9.0" }), community: { donate: { value: true, onChange() {} }, discord: { value: true, onChange() {} } } } : null) }), [root, community]);
   return <div style={{ width: "1000px", height: "650px" }}>
     <section data-testid="primary" style={{ height: "400px", display: "flex", flexDirection: "column" }}>
       {/* A host that shows one file at a time: a pick moves this view to the file. */}

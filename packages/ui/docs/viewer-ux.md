@@ -83,7 +83,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   file says comes first, nearest the file's name; then what is always there and the same everywhere (the community's
   and the person's); then the view's; then the host's, at the edge. They are one row: each the control tall (28px;
   36px on a phone; Discord the icon buttons' square, Donate as tall with its words; the update button its own 24px), and
-  2px apart, every pair alike, with no margin round a group (`lib/navbarRow.js`). The trailing controls keep the row's
+  8px apart (the row's own gap and side padding), every pair alike, with no margin round a group (`lib/navbarRow.js`). The trailing controls keep the row's
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
@@ -106,7 +106,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 - The panel toggle is a 28px tile with the sidebar glyph, the same neutral button open or shut (`aria-expanded` says
   which; the panel beside the model already shows it). Its tooltip, "Show panel" or "Hide panel" with ⌘\, opens to its
   right and hides while the panel peeks.
-- Display and Preview are control-sized tiles (28px; 36px on a phone) 2px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
+- Display and Preview are control-sized tiles (28px; 36px on a phone) 8px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
   muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
   navbar is hidden, and Preview's own bar, transparent over the picture, stands in its place.
 - **The Settings cog** (`navigation/SettingsButton.jsx`), over every file and the home, in both hosts, also while a
@@ -120,16 +120,14 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   home, each where the host links to it (`links.donate`, the project's Ko-fi; `links.discord`) and the person has not
   hidden it. Both are shown by default; a press opens the link the host's way.
   - **Donate** is a button the control tall in the viewer's one brand fill, the update button's blue, its glyph (a mug
-    with a heart) and "Donate", and a small X at its end that hides it, unticking its switch in Settings' Community,
-    where it is shown again. With the update button showing too, Donate stays here and the update stays outermost:
+    with a heart) and "Donate". With the update button showing too, Donate stays here and the update stays outermost:
     a worded blue button among the controls, and the one blue icon in the corner.
-  - **Discord** is an icon the control square, its hint "Discord", with no X. Until the person has opened it once it is
-    filled in Discord's blurple under a white glyph; from then on it is a quiet icon, as Settings is. That it was opened
-    is kept with the person's settings (`community.discord_opened`), so it holds in every tab, both apps and after a
-    restart. Settings' Community hides it.
+  - **Discord** is an icon the control square, its hint "Discord", filled in Discord's blurple under a white glyph.
+  - **Neither has an X**: Settings' Community hides either. Why: one place to hide them, and no small target beside a
+    link a person meant to press.
   - The choices are the person's, kept in `settings.json` and the same in every view and both apps. Why: the project
-    lives on its community and its donors; a person who does not want to be asked says so once, and Discord asks only
-    until it is answered. On a phone each is its glyph alone, the control square, with no X ([A phone](#a-phone)).
+    lives on its community and its donors; a person who does not want to be asked says so once. On a phone each is its
+    glyph alone, the control square ([A phone](#a-phone)).
 - **The name menu**, a 17.5rem popover under the name that moves nothing, has two tabs: Models (the library's models by
   last activity, at most 8; the home has the rest) and Files (an explorer from the file's folder, one folder at a time,
   its filter searching the files under it). It opens on Models over a model and on Files over a file. Its filter takes
@@ -372,9 +370,8 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   Settings cog stay in it, without tooltips. At 390px the row holds the toggle, the logo, the name, the ⋯, Donate,
   Discord, Settings, Display and Preview, each its 36px square; the file's name is what gives way, cut short to an
   ellipsis (to its first letter at that width), and over the home the search folds to its icon. Donate is its glyph
-  alone, a 36px square in the brand's blue, named for assistive technology, with no X: there is no room for its word,
-  and an X beside a button a thumb is reaching for is a mistake waiting. Discord is the same icon as on a desktop,
-  emphasised until opened once. Settings' Community hides either.
+  alone, a 36px square in the brand's blue, named for assistive technology: there is no room for its word. Discord is
+  the same icon as on a desktop. Settings' Community hides either.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
   opens.
 - **The panel is a sheet** from the left, under the navbar and over the model: 85% of the width, at most
@@ -844,9 +841,9 @@ The server keeps Background and Language across viewers. Each viewer keeps its o
 - **Never kept**: the tool in hand (every open starts in Select), the selection, measurements, ink, an open card, menu
   or peek, the phone's sheet, Orbit, and where a routine was.
 - **The person's own settings** (the language, the telemetry switch, the What's new already seen, the Background,
-  Navigation and Show grid, whether the navbar shows Donate and Discord, and whether Discord was opened from it) are the host's, kept in `settings.json` in the
-  state folder and the same everywhere. Settings changes them, Display's card the Background, Navigation and Show grid
-  too, and Donate's X its own; a file's view settings are never there. The theme is the tab's (above), and
+  Navigation and Show grid, whether the navbar shows Donate and Discord) are the host's, kept in `settings.json` in the
+  state folder and the same everywhere. Settings alone changes them (Display's card leaves them to it); a file's view
+  settings are never there. The theme is the tab's (above), and
   Settings' Theme changes it.
 
 ## Keyboard

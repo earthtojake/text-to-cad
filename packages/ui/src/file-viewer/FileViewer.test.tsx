@@ -377,12 +377,10 @@ it('Settings, the navbar\'s cog, holds the person\'s settings the file viewer is
     .toEqual([[['dark']], [['light']], [[false]], [[false]], [[false]]]);
 });
 
-it('draws the navbar\'s right end in its order over a file and the home: the file\'s actions, Donate, Discord, Settings, the view\'s, the host\'s; Donate\'s X hides it for the host to keep', async () => {
-  const user = userEvent.setup({ skipHover: true });
+it('draws the navbar\'s right end in its order over a file and the home: the file\'s actions, Donate, Discord, Settings, the view\'s, the host\'s; what the person hid is not there', async () => {
   let donate = true;
-  const hide = vi.fn((value: boolean) => { donate = value; });
   const homed = () => ({ ...host, links: viewerLinks({ version: '0.7.4' }), navigation: { openFile() {}, home() {} },
-    community: { donate: { value: donate, onChange: hide }, discord: { value: true, onChange() {} } } });
+    community: { donate: { value: donate, onChange() {} }, discord: { value: true, onChange() {} } } });
   const view = (file: string | null) => <FileViewer file={file} host={homed() as any} renderers={[renderer]} state={{}} onStateChange={() => {}}
     navbarActions={<button type="button" aria-label="Full size" />} presentation={{ home: <p>home</p> } as any} />;
   const { rerender } = render(view(FILE));
@@ -393,9 +391,10 @@ it('draws the navbar\'s right end in its order over a file and the home: the fil
   rerender(view(null));
   await screen.findByText('home');
   expect(right()).toEqual(['donate', 'discord', 'Settings', 'Full size']);
-  await user.click(screen.getByRole('button', { name: 'Hide the Donate button' }));
+  expect(screen.queryByRole('button', { name: /donate/i })).toBeNull();
+  donate = false;
   rerender(view(null));
-  expect([hide.mock.calls, right()]).toEqual([[[false]], ['discord', 'Settings', 'Full size']]);
+  expect(right()).toEqual(['discord', 'Settings', 'Full size']);
 });
 
 it('opens the explorer from the file\'s name where the host\'s files can be browsed, and a pick there is shown through the host', async () => {

@@ -622,12 +622,10 @@ a host that keeps it itself hands its own, and one with neither gets the axis ba
 grid the same way (the client's `grid` store: `/api/v1/settings`' `grid`, the `grid` section of `settings.json`, on by
 default): every 3D view's grid follows it and Display's Reset leaves it; a host with neither keeps the grid per file, as
 before. Display's card puts these, with the Background, in its lower section, the person's, under the file's own, and
-Settings' Appearance holds them too. `community` (`{ donate, discord, discordOpened? }`, each `{ value, onChange }` or
-null) is whether the person shows the navbar's Donate and Discord, and whether they have opened Discord from it once:
-`CadViewer` reads and keeps it through its client's `community` (`/api/v1/settings`' `community`, the `community`
-section of `settings.json`: both shown and Discord not opened by default), so both apps share one choice; Donate's X
-and Settings' Community switches change the first two, and a press on Discord the third, after which its icon is
-quiet. A host with none shows both, Donate with no X and Discord emphasised. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
+Settings' Appearance holds them too. `community` (`{ donate, discord }`, each `{ value, onChange }` or
+null) is whether the person shows the navbar's Donate and Discord: `CadViewer` reads and keeps it through its client's
+`community` (`/api/v1/settings`' `community`, the `community` section of `settings.json`: both shown by default), so
+both apps share one choice; Settings' Community switches change it. A host with none shows both. `appSettings` (`{ id, label, checked, info?, disabled?, onCheckedChange }[]`, `info` the
 hint of an info icon beside the name; a `CadViewer` prop) are the host's own on/off settings: switches in Settings'
 Privacy, in the order they come (Telemetry, in both apps), the same over a file and the home; nothing of them reaches a renderer, and Display holds none. The
 host owns what each one does and where it is kept.

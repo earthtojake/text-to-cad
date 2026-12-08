@@ -68,12 +68,12 @@ class ViewerNavigationTest(unittest.TestCase):
         self.assertEqual(self.request("GET", section="grid"), (200, {"show": False}))
 
     def test_the_navbars_donate_and_discord_buttons_shown_until_hidden_and_kept_for_every_view(self) -> None:
-        self.assertEqual(self.request("GET", section="community"), (200, {"donate": True, "discord": True, "discord_opened": False}))
+        self.assertEqual(self.request("GET", section="community"), (200, {"donate": True, "discord": True}))
         self.assertEqual(self.request("PUT", {"discord": "no"}, section="community")[0], 400)
-        self.assertEqual(self.request("PUT", {"discord": False}, section="community"), (200, {"donate": True, "discord": False, "discord_opened": False}))
+        self.assertEqual(self.request("PUT", {"discord": False}, section="community"), (200, {"donate": True, "discord": False}))
         self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))["community"], {"discord": False})
         self.assertEqual(self.request("PUT", {"donate": False}, guard=False, section="community")[0], 403)
-        self.assertEqual(self.request("GET", section="community"), (200, {"donate": True, "discord": False, "discord_opened": False}))
+        self.assertEqual(self.request("GET", section="community"), (200, {"donate": True, "discord": False}))
 
 if __name__ == "__main__":
     unittest.main()

@@ -144,15 +144,12 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
   const grid = createPersonSetting(readSettings, show => changeSettings({ grid: { show } }, 'grid'),
     settings => settings.grid?.show !== false, true);
-  // And whether the navbar shows its Donate and Discord buttons (Settings' Community, Donate's X): each shown by default;
-  // and whether the person has opened Discord from the navbar once (its button quiet from then on): not by default.
+  // And whether the navbar shows its Donate and Discord buttons (Settings' Community): each shown by default.
   const community = Object.freeze({
     donate: createPersonSetting(readSettings, shown => changeSettings({ community: { donate: shown } }, 'community'),
       settings => settings.community?.donate !== false, true),
     discord: createPersonSetting(readSettings, shown => changeSettings({ community: { discord: shown } }, 'community'),
       settings => settings.community?.discord !== false, true),
-    discordOpened: createPersonSetting(readSettings, opened => changeSettings({ community: { discord_opened: opened } }, 'community'),
-      settings => settings.community?.discord_opened === true, false),
   });
   function onSettingsFocus() {
     forgetSettings();
@@ -161,7 +158,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     grid.refresh();
     community.donate.refresh();
     community.discord.refresh();
-    community.discordOpened.refresh();
   }
   page?.addEventListener?.('focus', onSettingsFocus);
 

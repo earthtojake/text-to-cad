@@ -258,7 +258,6 @@ export default {
   "settings.noResults": "没有与“{query}”匹配的设置。",
   "settings.description": "你的设置。更改会立即保存。",
   "community.donate": "捐赠",
-  "community.hideDonate": "隐藏捐赠按钮",
 
   "consent.shareUsage": "遥测",
   "consent.shareUsageEnvironment": "遥测（由你的环境设置）",

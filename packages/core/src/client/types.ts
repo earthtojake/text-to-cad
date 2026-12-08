@@ -315,11 +315,9 @@ export interface CadWorkspaceService {
   grid?: PersonSetting<boolean>;
   /**
    * Whether the navbar shows its Donate and Discord buttons, for every CAD view (each shown by default): Settings'
-   * Community, and Donate's X; and whether the person has opened Discord from the navbar once (`discordOpened`, false
-   * until then), after which its button is quiet. A live store each. Optional, as `navigation`: without it, both are
-   * shown and Discord stays emphasised.
+   * Community. A live store each. Optional, as `navigation`: without it, both are shown.
    */
-  community?: { donate: PersonSetting<boolean>; discord: PersonSetting<boolean>; discordOpened: PersonSetting<boolean> };
+  community?: { donate: PersonSetting<boolean>; discord: PersonSetting<boolean> };
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */

@@ -405,7 +405,7 @@ export function ViewerNavbar({ onHome: goHome, menu = null, history = null, file
         {menu ? <SettingsButton menu={menu} /> : null}
         {/* The view's settings, the view's own (Display, then Preview where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
-        {file && viewSlot ? <div ref={viewSlot} className="flex shrink-0 items-center gap-0.5 empty:hidden" data-navbar-view="" /> : null}
+        {file && viewSlot ? <div ref={viewSlot} className="flex shrink-0 items-center gap-2 empty:hidden" data-navbar-view="" /> : null}
         {actions}
         {update}
       </div>
