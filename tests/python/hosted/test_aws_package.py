@@ -157,7 +157,7 @@ class TemplateTest(unittest.TestCase):
         for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
                               ("tokens", "Tokens"), ("identities", "Identities"), ("sessions", "Sessions"),
                               ("codes", "Codes"), ("oauth", "OAuth"), ("connections", "Connections"),
-                              ("views", "Views")):
+                              ("views", "Views"), ("moderation", "Moderation")):
             with self.subTest(table=name):
                 section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
                 hash_key, range_key = TABLES[name]["key"]

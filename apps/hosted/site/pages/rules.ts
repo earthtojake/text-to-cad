@@ -41,7 +41,8 @@ limits.</p>
 <h2>Reporting</h2>
 <p>Anyone can report a share, with no account: follow the Report link on its page, or use <a href="/report">the
 report form</a>, or write to ${MAIL}. A person reviews every report. A share that breaks these rules is taken down:
-its link stops working for good, and the same document is not shared again. An account that breaks them may be
+its link stops working for everyone but its owner, who is told why on their home page, and the same files are not
+shared again, from any account. An account that breaks them may be
 suspended: it cannot sign in, publish or build, its shares stop working, and it is told why when it signs in.</p>
 
 <h2>Contesting a removal</h2>
@@ -49,7 +50,7 @@ suspended: it cannot sign in, publish or build, its shares stop working, and it 
 account's email address, naming the share or the account and saying why. We review it and answer; what was removed in
 error is restored.</p>
 
-<h2>Copyright notices</h2>
+<h2 id="copyright">Copyright notices</h2>
 <p>If you believe a share infringes your copyright, send a notice to ${MAIL}${dmcaAgent
     ? html`, or to our designated agent, ${dmcaAgent}` : ""}. Under the Digital Millennium Copyright Act (17 U.S.C.
 512(c)(3)) a notice must contain:</p>

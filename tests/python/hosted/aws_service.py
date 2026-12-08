@@ -16,19 +16,24 @@ from cad_fun.app import Facts, HostedApp  # noqa: E402
 from cad_fun.auth.accounts import Identity  # noqa: E402
 from cad_fun.auth.routes import Auth  # noqa: E402
 from cad_fun.auth.settings import SesMailer, origins_of, secrets_of, settings_of  # noqa: E402
-from cad_fun.auth.store import AuthTables  # noqa: E402
-from cad_fun.function import answer, deletion_of  # noqa: E402
+from cad_fun.auth.store import AuthTables, Table  # noqa: E402
+from cad_fun.function import answer, deletion_of, notifier  # noqa: E402
+from cad_fun.limits import Limits  # noqa: E402
+from cad_fun.moderation import Moderation  # noqa: E402
+from cad_fun.reports import Reports  # noqa: E402
 from cad_fun.storage import Store, Tables  # noqa: E402
 from cad_fun.sweeper import Names, Sweeper  # noqa: E402
 from cad_fun.views import Views  # noqa: E402
 
 from tests.python.hosted.aws_fakes import (  # noqa: E402
-    FakeDynamoDB, FakeHttp, FakeLambda, FakeS3, FakeSes, FakeSockets, FakeSsm)
+    FakeDynamoDB, FakeHttp, FakeLambda, FakeS3, FakeSes, FakeSns, FakeSockets, FakeSsm)
 
 TABLES = Tables(accounts="t-accounts", documents="t-documents", feed="t-feed", tokens="t-tokens")
 AUTH = AuthTables(identities="t-identities", sessions="t-sessions", codes="t-codes", oauth="t-oauth")
 VIEWS = "t-views"
 CONNECTIONS = "t-connections"
+MODERATION = "t-moderation"
+TOPIC = "arn:aws:sns:us-east-2:000000000000:t-reports"
 SWEEPER = "t-sweeper"
 HOST = "d123.cloudfront.example"
 ORIGIN = f"https://{HOST}"
@@ -51,7 +56,7 @@ class Clock:
 
 
 class Service:
-    """The function's route table, sign-in and store over fresh stand-ins (``secrets``: SSM's parameters under the
+    """The function's route table, sign-in, store, moderation and limits over fresh stand-ins (``secrets``: SSM's parameters under the
     stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names. Its
     sweeper (``sweeper``) is called as the stack calls it: by a deletion, without waiting (``functions``, which
     ``sweeps`` runs), and by its schedule (``scheduled``)."""
@@ -63,7 +68,7 @@ class Service:
         self.dynamodb = FakeDynamoDB({"accounts": TABLES.accounts, "documents": TABLES.documents,
                                       "feed": TABLES.feed, "tokens": TABLES.tokens, "identities": AUTH.identities,
                                       "sessions": AUTH.sessions, "codes": AUTH.codes, "oauth": AUTH.oauth,
-                                      "views": VIEWS, "connections": CONNECTIONS})
+                                      "views": VIEWS, "connections": CONNECTIONS, "moderation": MODERATION})
         given = {"origin-secret": VOUCH, **(secrets or {})}
         self.ssm = ssm or FakeSsm({SECRETS + name: value for name, value in given.items()})
         self.ses = FakeSes()
@@ -81,7 +86,14 @@ class Service:
                          mailer=SesMailer(self.ses, "login@cad.example") if mail else None, http=self.http,
                          origins=origins_of({"ORIGIN": origin}), clock=self.clock)
         self.views = Views(self.dynamodb, VIEWS, clock=self.clock)
-        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views, work=work)
+        # Moderation: its table, the store's shares held to it, the limits and the report form, told by a topic.
+        self.moderation = Moderation(self.dynamodb, MODERATION, self.store, clock=self.clock)
+        self.store.share_check = self.moderation.check_share
+        self.limits = Limits(Table(self.dynamodb, AUTH.codes), self.clock)
+        self.sns = FakeSns()
+        self.reports = Reports(self.moderation, self.store.site_file, self.limits, notifier(self.sns, TOPIC), "test")
+        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views, work=work,
+                             limits=self.limits, reports=self.reports)
         self.functions = FakeLambda()
         self.auth.start_deletion = deletion_of(self.functions, SWEEPER)
         self.sockets = FakeSockets()

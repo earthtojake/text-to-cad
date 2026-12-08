@@ -3,6 +3,7 @@
 
     scripts/deploy/hosted_aws.py package [--out DIR]
     scripts/deploy/hosted_aws.py deploy --stage S [--origin URL] [--mail-from ADDRESS] [--sweep-grace SECONDS]
+                                        [--reports-to ADDRESS]
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
@@ -10,6 +11,12 @@
     scripts/deploy/hosted_aws.py site --stage S [--origin URL] [--viewer DIR] [--app DIR]
     scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
     scripts/deploy/hosted_aws.py delete --stage S
+    scripts/deploy/hosted_aws.py reports --stage S [--show ID] [--most N]
+    scripts/deploy/hosted_aws.py takedown --stage S --document ID|LINK --reason REASON [--report ID]
+    scripts/deploy/hosted_aws.py restore --stage S --document ID|LINK
+    scripts/deploy/hosted_aws.py suspend --stage S --account ID --reason LINE
+    scripts/deploy/hosted_aws.py unsuspend --stage S --account ID
+    scripts/deploy/hosted_aws.py actions --stage S [--most N]
 
 ``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
@@ -22,7 +29,9 @@ bucket's ``deploy/`` and the whole stack made or changed, and prints its address
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
 sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`` is the sweeper's grace (the stack's
-``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). The stage's origin secret, which CloudFront sends
+``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). ``--reports-to`` is the
+address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once to confirm; kept as it was where not
+given). The stage's origin secret, which CloudFront sends
 the function with every request so the viewer's address it gives can be trusted, is made the first time, kept in SSM
 (``/cad-fun/<stage>/origin-secret``, where the function reads it) and given to the stack as a NoEcho parameter, from
 a file, never a command's argument. ``delete`` empties the stack's bucket and deletes the stack (never
@@ -47,6 +56,14 @@ it is kept, the files a page names before the pages: nothing is deleted, so a pa
 ``seed`` commits files as one document of an account through the service's storage (the first
 file the document's own), a new one or, with ``--document``, the next version of the account's document of that id,
 and prints its id and link.
+
+The moderation commands are the operator's (``apps/hosted/ABUSE.md``), with boto3 as the others, and need no more
+than the stack's ``OperatorPolicy`` allows. ``reports`` lists the newest reports, or ``--show`` one with the state of
+the document it names (whose it is, whether it is shared or taken down); ``actions`` lists what operators did.
+``takedown`` takes a document down (one of ``cad_fun.moderation.REASONS``, and the report it answers): its files
+held, its link dead for everyone but its owner, whose home says why, and its bytes refused a share from any account;
+``restore`` undoes it. ``suspend`` refuses every credential of an account with the one line it is told; ``unsuspend``
+lifts it. Each writes who ran it (the AWS identity of the credentials), what, to what and when, kept a year.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name.
@@ -264,7 +281,8 @@ def origin_secret(stage: str) -> str:
     return made
 
 
-def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, sweep_grace: int | None = None) -> None:
+def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, sweep_grace: int | None = None,
+           reports_to: str | None = None) -> None:
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
@@ -278,7 +296,7 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     vouch = origin_secret(stage)
     grace = str(sweep_grace) if sweep_grace is not None else None
     _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch,
-                  SweepGraceSeconds=grace)
+                  SweepGraceSeconds=grace, ReportsTo=reports_to)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
@@ -443,6 +461,67 @@ def seed(stage: str, account: str, paths: list[str], document: str | None = None
                       "link": f"{found.get('Address', '')}/p/{record['id']}"}, indent=2))
 
 
+# --- moderation: the operator's commands ------------------------------------------------------------------------------
+
+
+def _moderation(stage: str):
+    """The stack's moderation (``cad_fun.moderation``) over its store, as the operator, and who the operator is (the
+    AWS identity of the credentials)."""
+    store, found = _store(stage)
+    from cad_fun.moderation import Moderation
+
+    moderation = Moderation(store.dynamodb, found["ModerationTable"], store)
+    store.share_check = moderation.check_share
+    return moderation, found, _boto3().client("sts").get_caller_identity()["Arn"]
+
+
+def _document_named(given: str) -> str:
+    """A document's id, given itself or by its link (``.../p/<id>``)."""
+    from cad_fun.reports import document_of
+
+    found = given if re.fullmatch(r"[0-9a-f-]{36}", given) else document_of(given)
+    if not found:
+        raise SystemExit(f"{given} is no document's id or link")
+    return found
+
+
+def _printed(value) -> None:
+    print(json.dumps(value, indent=2, default=str, ensure_ascii=False))
+
+
+def moderate(arguments) -> None:
+    """The moderation commands (the module)."""
+    moderation, found, by = _moderation(arguments.stage)
+    command = arguments.command
+    try:
+        if command == "reports" and arguments.show:
+            report = moderation.report_of(arguments.show)
+            if report is None:
+                raise SystemExit(f"no report {arguments.show}")
+            record = moderation.store.document(report["document"]) if report.get("document") else None
+            report["now"] = None if record is None else {
+                "account": record["account"], "name": record["name"], "shared": bool(record.get("shared")),
+                "taken_down": record.get("taken_down") or None}
+            report["takedown"] = moderation.takedown_of(report["document"]) if report.get("document") else None
+            _printed(report)
+        elif command == "reports":
+            _printed(moderation.reports(arguments.most))
+        elif command == "actions":
+            _printed(moderation.actions(arguments.most))
+        elif command == "takedown":
+            _printed(moderation.takedown(_document_named(arguments.document), arguments.reason, by, arguments.report))
+        elif command == "restore":
+            _printed(moderation.restore(_document_named(arguments.document), by))
+        elif command == "suspend":
+            moderation.suspend(found["AccountsTable"], arguments.account, arguments.reason, by)
+            print(f"suspended {arguments.account}")
+        elif command == "unsuspend":
+            moderation.unsuspend(found["AccountsTable"], arguments.account, by)
+            print(f"lifted the suspension of {arguments.account}")
+    except (LookupError, ValueError) as refused:
+        raise SystemExit(str(refused).strip("'\"")) from None
+
+
 def _stage(name: str) -> str:
     """A stage's name: staging, production, or a trial's own (the template's ``Stage``)."""
     if not re.fullmatch(r"[a-z][a-z0-9]{0,15}", name):
@@ -463,7 +542,13 @@ def main(argv: list[str] | None = None) -> int:
                        ("session", "sign an email in as a browser, its cookie written to a file (not production)"),
                        ("end", "end the session or personal token a file holds, and delete the file"),
                        ("site", "build the static site and put it in the stage's bucket"),
-                       ("seed", "commit files as one document of an account, or as its next version")):
+                       ("seed", "commit files as one document of an account, or as its next version"),
+                       ("reports", "list the newest reports, or show one"),
+                       ("actions", "list what operators did"),
+                       ("takedown", "take a document down"),
+                       ("restore", "undo a document's takedown"),
+                       ("suspend", "suspend an account"),
+                       ("unsuspend", "lift an account's suspension")):
         command = commands.add_parser(name, help=text)
         command.add_argument("--stage", required=True, type=_stage, metavar="STAGE")
         if name == "deploy":
@@ -471,6 +556,23 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--mail-from", help="the address sign-in codes are mailed from")
             command.add_argument("--sweep-grace", type=int, metavar="SECONDS",
                                  help="how old unnamed bytes must be before the sweep takes them (a day by default)")
+            command.add_argument("--reports-to", metavar="ADDRESS", help="the address a new report is mailed to")
+        if name in ("reports", "actions"):
+            command.add_argument("--most", type=int, default=50, help="how many, the newest first")
+        if name == "reports":
+            command.add_argument("--show", metavar="ID", help="one report, with its document's state")
+        if name in ("takedown", "restore"):
+            command.add_argument("--document", required=True, metavar="ID|LINK")
+        if name == "takedown":
+            from_service = SERVICE / "cad_fun" / "moderation.py"
+            reasons = re.findall(r'^    "([a-z]+)": "', from_service.read_text(encoding="utf-8"), re.MULTILINE)
+            command.add_argument("--reason", required=True, choices=reasons)
+            command.add_argument("--report", metavar="ID", help="the report it answers")
+        if name in ("suspend", "unsuspend"):
+            command.add_argument("--account", required=True, metavar="ID")
+        if name == "suspend":
+            command.add_argument("--reason", required=True, metavar="LINE",
+                                 help="the one line the account is told (200 characters at most)")
         if name == "secrets":
             command.add_argument("--new-code-key", action="store_true", help="make the email codes' key if none")
         if name in ("token", "session"):
@@ -493,7 +595,7 @@ def main(argv: list[str] | None = None) -> int:
         target, digest = package(arguments.out)
         print(f"{target} {target.stat().st_size} bytes sha256 {digest}")
     elif arguments.command == "deploy":
-        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.sweep_grace)
+        deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.sweep_grace, arguments.reports_to)
     elif arguments.command == "delete":
         delete(arguments.stage)
     elif arguments.command == "secrets":
@@ -506,6 +608,8 @@ def main(argv: list[str] | None = None) -> int:
         end(arguments.stage, arguments.file)
     elif arguments.command == "site":
         site(arguments.stage, arguments.viewer, arguments.app, arguments.origin)
+    elif arguments.command in ("reports", "actions", "takedown", "restore", "suspend", "unsuspend"):
+        moderate(arguments)
     else:
         seed(arguments.stage, arguments.account, arguments.files, arguments.document)
     return 0

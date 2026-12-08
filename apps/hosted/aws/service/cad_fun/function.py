@@ -22,7 +22,10 @@ The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_
 schedule finds the account queued) and ``SWEEP_GRACE_SECONDS`` (``storage.SWEEP_GRACE`` where it is not set); ``ORIGIN`` and
 ``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets are under, read once an instance
 at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's
-package, which the service's facts name it by. Its clients and route table are made once an instance, as it starts
+package, which the service's facts name it by; the moderation table, ``MODERATION_TABLE`` (``moderation.py``:
+without it, no report is taken and no share is held to a takedown), the topic a report is told to the operator by,
+``REPORTS_TOPIC`` (``reports.py``: without it, none is told), and the ``STAGE`` the notice names. Every caller is
+held to the limits (``limits.py``), counted in the codes table. Its clients and route table are made once an instance, as it starts
 (``app_of_environment``). The task mechanism the MCP server's CAD work runs on (``work.Work``) is not given yet, so
 those tools are not offered.
 """
@@ -45,11 +48,14 @@ from cad._viewer.url_norm import request_pathname, request_query
 from .app import Facts, HostedApp
 from .auth.routes import Auth
 from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secrets_of, settings_of
-from .auth.store import AuthTables
+from .auth.store import AuthTables, Table
+from .limits import Limits
+from .moderation import Moderation
+from .reports import Reports
 from .storage import SWEEP_GRACE, Store, Tables
 from .views import Views
 
-__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "deletion_of", "handler", "request_of"]
+__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "deletion_of", "handler", "notifier", "request_of"]
 
 # The header CloudFront adds to every request it forwards, the stage's origin secret its value.
 ORIGIN_SECRET = "x-cad-origin-secret"
@@ -149,8 +155,25 @@ def app_of_environment(environ=os.environ) -> HostedApp:
         auth.start_deletion = deletion_of(boto3.client("lambda", region_name=region), environ["SWEEPER_FUNCTION"])
     digest = environ.get("CODE_DIGEST") or "0" * 64
     views = Views(dynamodb, environ["VIEWS_TABLE"]) if environ.get("VIEWS_TABLE") else None
+    limits = Limits(Table(dynamodb, environ["CODES_TABLE"]))
+    reports = None
+    if environ.get("MODERATION_TABLE"):
+        moderation = Moderation(dynamodb, environ["MODERATION_TABLE"], store)
+        store.share_check = moderation.check_share
+        topic = environ.get("REPORTS_TOPIC")
+        notify = notifier(boto3.client("sns", region_name=region), topic) if topic else None
+        reports = Reports(moderation, store.site_file, limits, notify, environ.get("STAGE", ""))
     return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
-                     views=views)
+                     views=views, limits=limits, reports=reports)
+
+
+def notifier(sns: Any, topic: str) -> Callable[[str, str], None]:
+    """What tells the operator of a report: a message to the topic ``topic``, which mails whoever it names."""
+
+    def notify(subject: str, text: str) -> None:
+        sns.publish(TopicArn=topic, Subject=subject, Message=text)
+
+    return notify
 
 
 def deletion_of(function: Any, name: str) -> Callable[[str], None]:
