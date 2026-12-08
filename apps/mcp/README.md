@@ -7,9 +7,9 @@ schematic among them, and the file handler's extensions with them: `cad/_mcp/ser
 `cad mcp`, which agent hosts launch (Codex's plugin line runs it as
 `uvx --isolated --no-config --managed-python --python 3.14 cad@<VERSION> mcp`), serves its tools, page resource and
 HTTP routes itself, over MCP on stdio, at its own release, with a router of its own that reads documents as the
-viewer does (`docs/design/mcp.md` in `packages/cad/src`). As it begins it starts the computer's viewer, detached and
-never waited for. Each `cad mcp` is one MCP session; closing it ends that session and leaves the viewer, the workers
-and other clients alive.
+viewer does (`docs/design/mcp.md` in `packages/cad/src`). It starts no viewer service, installs nothing and asks no
+viewer anything: a viewer the person started with `cad viewer`, of any release or none, changes nothing here. Each
+`cad mcp` is one MCP session; closing it ends that session and leaves the workers and other clients alive.
 
 Which apps are offered CAD's tools, and how, `initialize` decides (`cad/_mcp/host.py`). **Browser
 first**: the CAD server ships to, and offers tools to, one app, the Codex app, the only one whose CAD view
@@ -30,7 +30,7 @@ none and are offered no tools, whatever they declare.
 | --- | --- | --- |
 | Codex app (`codex-mcp-client`, launched by `codex app-server`) | nothing through 0.163; `io.modelcontextprotocol/ui` from 0.169 (measured 2026-11-15) | tabs |
 | `codex exec`, the `codex` terminal UI | nothing, or the extension | no tools |
-| Codex where the launcher cannot be read (Windows, a wrapper) | either | tabs; a call whose turn says `exec` is answered as below, by opening the browser, before anything declared |
+| Codex where the launcher cannot be read (Windows, a wrapper) | either | tabs; a call whose turn says `exec` is answered as below, with no tab, before anything declared |
 | Every other app (Cursor, the Claude apps, Gemini CLI, Grok Build, ...) | anything | no tools |
 
 Known limit, not fixed: on Windows `cad mcp` cannot read its parent processes, so the `codex` terminal UI there
@@ -51,11 +51,8 @@ so its capability would have to ride elsewhere.
   each thread, and *Open with CAD* for a model file. The sidebar and every tab are the
   whole viewer under its navbar: the logo first, which goes home (a
   button: a page in an app's frame has no address), then the panel's toggle; Back and Forward; the project's name
-  where the file is in one, then the file name; the ⋯, the file menu: Copy path, Copy link (the viewer service's own page of
-  the document, `<viewer service origin>/p/<id>?token=<link>`, the origin from the launch's page and the link asked through the
-  tunnel; never the tunnel's address), then Open in › Browser and Finder (File Explorer, File manager), a model's Copy
-  path and Finder acting on its script (Finder disabled, with its reason, where the script was moved or deleted;
-  Browser needs none), then the apps the server finds on this computer for the document's files, through the tunnel as
+  where the file is in one, then the file name; the ⋯, the file menu: Copy path, then Open in › Finder (File Explorer, File manager), a model's Copy
+  path and Finder acting on its script (Finder disabled, with its reason, where the script was moved or deleted), then the apps the server finds on this computer for the document's files, through the tunnel as
   Reveal goes (the source's, each export's as "App (file name)", then Default app) — no Export, as this host has no
   downloads; then, at the right, a put-away alert's icon, the view's Display and Preview (no update
   button, cad behind or not); Back and Forward are dropped on a phone-width view. Then the tool strip, the view's
@@ -70,28 +67,18 @@ so its capability would have to ride elsewhere.
   thread, each its own session, so an unnamed view belongs to that thread.
 
 A Codex call made in a turn that shows no app (`x-codex-turn-metadata.turn_trigger: exec`, which the 0.163 app
-server's binary sends) never loads this page: its `cad_show` and `cad_open` open the model's page in this
-machine's viewer, `/p/<id>` (the file registered by its id, as a launch registers it)
-(`cad/_mcp/browser.py`), in the person's browser through an owner-only redirect file
-(`cad/_mcp/stdio/browser.py`, written as `cad viewer` writes one: `cad/_viewer/browser_open.py`), which a process of
-its own removes ten seconds later however soon `cad mcp` ends, and answer with the page's URL for the agent to give
-the person: "opened in your browser at <url>". The host's stdio process (`cad mcp`) makes that open, in the agent's own environment (its
-`BROWSER`, its display), from the page its session's answer names (`_meta["dev.texttocad/open"]`, stripped
-before the host sees it), and tells its session, and through it the viewer, whether it opened before the host has the
-answer (`notifications/dev.texttocad/opened`); the viewer, which runs in the environment of whatever started it,
-never opens a browser for a tool. Where a browser page already reads that document (the viewer's
-`Server.in_page`, asked through its door: a version read within the last 90 seconds, or a browser the stdio process said it opened
-on it in the last 30), it opens nothing and answers "already open in your browser at <url>"; an open that
-failed counts for nothing, so the next `cad_show` opens the page again. Where no browser can be opened from
-the stdio process (no display), it answers with the URL alone, as it does a client with no stdio process (a
-direct HTTP client): "nothing was opened".
+server's binary sends) never loads this page, and nothing opens: its `cad_show` and `cad_open` answer, as a success
+and never an error, "This app shows no CAD view, so nothing was shown. Show the model's page another way: its url is
+what `cad viewer --json <file>` prints." (a document on the remote: "it is <link>."), the agent's cue to take the
+skill's next way to show it.
 A tab is claimed only on evidence. Strongest first: a view that called back; the call's own metadata (an
 exec turn), which comes before anything the host declared; the host `cad mcp` found among its parent
 processes (exactly as started: `KERN_PROCARGS2` on macOS, `/proc` on Linux, nothing on Windows), and, where
 that says nothing, the extension the host declares; and last the name. A Codex client with nothing but its
 name gets Codex's catalog, and its `cad_open` says the tab opens with that answer where the app shows CAD
-tabs; until a view calls back, its answers that show a model also give the model's web page, "Until a CAD
-tab opens in this thread, give the user this link too, to open the model in their browser: <url>". The
+tabs; until a view calls back, its answers that show a model also say to show the model's page another way, "Until a CAD tab opens in this
+thread, nothing says this app shows one: show the model's page another way too (its url is what `cad viewer --json
+<file>` prints)." The
 Codex app known by its launcher gets the tab alone. A `cad_show` right after a `cad_open` never waits for
 that tab: it says the tab is still opening, and the tab shows the model as it first syncs, if it does within a
 minute of the show (one that has not by then is taken never to come, and no later tab takes the show). A
@@ -99,15 +86,14 @@ minute of the show (one that has not by then is taken never to come, and no late
 the tab still opening, or none) and what to call; the model goes to no other view. A view says nothing back of a
 model it could not draw, so a `cad_open` or `cad_show` of a file a read refuses from its first and last bytes alone (a
 `.xbf` cad did not write whole, a STEP file with no ISO-10303-21 header or end) is refused as a missing file is, in
-the words `cad_inspect` says it in, and opens or sends nothing. A host that
-renders apps never has a browser opened by a tool.
+the words `cad_inspect` says it in, and opens or sends nothing. No tool opens a browser.
 `CAD_MCP_PRESENTATION=tabs|text` in `cad mcp`'s environment is the development switch: it forces that
 presentation on any client, to test the page's tabs outside Codex, or no tools.
 
 **What a connecting app declared** is in the server's log, one line per session at `initialize`
 (`cad._mcp`, INFO): `client <name> <version>: <tabs views | no tools>, <why> (extensions:
 <declared>; launcher: <host>)`, and `a view called back: <app> shows CAD views` at its first call back. The
-log is the viewer service's (`cad server start --foreground`, the kept spelling, shows it in a terminal; a started viewer writes it to its log file).
+log is `cad mcp`'s standard error, which the host keeps.
 
 Beside its tabs, the Codex app's agent has the verb tools, `cad_build`, `cad_inspect`, `cad_snapshot`, `cad_export`,
 `cad_dfm`, `cad_list`, `cad_delete`, `cad_push` and `cad_clone`:
@@ -239,9 +225,9 @@ list CAD twice in the Code tab.
   cog whose menu holds Language, Telemetry, Theme and the version,
   as the
   web viewer's does ([the home](../../packages/ui/docs/viewer-ux.md#the-home)). A page in an app's frame has no
-  address of its own, so nothing on it is a link (every card and row is a button); where a launch carried a page, a
-  document's ⋯ has **Open in browser**, its page in the web viewer (`navigation.openBeside`, `kind: "browser"`,
-  over the same route as the file menu's Open in › Browser, below). The server opens a document's page by its name
+  address of its own, so nothing on it is a link (every card and row is a button); where a launch carried a page (the
+  hosted service's; `cad mcp`'s carry none), a document's ⋯ has **Open in browser**, that page
+  (`navigation.openBeside`, `kind: "browser"`, opened as the file menu's Open in › Browser, below). The server opens a document's page by its name
   and nothing else, so a project's page is not offered there (`places: false`).
 - **A view moves within its project.** A document in a project (a folder a person opened as one: the home's
   Import › Folder, or a folder chosen in Import where it is one button, a Mac's, whose one chooser takes either; a
@@ -328,9 +314,7 @@ list CAD twice in the Code tab.
   server travels this way, as the web page asks its own, every one under `/api`: its documents (`/api/documents/...`,
   the preview of a model's Parameters drafts among them, `POST /api/documents/<id>/preview`), the home and its
   pictures (`/api/home`, `/api/documents/<id>/thumbnail`), the projects, Reveal, Open in, the person's settings and
-  cad's update. One route is the server's own, not the
-  viewer's: `/api/local/browser/open`, which opens the web viewer's page of what the view shows
-  in the person's browser, for the file menu's Open in › Browser. Only the clipboard stays the host's: a
+  cad's update. Only the clipboard stays the host's: a
   view copies through its frame. `cad_sync` and `cad_http` are the page's two tools,
   app-only and absent in text-only hosts. Every
   page launch includes the host connection's capability in result `_meta["dev.texttocad/httpToken"]`,
@@ -437,12 +421,9 @@ list CAD twice in the Code tab.
     request's failure. A call that got no reply fails in words of ours ("This chat cannot
     connect to CAD's engine.", "The CAD plugin did not answer in time.", "The
     CAD plugin could not be reached.").
-- **A launch carries its page.** Every launch a tool hands a tab carries, where the viewer service gives a page,
-  `browser` (the viewer's page of what it shows, the same link — a page URL's `?token=`, good until the token is
-  rotated ([the web README](../web/README.md#launching)) — a Codex whose launcher is unknown gives the agent with
-  each show until a view calls back, loopback only), so the view needs no call to read it
-  (`cad/_mcp/server.py`, `_reach`), for Open in browser and the notice above; the shows its sync carries
-  carry it too, and the file handler's carry none.
+- **A launch carries no page of a viewer service.** `cad mcp` asks no viewer anything, so its launches carry no
+  `browser`, and a view of it offers no Open in › Browser and no Copy link. The hosted service's launches carry its
+  page of the document (`browser`), for Open in browser and the notice above.
 - **Nothing is held open, and a view makes one call a second while anyone can see it.** A host relays
   every call its views make through a few slots they all share, and holds a call
   until one frees: a call held open by one view queues every model load, picture
@@ -490,7 +471,7 @@ reads neither from a page that sends them, and a page takes only the shows its s
 Protocol 11 replaces protocol 10: a launch names no `recents`, `projects`, `pick`, `pickAny`, `reveal`, `cadUpdate` or
 `platform`; the viewer service's description rides in the result's `_meta["dev.texttocad/server"]` (what the page does is its
 `capabilities`, as data) and the home's first read in `_meta["dev.texttocad/home"]`; every request the page sends
-through `cad_http` is under `/api`, `POST /api/local/browser/open` the server's own among them. A page of an earlier
+through `cad_http` is under `/api`. A page of an earlier
 build says CAD was updated.
 Protocol 10 replaced protocol 9: a launch that shows a document carries its read (`document`, from the result's
 `_meta["dev.texttocad/document"]`); `cad_sync` takes what the view watches as `watch: {documents, places, exports}`
@@ -547,17 +528,9 @@ host creates again (its frame re-created) starts afresh: nothing names a view ac
 frames, so there is nothing to keep its record under. `App.tsx` frames it, the full page, under the navbar in
 every view, the file handler's too (above). The file menu's
 **Open in › Browser** (the host's `fileActions.perform.browser`, `ModelView.tsx`, which `App.tsx`'s
-`openBrowserPage` implements) opens the web viewer's page of the document on screen: the page each launch carries (`browser`: the document's, `/p/<id>`
-with the link, or the home's), and for a file the person opened that no launch named, the
-web viewer's home with the same link, where that file leads the library. The server opens it
-itself, on this computer: a choice posts the document the view shows (its id, whose file the server finds, never a
-URL) to `POST /api/local/browser/open`, a `cad_http` route of the app's alone, and the server opens
-the browser on an owner-only redirect file, so the token is on no command line (a host need
-not follow a link to a loopback page, and Codex does not). Only where the server can open no
-browser (503: no display, a remote shell) does the
-view open the launch's page through `ui/open-link` where the host offers it, else as a plain
-link. A view whose launches carried no page (the viewer service gave none) has no Browser item; the home,
-which has no file, has no file menu. In a tab, Codex's composer floats over the page, and the
+`openBrowserPage` implements) is offered only where a launch carried a page (`browser`), the hosted service's: it
+opens that page through `ui/open-link` where the host offers it, else as a plain link. `cad mcp`'s launches carry
+none, so its views have no Browser item; the home, which has no file, has no file menu. In a tab, Codex's composer floats over the page, and the
 home's list scrolls clear of it (`--cad-host-bottom-inset`). The view's corner (the cube, or a
 flat view's zoom) stands at the top-right in every host and presentation, the bottom row
 Quick Edit's: the composer and the sidebar's chat button float at the bottom, clear of it.

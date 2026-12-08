@@ -608,7 +608,8 @@ def _report(error: Exception) -> None:
 
 # Commands that reach a server of any release (``cad._engine.client.RELEASE``): the server's own -- which start this
 # release's in place of another's, stop whichever runs, and say which runs --, `mcp`, which serves the CAD app at its own
-# release and starts a viewer of whatever release (``cad._mcp.stdio.transport.viewer_command``), those that only ask whether one runs, and which (`doctor`, `cache`), and
+# release, starts no server and must never be refused for one another release runs, those that only ask whether one
+# runs, and which (`doctor`, `cache`), and
 # `update auto` and `plugin`, whose switches are the person's, kept for every release, which any server that knows how
 # keeps, and `update`, which any server that knows how carries out (one that does not is said), and whose next server
 # is another.

@@ -98,12 +98,9 @@ runtime folder's, 0.8's), `another cad viewer (<name>, pid N)` (the words the co
 **Starting and updating.** One viewer service a device, in one runtime folder, whatever release runs it: the layout of 0.11.11
 and earlier, kept as it was, with one state folder and one cache folder (`cad._state.places`). Only `cad viewer`
 starts it and waits for it (`cad server start` is the earlier spelling, kept): a newer release's start replaces an
-older release's viewer service, an older one joins a newer one that runs (`client.start`). `cad mcp` starts it too,
-detached and never waited for. A `cad mcp` that is not the global `cad` installed on the computer (Codex's plugin
-line runs it from uvx's cache) starts the installed cad's by that cad's own `cad server start`, whatever the two
-releases are, so the viewer is always the one that updates itself (`cad._mcp.stdio.transport.viewer_command`). Where no global
-cad is installed, one run from uv's cache installs it first (`cad._update.tool_install`: `uv tool install
-cad`, PyPI's newest, never `--force`).
+older release's viewer service, an older one joins a newer one that runs (`client.start`). `cad mcp` starts none,
+installs nothing and asks none anything (Codex's plugin line runs it from uvx's cache, at the plugin's release), so a
+viewer of any release, or none, changes nothing for the CAD app.
 Every other command, `cad build`, `cad run` and a model run directly among them, needs no viewer: a build runs in its script's
 worker, and a command reads its file itself. A model's own process -- the library -- starts none. No client starts
 another release's viewer beside the device's: a viewer runs on until `cad stop`, an update, or its door going. Each installation's bytecode is its own (`places.bytecode_tag`).
@@ -220,9 +217,9 @@ and no socket), over a router of that process's own (`http_app.CadApp` over a `s
 page's requests, `cad_http`, dispatch in process into it as the session's own caller (its usage recorder, its
 agent's folder), and it reads a document's bytes, the view core's files beside the page and the models live workers
 hold (`_viewer.live`, from the record) as the viewer does. It never offers an update: no update button on its page, no
-update line for its agent. What only the viewer has it asks through the door: a web viewer page's link (`viewer`), a
-card's Copy link (the page token, `http`) and whether a browser page shows a model (`page`). A launch that finds
-no viewer waits for the one it started only while that start may still be under way, then says so in one line.
+update line for its agent. It asks the viewer nothing: its launches carry no web viewer page, so its card has no Open
+in › Browser and no Copy link, and a `cad_show` in an app that shows no views says that nothing was shown and where
+the model's page is (`cad viewer --json` prints a file's url), the agent's cue to show it another way.
 
 The injected application also serves `/mcp`, the Streamable HTTP MCP transport (2025-11-25 and the previously
 supported protocol revisions), kept for earlier releases' stdio relays, which post every message there: each
@@ -244,19 +241,7 @@ against the local authenticated host, which already has the installation's file 
 require the capability, on `cad_http` and on the page's own `cad_sync`; older pages must reopen. Every view,
 the sidebar's among them, is its session's alone.
 
-A text host's browser open is `cad mcp`'s own act, in the agent app's environment: the viewer runs in the
-environment of whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a
-browser for a `cad_show`. The session is told at initialize that its transport opens one, and whether its
-environment can (`_meta["dev.texttocad/transport"].browser`, `{"refusal": null | "<why not>"}`); the `cad_show` answer
-then carries the page in `_meta["dev.texttocad/open"]` (`{"url", "said", "failed"}`), which `cad mcp` opens through
-an owner-only redirect file with `webbrowser` (its own `BROWSER`) and strips, saying why not in place of `said` where
-no browser opens. The file holds the page's link, so a process of its own removes it ten seconds after it is written,
-whenever `cad mcp` ends (`cad._viewer.browser_open`, as for `cad viewer`'s). Before it answers the host, it tells the session whether the page opened: the notification
-`notifications/dev.texttocad/opened`, `{"url", "opened"}` (`cad._mcp.server.Server.notify`), and the viewer
-then counts the page as open in the person's browser (`serve.Server.in_page`'s 30 seconds; its `page` op). The first
-word on a page that session asked to open settles the ask, so a failed open records nothing and the next `cad_show`
-opens the page again, and a word on any other page, from any client, is ignored. A client that declared no such
-transport is given the URL in words, and nothing opens. Host differences stay at the boundary (law 19): `cad mcp`
+Host differences stay at the boundary (law 19): `cad mcp`
 translates host capabilities, the app page keeps its reads (a file a range at a time, its sync) short enough for the
 host's tool-call slots, and the request handlers act on declared capabilities, never on a host's identity.
 A card's `cad_sync` renews the lease on its served document's worker.

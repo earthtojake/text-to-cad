@@ -32,8 +32,8 @@ rights, outside the sandbox.
 **The viewer service.** One viewer service on your computer serves the viewer's pages and the CAD app's
 MCP endpoint (below); it builds nothing and reads and exports no document (its pages read a file
 themselves), and a request an earlier release sends to
-have it build, export or read is refused in one line. It starts only when asked (`cad viewer`, or the CAD
-app an agent app starts, `cad mcp`), and runs with the rights of the process that started it. A shell inside a sandbox that can open its
+have it build, export or read is refused in one line. It starts only when asked (`cad viewer`; the CAD
+app an agent app starts, `cad mcp`, starts none), and runs with the rights of the process that started it. A shell inside a sandbox that can open its
 door has it act with those rights: open a page of any file by its path, hand over the page token (below),
 write cad's settings and what `cad push` and `cad clone` keep in cad's state folder, update cad now (as
 `cad update` does), stop it. It makes no environment for anyone: a request an earlier release sends to
@@ -64,7 +64,8 @@ credentials, all made from one token:
   same page. A link works only from this machine: the viewer service listens on
   loopback (unless you bind another `--host`, below) and refuses any other Host. It never leaves in a Referer
   (every page is sent `Referrer-Policy: no-referrer`). A page's
-  and a CAD app view's **Copy link** copy that link; the view asks for it
+  **Copy link** copies that link. The CAD app `cad mcp` serves has none; a card
+  an earlier release's relay opens on the viewer's `/mcp` asks the viewer for it
   through its tunnel, with a capability that already reaches everything a link
   does, so this widens nothing.
 - **The session cookie** is what a browser is given for a link it opens:
@@ -252,8 +253,8 @@ repository's `latest` branch can run code as you. `api.texttocad.dev` decides no
 for these releases: it only carries the notices.
 
 **What else installs by itself.** The CAD app's server line in Codex's plugin
-(`uvx ... cad@<release> mcp`) runs `uv tool install cad`, PyPI's newest, where the
-computer has no global cad. The hosted install command is still downloaded from texttocad.dev and run
+(`uvx ... cad@<release> mcp`) installs nothing: uv fetches that release into its cache, and
+it starts no viewer and leaves any global cad alone. The hosted install command is still downloaded from texttocad.dev and run
 unattended in two places. Releases 0.11.12 and 0.11.13 run it as their `cad plugin
 update`, which their server runs once after cad got newer, where `cad plugin update
 auto` is on: nothing shipped later can change that, and it ends when that cad has
