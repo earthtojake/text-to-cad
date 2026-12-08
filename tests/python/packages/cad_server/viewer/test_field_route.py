@@ -161,7 +161,7 @@ class FieldRoute(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.folder = Path(self._tmp.name)
         self.model = self.folder / "ball.gsl"
-        self.model.write_text(BALL, encoding="utf-8")
+        self.model.write_text(BALL, encoding="utf-8", newline="\n")
         cache = mock.patch.dict("os.environ", {"CAD_CACHE_DIR": str(self.folder / "cache")})
         cache.start()
         self.addCleanup(cache.stop)
