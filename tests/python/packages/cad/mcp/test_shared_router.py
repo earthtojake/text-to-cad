@@ -8,7 +8,6 @@ import base64
 import http.client
 import json
 import os
-import secrets
 import shutil
 import tempfile
 import threading
@@ -50,16 +49,20 @@ class SharedRouterTest(unittest.TestCase):
             connection.close()
 
     def session(self, client: str, cwd: Path) -> tuple[dict, str]:
-        """A session of agent app ``client`` whose agent works in ``cwd``, opened as its stdio peer opens one."""
-        app = secrets.token_urlsafe(32)
+        """A session of agent app ``client`` whose agent works in ``cwd``, opened as its stdio peer opens one, and the
+        capability its views carry, as a launch hands it over."""
         with mock.patch.dict(os.environ, {"CAD_MCP_PRESENTATION": "tabs"}):  # whatever the app, tabs (the development switch)
             params = initialize_params({"protocolVersion": "2025-11-25", "capabilities": {},
-                                        "clientInfo": {"name": client, "version": "1.0"}}, CODEX_APP, app=app)
+                                        "clientInfo": {"name": client, "version": "1.0"}}, CODEX_APP)
         params["_meta"]["dev.texttocad/transport"]["cwd"] = str(cwd)
         mcp = {"Accept": "application/json, text/event-stream"}
         status, headers, answer = self.request("POST", "/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": params}, mcp)
         self.assertEqual(status, 200, answer)
-        return {**mcp, "Mcp-Session-Id": headers["mcp-session-id"]}, app
+        mcp = {**mcp, "Mcp-Session-Id": headers["mcp-session-id"]}
+        status, _, answer = self.request("POST", "/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                                          "params": {"name": "cad_home", "arguments": {}}}, mcp)
+        self.assertEqual(status, 200, answer)
+        return mcp, answer["result"]["_meta"]["dev.texttocad/httpToken"]
 
     def through(self, session: tuple[dict, str], method: str, path: str, body: dict | None = None) -> tuple[int, object]:
         """A request a session's view sends through ``cad_http``: its status and its body (JSON decoded)."""

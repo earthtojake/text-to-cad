@@ -21,7 +21,7 @@ from .server import _PROTOCOL_VERSIONS
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
-PAGE_TOOLS = frozenset({"cad_http", "cad_sync"})
+PAGE_TOOLS = frozenset({"cad_http", "cad_sync", "cad_resume"})
 
 
 @dataclass

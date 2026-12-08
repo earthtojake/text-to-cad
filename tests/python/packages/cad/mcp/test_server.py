@@ -171,11 +171,19 @@ class TabServerTest(_Session):
                                          "body": base64.b64encode(json.dumps(body).encode()).decode() if body is not None else ""})
         # Refused before anything routes it.
         for url in ("/api/v1/server", "/api/server", "/api/local/pick", "/api/documents", "/api/documents?path=x", "/api/settings",
-                    "/api/local/activity", "/api/settings?share=true", "/app"):
+                    "/api/local/activity", "/api/settings?share=true", "/app/x", "/app/../api/server"):
             with self.subTest(url=url):
                 blocked = request(url, {"x-cad-viewer": "1", "range": "bytes=0-20", "if-range": "guessed"})
                 self.assertTrue(blocked["isError"])
                 self.assertEqual(blocked["structuredContent"], {"refused": "capability"})  # why alone, nothing routed
+        # But the app's own code, the file every install of this release ships: a shell whose launch carries a
+        # capability no longer taken still loads this release's app, which asks for its launch again (cad_resume).
+        for headers in ({}, {"x-cad-app": "guessed"}):
+            with self.subTest(app=headers):
+                loaded = request("http://cad.invalid/app?x=1", headers)
+                self.assertFalse(loaded.get("isError"), loaded)
+                self.assertIn(loaded["structuredContent"]["status"], (200, 404))  # 404: a checkout with no app built
+        self.assertEqual(request("/app", method="POST", body={})["structuredContent"], {"refused": "capability"})
         for bad in ("guessed", other._app_token):
             self.assertTrue(request("/api/settings", {"x-cad-app": bad})["isError"])
         self.assertEqual(request("/api/server", {"X-Cad-App": token})["structuredContent"]["status"], 200)
@@ -209,6 +217,44 @@ class TabServerTest(_Session):
         self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
         self.assertIn("v9", self.server.views)
 
+    def test_a_view_whose_capability_is_refused_asks_its_launch_again_and_goes_on_with_it(self) -> None:
+        # A chat app draws a view again from a launch's result it kept: one an earlier release made, whose capability
+        # was its process's own, and whose protocol may be another. The view says what its launch said, and is
+        # launched again as this server launches now: the same model and surface, the user's capability, the read.
+        context = RequestContext(1, {"threadId": "t"})
+        refused = self.server.handle("tools/call", {"name": "cad_sync", "arguments": {
+            "view": "kept", "surface": "agent", "app": "an earlier process's own capability, long enough"}}, context)
+        self.assertEqual(refused["structuredContent"], {"refused": "stale"})
+        resumed = self.call("cad_resume", {"page": "viewer", "model": self.bracket, "surface": "agent"})
+        launch = resumed["structuredContent"]["launch"]
+        self.assertEqual({key: launch[key] for key in ("protocol", "page", "model", "surface")},
+                         {"protocol": 11, "page": "viewer", "model": self.bracket, "surface": "agent"})
+        self.assertEqual(launch["version"], RELEASE)
+        meta = resumed["_meta"]
+        self.assertEqual(meta["dev.texttocad/httpToken"], self.server._app_token)
+        self.assertEqual(meta["dev.texttocad/document"]["kind"], "stl")
+        self.assertIn("dev.texttocad/server", meta)
+        self.assertNotIn(self.server._app_token, json.dumps({key: value for key, value in resumed.items() if key != "_meta"}))
+        synced = self.call("cad_sync", {"view": "kept", "surface": "agent", "model": self.bracket,
+                                        "app": meta["dev.texttocad/httpToken"]})
+        self.assertFalse(synced.get("isError"), synced)
+        # The home, as its launch said it; nothing opened, no tab mounted on it (it names no page), no browser.
+        home = self.call("cad_resume", {"page": "home", "model": None, "surface": "sidebar"})
+        self.assertEqual({key: home["structuredContent"]["launch"][key] for key in ("page", "model", "surface")},
+                         {"page": "home", "model": None, "surface": "sidebar"})
+        self.assertIn("dev.texttocad/home", home["_meta"])
+        tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
+        self.assertEqual(tools["cad_resume"]["_meta"], {"ui": {"visibility": ["app"]}})
+        self.assertEqual(self.opened, [])
+        # A model gone since is launched as it was named (its view says it is not there); a surface no launch names is
+        # left out; anything but a CAD file's absolute path is refused.
+        gone = str(self.tmp / "gone.stl")
+        launch = self.call("cad_resume", {"page": "viewer", "model": gone, "surface": "elsewhere"})["structuredContent"]["launch"]
+        self.assertEqual((launch["model"], "surface" in launch), (gone, False))
+        for model in ("parts/bracket.stl", str(self.tmp / "notes.txt"), 7):
+            with self.subTest(model=model):
+                self.assertTrue(self.call("cad_resume", {"page": "viewer", "model": model})["isError"])
+
     def test_the_catalog_names_every_surface_and_keeps_page_tools_from_the_agent(self) -> None:
         tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
         meta = {name: tool.get("_meta", {}) for name, tool in tools.items()}
@@ -220,7 +266,7 @@ class TabServerTest(_Session):
                                  "cad_dfm", "cad_list", "cad_delete", "cad_push", "cad_clone"})
         # The page's own: its sync, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
-        self.assertEqual(page, {"cad_sync", "cad_http"})
+        self.assertEqual(page, {"cad_resume", "cad_sync", "cad_http"})
         # All but the verb tools that write a file (a build's files, a snapshot's PNG, an export, a clone's folder),
         # the one that forgets a file of the home or deletes the account's document a link names, the one that sends a
         # file to the account, and the page's requests (its library, settings and telemetry answer among them) read.

@@ -156,8 +156,9 @@ class ToolFailed(Exception):
                  structured: dict[str, Any] | None = None) -> None:
         super().__init__(message)
         self.reason = reason
-        # A page's call refused for its capability (``_app_only``): ``capability`` where it carried none or
-        # another's, ``stale`` where it carried a past session's. The page reads it, never the words.
+        # A page's call refused for its capability (``_app_only``): ``capability`` where it carried none,
+        # ``stale`` where it carried one this server does not take. The page reads it, never the words, and asks
+        # for its launch again (``cad_resume``).
         self.refused = refused
         # A verb tool's command's own refusal, its JSON as the command said it (``CommandRefused``).
         self.structured = structured
@@ -319,9 +320,12 @@ _WATCH = _object({"documents": {"type": "array", "items": {"type": "string"}},
                   "places": {"type": "array", "items": {"type": "string"}},
                   "exports": {"type": "array", "items": {"type": "string"}}})
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
-# The capability a page's launch delivers it, in UI-only result metadata (``_call``). Every one of the page's
-# tools refuses a call without it: a host is asked to keep app-only tools from the model, and the server does not
-# rely on it. ``cad_http`` takes it as a header, the others as an argument.
+# The capability a page's launch delivers it, in UI-only result metadata (``_call``): the user's, the same from
+# every ``cad mcp`` of theirs (``capability.py``), so a view a chat app draws again from a result it kept goes on
+# after a restart. The page's calls refuse one without it: a host is asked to keep app-only tools from the model,
+# and the server does not rely on it. ``cad_http`` takes it as a header, ``cad_sync`` as an argument. Two things a
+# page has without it, neither of which reads or changes anything of the person's: the app's own code (``_APP_CODE``),
+# and its launch issued again (``cad_resume``), which hands the capability where every launch does.
 _APP_TOKEN_META = "dev.texttocad/httpToken"
 _APP_TOKEN_HEADER = "x-cad-app"
 _APP_TOKEN_ARGUMENT = "app"
@@ -333,6 +337,12 @@ _APP_TOKEN_SCHEMA = {"type": "string", "description": "The view's capability, fr
 _DOCUMENT_META = "dev.texttocad/document"
 _SERVER_META = "dev.texttocad/server"
 _HOME_META = "dev.texttocad/home"
+# The CAD app's code (``GET /app``): the file every install of this release ships, which a view's shell reads before
+# anything else. It is answered whatever capability the call carries, so a view whose capability is refused (one an
+# earlier release launched) still loads this release's app, which asks for its launch again (``cad_resume``).
+_APP_CODE = "/app"
+# The surfaces a launch names (``cad_home``, ``cad_tab``, ``cad_open``, ``cad_file``), which ``cad_resume`` issues again.
+_SURFACES = ("sidebar", "tab", "agent", "file")
 # The card's Browser (its file menu's Open in): this process opens the web viewer's page of the document the card
 # shows (``_open_in_browser``), a route of the app's alone -- an agent's request never reaches it.
 _BROWSER_OPEN_ROUTE = "/api/local/browser/open"
@@ -511,8 +521,8 @@ class Server:
         # open in the person's browser, so a show after a failed open opens it again.
         self._asked: dict[str, str] = {}
         self._asked_lock = threading.Lock()
-        # The capability a page's launch delivers it (``_call``): the stdio peer's for its host where it
-        # sends one, so it outlives this session (``shim.Proxy.app``), else this session's own.
+        # The capability a page's launch delivers it (``_call``): the one this session is given, the user's
+        # (``capability.users``), else one of its own, which ends with it.
         self._app_token = app_token or secrets.token_urlsafe(32)
         # When cad_open last opened a tab, and a model cad_show sent it before it opened (and when), shown once it does.
         self._opened: float | None = None
@@ -705,6 +715,10 @@ class Server:
                     "annotations": annotations, "_meta": {"ui": {"visibility": ["app"]}}}
 
         return [
+            app("cad_resume", "CAD resume", "This view's launch, issued again: what it was opened to show, for a "
+                "view drawn again from a result its chat kept.",
+                _object({"page": {"type": "string", "enum": ["home", "viewer"]}, "model": {"type": ["string", "null"]},
+                         "surface": {"type": "string"}}, ["page"])),
             app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, and what is "
                 "waiting for it and what changed since its cursor.",
                 _object({"view": {"type": "string"}, "surface": {"type": "string"}, "model": {"type": ["string", "null"]},
@@ -1316,14 +1330,41 @@ class Server:
     # the page's tools -----------------------------------------------------------
 
     def _app_only(self, arguments: dict[str, Any]) -> None:
-        """Refuse a page tool's call that does not carry this session's app capability: only the
-        page, which the launch's metadata delivered it to, reports a view."""
+        """Refuse a page tool's call that does not carry this session's app capability, the user's (``capability.py``):
+        only the page, which a launch's metadata delivered it to, holds it. One that carries another (``stale``) is a
+        view's that no ``cad mcp`` of this user's launched with their key -- an earlier release's, whose key was its
+        process's own, or one from before the key was removed -- which asks for its launch again
+        (``_tool_cad_resume``)."""
         token = arguments.get(_APP_TOKEN_ARGUMENT)
         if not isinstance(token, str) or not secrets.compare_digest(token.encode("utf-8"), self._app_token.encode("utf-8")):
             stale = isinstance(token, str) and bool(token)
-            raise ToolFailed("This CAD view was opened before CAD restarted: close it and open CAD again."
-                             if stale else "Only a CAD view calls this tool.", "bad_request",
+            raise ToolFailed("This CAD view's capability is not one CAD takes now: the view asks for its launch again "
+                             "(cad_resume)." if stale else "Only a CAD view calls this tool.", "bad_request",
                              refused="stale" if stale else "capability")
+
+    def _tool_cad_resume(self, arguments, context):
+        """A view's launch, issued again: what a view asks where its capability is refused, or its launch is another
+        build's (a chat app drew it again from a result it kept, one an earlier release launched).
+        ``{"page": "home" | "viewer", "model": <the launch's> | null, "surface"}`` is what
+        its launch said; the answer is that launch as this server makes it now, with what every launch hands its
+        page in the result's UI-only metadata (``_call``): the capability, the document's read and the viewer
+        service's description. So the view starts again on it, with no agent and no person asked.
+
+        It takes no capability, as no tool that launches does: what it hands over goes where ``cad_open``'s does,
+        the result's UI-only metadata, and its content says nothing a caller did not say. It opens nothing: no tab
+        (it names no page resource, so a host mounts none on it), no browser, and no view of the session's until
+        the one that asked syncs (``_register``), nor does it count as a view calling back. A model that is no
+        longer there is launched as it was named: its view says so, in the viewer's own words, with the home
+        beside it. What the session last showed (``_model``) is the model it names, as a view's first sync says."""
+        surface = arguments.get("surface")
+        surface = surface if isinstance(surface, str) and surface in _SURFACES else None
+        model = arguments.get("model")
+        if arguments.get("page") != "viewer" or model is None:
+            return _data({"launch": self._home(surface=surface)})
+        path = local_path(model) if isinstance(model, str) else ""
+        if not os.path.isabs(path) or os.path.splitext(path)[1].lower() not in VIEWER_EXTENSIONS:
+            raise ToolFailed("cad_resume: model is the CAD file's absolute path its launch named.", "bad_request")
+        return _data({"launch": self._launch(os.path.abspath(path), surface=surface)})
 
     def _register(self, arguments: dict[str, Any], context: RequestContext) -> str:
         self._app_only(arguments)
@@ -1410,12 +1451,16 @@ class Server:
             raise ToolFailed(str(error), "bad_request") from error
         headers = arguments.get("headers") if isinstance(arguments.get("headers"), dict) else {}
         headers = {name.lower(): str(value) for name, value in headers.items()}
-        # Refused before anything routes it, the range cache included.
-        self._app_only({_APP_TOKEN_ARGUMENT: headers.pop(_APP_TOKEN_HEADER, None)})
-        self._contact()
         method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
         from cad._viewer import url_norm
 
+        token = headers.pop(_APP_TOKEN_HEADER, None)
+        if method.upper() == "GET" and url_norm.request_pathname(url) == _APP_CODE:
+            # The app's own code, whatever the call carries (``_APP_CODE``): nothing says a view called.
+            return _data(self.tunnel.serve(method=method, url=url, headers=headers, body=body))
+        # Refused before anything routes it, the range cache included.
+        self._app_only({_APP_TOKEN_ARGUMENT: token})
+        self._contact()
         if url_norm.request_pathname(url) == _BROWSER_OPEN_ROUTE:
             return _data(self._open_in_browser(method, body))
         return _data(self.tunnel.serve(method=method, url=url, headers=headers, body=body))

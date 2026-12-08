@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import http.client
 import json
-import secrets
 import shutil
 import tempfile
 import time
@@ -45,15 +44,13 @@ class SessionHoldTest(unittest.TestCase):
         finally:
             connection.close()
 
-    def session(self) -> tuple[dict, str]:
-        """The Codex app's session, opened as its stdio peer opens one (``/mcp``): its headers, and the capability it
-        hands its views."""
-        app = secrets.token_urlsafe(32)
+    def session(self) -> dict:
+        """The Codex app's session, opened as its stdio peer opens one (``/mcp``): its headers."""
         mcp = {"Accept": "application/json, text/event-stream"}
         status, headers, answer, _ = self.request("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize",
-                                                           "params": initialize_params(CODEX, CODEX_APP, app=app)}, mcp)
+                                                           "params": initialize_params(CODEX, CODEX_APP)}, mcp)
         self.assertEqual(status, 200, answer)
-        return {**mcp, "Mcp-Session-Id": headers["mcp-session-id"]}, app
+        return {**mcp, "Mcp-Session-Id": headers["mcp-session-id"]}
 
     def call(self, mcp: dict, name: str, arguments: dict) -> tuple[dict, float]:
         status, _, answer, seconds = self.request("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
@@ -64,9 +61,10 @@ class SessionHoldTest(unittest.TestCase):
     def test_what_a_view_watches_stays_watched_while_it_syncs(self) -> None:
         stl = self.tmp / "watched.stl"
         stl.write_bytes(b"solid t\nendsolid t\n")
-        mcp, app = self.session()
+        mcp = self.session()
         result, _ = self.call(mcp, "cad_open", {"source": str(stl)})
         read = result["_meta"]["dev.texttocad/document"]  # the page's alone: UI-only metadata
+        app = result["_meta"]["dev.texttocad/httpToken"]
         self.assertNotIn(read["id"], self.server.watched())
         result, _ = self.call(mcp, "cad_sync", {"view": "v1", "surface": "agent", "app": app,
                                                 "watch": {"documents": [read["id"]]}})

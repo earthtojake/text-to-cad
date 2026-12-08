@@ -580,6 +580,48 @@
     "openWorldHint": false,
     "readOnlyHint": true
    },
+   "description": "This view's launch, issued again: what it was opened to show, for a view drawn again from a result its chat kept.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "model": {
+      "type": [
+       "string",
+       "null"
+      ]
+     },
+     "page": {
+      "enum": [
+       "home",
+       "viewer"
+      ],
+      "type": "string"
+     },
+     "surface": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "page"
+    ],
+    "type": "object"
+   },
+   "name": "cad_resume",
+   "title": "CAD resume"
+  },
+  {
+   "_meta": {
+    "ui": {
+     "visibility": [
+      "app"
+     ]
+    }
+   },
+   "annotations": {
+    "destructiveHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": true
+   },
    "description": "This view's one call each second: what it shows and watches, and what is waiting for it and what changed since its cursor.",
    "inputSchema": {
     "additionalProperties": false,
