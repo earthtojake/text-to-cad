@@ -18,9 +18,16 @@ LIMIT = 20
 # counts as a recursive one, with no cumulative time. So while a profile records, the worker's own other
 # threads (its request reader, its memory ceiling's watch) wait at ``quiet`` before they run any Python, the
 # progress throttle starts no thread (``recording``), and the threads that load the kernel and say so
-# (``worker.kernel``) are joined before a build starts.
+# (``worker.kernel``) are joined before a build starts. The threads that hand a build's documents on behind its
+# answer (``giving``: ``cad-give``, one per file, and ``cad-pieces``, which writes what a page reads of them) run
+# long beside the builds that follow, so each runs its Python in units (``unit``): a row's hand-off, a part's mesh,
+# a structure written. A profile starts once the units under way have ended and the threads that ended theirs to
+# leave are gone, and none starts while it records.
 _RECORDING = threading.RLock()  # a profiled build inside a profiled build (one thread) records on
 _DEPTH = threading.local()
+_UNITS: set[Any] = set()  # each thread's own lock, held through each of its units
+_LEAVING: list[threading.Thread] = []  # threads past their last unit, on their way out
+_GUARD = threading.Lock()
 
 
 def quiet() -> threading.RLock:
@@ -28,6 +35,27 @@ def quiet() -> threading.RLock:
     itself, so waiting for it runs no Python of its own, and a thread that waits on it again and again can take
     it once. Taken before any other lock the work takes, so it never waits holding one the build needs."""
     return _RECORDING
+
+
+def unit() -> Any:
+    """A thread's own lock, for Python work it does in units beside the builds (``giving``'s threads), each long
+    enough that holding ``quiet`` through it would hold every build's request behind it. A unit is begun inside
+    ``quiet`` (``with held: own.acquire()``) and ended with ``own.release()``, and between two the thread makes no
+    Python call: it waits in a lock, or sleeps. So a profile waits for the unit under way alone, a build that is not
+    profiled never waits for one, and no unit begins while a profile records. Asked once, as the thread starts,
+    where nothing records (its starter waits for it); a thread ends its last unit with ``leave``."""
+    own = threading.Lock()
+    with _GUARD:
+        _UNITS.add(own)
+    return own
+
+
+def leave(own: Any) -> None:
+    """Said inside a thread's last unit, before ``own.release()``: what it runs from there on, on its way out, is
+    over before a profile starts (``Profile`` joins it)."""
+    with _GUARD:
+        _UNITS.discard(own)
+        _LEAVING.append(threading.current_thread())
 
 
 def recording() -> bool:
@@ -57,6 +85,17 @@ class Profile:
 
     def __enter__(self) -> Profile:
         _RECORDING.acquire()
+        # No unit begins from here; each under way is waited for, then each thread that left.
+        with _GUARD:
+            units = list(_UNITS)
+        for own in units:
+            own.acquire()
+            own.release()
+        with _GUARD:
+            leaving = _LEAVING[:]
+            del _LEAVING[:]
+        for thread in leaving:
+            thread.join()
         _DEPTH.value = getattr(_DEPTH, "value", 0) + 1
         self.started = time.perf_counter()
         self.profiler.enable(builtins=False)

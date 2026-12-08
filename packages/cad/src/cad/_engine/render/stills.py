@@ -265,7 +265,15 @@ def draw_each(document: Path, stills: list[Any]) -> list[tuple[bytes, dict[str, 
     answered."""
     suffix = document.suffix.lower()
     _readable()
-    return _drawn_here(document, stills, suffix)
+    # The renderer made ready for the first still's light while the file is read (``core.warm``); a drawing has none.
+    # Over before they are answered, drawn or refused: in a script's worker the next build, profiled perhaps, runs
+    # beside no thread of a still's (``profiling``).
+    warming = None if suffix == DRAWING else _warming(stills)
+    try:
+        return _drawn_here(document, stills, suffix)
+    finally:
+        if warming is not None:
+            warming.join()
 
 
 def draw_held(document: Path, structure: dict[str, Any], buffers: dict[str, bytes], stills: list[Any],
@@ -276,16 +284,25 @@ def draw_held(document: Path, structure: dict[str, Any], buffers: dict[str, byte
     from cad._engine.render.service import Held, _drawn
 
     _readable()
-    warming = threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True)
-    warming.start()
-    held = Held(document, name=name)
+    warming = _warming(stills)  # over before they are answered, as ``draw_each``'s
     try:
-        held.hold(structure, buffers)
-        drawn = _drawn(held, stills)
+        held = Held(document, name=name)
+        try:
+            held.hold(structure, buffers)
+            drawn = _drawn(held, stills)
+        finally:
+            held.close()
     finally:
-        held.close()
+        warming.join()
     _keep_light()
     return drawn
+
+
+def _warming(stills: list[Any]) -> threading.Thread:
+    """``core.warm`` for the first of ``stills``, started on a thread of its own."""
+    warming = threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True)
+    warming.start()
+    return warming
 
 
 def _readable() -> None:
@@ -304,9 +321,6 @@ def _drawn_here(document: Path, stills: list[Any], suffix: str) -> list[tuple[by
     from cad._engine.render.service import Held, _drawn
 
     say("scene", detail=document.name)
-    # The renderer made ready for the first still's light while the file is read (``core.warm``); a drawing has none.
-    if suffix != DRAWING:
-        threading.Thread(target=_warm, args=(bool(stills and stills[0].preview),), daemon=True).start()
     held: Any = Held(document)
     started = time.perf_counter()
     if suffix in DOCUMENTS:

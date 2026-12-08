@@ -187,6 +187,99 @@ class QuietTest(unittest.TestCase):
         self.assertEqual(ran, [False], "the other thread's work ran once the profile had recorded, not during it")
         self.assertNotIn("elsewhere", {row["function"] for row in measured.report()["top_self"]})
 
+    def test_a_profile_starts_once_the_hand_off_in_hand_has_ended(self) -> None:
+        """A document's hand-off runs on a thread of the worker's own behind a build's answer, beside the builds
+        that follow (``giving``). A profiled build that comes while one is under way records once it has ended: a
+        thread that went on with it while the build recorded unbalanced its stack, and a function the build was in
+        then counted its next call as a recursive one. While the build records, this test's own thread waits and
+        signals in locks alone, which run no Python."""
+        import inspect
+        import pstats
+        import tempfile
+        import threading
+        import time
+
+        from cad._engine import giving
+        from cad._engine.profiling import Profile
+
+        inside, gate, told, resumed, finished = (threading.Lock() for _ in range(5))
+        for lock in (inside, gate, told, resumed, finished):
+            lock.acquire()
+        order: list[str] = []
+
+        def given() -> int:
+            return sum(range(100))
+
+        def hand(_row: giving.Row) -> str:  # the hand-off, held inside its work until the gate opens
+            inside.release()
+            gate.acquire()
+            given()
+            given()
+            order.append("handed")
+            return "taken"
+
+        def step(index: int) -> int:  # the build's, the first held until the hand-off is over
+            if index == 0:
+                resumed.acquire()
+            return sum(range(100))
+
+        idents: list[int] = []
+        profiles: list[Profile] = []
+
+        def build() -> None:
+            idents.append(threading.get_ident())
+            with Profile(project=Path(__file__).parent) as measured:
+                order.append("recording")
+                for index in range(3):
+                    step(index)
+            profiles.append(measured)
+            finished.release()
+
+        giver = giving.Giver(lambda _row, _outcome: told.release())
+        self.addCleanup(giver.stop)
+        row = giving.Row(str(Path(tempfile.gettempdir()) / "handed.xbf"), "1", b"", [], None)
+        with mock.patch.object(giving, "hand", hand), mock.patch.object(giving, "write", lambda *_a, **_k: {}):
+            giver.give([row])
+            self.assertTrue(inside.acquire(timeout=30), "the hand-off is under way")
+            threading.Thread(target=build, daemon=True).start()
+            while not idents:
+                time.sleep(0.005)
+            ident, entering, stepping = idents[0], Profile.__enter__.__code__, step.__code__
+            lines, first = inspect.getsourcelines(Profile.__enter__)
+            door = {first + number for number, text in enumerate(lines) if "own.acquire()" in text}  # a unit's end
+            # From here, while the build may record, nothing but locks, sleeps and frames is asked here.
+            deadline = time.monotonic() + 30
+            while time.monotonic() < deadline:  # the build waits for the hand-off to end, or it records
+                frame = sys._current_frames().get(ident)
+                if frame is not None and frame.f_code is stepping:
+                    break
+                if frame is not None and frame.f_code is entering and frame.f_lineno in door:
+                    time.sleep(0.05)
+                    frame = sys._current_frames().get(ident)
+                    if frame is not None and frame.f_code is entering and frame.f_lineno in door:
+                        break
+                time.sleep(0.005)
+            gate.release()
+            handed = told.acquire(timeout=30)
+            while time.monotonic() < deadline:  # the build in its first step
+                frame = sys._current_frames().get(ident)
+                if frame is not None and frame.f_code is stepping:
+                    break
+                time.sleep(0.005)
+            resumed.release()
+            ended = finished.acquire(timeout=30)
+            giver.stop()
+            while (giver.threads or giver.writer.threads) and time.monotonic() < deadline:
+                time.sleep(0.01)
+        self.assertTrue(handed and ended, "the hand-off and the build each ended")
+        self.assertEqual(order, ["handed", "recording"], "the build recorded once the hand-off had ended")
+        stats = pstats.Stats(profiles[0].profiler).stats
+        functions = {function for (_file, _line, function) in stats}
+        self.assertFalse({"hand", "given"} & functions, "none of the hand-off is in the build's profile")
+        for (file, line, function), (primitive, calls, own, cumulative, _callers) in stats.items():
+            self.assertEqual(calls, primitive, f"{function} at {file}:{line}: a call counted as a recursive one")
+            self.assertGreaterEqual(cumulative, own, f"{function} at {file}:{line}")
+
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
