@@ -44,7 +44,7 @@ __all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPE
 #: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
 #: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
 OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate",
-              "mesh", "fit", "bake")
+              "mesh")
 #: What an integration does to its tool's own files, which are no document type (files we check or write and
 #: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
@@ -386,12 +386,7 @@ _TYPES = (
                                "the field's", "omega"),
          Operation("mesh", "write it as a GLB, with values for its names, once a mesh is wanted: the mesh is checked "
                            "against the field as validate does before it is written, and kept, so the same model and "
-                           "values are meshed once", "omega"),
-         Operation("fit", "check exact parts against this concept through its field, with no mesh of it: each "
-                          "part's clearance, where one runs into its material, and the contacts the design means",
-                   "omega"),
-         Operation("bake", "check an exact part baked from this concept against its field, both ways, and keep the "
-                           "concept as baked; --stale says where the concept has moved since", "omega"))),
+                           "values are meshed once", "omega"))),
 )
 
 #: Every document type, by id, in the table's order.

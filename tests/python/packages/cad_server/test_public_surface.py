@@ -44,9 +44,6 @@ MIRRORS: dict[str, tuple[str, str]] = {
     # run here or in cad[omega]'s environment (``cad_server.cli.document_types``).
     "gsl validate": ("cad.gsl", "validate"),
     "gsl mesh": ("cad.gsl", "mesh"),
-    # Exact parts held to a GSL concept's field, the omega integration's too: fitted around it, and baked from it.
-    "gsl fit": ("cad.gsl", "fit"),
-    "gsl bake": ("cad.gsl", "bake"),
     # The orcaslicer integration's presets, found by name in OrcaSlicer's own folders, listed and written complete:
     # standard library alone, so always run here.
     "orcaslicer presets": ("cad.orcaslicer", "presets"),

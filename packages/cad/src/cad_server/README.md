@@ -80,7 +80,7 @@ cad_server/
   names it: `cad model export <id>`, `cad xbf export`, `cad step snapshot`, `cad glb inspect`,
   `cad urdf validate`. `model` is a model the engine holds, by its document id, with no file. `export`,
   `snapshot` and `inspect` are shared by every type that has them; every other operation is named for
-  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate`, `mesh`, `fit`, `bake` -- each a check whose
+  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate`, `mesh` -- each a check whose
   findings carry a severity, a code and a location (`--json`). `cad <type> --help` lists a type's
   operations, `cad <type> <operation> --help` its options, and a file of another type is refused by name
   (`cli/document_types.py`, each type's module `cli/<type>.py`). A GSL model, omega's (`.gsl`), is a

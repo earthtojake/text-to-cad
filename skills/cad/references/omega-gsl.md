@@ -7,29 +7,8 @@ smooth blends between any two shapes, gyroid and beam lattices, conformal infill
 forms. Its output is a mesh (STL), never a STEP: a part that has to be machined, toleranced or exported as exact
 geometry is remodelled in build123d once its shape is settled.
 
-Use it where the request asks for it: a concept, a rough or quick look at a part whose shape is still being
-settled, GSL or omega by name, work on an existing `.gsl`, or a lattice, an infill or a blended organic shape. A
-concept is quick to change, each change a few edited numbers, which is what it is for.
-
-Use build123d for every other part. A request for a new part that names none of these is an exact part: build
-it in build123d, and make no concept of it first.
-
-## The stage: a concept, quickly
-
-A GSL model is a concept: something to look at and change in seconds, before the part is exact. Work to that:
-
-- **Sizes, positions, wall thicknesses and holes are as asked.** Probe them.
-- **Blend and fillet radii are nominal.** Use the library's round blends (`unionRound`, `intersectRound`,
-  `differenceRound`) as they are, and say where one departs from the radius asked ([Blends and
-  fillets](#blends-and-fillets) says where that is). Do not write a blend of your own to hold a radius: that is
-  the build123d remodel's work, and it costs minutes for a fraction of a millimetre nobody sees at this stage.
-- **Check with the picture, `bounds` and a handful of `eval` points**, the ones that say each face and hole is
-  where it was asked for. `certify` is for a through hole or a join that is in doubt.
-- **No `volume` and no mesh while iterating.** `volume` takes over a minute on a blended part and a mesh longer;
-  neither says anything the picture and `bounds` do not.
-- **Stop when the part is right for this stage**, and say what is approximate.
-
-When the person asks for an exact radius, a proof or a file, give it: the rest of this page says how.
+Use it where the request asks for it: GSL or omega by name, an implicit model, work on an existing `.gsl`, or a
+lattice, an infill or a blended organic shape. Use build123d for every other part.
 
 ## The tool
 
@@ -45,8 +24,6 @@ build). `cad run gsl ...` installs it on first use and runs it as it is:
 | Mesh it, checked, when a file is wanted | `cad gsl mesh part.gsl part.glb` (a value for one of its names: `--define r=6.5`) |
 | The mesh as STL or 3MF | `cad glb export part.glb part.stl` |
 | An STL as gsl writes it, and that mesh judged | `cad run gsl compile -t stl -o part.stl part.gsl`, then `cad gsl validate part.gsl --mesh part.stl` |
-| Exact parts around a concept part: clearance, interference, contacts | `cad gsl fit enclosure.gsl "$ID"` (`--contact x,y,z` where a part should touch it), [below](#a-concept-among-exact-parts) |
-| A bake checked against its concept, and the concept kept as baked | `cad gsl bake part.gsl "$ID"`; after the concept changes, `--stale` ([below](#from-concept-to-exact-geometry)) |
 
 `gsl compile`'s defaults are the right ones: dual contouring (`--algo mdc`, flat faces flat and sharp edges sharp),
 octree depth 9 (`--subdivision`), in the `@scene` box. Do not pass `--bbox auto`: its box is a fit by sampling,
@@ -167,8 +144,8 @@ arguments when a call is wrong.
 
 ## Blends and fillets
 
-For a concept, `unionRound` and its family are the blend to use; the rest of this section is what they make,
-so a departure can be named, and what an exact one costs.
+`unionRound` and its family are the blend to use; the rest of this section is what they make, so a departure
+can be named, and what an exact one costs.
 
 - `unionRound(a, b, r)` is a round fillet of radius `r` only where two exact distance fields meet at 90 degrees, a
   boss standing on a plate. Where the faces meet at another angle it departs from a fillet: by about 1.2, 2.5 and
@@ -189,7 +166,7 @@ so a departure can be named, and what an exact one costs.
   `unionRoundExact(a, b, r, a.dp, b.dp)`, with exact distance fields. A max of planes
   is exact only on its faces; write a rectangle with `m = [max(qx, 0), max(qy, 0)];` and `w = max(m.x, m.y);`
   as `max(qx, qy) + sqrt(dot(m, m) + 1e-30) - sqrt(w * w + 1e-30)`, whose gradient is the normal on the faces
-  themselves, which the closing reads. It has costs, so it is not for a concept:
+  themselves, which the closing reads. It has costs, so use it only where an exact radius is asked for:
   - on a curved seam it runs full: about 0.08 mm for `r = 3` on a 12 mm boss standing square, and up to
     1.7 mm for `r = 12` where a 24 mm pipe leaves a 30 mm one at 30 degrees;
   - it fills any concave gap narrower than `2r`, and can leave a pocket or slivers in one near that width;
@@ -332,89 +309,3 @@ with Session() as gsl:
   (`cad run gsl compile -t stl`) and take the mesh's signed volume, and say which you did.
 - Ask in the part's own names (`describe()` lists them, and its sliders): an expression is any GSL in the document's
   scope, such as `max(plate, bolt)` or `slot - 1`.
-
-## From concept to exact geometry
-
-GSL is for the shape: iterate on the field and its pictures (`gsl render` is fast, no mesh), mesh it once it is
-settled, print it. When the part needs exact faces (a machined part, a STEP for a supplier, toleranced holes),
-bake it: build it in build123d from the concept, check it against the concept's field, and keep the `.gsl` as
-the concept. A lattice or an infill, which has no exact form, stays a mesh.
-
-1. **Take the shape from the `.gsl`.** Its named values (sliders at their values) are the dimensions. Keep its
-   positions, orientations and the choices it made: a web, a buried start, where a pattern begins.
-2. **Make each round blend a true fillet** at the radius the file names. Where one cannot be built as written
-   (a fillet "between lobe and disc" whose neighbours overlap), build the nearest true fillet and say so.
-3. **Check the part against the concept's field, both ways:** `cad gsl bake part.gsl "$ID"`, the concept
-   written in the part's frame (the same `--define` values the part was built from). One way, points spread by
-   area over the part's surface are scored by the concept's field: below zero the concept carries material the
-   part does not, above it the part carries more. The other, points on the concept's surface are measured to the
-   part. Each part's largest departure is said, and where.
-   - Exact features agree within 0.01 mm: flat faces, bores, holes, slots, and fillets where faces meet at
-     90 degrees. A larger gap belongs where the concept's blend was nominal; report where, how large and why
-     (for a blend at a known angle the expected gap can be worked out from the geometry, and should match).
-   - Inside a nominal blend the concept's value is not a true distance: read the gap there from the other
-     direction, the concept's surface measured to the part.
-   - `--max-deviation MM` fails the bake past that departure, either way.
-4. **Expect the concept to carry more material at its round blends** (below zero, one way): a round blend fills
-   past a true fillet. Where the true fillet cannot follow the blend as written, the part can carry more instead
-   (above zero): on a knob, an R6 fillet between two lobes bridges them and buries the disc the concept's blend
-   dipped to, 1.3 mm proud of the concept there. The bake's sign says which; name each such place.
-5. **The concept as baked is kept**, beside it as `part.baked.gsl`: not a model to edit. When the concept changes
-   later, `cad gsl bake part.gsl "$ID" --stale` fails where the part no longer follows it and says, region by
-   region, how far it moved and whether it grew or shrank. Bake that change into the part, then run `cad gsl bake`
-   again to keep the new concept. A file the concept imports is not kept.
-
-The check is what tells a faithful bake from a guess: it names every place the two differ.
-
-## A concept among exact parts
-
-A concept part is fitted to exact ones (a board, a motor, a bought part's STEP) through its field, with no mesh:
-`cad gsl fit enclosure.gsl "$ID"`, where `$ID` is the exact parts' document (an assembly of them, an `.xbf` or a
-`.step` will do). Write the concept in that document's frame, so its numbers are the assembly's.
-
-- Each exact part's clearance is the least field over its surface, with where it is; a part that runs into the
-  concept's material is an error, by its depth.
-- **Clearance never shows a missing contact.** A board that should rest on four posts is "clear" when the posts
-  are somewhere else. Name each contact the design means: `--contact 31.5,21.5,0`, a point on the exact part
-  where it should touch the concept. A contact the part does not make is an error, with its gap.
-- It judges the exact parts, not the concept's own features where no part comes near (a hole cut through a lid
-  above nothing): look at the concept's picture as well.
-
-### Concepts in the assembly's own script
-
-An assembly's script can say which of its parts are concepts, so one document holds the exact parts and the
-concepts together and the CAD Viewer shows them as one model:
-
-```python
-from cad import gsl, model
-
-@model
-def device():
-    board = xbf.read("vendor/board.xbf")
-    knob = bd.Pos(8, 0, 25.5) * knob_part()
-    gsl.baked(knob, "knob/knob.gsl")                 # an exact part made from a concept
-    enclosure = gsl.concept("enclosure.gsl", wall=2.5)  # a part that is still a concept
-    return bd.Compound(children=[board, knob, enclosure], label="device")
-```
-
-- `gsl.concept(path, label=..., **values)` is a part with no shape of its own. Place it as any part
-  (`.moved(bd.Location(...))`); write the concept in that part's own frame. A value is one of the concept's
-  **ranged** names (`@range`), this placement's: a name without a range is refused where the concept is drawn.
-- `gsl.baked(part, path, **values)` says an exact part was made from a concept. The Viewer shows it as its exact
-  body, the concept, or both (the part's menu), which is where a bake's departure from its concept is seen;
-  Display's **Show as** sets every baked part to Exact or Concept at once.
-- The Viewer draws each concept as its field among the exact parts, at the values its part gives. It has no
-  sliders: a ranged name is changed in the `.gsl`, or by the value the script gives.
-- In the Viewer a part that is a concept has its own glyph in the Model tree. Clip cuts the concepts with the
-  exact parts and caps them. A concept that reads `time` is played by the playbar: with the document's motion
-  where it has one, else by a clip of its own, Time, ten seconds long and looping. A baked part's row has a
-  button for how it is shown, and a concept's menu has **Convert to B-rep**, which starts a Quick Edit note
-  asking the agent to bake it.
-- With the pairs in the document, the checks take the assembly alone: `cad gsl fit "$ID"` holds every exact part
-  to each part that is a concept, where the assembly places it and with its values; `cad gsl bake "$ID"` holds
-  each baked part to its own concept, alone, and `cad gsl bake "$ID" --stale` says which bakes the concepts have
-  moved away from. A place is then said in that concept's own frame. `--contact` and `--define` belong to the
-  two-argument forms, which stay as they are.
-- A part that is a concept has no exact shape: a STEP of the assembly is refused by the part's name, a snapshot
-  is refused (OCCT draws no field: look at it in the Viewer), and a GLB, STL or 3MF holds the exact parts and
-  says which part it leaves out. Bake the concept when the assembly must be exact.

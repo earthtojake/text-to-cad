@@ -10,9 +10,7 @@
     "drc",
     "erc",
     "validate",
-    "mesh",
-    "fit",
-    "bake"
+    "mesh"
   ],
   "integrationOperations": [
     "check",
@@ -720,18 +718,6 @@
         {
           "name": "mesh",
           "summary": "write it as a GLB, with values for its names, once a mesh is wanted: the mesh is checked against the field as validate does before it is written, and kept, so the same model and values are meshed once",
-          "integration": "omega",
-          "engine": false
-        },
-        {
-          "name": "fit",
-          "summary": "check exact parts against this concept through its field, with no mesh of it: each part's clearance, where one runs into its material, and the contacts the design means",
-          "integration": "omega",
-          "engine": false
-        },
-        {
-          "name": "bake",
-          "summary": "check an exact part baked from this concept against its field, both ways, and keep the concept as baked; --stale says where the concept has moved since",
           "integration": "omega",
           "engine": false
         }

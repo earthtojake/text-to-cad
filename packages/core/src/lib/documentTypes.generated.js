@@ -13,9 +13,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
     "drc",
     "erc",
     "validate",
-    "mesh",
-    "fit",
-    "bake"
+    "mesh"
   ],
   "views": [
     "document",
@@ -224,9 +222,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "view": "field",
       "operations": [
         "validate",
-        "mesh",
-        "fit",
-        "bake"
+        "mesh"
       ],
       "decorator": false
     }

@@ -70,19 +70,6 @@ export function gridGroup(grid, t = english, reset = undefined) {
     onChange: value => grid.onChange(value === true) };
 }
 
-/**
- * How parts baked from a GSL concept are shown, every one at once: Exact or Concept. `shownAs`: `{ value, onChange }`,
- * its value neither while the parts differ or one is shown as both, which is a part's own row's choice. No reset: it is
- * the model's, not the file's.
- */
-export function shownAsGroup(shownAs, t = english) {
-  if (!shownAs) return null;
-  return { id: "shownAs", label: t("display.shownAs"), value: shownAs.value, data: "data-display-shown-as",
-    options: ["exact", "concept"].map(value => ({ value, label: t(`display.shownAs.${value}`) })),
-    onChange: value => { if (value !== shownAs.value) shownAs.onChange(value); } };
-}
-
-/** The viewport's Background, the person's, the same in every file: Light or Dark (`@cad/core/lib/viewportTheme.js`). */
 export function backgroundGroup(background, t = english, used = null) {
   if (!background) return null;
   return { id: "background", label: t("display.background"), value: background.value, data: "data-display-background",
@@ -91,13 +78,13 @@ export function backgroundGroup(background, t = english, used = null) {
 }
 
 /**
- * A 3D view's groups: the file's Projection and Style, then the person's Background, Navigation and Show grid, then Show as
- * where the model has parts baked from a concept. `defaults`: what a file with no saved record gets
- * (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's; the grid has none where it is the person's.
+ * A 3D view's groups: the file's Projection and Style, then the person's Background, Navigation and Show grid.
+ * `defaults`: what a file with no saved record gets (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's; the
+ * grid has none where it is the person's.
  */
-export function viewGroups3d({ mode = null, projection = null, navigation = null, grid = null, background = null, shownAs = null, defaults = null, t = english, used = null }) {
+export function viewGroups3d({ mode = null, projection = null, navigation = null, grid = null, background = null, defaults = null, t = english, used = null }) {
   return [projectionGroup(projection, t, defaults?.projection), displayGroup(mode, t, defaults?.mode),
-    backgroundGroup(background, t, used), navigationGroup(navigation, t), gridGroup(grid, t, defaults?.grid), shownAsGroup(shownAs, t)].filter(Boolean);
+    backgroundGroup(background, t, used), navigationGroup(navigation, t), gridGroup(grid, t, defaults?.grid)].filter(Boolean);
 }
 
 /** What each group has on screen, said on Display's button (`data-view-display="solid"`, `data-view-side="top"` …), to a host or a test. */
