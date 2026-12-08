@@ -2065,6 +2065,47 @@ class GiveBackTest(unittest.TestCase):
                 self.assertEqual(given.call_count, 1 if idle else 0)
 
 
+class CollectTest(unittest.TestCase):
+    """The worker collects once idle (``worker.run_line``): ``COLLECT_IDLE`` after a build, so a script's next call
+    never waits on the collection its last left, and ``COLLECT_IDLE_PREVIEW`` after a preview, so a drag's next value
+    never lands on one."""
+
+    def test_a_preview_s_collection_waits_for_the_drag_to_stop_and_a_build_s_does_not(self) -> None:
+        import gc
+        import queue
+        from types import SimpleNamespace
+
+        from cad._engine import serve, worker
+
+        jobs: "queue.Queue" = queue.Queue()
+        events: list[tuple[str, float]] = []
+        serving = SimpleNamespace(jobs=jobs, kernel_ready=threading.Event(), retiring=threading.Event(),
+                                  tend=lambda: False,
+                                  run=lambda job: events.append((job.request["op"], time.monotonic())))
+        line = threading.Thread(target=worker.run_line, args=(serving,), daemon=True)
+        with mock.patch.object(gc, "collect", side_effect=lambda: events.append(("collect", time.monotonic()))), \
+                mock.patch.object(gc, "disable"), mock.patch.object(serve, "_give_back"), \
+                mock.patch.object(worker, "COLLECT_IDLE", 0.2), mock.patch.object(worker, "COLLECT_IDLE_PREVIEW", 1.0):
+            line.start()
+            for op in ("preview", "preview"):  # a drag: values 0.4 s apart, none of them collected after
+                jobs.put(SimpleNamespace(request={"op": op}))
+                time.sleep(0.4)
+            deadline = time.monotonic() + 30
+            while not any(name == "collect" for name, _ in events) and time.monotonic() < deadline:
+                time.sleep(0.02)
+            jobs.put(SimpleNamespace(request={"op": "build"}))
+            while sum(name == "collect" for name, _ in events) < 2 and time.monotonic() < deadline:
+                time.sleep(0.02)
+            serving.retiring.set()
+            jobs.put(None)
+            line.join(30)
+        self.assertEqual([name for name, _ in events], ["preview", "preview", "collect", "build", "collect"])
+        (_, dragged), (_, collected), (_, built), (_, after) = events[1:]
+        self.assertGreaterEqual(collected - dragged, 1.0, "a preview's collection waits for the drag to stop")
+        self.assertGreaterEqual(after - built, 0.2)
+        self.assertLess(after - built, 1.0, "a build's collection does not wait as long")
+
+
 class AloneTest(WorkerCase):
     def run_program(self, script: Path, **env: str) -> subprocess.CompletedProcess:
         given = {**os.environ, "PYTHONPATH": SOURCE_PATH, **env}

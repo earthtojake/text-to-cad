@@ -54,7 +54,8 @@ keeps every live result of the last builds, millions of objects, and a full coll
 all of them -- a second on a large model, paid inside whichever call allocates when it falls
 due. It is paid after the worker has answered and no request has come for ``COLLECT_IDLE``
 seconds, so a script calling its models one after another (each call a request) never waits
-on the collection its last call left; the worker says it collected (``{"collected": seconds}``).
+on the collection its last call left -- after a preview, ``COLLECT_IDLE_PREVIEW``, so a drag's
+next value never waits on one either; the worker says it collected (``{"collected": seconds}``).
 Then, and once it has written what a page reads of a version where no build or preview runs or
 waits (``wrote``; else at the idle point after that build), it hands back to the system the pages
 its allocator freed (``serve._give_back``: glibc's ``malloc_trim``), which glibc keeps resident
@@ -89,6 +90,9 @@ from cad._engine.watchdog import footprint_mb
 
 # How long the worker waits for a next request, once it has answered, before it collects.
 COLLECT_IDLE = 0.5
+# The same once it has answered a preview: a drag's values come less than this apart, and a collection is not
+# interrupted, so a preview that came as one began would wait for all of it.
+COLLECT_IDLE_PREVIEW = 2.0
 # A build on a worker whose kernel is not loaded (a fresh worker, or one that came before the
 # standby was ready) loads it first (``kernel``); a load still going after this many seconds is said
 # to the caller, once (a ``{"id", "notice"}`` frame): the operating system's first look at a fresh
@@ -1448,18 +1452,28 @@ def serve(key: str, script: str) -> int:
     serving.loader = threading.Thread(target=serving.load, name="cad-kernel", daemon=True)
     serving.loader.start()
     threading.Thread(target=serving.watch_ceiling, name="cad-ceiling", daemon=True).start()
+    run_line(serving)
+    serving.leave()
+    sys.stderr.flush()
+    os._exit(0)
+
+
+def run_line(serving: Any) -> None:
+    """The worker's one line: each request in it run in turn (``Serving.run``), until the worker goes, asked to or
+    idle (``Serving.tend``). The collector runs once the worker has been idle ``COLLECT_IDLE`` seconds after a build,
+    ``COLLECT_IDLE_PREVIEW`` after a preview (the module docstring)."""
     from cad._engine.serve import _give_back
 
     gc.disable()
-    owed = False
+    owed: float | None = None  # how long the worker waits idle before it collects, once it owes a collection
     while True:
         try:
-            job = serving.jobs.get(timeout=COLLECT_IDLE if owed else TEND_SECONDS)
+            job = serving.jobs.get(timeout=TEND_SECONDS if owed is None else owed)
         except queue.Empty:
-            if owed:
+            if owed is not None:
                 gc.collect()  # idle: the cycles the last builds left
                 _give_back()  # and the pages they freed (the module docstring)
-                owed = False
+                owed = None
                 continue
             if serving.kernel_ready.is_set() and serving.tend():
                 break
@@ -1469,10 +1483,7 @@ def serve(key: str, script: str) -> int:
                 break
             continue
         serving.run(job)
-        owed = True
-    serving.leave()
-    sys.stderr.flush()
-    os._exit(0)
+        owed = COLLECT_IDLE_PREVIEW if job.request.get("op") == "preview" else COLLECT_IDLE
 
 
 def main() -> int:
