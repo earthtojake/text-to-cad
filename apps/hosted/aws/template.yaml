@@ -365,9 +365,9 @@ Resources:
           - Effect: Allow
             Action: s3:DeleteObject
             Resource: !Sub "${Bucket.Arn}/accounts/*"
-          - Effect: Allow
+          - Effect: Allow  # the path is asked for with its slash, which its ARN keeps
             Action: ssm:GetParametersByPath
-            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}"
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/cad-fun/${Stage}/"
           - !If
             - HasMail
             - Effect: Allow
