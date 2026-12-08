@@ -29,15 +29,31 @@ a version or none.
 its page draws and of its parts' element tables, two tasks of the ``read`` function at once, so the first page that
 opens it finds them or waits for no more than is left of them; a miss by its owner starts them where nothing did (a
 document committed before the service drew any, pieces a sweep took, a build of the service that makes other
-bytes). A visitor of a shared document starts nothing: where its owner's commit or page started none, the read is
-refused (501, which the page shows as a model not drawn here yet). An export is made when its owner first asks for
-it, and kept. **One making a version**: a row of the tasks table (``pieces:<what>:...`` → its task) is written only
-where there is none, so however many pages ask at once, one task runs; the making of a version a newer commit
-replaced is canceled (``drawn:<document>`` says which tasks a document's last commit started). These tasks are the
-service's own: they are not counted among what the account runs at once (``tasks.ACCOUNT_TASKS``). A making that
-failed is answered as a computer's viewer answers a document its reader cannot read (422, its words), for as long as
-its task is kept; one the service lost (never started, an internal failure) is started again after
-``RETRY_SECONDS``. A file larger than ``MAX_SOURCE`` is not read at all: 422, saying so.
+bytes). **A visitor** of a shared document starts what the commit would have, once (``_View._visited``): each of the
+two where nothing ever tried it, which is where the tasks table has no row of it (a document shared and never opened
+by its owner, after a build of the service that makes other bytes); it runs on the owner's seconds, as the commit's
+does. Where a row is there, whatever it says (being made, failed, lost, canceled), a visitor starts nothing, so one
+costs an owner at most the makings its commit would have run, each once for as long as its row is kept (a day); and
+where nothing is being made after that (the row of a making that ended without its pieces, the owner's seconds of
+the hour spent, as many makings as the account has at once, its budget of what is made full) the read is refused
+(501, which the page shows as a model not drawn here yet). An export is made when its owner first asks for it, and
+kept; a visitor's asking writes none. **One making a version**: a row of the tasks table (``pieces:<what>:...`` →
+its task) is written only where there is none, so however many pages ask at once, one task runs; the making of a
+version a newer commit replaced is canceled (``drawn:<document>`` says which tasks a document's last commit
+started). These tasks are the service's own: they are not counted among what the account runs at once
+(``tasks.ACCOUNT_TASKS``). A making that failed is answered as a computer's viewer answers a document its reader
+cannot read (422, its words), for as long as its task is kept; one the service lost (never started, an internal
+failure) is started again after ``RETRY_SECONDS``, by its owner's read. A file larger than ``MAX_SOURCE`` is not read
+at all: 422, saying so.
+
+**How much is kept.** Of one version, a pack is at most ``PACK_LEAST`` or ``PACK_TIMES`` times its file's bytes, the
+larger (measured: what a page draws of a STEP is about the file's own size, of an ``.xbf`` three times it, and the
+element tables half of that again), and an export at most ``tasks.MAX_DOCUMENT``: a function that left more left it
+for nothing (``too_large``). Of an account, everything kept here is counted on its item (``Store.count_made``: each
+pack, index and export as it is kept, less what it replaced) and held to a budget the size of its documents'
+(``Store.making``): past it no making is started (413, ``code`` ``too_large``, the numbers), and what one left
+that would pass it is not kept (the making failed, ``too_large``, the same words). The sweep takes off what it
+deletes and sets the count right (``sweeper.py``).
 
 **An answer's size.** A function answers at most about 6 MB, so one answer here carries ``ANSWER_BYTES`` at most (a
 computer's carries 32 MiB): the rest of a read is ``LATER``, which the page asks for next, as it does of any server.
@@ -73,11 +89,11 @@ from cad._viewer.http_app import POST_GUARD_HEADER, ApiError
 from cad._viewer.kinds import file_kind
 from cad._viewer.response import VERSION_HEADER
 
-from .storage import LINK_SECONDS, Store, blob_key, error_code
+from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
 
-__all__ = ["ANSWER_BYTES", "DRAWN", "MADE", "MAX_SOURCE", "RETRY_SECONDS", "WHATS", "committed", "export", "folder",
-           "kept", "maker", "prefix", "read", "settled"]
+__all__ = ["ANSWER_BYTES", "DRAWN", "MADE", "MAX_SOURCE", "PACK_LEAST", "PACK_TIMES", "RETRY_SECONDS", "WHATS",
+           "committed", "export", "folder", "kept", "maker", "prefix", "read", "settled"]
 
 #: The number of what ``work/pieces.py`` leaves (its ``MADE``): moved on when that changes.
 MADE = 1
@@ -89,6 +105,9 @@ DRAWN = ("xbf", "step", "dxf")
 ANSWER_BYTES = 4 * 2**20
 #: The largest file pieces are made of, in bytes: what the ``read`` function reads within its memory and its time.
 MAX_SOURCE = 256 * 2**20
+#: The most one pack of a version is, in bytes: this, or so many times the file it was made of, the larger.
+PACK_LEAST = 64 * 2**20
+PACK_TIMES = 8
 #: How long after a making the service lost another may be started.
 RETRY_SECONDS = 60.0
 #: How long an export's request waits for it to be written before it says to ask again.
@@ -250,14 +269,29 @@ def state(tasks: Any, account: str, sha: str, name: str, what: str, sure: bool =
     return "failed", _words(error, PurePosixPath(name).name)
 
 
-def begin(tasks: Any, record: dict[str, Any], what: str) -> dict[str, Any] | None:
+def _said(what: str, name: str) -> str:
+    """``what`` of the file ``name``, as a refusal names it."""
+    name = PurePosixPath(name).name
+    return f"{name} written as {what.partition('-')[2]}" if what.startswith("export-") else \
+        f"what a page {'asks' if what == 'elements' else 'draws'} of {name}"
+
+
+def begin(tasks: Any, record: dict[str, Any], what: str, fresh: bool = False) -> dict[str, Any] | None:
     """The making of ``what`` of the document's own file started, a task of the ``read`` function's, where no other
-    makes it: its task, or None where another began it meanwhile."""
+    makes it: its task, or None where another began it meanwhile. ``fresh``: only where nothing ever tried it (no
+    row of it is there), None otherwise. Refused (413, ``too_large``) where what was made of the account's documents
+    is past its budget (the module's **How much is kept**)."""
     account, own = record["account"], record["files"][0]
     sk = _row(what, own["version"], own["name"])
+    held = tasks.table.get(account=account, sk=sk)
+    if held is not None and fresh:
+        return None
+    try:
+        tasks.store.making(account, 0, _said(what, own["name"]))
+    except OverMade as over:
+        raise ApiError(413, str(over), _ELSEWHERE, code="too_large") from None
     ident, now = tasks.new_id(), tasks.clock()
     row = {"account": account, "sk": sk, "task": ident, "document": record["id"], "expires": int(now) + TASK_SECONDS}
-    held = tasks.table.get(account=account, sk=sk)
     if not (tasks.table.put(row, "attribute_not_exists(#sk)", {"#sk": "sk"}) if held is None else
             tasks.table.put(row, "#task = :was", {"#task": "task"}, {":was": held["task"]})):
         return None
@@ -266,7 +300,7 @@ def begin(tasks: Any, record: dict[str, Any], what: str) -> dict[str, Any] | Non
     if what.startswith("export-"):
         arguments.update(format=what.partition("-")[2], document=record["id"])
     request = {"kind": PIECES, "what": what, "document": record["id"], "account": account, "name": own["name"],
-               "version": record["version"], "arguments": arguments}
+               "version": record["version"], "size": int(own.get("size") or 0), "arguments": arguments}
     try:
         return tasks.start(account, PIECES, request, "cad:read", [(own["name"], own["version"])], counted=False,
                            ident=ident)
@@ -324,11 +358,13 @@ def committed(tasks: Any, record: dict[str, Any]) -> None:
 
 def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said: dict[str, Any]) -> dict[str, Any]:
     """A making's result (``tasks.Tasks.settle``): what its function left under the task's prefix, checked as the
-    account's own word (an index names pieces of its kind alone, each inside its pack) and kept where a read finds
-    it, the index last."""
+    account's own word (an index names pieces of its kind alone, each inside its pack; a pack no larger than one of
+    its file is kept, and the account's budget of what is made not passed: the module's **How much is kept**) and
+    kept where a read finds it, the index last; then counted on the account's item."""
     what, own = str(request["what"]), {"name": request["name"], "version": request["arguments"]["version"]}
     s3, bucket = tasks.store.s3, tasks.store.bucket
     base = folder(account, own["version"], own["name"]) + what
+    counted = [0]  # the bytes kept, less those of what they replaced
 
     def left(name: str, most: int) -> tuple[str, int, str]:
         key = temporary_key(account, ident, OUT + name)
@@ -340,11 +376,18 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
             raise _Unread(f"it wrote no {name}") from None
         size = int(found["ContentLength"])
         if size > most:
-            raise _Refused({"reason": "too_large", "message": f"what a page reads of {PurePosixPath(own['name']).name} "
-                            f"is {size} bytes: {most} bytes at most are kept"})
+            raise _Refused({"reason": "too_large", "message": f"{_said(what, own['name'])} is {size} bytes: {most} "
+                            "bytes at most are kept"})
         return key, size, str(found.get("ETag") or "")
 
-    def keep(source: str, etag: str, key: str, content_type: str) -> None:
+    def room(size: int) -> None:
+        try:
+            tasks.store.making(account, size, _said(what, own["name"]))
+        except OverMade as over:
+            raise _Refused({"reason": "too_large", "message": str(over)}) from None
+
+    def keep(source: str, etag: str, key: str, content_type: str, size: int) -> None:
+        counted[0] += size - (_there(tasks.store, key) or 0)
         # The object as it was when its size was read, and no other: the task's form may write its key again for
         # as long as the form lasts, and what is kept is what was checked (412 else, and nothing is kept).
         try:
@@ -357,11 +400,13 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
 
     if what.startswith("export-"):
         source, size, etag = left("export", MAX_DOCUMENT)
-        keep(source, etag, base, exporting.TYPES[what.partition("-")[2]])
-        tasks.store.dirty(account)
+        room(size)
+        keep(source, etag, base, exporting.TYPES[what.partition("-")[2]], size)
+        tasks.store.count_made(account, counted[0])
         return {"what": what, "bytes": size}
-    pack, size, etag = left(f"{what}.pack", 2**62)
+    pack, size, etag = left(f"{what}.pack", max(PACK_LEAST, PACK_TIMES * int(request.get("size") or MAX_SOURCE)))
     index, _, _ = left(f"{what}.json", MAX_INDEX)
+    room(size)
     try:
         listed = json.loads(s3.get_object(Bucket=bucket, Key=index)["Body"].read())["pieces"]
     except (ValueError, KeyError, TypeError):
@@ -375,10 +420,13 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
                 and _LENGTH.size <= each[2] and 0 <= each[3] < derived.LATER and each[2] + each[3] <= size):
             raise _Unread("its index names what is no piece of its pack")
         pieces[f"{each[0]}/{each[1]}"] = [each[2], each[3]]
-    keep(pack, etag, base + ".pack", "application/octet-stream")
-    s3.put_object(Bucket=bucket, Key=base + ".json", ContentType="application/json",
-                  Body=json.dumps({"made": MADE, "pieces": pieces}, separators=(",", ":")).encode("utf-8"))
-    tasks.store.dirty(account)  # named by bytes a later commit may leave behind: the sweep takes them with those
+    keep(pack, etag, base + ".pack", "application/octet-stream", size)
+    listing = json.dumps({"made": MADE, "pieces": pieces}, separators=(",", ":")).encode("utf-8")
+    counted[0] += len(listing) - (_there(tasks.store, base + ".json") or 0)
+    s3.put_object(Bucket=bucket, Key=base + ".json", ContentType="application/json", Body=listing)
+    # Counted, and the account queued for the sweep: what is kept is named by bytes a later commit may leave behind,
+    # and the sweep takes it with those.
+    tasks.store.count_made(account, counted[0])
     return {"what": what, "pieces": len(pieces), "bytes": size}
 
 
@@ -490,7 +538,9 @@ class _View:
     def make(self, path: Path, version: str) -> Any:
         found = self.find(path, version)
         if found is None:
-            self.start()
+            self.start("draw")
+            found = self.find(path, version)
+        if found is None:  # as many makings as the account has at once: "not yet", and the next read asks again
             found = making.Made(path, version)
             found.state = "making"
         return found
@@ -503,14 +553,18 @@ class _View:
         if found == "failed":
             raise making.Unmade(*value)
         if found == "none":
-            self.start()
+            self.start("elements")
         return found != "done"
 
-    def start(self) -> None:
-        """What a page draws and asks of the document started, by its owner's read; a visitor's starts nothing."""
+    def start(self, asked: str) -> None:
+        """What a page draws and asks of the document started, by a read that found ``asked`` (one of ``WHATS``) not
+        made and not being made: its owner's starts whatever is not; a visitor's what nothing ever tried
+        (``_visited``), and is refused where ``asked`` is not being made after that."""
         name, size = PurePosixPath(self.own["name"]).name, int(self.own.get("size") or 0)
         if not self.owner:
-            raise ApiError(501, f"{name} is not drawn here yet: its owner's page draws it", _ELSEWHERE)
+            if not self._visited(asked):
+                raise ApiError(501, f"{name} is not drawn here yet: its owner's page draws it", _ELSEWHERE)
+            return
         if size > MAX_SOURCE:
             raise ApiError(422, f"{name} is {size} bytes: the hosted service draws a document of {MAX_SOURCE} bytes "
                            "at most", _ELSEWHERE)
@@ -519,6 +573,22 @@ class _View:
         except Busy:
             pass  # as many makings as the account has at once: the read answers "not yet", and the next asks again
         self.states.clear()
+
+    def _visited(self, asked: str) -> bool:
+        """A visitor's read (the module's **A visitor**): each of what the document's commit would have started is
+        started where the tasks table has no row of it and it is not kept; whether ``asked`` is made or being made
+        after that. What refuses a making (the owner's seconds of the hour spent, as many makings as the account has
+        at once, its budget of what is made) starts none, and leaves no row."""
+        account, own = self.record["account"], self.own
+        for what in _drawn(self.record):
+            if state(self.tasks, account, own["version"], own["name"], what, sure=True)[0] != "none":
+                continue
+            try:
+                begin(self.tasks, self.record, what, fresh=True)  # nothing where a row of it is there
+            except ApiError:
+                break
+        self.states.clear()
+        return self.state(asked)[0] != "none"
 
 
 class _Nothing:
@@ -617,7 +687,9 @@ def export(app: Any, request: Any, response: Any, ident: str) -> None:
     (``http_app._export``), the bytes by a link to them (``307``): a document's own file where the format is its
     own, else the file the ``read`` function wrote of it, kept from its first asking. Its owner's asking starts it,
     and waits for it ``EXPORT_WAIT`` seconds; one not written by then is a 503 to ask again (``Retry-After``). A
-    visitor reads what is kept, and starts nothing (403)."""
+    visitor reads what is kept, and starts nothing (403). The link names the file to save it as
+    (``exporting.disposition``: a name's quotes, controls and letters past ASCII never reach the header as they
+    are)."""
     if not request.header(POST_GUARD_HEADER):
         raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
                        f"send '{POST_GUARD_HEADER}: 1'")
@@ -663,5 +735,5 @@ def export(app: Any, request: Any, response: Any, ident: str) -> None:
         return app.inline_at(response, key, exporting.TYPES[format_], own["version"])
     link = app.store.s3.generate_presigned_url("get_object", Params={
         "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format_],
-        "ResponseContentDisposition": f'attachment; filename="{saved}"'}, ExpiresIn=LINK_SECONDS)
+        "ResponseContentDisposition": exporting.disposition(saved)}, ExpiresIn=LINK_SECONDS)
     response.send_empty(307, [("location", link), ("cache-control", "no-store"), (VERSION_HEADER, own["version"])])

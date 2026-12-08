@@ -25,10 +25,11 @@ import re
 import threading
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from cad._viewer.making import JOBS
 
-__all__ = ["FORMATS", "Moved", "Refused", "SUFFIXES", "TYPES", "export", "own"]
+__all__ = ["FORMATS", "Moved", "Refused", "SUFFIXES", "TYPES", "disposition", "export", "own"]
 
 #: What each kind of document is exported as, by the viewer's names of the formats.
 FORMATS: dict[str, tuple[str, ...]] = {
@@ -67,6 +68,18 @@ class Refused(Exception):
     def __init__(self, error: str, hint: str) -> None:
         super().__init__(error)
         self.error, self.hint = error, hint
+
+
+def disposition(name: str) -> str:
+    """The ``Content-Disposition`` that has a browser save a download as ``name``, as RFC 6266 writes it: the name
+    in a quoted string a header can carry (``filename="..."``: a quote, a backslash, a control character and whatever
+    is past ASCII each replaced by ``_``), then the name itself percent-encoded (``filename*=UTF-8''...``, RFC 8187),
+    which a browser that reads it prefers. A file's name is its owner's word: none of it reaches the header as it is
+    but letters, digits and the punctuation a quoted string holds, so no name ends the string, starts another
+    parameter, or another header."""
+    plain = "".join(each if " " <= each <= "~" and each not in '"\\' else "_" for each in name)
+    named = "".join("_" if each < " " or each == "\x7f" else each for each in name)
+    return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(named, safe='')}"
 
 
 def own(kind: str, format: str) -> bool:  # noqa: A002 - the route's word

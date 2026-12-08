@@ -35,6 +35,7 @@ ACCOUNT_WIDE = {
     "TheNetwork": "ids of EC2's: held to the stack's by its tag",
     "TheNetworksEndpoint": "an id of EC2's: held to S3's gateway and the stack's network",
     "TheNetworksNames": "ids of Route 53's: held to the stack's by its tag",
+    "TheNetworksNamesClosed": "one read of a network's setting, by an id of Route 53's that carries no tag",
 }
 # The service each kind of resource the template makes is changed through, as a policy names it.
 SERVICES = {"S3": "s3", "DynamoDB": "dynamodb", "Lambda": "lambda", "IAM": "iam", "Logs": "logs",
@@ -184,7 +185,12 @@ class RoleTest(unittest.TestCase):
     def test_the_boundary_is_the_stages_own_resources(self) -> None:
         statements = _statements(self.boundary)
         wide = {sid for sid, text in statements.items() if re.search(r'Resource: "\*"', text)}
-        self.assertEqual(wide, {"TheStreamsList", "WhatIsNamedByNoStage"})
+        self.assertEqual(wide, {"TheStreamsList", "TheStagesMail", "WhatIsNamedByNoStage"})
+        # Mail is from the stage's one address, which the role's stack is given: from none where it is given none.
+        self.assertIn('Condition: {StringEquals: {"ses:FromAddress": !If [HasMailFrom, !Ref MailFrom, '
+                      '"nobody@mail.invalid"]}}', statements["TheStagesMail"])
+        self.assertEqual([sid for sid, text in statements.items() if "ses:" in text], ["TheStagesMail"])
+        self.assertRegex(self.text, r'(?m)^  HasMailFrom: !Not \[!Equals \[!Ref MailFrom, ""\]\]$')
         for sid in set(statements) - wide:
             with self.subTest(statement=sid):
                 named = re.findall(r"arn:\$\{AWS::Partition\}:\S+", statements[sid])
@@ -278,6 +284,38 @@ class NamesTest(unittest.TestCase):
         self.assertEqual(len(re.findall(r"Type: AWS::EC2::VPC\n", self.template)), 1)  # the one network there is
 
 
+    def test_a_deploy_reads_that_the_networks_resolver_fails_closed_and_stops_where_it_does_not(self) -> None:
+        # Where the firewall cannot be asked no name is answered. The stack cannot say so (CloudFormation's
+        # resource for the setting refuses a network's own value, which this is), and says which network it is.
+        self.assertNotIn("AWS::Route53Resolver::FirewallConfig\n", self.template)
+        self.assertRegex(self.template, r"(?m)^  WorkNetwork:\n    Condition: HasWork\n(?:    .*\n)*?    Value: !Ref "
+                                        r"WorkNetwork$")
+        # So every deploy reads it, and stops where it is anything else. The deploy role may read it, and no more.
+        script = _script()
+        asked = []
+
+        def aws(setting: str):
+            def run(*args: str, **_more) -> subprocess.CompletedProcess:
+                asked.append(args)
+                return subprocess.CompletedProcess(args, 0, setting + "\n", "")
+            return run
+
+        with mock.patch.object(script, "outputs", lambda stage: {"WorkNetwork": "vpc-1"}), mock.patch("builtins.print"):
+            with mock.patch.object(script, "aws", aws("DISABLED")):
+                script.names_closed("staging")
+            self.assertEqual(asked[-1][:4], ("route53resolver", "get-firewall-config", "--resource-id", "vpc-1"))
+            for setting in ("ENABLED", "USE_LOCAL_RESOURCE_SETTING", ""):
+                with mock.patch.object(script, "aws", aws(setting)), self.assertRaises(SystemExit) as stopped:
+                    script.names_closed("staging")
+                self.assertIn("does not fail closed", str(stopped.exception))
+        with mock.patch.object(script, "outputs", lambda stage: {"Bucket": "b"}), \
+                mock.patch.object(script, "aws", side_effect=AssertionError("no network to ask of")):
+            script.names_closed("staging")  # a stack with no CAD functions
+        role = ROLE.read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"route53resolver:GetFirewallConfig\n", role)), 1)
+        self.assertNotIn("route53resolver:UpdateFirewallConfig", role)
+
+
 class ScriptTest(unittest.TestCase):
     def setUp(self) -> None:
         self.script = _script()
@@ -320,7 +358,7 @@ class ScriptTest(unittest.TestCase):
         package.write_bytes(b"a package")
         archive = self.folder / "cad-fun.tar"
         archive.write_bytes(b"an image")
-        ran, deployed = [], []
+        ran, deployed, closed = [], [], []
 
         def run(command, **_more) -> subprocess.CompletedProcess:
             ran.append(command[:3])
@@ -337,6 +375,7 @@ class ScriptTest(unittest.TestCase):
                 mock.patch.object(self.script, "aws", aws), \
                 mock.patch.object(self.script, "origin_secret", lambda stage: "s"), \
                 mock.patch.object(self.script, "warm", lambda stage: None), \
+                mock.patch.object(self.script, "names_closed", lambda stage: closed.append(stage)), \
                 mock.patch.object(self.script, "package", side_effect=AssertionError("no package is built")), \
                 mock.patch.object(self.script, "image", side_effect=AssertionError("no image is built")), \
                 mock.patch.object(self.script, "_deploy_stack", lambda *given, **more: deployed.append((given, more))), \
@@ -353,6 +392,7 @@ class ScriptTest(unittest.TestCase):
         digest = __import__("hashlib").sha256(b"a package").hexdigest()
         self.assertEqual(given[1:3], (f"deploy/function-{digest}.zip", digest))
         self.assertEqual(more["ImageUri"], "registry.example/cad-fun-staging@sha256:digest")
+        self.assertEqual(closed, ["staging"], "a deploy reads that its network fails closed")
 
 
 if __name__ == "__main__":

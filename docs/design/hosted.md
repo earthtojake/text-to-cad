@@ -58,7 +58,7 @@ written), `held/` (a document's files a takedown for `csam` or `illegal` keeps, 
 
 | Table | Key | What it holds |
 | --- | --- | --- |
-| accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
+| accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; `stored` and `made`, the bytes of its documents and of what was made of them (**The account's documents**); the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
 | documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `taken_down` (`{"reason", "at"}` while an operator's takedown is in force), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
@@ -377,7 +377,9 @@ budget committed and two days' links (two budgets) uncommitted, 15 GiB of S3 ($0
 held so; a full budget alone about $0.12). The capability answer has no place for it, so the budget is said by the
 413 alone. A task's commit is a commit: a build whose document would take the account past its budget fails
 (`too_large`, the same words) and keeps nothing. What the service makes of a document for its page (**What a page
-draws**: about as large again as a STEP, three times an `.xbf`) is the service's own and is not counted.
+draws**: about as large again as a STEP, three times an `.xbf`) is not counted among its documents: it has a count
+and a budget of its own, the same size (`made`, on the same item; *How much is kept*, there), so at worst an
+account holds one more budget of S3 than the three above.
 
 *Ceilings*, technical: a file at most 4 GiB (what a push sends in all, under one PUT's 5 GB); a document's
 files and source at most 1,000 together and 4 GiB together; its item at most 300 KB (its names, facts and parameters:
@@ -585,7 +587,10 @@ client with room. A trial shortens it by the stack's parameter, nothing else.
 but a read link signed before (5 minutes); the bucket keeps no object versions, and the sweep takes the bytes after the
 grace. A file's bytes a later commit names again (the same SHA-256) are named, and kept. The pieces a page draws
 (`accounts/<account>/derived/<the bytes' SHA-256>/`, **What a page draws**) go with the bytes they were made of, in
-the same run, and those an earlier build of the service made go whatever names their bytes.
+the same run, and those an earlier build of the service made go whatever names their bytes. A segment takes what
+it deleted of them off the account's count (`made`), and a pass that reached the end with the mark where it began
+sets the count to what it listed and left (`sweep_made`, the sum carried from segment to segment): *How much is
+kept* (**What a page draws**).
 
 *What it costs* (us-east-2's list prices): the hourly call, when nothing is due, is a query of the index and about
 0.2 s of a 512 MB function: about 720 calls and 70 GB-seconds a month, within Lambda's free tier and otherwise about a
@@ -666,6 +671,7 @@ so one caller at a few requests a second took that route (sign-in, the report fo
 | A report | 5 an hour by address | a person reports a few things; never the day's total, which would let one caller silence everyone |
 | The operator's notices | one a document a day, 50 a day | a mailbox a person reads |
 | An account's documents | 5 GiB (the stack's `AccountBytes`), and one budget's upload links a day | *The account's budget* (**The account's documents**) |
+| What is made of an account's documents (their pieces and exports) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, and of an account 5 GiB (`AccountBytes` again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
 | An account's time on the CAD functions | 1,200 seconds of builds and 1,800 of reads in an hour of the clock, and four makings of what a page draws at once | the instances are everyone's: *An hour's seconds* (**Tasks**) |
 
 Over a counter's limit the answer is 429 with `Retry-After` (its window's length, in seconds), `code` `rate_limited`
@@ -809,16 +815,46 @@ none.
 making of what its page draws and of its parts' element tables, two tasks of the `read` function at once, so the
 first page that opens it finds them or waits for no more than is left of them; a miss by the document's owner starts
 them where nothing did (a document committed before the service drew any, pieces a sweep took, a build of the
-service that makes other bytes). A visitor of a shared document starts nothing: where its owner's commit or page
-started none, the read is refused (501, which the page shows as a model not drawn here yet). An export is made when
-its owner first asks for it, waited for 20 seconds (then 503 with `Retry-After`, and the page asks again) and kept;
-a visitor reads one that is kept and starts none (403). One making a version: a row of the tasks table
+service that makes other bytes). *A visitor* of a shared document starts what the commit would have, once: each of
+the two where nothing ever tried it, which is where the tasks table has no row of it (`pieces._View._visited`).
+That is the document shared and never opened by its owner, after a release that makes other bytes: its owner is
+often an agent that pushed, shared the link and will not open it. The making runs on the owner's seconds, as the
+commit's does. Where a row is there, whatever it says (being made, failed, lost, canceled), a visitor starts
+nothing: so a visitor costs an owner at most the two makings a commit of that version would have run, once for as
+long as their rows are kept (a day). Where nothing is being made after that (a making that ended without its
+pieces, which its owner's page starts again; the owner's seconds of the hour spent; four makings running; the
+account's budget of what is made full) the read is refused (501, which the page shows as a model not drawn here
+yet), and none of the last three leaves a row, so the next visitor's read tries. Who may read the document is asked
+first: a document not shared, or taken down, is no document to a visitor, and nothing of it is looked at. An export
+is made when its owner first asks for it, waited for 20 seconds (then 503 with `Retry-After`, and the page asks
+again) and kept; a visitor reads one that is kept and starts none (403). Its link names the download after the
+document's file, and a file's name is its account's to choose, so the header the link asks S3 for is written as a
+computer's viewer writes its own (`exporting.disposition`, RFC 6266's two forms: `filename="..."` in ASCII with a
+quote, a backslash and anything else replaced, and `filename*=UTF-8''...` percent-encoded), and a name says no
+more there than a name. One making a version: a row of the tasks table
 (`pieces:<what>:...`, its task) is written only where there is none, so however many pages ask at once, one task
 runs; and the making of a version a newer commit replaced is canceled (`drawn:<document>` says which tasks the
 document's last commit started). A making that failed is answered as a computer's viewer answers a document its
 reader cannot read (422, its words) for as long as its task is kept; one the service lost is started again after a
 minute. A file of more than 256 MiB is not read at all (422, saying so): it is what the `read` function reads within
 its memory and its time.
+
+*How much is kept.* Of one version, a pack (what a page draws; the element tables) is at most 64 MiB or eight times
+its file's bytes, the larger (`pieces.PACK_LEAST`, `PACK_TIMES`), and an export at most 300 MiB: what a function
+left past that is not kept, and the making failed (`too_large`). The numbers are from what was measured: what a
+page draws is about the file's own size for a STEP (29 MB of a 46 MB assembly; 18 KB of a 53 KB bracket) and three
+times it for an `.xbf` (29 MB of 9 MB), and the element tables under half of that again (0.8 MB beside 1.9 MB of
+meshes), so eight times leaves a file whose mesh is unusually heavy its room, and the 64 MiB a small file its; a
+file at the 256 MiB the service reads is held to 2 GiB a pack. Of an account, every byte kept under `derived/` is
+counted on its item (`made`: each pack, index and export as it is kept, less what it replaced) and held to a
+budget the size of its documents' (`AccountBytes`): with the account at or past it no making is started (413,
+`code` `too_large`, with what it holds and its budget; a commit stands and starts none; a visitor's read is the
+501 above), and what a making left that would take it past is not kept (the making failed, `too_large`, the same
+words, read by its page as any failure is). What is kept is read as ever. The count is approximate and the sweep
+puts it right: a sweep takes off what it deletes, and a pass of it that reached every key of the account while
+nothing was kept or committed sets the count to what it listed (`sweeper.py`), which mends what adding and taking
+off can get wrong (a delete done and never answered, an index written over one that was lost). Makings that end
+together are each checked before any is added, so an account goes past its budget by four packs at most.
 
 *They are tasks* (**Tasks**, next) of the service's own kind, `pieces`, which no caller starts: settled as every
 task is, their files checked and then copied from the task's prefix to the account's folder above (each copy made
@@ -1131,7 +1167,13 @@ carry bytes out: `<what was read>.example.com` reaches whoever answers for `exam
 is held by a DNS Firewall rule group (Route 53 Resolver's; `WorkNamesRules`, associated with the VPC before either
 function is made in it): it answers the bucket's own regional name, `<bucket>.s3.<region>.amazonaws.com`, which the
 task's links are signed for, and what that name is an alias of, and answers every other name that it does not exist
-(`NXDOMAIN`), asking no one. Proven on a trial stage: a build
+(`NXDOMAIN`), asking no one. A rule group that cannot be reached holds nothing unless the network says its
+resolver then answers nothing: that it fails closed (`FirewallFailOpen` `DISABLED`), which is how a network is
+made. The stack cannot say so: CloudFormation's resource for the setting (`AWS::Route53Resolver::FirewallConfig`)
+takes only a value other than a network's own, and refused this one when staging was deployed with it. So every
+`deploy` reads the setting from AWS once the stack has settled and stops, loudly, where it is anything else
+(`names_closed`, by the stack's output `WorkNetwork`); the deploy role may read it and cannot set it. Proven on a
+trial stage: a build
 whose code asked the resolver for `example.com`, `pypi.org`, `amazonaws.com`, S3's regional name, another bucket's
 name and a name made up to carry bytes was told each does not exist, in 6 ms (no one was asked), sent a question
 straight to `8.8.8.8` and `1.1.1.1` and got no answer, resolved its own stage's bucket, and its document was
@@ -1293,8 +1335,9 @@ own is named by its commit. The viewer's page is built without the view core's m
 whoever may deploy a stage can run any code as any role of that stage; without more, also as a role it made to
 order, with any policy. So the role file makes, beside the role and not changeable by it, a **permissions
 boundary** (`cad-fun-<stage>-boundary`: the stage's own bucket, tables, functions' invocation, logs, parameters and
-topic, with what no policy can name by a stage: sending mail, a socket's connections, a function's network
-interfaces): the role may make a role, or write or delete a role's policy, only where that role carries the boundary
+topic, with what no policy can name by a stage: a socket's connections, a function's network interfaces; and
+mail, from the one address the role file is given as the stage's, `MailFrom`, which is the stack's `--mail-from`,
+and from none where it is given none): the role may make a role, or write or delete a role's policy, only where that role carries the boundary
 (`iam:PermissionsBoundary`), may take no boundary off and attach no managed policy, the template puts the boundary on
 each of its six roles (its parameter `Boundary`), and the deploy script gives the stack the stage's boundary wherever
 the account holds one (`boundary`: a deploy by hand in an account with no role file's stack goes without). What a
@@ -1306,8 +1349,10 @@ held to this stack's by the tag CloudFormation puts on what a stack makes (`aws:
 caller can set), and the one endpoint it may make is S3's gateway. CloudFront alone says no tags, so the tag holds
 nothing there: what the stack made at CloudFront is named to the role by its ARNs once it exists (the role file's
 parameter `Edge`, given after a stage's first deploy), and until then whoever deploys the stage can change any
-distribution of the account. The role file's head lists what stays the account's whole (making such a resource,
-and reads and lists). **One AWS account for two stages** means the wall
+distribution of the account. One more thing is said where the role is made, so that it surprises no one: the
+stack's managed policy for the operator is the role's to rewrite (it can attach it to nothing, and attached to a
+principal within the boundary it gives no more than the stage's own). The role file's head lists what stays the
+account's whole (making such a resource, and reads and lists). **One AWS account for two stages** means the wall
 between staging and production is these names and that boundary, not the account's edge: the account's limits
 (Lambda's concurrency, CloudFront's and IAM's quotas) and its bill are shared, and anyone who administers the
 account administers both ([apps/hosted/aws/README.md](../../apps/hosted/aws/README.md), **Who may deploy**).
@@ -1345,7 +1390,10 @@ for a key a stored result names, the bytes kept under a name being the bytes of 
 meanwhile, a build committing its module's own document or the one its request names, a file named as an option
 read as a file, an hour's seconds, a task that answers before its invocation ends asked to stop), what a page draws
 (`test_aws_pieces.py`: a commit starting the makings and a read finding each piece, the refusals a computer's
-viewer makes, one making a version, a visitor starting nothing, a new version, the sweep and an account's deletion,
+viewer makes, one making a version, a visitor's read starting what the commit would have and only where nothing
+was tried, a pack past its file's share not kept, what is kept counted on the account and a making refused past
+its budget, a download's name in its link, a new version, the sweep (and what it takes off the count) and an
+account's deletion,
 the makings an account has at once and the seconds they run on, a making that failed or was lost, an answer's size
 and the link for a long piece, an export written once and answered by a link, the template's permissions; and,
 where the checkout has the kernel, the functions' own program held to what libcad makes of the file), who may
@@ -1435,8 +1483,9 @@ functions' side run by their own handler with a command that stands in for `cad`
   no account a wait without the deploy's warm-up (a new instance in a zone the warm-up did not reach still fetches
   what it reads); a read of a document of more than 64 files.
 - Of what a page draws: a document's pictures (`GET .../thumbnail`) and counts of parts; a parameter's preview (the
-  service runs none, and the page's deploy carries no view core's module); a visitor's read starting the making of
-  a shared document its owner's commit and page started none of (501 until then); a file of more than 256 MiB.
+  service runs none, and the page's deploy carries no view core's module); a visitor's read starting again the
+  making of a shared document one was tried for and left nothing of (its owner's page starts that again; 501
+  until then), and a visitor's asking writing an export (403); a file of more than 256 MiB.
 - Of the hour's seconds: a smaller allowance for a new account, one the stack's parameters set (they are constants
   of `tasks.py`), and a page that says when a `429` of its read ends. The command and the MCP server's `cad_build`
   do not send a build's `out` yet: a module that declares a document of another name is built through `POST

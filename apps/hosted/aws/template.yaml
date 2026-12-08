@@ -1359,6 +1359,13 @@ Resources:
       Priority: 101
       MutationProtection: DISABLED
 
+  # Where the firewall cannot be asked (an outage of its own), the resolver answers no name at all rather than every
+  # name: a network is made failing closed, and open the firewall's outage would be the way out its rules close.
+  # Nothing here says so, because nothing can: AWS::Route53Resolver::FirewallConfig takes a setting other than a
+  # network's own and refuses this one ("DISABLED is the default (unmanaged) value"). A deploy reads the setting
+  # instead, and stops where it is anything else (scripts/deploy/hosted_aws.py's names_closed; the output
+  # WorkNetwork is for it).
+
   WorkGroup:  # nothing comes in; what goes out is HTTPS, which only the endpoint carries anywhere
     Type: AWS::EC2::SecurityGroup
     Condition: HasWork
@@ -1936,6 +1943,10 @@ Outputs:
   ReadFunction:
     Condition: HasWork
     Value: !Ref Read
+  WorkNetwork:
+    Condition: HasWork
+    Description: The CAD functions' network, whose resolver a deploy reads to be failing closed
+    Value: !Ref WorkNetwork
   ApiEndpoint:
     Condition: HasCode
     Description: The HTTP API's own address, which CloudFront forwards to

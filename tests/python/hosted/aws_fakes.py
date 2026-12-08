@@ -140,6 +140,8 @@ class FakeS3:
         query = f"X-Amz-Expires={ExpiresIn}&expires-at={time.time() + ExpiresIn}"
         if "ResponseContentType" in Params:
             query += "&response-content-type=" + quote(Params["ResponseContentType"], safe="")
+        if "ResponseContentDisposition" in Params:
+            query += "&response-content-disposition=" + quote(Params["ResponseContentDisposition"], safe="")
         if operation == "put_object":
             # What a signature binds: the headers the PUT must be sent with, and their values.
             signed = {"content-length": str(Params["ContentLength"]), "content-type": Params["ContentType"],

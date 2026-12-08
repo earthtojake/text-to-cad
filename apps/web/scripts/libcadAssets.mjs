@@ -3,14 +3,17 @@
 // STEP and writes a STEP, an STL, a 3MF and a GLB -- and a manifest naming it, by a name holding its digest
 // (`libcad.<16 hex>.wasm`, so it is served as immutable) and its SHA-256, which the page reads (never from a cache)
 // before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled with the page's
-// scripts). Whatever serves the build serves this folder as any other file of it: the hosted service, which deploys
-// this build, the dev server, and cad's viewer and the CAD app, from cad's runtime (scripts/bundle/pages.sh
-// keeps it). The module links Open CASCADE Technology, so its licence goes with it: the notice,
+// scripts). Whatever serves the build serves this folder as any other file of it: the dev server, and cad's viewer
+// and the CAD app, from cad's runtime (scripts/bundle/pages.sh keeps it). The hosted service's deploy builds its
+// page without one: it makes what a page draws of a document itself, and offers no parameter preview. The module
+// links Open CASCADE Technology, so its licence goes with it: the notice,
 // the GNU LGPL 2.1 and the Open CASCADE exception (packages/libcad/licenses, the files libcad's wheel carries too).
 //
-// A build with no module built is a build whose page opens no kernel document (it says so, in one line, where one is
-// opened): the build says so too, and `CAD_VIEWCORE=required` (the builds that are shipped or served whole: the share
-// service's deploy, the packaged bundles) makes it a failure.
+// A page draws a model or a drawing from what its server made of it (a computer's viewer, the hosted service), and
+// asks this module only for what no server made: a parameter's preview, and a document of a server that makes
+// nothing of it. A build with no module built is a build whose page does neither (it says so, in one line, where
+// one is asked for): the build says so too, and `CAD_VIEWCORE=required` (the builds that are shipped with cad's
+// viewer: the packaged bundles) makes it a failure.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -69,7 +72,10 @@ export function viewCoreAssetsPlugin(repoRoot) {
     generateBundle() {
       const files = viewCoreAssets(repoRoot);
       if (!files) {
-        this.warn(`no view core is built (${viewCoreModulePath(repoRoot)}): this build's page opens no model, .xbf or STEP`);
+        this.warn(
+          `no view core is built (${viewCoreModulePath(repoRoot)}): this build's page draws no parameter preview, ` +
+            "and no model or drawing of a server that makes nothing of it",
+        );
         return;
       }
       for (const [name, source] of Object.entries(files)) this.emitFile({ type: "asset", fileName: `libcad/${name}`, source });

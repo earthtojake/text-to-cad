@@ -374,17 +374,18 @@ list CAD twice in the Code tab.
   every part naming the first's `etag`. A read that fails, is refused or whose answer changed between parts fails the
   view's read with what the viewer said, as the web page's would. So a document the viewer service serves needs
   nothing of the host's frame policy: a model and a drawing draw under any policy that lets the frame reach its
-  server, and no module is fetched for them. The kernel runs in the frame only for what the viewer service makes
-  nothing of (a preview's `.xbf`) and for a document the hosted service serves, and for those it needs
+  server, and no module is fetched for them: of a document the hosted service serves as of one a computer's viewer
+  serves, since the hosted service makes what a page draws of its documents too. The kernel runs in the frame only
+  for what the service it reads from makes nothing of, a parameter preview's `.xbf` (which the hosted service does
+  not offer: it runs no preview, and its page ships no module), and for that it needs
   two things of the host's frame policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes
   it), to compile the module, and `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its
   Workers. The MCP Apps specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`)
   has neither, and a host that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line
   Worker), before any of the module is fetched, and the view then shows its picture, says in one sentence that this
   app's frame does not allow the 3D kernel to run, and offers Open in browser, where the viewer service's page has no
-  such restriction. A hosted drawing says the same of the CAD reader (the view core, which reads it), with the same
-  Open in browser, and nothing of it is fetched either. Boards, schematics and mesh files need neither and draw as
-  before. A Worker refused with WebAssembly
+  such restriction. A drawing is drawn from what its service made of it, a hosted one as a computer's; boards,
+  schematics and mesh files need neither and draw as before. A Worker refused with WebAssembly
   allowed counts as refused: the kernel on the page's own thread would hold a large model's view still for
   seconds. The resource does not declare the proposed `_meta.ui.csp.wasmUnsafeEval`: no host is known to read
   it yet, and what Codex is served is pinned (`test_codex_contract`).
