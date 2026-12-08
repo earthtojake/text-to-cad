@@ -240,6 +240,13 @@ _HEAD = re.compile(rb"<head\b[^>]*>", re.IGNORECASE)
 _DOCTYPE = re.compile(rb"\s*<!doctype\b[^>]*>", re.IGNORECASE)
 
 
+def with_page_base(page: bytes) -> bytes:
+    """The client's ``index.html`` with ``<base href="/">`` first in its head (``_PAGE_BASE``)."""
+    head = _HEAD.search(page) or _DOCTYPE.match(page)
+    at = head.end() if head is not None else 0
+    return page[:at] + _PAGE_BASE + page[at:]
+
+
 def _working_folder() -> str:
     """The folder this process runs in, or the home folder once that one has been deleted."""
     try:
@@ -716,9 +723,7 @@ class CadApp:
         except OSError:
             response.send_plain(404, "Not found")
             return
-        head = _HEAD.search(page) or _DOCTYPE.match(page)
-        at = head.end() if head is not None else 0
-        response.send_bytes(200, page[:at] + _PAGE_BASE + page[at:], "text/html; charset=utf-8", PAGE_HEADERS)
+        response.send_bytes(200, with_page_base(page), "text/html; charset=utf-8", PAGE_HEADERS)
 
     # --- dispatch ---------------------------------------------------------
 

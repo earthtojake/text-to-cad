@@ -11,7 +11,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | Path | What it is |
 |---|---|
 | `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
-| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`, its engine in `_engine`), and in private packages of `cad` by role: the `cad` command (`_cli`), the viewer service (`_viewer`), the CAD app (`_mcp`, the side agent apps start over stdio in `_mcp/stdio`), the plugin's install in the agent apps (`_plugin`), cad's own update (`_update`) and the rest; `src/cad_server` holds only the forwarders earlier releases run |
+| `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`, its engine in `_engine`), and in private packages of `cad` by role: the `cad` command (`_cli`), the viewer service (`_viewer`), the CAD app (`_mcp`, the side agent apps start over stdio in `_mcp/stdio`), the plugin's install in the agent apps (`_plugin`), cad's own update (`_update`) and the rest, and the one module the hosted service imports of them (`hosted`); `src/cad_server` holds only the forwarders earlier releases run |
 | `packages/libcad/` | libcad: the C++ core on OCCT that reads a kernel file, built into a native library the Python package `cad._libcad` loads; each of cad's wheels carries it, for its platform (no distribution of its own); its `VERSION` names OCCT's release |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |

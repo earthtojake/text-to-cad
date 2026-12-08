@@ -12,6 +12,9 @@ that `cad plugin install` and `cad plugin update` put the plugin in. It knows wh
 its plugins, never which app hosts cad, and no code of cad's but that command reaches it
 (test_cad_names_no_skill_or_plugin.py holds both).
 
+One module outside the adapter imports it and names no host: cad/hosted.py, what the hosted service
+imports of cad, which carries the adapter's catalogue of verbs to that service's own MCP server.
+
 A host name, a host-protocol call, a host-identity flag or host sniffing in shared
 code means an abstraction is missing. Fix the interface -- a capability, a
 destination state or a named slot -- never this rule.
@@ -44,6 +47,8 @@ CAD_PACKAGES = ("cad", "cad_server")
 CAD_ADAPTER = ("cad/_mcp/", "cad/_viewer/host.py")
 # The table of the agent apps the plugin is installed in: it names every app, and hosts none of cad.
 CAD_APP_TABLE = "cad/_plugin/"
+# What may import the adapter and still name no host: the hosted service's surface (its catalogue of verbs).
+CAD_ADAPTER_READERS = ("cad/hosted.py",)
 
 # Each entry: (compiled pattern, what the match means).
 HOST_NAMES = (re.compile(r"\b(?:codex|chatgpt|openai|skybridge)\b", re.IGNORECASE), "names a host")
@@ -128,7 +133,7 @@ class ThePackagesKeepTheirHostAdapterApart(unittest.TestCase):
             if not relative.startswith(CAD_APP_TABLE):
                 offenders.extend(_offenses(path, (HOST_NAMES,)))
             text = path.read_text(encoding="utf-8", errors="replace")
-            for match in CAD_ADAPTER_IMPORT.finditer(text):
+            for match in CAD_ADAPTER_IMPORT.finditer("" if relative in CAD_ADAPTER_READERS else text):
                 line = text.count("\n", 0, match.start()) + 1
                 offenders.append(f"{path.relative_to(repo_path('.'))}:{line}: imports the host adapter")
         self.assertEqual(offenders, [], "code outside the host adapter (and, for an app's name, the app table) must "
