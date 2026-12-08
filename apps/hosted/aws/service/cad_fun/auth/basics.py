@@ -1,7 +1,7 @@
 """What every part of sign-in uses: random values and their digests, times as the tables keep them, the client a
-request comes from, and the answers sign-in's routes give, as the Worker gives them (``apps/hosted/src/http.ts``,
-``pages/page.ts``): JSON and its refusals (``{"error", "hint"}`` with the word's status), redirects and pages, each
-with the headers every answer carries (``X-Robots-Tag``, ``Cache-Control: no-store`` unless it says otherwise).
+request comes from, and the answers sign-in's routes give: JSON and its refusals (``{"error", "hint"}`` with the
+word's status), redirects and pages, each with the headers every answer carries (``X-Robots-Tag``,
+``Cache-Control: no-store`` unless it says otherwise).
 
 Answers are written through the local service's ``Response`` (``cad/_viewer/response.py``), so sign-in's routes and
 the API's share one adapter (``cad_fun.function``).
@@ -25,7 +25,7 @@ from urllib.parse import parse_qsl, quote
 
 __all__ = ["REFUSALS", "base64url", "challenge", "client_address", "client_key", "cookie", "escape", "fields",
            "form_pairs", "json_answer", "new_id", "next_path", "origin_of", "page", "random_string", "redirect",
-           "refuse", "same", "same_origin", "secret", "send", "sha256", "stamp", "url_encode"]
+           "refuse", "said_length", "same", "same_origin", "secret", "send", "sha256", "stamp", "url_encode"]
 
 # --- random values and digests -------------------------------------------------------------------------------------
 
@@ -117,6 +117,13 @@ def same_origin(request: Any) -> bool:
 # --- what a request carries ----------------------------------------------------------------------------------------
 
 
+def said_length(request: Any) -> int | None:
+    """The length of the request's body as its ``Content-Length`` says it (0 where it says none), or None where what it
+    says is not a number: a request no client sends, answered 400 by whoever reads it."""
+    said = (request.header("content-length") or "0").strip()
+    return int(said) if said.isascii() and said.isdigit() else None
+
+
 def cookie(request: Any, name: str) -> str | None:
     """A request's cookie of ``name`` (the first), or None."""
     for part in request.header("cookie").split(";"):
@@ -196,7 +203,7 @@ def escape(text: Any) -> str:
     return html.escape(str(text), quote=True)
 
 
-# A page's look: the card the Worker's pages are drawn as, plainly; the site's stylesheet is the site's.
+# A page's look: the card sign-in's pages are drawn as, plainly; the site's stylesheet is the site's.
 _STYLE = """:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;align-items:center;
 justify-content:center;font:16px/1.6 ui-sans-serif,system-ui,sans-serif;background:Canvas;color:CanvasText}
 main{width:100%;max-width:28rem;padding:2rem 1.25rem}h1{font-size:1.5rem;line-height:1.3;margin:0 0 1rem}

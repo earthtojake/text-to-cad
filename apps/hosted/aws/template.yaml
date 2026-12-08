@@ -12,7 +12,9 @@
 # pages /p/* and sign-in's paths to the API function, the rest to the static site. Nothing here costs anything while
 # nothing asks it: storage, on-demand tables, requests, the seconds a function runs and the minutes a socket is open
 # are paid as they are used (the sweeper's hourly call, a moment when nothing is queued, is within Lambda's free
-# requests).
+# requests). Moderation (reports, takedowns, the operator's record, the topic a report is told by, the operator's
+# policy) and the limits (the HTTP API's throttling, the API function's reserved concurrency) cost nothing either
+# while nothing is reported or asked.
 #
 # A stack is made in two steps, because the function's package is kept in the stack's own bucket: first the bucket
 # alone (the deploy script cuts this file to it); then, the package uploaded to deploy/, everything (with no CodeKey,
@@ -54,6 +56,30 @@ Parameters:
     Description: >-
       The value CloudFront sends the function with every request (x-cad-origin-secret), which vouches for the viewer's
       address it gives. The deploy script makes it once a stage and keeps it in SSM, where the function reads it.
+  ReportsTo:
+    Type: String
+    Default: ""
+    Description: >-
+      The address a new report is mailed to, by the reports topic (SNS mails it once to confirm the subscription);
+      empty, none is mailed, and reports are read with hosted_aws.py reports.
+  ThrottleRate:
+    Type: Number
+    Default: 50
+    MinValue: 1
+    Description: The requests a second the HTTP API takes from everyone together, past which it answers 429.
+  ThrottleBurst:
+    Type: Number
+    Default: 100
+    MinValue: 1
+    Description: The burst above ThrottleRate the HTTP API takes at once.
+  ApiConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 0
+    Description: >-
+      The API function's reserved concurrency: the most requests it answers at once, every caller's together, of
+      which the waits for a task's end hold 60% at most (cad_fun/limits.py); 0 reserves none, for an account whose
+      own concurrency is too small to reserve from (its waits are then counted as of 50).
   SweepGraceSeconds:
     Type: Number
     Default: 86400
@@ -84,7 +110,9 @@ Conditions:
   IsProduction: !Equals [!Ref Stage, production]
   HasMail: !And [!Condition HasCode, !Not [!Equals [!Ref MailFrom, ""]]]
   HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
+  HasReportsTo: !And [!Condition HasCode, !Not [!Equals [!Ref ReportsTo, ""]]]
   HasWork: !And [!Condition HasCode, !Not [!Equals [!Ref ImageUri, ""]]]  # the CAD functions
+  HasApiConcurrency: !Not [!Equals [!Ref ApiConcurrency, 0]]
 
 Resources:
   # --- the bucket ----------------------------------------------------------------------------------------------------
@@ -113,6 +141,10 @@ Resources:
             Status: Enabled
             Prefix: deploy/
             ExpirationInDays: 30
+          - Id: held-a-year  # a document taken down: its files, preserved (cad_fun/moderation.py)
+            Status: Enabled
+            Prefix: held/
+            ExpirationInDays: 365
           - Id: unfinished-uploads-a-week
             Status: Enabled
             AbortIncompleteMultipartUpload: {DaysAfterInitiation: 7}
@@ -307,6 +339,10 @@ Resources:
       Handler: cad_fun.function.handler
       MemorySize: 1024
       Timeout: 29
+      # The most instances answering at once: what every caller together may cost, a second, is at most this many
+      # functions' seconds (the moderation section's limits); the rest of the account's concurrency is the others'.
+      # The function is told it too (API_CONCURRENCY), and keeps 40% of it from the waits for a task's end.
+      ReservedConcurrentExecutions: !If [HasApiConcurrency, !Ref ApiConcurrency, !Ref AWS::NoValue]
       Role: !GetAtt ApiRole.Arn
       Code:
         S3Bucket: !Ref Bucket
@@ -332,6 +368,10 @@ Resources:
           MAIL_FROM: !Ref MailFrom
           SWEEPER_FUNCTION: !Sub cad-fun-${Stage}-sweeper
           SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
+          MODERATION_TABLE: !Ref Moderation
+          REPORTS_TOPIC: !Ref Reports
+          API_CONCURRENCY: !Ref ApiConcurrency
+          STAGE: !Ref Stage
           # The CAD functions (below): where the stack has none, the API offers no task and no CAD tool.
           TASKS_TABLE: !Ref Tasks
           BUILD_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-build", ""]
@@ -367,13 +407,28 @@ Resources:
       RouteKey: $default
       Target: !Sub integrations/${HttpApiFunction}
 
+  # The stage's throttling (the moderation section's): ThrottleRate a second from everyone together, and less on the
+  # routes where a request is cheapest to send and dearest to answer (ThrottledRoutes); past it, 429.
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     Condition: HasCode
+    DependsOn: [ReportRoute, EmailRoute, EmailVerifyRoute, GithubRoute, GoogleRoute, RegisterRoute, DeviceRoute, TasksRoute]
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
       AutoDeploy: true
+      DefaultRouteSettings:
+        ThrottlingRateLimit: !Ref ThrottleRate
+        ThrottlingBurstLimit: !Ref ThrottleBurst
+      RouteSettings:
+        "POST /report": {ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5}
+        "POST /signin/email": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
+        "POST /signin/email/verify": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
+        "GET /signin/github": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
+        "GET /signin/google": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
+        "POST /oauth/register": {ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5}
+        "POST /oauth/device": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
+        "POST /api/tasks": {ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10}
 
   HttpApiInvoke:
     Type: AWS::Lambda::Permission
@@ -469,6 +524,117 @@ Resources:
               Resource: "*"
               Condition: {StringEquals: {"ses:FromAddress": !Ref MailFrom}}
             - !Ref AWS::NoValue
+
+  # --- moderation ----------------------------------------------------------------------------------------------------
+  # Reports, takedowns and what operators did (cad_fun/moderation.py, apps/hosted/ABUSE.md): the moderation table; the
+  # topic a new report is told by (cad_fun/reports.py), which mails ReportsTo where it is given; what the API function
+  # may do with them; the routes the HTTP API throttles apart (each the same function: HttpApiStage says how much); and
+  # the operator's policy, the least the deploy script's commands need (reports, takedown, restore, suspend,
+  # unsuspend, actions), to attach to whoever moderates: no route of the service is the operator's.
+  Moderation:  # (pk, sk): report/<id>, takedown/<document>, blocked/<sha256>, action/<id>; until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions:
+        - {AttributeName: pk, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: pk, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Reports:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub cad-fun-${Stage}-reports
+      DisplayName: cad.fun reports
+
+  ReportsMail:
+    Type: AWS::SNS::Subscription
+    Condition: HasReportsTo
+    Properties:
+      TopicArn: !Ref Reports
+      Protocol: email
+      Endpoint: !Ref ReportsTo
+
+  # A report kept and told; a share held to the takedowns (the blocked bytes read together).
+  ModerationPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: HasCode
+    Properties:
+      RoleName: !Ref ApiRole
+      PolicyName: moderation
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:PutItem, dynamodb:BatchGetItem]
+            Resource: !GetAtt Moderation.Arn
+          - Effect: Allow
+            Action: sns:Publish
+            Resource: !Ref Reports
+
+  ReportRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /report, Target: !Sub "integrations/${HttpApiFunction}"}
+  EmailRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /signin/email, Target: !Sub "integrations/${HttpApiFunction}"}
+  EmailVerifyRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /signin/email/verify, Target: !Sub "integrations/${HttpApiFunction}"}
+  GithubRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: GET /signin/github, Target: !Sub "integrations/${HttpApiFunction}"}
+  GoogleRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: GET /signin/google, Target: !Sub "integrations/${HttpApiFunction}"}
+  RegisterRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /oauth/register, Target: !Sub "integrations/${HttpApiFunction}"}
+  DeviceRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /oauth/device, Target: !Sub "integrations/${HttpApiFunction}"}
+  TasksRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /api/tasks, Target: !Sub "integrations/${HttpApiFunction}"}
+
+  # The operator's: the stack's outputs read; the moderation table; a document's change (the account's number, the
+  # document, the change in its feed: Store.change's transaction); an account suspended or lifted; a document's files
+  # copied under held/ and deleted from there by a restore. Nothing else of the accounts' bytes, and no secret.
+  OperatorPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Condition: HasCode
+    Properties:
+      Description: !Sub What an operator of cad-fun-${Stage} needs for hosted_aws.py's moderation commands
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: cloudformation:DescribeStacks
+            Resource: !Ref AWS::StackId
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:Query, dynamodb:BatchGetItem]
+            Resource: !GetAtt Moderation.Arn
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:UpdateItem, dynamodb:PutItem, dynamodb:ConditionCheckItem]
+            Resource: [!GetAtt Accounts.Arn, !GetAtt Documents.Arn, !GetAtt Feed.Arn]
+          - Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub "${Bucket.Arn}/accounts/*/blobs/*"
+          - Effect: Allow
+            Action: [s3:PutObject, s3:DeleteObject]
+            Resource: !Sub "${Bucket.Arn}/held/*"
 
   # --- the sweeper ---------------------------------------------------------------------------------------------------
   # One function (cad_fun/sweeper.py), called by the API without waiting for it to delete an account just marked, by
@@ -1001,12 +1167,13 @@ Resources:
             Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
             Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
 
-  # What settles a task as its invocation ends (cad_fun.tasks.finished): the API's own package and role, asked by
-  # Lambda alone, with each invocation's end. A task read meanwhile is settled by the API itself.
+  # What settles a task as its invocation ends (cad_fun.tasks.finished): the API's own package and role (its
+  # moderation policy among it: a task's commit is held to the takedowns), asked by Lambda alone, with each
+  # invocation's end. A task read meanwhile is settled by the API itself.
   Finish:
     Type: AWS::Lambda::Function
     Condition: HasWork
-    DependsOn: TasksPolicy
+    DependsOn: [TasksPolicy, ModerationPolicy]
     Properties:
       FunctionName: !Sub cad-fun-${Stage}-finish
       Description: cad-fun's tasks settled as their invocations end
@@ -1029,6 +1196,7 @@ Resources:
           FEED_TABLE: !Ref Feed
           TOKENS_TABLE: !Ref Tokens
           TASKS_TABLE: !Ref Tasks
+          MODERATION_TABLE: !Ref Moderation  # a task's commit is held to the takedowns, as the API's is
           CODE_DIGEST: !Ref CodeDigest
 
   # The network: no gateway to the internet and no NAT, so nothing in it has a route out; the gateway endpoint for
@@ -1297,7 +1465,7 @@ Resources:
         }
 
   # The static site's front page: a browser signed in (its session's cookie, which no page's script can read) goes to
-  # its home, as the Worker's front page sent it; any other is shown the landing page. Decided here, before the cache,
+  # its home; any other is shown the landing page. Decided here, before the cache,
   # so the cached landing page is the same for everyone.
   SiteRequest:
     Type: AWS::CloudFront::Function
@@ -1322,7 +1490,7 @@ Resources:
         }
 
   # The security headers of the static site's front pages (the landing page, the install guide, the terms, the privacy
-  # policy, the rules), as the Worker gave its own pages: their own files alone, a script of the site's and no inline
+  # policy, the rules): their own files alone, a script of the site's and no inline
   # one, never framed, no referrer to another site. Their stylesheet, script and pictures carry them too, harmlessly.
   SitePagesHeaders:
     Type: AWS::CloudFront::ResponseHeadersPolicy
@@ -1455,6 +1623,16 @@ Resources:
             OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
             FunctionAssociations:
               - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          # The report form, and a report sent (cad_fun/reports.py).
+          - PathPattern: /report
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
           # The account's home: the viewer's page, for a browser signed in (cad_fun/page.py).
           - PathPattern: /home
             TargetOriginId: api
@@ -1571,6 +1749,14 @@ Outputs:
     Value: !Ref Connections
   ViewsTable:
     Value: !Ref Views
+  ModerationTable:
+    Value: !Ref Moderation
+  ReportsTopic:
+    Value: !Ref Reports
+  OperatorPolicy:
+    Condition: HasCode
+    Description: The managed policy to attach to whoever runs the moderation commands
+    Value: !Ref OperatorPolicy
   EventsEndpoint:
     Condition: HasCode
     Description: The event socket's own address (CloudFront's /api/events is the one a page opens)

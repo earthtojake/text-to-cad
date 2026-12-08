@@ -5,9 +5,10 @@
 //
 //   * the front pages, whole pages of the service's own frame (../site/pages/page.ts: its header, footer and palette):
 //     the landing page (`landing.html`, which CloudFront shows at /), the guide to connecting an agent (`install`),
-//     the terms (`terms`), the privacy policy (`privacy`) and the rules (`acceptable-use`) -- the first two rendered
+//     the terms (`terms`), the privacy policy (`privacy`), the rules (`acceptable-use`), the report form (`report`,
+//     which the function serves at /report, filling it in) and its answer (`report-sent`) -- the first two rendered
 //     from the docs site's components (../site/render.mjs), the others from their own text (../site/legal/,
-//     ../site/pages/rules.ts) -- with
+//     ../site/pages/rules.ts, ../site/pages/report.ts) -- with
 //     the stylesheet and the script the first two load (`site/cad-fun.<hash>.css|js`), the guide they show as JSON
 //     (`site/connect.json`, which the viewer's home shows too), the agents' pictures (`agents/`) and the logo's files
 //     (`brand/`, `favicon.ico`). What the pages say of connecting an agent names this stage's origin: its MCP server
@@ -62,7 +63,7 @@ export function keptFor(path) {
 function pages() {
   const loaded = new Map();
   return { page: load(join(PAGES, "page.ts"), loaded), legal: load(join(PAGES, "legal.ts"), loaded),
-    rules: load(join(PAGES, "rules.ts"), loaded) };
+    rules: load(join(PAGES, "rules.ts"), loaded), report: load(join(PAGES, "report.ts"), loaded) };
 }
 
 /** A fragment the docs site's components rendered (`renderSite`): the stylesheet and script its first two lines name,
@@ -98,7 +99,7 @@ export async function buildSite({ origin, out, viewer, app }) {
   };
 
   // The front pages, in the service's frame, naming this stage (its MCP server and its sign-in command).
-  const { page, legal, rules } = pages();
+  const { page, legal, rules, report } = pages();
   const built = await renderSite({ origin });
   const front = async (name, title, header, text) => {
     const { stylesheet, script, body } = fragment(text);
@@ -109,6 +110,9 @@ export async function buildSite({ origin, out, viewer, app }) {
   write("terms", await legal.termsPage().text());
   write("privacy", await legal.privacyPage().text());
   write("acceptable-use", await rules.rulesPage().text());
+  // The report form, which the function serves at /report, filling in its marks (cad_fun/reports.py); and its answer.
+  write("report", await report.reportPage().text());
+  write("report-sent", await report.reportSentPage().text());
   write(`site/${built.name}`, built.css);
   write(`site/${built.scriptName}`, built.script);
   write("site/connect.json", built.connect);

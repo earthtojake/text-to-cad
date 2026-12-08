@@ -37,6 +37,14 @@ test("the site of a stage: its front pages naming its origin, the viewer's page 
     assert.deepEqual(JSON.parse(readFileSync(join(out, "site.json"), "utf8")), listed);
     assert.match(readFileSync(join(out, "site", "connect.json"), "utf8"), /https:\/\/stage\.example\/mcp/);
     assert.match(readFileSync(join(out, "install"), "utf8"), /https:\/\/stage\.example\/mcp/);
+    // The report form holds every mark the function fills in (cad_fun/reports.py's MARKS), and its answer is a page.
+    const form = readFileSync(join(out, "report"), "utf8");
+    const reasons = [...form.matchAll(/name="reason" value="([a-z]+)"/g)].map((found) => found[1]);
+    assert.deepEqual(reasons, ["illegal", "copyright", "malware", "harassment", "csam", "other"]);
+    for (const mark of ["{{notice}}", "{{link}}", "{{words}}", "{{address}}", ...reasons.map((key) => `{{reason:${key}}}`)]) {
+      assert.ok(form.includes(mark), mark);
+    }
+    assert.ok(paths.includes("report-sent"));
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

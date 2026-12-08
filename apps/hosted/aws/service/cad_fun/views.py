@@ -37,8 +37,8 @@ from .storage import error_code, item, plain
 
 __all__ = ["HIDDEN_SECONDS", "LIVE_SECONDS", "OPENED_WITHIN", "POLL_SECONDS", "View", "Views"]
 
-# How often a view syncs (``cad_sync``'s ``nextSyncMs``): this service's pace, every two seconds, as the Worker's was
-# (each sync is a call of the function and a write of the table; the local server's is a second).
+# How often a view syncs (``cad_sync``'s ``nextSyncMs``): this service's pace, every two seconds (each sync is a call
+# of the function and a write of the table; the local server's is a second).
 POLL_SECONDS = 2.0
 # A view that has not synced for this long is gone; one that said no one sees it is gone after HIDDEN_SECONDS. The
 # local registry's.
