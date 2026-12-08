@@ -28,7 +28,8 @@ code, imported, and only what the backend is differs. The routes built:
 * ``GET /home`` and ``GET /p/<id>``: the page (``page.py``), the viewer's ``index.html`` from the static site with
   ``<base href="/">``, as the local service serves it, under the page's own security headers: the account's home for a
   browser signed in (one signed in to none is sent to sign in, and back); a document's page for its owner, and for
-  anyone where it is shared; anything else one "nothing is here" page, the same for every id.
+  anyone where it is shared; anything else one "nothing is here" page, the same for every id;
+* ``/api/tasks``: a build of a model and the command's verbs on a document, each a task (``tasks``).
 
 The local families this service does not offer yet (``ABSENT``) answer 501, saying so; anything else is the local
 404. Every route but ``/api/server`` and the page asks who is asking (``who.Who``): 401 for no one, 403 for a
@@ -68,7 +69,7 @@ from cad._viewer.response import VERSION_HEADER
 from cad._viewer.home import picture_png
 from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
 
-from . import documents, event_socket, page
+from . import documents, event_socket, page, tasks
 from .auth.basics import origin_of
 from .limits import Limits
 from .mcp import McpServer
@@ -77,7 +78,6 @@ from .preferences import Preferences
 from .storage import LINK_SECONDS, Conflict, Missing, Store, TooLarge
 from .views import Views
 from .who import Asker, Who
-from .work import Work
 
 __all__ = ["ABSENT", "Facts", "HostedApp", "OWNER_ONLY", "ROUTES", "VISITOR"]
 
@@ -116,17 +116,20 @@ class HostedApp:
     """The route table (the module) over an account's documents (``store``), asking ``who`` who is asking."""
 
     def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None, views: Views | None = None,
-                 work: Work | None = None, limits: Limits | None = None, reports: Any = None) -> None:
+                 work: tasks.Tasks | None = None, limits: Limits | None = None, reports: Any = None) -> None:
         self.store, self.who, self.facts, self.auth = store, who, facts, auth
         self.limits, self.reports = limits, reports
         if auth is not None and limits is not None:
             auth.limits = limits
+        # The task mechanism (``tasks.py``), where the deployment has the CAD functions: /api/tasks and the MCP
+        # server's CAD tools are both its callers.
+        self.tasks = work
         self.preferences = Preferences(store, lambda: self.facts.release)
         # Where a document's file is answered with its bytes, not a link: the CAD app's page's reads (``tunnel.py``),
         # ``inline(response, account, listed)``.
         self.inline: Any = None
         # The MCP server at /mcp (``mcp.py``), where there is a views table: sign-in hands it its callers.
-        self.mcp = McpServer(self, views, work, secret=auth.origin_secret if auth is not None else None) \
+        self.mcp = McpServer(self, views, secret=auth.origin_secret if auth is not None else None) \
             if views is not None else None
         if self.mcp is not None and auth is not None:
             auth.serve_mcp = self._metered(self.mcp.serve)
@@ -184,6 +187,8 @@ class HostedApp:
             return self._document_routes(request, response, rest)
         if head == "events" and not rest:  # the event socket is the WebSocket API's (event_socket.py): no upgrade here
             return self._methods(request, {"GET": lambda: event_socket.not_upgraded(self._asker(request))})
+        if head == "tasks":  # builds and the command's verbs, as tasks (``tasks``)
+            return tasks.answer(self, request, response, rest)
         family = f"/api/{head}" if head != "look" else "/api/look/environment"
         if family in ABSENT:
             raise ApiError(501, f"{family} is not offered by the hosted service", _ABSENT_HINT)
@@ -196,12 +201,13 @@ class HostedApp:
             raise ApiError.method(request.method, request.path, tuple(routes))
         return answer()
 
-    def _asker(self, request) -> Asker:
-        """Who asks, with the scope the request needs: ``cad:build`` to change something, else ``cad:read``. 401 for
-        no one; 403 for a suspended account, and for a credential without that scope."""
-        return self._checked(request, self.who.ask(request))
+    def _asker(self, request, scope: str | None = None) -> Asker:
+        """Who asks, with the scope the request needs: ``scope`` where the route says it (a task's), else
+        ``cad:build`` to change something and ``cad:read`` to read. 401 for no one; 403 for a suspended account, and
+        for a credential without that scope."""
+        return self._checked(request, self.who.ask(request), scope)
 
-    def _checked(self, request, asker: Asker | None) -> Asker:
+    def _checked(self, request, asker: Asker | None, scope: str | None = None) -> Asker:
         """``_asker``'s gates, of the asker found already, and the account's requests counted: 429 past its
         limit."""
         if asker is None:
@@ -210,7 +216,7 @@ class HostedApp:
                            "<token>)", [("www-authenticate", "Bearer")])
         if asker.suspended is not None:
             raise ApiError(403, asker.suspended, "write to the address the line names")
-        scope = "cad:build" if request.method in CHANGING_METHODS else "cad:read"
+        scope = scope or ("cad:build" if request.method in CHANGING_METHODS else "cad:read")
         if scope not in asker.scopes:
             raise ApiError(403, f"this needs the {scope} scope, which this credential does not carry",
                            f"sign in again asking for {scope}, or use a token made with it")
@@ -389,9 +395,7 @@ class HostedApp:
         asker = self._asker(request)
         given = documents.checked_commit(documents.body(request))
         try:
-            record = self.store.commit(asker.account, given["files"], location=given["location"],
-                                       source=given["source"], expect=given["expect"], facts=given["facts"],
-                                       parameters=given["parameters"], shared=given["shared"], said=given["sizes"])
+            record = documents.commit(self.store, asker.account, given)
         except Missing as missing:
             raise ApiError(409, f"the account does not hold the bytes of {len(missing.shas)} of these files",
                            "upload them first: POST /api/uploads", code="missing", missing=missing.shas) from None

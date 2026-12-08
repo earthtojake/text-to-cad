@@ -5,19 +5,23 @@
 # function, its role, its log and the HTTP API in front of it; sign-in (its tables and what the function may do with
 # them); the event socket (a WebSocket API, its function, the connections it holds, and the publisher the change
 # feed's stream calls); the sweeper (an account's deletion and the sweep of the bytes no document names, a function
-# the API calls without waiting for it and a rule calls each hour); and CloudFront in front, the one address a person and a program reach: /api/events upgraded
-# goes to the WebSocket API, /api/*, the documents' pages /p/* and sign-in's paths to the API function, the rest to the
-# static site. Nothing here costs anything while nothing asks it: storage, on-demand tables, requests and the minutes
-# a socket is open are paid as they are used (the sweeper's hourly call, a moment when nothing is queued, is within
-# Lambda's free requests). Moderation (reports, takedowns, the operator's record, the topic a report is told by, the
-# operator's policy) and the limits (the HTTP API's throttling, the API function's reserved concurrency) cost nothing
-# either while nothing is reported or asked.
+# the API calls without waiting for it and a rule calls each hour); the CAD functions (the tasks table, the image's
+# repository and, once the stack is given an image, the two functions that run a build and a read, the network with no
+# way out that they run in, and the function that settles a task as its invocation ends); and CloudFront in front, the
+# one address a person and a program reach: /api/events upgraded goes to the WebSocket API, /api/*, the documents'
+# pages /p/* and sign-in's paths to the API function, the rest to the static site. Nothing here costs anything while
+# nothing asks it: storage, on-demand tables, requests, the seconds a function runs and the minutes a socket is open
+# are paid as they are used (the sweeper's hourly call, a moment when nothing is queued, is within Lambda's free
+# requests). Moderation (reports, takedowns, the operator's record, the topic a report is told by, the operator's
+# policy) and the limits (the HTTP API's throttling, the API function's reserved concurrency) cost nothing either
+# while nothing is reported or asked.
 #
-# A stack is made in two steps, because the function's package is kept in the stack's own bucket: with no CodeKey,
-# the bucket and the tables alone; then, the package uploaded to deploy/, everything. Later stages add their own
-# sections beside these, each behind its own parameter where it is optional: the network the CAD functions run in,
-# those functions, and a custom domain (CloudFront's aliases and certificate).
-# docs/design/hosted.md says what each is for.
+# A stack is made in two steps, because the function's package is kept in the stack's own bucket: first the bucket
+# alone (the deploy script cuts this file to it); then, the package uploaded to deploy/, everything (with no CodeKey,
+# the tables and the repository alone; the CAD functions where ImageUri names their image). A later stage adds a
+# custom domain (CloudFront's aliases and certificate) beside these, behind its own parameter. The deploy script
+# sends this file without its comments, through the bucket: it is larger than the 51,200 bytes CloudFormation takes
+# with a request. docs/design/hosted.md says what each part is for.
 
 AWSTemplateFormatVersion: "2010-09-09"
 Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
@@ -75,6 +79,23 @@ Parameters:
     Description: >-
       How old bytes no document names must be before the sweep takes them, and how long a deleted account's last
       trace is kept (cad_fun/sweeper.py): a day, so an upload in flight is never taken; a trial shortens it.
+  # --- the CAD functions' parameters ---
+  ImageUri:
+    Type: String
+    Default: ""
+    Description: >-
+      The CAD functions' image in the stack's repository, by its digest (<repository>@sha256:<digest>); empty, the
+      stack has no CAD functions (the repository is there to push the image to first).
+  BuildConcurrency:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: The most builds the stage runs at once, every account's together (the build function's reserved concurrency).
+  ReadConcurrency:
+    Type: Number
+    Default: 20
+    MinValue: 1
+    Description: The most reads the stage runs at once, every account's together (the read function's reserved concurrency).
 
 Conditions:
   HasCode: !Not [!Equals [!Ref CodeKey, ""]]
@@ -82,6 +103,7 @@ Conditions:
   HasMail: !And [!Condition HasCode, !Not [!Equals [!Ref MailFrom, ""]]]
   HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
   HasReportsTo: !And [!Condition HasCode, !Not [!Equals [!Ref ReportsTo, ""]]]
+  HasWork: !And [!Condition HasCode, !Not [!Equals [!Ref ImageUri, ""]]]  # the CAD functions
 
 Resources:
   # --- the bucket ----------------------------------------------------------------------------------------------------
@@ -339,6 +361,10 @@ Resources:
           MODERATION_TABLE: !Ref Moderation
           REPORTS_TOPIC: !Ref Reports
           STAGE: !Ref Stage
+          # The CAD functions (below): where the stack has none, the API offers no task and no CAD tool.
+          TASKS_TABLE: !Ref Tasks
+          BUILD_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-build", ""]
+          READ_FUNCTION: !If [HasWork, !Sub "cad-fun-${Stage}-read", ""]
 
   # The function's HTTP API, which CloudFront forwards to: every request, as payload 2.0, to the function, and its
   # answer back as the function gave it (a function's URL renames WWW-Authenticate, which an HTTP API keeps). Its own
@@ -375,7 +401,7 @@ Resources:
   HttpApiStage:
     Type: AWS::ApiGatewayV2::Stage
     Condition: HasCode
-    DependsOn: [ReportRoute, EmailRoute, EmailVerifyRoute, GithubRoute, GoogleRoute, RegisterRoute, DeviceRoute]
+    DependsOn: [ReportRoute, EmailRoute, EmailVerifyRoute, GithubRoute, GoogleRoute, RegisterRoute, DeviceRoute, TasksRoute]
     Properties:
       ApiId: !Ref HttpApi
       StageName: $default
@@ -391,6 +417,7 @@ Resources:
         "GET /signin/google": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
         "POST /oauth/register": {ThrottlingRateLimit: 1, ThrottlingBurstLimit: 5}
         "POST /oauth/device": {ThrottlingRateLimit: 2, ThrottlingBurstLimit: 10}
+        "POST /api/tasks": {ThrottlingRateLimit: 5, ThrottlingBurstLimit: 10}
 
   HttpApiInvoke:
     Type: AWS::Lambda::Permission
@@ -566,6 +593,10 @@ Resources:
     Type: AWS::ApiGatewayV2::Route
     Condition: HasCode
     Properties: {ApiId: !Ref HttpApi, RouteKey: POST /oauth/device, Target: !Sub "integrations/${HttpApiFunction}"}
+  TasksRoute:
+    Type: AWS::ApiGatewayV2::Route
+    Condition: HasCode
+    Properties: {ApiId: !Ref HttpApi, RouteKey: POST /api/tasks, Target: !Sub "integrations/${HttpApiFunction}"}
 
   # The operator's: the stack's outputs read; the moderation table; a document's change (the account's number, the
   # document, the change in its feed: Store.change's transaction); an account suspended or lifted; a document's files
@@ -608,7 +639,9 @@ Resources:
 
   # What the sweeper reads and deletes, and no more: the queue and an account's item (its lease, its tombstone);
   # an account's rows of every table, found by its key or index and deleted in batches; its identities, each where it
-  # still names it; its bytes (listed under accounts/, deleted); its sockets closed; and itself called again.
+  # still names it; its bytes (listed under accounts/, deleted); its sockets closed; and itself called again. Of an
+  # account's tasks (the CAD functions' section): its rows, each task still going marked to stop, and what they left
+  # under the temporary prefix.
   SweeperRole:
     Type: AWS::IAM::Role
     Condition: HasCode
@@ -641,6 +674,7 @@ Resources:
                   - !GetAtt OAuth.Arn
                   - !GetAtt Views.Arn
                   - !Sub "${Connections.Arn}/index/account"
+                  - !GetAtt Tasks.Arn
               - Effect: Allow
                 Action: dynamodb:GetItem  # a document the feed says changed, read again
                 Resource: !GetAtt Documents.Arn
@@ -654,16 +688,20 @@ Resources:
                   - !GetAtt OAuth.Arn
                   - !GetAtt Views.Arn
                   - !GetAtt Connections.Arn
+                  - !GetAtt Tasks.Arn
               - Effect: Allow
                 Action: dynamodb:DeleteItem
                 Resource: !GetAtt Identities.Arn
               - Effect: Allow
                 Action: s3:ListBucket
                 Resource: !GetAtt Bucket.Arn
-                Condition: {StringLike: {"s3:prefix": "accounts/*"}}
+                Condition: {StringLike: {"s3:prefix": ["accounts/*", "tmp/tasks/*"]}}
               - Effect: Allow
                 Action: s3:DeleteObject
                 Resource: !Sub "${Bucket.Arn}/accounts/*"
+              - Effect: Allow  # a deleted account's tasks: one still going marked to stop, what they left deleted
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
               - Effect: Allow
                 Action: execute-api:ManageConnections
                 Resource: !Sub "arn:${AWS::Partition}:execute-api:${AWS::Region}:${AWS::AccountId}:${EventsApi}/events/*/@connections/*"
@@ -702,6 +740,7 @@ Resources:
           CONNECTIONS_TABLE: !Ref Connections
           EVENTS_ENDPOINT: !Sub "https://${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/events"
           SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
+          TASKS_TABLE: !Ref Tasks
 
   # A call that fails is not tried again: the next hour's call takes up what is left.
   SweeperCalls:
@@ -1042,6 +1081,355 @@ Resources:
           return request;
         }
 
+  # --- the CAD functions ---------------------------------------------------------------------------------------------
+  # What runs a task (service/cad_fun/tasks.py): a build of a model from its code, and the command's verbs on a
+  # document. Two functions of one container image (Dockerfile), each isolated by tenant, the account: an instance
+  # serves one account for its whole life, so what one account's code leaves in an instance's memory or its /tmp no
+  # other account's invocation meets. An account's code can read what its function holds, so a CAD function holds
+  # nothing of the service's: its role writes its log and no more, and a task's files come and go by links the API
+  # signs for that task alone. Both run in a network with no route out: two private subnets whose one route table
+  # holds the gateway endpoint for S3 (which costs nothing) and nothing else -- no internet gateway, no NAT gateway,
+  # no interface endpoint -- so an account's code reaches this stack's bucket, by those links, and no other
+  # address. What a function left is settled by the service: as the task is read, and by the finish function, which
+  # Lambda sends each invocation's end to. Nothing here is provisioned: a function costs while it runs, the image
+  # what its bytes cost to keep.
+
+  # The image's repository: the deploy script pushes the image here, then names it to the stack by its digest.
+  Images:
+    Type: AWS::ECR::Repository
+    Properties:
+      RepositoryName: !Sub cad-fun-${Stage}
+      EmptyOnDelete: true
+      ImageScanningConfiguration: {ScanOnPush: false}
+      LifecyclePolicy:
+        LifecyclePolicyText: >-
+          {"rules": [{"rulePriority": 1, "description": "the last three images",
+          "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 3},
+          "action": {"type": "expire"}}]}
+      RepositoryPolicyText:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LambdaPullsTheImage
+            Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: [ecr:BatchGetImage, ecr:GetDownloadUrlForLayer]
+            Condition:
+              StringLike:
+                "aws:sourceArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+
+  # The tasks (service/cad_fun/tasks.py): (account, sk) -> a task (task:<id>), what an account runs now (run:<id>)
+  # and the build of a module going now (lock:<name>); each deleted at its expires.
+  Tasks:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: !Sub cad-fun-${Stage}-tasks
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: sk, AttributeType: S}
+      KeySchema:
+        - {AttributeName: account, KeyType: HASH}
+        - {AttributeName: sk, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  # What the service may do for a task beside the API's own (which commits what a task made, as it commits any
+  # document): ask either function to run one (by its name, which the API works out from its own), sign, read and
+  # clear what is under a task's prefix.
+  TasksPolicy:
+    Type: AWS::IAM::RolePolicy
+    Condition: HasCode
+    Properties:
+      RoleName: !Ref ApiRole
+      PolicyName: tasks
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:UpdateItem, dynamodb:DeleteItem, dynamodb:Query]
+            Resource: !GetAtt Tasks.Arn
+          - Effect: Allow
+            Action: lambda:InvokeFunction
+            Resource:
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-build"
+              - !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-read"
+          - Effect: Allow
+            Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+            Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+
+  # What settles a task as its invocation ends (cad_fun.tasks.finished): the API's own package and role, asked by
+  # Lambda alone, with each invocation's end. A task read meanwhile is settled by the API itself.
+  Finish:
+    Type: AWS::Lambda::Function
+    Condition: HasWork
+    DependsOn: TasksPolicy
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-finish
+      Description: cad-fun's tasks settled as their invocations end
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.tasks.finished
+      MemorySize: 1024
+      Timeout: 120
+      Role: !GetAtt ApiRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref ApiLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          TASKS_TABLE: !Ref Tasks
+          CODE_DIGEST: !Ref CodeDigest
+
+  # The network: no gateway to the internet and no NAT, so nothing in it has a route out; the gateway endpoint for
+  # S3 is its only way anywhere, let through to what a task's links name in this stack's bucket alone: the
+  # accounts' bytes read, a task's prefix read and written.
+  WorkNetwork:
+    Type: AWS::EC2::VPC
+    Condition: HasWork
+    Properties:
+      CidrBlock: 10.71.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}"}]
+
+  WorkSubnetA:
+    Type: AWS::EC2::Subnet
+    Condition: HasWork
+    Properties:
+      VpcId: !Ref WorkNetwork
+      CidrBlock: 10.71.0.0/20
+      AvailabilityZone: !Select [0, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}-a"}]
+
+  WorkSubnetB:
+    Type: AWS::EC2::Subnet
+    Condition: HasWork
+    Properties:
+      VpcId: !Ref WorkNetwork
+      CidrBlock: 10.71.16.0/20
+      AvailabilityZone: !Select [1, !GetAZs ""]
+      MapPublicIpOnLaunch: false
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}-b"}]
+
+  WorkRoutes:
+    Type: AWS::EC2::RouteTable
+    Condition: HasWork
+    Properties:
+      VpcId: !Ref WorkNetwork
+      Tags: [{Key: Name, Value: !Sub "cad-fun-${Stage}"}]
+
+  WorkRoutesA:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasWork
+    Properties: {SubnetId: !Ref WorkSubnetA, RouteTableId: !Ref WorkRoutes}
+
+  WorkRoutesB:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Condition: HasWork
+    Properties: {SubnetId: !Ref WorkSubnetB, RouteTableId: !Ref WorkRoutes}
+
+  WorkBucketEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Condition: HasWork
+    Properties:
+      VpcEndpointType: Gateway
+      VpcId: !Ref WorkNetwork
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.s3
+      RouteTableIds: [!Ref WorkRoutes]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:GetObject
+            Resource: [!Sub "${Bucket.Arn}/accounts/*/blobs/*", !Sub "${Bucket.Arn}/tmp/tasks/*"]
+          - Effect: Allow
+            Principal: "*"
+            Action: s3:PutObject
+            Resource: !Sub "${Bucket.Arn}/tmp/tasks/*"
+
+  WorkGroup:  # nothing comes in; what goes out is HTTPS, which only the endpoint carries anywhere
+    Type: AWS::EC2::SecurityGroup
+    Condition: HasWork
+    Properties:
+      GroupDescription: !Sub "cad-fun-${Stage}: the CAD functions"
+      VpcId: !Ref WorkNetwork
+      SecurityGroupEgress:
+        - {IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0}
+
+  BuildLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasWork
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-build
+      RetentionInDays: 14
+
+  ReadLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasWork
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-read
+      RetentionInDays: 14
+
+  # What a CAD function may do: write its own log, and no more. An account's code can read its function's
+  # credentials (it runs as the function's user), so there is nothing here for it to take: nothing of an account's,
+  # nothing of the service's. A role each, so neither writes the other's log.
+  BuildRole:
+    Type: AWS::IAM::Role
+    Condition: HasWork
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: log
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt BuildLog.Arn
+
+  ReadRole:
+    Type: AWS::IAM::Role
+    Condition: HasWork
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: log
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !GetAtt ReadLog.Arn
+
+  # What Lambda does in a function's name with its role, outside the function: hold its place in the network (an
+  # interface made in this stack's two subnets with its one security group, nowhere else; an interface deleted, which
+  # Lambda takes for every resource of the account's in the region and with no condition, or it refuses to make the
+  # function; EC2 answers a description only for every resource) and send each invocation's end to the finish
+  # function. The credentials a function itself holds are refused both: every request made with them carries the
+  # function they were given to (lambda:SourceFunctionArn), wherever it is made from, and Lambda's own carry none.
+  WorkPolicy:
+    Type: AWS::IAM::Policy
+    Condition: HasWork
+    Properties:
+      PolicyName: work
+      Roles: [!Ref BuildRole, !Ref ReadRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Action: ec2:CreateNetworkInterface
+            Resource:
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:network-interface/*"
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${WorkSubnetA}"
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:subnet/${WorkSubnetB}"
+              - !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:security-group/${WorkGroup.GroupId}"
+          - Effect: Allow
+            Action: [ec2:DeleteNetworkInterface, ec2:AssignPrivateIpAddresses, ec2:UnassignPrivateIpAddresses]
+            Resource: !Sub "arn:${AWS::Partition}:ec2:${AWS::Region}:${AWS::AccountId}:*/*"
+          - Effect: Allow
+            Action: [ec2:DescribeNetworkInterfaces, ec2:DescribeSubnets]
+            Resource: "*"
+          - Effect: Deny
+            Action: ["ec2:*", "lambda:*"]
+            Resource: "*"
+            Condition:
+              ArnLike:
+                "lambda:SourceFunctionArn": !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+          - Effect: Allow  # each invocation's end, which the finish function believes by the task's own word
+            Action: lambda:InvokeFunction
+            Resource: !GetAtt Finish.Arn
+
+  # A build: the most memory and time a function has. A read: a document opened and one verb run on it.
+  Build:
+    Type: AWS::Lambda::Function
+    Condition: HasWork
+    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB]
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-build
+      Description: cad-fun's builds, a model made from its code and committed as its document
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      ImageConfig: {Command: [cad_fun.work.function.build]}
+      Architectures: [x86_64]
+      MemorySize: 10240
+      Timeout: 900
+      EphemeralStorage: {Size: 2048}
+      ReservedConcurrentExecutions: !Ref BuildConcurrency
+      TenancyConfig: {TenantIsolationMode: PER_TENANT}
+      Role: !GetAtt BuildRole.Arn
+      VpcConfig:
+        SubnetIds: [!Ref WorkSubnetA, !Ref WorkSubnetB]
+        SecurityGroupIds: [!Ref WorkGroup]
+      LoggingConfig:
+        LogGroup: !Ref BuildLog
+
+  Read:
+    Type: AWS::Lambda::Function
+    Condition: HasWork
+    DependsOn: [WorkPolicy, WorkBucketEndpoint, WorkRoutesA, WorkRoutesB]
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-read
+      Description: cad-fun's reads, one verb of the command on one document
+      PackageType: Image
+      Code: {ImageUri: !Ref ImageUri}
+      ImageConfig: {Command: [cad_fun.work.function.read]}
+      Architectures: [x86_64]
+      MemorySize: 4096
+      Timeout: 300
+      EphemeralStorage: {Size: 2048}
+      ReservedConcurrentExecutions: !Ref ReadConcurrency
+      TenancyConfig: {TenantIsolationMode: PER_TENANT}
+      Role: !GetAtt ReadRole.Arn
+      VpcConfig:
+        SubnetIds: [!Ref WorkSubnetA, !Ref WorkSubnetB]
+        SecurityGroupIds: [!Ref WorkGroup]
+      LoggingConfig:
+        LogGroup: !Ref ReadLog
+
+  # A task is asked for once: an invocation that fails is not sent again, and one no instance takes within five
+  # minutes is dropped. However an invocation ends, Lambda says so to the finish function, which settles its task.
+  BuildInvocations:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasWork
+    Properties:
+      FunctionName: !Ref Build
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 300
+      DestinationConfig:
+        OnSuccess: {Destination: !GetAtt Finish.Arn}
+        OnFailure: {Destination: !GetAtt Finish.Arn}
+
+  ReadInvocations:
+    Type: AWS::Lambda::EventInvokeConfig
+    Condition: HasWork
+    Properties:
+      FunctionName: !Ref Read
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 0
+      MaximumEventAgeInSeconds: 300
+      DestinationConfig:
+        OnSuccess: {Destination: !GetAtt Finish.Arn}
+        OnFailure: {Destination: !GetAtt Finish.Arn}
+
   # --- CloudFront ----------------------------------------------------------------------------------------------------
   # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host),
   # and the address the viewer asked from, which sign-in's limits count by (the HTTP API sees CloudFront's); the
@@ -1366,6 +1754,17 @@ Outputs:
   SweeperFunction:
     Condition: HasCode
     Value: !Ref Sweeper
+  ImagesRepository:
+    Description: Where the CAD functions' image is pushed
+    Value: !GetAtt Images.RepositoryUri
+  TasksTable:
+    Value: !Ref Tasks
+  BuildFunction:
+    Condition: HasWork
+    Value: !Ref Build
+  ReadFunction:
+    Condition: HasWork
+    Value: !Ref Read
   ApiEndpoint:
     Condition: HasCode
     Description: The HTTP API's own address, which CloudFront forwards to

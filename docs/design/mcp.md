@@ -61,8 +61,8 @@ hosted alone), and each tool which server offers it: `cad_build`, `cad_list`, `c
 `cad_clone` locally alone (`catalog.LOCAL_ONLY`), for the remote's tools of the first three names are its own, no
 command's -- its `cad_build` builds code sent to it, its `cad_list` lists the account's files and its `cad_delete`
 deletes one of them (hosted.md) --, and a push and a clone move a document between a computer and the account, which
-only the computer's side does; each is left out of what the remote takes (`catalog.as_json`, which its package carries,
-made as it is packaged), and `tests/python/packages/cad/mcp/test_catalog.py` holds the catalogue to the parsers. Each tool's exchanges are data, `tests/mcp/verbs/<tool>.json` (a call,
+only the computer's side does; each is left out of what the remote takes (`catalog.listed("hosted")`: its package carries the catalogue's
+module itself, no copy), and `tests/python/packages/cad/mcp/test_catalog.py` holds the catalogue to the parsers. Each tool's exchanges are data, `tests/mcp/verbs/<tool>.json` (a call,
 then the structured content it answers, what changes from run to run masked, and the images beside it), which `cad mcp` answers over stdio and
 its command prints alike.
 

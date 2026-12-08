@@ -10,7 +10,8 @@ was asked) and queues it, due at once (``Accounts.begin_deletion``); from that m
 (sessions, personal tokens, grants and their access tokens: ``Accounts.standing``), no grant or token is made for it
 (``Provider.live``), and no change of its documents is written (every change's transaction is conditional on its
 item not saying ``deleting``: ``Store._number``). Each call then deletes what is left of it, in this order, each part
-read from where it is now and deleted in batches: its event sockets (closed, then their rows), its sessions, personal
+read from where it is now and deleted in batches: its tasks (each one still going asked to stop, then its rows and
+what it left under the temporary prefix: ``_tasks``), its event sockets (closed, then their rows), its sessions, personal
 tokens, grants and access tokens (the ``oauth`` table's items under ``account:<id>``), its views, its documents and
 their names, its feed, its bytes, and its identities and address (each where it still names this account: a
 sign-in of the same address may have made a new account meanwhile). Then its item is cut down to a tombstone (its id,
@@ -81,6 +82,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .storage import SWEEP_GRACE, SWEEP_QUEUE, Store, blobs_prefix, claim_key, error_code, item, plain
+from .tasks import CANCEL, ENDED, temporary_key
 
 __all__ = ["DELETE_BY", "LEASE_SECONDS", "LISTED", "Names", "SETTLE_SECONDS", "Sweeper", "TAIL_SECONDS", "handler"]
 
@@ -105,14 +107,15 @@ _GONE = ("GoneException", "NotFoundException")
 
 @dataclass(frozen=True)
 class Names:
-    """The tables beside the store's (its accounts, documents, feed and tokens): sign-in's, the MCP server's views and
-    the event socket's connections."""
+    """The tables beside the store's (its accounts, documents, feed and tokens): sign-in's, the MCP server's views,
+    the event socket's connections and the tasks ("" where a caller names none)."""
 
     identities: str
     sessions: str
     oauth: str
     views: str
     connections: str
+    tasks: str = ""
 
 
 class Sweeper:
@@ -228,7 +231,9 @@ class Sweeper:
             return "gone"
         if held.get("deleting") is None:
             return "kept"
+        last = self.clock() >= float(held["deleting"]) + max(self.grace, SETTLE_SECONDS)
         parts = (
+            lambda: self._tasks(account, deadline, last),
             lambda: self._emptied(self.names.connections, "account", account, ("connection",), deadline,
                                   index="account", each=self._close),
             lambda: self._emptied(self.names.sessions, "account", account, ("digest",), deadline, index="account"),
@@ -271,6 +276,37 @@ class Sweeper:
         except Exception as error:  # noqa: BLE001 -- a socket that closed already is what is wanted
             if error_code(error) not in _GONE:
                 raise
+
+    def _tasks(self, account: str, deadline: float, last: bool) -> bool:
+        """The account's tasks gone (``tasks.py``): each one that has not ended asked to stop (its ``cancel`` mark,
+        which the function running it reads within a second and kills what it started, and which one not yet begun
+        reads before it begins), every item of the account's in the tasks table deleted, and what its tasks left
+        under ``tmp/tasks/<account>/`` deleted: all but those marks, which a function may still have to read, until
+        the tombstone is due (``last``), when they go too. First of the parts: what runs is stopped before what it
+        reads is deleted."""
+        if not self.names.tasks:
+            return True
+        for page in self._pages(self.names.tasks, "account", account):
+            if self.clock() >= deadline - _MARGIN:
+                return False
+            for found in page:
+                if found["sk"].startswith("task:") and found.get("state") not in ENDED:
+                    self.s3.put_object(Bucket=self.bucket, Key=temporary_key(account, found["sk"][len("task:"):],
+                                                                             CANCEL),
+                                       Body=b"", ContentType="application/octet-stream")
+            self._delete_items(self.names.tasks, [{"account": account, "sk": found["sk"]} for found in page])
+        prefix, more = temporary_key(account, "", "")[:-1], {}
+        while True:
+            if self.clock() >= deadline - _MARGIN:
+                return False
+            page = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix, MaxKeys=1000, **more)
+            keys = [{"Key": each["Key"]} for each in page.get("Contents", [])
+                    if last or not each["Key"].endswith("/" + CANCEL)]
+            if keys:
+                self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
+            if not page.get("NextContinuationToken"):
+                return True
+            more = {"ContinuationToken": page["NextContinuationToken"]}
 
     def _documents(self, account: str, deadline: float) -> bool:
         """The account's documents and their names' claims deleted."""
@@ -533,7 +569,7 @@ def sweeper_of_environment(environ=os.environ) -> Sweeper:
     grace = float(environ.get("SWEEP_GRACE_SECONDS") or SWEEP_GRACE)
     store = Store(s3, dynamodb, environ["BUCKET"], tables, grace=grace)
     names = Names(environ["IDENTITIES_TABLE"], environ["SESSIONS_TABLE"], environ["OAUTH_TABLE"], environ["VIEWS_TABLE"],
-                  environ["CONNECTIONS_TABLE"])
+                  environ["CONNECTIONS_TABLE"], environ.get("TASKS_TABLE", ""))
     sockets = boto3.client("apigatewaymanagementapi", region_name=region, endpoint_url=environ["EVENTS_ENDPOINT"])
     function = boto3.client("lambda", region_name=region)
     name = environ.get("AWS_LAMBDA_FUNCTION_NAME", "")

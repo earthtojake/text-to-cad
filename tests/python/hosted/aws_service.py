@@ -92,8 +92,9 @@ class Service:
         self.limits = Limits(Table(self.dynamodb, AUTH.codes), self.clock)
         self.sns = FakeSns()
         self.reports = Reports(self.moderation, self.store.site_file, self.limits, notifier(self.sns, TOPIC), "test")
-        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views, work=work,
-                             limits=self.limits, reports=self.reports)
+        # ``work``: the task mechanism, or what makes it over this service's store (``aws_tasks.TaskService``).
+        self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views,
+                             work=work(self.store) if callable(work) else work, limits=self.limits, reports=self.reports)
         self.functions = FakeLambda()
         self.auth.start_deletion = deletion_of(self.functions, SWEEPER)
         self.sockets = FakeSockets()

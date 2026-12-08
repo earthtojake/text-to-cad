@@ -401,16 +401,20 @@ where those files ship, so these scripts are what produces them.
 
 `deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted/aws`): `package` builds its functions'
 package (the service and the modules of cad it imports, compiled for the functions' Python, a zip whose bytes are its
-contents'), `deploy --stage <stage>` (`staging`, `production`, or a trial's own name) makes or changes the stack
-`cad-fun-<stage>` from `apps/hosted/aws/template.yaml` (its `Origin` CloudFront's address unless `--origin` names one)
-and prints its addresses, `delete --stage <stage>` empties its bucket and deletes it (never production's); `secrets`,
-`token`, `session` and `seed`, run with boto3 (`uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...`),
-put sign-in's secrets in SSM from the environment (never printed), write a personal token of an email's account to a
-file, write a browser's session cookie to a file (any stage but production), and commit files as one document of an
-account, or as a document's next version (`--document`), through the service's storage; and the operator's
-commands, `reports` (`--show <id>`), `actions`, `takedown`, `restore`, `suspend` and `unsuspend`, each act recorded
-with the AWS identity that ran it (`apps/hosted/ABUSE.md`). `deploy --reports-to <address>` names where a new report
-is mailed. The AWS credentials and region are the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
+contents'), `image` builds the CAD functions' container image with docker (cad's wheel built around the native
+library by `release/wheel_contents.py`, then `apps/hosted/aws/Dockerfile`), `deploy --stage <stage>` (`staging`,
+`production`, or a trial's own name) makes or changes the stack `cad-fun-<stage>` from
+`apps/hosted/aws/template.yaml`, sent compact (its `Origin` CloudFront's address unless `--origin` names one; with
+`--image`, the image built, pushed, its functions deployed and warmed, which `warm --stage <stage>` does alone)
+and prints its addresses, `delete --stage <stage>` empties its bucket and image repository and deletes it (never
+production's); `secrets`, `token`, `session` and `seed`, run with boto3 (`uv run --no-project --with boto3
+scripts/deploy/hosted_aws.py ...`), put sign-in's secrets in SSM from the environment (never printed), write a
+personal token of an email's account to a file, write a browser's session cookie to a file (any stage but
+production), and commit files as one document of an account, or as a document's next version (`--document`), through
+the service's storage; and the operator's commands, `reports` (`--show <id>`), `actions`, `takedown`, `restore`,
+`suspend` and `unsuspend`, each act recorded with the AWS identity that ran it (`apps/hosted/ABUSE.md`). `deploy
+--reports-to <address>` names where a new report is mailed. The AWS credentials and
+region are the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
 package is tested by `tests/python/hosted/test_aws_package.py`.
 
 `git-hooks/pre-commit` — the body `.githooks/pre-commit` runs: `bundle.sh --check`
