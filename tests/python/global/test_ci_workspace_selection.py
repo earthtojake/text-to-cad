@@ -570,6 +570,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "scripts/test/test-installed.sh": jobs_on("packaging"),
             # The fea skill's own suite needs the kernel.
             "skills/fea/SKILL.md": jobs_on("skills"),
+            # The implicits skill's GSL is compiled by the omega extra's gsl, installed in the skills job.
+            "skills/implicits/SKILL.md": jobs_on("skills"),
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
@@ -586,6 +588,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                            ("library-reference", "cad/test_library_reference.py")):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")
+        implicits = route("skills/implicits/SKILL.md")
+        self.assertEqual(implicits["skills_policy"], "tests/python/global/test_omega_reference.py")
         # The floor is the release tier's alone: no change to the packages selects it.
         self.assertFalse(jobs_on("floor") & packages)
 

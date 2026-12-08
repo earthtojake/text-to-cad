@@ -94,6 +94,7 @@ NOTHING = select()
 HEAVY_POLICY = {
     "test_cli_stream_contract.py",          # the server's commands, run
     "test_viewer_renders_emitted_dxf.py",   # a DXF the library emits, through the kernel
+    "test_omega_reference.py",              # the implicits skill's GSL, through the omega extra's gsl
 }
 # Skill suites that need nothing installed: they read their skill's files.
 LIGHT_SKILL_TESTS = (
@@ -211,6 +212,8 @@ RULES: tuple[Rule, ...] = (
     Rule(("docs/install.md", "docs/migrations/**"), select(flags=["docs"])),
     Rule(("skills/**",), NOTHING),  # prose and scripts the light contracts and light suites read
     Rule(("skills/fea/**",), select(skills=[f"{SKILL_SUITES}/fea"])),
+    # The implicits skill's pages teach GSL: the installed gsl compiles every block of them.
+    Rule(("skills/implicits/**",), policy("test_omega_reference.py")),
     # The installer rehearsals (install-linux.yml, install-windows.yml, which test.yml calls): the
     # workflows and the installers. The server's commands they run are rehearsed with every
     # release, a full run.
