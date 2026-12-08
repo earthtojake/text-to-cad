@@ -13,6 +13,9 @@ Design physical products with AI.
 [![Join Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat&logo=discord&logoColor=white)](https://discord.gg/5FGB9DwJYU)
 [![Follow @earthtojake](https://img.shields.io/badge/Follow-%40earthtojake-000000?style=flat&logo=x)](https://x.com/earthtojake)
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=flat&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/earthtojake)
+[![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/earthtojake)
+
+<img src="apps/docs/public/screenshots/codex-w16-engine.webp" alt="text-to-cad's CAD app in Codex, showing a W16 engine assembly" width="800">
 
 </div>
 
