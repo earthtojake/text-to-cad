@@ -106,7 +106,8 @@
  * earlier keeps its key, and carries no cause.
  *
  * Schema 14 is schema 13 with `command`, which no schema before it sends: each `cad` command that ran, with the names
- * of the options it was given, where before only what a command built, exported or drew was counted.
+ * of the options it was given, where before only what a command built, exported or drew was counted. It also has one
+ * more format, a GSL model (`gsl`): an implicit field the CAD Viewer draws.
  */
 
 import { createHash } from 'node:crypto';
@@ -165,6 +166,7 @@ const CHUNK_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
 const KINDS = new Set(['step', 'stl', '3mf', 'glb', 'dxf', 'urdf', 'srdf', 'sdf']);
 const KINDS_6 = new Set([...KINDS, 'xbf']);
 const KINDS_8 = new Set([...KINDS_6, 'model', 'kicad_pcb', 'kicad_sch']);
+const KINDS_14 = new Set([...KINDS_8, 'gsl']);
 const VIAS = new Set(['script', 'command']);
 const FEATURES = new Set(['assembly', 'declared_mesh', 'kinematics', 'animation', 'drawing', 'quick_edit', 'blender']);
 // What a person used in a CAD view (`cad_server/analytics.py`: `CONTROLS`, the page's own in `@cad/ui`'s
@@ -685,8 +687,9 @@ const SCHEMAS = new Map([
     current: true, named: true, maxEvents: MAX_EVENTS_7, parts: true,
     snapshotFailures: SNAPSHOT_FAILURES_9, buildFailures: BUILD_FAILURES_10, toolFailures: FAILURES_10, causes: true,
     updateCauses: true }],
-  // Schema 13 with each `cad` command that ran, and the names of the options it was given.
-  [14, { fields: ['app', 'process', 'batch', 'at'], events: new Set([...NAMED_EVENTS, 'control', 'arrival', 'update', 'install', 'install_failure', 'command']), kinds: KINDS_8,
+  // Schema 13 with each `cad` command that ran, and the names of the options it was given; and a GSL model, an
+  // implicit field the page draws, as a format of its own.
+  [14, { fields: ['app', 'process', 'batch', 'at'], events: new Set([...NAMED_EVENTS, 'control', 'arrival', 'update', 'install', 'install_failure', 'command']), kinds: KINDS_14,
     origin: batch => ({ channel: null, app: matches(batch.app, APP, 'app'),
       legacy_channel: null, source: null, process: oneOf(batch.process, PROCESSES_6, 'process') }),
     current: true, named: true, maxEvents: MAX_EVENTS_7, parts: true,

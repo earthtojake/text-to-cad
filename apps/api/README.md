@@ -159,6 +159,8 @@ and which of its options were given, by their long names alone -- never a value,
 Its shapes are checked at both ends. A `command` in a batch of schema 13 or earlier is refused. Deploy this receiver
 before releasing a schema 14 sender, as for schema 13: a schema 13 receiver answers a schema 14 batch `503`, so a
 sender that reaches it first keeps its batches until then.
+Schema 14 also adds one format, `gsl`: a GSL model, an implicit (signed-distance) field the CAD Viewer draws by
+marching it. A shown, opened or counted `.gsl` uses `kind: gsl`.
 
 Each event of a batch becomes one PostHog event (`src/posthog.mjs`): `tool_used`, `tool_failed`,
 `view_used`, `files_shown`, `models_built`, `build_failed`, `snapshots_rendered`, `snapshot_failed`,
