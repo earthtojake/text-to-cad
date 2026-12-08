@@ -33,8 +33,9 @@ const field = (overrides = {}) => ({
   textures: [], bodies: [{ name: 'ball', index: 1 }], region: [-20, -20, -20, 20, 20, 20], ...overrides
 });
 
-// What the routes answer now, and what was asked of them.
+// What the routes answer now, and what was asked of them: each request, and the body of each Save.
 let served = { status: 200, body: field() };
+const saves = [];
 const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500px !important; }</style>';
 let server, browser;
 const requests = [];
@@ -49,6 +50,18 @@ before(async () => {
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') json(201, { id: 'ball', kind: 'gsl', api: '/api/v1/documents/gsl/ball' });
     else if (url.pathname.endsWith('/api/v1/documents/gsl/ball/field')) json(served.status, served.body);
+    else if (url.pathname.endsWith('/api/v1/documents/gsl/ball/parameters') && request.method === 'POST') {
+      // A Save: the file written at its values, and its next revision a field of them, as the server's route answers.
+      const chunks = [];
+      request.on('data', chunk => chunks.push(chunk));
+      request.on('end', () => {
+        const asked = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+        saves.push({ guard: request.headers['x-cad-viewer'] || '', ...asked });
+        const before = served.body.sliders[0].value;
+        served = { status: 200, body: field({ key: `k${saves.length + 1}`, sliders: [{ ...served.body.sliders[0], value: asked.values.r }] }) };
+        json(200, { revision: `ball-${served.body.key}`, written: [{ name: 'r', from: before, to: asked.values.r, file: 'ball.gsl' }] });
+      });
+    }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       const entry = { kind: 'gsl', file: '/models/ball.gsl', url: '/ball.gsl', hash: `ball-${served.body.key || 'none'}`, bytes: 80 };
       json(200, { documents: [{ entry, revision: entry.hash }] });
@@ -117,6 +130,15 @@ function drawnBox(image) {
   }
   return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, radius: (maxY - minY) / 2 };
 }
+// A condition the page reaches in its own time, asked again on each animation frame of the test's own (never a fixed sleep).
+async function waitFor(condition, what, timeoutMs = 15000) {
+  const until = Date.now() + timeoutMs;
+  for (;;) {
+    if (await condition()) return;
+    if (Date.now() > until) throw new Error(`timed out waiting: ${what}`);
+    await new Promise(resolve => setImmediate(resolve));
+  }
+}
 const pixel = (image, x, y) => { const at = (Math.round(y) * image.width + Math.round(x)) * 4; return [...image.data.subarray(at, at + 3)]; };
 
 test('a GSL model is drawn as its field, marched in the view, at the middle of the stage', async (t) => {
@@ -142,12 +164,45 @@ test('a GSL model is drawn as its field, marched in the view, at the middle of t
   assert.equal(requests.filter(request => request.endsWith('/field')).length, 1, 'the field is read once');
 });
 
-test('a ranged name is no control: the viewer shows a field at its values and changes none', async (t) => {
+// The view's panel, opened from its pill (the 800px view starts it collapsed), on its Params tab.
+async function openParameters(pane) {
+  await pane.locator('[data-navbar-panel="left"]').first().waitFor();
+  if (await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').count()) await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
+  const tab = pane.locator('[data-flat-panel]').getByRole('tab', { name: /^Params(, changed)?$/ });
+  if (await tab.count()) await tab.click();
+  return pane.locator('[data-parameter="r"]').getByRole('slider');
+}
+
+test('a ranged name is a slider of the Params tab: it moves the field at once, Reset puts it back, and Save writes the file', async (t) => {
   served = { status: 200, body: field() };
-  const { errors, pane } = await open(t);
+  saves.length = 0;
+  const { page, errors, pane } = await open(t);
   await ready(pane);
-  assert.equal(await pane.getByRole('slider').count(), 0);
-  assert.equal(await pane.getByRole('button', { name: 'Show panel' }).count(), 0);
+  const radius = async () => drawnBox(await capture(page)).radius;
+  const at = await radius();
+  const slider = await openParameters(pane);
+  assert.equal(await slider.getAttribute('aria-valuenow'), '6');
+  // To its far end: the ball is drawn at the new radius with no request, the field's uniform written.
+  const asked = requests.length;
+  await slider.focus();
+  await slider.press('End');
+  await page.waitForFunction(() => document.querySelector('[data-parameter="r"] [role="slider"]')?.getAttribute('aria-valuenow') === '18');
+  await waitFor(async () => (await radius()) > at * 2, 'the ball grows to the slider\'s radius');
+  assert.deepEqual(requests.slice(asked), [], 'a slider moved asks nothing of the server');
+  // Reset: the file's value, on the control and in the picture.
+  await pane.locator('[data-parameters-reset]').click();
+  await page.waitForFunction(() => document.querySelector('[data-parameter="r"] [role="slider"]')?.getAttribute('aria-valuenow') === '6');
+  await waitFor(async () => Math.abs((await radius()) - at) <= 2, 'the ball is back at the file\'s radius');
+  // Save: one guarded request of the name, the number and the bytes the field was read from; the field of the file's
+  // next revision is read and drawn at it, and the tab says Saved.
+  await slider.press('End');
+  await pane.locator('[data-parameters-save]:not([disabled])').click();
+  await pane.locator('[data-parameters-status]', { hasText: 'Saved' }).waitFor();
+  assert.deepEqual(saves, [{ guard: '1', values: { r: 18 }, expected: 'ball-k1' }]);
+  await waitFor(() => requests.filter(request => request.endsWith('/field')).length === 2, 'the field of the new revision is read');
+  assert.equal(await slider.getAttribute('aria-valuenow'), '18');
+  assert.equal(await pane.locator('[data-parameters-save]').isDisabled(), true, 'nothing left to save');
+  assert.ok((await radius()) > at * 2, 'drawn at the saved radius');
   assert.deepEqual(errors, []);
 });
 

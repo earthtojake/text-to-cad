@@ -72,6 +72,9 @@ test("what was saved from the page is one line for the agent, a parameter's save
   assert.equal(savedParametersNote([{ name: "wall", from: 2, to: 3, file: "a.py" }, { name: "wall", from: 3, to: 2, file: "a.py" }]), "");
   assert.equal(savedParametersNote([{ name: "wall", from: 2, to: 3, file: "a.py" }, { name: "wall", from: 4, to: 5 }]),
     "Saved from the viewer since your last edit: wall 2 -> 3 (a.py), wall 4 -> 5; the script holds these values and is built at them: read it again before you edit it, and keep them");
+  // A model file's own values (a GSL model's sliders): the file holds them, and nothing is built.
+  assert.equal(savedParametersNote([{ name: "r", from: 8, to: 10.5, file: "ball.gsl" }], { file: true }),
+    "Saved from the viewer since your last edit: r 8 -> 10.5 (ball.gsl); the file holds these values: read it again before you edit it, and keep them");
 });
 
 test("values on screen and not saved are one line for the agent, the script's value beside each", () => {
@@ -81,4 +84,5 @@ test("values on screen and not saved are one line for the agent, the script's va
   assert.equal(unsavedParametersNote(parameters, {}), "");
   assert.equal(unsavedParametersNote(parameters, { wall: 3.5, holes: 8 }),
     "Shown in the viewer, not saved: wall 2 -> 3.5 (bracket.py), holes 6 -> 8 (spec.py); the script still holds the first values; write the new ones only if asked");
+  assert.match(unsavedParametersNote(parameters, { wall: 3.5 }, { file: true }), /; the file still holds the first values;/);
 });

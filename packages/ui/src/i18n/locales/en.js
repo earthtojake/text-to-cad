@@ -744,6 +744,7 @@ export default {
   "parameters.error.not_a_number": "A value isn’t a valid number.",
   "parameters.error.out_of_range": "A value is out of range.",
   "parameters.error.script_changed": "Script changed. Run it again.",
+  "parameters.error.file_changed": "File changed. Save again.",
   "parameters.error.busy": "Still building. Try again soon.",
   "parameters.error.build_failed": "These values don’t build.",
   "parameters.error.preview_build_failed": "These values don’t build.",

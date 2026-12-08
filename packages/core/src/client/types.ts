@@ -204,6 +204,11 @@ export interface CadParametersPreview {
     seconds: number | null; memo: Record<string, number> | null } | null;
   superseded?: boolean;
 }
+/** What a GSL model's sliders saved answer: the file's sha256 now, and each value changed in it (`file`, its name). */
+export interface CadFieldParametersSaved {
+  revision: string;
+  written: { name: string; from: number; to: number; file: string }[];
+}
 /**
  * A save or a preview the engine refused, as `setModelParameters` and `previewModelParameters` raise it: the
  * engine's message, its `code` (`no_worker`, `unknown_parameter`, `not_writable`, `not_a_number`,
@@ -365,6 +370,14 @@ export interface CadWorkspaceService {
    * go. A host that cannot make it leaves it out, and its views show a value only once it is saved.
    */
   previewModelParameters?(id: string, values: Record<string, number>, options: CadRequestOptions & { page: string }): Promise<CadParametersPreview>;
+  /**
+   * `POST /api/v1/documents/gsl/<id>/parameters`: a GSL model's sliders, by name, each a finite number, written
+   * into the numbers of their assignments in the file, where its bytes are still `expected` (the sha256 its row
+   * gives, `hash`); the catalog is read again before it answers. A refusal rejects with a `CadParametersRefusal`
+   * (`file_changed`, `unknown_parameter`, `not_a_number`, `out_of_range`, `not_writable`). A host that cannot make
+   * it leaves it out, and its views move a model's sliders without a way to save them.
+   */
+  setFieldParameters?(file: string, values: Record<string, number>, options: CadRequestOptions & { expected: string }): Promise<CadFieldParametersSaved>;
   readonly resources: CadResourceProvider;
   createRenderSession(options?: { file?: string }): CadRenderSession;
   dispose(): void;

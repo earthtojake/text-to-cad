@@ -714,6 +714,7 @@ export default {
   "parameters.error.not_a_number": "数値として無効な値があります。",
   "parameters.error.out_of_range": "範囲外の値があります。",
   "parameters.error.script_changed": "スクリプトが変更されました。再実行してください。",
+  "parameters.error.file_changed": "ファイルが変更されました。もう一度保存してください。",
   "parameters.error.busy": "ビルド中です。少し待ってください。",
   "parameters.error.build_failed": "この値ではビルドできません。",
   "parameters.error.preview_build_failed": "この値ではビルドできません。",
