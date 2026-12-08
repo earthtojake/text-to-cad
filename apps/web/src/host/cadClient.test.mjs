@@ -4,7 +4,7 @@ import { createWebEngine } from './cadClient.js';
 
 test('the page asks its engine at the root, whichever document path it is at: its description, then its documents and its home', async () => {
   const calls = [];
-  const engine = createWebEngine({ document: { visibilityState: 'visible' }, EventSource: null,
+  const engine = createWebEngine({ document: { visibilityState: 'visible' }, WebSocket: null,
     fetch: async url => { calls.push(String(url)); return Response.json(String(url).startsWith('/api/server')
       ? { instance: 'a', capabilities: { pick: true } } : { place: 'recents', rows: [], recent: [], projects: [], revision: 'r' }); },
   });
@@ -17,35 +17,42 @@ test('the page asks its engine at the root, whichever document path it is at: it
   engine.dispose();
 });
 
-test("a document the page shows is followed through the tab's one stream, closed while the page is hidden and opened again when it is shown", async () => {
+test("a document the page shows is followed through the tab's one socket, closed while the page is hidden and opened again with its cursor when it is shown", async () => {
   const listeners = new Set();
   const page = { visibilityState: 'visible', addEventListener: (_name, listener) => listeners.add(listener),
     removeEventListener: (_name, listener) => listeners.delete(listener) };
-  const streams = [];
-  class Stream {
-    constructor(url) { this.url = url; this.closed = false; this.listeners = new Map(); streams.push(this); }
-    addEventListener(name, listener) { this.listeners.set(name, listener); }
-    close() { this.closed = true; this.readyState = 2; }
+  const sockets = [];
+  class Socket {
+    constructor(url) { this.url = url; this.closed = false; this.readyState = 0; this.sent = []; sockets.push(this); }
+    send(text) { this.sent.push(JSON.parse(text)); }
+    close() { this.closed = true; this.readyState = 3; }
   }
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-  const { client, dispose } = createWebEngine({ document: page, EventSource: Stream, fetch: async () => Response.json({ id, kind: 'step', name: 'a.step',
+  const { client, dispose } = createWebEngine({ document: page, WebSocket: Socket, fetch: async () => Response.json({ id, kind: 'step', name: 'a.step',
     version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }], exports: [] }) });
   const document = await client.documents.open(id);
   const heard = [];
   const stop = document.watch(change => heard.push(change));
   const settle = () => new Promise(resolve => setImmediate(resolve));
   await settle();
-  assert.deepEqual(streams.map(({ url, closed }) => [url, closed]), [[`/api/events?doc=${id}`, false]]);
-  streams[0].listeners.get('document')({ data: JSON.stringify({ id, version: 'd2', files: [] }) });
+  assert.equal(sockets.length, 1);
+  assert.match(sockets[0].url, /^ws:\/\/[^/]+\/api\/events$/u);
+  sockets[0].readyState = 1;
+  sockets[0].onopen();
+  assert.deepEqual(sockets[0].sent, [{ watch: { documents: [id], places: [] }, cursor: null }]);
+  sockets[0].onmessage({ data: JSON.stringify({ events: [{ event: 'document', data: { id, version: 'd2', files: [] } }], cursor: 'c1' }) });
   assert.deepEqual(heard, [{ type: 'version', version: 'd2', files: [] }]);
   page.visibilityState = 'hidden';
   for (const listener of listeners) listener();
   await settle();
-  assert.equal(streams[0].closed, true, 'a hidden page holds no connection');
+  assert.equal(sockets[0].closed, true, 'a hidden page holds no connection');
   page.visibilityState = 'visible';
   for (const listener of listeners) listener();
   await settle();
-  assert.deepEqual([streams.length, streams[1].closed], [2, false], 'shown again: a stream, whose first events are the state now');
+  assert.deepEqual([sockets.length, sockets[1].closed], [2, false], 'shown again: a socket');
+  sockets[1].readyState = 1;
+  sockets[1].onopen();
+  assert.deepEqual(sockets[1].sent, [{ watch: { documents: [id], places: [] }, cursor: 'c1' }], 'told what changed since');
   stop();
   dispose();
   assert.equal(listeners.size, 0);

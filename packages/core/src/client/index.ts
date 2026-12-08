@@ -3,6 +3,8 @@ export { createViewCoreAt, VIEW_CORE_PATH, VIEW_CORE_STALE, VIEW_CORE_STALE_EVEN
 export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS, meshConversion, READ_TIMEOUT_MS } from "./engineDocuments.js";
 export { createDerivedClient, createEngineDerived, DERIVED, readDerivedAnswer } from "./derivedClient.js";
 export { createEventStream, ENGINE_EVENTS, STREAM_RETRY_MS } from "./eventStream.js";
+export { createEventFeed } from "./eventFeed.js";
+export { createEventSocket, eventSocketUrl, KEEPALIVE_MS, SOCKET_RETRY_MS } from "./eventSocket.js";
 export { createFileCache, FILE_CACHE_BYTES } from "./fileCache.js";
 export { createWorkspace } from "./workspace.js";
 export { encodeBase64 } from "./base64.js";
