@@ -204,6 +204,8 @@ class Tasks:
                  new_id: Callable[[], str] = lambda: str(uuid.uuid4())) -> None:
         self.store, self.table, self.functions, self.invoke = store, Table(store.dynamodb, table), functions, invoke
         self.clock, self.sleep, self.new_id = clock, sleep, new_id
+        # Whether an account's wait may hold the API's instance (``limits.Limits.wait``, set by the app); None: any.
+        self.holds: Callable[[str], bool] | None = None
 
     # --- the record ----------------------------------------------------------------------------------------------
 
@@ -558,14 +560,18 @@ class Tasks:
         return task
 
     def wait(self, account: str, ident: str, seconds: float) -> dict[str, Any] | None:
-        """The account's task once it has ended, or as it is when ``seconds`` have passed (None for none)."""
+        """The account's task once it has ended, or as it is when ``seconds`` have passed (None for none); as it is
+        at once where a wait that would hold is past the waits' limits (``holds``)."""
         until = self.clock() + seconds
-        pause = 0.1
+        pause, first = 0.1, True
         while True:
             found = self.get(account, ident)
             left = until - self.clock()
             if found is None or found["state"] in ENDED or left <= 0:
                 return found
+            if first and self.holds is not None and not self.holds(account):
+                return found
+            first = False
             self.sleep(min(pause, left))
             pause = min(pause * 1.5, 0.5)
 

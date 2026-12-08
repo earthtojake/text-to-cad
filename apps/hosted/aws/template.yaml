@@ -72,6 +72,14 @@ Parameters:
     Default: 100
     MinValue: 1
     Description: The burst above ThrottleRate the HTTP API takes at once.
+  ApiConcurrency:
+    Type: Number
+    Default: 50
+    MinValue: 0
+    Description: >-
+      The API function's reserved concurrency: the most requests it answers at once, every caller's together, of
+      which the waits for a task's end hold 60% at most (cad_fun/limits.py); 0 reserves none, for an account whose
+      own concurrency is too small to reserve from (its waits are then counted as of 50).
   SweepGraceSeconds:
     Type: Number
     Default: 86400
@@ -104,6 +112,7 @@ Conditions:
   HasOriginSecret: !Not [!Equals [!Ref OriginSecret, ""]]
   HasReportsTo: !And [!Condition HasCode, !Not [!Equals [!Ref ReportsTo, ""]]]
   HasWork: !And [!Condition HasCode, !Not [!Equals [!Ref ImageUri, ""]]]  # the CAD functions
+  HasApiConcurrency: !Not [!Equals [!Ref ApiConcurrency, 0]]
 
 Resources:
   # --- the bucket ----------------------------------------------------------------------------------------------------
@@ -332,7 +341,8 @@ Resources:
       Timeout: 29
       # The most instances answering at once: what every caller together may cost, a second, is at most this many
       # functions' seconds (the moderation section's limits); the rest of the account's concurrency is the others'.
-      ReservedConcurrentExecutions: 50
+      # The function is told it too (API_CONCURRENCY), and keeps 40% of it from the waits for a task's end.
+      ReservedConcurrentExecutions: !If [HasApiConcurrency, !Ref ApiConcurrency, !Ref AWS::NoValue]
       Role: !GetAtt ApiRole.Arn
       Code:
         S3Bucket: !Ref Bucket
@@ -360,6 +370,7 @@ Resources:
           SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
           MODERATION_TABLE: !Ref Moderation
           REPORTS_TOPIC: !Ref Reports
+          API_CONCURRENCY: !Ref ApiConcurrency
           STAGE: !Ref Stage
           # The CAD functions (below): where the stack has none, the API offers no task and no CAD tool.
           TASKS_TABLE: !Ref Tasks

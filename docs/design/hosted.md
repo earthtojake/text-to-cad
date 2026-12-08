@@ -601,11 +601,12 @@ table (`cad_fun/limits.py`, `auth.store.count`: one conditional update a request
 
 | What | Limit | Where it came from |
 | --- | --- | --- |
-| The HTTP API, every route together | 50 requests a second, bursts of 100 (the stack's `ThrottleRate`, `ThrottleBurst`) | with the API function's 50 reserved instances (of the account's 400), what one stage may hold; well above a person's use and a few agents' |
+| The HTTP API, every route together | 50 requests a second, bursts of 100 (the stack's `ThrottleRate`, `ThrottleBurst`) | with the API function's 50 reserved instances (the stack's `ApiConcurrency`, of the account's 400), what one stage may hold; well above a person's use and a few agents' |
 | `POST /report`, `POST /oauth/register` | 1 a second, bursts of 5 | the cheapest to abuse: no account, a write each |
 | `POST /api/tasks` | 5 a second, bursts of 10 | each starts a CAD function; beside it the task mechanism's own, 6 tasks and 2 builds an account at once, and the CAD functions' reserved concurrency (`BuildConcurrency` 10, `ReadConcurrency` 20) |
 | `POST /signin/email`, `POST /signin/email/verify`, `GET /signin/github`, `GET /signin/google`, `POST /oauth/device` | 2 a second, bursts of 10 | no account; an email code or a device flow written each (the email code keeps its own counts by address) |
 | An account | 600 requests a minute, API and MCP server together | the service this one replaced |
+| A wait for a task's end (`?wait=`, `cad_wait`) that would hold | 6 begun in 20 seconds an account, 15 from everyone (30% of `ApiConcurrency`) | a wait holds an API instance up to 20 seconds, so waits hold 30 of the 50 at most (60%), and the rest answer every other request; a wait past either count is answered at once, as `wait=0` is |
 | A visitor's read of a shared document (its read, files and page) | 120 a minute by the client's address | the replaced service's public limit |
 | A client registration | 10 an hour by address | the replaced service's sign-ins: 10 |
 | A report | 5 an hour by address, 200 a day all together | a person reports a few things; 200 a day is past any honest day and bounds the table |
@@ -725,11 +726,12 @@ without the CAD functions offers none of this: the routes answer 501, and the to
 | `GET /api/tasks/<id>` | `{"id", "kind", "state", "created", "started", "ended", "timings", "result" \| "error"}`: `state` is `queued`, `running`, `done`, `failed` or `canceled`, its `result` or `error` there once it has ended |
 | `DELETE /api/tasks/<id>` | cancels it: one that waits is canceled at once, one that runs is asked to stop, which its function hears within a second and answers by killing what it started; `202 {"id", "state"}`, `409` for one that has ended |
 
-`POST` and `GET` take `?wait=<seconds>`, 20 at most (the API function's own time is 29), and hold the answer until
-the task ends or the wait runs out: a `POST` whose task ended in time answers `200` with the task as `GET` reads
-it, so a short task is one round trip. A verb that reads needs `cad:read`; a build, and an export that names a
-destination in the account, `cad:build`; a task is canceled by the scope that started it. A task is its account's:
-another's is a 404, as one that is not there. A task is kept a day.
+`POST` and `GET` take `?wait=<seconds>`, 20 at most (the API function's own time is 29), and hold the answer until the
+task ends or the wait runs out: a `POST` whose task ended in time answers `200` with the task as `GET` reads it, so a
+short task is one round trip. A wait holds an API instance, so the waits begun are counted (6 in 20 seconds an account,
+15 from everyone: **Limits**), and one past either is answered at once, as `wait=0` is. A verb that reads needs
+`cad:read`; a build, and an export that names a destination in the account, `cad:build`; a task is canceled by the scope
+that started it. A task is its account's: another's is a 404, as one that is not there. A task is kept a day.
 
 *A build's input* is one module: `name`, its file's name in the account (`robots/arm.py`); `code`, its text (a
 million characters at most), kept among the account's bytes before the task is written, so the task holds its digest

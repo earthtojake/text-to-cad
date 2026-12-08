@@ -23,7 +23,8 @@ from tests.python.hosted.test_aws_documents import GUARD, MESH, XBF, Api, sha
 from tests.python.support.paths import REPO_ROOT
 
 from cad_fun.limits import (ACCOUNT_A_MINUTE, NOTICES_A_DAY, REGISTRATIONS_AN_HOUR, REPORTS_AN_HOUR,  # noqa: E402
-                            REPORTS_A_DAY, VISITOR_A_MINUTE)
+                            REPORTS_A_DAY, VISITOR_A_MINUTE, WAIT_WINDOW, WAITS_HELD, WAITS_HELD_BY_ALL,
+                            waits_held_by_all)
 from cad_fun.moderation import HELD, REASONS, held_key  # noqa: E402
 from cad_fun.reports import MARKS, document_of  # noqa: E402
 
@@ -281,12 +282,81 @@ class Limits(unittest.TestCase):
         self.assertIn("ThrottlingRateLimit: !Ref ThrottleRate", stage)
         self.assertEqual(sorted(re.findall(r'"(\S+ \S+)": \{Throttling', stage)), sorted(
             re.findall(r"RouteKey: (\S+ \S+), Target", template)))
-        self.assertRegex(template, r"\n      ReservedConcurrentExecutions: \d+\n")
+        api = re.search(r"\n  Api:.*?\n  (?=\S)", template, re.S).group(0)
+        self.assertIn("ReservedConcurrentExecutions: !If [HasApiConcurrency, !Ref ApiConcurrency, !Ref AWS::NoValue]",
+                      api)
+        self.assertIn("API_CONCURRENCY: !Ref ApiConcurrency", api)  # one number: the waits are counted from it
+        self.assertRegex(template, r"\n  ApiConcurrency:\n    Type: Number\n    Default: 50\n")
         operator = re.search(r"\n  OperatorPolicy:.*?\n  (?=\S)", template, re.S).group(0)
         self.assertNotIn("*\"\n", operator.replace("/*\"", ""))
         self.assertNotIn("dynamodb:Scan", operator)
         self.assertNotIn("dynamodb:DeleteItem]\n            Resource: [!GetAtt Accounts", operator)
 
+
+
+class Waits(unittest.TestCase):
+    """A wait for a task's end holds an API instance: those begun in a window are counted, an account's and
+    everyone's, and one past either is answered at once."""
+
+    def setUp(self) -> None:
+        from tests.python.hosted.aws_tasks import TaskService
+        from tests.python.hosted.test_aws_tasks import BUILD
+
+        self.service = TaskService()
+        self.tokens, self.tasks = {}, {}
+        for name in ("alice", "bob", "carol"):
+            self.tokens[name] = self.service.token(self.service.account(name))
+            self.tasks[name] = self.service.started(self.tokens[name], BUILD)
+
+    def waited(self, name: str) -> tuple[dict, int]:
+        """``name``'s task read with ``?wait=20``: the read, and how long it held, in whole seconds. The next begins at
+        the same moment, as it would on another instance."""
+        at = self.service.clock.now
+        read = self.service.read(self.tokens[name], self.tasks[name], query={"wait": "20"})
+        held, self.service.clock.now = round(self.service.clock.now - at), at
+        return read, held
+
+    def test_the_counts_are_what_the_api_functions_instances_allow(self) -> None:
+        from cad_fun.tasks import MAX_WAIT
+
+        self.assertGreaterEqual(WAIT_WINDOW, MAX_WAIT)  # a wait outlasts no window: two windows' waits at most at once
+        self.assertEqual((WAITS_HELD, WAITS_HELD_BY_ALL, waits_held_by_all(0), waits_held_by_all(100)), (6, 15, 15, 30))
+        self.assertLessEqual(2 * WAITS_HELD_BY_ALL, 50 * 0.6)
+
+    def test_an_accounts_waits_past_its_count_are_answered_at_once_with_the_tasks_state(self) -> None:
+        for _ in range(WAITS_HELD):
+            read, held = self.waited("alice")
+            self.assertEqual((read["state"], held), ("queued", 20))
+        read, held = self.waited("alice")
+        self.assertEqual((read["state"], read["id"], held), ("queued", self.tasks["alice"], 0))
+        self.assertEqual(self.waited("bob")[1], 20)  # another account's
+        # A wait that would not hold counts nothing: wait=0, or a task already ended.
+        self.service.built(self.service.account("alice"), self.tasks["alice"])
+        self.assertEqual(self.waited("alice")[0]["state"], "done")
+        self.service.clock.now += WAIT_WINDOW
+        self.assertEqual(self.waited("bob")[1], 20)  # the next window's
+
+    def test_everyones_waits_past_their_count_are_answered_at_once(self) -> None:
+        for name in ("alice", "bob"):
+            for _ in range(WAITS_HELD):
+                self.assertEqual(self.waited(name)[1], 20)
+        for _ in range(WAITS_HELD_BY_ALL - 2 * WAITS_HELD):
+            self.assertEqual(self.waited("carol")[1], 20)
+        read, held = self.waited("carol")
+        self.assertEqual((read["state"], held), ("queued", 0))
+        # The MCP server's cad_wait is the same wait, and so is a task's POST with ?wait.
+        from tests.python.hosted.test_aws_mcp import Agent
+
+        at = self.service.clock.now
+        waited = Agent(self.service, self.service.account("carol")).tool("cad_wait", {"task": self.tasks["carol"]})
+        self.assertEqual(round(self.service.clock.now - at), 0)  # answered at once
+        self.assertFalse(waited.get("isError"), waited)
+        from tests.python.hosted.test_aws_tasks import BUILD
+
+        posted = self.service.post(self.tokens["carol"], {**BUILD, "name": "robots/leg.py"}, query={"wait": "20"})
+        self.assertEqual((posted["statusCode"], round(self.service.clock.now - at)), (202, 0))
+        self.service.clock.now += WAIT_WINDOW
+        self.assertEqual(self.waited("carol")[1], 20)
 
 
 class EveryStore(unittest.TestCase):

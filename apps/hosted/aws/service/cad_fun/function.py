@@ -16,19 +16,20 @@ cannot be, no viewer's address is taken. The secret itself goes no further than 
 with the answer, its cookie added to the answer's (``HostedApp.renewal``).
 
 The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
-``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``,
-``OAUTH_TABLE``; the MCP server's ``VIEWS_TABLE`` (``mcp.py``: without it, ``/mcp`` answers 501); the sweeper's
-``SWEEPER_FUNCTION`` (``sweeper.py``: an account's deletion is handed to it, without waiting for it; without it, its
-schedule finds the account queued) and ``SWEEP_GRACE_SECONDS`` (``storage.SWEEP_GRACE`` where it is not set); ``ORIGIN`` and
-``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets are under, read once an instance
-at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's
-package, which the service's facts name it by; the moderation table, ``MODERATION_TABLE`` (``moderation.py``:
-without it, no report is taken and no share is held to a takedown), the topic a report is told to the operator by,
-``REPORTS_TOPIC`` (``reports.py``: without it, none is told), and the ``STAGE`` the notice names. Every caller is
-held to the limits (``limits.py``), counted in the codes table. Its clients and route table are made once an instance, as it starts
-(``app_of_environment``). The task mechanism (``tasks.of_environment``: ``TASKS_TABLE``, ``BUILD_FUNCTION`` and
-``READ_FUNCTION``, which the stack sets where it has the CAD functions) is given where it is: without it
-``/api/tasks`` answers 501 and the MCP server lists no CAD tool.
+``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``, ``OAUTH_TABLE``;
+the MCP server's ``VIEWS_TABLE`` (``mcp.py``: without it, ``/mcp`` answers 501); the sweeper's ``SWEEPER_FUNCTION``
+(``sweeper.py``: an account's deletion is handed to it, without waiting for it; without it, its schedule finds the
+account queued) and ``SWEEP_GRACE_SECONDS`` (``storage.SWEEP_GRACE`` where it is not set); ``ORIGIN`` and ``MCP_ORIGIN``
+(empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets are under, read once an instance at their first
+need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's package, which the
+service's facts name it by; the moderation table, ``MODERATION_TABLE`` (``moderation.py``: without it, no report is
+taken and no share is held to a takedown), the topic a report is told to the operator by, ``REPORTS_TOPIC``
+(``reports.py``: without it, none is told), and the ``STAGE`` the notice names. Every caller is held to the limits
+(``limits.py``), counted in the codes table, its waits for a task's end by the function's reserved concurrency,
+``API_CONCURRENCY`` (the stack's ``ApiConcurrency``; 0 or unset, none reserved). Its clients and route table are made
+once an instance, as it starts (``app_of_environment``). The task mechanism (``tasks.of_environment``: ``TASKS_TABLE``,
+``BUILD_FUNCTION`` and ``READ_FUNCTION``, which the stack sets where it has the CAD functions) is given where it is:
+without it ``/api/tasks`` answers 501 and the MCP server lists no CAD tool.
 """
 
 from __future__ import annotations
@@ -157,7 +158,8 @@ def app_of_environment(environ=os.environ) -> HostedApp:
         auth.start_deletion = deletion_of(boto3.client("lambda", region_name=region), environ["SWEEPER_FUNCTION"])
     digest = environ.get("CODE_DIGEST") or "0" * 64
     views = Views(dynamodb, environ["VIEWS_TABLE"]) if environ.get("VIEWS_TABLE") else None
-    limits = Limits(Table(dynamodb, environ["CODES_TABLE"]))
+    limits = Limits(Table(dynamodb, environ["CODES_TABLE"]),
+                    concurrency=int(environ.get("API_CONCURRENCY") or 0))
     reports = None
     if environ.get("MODERATION_TABLE"):
         moderation = Moderation(dynamodb, environ["MODERATION_TABLE"], store)
