@@ -18,8 +18,8 @@ Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
 Parameters:
   Stage:
     Type: String
-    AllowedValues: [staging, production]
-    Description: Which stage this stack is; names its function and its log.
+    AllowedPattern: "[a-z][a-z0-9]{0,15}"
+    Description: Which stage this stack is (staging, production, or a trial's own name); names its functions and logs.
   CodeKey:
     Type: String
     Default: ""

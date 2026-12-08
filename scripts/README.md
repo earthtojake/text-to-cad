@@ -400,12 +400,14 @@ where those files ship, so these scripts are what produces them.
   `CONTRIBUTING.md` ("Test In Agent Apps"); tested with
   `install.py` by `tests/python/global/test_install_script.py`.
 
-`deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted/aws`): `package` builds its API function's
-package (the service and the modules of cad it imports, compiled for the function's Python, a zip whose bytes are its
-contents'), `deploy --stage staging|production` makes or changes the stack `cad-fun-<stage>` from
-`apps/hosted/aws/template.yaml` and prints its addresses, `delete --stage staging` empties its bucket and deletes it;
+`deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted/aws`): `package` builds its functions'
+package (the service and the modules of cad it imports, compiled for the functions' Python, a zip whose bytes are its
+contents'), `deploy --stage <stage>` (`staging`, `production`, or a trial's own name) makes or changes the stack
+`cad-fun-<stage>` from `apps/hosted/aws/template.yaml` and prints its addresses, `delete --stage <stage>` empties its
+bucket and deletes it (never production's);
 `token` and `seed`, run with boto3 (`uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...`), keep a bearer token for
-an account and commit files as one of its documents through the service's storage. The AWS credentials and region are
+an account and commit files as one of its documents, or as a document's next version (`--document`), through the
+service's storage. The AWS credentials and region are
 the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
 package is tested by `tests/python/hosted/test_aws_package.py`.
 

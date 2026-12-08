@@ -2,10 +2,10 @@
 """Package and deploy a stage of the hosted service on AWS (apps/hosted/aws), and the operator's few commands on it.
 
     scripts/deploy/hosted_aws.py package [--out DIR]
-    scripts/deploy/hosted_aws.py deploy --stage staging|production
+    scripts/deploy/hosted_aws.py deploy --stage S
     scripts/deploy/hosted_aws.py token --stage S --account ACCOUNT
-    scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT FILE...
-    scripts/deploy/hosted_aws.py delete --stage staging
+    scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
+    scripts/deploy/hosted_aws.py delete --stage S
 
 ``package`` builds the API function's package: the service (``apps/hosted/aws/service``) and the modules of cad it
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
@@ -13,11 +13,13 @@ written as a zip whose bytes depend on its contents alone; it is then imported w
 needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
 ``apps/hosted/aws/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
 bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. ``delete`` empties the stack's
-bucket and deletes the stack (staging only: production's tables refuse it).
+bucket and deletes the stack (never production's: its tables refuse it). A stage is ``staging``, ``production``, or a
+trial's own name, a stack of its own that is deleted when the trial is done.
 
 ``token`` and ``seed`` act as the operator, with boto3 (run them as ``uv run --no-project --with boto3 scripts/deploy/...``):
 ``token`` keeps a new bearer token for an account and prints it, once; ``seed`` commits files as one document of an
-account through the service's storage (the first file the document's own) and prints its id and link.
+account through the service's storage (the first file the document's own), a new one or, with ``--document``, the
+next version of the account's document of that id, and prints its id and link.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name.
@@ -29,6 +31,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import shutil
 import subprocess
@@ -206,14 +209,21 @@ def token(stage: str, account: str) -> None:
     print(made)
 
 
-def seed(stage: str, account: str, paths: list[str]) -> None:
+def seed(stage: str, account: str, paths: list[str], document: str | None = None) -> None:
     store, found = _store(stage)
     files = []
     for path in paths:
         files.append((Path(path).name, store.put_blob(account, Path(path).read_bytes())))
-    record = store.commit(account, files)
+    record = store.commit(account, files, document=document)
     print(json.dumps({"id": record["id"], "version": record["version"],
                       "link": f"{found.get('Address', '')}/p/{record['id']}"}, indent=2))
+
+
+def _stage(name: str) -> str:
+    """A stage's name: staging, production, or a trial's own (the template's ``Stage``)."""
+    if not re.fullmatch(r"[a-z][a-z0-9]{0,15}", name):
+        raise argparse.ArgumentTypeError(f"{name!r} is no stage's name: a lower-case letter, then up to 15 letters and digits")
+    return name
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -225,12 +235,13 @@ def main(argv: list[str] | None = None) -> int:
     for name, text in (("deploy", "package, then make or change the stage's stack"),
                        ("delete", "empty the stage's bucket and delete its stack (not production)"),
                        ("token", "keep a new bearer token for an account and print it once"),
-                       ("seed", "commit files as one document of an account")):
+                       ("seed", "commit files as one document of an account, or as its next version")):
         command = commands.add_parser(name, help=text)
-        command.add_argument("--stage", required=True, choices=("staging", "production"))
+        command.add_argument("--stage", required=True, type=_stage, metavar="STAGE")
         if name in ("token", "seed"):
             command.add_argument("--account", required=True)
         if name == "seed":
+            command.add_argument("--document", help="the account's document these files are the next version of")
             command.add_argument("files", nargs="+")
     arguments = parser.parse_args(argv)
     if arguments.command == "package":
@@ -243,7 +254,7 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "token":
         token(arguments.stage, arguments.account)
     else:
-        seed(arguments.stage, arguments.account, arguments.files)
+        seed(arguments.stage, arguments.account, arguments.files, arguments.document)
     return 0
 
 
