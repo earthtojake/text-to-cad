@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -585,7 +586,8 @@ class TemplateTest(unittest.TestCase):
         self.assertIn("AllowedMethods: [GET, HEAD, PUT]", resource("Bucket"))
 
 
-@unittest.skipUnless(LINUX and _libcad.library() is not None, "this checkout has no native library")
+@unittest.skipUnless(LINUX and _libcad.library() is not None and importlib.util.find_spec("numpy"),
+                     "this checkout has no native library, or this Python no numpy for the reader")
 class RealTest(unittest.TestCase):
     """The functions' own program, run for real on a model of the engine's fixtures."""
 
@@ -609,7 +611,7 @@ class RealTest(unittest.TestCase):
             ran = subprocess.run([sys.executable, program.__file__, "plate.xbf", json.dumps(asked)],
                                  cwd=root / "work", env=environment, capture_output=True, text=True, timeout=300)
             said = json.loads(ran.stdout.strip().splitlines()[-1])
-            self.assertEqual((ran.returncode, said["ok"]), (0, True), ran.stderr[-2000:])
+            self.assertEqual((ran.returncode, said["ok"]), (0, True), f"{said} {ran.stderr[-2000:]}")
             return said
 
         def left(what: str) -> dict[tuple[str, str], bytes]:

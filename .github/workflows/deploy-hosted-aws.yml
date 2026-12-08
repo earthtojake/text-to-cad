@@ -1,8 +1,8 @@
 name: Deploy Hosted (AWS)
 
 # Deploys the hosted service on AWS (apps/hosted/aws) as the stack cad-fun-<stage>: its function's package built and
-# uploaded, then the stack made or changed from apps/hosted/aws/template.yaml (scripts/deploy/hosted_aws.py), then its
-# address asked what it is. A dispatch deploys the ref it runs on (from the default branch's copy of this file); a
+# uploaded, the CAD functions' image built around the native library linked here and pushed, then the stack made or
+# changed from apps/hosted/aws/template.yaml (scripts/deploy/hosted_aws.py), then its address asked what it is. A dispatch deploys the ref it runs on (from the default branch's copy of this file); a
 # push to deploy/hosted-aws-staging or deploy/hosted-aws-production deploys the commit pushed. Nothing else starts it.
 #
 # No AWS key is stored: the job takes the role its GitHub environment (hosted-aws-staging, hosted-aws-production)
@@ -43,9 +43,9 @@ jobs:
     name: Deploy Hosted on AWS (${{ inputs.environment || github.ref_name }})
     runs-on: ubuntu-latest
     environment: hosted-aws-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
-    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour; the view core's module, built
-    # where the cache holds no OCCT for it, up to 70 minutes more.
-    timeout-minutes: 120
+    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour; the native library, linked
+    # where the cache holds no OCCT for it, up to 45 minutes more, and the view core's module up to 70.
+    timeout-minutes: 180
 
     steps:
       - name: Check the deploy's settings
@@ -71,26 +71,24 @@ jobs:
         timeout-minutes: 5
         uses: astral-sh/setup-uv@v10.4.0
 
-      # The service's own tests: its storage, routes, event socket and package, with the standard library and cad's source alone.
+      # The service's own tests: its storage, routes, event socket, tasks, what a page draws and package, with the
+      # standard library and cad's source alone.
       - name: Test the service
         timeout-minutes: 10
         env:
           PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/packages/cad/src
-        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_events tests.python.hosted.test_aws_package
+        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_events tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_pieces tests.python.hosted.test_aws_package
 
-      - name: Take the deploy's role
-        timeout-minutes: 5
-        uses: aws-actions/configure-aws-credentials@v5
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Deploy
-        timeout-minutes: 30
-        run: python3 scripts/deploy/hosted_aws.py deploy --stage "$TARGET"
+      # The native library the CAD functions' image holds, in cad's wheel: linked for Linux x86_64 as the published
+      # wheels' is (manylinux_2_28), OCCT from the cache its pins key, built when the cache has none. Before the
+      # role is taken: its session is an hour.
+      - name: Link the native library
+        timeout-minutes: 60
+        uses: ./.github/actions/libcad-native
 
       # The static site (apps/hosted/aws/site.mjs): the front pages, rendered from the docs site's components and the
-      # service's own texts; the viewer's page and its files; the CAD app's page the MCP server mounts.
+      # service's own texts; the viewer's page and its files; the CAD app's page the MCP server mounts. Built before
+      # the role is taken too, and put once the stack is deployed.
       - name: Set up the site's dependencies
         timeout-minutes: 10
         uses: ./.github/actions/setup-deps
@@ -118,6 +116,19 @@ jobs:
       - name: Build the CAD app's page
         timeout-minutes: 15
         run: npm run build -w @cad/mcp
+
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      # The stack, with the CAD functions: their image built here (docker), pushed to the stack's repository and
+      # named to the stack by its digest; each function is then asked to warm up, which builds a model in it.
+      - name: Deploy
+        timeout-minutes: 45
+        run: python3 scripts/deploy/hosted_aws.py deploy --stage "$TARGET" --image
 
       - name: Put the static site
         timeout-minutes: 10

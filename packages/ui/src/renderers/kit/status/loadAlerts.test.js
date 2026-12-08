@@ -61,7 +61,7 @@ test("a model on a service that draws none says so plainly: nothing failed, noth
   const error = Object.assign(new Error("/api/derived is not offered by the hosted service"), { code: "derived-not-offered", status: 501 });
   const plain = documentAlert({ value: null, failure: { error, version: "" } }, { name: "plate.xbf" });
   assert.equal(plain.title, "This model isn’t drawn here yet");
-  assert.equal(plain.message, "This service keeps the model’s files, and doesn’t draw models yet.");
+  assert.equal(plain.message, "This service keeps the model’s files, and hasn’t drawn this model yet.");
   assert.deepEqual([plain.severity, plain.reportable, plain.reload], ["warning", false, false]);
 });
 

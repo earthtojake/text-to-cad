@@ -89,6 +89,9 @@ Resources:
                   - s3:PutEncryptionConfiguration
                   - s3:PutLifecycleConfiguration
                   - s3:ListBucket
+                  - s3:TagResource  # the stack's tags, which CloudFormation makes the bucket with
+                  - s3:UntagResource
+                  - s3:ListTagsForResource
                 Resource: !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*"
               - Sid: ThePackagesAndTheSite
                 Effect: Allow
@@ -149,6 +152,7 @@ Resources:
                   - lambda:DeleteEventSourceMapping
                   - lambda:GetEventSourceMapping
                   - lambda:ListEventSourceMappings
+                  - lambda:ListTags
                   - lambda:TagResource
                   - lambda:UntagResource
                 Resource: "*"
@@ -212,6 +216,12 @@ Resources:
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
                   - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
               # The reports' topic and its mail subscription, and the operator's managed policy (ABUSE.md).
+              # An account's first API has API Gateway make its own service's role: that one role, for that service.
+              - Sid: TheApisOwnRole
+                Effect: Allow
+                Action: iam:CreateServiceLinkedRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/aws-service-role/ops.apigateway.amazonaws.com/AWSServiceRoleForAPIGateway"
+                Condition: {StringEquals: {"iam:AWSServiceName": ops.apigateway.amazonaws.com}}
               - Sid: TheReportsTopic
                 Effect: Allow
                 Action: [sns:CreateTopic, sns:DeleteTopic, sns:GetTopicAttributes, sns:SetTopicAttributes, sns:Subscribe,
