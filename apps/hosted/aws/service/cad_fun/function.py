@@ -17,7 +17,9 @@ with the answer, its cookie added to the answer's (``HostedApp.renewal``).
 
 The deployment is the environment's (the stack sets it): ``BUCKET``; ``ACCOUNTS_TABLE``, ``DOCUMENTS_TABLE``,
 ``FEED_TABLE``, ``TOKENS_TABLE``; sign-in's ``IDENTITIES_TABLE``, ``SESSIONS_TABLE``, ``CODES_TABLE``,
-``OAUTH_TABLE``; the MCP server's ``VIEWS_TABLE`` (``mcp.py``: without it, ``/mcp`` answers 501); ``ORIGIN`` and
+``OAUTH_TABLE``; the MCP server's ``VIEWS_TABLE`` (``mcp.py``: without it, ``/mcp`` answers 501); the sweeper's
+``SWEEPER_FUNCTION`` (``sweeper.py``: an account's deletion is handed to it, without waiting for it; without it, its
+schedule finds the account queued) and ``SWEEP_GRACE_SECONDS`` (``storage.SWEEP_GRACE`` where it is not set); ``ORIGIN`` and
 ``MCP_ORIGIN`` (empty, the request's own), ``SECRETS_PATH`` (the SSM path its secrets are under, read once an instance
 at their first need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's
 package, which the service's facts name it by. Its clients and route table are made once an instance, as it starts
@@ -29,6 +31,7 @@ from __future__ import annotations
 
 import base64
 import hmac
+import json
 import os
 import sys
 import traceback
@@ -43,10 +46,10 @@ from .app import Facts, HostedApp
 from .auth.routes import Auth
 from .auth.settings import Fetcher, Settings, SesMailer, origins_of, secrets_of, settings_of
 from .auth.store import AuthTables
-from .storage import Store, Tables
+from .storage import SWEEP_GRACE, Store, Tables
 from .views import Views
 
-__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "handler", "request_of"]
+__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "deletion_of", "handler", "request_of"]
 
 # The header CloudFront adds to every request it forwards, the stage's origin secret its value.
 ORIGIN_SECRET = "x-cad-origin-secret"
@@ -133,7 +136,8 @@ def app_of_environment(environ=os.environ) -> HostedApp:
                       config=Config(signature_version="s3v4", s3={"addressing_style": "virtual"}))
     dynamodb = boto3.client("dynamodb", region_name=region)
     tables = Tables(environ["ACCOUNTS_TABLE"], environ["DOCUMENTS_TABLE"], environ["FEED_TABLE"], environ["TOKENS_TABLE"])
-    store = Store(s3, dynamodb, environ["BUCKET"], tables)
+    store = Store(s3, dynamodb, environ["BUCKET"], tables,
+                  grace=float(environ.get("SWEEP_GRACE_SECONDS") or SWEEP_GRACE))
     sender = environ.get("MAIL_FROM", "")
     auth = Auth(dynamodb=dynamodb, tables=tables, store=store,
                 auth=AuthTables(environ["IDENTITIES_TABLE"], environ["SESSIONS_TABLE"], environ["CODES_TABLE"],
@@ -141,10 +145,22 @@ def app_of_environment(environ=os.environ) -> HostedApp:
                 settings=_settings(environ, lambda: boto3.client("ssm", region_name=region)),
                 mailer=SesMailer(boto3.client("sesv2", region_name=region), sender) if sender else None,
                 http=Fetcher(), origins=origins_of(environ))
+    if environ.get("SWEEPER_FUNCTION"):
+        auth.start_deletion = deletion_of(boto3.client("lambda", region_name=region), environ["SWEEPER_FUNCTION"])
     digest = environ.get("CODE_DIGEST") or "0" * 64
     views = Views(dynamodb, environ["VIEWS_TABLE"]) if environ.get("VIEWS_TABLE") else None
     return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
                      views=views)
+
+
+def deletion_of(function: Any, name: str) -> Callable[[str], None]:
+    """What starts an account's deletion: the sweeper function ``name`` called with it, without waiting for it."""
+
+    def start(account: str) -> None:
+        function.invoke(FunctionName=name, InvocationType="Event",
+                        Payload=json.dumps({"delete": account}).encode("utf-8"))
+
+    return start
 
 
 def _settings(environ, ssm_of):

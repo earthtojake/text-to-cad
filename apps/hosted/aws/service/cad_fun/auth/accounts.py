@@ -4,8 +4,14 @@ that account; otherwise it makes a new account: anyone may make one.
 
 An account is the ``accounts`` table's item (``id``, 22 random characters): its ``email``, ``name``, ``created``, the
 providers it signs in with (``identities``, in the order they were first used), the keys of its identities' items
-(``keys``, which deleting it deletes), and ``suspended`` (the operator's line) where an operator suspended it. ``identities`` holds an identity's account (``identity:<provider>:<subject>``)
-and an address's (``address:<email>``): an address is one account's.
+(``keys``, which deleting it deletes), and ``suspended`` (the operator's line) where an operator suspended it.
+``identities`` holds an identity's account (``identity:<provider>:<subject>``) and an address's (``address:<email>``):
+an address is one account's.
+
+An account asked to be deleted (``begin_deletion``) says when (``deleting``) and is queued for the sweeper, which
+deletes everything of it (``sweeper.py``). From that moment it is no account: no credential of it is taken, and a
+sign-in of its identity or its address makes a new account, as after it is gone (``sign_in``: the old one's identity
+items are re-pointed under a condition the deletion respects).
 """
 
 from __future__ import annotations
@@ -16,7 +22,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from ..storage import item
+from ..storage import SWEEP_QUEUE, item
 from .basics import new_id, stamp
 from .store import Table
 
@@ -61,9 +67,36 @@ class Accounts:
         self.clock = clock
 
     def account(self, account: str) -> dict[str, Any] | None:
-        """The account's item, or None where there is none (or it was deleted)."""
+        """The account's item, or None where there is none (or it was deleted, or is being deleted)."""
         found = self.accounts.get(id=account)
-        return found if found and found.get("email") else None
+        return found if found and found.get("email") and found.get("deleting") is None else None
+
+    def standing(self, account: str) -> str | None:
+        """How a credential of the account is taken: None for none (the account is being deleted: its item says so
+        until its last trace is gone, after every credential of it), "" for one in good standing, else the line a
+        suspended account is told."""
+        found = self.accounts.get(id=account) or {}
+        if found.get("deleting") is not None:
+            return None
+        return suspended_line(found.get("suspended_reason")) if found.get("suspended") else ""
+
+    def withheld(self, account: str) -> bool:
+        """Whether what the account shares is refused its visitors: it is suspended, or being deleted."""
+        return self.standing(account) != ""
+
+    def live(self, account: str) -> bool:
+        """Whether the account may be given a grant or a token: it is not being deleted."""
+        return self.standing(account) is not None
+
+    def begin_deletion(self, account: str) -> bool:
+        """Mark the account as being deleted, from now (no credential of it is taken), and queue it for the sweeper
+        at once: False where it is none, or was being deleted already."""
+        now = self.clock()
+        return self.accounts.update(
+            {"id": account}, "SET #deleting = :now, #queue = :queue, #due = :now",
+            {"#deleting": "deleting", "#queue": "sweep_queue", "#due": "sweep_due", "#email": "email"},
+            {":now": now, ":queue": SWEEP_QUEUE},
+            condition="attribute_exists(#email) AND attribute_not_exists(#deleting)") is not None
 
     def suspension(self, account: str) -> str | None:
         """The line a suspended account is told; None for one that is not suspended."""
@@ -123,14 +156,3 @@ class Accounts:
                 if getattr(error, "response", {}).get("Error", {}).get("Code") != "TransactionCanceledException":
                     raise
         raise RuntimeError(f"the account of {email} could not be made")
-
-    def forget(self, account: str) -> str | None:
-        """Deletes the account's item, its address's and its identities': the address it had, or None for no
-        account. Its sessions sign in no one once it is gone."""
-        found = self.account(account)
-        if not found:
-            return None
-        for key in [*(found.get("keys") or []), f"address:{found['email']}"]:
-            self.identities.delete({"id": key}, "#account = :account", {"#account": "account"}, {":account": account})
-        self.accounts.delete({"id": account})
-        return found["email"]

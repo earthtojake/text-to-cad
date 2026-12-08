@@ -112,8 +112,10 @@ class Devices:
             if soon:
                 return 400, _error("slow_down", f"Ask at most every {flow['interval'] + _SLOWER_SECONDS} seconds.")
             return 400, _error("authorization_pending", "The sign-in waits for its person.")
-        # Allowed: the flow answers once, with tokens made now.
+        # Allowed: the flow answers once, with tokens made now (none for an account deleted since it was allowed).
         self.kv.delete(f"device:{digest}")
+        if not self.provider.live(flow["account"]):
+            return 400, _error("access_denied", "The account no longer exists: sign in again.")
         return 200, self.provider.issue(site, CLI, flow["account"], flow["scope"], site.api_resource,
                                         {"via": "device"})
 

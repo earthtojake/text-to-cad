@@ -22,11 +22,12 @@ service/cad_fun/            # the API function's code (the package the function 
   events.py                 # what changed of what a reader names since its cursor, from the account's feed
   event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds
   publisher.py              # the feed's stream: each change said to the account's sockets that watch it
+  sweeper.py                # an account's deletion in the background, and the sweep of bytes no document names
 template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the functions, the APIs, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
 
-Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, the providers and the
+Its tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, Lambda, the providers and the
 WebSocket API's management client written for them (`tests/python/hosted/aws_fakes.py`: the calls the service makes,
 as boto3's low-level clients take them), with the standard library and cad's source alone;
 `scripts/test/test-hosted.sh` runs them (CI's `hosted` job), or alone:
@@ -34,7 +35,7 @@ as boto3's low-level clients take them), with the standard library and cad's sou
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
   tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_events \
-  tests.python.hosted.test_aws_package
+  tests.python.hosted.test_aws_sweep tests.python.hosted.test_aws_package
 ```
 
 No test reaches AWS.
@@ -46,6 +47,7 @@ No test reaches AWS.
 ```bash
 scripts/deploy/hosted_aws.py package                     # tmp/hosted-aws/function.zip, and its SHA-256
 scripts/deploy/hosted_aws.py deploy --stage staging      # the stack cad-fun-staging, made or changed; its addresses
+scripts/deploy/hosted_aws.py deploy --stage trial --sweep-grace 120   # a trial's sweep: unnamed bytes go at 2 minutes
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
 CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
 $operator token --stage staging --email me@example.com --out tmp/token    # a personal token, written to the file

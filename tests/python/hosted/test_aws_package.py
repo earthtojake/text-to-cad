@@ -127,7 +127,7 @@ class PackageTest(unittest.TestCase):
                               "cad_fun/publisher.py", "cad_fun/documents.py", "cad_fun/preferences.py",
                               "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py", "cad_fun/mcp.py", "cad_fun/views.py", "cad_fun/tunnel.py",
-                              "cad_fun/work.py", "cad_fun/catalogue.json"}, names)
+                              "cad_fun/work.py", "cad_fun/catalogue.json", "cad_fun/sweeper.py"}, names)
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
         self.assertLess(self.zip.stat().st_size, 2 * 2**20)
@@ -173,7 +173,8 @@ class TemplateTest(unittest.TestCase):
                 if TABLES[name].get("stream"):  # the stream its publisher reads
                     self.assertIn(f"StreamSpecification: {{StreamViewType: {TABLES[name]['stream']}}}", section)
         self.assertIn(f"Runtime: python{self.runtime()}", template)
-        for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler"):
+        for entry in ("cad_fun.function.handler", "cad_fun.event_socket.handler", "cad_fun.publisher.handler",
+                      "cad_fun.sweeper.handler"):
             self.assertIn(f"Handler: {entry}", template)
             self.assertIn(entry.rsplit(".", 1)[0], self.script().ENTRIES)  # its package carries what it imports
 

@@ -12,7 +12,7 @@ an account's credential does (``Credentials``), one of three:
 
 A request whose ``Authorization`` names a credential this service does not take is no caller: it never falls back to
 the cookie. An account an operator suspended is a caller marked ``suspended`` (the line it is told), which every route
-refuses; its session is none.
+refuses; its session is none. A credential of an account that is gone, or being deleted, is none at all.
 """
 
 from __future__ import annotations
@@ -56,14 +56,15 @@ def digest(token: str) -> str:
 class Credentials:
     """The three ways of asking (the module), over sign-in's parts: ``personal(token)`` → ``(account, scopes)`` or
     None (``auth.tokens.Tokens.caller``); ``access(request, token)`` → ``(account, scopes)`` or None, the access token
-    for the API's resource; ``signed_in(request)`` → ``(account, session)`` or None (``auth.sessions.Sessions``); and
-    ``suspension(account)`` → the line or None."""
+    for the API's resource; ``signed_in(request)`` → ``(account, session)`` or None (``auth.sessions.Sessions``, which
+    signs in no account that is gone or being deleted); and ``standing(account)`` → None for an account that is gone or
+    being deleted, "" for one in good standing, else the line a suspended one is told (``Accounts.standing``)."""
 
     def __init__(self, *, personal: Callable[[str], tuple[str, frozenset[str]] | None],
                  access: Callable[[Any, str], tuple[str, frozenset[str]] | None],
                  signed_in: Callable[[Any], tuple[str, str] | None],
-                 suspension: Callable[[str], str | None]) -> None:
-        self.personal, self.access, self.signed_in, self.suspension = personal, access, signed_in, suspension
+                 standing: Callable[[str], str | None]) -> None:
+        self.personal, self.access, self.signed_in, self.standing = personal, access, signed_in, standing
 
     def ask(self, request: Any) -> Asker | None:
         header = request.headers.get("authorization")
@@ -76,7 +77,9 @@ class Credentials:
             if held is None:
                 return None
             account, scopes = held
-            return Asker(account, "bearer", frozenset(each for each in SCOPES if each in scopes),
-                         self.suspension(account))
+            standing = self.standing(account)
+            if standing is None:
+                return None
+            return Asker(account, "bearer", frozenset(each for each in SCOPES if each in scopes), standing or None)
         session = self.signed_in(request)
         return Asker(session[0], "cookie") if session else None

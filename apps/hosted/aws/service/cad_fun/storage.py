@@ -33,15 +33,26 @@ changes the account's item only where it numbers the feed: who the account is is
 
 A change that is no commit -- a document starred, shared, deleted (``change``, ``delete``) -- is numbered the same
 way, so a page watching the document or a place it is listed in hears it. A deleted document's change names it with
-no version (``gone``). Its bytes are left where they are: another document of the account may name them, and a
-document's last version's bytes stay until a sweep takes those no document names (not built yet).
+no version (``gone``). Its bytes are left where they are: another document of the account may name them; the sweep
+(``sweeper.py``) takes the bytes no document names once they are older than the grace (``SWEEP_GRACE``).
+
+**The sweep's marks.** What may leave bytes no document names -- an upload's link, bytes written or copied, a commit
+(which may leave its last version's), a delete -- queues the account for the sweep (``dirty``): the account's item's
+``sweep_queue`` (the index ``sweep-due`` lists the accounts it holds), ``sweep_due`` (when it is due: the grace on,
+kept where it was already due sooner) and ``sweep_mark`` (a token each of them writes anew, by which the sweep knows
+whether any happened while it ran). A sweep holds the account's bytes a moment, under a lease on its item
+(``sweep_until``) that moves its generation (``sweep_gen``) on; a commit reads the generation before it asks which
+bytes are held, waits while a lease is held, and is written only where the generation is still the one it read
+(``commit``): a commit whose bytes a sweep could have taken after it asked is refused, and asks again. The sweeper's
+module says why that is enough.
+
+**An account being deleted** (``deleting`` on its item) changes no more: every change's transaction is conditional on
+its item not saying so.
 
 **Uploads** (``upload``): a short-lived link that PUTs one file's bytes at their key, which S3 takes only with the
 SHA-256 and the length it was made for, and only where the key holds nothing yet: one PUT, which S3 takes up to
 5 GB and whose whole bytes it checks against the digest (a multipart upload's checksum is its parts', never the
 file's digest), for files of at most ``FILE_BYTES``.
-
-**Forgetting an account** (``forget``) deletes its documents, their names, its feed and its bytes, one after another.
 
 The clients are boto3's low-level ``s3`` and ``dynamodb`` clients, given, so a test gives its own.
 """
@@ -62,8 +73,8 @@ from cad._engine.ids import is_id
 from cad._viewer.document_files import together
 from cad._viewer.kinds import file_kind
 
-__all__ = ["Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "RECORD_BYTES", "Store", "Tables",
-           "TooLarge", "UPLOAD_SECONDS", "blob_key", "claim_key"]
+__all__ = ["Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "RECORD_BYTES", "SWEEP_GRACE",
+           "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS", "blob_key", "blobs_prefix", "claim_key"]
 
 # How long the feed keeps a change: a cursor older than this reads the current state again.
 FEED_DAYS = 30
@@ -82,6 +93,16 @@ RECORD_BYTES = 300_000
 UPLOAD_SECONDS = 15 * 60
 # How many of the account's bytes are asked after at once (one HEAD each).
 _ASKED_TOGETHER = 16
+# How old bytes no document names must be before the sweep takes them: past the last moment an upload's link could
+# still be writing them and its client commit them. A link is started within UPLOAD_SECONDS; one PUT is at most
+# FILE_BYTES, which at 64 KiB a second takes about 18 hours: a day covers both, with room for the commit that follows.
+# A stage may shorten it (its stack's SweepGraceSeconds, for a test of the sweep); a commit stays safe at any grace (the
+# sweeper's module): the grace only keeps a slow client's upload from having to be sent again.
+SWEEP_GRACE = 24 * 3600
+# The one key of the index of accounts due a sweep (sweep-due): its entries are the accounts whose item holds it.
+SWEEP_QUEUE = "due"
+# How long a commit waits for a sweep's lease on its account to end before it is refused (Conflict: commit again).
+_SWEEP_WAIT = 10.0
 
 
 class Missing(Exception):
@@ -98,6 +119,10 @@ class Conflict(Exception):
 
 class TooLarge(ValueError):
     """A document past a ceiling (``DOCUMENT_FILES``, ``RECORD_BYTES``, ``FILE_BYTES``)."""
+
+
+# ``Store._number``'s generation when a change names no bytes, and so has no sweep to keep out.
+_ANY = object()
 
 
 def claim_key(account: str, location: str) -> str:
@@ -118,6 +143,11 @@ class Tables:
 def blob_key(account: str, sha: str) -> str:
     """Where an account keeps the bytes of SHA-256 ``sha``."""
     return f"accounts/{account}/blobs/{sha}"
+
+
+def blobs_prefix(account: str) -> str:
+    """The prefix of every key of an account's bytes."""
+    return f"accounts/{account}/blobs/"
 
 
 def _sha(value: Any) -> str:
@@ -189,9 +219,54 @@ class Store:
     """An account's documents, their bytes and its change feed (the module), over the clients given."""
 
     def __init__(self, s3: Any, dynamodb: Any, bucket: str, tables: Tables, *,
-                 clock: Callable[[], float] = time.time, new_id: Callable[[], str] = lambda: str(uuid.uuid4())) -> None:
+                 clock: Callable[[], float] = time.time, new_id: Callable[[], str] = lambda: str(uuid.uuid4()),
+                 grace: float = SWEEP_GRACE, sleep: Callable[[float], None] = time.sleep) -> None:
         self.s3, self.dynamodb, self.bucket, self.tables = s3, dynamodb, bucket, tables
-        self.clock, self.new_id = clock, new_id
+        self.clock, self.new_id, self.grace, self.sleep = clock, new_id, grace, sleep
+
+    # --- the sweep's marks ---------------------------------------------------------------------------------------
+
+    def _marks(self, now: float) -> tuple[str, dict[str, str], dict[str, Any]]:
+        """The update that queues the account for the sweep (the module): its clauses, names and values."""
+        return ("#queue = :queue, #due = if_not_exists(#due, :due), #mark = :mark",
+                {"#queue": "sweep_queue", "#due": "sweep_due", "#mark": "sweep_mark"},
+                {":queue": SWEEP_QUEUE, ":due": now + self.grace, ":mark": secrets.token_hex(8)})
+
+    def dirty(self, account: str) -> None:
+        """Queue the account for the sweep: something may have left bytes no document names (the module). An account
+        with no item, or one being deleted, is left as it is (its deletion takes every byte of it)."""
+        clauses, names, values = self._marks(self.clock())
+        try:
+            self.dynamodb.update_item(
+                TableName=self.tables.accounts, Key=item({"id": account}), UpdateExpression="SET " + clauses,
+                ConditionExpression="attribute_exists(#id) AND attribute_not_exists(#deleting)",
+                ExpressionAttributeNames={**names, "#id": "id", "#deleting": "deleting"},
+                ExpressionAttributeValues=item(values))
+        except Exception as error:  # noqa: BLE001 -- only the condition's refusal is taken
+            if error_code(error) != "ConditionalCheckFailedException":
+                raise
+
+    def _account(self, account: str) -> dict[str, Any]:
+        """The account's item, read consistently ({} for none)."""
+        return plain(self.dynamodb.get_item(TableName=self.tables.accounts, Key=item({"id": account}),
+                                            ConsistentRead=True).get("Item")) or {}
+
+    def _ready(self, account: str) -> dict[str, Any]:
+        """The account's item as a commit starts: waited for while a sweep holds its lease on it (``Conflict`` past
+        ``_SWEEP_WAIT``); ``Conflict`` for an account being deleted."""
+        waited = 0.0
+        while True:
+            held = self._account(account)
+            if held.get("deleting") is not None:
+                raise Conflict("this account is being deleted")
+            until, now = held.get("sweep_until"), self.clock()
+            if until is None or until <= now:
+                return held
+            if waited >= _SWEEP_WAIT:
+                raise Conflict("the account's files are being tidied: commit again in a moment")
+            pause = min(0.25, until - now)
+            self.sleep(pause)
+            waited += pause
 
     # --- bytes ---------------------------------------------------------------------------------------------------
 
@@ -206,6 +281,8 @@ class Store:
         except Exception as error:  # noqa: BLE001 -- only S3's word for bytes held already is taken
             if error_code(error) not in ("PreconditionFailed", "ConditionalRequestConflict"):
                 raise
+            return sha
+        self.dirty(account)  # bytes no document names yet
         return sha
 
     def held(self, account: str, sha: str) -> int | None:
@@ -254,6 +331,7 @@ class Store:
         self.s3.copy_object(Bucket=self.bucket, Key=blob_key(account, _sha(sha)),
                             CopySource={"Bucket": self.bucket, "Key": blob_key(source, _sha(sha))},
                             ContentType="application/octet-stream", MetadataDirective="REPLACE")
+        self.dirty(account)
 
     def link(self, account: str, sha: str, content_type: str, seconds: int = LINK_SECONDS) -> str:
         """A link that reads the bytes of ``sha`` for ``seconds``, answered as ``content_type``."""
@@ -331,21 +409,39 @@ class Store:
                                              ConsistentRead=True).get("Item"))
         return found["document"] if found else None
 
-    def _number(self, account: str) -> tuple[int, float, dict[str, Any]]:
-        """The account's next number in its feed, now, and the transaction's update that takes it (conditional on
-        the number read: none, before its first change); the rest of the account (who it is, sign-in's) is left."""
-        held = plain(self.dynamodb.get_item(TableName=self.tables.accounts, Key=item({"id": account}),
-                                            ConsistentRead=True).get("Item"))
-        seq = (held or {}).get("seq", 0) + 1
+    def _number(self, account: str, held: dict[str, Any] | None = None, *, generation: Any = _ANY,
+                dirty: bool = False) -> tuple[int, float, dict[str, Any]]:
+        """The account's next number in its feed, now, and the transaction's update that takes it: conditional on
+        the number read (``held``, the account's item, read here where not given: none, before its first change), on
+        the account not being deleted, and, where ``generation`` is given, on the sweep's generation still being it
+        (None: no sweep ever held it). ``dirty`` queues the account for the sweep too (the module). The rest of the
+        account (who it is, sign-in's) is left."""
+        held = held if held is not None else self._account(account)
+        seq = held.get("seq", 0) + 1
         now = self.clock()
+        clauses = "#seq = :seq, #epoch = if_not_exists(#epoch, :epoch), #created = if_not_exists(#created, :now)"
+        names = {"#seq": "seq", "#epoch": "epoch", "#created": "created", "#deleting": "deleting"}
+        values: dict[str, Any] = {":seq": seq, ":prior": seq - 1, ":epoch": secrets.token_hex(8), ":now": now}
+        if dirty:
+            marks, more_names, more_values = self._marks(now)
+            clauses += ", " + marks
+            names.update(more_names)
+            values.update(more_values)
+        held_too = ["attribute_not_exists(#deleting)"]
+        if generation is not _ANY:
+            names["#gen"] = "sweep_gen"
+            if generation is None:
+                held_too.append("attribute_not_exists(#gen)")
+            else:
+                held_too.append("#gen = :gen")
+                values[":gen"] = generation
+        # (no number yet OR the number read) AND the rest, as DynamoDB reads AND before OR.
+        condition = " OR ".join(" AND ".join([first, *held_too]) for first in ("attribute_not_exists(#seq)",
+                                                                                "#seq = :prior"))
         return seq, now, {"Update": {
-            "TableName": self.tables.accounts, "Key": item({"id": account}),
-            "UpdateExpression": "SET #seq = :seq, #epoch = if_not_exists(#epoch, :epoch), "
-                                "#created = if_not_exists(#created, :now)",
-            "ConditionExpression": "attribute_not_exists(#seq) OR #seq = :prior",
-            "ExpressionAttributeNames": {"#seq": "seq", "#epoch": "epoch", "#created": "created"},
-            "ExpressionAttributeValues": item({":seq": seq, ":prior": seq - 1, ":epoch": secrets.token_hex(8),
-                                               ":now": now})}}
+            "TableName": self.tables.accounts, "Key": item({"id": account}), "UpdateExpression": "SET " + clauses,
+            "ConditionExpression": condition, "ExpressionAttributeNames": names,
+            "ExpressionAttributeValues": item(values)}}
 
     def _change(self, account: str, seq: int, now: float, ident: str, version: str | None,
                 places: list[str]) -> dict[str, Any]:
@@ -393,19 +489,23 @@ class Store:
             raise ValueError(f"{listed[0][0]} is no document CAD opens")
         if location is not None:
             _name(location)
-        sizes = self.sizes(account, (sha for _, sha in listed + sourced))
-        missing = [sha for sha, size in sizes.items() if size is None]
-        if missing:
-            raise Missing(missing)
-        for sha, size in (said or {}).items():
-            if sizes.get(sha, size) != size:
-                raise ValueError(f"the bytes of {sha} are {sizes[sha]} bytes, not {size}")
-        if sum(sizes[sha] for _, sha in listed + sourced) > FILE_BYTES:
-            raise TooLarge(f"a document's files are at most {FILE_BYTES} bytes together")
-        entries = [{"name": name, "size": sizes[sha], "version": sha} for name, sha in listed]
-        kept_source = [{"name": name, "size": sizes[sha], "version": sha} for name, sha in sourced]
         version = together([(name, None, sha) for name, sha in listed + sourced])
         for _turn in range(_TURNS):
+            # The sweep's generation is read before the bytes are asked after, and the commit is written only where
+            # it is still that one: no sweep took bytes between the asking and the writing (the module).
+            account_item = self._ready(account)
+            generation = account_item.get("sweep_gen")
+            sizes = self.sizes(account, (sha for _, sha in listed + sourced))
+            missing = [sha for sha, size in sizes.items() if size is None]
+            if missing:
+                raise Missing(missing)
+            for sha, size in (said or {}).items():
+                if sizes.get(sha, size) != size:
+                    raise ValueError(f"the bytes of {sha} are {sizes[sha]} bytes, not {size}")
+            if sum(sizes[sha] for _, sha in listed + sourced) > FILE_BYTES:
+                raise TooLarge(f"a document's files are at most {FILE_BYTES} bytes together")
+            entries = [{"name": name, "size": sizes[sha], "version": sha} for name, sha in listed]
+            kept_source = [{"name": name, "size": sizes[sha], "version": sha} for name, sha in sourced]
             prior, ident = None, document
             if ident is None and location is not None:
                 ident = self.claimed(account, location)
@@ -420,7 +520,7 @@ class Store:
             if prior is not None and prior["version"] == version and prior.get("facts") == (facts or None) \
                     and prior.get("parameters") == parameters and shared in (None, bool(prior.get("shared"))):
                 return prior  # this version, committed already (a commit sent again): nothing changes
-            seq, now, number = self._number(account)
+            seq, now, number = self._number(account, account_item, generation=generation, dirty=True)
             ident = prior["id"] if prior else self.new_id()
             where = prior.get("location") if prior else location
             record = {"id": ident, "account": account, "kind": kind, "name": listed[0][0].rsplit("/", 1)[-1],
@@ -450,8 +550,8 @@ class Store:
                 return plain(item(record)) or {}
             if refused[1] == "ConditionalCheckFailed" and prior is not None:
                 raise Conflict(f"{ident} changed while this version was committed")
-            # The account's number taken by another change, an id taken already, or the name claimed by another
-            # commit of it: read again.
+            # The account's number taken by another change, the sweep's generation moved on, an id taken already, or
+            # the name claimed by another commit of it: read again (and ask after the bytes again).
         raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: commit it again")
 
     def change(self, account: str, ident: str, values: dict[str, Any], places: list[str]) -> dict[str, Any]:
@@ -485,7 +585,7 @@ class Store:
             prior = self.document(ident)
             if prior is None or prior["account"] != account:
                 raise LookupError(f"no document {ident}")
-            seq, now, number = self._number(account)
+            seq, now, number = self._number(account, dirty=True)  # its bytes may be named by nothing now
             places = ["recents", "starred"] if prior.get("starred") else ["recents"]
             writes = [number, {"Delete": {
                 "TableName": self.tables.documents, "Key": item({"id": ident}),
@@ -499,28 +599,6 @@ class Store:
             if self._transact(writes) is None:
                 return prior
         raise Conflict(f"the account's other changes kept this one from its turn {_TURNS} times: delete it again")
-
-    def forget(self, account: str) -> None:
-        """Deletes what the account holds: its documents and their names, its feed and its bytes (the account's own item is sign-in's
-        to delete)."""
-        found, _more = self.documents(account, 1 << 30)
-        for record in found:
-            if record.get("location") is not None:
-                self.dynamodb.delete_item(TableName=self.tables.documents,
-                                          Key=item({"id": claim_key(account, record["location"])}))
-            self.dynamodb.delete_item(TableName=self.tables.documents, Key=item({"id": record["id"]}))
-        for change in self.changes(account, 0):
-            self.dynamodb.delete_item(TableName=self.tables.feed, Key=item({"account": account, "seq": change["seq"]}))
-        prefix, start = f"accounts/{account}/", None
-        while True:
-            more = {"ContinuationToken": start} if start else {}
-            page = self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefix, **more)
-            keys = [{"Key": each["Key"]} for each in page.get("Contents", [])]
-            if keys:
-                self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
-            start = page.get("NextContinuationToken")
-            if not start:
-                return
 
     # --- the change feed -----------------------------------------------------------------------------------------
 

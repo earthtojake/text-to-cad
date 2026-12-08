@@ -161,9 +161,9 @@ class CommitTest(unittest.TestCase):
         self.assertEqual((gone["seq"], gone["document"], gone.get("version")), (3, record["id"], None))
         with self.assertRaises(LookupError):
             service.store.delete("alice", record["id"])
-        service.document("alice", {"b.step": STEP}, location="b.step")
-        service.store.forget("alice")
-        self.assertEqual(service.dynamodb.items[TABLES.documents], {})
+        again = service.document("alice", {"b.step": STEP}, location="a.step")
+        self.assertNotEqual(again["id"], record["id"])
+        self.assertEqual(service.store.claimed("alice", "a.step"), again["id"])
 
     def test_a_starred_document_moves_both_places(self) -> None:
         service = Service()

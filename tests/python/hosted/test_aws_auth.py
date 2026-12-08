@@ -537,10 +537,13 @@ class AccountTest(unittest.TestCase):
                                 body=b'{"confirm": "ALICE@example.com"}')
         self.assertEqual(answered["statusCode"], 204)
         self.assertIn("Max-Age=0", cookies(answered)["cad_session"])
-        # Every item of it but its sessions', which sign in no one now and go at their time.
+        # Gone to its credentials at once; then deleted by the sweeper the answer called without waiting for it, all
+        # of it but its tombstone (test_aws_sweep.py says the rest).
+        self.assertEqual(service.call("GET", "/v1/account", cookies=[session])["statusCode"], 401)
+        self.assertEqual(service.sweeps(), [{alice: "settling"}])
         tables = service.dynamodb.items
-        held = [json.dumps(each) for name, table in tables.items() if name != "t-sessions" for each in table.values()]
-        self.assertFalse([each for each in held if alice in each])
+        held = [json.dumps(each) for name, table in tables.items() for each in table.values()]
+        self.assertEqual([json.loads(each)["id"] for each in held if alice in each], [{"S": alice}])
         self.assertTrue([each for each in held if bob in each])
         self.assertFalse([key for _bucket, key in service.s3.objects if alice in key])
         self.assertTrue([key for _bucket, key in service.s3.objects if bob in key])
