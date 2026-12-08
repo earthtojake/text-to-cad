@@ -29,7 +29,7 @@ test("a document the page shows is followed through the tab's one socket, closed
   }
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
   const { client, dispose } = createWebEngine({ document: page, WebSocket: Socket, fetch: async () => Response.json({ id, kind: 'step', name: 'a.step',
-    version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }], exports: [] }) });
+    version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }], exports: [], local: { path: '/m/a.step', project: null } }) });
   const document = await client.documents.open(id);
   const heard = [];
   const stop = document.watch(change => heard.push(change));

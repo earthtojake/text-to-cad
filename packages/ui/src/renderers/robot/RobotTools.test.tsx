@@ -84,7 +84,7 @@ async function openRobot({ phone = false } = {}) {
     const bytes = new TextEncoder().encode(served.text);
     if (url.pathname.endsWith('/api/documents')) {
       expect(url.searchParams.get('path')).toBe(FILE);
-      return json({ id, kind: 'urdf', name: 'arm.urdf', version: `v${served.version}`, files: [{ name: 'arm.urdf', size: bytes.byteLength, version: `v${served.version}` }] });
+      return json({ id, kind: 'urdf', name: 'arm.urdf', version: `v${served.version}`, files: [{ name: 'arm.urdf', size: bytes.byteLength, version: `v${served.version}` }], local: { path: FILE, project: null } });
     }
     if (url.pathname.endsWith(`/api/documents/${id}/file`)) return new Response(bytes, { headers: { 'x-cad-version': `v${served.version}` } });
     return new Response('', { status: 404 });

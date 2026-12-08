@@ -44,7 +44,7 @@ from ..who import Asker, Credentials
 from . import pages
 from .accounts import Accounts, normal_email
 from .basics import (REFUSALS, escape, fields, form_pairs, json_answer, next_path, origin_of, redirect, refuse,
-                     same_origin, send, sha256, url_encode)
+                     same_origin, send, sha256, signing_in, url_encode)
 from .device import DEVICE_SECONDS, Devices, normal_code
 from .provider import (CLI, DEVICE_GRANT, REFRESH_SECONDS, AuthorizationError, CimdError, OAuthError, Provider, Site,
                        cors, scopes_of)
@@ -184,11 +184,12 @@ class Auth:
         if caller is not None and caller.suspended is not None:
             return refuse(response, "suspended", caller.suspended)
         if caller is None:
-            return refuse(response, "unauthorized", "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.",
+            name, login = signing_in(self.site(request).origin)
+            return refuse(response, "unauthorized", f"Sign in to {name} first: {login}, or a token in CAD_TOKEN.",
                           {}, [("www-authenticate", "Bearer")])
         if method.access == "session" and caller.via != "cookie":
-            return refuse(response, "forbidden",
-                          f"{request.path} answers only the browser signed in to cad.fun, at /account.")
+            return refuse(response, "forbidden", f"{request.path} answers only the browser signed in to "
+                                                 f"{signing_in(self.site(request).origin)[0]}, at /account.")
         return method.handler(request, response, caller)
 
     def ask(self, request: Any) -> Asker | None:
@@ -581,7 +582,8 @@ class Auth:
 
         if not held:
             return refuse(response, "unauthorized",
-                          "Sign in to cad.fun: this MCP server needs a token its authorization server issued.", {},
+                          f"Sign in to {signing_in(site.origin)[0]}: this MCP server needs a token its authorization "
+                          "server issued.", {},
                           cors(request, [*_NO_CACHE, ("www-authenticate", challenge("invalid_token" if token else None))]))
         if self.serve_mcp is None:
             return json_answer(response, 501, {"error": "not_implemented",

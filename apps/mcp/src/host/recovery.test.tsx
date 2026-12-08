@@ -22,7 +22,7 @@ it('reads again by itself a document whose read failed while the server was away
       if (away) throw new TypeError('The CAD plugin could not be reached.');
       return new Response(new Uint8Array([7]), { headers: { 'x-cad-version': 'f1' } });
     }
-    return Response.json({ id: ID, kind: 'xbf', name: 'a.xbf', version: 'd1', files: [{ name: 'a.xbf', size: 1, version: 'f1' }], exports: [] });
+    return Response.json({ id: ID, kind: 'xbf', name: 'a.xbf', version: 'd1', files: [{ name: 'a.xbf', size: 1, version: 'f1' }], exports: [], local: { path: '/m/a.xbf', project: null } });
   });
   const documents = createEngineDocuments({ origin: TUNNEL_ORIGIN, fetch: fetch as never, events: sync });
   const read = vi.fn(async (document: any, { signal }: any) => ({ bytes: [...await document.read('a.xbf', { signal })] }));

@@ -66,9 +66,10 @@ export default function App({ client, workspace, history, tabStore, settings = n
   // On a service whose documents are an account's: the account in the panel's foot, the home as the account's.
   const accounts = workspace.server.capabilities.account;
   const { account, library } = useAccount(workspace, browserClipboard);
-  // There, the socket refused is a visitor's (signed in to no one, or to another account, on a shared document's page):
-  // it is closed for good, and the page shows what it read, not live, never saying its link stopped working. A session
-  // that ended is sent to sign in by the reads it refuses (`signinOnRefusal`).
+  // There, the socket refused is a visitor's (signed in to no one, on a shared document's page): it is closed for good,
+  // and the page shows what it read, not live, never saying its link stopped working. A visitor signed in to another
+  // account keeps its own socket, and the share on screen is read once (`readOnce`, below). A session that ended is
+  // sent to sign in by the reads it refuses (`signinOnRefusal`).
   const visitor = accounts && engine.refused;
   useEffect(() => { if (visitor) closeEvents?.(); }, [visitor, closeEvents]);
   const downloads = useMemo(() => createBrowserDownloads(), []);
@@ -128,7 +129,10 @@ export default function App({ client, workspace, history, tabStore, settings = n
   // page's (its token refused, another process) is said over the page, which stays as it was under it.
   const updating = updater.phase.phase !== 'idle';
   const replaced = (engine.refused && !updating && !accounts) || engine.foreign;
-  const connected = !engine.gone || updating;
+  // On an account's service, a document on screen with no watch is a share another account owns: read once, and not
+  // live for this page whatever its socket hears, as it is not for a visitor signed in to no one.
+  const readOnce = Boolean(accounts && shown && 'document' in shown && shown.document.id === step.document && !shown.document.watch);
+  const connected = (!engine.gone || updating) && !readOnce;
   // What's new is not said over the notice.
   const viewerShell = useMemo(() => (replaced ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [replaced, shell.viewer]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">{replaced ? <LinkReplaced locale={locale} /> : null}

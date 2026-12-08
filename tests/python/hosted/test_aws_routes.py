@@ -11,7 +11,7 @@ import json
 import os
 import unittest
 
-from tests.python.hosted.aws_service import FACTS, Service, payload
+from tests.python.hosted.aws_service import FACTS, HOST, ORIGIN, Service, payload
 from tests.python.support.tmp_root import temporary_directory
 
 from cad._viewer.home import row as local_row
@@ -133,6 +133,14 @@ class HomeTest(unittest.TestCase):
             answered = self.service.call("GET", "/api/home", token=token, query={"place": "recents"})
             self.assertEqual(answered["statusCode"], 401)
             self.assertEqual(answered["headers"]["www-authenticate"], "Bearer")
+        # How to sign in: to this stage by its origin, which cad login is told; to cad.fun as it always said.
+        for host, hint in ((HOST, f"sign in to {ORIGIN} first: cad login {ORIGIN}, or a token in CAD_TOKEN "
+                                  "(Authorization: Bearer <token>)"),
+                           ("cad.fun", "sign in to cad.fun first: cad login, or a token in CAD_TOKEN (Authorization: "
+                                       "Bearer <token>)")):
+            with self.subTest(host=host):
+                said = self.service.call("GET", "/api/home", query={"place": "recents"}, host=host)
+                self.assertEqual(payload(said)["hint"], hint)
         bob = self.service.call("GET", "/api/home", token=self.service.token("bob"), query={"place": "recents"})
         self.assertEqual([row["name"] for row in payload(bob)["rows"]], ["secret.step"])
 

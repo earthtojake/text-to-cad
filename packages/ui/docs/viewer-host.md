@@ -287,7 +287,8 @@ all it did), and its prompts' subject (`promptSubject`): a document's link, `<or
 `File: <origin>/p/<id>`, each reference `<origin>/p/<id>#<selectors>` (which Copy Reference and a chip copy too) and
 its snapshot packet's `input` the link, and nothing else of it differs from a computer's page's for the same views,
 selection, ink and words. A visitor of a shared document reads it with the same reads and no event socket (the
-service admits the account alone): the page shows it as it was read, not live.
+service admits the account alone), or, signed in to another account, with its own socket and no watch of the share:
+the page shows it as it was read, not live.
 
 ## Adding a shared feature
 

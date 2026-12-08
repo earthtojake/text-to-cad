@@ -133,15 +133,20 @@ class Signin:
         """Whether ``request``'s client may make another sign-in request this minute."""
         return count(self.codes, f"count:signin:{sha256(client_address(request))}", 60, self.clock()) <= SIGNINS_A_MINUTE
 
+    def mails(self, settings: Settings) -> bool:
+        """Whether an email code can be sent here: its key is set and a mailer sends (``MAIL_FROM``)."""
+        return bool(settings.code_key) and self.mailer is not None
+
     def page(self, request: Any, response: Any, **choices: Any) -> None:
-        """The sign-in page. Where the secrets cannot be read, it still answers, offering no provider: only a
-        provider's round trip and an email code need them."""
+        """The sign-in page, offering the ways set up here. Where the secrets cannot be read, it still answers,
+        offering none: a provider's round trip and an email code need them."""
         try:
             settings = self.settings()
         except Exception:  # noqa: BLE001 -- logged whole; the page answers without the providers
             traceback.print_exc(file=sys.stderr)
             settings = Settings()
-        pages.signin_page(response, github=settings.github, google=settings.google, **choices)
+        pages.signin_page(response, github=settings.github, google=settings.google, mail=self.mails(settings),
+                          **choices)
 
     def signin_route(self, request: Any, response: Any) -> None:
         """``GET /signin``: the ways to sign in, or straight on where a session is already signed in."""
@@ -177,7 +182,11 @@ class Signin:
 
     def email_step(self, response: Any, provider: str, named: str, nxt: str) -> None:
         """A provider signed someone in but vouches for no address of theirs: the email step alone, saying why, the
-        address it named (unverified) filled in, and on to ``nxt`` once a code confirms it."""
+        address it named (unverified) filled in, and on to ``nxt`` once a code confirms it; where no code is mailed
+        here, no sign-in, and why."""
+        if not self.mails(self.settings()):
+            return pages.signin_failed(response, f"{provider} has no verified email address for this account, and "
+                                                 "signing in by email is not set up here.", nxt)
         email = normal_email(named)
         self.page(None, response, next_path=nxt, email_only=True, email=email if plausible_email(email) else "",
                   note=f"{provider} has no verified email address for this account. Enter yours and confirm it with "

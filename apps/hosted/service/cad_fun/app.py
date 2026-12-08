@@ -68,7 +68,7 @@ from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_BODY_LIMIT, HOME_LI
                         send_json, with_page_base)
 
 from . import documents, event_socket, page, pieces, tasks
-from .auth.basics import origin_of
+from .auth.basics import origin_of, signing_in
 from .limits import Limits
 from .mcp import McpServer
 from .moderation import Withheld
@@ -220,8 +220,9 @@ class HostedApp:
         """``_asker``'s gates, of the asker found already, and the account's requests counted: 429 past its
         limit."""
         if asker is None:
+            name, login = signing_in(origin_of(request))
             raise ApiError(401, f"{request.path} is an account's: no credential came with the request",
-                           "sign in to cad.fun first: cad login, or a token in CAD_TOKEN (Authorization: Bearer "
+                           f"sign in to {name} first: {login}, or a token in CAD_TOKEN (Authorization: Bearer "
                            "<token>)", [("www-authenticate", "Bearer")])
         if asker.suspended is not None:
             raise ApiError(403, asker.suspended, "write to the address the line names")

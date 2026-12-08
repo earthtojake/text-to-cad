@@ -147,7 +147,8 @@ otherwise a new account), the browser's session (`cad_session`: HttpOnly, Secure
 use, renewed at most once an hour as an answer goes out), GitHub and Google (each a round trip bound to the browser by
 a cookie, with PKCE; Google's ID token checked for its issuer, audience, expiry and nonce), email codes (eight digits,
 kept as an HMAC under the `email-code-key` secret, ten minutes, five tries, bound to the browser that asked, mailed by
-SES from `MailFrom`; counted by the client's address, the address, and both), the device flow `cad login` uses, personal
+SES from `MailFrom`; counted by the client's address, the address, and both; the sign-in page offers each way only
+where it is set up, and says so where none is), the device flow `cad login` uses, personal
 tokens, and the OAuth authorization server agent apps connect through: its metadata (RFC 8414, with the device grant),
 registration (RFC 7591) and client metadata documents, authorization with PKCE (S256 alone) and a consent page bound to
 the browser, the token endpoint (codes, refresh tokens rotated with the one before still good until the next, a
@@ -417,7 +418,8 @@ visitor as a document that is not there: 401 with no credential (sign in), 404 w
 no other document, no change (a delete, a share, a star, a preview, a commit) and no event socket. The page of a
 shared document a visitor opens therefore reads it once: the socket admits accounts alone (its handshake is refused,
 and the page closes it for good and shows the document as it read it, not live), and a watch names only the
-account's own documents. A visitor's watch of the one shared document would need an anonymous connection, admitted
+account's own documents. A visitor signed in to another account keeps its socket, and its page watches no share it
+does not own (only its owner's read carries the document's `link`): it reads it once and shows it not live. A visitor's watch of the one shared document would need an anonymous connection, admitted
 by the document's id alone, held under the owner's account (so the publisher reaches it), metered nowhere: a public
 surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
 push is seen by a visitor when the page is loaded again.

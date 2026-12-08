@@ -599,6 +599,29 @@ it('calls a model a Part or an Assembly by its parts, XBF where they are not kno
   expect(documents.map(item => formatLabel(item, { xbf: 'XBF', part: 'Part', assembly: 'Assembly' }))).toEqual(said);
 });
 
+// A hosted service's row: its path is its document's link, which names no file; its name is its own file's.
+it("reads a hosted row's format and glyph from its name, its path being its link", async () => {
+  const hosted = (name: string, kind: string) => model(name, { path: `https://cad.example/p/${kind}0123456789`, kind, id: `p-${kind}` });
+  const documents = [hosted('bracket.step', 'step'), hosted('plate.stl', 'stl'), hosted('outline.dxf', 'dxf')];
+  const said = ['STEP', 'STL', 'DXF'];
+  const names = documents.map(item => item.name);
+  const glyphs = () => names.map(name => screen.getByRole('button', { name: `Open ${name}` }).querySelector('[data-glyph]')?.innerHTML);
+  render(<ModelLibrary library={library(documents)} />);
+  await screen.findByRole('button', { name: 'Open bracket.step' });
+  expect(names.map(name => screen.getByRole('button', { name: `Open ${name}` }).closest('.cad-library-card')!.querySelector('[data-library-format]')?.textContent)).toEqual(said);
+  const hostedGlyphs = glyphs();
+  cleanup();
+  render(<ModelLibrary library={library(documents)} layout="list" onLayoutChange={() => {}} />);
+  await screen.findByRole('button', { name: 'Open bracket.step' });
+  expect(names.map(name => screen.getByRole('button', { name: `Open ${name}` }).querySelector('[data-column="type"]')?.textContent)).toEqual(said);
+  cleanup();
+  // Its glyph is its file's, as the same file's on a computer: a CAD file's, not a file's of no extension.
+  render(<ModelLibrary library={library(names.map(name => model(name)))} />);
+  await screen.findByRole('button', { name: 'Open bracket.step' });
+  expect(hostedGlyphs).toEqual(glyphs());
+  expect(hostedGlyphs.every(Boolean)).toBe(true);
+});
+
 // A card's line is the age alone, a file's as a model's: both times are the list's columns.
 it("says a card's age alone, the list saying both times", async () => {
   const now = Date.now() / 1000;

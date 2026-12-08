@@ -15,7 +15,7 @@ import { FLOATING_SURFACE_CLASS } from "../lib/floatingSurface.js";
 import { cn } from "../lib/utils.js";
 import { fileLabels } from "../lib/fileLabel.js";
 import type { HomeRow, Workspace } from "@cad/core/client";
-import { formatLabel, type ModelLabels } from "../library/ModelLibrary.js";
+import { fileNameOf, formatLabel, type ModelLabels } from "../library/ModelLibrary.js";
 import { isDocument, placeOf } from "../library/home.js";
 import { folderPlace } from "../host/addresses.js";
 import { ROW_PICTURE_CLASS } from "../library/thumbnails.js";
@@ -92,7 +92,7 @@ function Picture({ model, load, root }: { model: HomeRow; load(model: HomeRow): 
   }, [model.path, model.picture, model.gone, load, root]);
   return <span ref={element} className={PICTURE_CLASS} data-search-picture="">
     {image ? <img src={image} alt="" className="absolute inset-0 size-full object-contain p-0.5" draggable={false} />
-      : <DocumentGlyph path={model.path} className="size-(--cad-glyph)" strokeWidth={1.5} />}
+      : <DocumentGlyph path={fileNameOf(model)} className="size-(--cad-glyph)" strokeWidth={1.5} />}
   </span>;
 }
 

@@ -300,6 +300,16 @@ test('on a service whose documents are an account\'s: its mark, the account, a p
     await library.actions(row).find(action => action.id === 'delete').perform();
     assert.deepEqual(calls.filter(([url, method]) => method !== 'GET' && url.startsWith(`/api/documents/${TWO}`)),
       [[`/api/documents/${TWO}/share`, 'POST', { shared: false }, '1'], [`/api/documents/${TWO}`, 'DELETE', null, '1']]);
+    // A document of its own on screen (it has a watch) is live; another account's share (none: read once) is not,
+    // though the socket is open; the home again is.
+    await act(() => snapshot().onShown({ document: { id: ONE, name: 'arm.step', watch: () => () => {} } }));
+    assert.equal(snapshot().connected, true);
+    await act(() => snapshot().onShown({ document: { id: ONE, name: 'arm.step' } }));
+    assert.equal(snapshot().connected, false, "another account's share is not live for this page");
+    assert.equal(window.document.querySelector('[role="alert"]'), null);
+    await act(() => snapshot().history.go({ document: '', place: { view: 'recents' } }));
+    assert.equal(snapshot().connected, true, 'its home is');
+    await act(() => snapshot().history.go({ document: ONE, place: { view: 'recents' } }));
     // The socket refused: a visitor's, never a replaced link; closed for good, the page not live.
     await act(() => events.say('connection', { connected: false }));
     await act(() => events.say('connection', { connected: false, refused: true }));
