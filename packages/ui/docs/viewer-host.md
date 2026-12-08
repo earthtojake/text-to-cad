@@ -518,6 +518,8 @@ take ⌘ or Ctrl alike; the host's
 keyboard `platform` (`environment.platform`) names the keys the hints show (⌘C or Ctrl+C, the zoom's, the panel's
 `⌘\` or `Ctrl+\`).
 
+The navbar's Settings cog opens with ⌘, on macOS and Ctrl+, on Windows and Linux. The same shortcut works on Home and in a file view with keyboard focus. Text editors and open dialogs keep their own keyboard input.
+
 ## Host chrome slots
 
 FileViewer draws one navbar, the same in every host, over every file and over a host's

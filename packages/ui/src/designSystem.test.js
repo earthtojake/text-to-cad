@@ -128,7 +128,7 @@ test("the navbar's logo's drawn mark stands 16px in, and the Home is a centred 1
   // The row the control and 12px (40px), the tool strip's height, its icon buttons the strip's tile (the control, 28px):
   // THE scale's (a phone's from the same tokens).
   const row = readFileSync(join(root, "lib/navbarRow.js"), "utf8");
-  assert.match(row, /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-2 border-b px-2"/);
+  assert.match(row, /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-1 border-b px-2"/);
   assert.match(row, /NAVBAR_CONTROL_CLASS = "size-control /);
   assert.match(navbar, /cn\(NAVBAR_ROW_CLASS, "relative border-border /);
   assert.match(navbar, /"cad-navbar-logo w-control justify-start px-\[calc\(\(var\(--cad-control\)-16px\)\/2\)\]"/);

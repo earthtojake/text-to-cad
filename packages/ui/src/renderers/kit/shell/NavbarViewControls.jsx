@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { useI18n } from "@cad/ui/i18n";
+import { NAVBAR_CONTROLS_CLASS } from "../../../lib/navbarRow.js";
 import { useNavbarViewSlot } from "../../../file-viewer/navbarSlots.js";
 
 /**
@@ -20,5 +21,5 @@ export default function NavbarViewControls({ children }) {
   const { t } = useI18n();
   const slot = useNavbarViewSlot();
   if (!slot) return null;
-  return createPortal(<div role="group" aria-label={t("toolbar.view")} className="flex items-center gap-2" data-navbar-view-controls="">{children}</div>, slot);
+  return createPortal(<div role="group" aria-label={t("toolbar.view")} className={NAVBAR_CONTROLS_CLASS} data-navbar-view-controls="">{children}</div>, slot);
 }
