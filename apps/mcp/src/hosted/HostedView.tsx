@@ -21,7 +21,7 @@ import { createTunnelFetch, TUNNEL_ORIGIN } from '../host/tunnel';
 import Notice, { Banner } from '../Notice';
 import { addressOf } from './launch';
 import { tunnelHostedService } from './service';
-import { createHostedSync } from './sync';
+import { createHostedSync, viewVisibility } from '../host/sync';
 
 const newViewId = () => globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
 const keyboardPlatform = () => /Mac|iPhone|iPad/.test(navigator.platform) ? 'darwin' : /Win/.test(navigator.platform) ? 'win32' : 'linux';
@@ -52,7 +52,7 @@ type Opened = { address: HostedAddress; link: string; client: HostedClient } | {
  * The CAD app's view on the hosted service's MCP server: the shared viewer over one document of the account or one
  * share, as the web viewer's page of it shows it (`apps/web`'s `BundleApp`), read through the MCP server (`cad_http`:
  * `service.ts`) and opened by `@cad/core`'s `openHosted`, its view core's module read the same way and kept in the
- * frame. It syncs once a second (`cad_sync`: `sync.ts`): the agent's `cad_show` switches it to another document, and a
+ * frame. It syncs once a second while anyone can see it (`cad_sync`: `host/sync.ts`): the agent's `cad_show` switches it to another document, and a
  * new revision of the one on screen (a build) is read behind it and replaces it when drawn. A page in an app's frame
  * has no address: its history is one step, and Open in browser is the document's page, through the host.
  */
@@ -109,7 +109,7 @@ export default function HostedView({ bridge, server, address: initial, link: ini
       visibility.nudge();
     },
     connection: connected => setLost(!connected),
-  }), [bridge, view, visibility]);
+  }, { visibility: viewVisibility() }), [bridge, view, visibility]);
   const shownRef = useRef(shown);
   shownRef.current = shown;
   useEffect(() => { sync.now(); }, [shown, sync]);

@@ -3,7 +3,7 @@ import type { ToolResult } from '../host/bridge';
 import { TUNNEL_ORIGIN } from '../host/parts';
 import { HOSTED_PROTOCOL, readHostedLaunch } from './launch';
 import { tunnelHostedService } from './service';
-import { createHostedSync, LOST_AFTER, SYNC_MS } from './sync';
+import { createHostedSync, HIDDEN_SYNC_MS, SYNC_MS } from '../host/sync';
 
 const ID = 'AbCdEfGhIjKlMnOpQrSt_-';
 const PACK = 'd61037e21c7e5fc5318069739439f61ccea49f6b11a1dad1ecf15cb0d831e680';
@@ -115,13 +115,49 @@ describe('the hosted sync', () => {
       { show: () => {}, revisions: () => {}, connection: connected => said.push(connected) });
     const lifetime = new AbortController();
     const running = sync.run(lifetime.signal);
-    await vi.advanceTimersByTimeAsync(SYNC_MS * (LOST_AFTER - 1));
+    // The same loop as the computer's views: a failed sync is tried again a little later each time, 1, 2, 4 s.
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(said).toEqual([]);
+    await vi.advanceTimersByTimeAsync(4_000);
     expect(said).toEqual([false]);
     failing = false;
-    await vi.advanceTimersByTimeAsync(SYNC_MS);
+    await vi.advanceTimersByTimeAsync(8_000);
     expect(said).toEqual([false, true]);
     expect(bridge.callTool.mock.calls[0]).toEqual(['cad_sync', { view: 'view-2' }, expect.anything()]);
     lifetime.abort();
     await running;
+  });
+
+  it('unseen, asks only as often as its server needs to keep it, and at once when seen again', async () => {
+    vi.useFakeTimers();
+    let seen = true;
+    const listeners = new Set<() => void>();
+    const visibility = { seen: () => seen, subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); } };
+    const bridge = { callTool: vi.fn(async () => ({ content: [], structuredContent: { show: null, revisions: {} } }) as ToolResult) };
+    const sync = createHostedSync(bridge, 'view-3', { document: () => null, watch: () => [] },
+      { show: () => {}, revisions: () => {}, connection: () => {} }, { visibility });
+    const lifetime = new AbortController();
+    const running = sync.run(lifetime.signal);
+    await vi.advanceTimersByTimeAsync(SYNC_MS);
+    expect(bridge.callTool).toHaveBeenCalledTimes(2);
+    seen = false;
+    for (const listener of [...listeners]) listener();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(bridge.callTool).toHaveBeenCalledTimes(3);
+    // What it sends is what it always sent: the hosted server is told nothing of being seen.
+    expect(bridge.callTool.mock.calls.at(-1)).toEqual(['cad_sync', { view: 'view-3' }, expect.anything()]);
+    await vi.advanceTimersByTimeAsync(HIDDEN_SYNC_MS - 1);
+    expect(bridge.callTool).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(bridge.callTool).toHaveBeenCalledTimes(4);
+    seen = true;
+    for (const listener of [...listeners]) listener();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(bridge.callTool).toHaveBeenCalledTimes(5);
+    lifetime.abort();
+    await running;
+    expect(listeners.size).toBe(0);
   });
 });

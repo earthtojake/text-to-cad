@@ -432,20 +432,25 @@ list CAD twice in the Code tab.
   each show until a view calls back, loopback only), so the view needs no call to read it
   (`cad/_mcp/server.py`, `_reach`), for Open in browser and the notice above; the shows its sync carries
   carry it too, and the file handler's carry none.
-- **Nothing is held open, and a view makes one call a second.** A host relays
+- **Nothing is held open, and a view makes one call a second while anyone can see it.** A host relays
   every call its views make through a few slots they all share, and holds a call
   until one frees: a call held open by one view queues every model load, picture
   and pick of the others behind it, and the MCP Apps standard has no way for a server to tell an open view
   anything: an app-only tool the view polls is its own pattern. So a view syncs (`cad_sync`, `host/sync.ts`),
-  answered at once, about once a second (`views.POLL_SECONDS`). Up go what it
+  answered at once, at the pace each answer sets (`nextSyncMs`, within 250 ms and a minute: `views.POLL_SECONDS`,
+  once a second). Up go what it
   shows — its model, and that a person just touched it or it shows something new, which makes it the view the agent's
   next show goes to — and what it watches: the documents (by id)
   and places of the home its subscribers name (`sync.subscribe`; an export job, which the viewer never runs, is refused by name), with the cursor the last
-  answer gave, which a subscriber coming or going lets go of, so whoever watches anew hears what each is now.
+  answer gave for the same watch, which a subscriber leaving lets go of, so whoever watches anew hears what each is now.
   Back come the agent's requests for it (`requests`: `show`) and the viewer service's events since that
-  cursor (`events`, the ones the browser page's event stream carries, the current state of each where the
-  cursor was for something else; `cursor`), which the sync hands to each subscriber that watches what an event
-  is of, each change once. A name
+  cursor (`events`, the ones the browser page's event socket carries, the current state of each where the
+  cursor was for something else; `cursor`), which the page's one applier of them (`@cad/core`'s `createEventFeed`,
+  the browser page's too) hands to each subscriber that watches what an event is of, each change once. A view no one
+  sees — its page hidden (`visibilitychange`), its frame scrolled out of sight (an `IntersectionObserver` on its own
+  document) — says so on one last sync (`seen: false`) and asks nothing more until someone does, when it asks at
+  once; the server keeps it, and the agent's shows for it, meanwhile (`views.HIDDEN_SECONDS`). The host's teardown of
+  the view (`ui/resource-teardown`) ends its sync. A name
   the viewer service refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
   longer sent; the rest go on. What it watches stays watched while it syncs, so a model's worker stays warm. The
   document on screen is one: its next versions come back on the sync, which the view reads; so is the home's place
@@ -502,7 +507,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests, and the computer's store of what its pages derived (`createTunnelDerived`, read only) |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
-| `sync.ts` | the view's sync (`cad_sync`), every second: what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the viewer service refused) |
+| `sync.ts` | the view's ONE sync loop (`createSyncLoop`), the computer's and the hosted service's: one call at the pace each answer sets (`nextSyncMs`), at once after news, later each time after a failure, none while no one sees the view (`viewVisibility`); the computer's view's sync over it (`createViewSync`, `cad_sync`): what it shows and that a person touched it, the agent's requests (`show`), and the viewer service's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, applied by `@cad/core`'s `createEventFeed`: each change once, and `refused` for a name the viewer service refused); and the hosted view's (`createHostedSync`) |
 | `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |
 | `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the viewer service |
 | `theme.ts` | the document's appearance following the host's theme until the app is up (`followHostTheme`), then the app's alone: the person's Light or Dark holds through any change of the host's context |
@@ -603,8 +608,9 @@ the same inlining as `app.js`) into `dist/hosted/app.js`, which never ships in t
 account, or a share, as the web viewer's page of it does: the shared viewer over `@cad/core`'s `openHosted`, its
 manifest and packs and the view core's files each a `cad_http` read (`hosted/service.ts`, over `host/tunnel.ts`'s
 fetch), its files kept in the frame (`host/files.ts`). Its launch is the hosted server's (`hosted/launch.ts`: protocol
-1, the document by its page's link), and its sync the hosted `cad_sync` (`hosted/sync.ts`: `{view, document, watch}`
-→ `{show, revisions}`, once a second): a `cad_show` switches it, and a new revision of its document is asked for when
+1, the document by its page's link), and its sync the hosted `cad_sync` (`host/sync.ts`'s `createHostedSync`, on the
+computer's views' loop: `{view, document, watch}` → `{show, revisions}`, once a second, and while no one sees the view
+each 30 s, inside the minute the hosted server keeps a view it does not hear from): a `cad_show` switches it, and a new revision of its document is asked for when
 the sync says one is there. It shares the bridge, the channel and its notice, the tunnel, the clipboard, the chat's
 Quick Edit and the look; it has no home, no history, no workspace and no capability (the app's token is the
 account's).

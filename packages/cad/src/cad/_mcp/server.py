@@ -65,7 +65,7 @@ from . import host
 from .catalog import listed
 from .protocol import INVALID_PARAMS, METHOD_NOT_FOUND, RequestContext, RpcError
 from .ui import MIME, RESOURCE_META, AppPage
-from .views import ViewRegistry
+from .views import POLL_SECONDS, ViewRegistry
 
 LOG = logging.getLogger("cad._mcp")
 
@@ -671,7 +671,7 @@ class Server:
             app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, and what is "
                 "waiting for it and what changed since its cursor.",
                 _object({"view": {"type": "string"}, "surface": {"type": "string"}, "model": {"type": ["string", "null"]},
-                         "focused": {"type": "boolean"}, "watch": _WATCH,
+                         "focused": {"type": "boolean"}, "seen": {"type": "boolean"}, "watch": _WATCH,
                          "cursor": {"type": "string"}, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA},
                         ["view", "surface", _APP_TOKEN_ARGUMENT])),
             # Its library, settings, Reveal and Open in's Browser among them, and the person's telemetry answer,
@@ -1267,7 +1267,8 @@ class Server:
         first = view_id not in self.views
         if first:
             LOG.info("view %s (%s) syncs here, thread %s, process %d", view_id, surface, thread_id or "none", os.getpid())
-        self.views.register(view_id, surface=surface, thread_id=thread_id, model=arguments.get("model"))
+        self.views.register(view_id, surface=surface, thread_id=thread_id, model=arguments.get("model"),
+                            hidden=arguments.get("seen") is False)
         if first and surface == "agent" and self._pending is not None:
             # What cad_show sent the tab cad_open launched while it was still opening; past the time a tab takes to
             # open, that tab is taken never to come, and the show is no later tab's.
@@ -1279,15 +1280,17 @@ class Server:
     def _tool_cad_sync(self, arguments, context):
         """A view's one call each second: it reports, the server answers with what waits and what changed.
 
-        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to), and what it watches
-        (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last answer gave.
-        Down: the agent's requests for it (``requests``: ``show``), and the engine's events since that cursor
-        (``events``, the ones a browser page's event stream carries, ``{"event", "data"}`` each) with the next
-        ``cursor``: a cursor of another engine, or given for other things watched, reads as none, and the events are
-        then what each is now. What it watches stays watched while it syncs (``watcher.LEASE``; law 18: a model's
-        worker stays warm). A name the engine refuses (an id that is no document's, a place that is none, a job it
-        does not hold) is said in ``watchError``, one entry each (``_changes``), the rest watched, and the agent's
-        requests still go.
+        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to), ``seen: false`` on
+        its last call before no one sees it (it asks again only when someone does: ``views.HIDDEN_SECONDS``), and what
+        it watches (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last
+        answer gave. Down: the agent's requests for it (``requests``: ``show``), the engine's events since that cursor
+        (``events``, the ones a browser page's event socket carries, ``{"event", "data"}`` each) with the next
+        ``cursor`` -- a cursor of another engine, or given for other things watched, reads as none, and the events are
+        then what each is now -- and how long the view waits before it asks again (``nextSyncMs``, milliseconds:
+        ``views.POLL_SECONDS``), unless this answer brought requests (it asks again at once). What it watches stays
+        watched while it syncs (``watcher.LEASE``; law 18: a model's worker stays warm). A name the engine refuses (an
+        id that is no document's, a place that is none, a job it does not hold) is said in ``watchError``, one entry
+        each (``_changes``), the rest watched, and the agent's requests still go.
         """
         view_id = self._register(arguments, context)
         focused = arguments.get("focused") is True
@@ -1302,6 +1305,7 @@ class Server:
         watch = arguments.get("watch")
         if isinstance(watch, dict):
             answer.update(self._changes(watch, arguments.get("cursor")))
+        answer["nextSyncMs"] = round(POLL_SECONDS * 1000)
         # Last, so a sync that failed before this point has taken nothing from the queue.
         answer["requests"] = self.views.poll(view_id)
         return _data(answer)

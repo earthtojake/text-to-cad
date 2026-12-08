@@ -223,6 +223,7 @@ test("the feed keeps a cursor for the watch it was given for, and forgets what n
   feed.subscribe({ documents: ['a'] }, event => again.push(event));
   await settled();
   assert.deepEqual(again, [], 'forgotten: heard as it is when the engine next says it');
+  assert.equal(feed.request().cursor, null, 'asked as it is now: the cursor of the same watch is of one that heard it');
   feed.apply({ events: [{ event: 'document', data: { id: 'a', version: 'v1' } }], cursor: 'c2' }, feed.request().key);
   assert.deepEqual(again.map(({ data }) => data.version), ['v1']);
   assert.deepEqual(heard.map(({ data }) => data.version), ['v1']);

@@ -15,7 +15,7 @@ import { createLaunchedReads } from './host/launched';
 import { chatReach } from './host/prompt';
 import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/release';
 import type { Launch, Server } from './host/server';
-import { createViewSync } from './host/sync';
+import { createViewSync, viewVisibility } from './host/sync';
 import { createTunnelClient, createTunnelFetch, createTunnelWorkspace, TUNNEL_ORIGIN } from './host/tunnel';
 import { sendCrashesTo } from './host/crashes';
 import { stopFollowingHostTheme } from './host/theme';
@@ -144,8 +144,8 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const [pages, setPages] = useState<Pages>(() => withPage(new Map(), initial));
   // The document reads the view's launches carried, for whoever opens each document first (`host/launched.ts`).
   const launched = useMemo(() => { const reads = createLaunchedReads(); reads.add(initial); return reads; }, []);
-  // This view's one call to the server each second: what it shows, the agent's requests for it,
-  // and what changed in what it watches (`host/sync.ts`).
+  // This view's one call to the server each second while anyone can see it: what it shows, the agent's requests for
+  // it, and what changed in what it watches (`host/sync.ts`).
   const sync = useMemo(() => createViewSync(server, { id: view, surface, model: () => shown.current }, {
     show: launch => {
       if (alone) return;
@@ -154,7 +154,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
       setShowing(previous => ({ launch, sequence: previous.sequence + 1 }));
     },
     connection: (connected, refused) => setLost(connected ? false : refused || true),
-  }), [server, view, surface, alone, launched]);
+  }, { visibility: viewVisibility() }), [server, view, surface, alone, launched]);
   const reporter = useMemo<ViewReporter>(() => ({
     showing(model) {
       shown.current = model;

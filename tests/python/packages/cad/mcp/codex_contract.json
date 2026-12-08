@@ -568,6 +568,9 @@
        "null"
       ]
      },
+     "seen": {
+      "type": "boolean"
+     },
      "surface": {
       "type": "string"
      },

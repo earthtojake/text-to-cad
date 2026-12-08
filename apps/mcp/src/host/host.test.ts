@@ -5,7 +5,7 @@ import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
 import { chatReach, createChatPromptContext } from './prompt';
 import { createServer, DOCUMENT_META, readLaunch, ServerError, type EngineEvent, type SyncReply, type SyncRequest, type ViewRequest } from './server';
-import { createViewSync, LOST_AFTER, SYNC_MS, type SyncEvent } from './sync';
+import { createViewSync, LOST_AFTER, paceOf, SYNC_MAX_MS, SYNC_MIN_MS, SYNC_MS, type SyncEvent } from './sync';
 import { createTunnelFetch, decodeBase64, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
 /** A host frame: records what the page posts and answers with `respond`. */
@@ -144,6 +144,66 @@ describe('a view\'s one call each second', () => {
       const last = requests.length;
       await vi.advanceTimersByTimeAsync(SYNC_MS * 3);
       expect(requests).toHaveLength(last);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('waits as long as the answer says, within bounds, and a second where it says nothing', async () => {
+    vi.useFakeTimers();
+    try {
+      const { server, requests } = syncing([{ nextSyncMs: 5_000 }, { nextSyncMs: 1 }, { nextSyncMs: 3_600_000 }, {}]);
+      const stop = new AbortController();
+      createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, { show() {} }).run(stop.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(4_999);
+      expect(requests).toHaveLength(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(requests).toHaveLength(2);
+      // Too soon is the least a view waits; too long, the most.
+      await vi.advanceTimersByTimeAsync(SYNC_MIN_MS);
+      expect(requests).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(SYNC_MAX_MS - 1);
+      expect(requests).toHaveLength(3);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(requests).toHaveLength(4);
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(requests).toHaveLength(5);
+      expect(paceOf('soon')).toBe(SYNC_MS);
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('says no one sees it on one last sync and asks nothing more until someone does, then at once', async () => {
+    vi.useFakeTimers();
+    try {
+      let seen = true;
+      const listeners = new Set<() => void>();
+      const visibility = { seen: () => seen, subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); } };
+      const change = (now: boolean) => { seen = now; for (const listener of [...listeners]) listener(); };
+      const { server, requests } = syncing([]);
+      const stop = new AbortController();
+      const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, { show() {} }, { visibility });
+      sync.run(stop.signal);
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      expect(requests).toHaveLength(3);
+      change(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests).toHaveLength(4);
+      expect(requests.at(-1)).toEqual({ view: 'v1', surface: 'tab', model: null, seen: false });
+      // Hidden: an hour of nothing, a subscriber's coming included.
+      sync.subscribe({ documents: ['d1'] }, () => {});
+      await vi.advanceTimersByTimeAsync(3_600_000);
+      expect(requests).toHaveLength(4);
+      change(true);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests).toHaveLength(5);
+      expect(requests.at(-1)).toMatchObject({ watch: { documents: ['d1'], places: [] } });
+      expect(requests.at(-1)).not.toHaveProperty('seen');
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(requests).toHaveLength(6);
+      // Its end (the host's teardown of it) lets go of what it listened to.
+      stop.abort();
+      expect(listeners.size).toBe(0);
     } finally { vi.useRealTimers(); }
   });
 

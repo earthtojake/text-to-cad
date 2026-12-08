@@ -56,5 +56,17 @@ class ViewRegistryTest(unittest.TestCase):
         self.assertEqual([view.id for view in registry.live("t")], ["new"])
 
 
+    def test_a_view_that_said_no_one_sees_it_stays_live_until_it_is_seen_again_for_so_long(self) -> None:
+        clock = _Clock()
+        registry = ViewRegistry(clock=clock)
+        registry.register("v1", surface="tab", thread_id="t", model=None, hidden=True)
+        clock.now += views.HIDDEN_SECONDS - 1
+        self.assertEqual(registry.post(["v1"], {"type": "show", "model": "/a.step"}), 1)
+        registry.register("v1", surface="tab", thread_id="t", model=None)
+        self.assertEqual([request["model"] for request in registry.poll("v1")], ["/a.step"])
+        registry.register("v1", surface="tab", thread_id="t", model=None, hidden=True)
+        clock.now += views.HIDDEN_SECONDS + 1
+        self.assertEqual(registry.live(), [])
+
 if __name__ == "__main__":
     unittest.main()

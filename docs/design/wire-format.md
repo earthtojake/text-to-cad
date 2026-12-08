@@ -272,14 +272,15 @@ home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a 
 (`reveal`), the page's link (`link`, `GET /api/local/link`) and usage counted (`activity`, `POST
 /api/local/activity`).
 
-**The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
-second, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view. Its arguments, each
-but `view`, `surface` and `app` left out where there is nothing to say (`focused`: a person just touched the view,
-or it shows something new, so the agent's next show goes to it):
+**The CAD app's sync.** The CAD app's page holds no socket: it reads the same events on the one call it makes each
+second while anyone can see it, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view.
+Its arguments, each but `view`, `surface` and `app` left out where there is nothing to say (`focused`: a person just
+touched the view, or it shows something new, so the agent's next show goes to it; `seen: false`: no one sees the view
+-- its page hidden, its frame out of sight -- and it asks nothing more until someone does, when it asks at once):
 
 ```json
 {"view": "<the view's id>", "surface": "sidebar | tab | agent | file", "model": "<what it shows: a path, an id> | null",
- "focused": true,
+ "focused": true, "seen": false,
  "watch": {"documents": ["<id>"], "places": ["recents | starred | projects | project/<id>[/<path>]"], "exports": ["<job id>"]},
  "cursor": "<the last answer's cursor, given for the same watch>",
  "app": "<the view's capability>"}
@@ -291,10 +292,17 @@ Its answer:
 {"requests": [{"seq": 1, "type": "show", "launch": {}}],
  "events": [{"event": "document", "data": {"id": "<id>", "version": "...", "files": []}}],
  "cursor": "<opaque>",
- "watchError": [{"kind": "document | place | export", "name": "<what it named>", "error": "<why>"}]}
+ "watchError": [{"kind": "document | place | export", "name": "<what it named>", "error": "<why>"}],
+ "nextSyncMs": 1000}
 ```
 
-`events` and `cursor` are those of `events_since` for what `watch` names (the stream's first events where it gives
+`nextSyncMs` is how long the view waits, in milliseconds, before it syncs again (`views.POLL_SECONDS`: 1000); a view
+keeps to it between 250 and 60000, waits 1000 where an answer does not say, and asks again at once after an answer
+that brought `requests`. A view that said `seen: false` stays known to the server for `views.HIDDEN_SECONDS` (30
+minutes) without syncing, the agent's shows kept for it; one in sight that stops syncing is gone after
+`views.LIVE_SECONDS` (75 s).
+
+`events` and `cursor` are those of `events_since` for what `watch` names (the socket's first events where it gives
 no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`. A name
 the viewer service refuses (an id that is no document's, a place that is none, any export, which names no job) is said in
 `watchError`, one entry each, and the others are watched and answered; a `watch` it cannot read at all is one entry

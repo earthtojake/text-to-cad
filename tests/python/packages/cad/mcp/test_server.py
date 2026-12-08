@@ -26,6 +26,7 @@ from cad._mcp.stdio.transport import initialize_params
 from cad._mcp.protocol import RequestContext, RpcError
 from cad._mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad._mcp.tunnel import MAX_REPLY_BYTES
+from cad._mcp import views
 from cad._viewer.http_app import Caller
 from cad._mcp.ui import AppPage
 from tests.python.support.mcp_session import session
@@ -205,7 +206,7 @@ class TabServerTest(_Session):
                     refused = self.server.handle("tools/call", {"name": name, "arguments": sent}, context)
                     self.assertTrue(refused["isError"])
         self.assertNotIn("v9", self.server.views)
-        self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"requests": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
         self.assertIn("v9", self.server.views)
 
     def test_the_catalog_names_every_surface_and_keeps_page_tools_from_the_agent(self) -> None:
@@ -332,11 +333,24 @@ class TabServerTest(_Session):
     def test_cad_show_reaches_the_polling_view_without_opening_one(self) -> None:
         self.assertEqual(self.call("cad_show", {"source": self.bracket})["structuredContent"], {"delivered": 0})
         # A sync answers at once: the first registers the view, the next carries what was sent since.
-        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
         shown = self.call("cad_show", {"source": self.bracket})
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
+
+    def test_a_view_no_one_sees_keeps_what_was_shown_it_for_when_it_is_seen_and_asks_again(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        # Its last sync before it stops: no one sees it (its tab in the background, its frame scrolled away).
+        self.call("cad_sync", {"view": "v1", "surface": "tab", "seen": False})
+        now[0] += views.LIVE_SECONDS * 4
+        self.assertEqual(self.call("cad_show", {"source": self.bracket})["structuredContent"], {"delivered": 1, "view": "v1"})
+        # Seen again, it syncs at once and is shown it; from then on it is held to the pace of a view in sight.
+        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
+        self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
+        now[0] += views.LIVE_SECONDS + 1
+        self.assertNotIn("v1", [view.id for view in self.server.views.live()])
 
     def test_a_show_naming_a_view_that_is_not_open_says_which_are_and_goes_to_none(self) -> None:
         now = [1000.0]
@@ -562,7 +576,7 @@ class TabServerTest(_Session):
         malformed = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"documents": "x"}})["structuredContent"]
         self.assertEqual([entry["kind"] for entry in malformed["watchError"]], ["watch"])
         # A view that watches nothing is told nothing of the engine.
-        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": [], "nextSyncMs": 1000})
 
     def test_a_view_reads_the_home_through_its_tunnel_and_hears_each_change_on_its_sync(self) -> None:
         from cad._engine.ids import file_id

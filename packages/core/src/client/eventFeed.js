@@ -7,7 +7,7 @@
 // not handed on. A name the engine refused (`refused`, `{ kind: 'document' | 'place', name, error }`) is told once to
 // the subscribers that name it (a later one at once) and no longer sent while one does; a watch refused whole
 // (`{ kind: 'watch', error }`) is told once to every subscriber. What no subscriber watches any more is forgotten, its
-// refusal too, so whoever watches it again hears it as it is then.
+// refusal and the cursor too, so whoever watches it again hears it as it is then.
 
 /** What a subscription names, by the kind the engine says a refused name is. */
 const KINDS = Object.freeze({ document: 'documents', place: 'places' });
@@ -127,6 +127,8 @@ export function createEventFeed({ changed = () => {} } = {}) {
         }
         for (const list of LISTS) for (const name of subscriber.names[list]) if (!still[list].has(name)) refused.delete(refusedKey(list, name));
         if (!subscribers.size) refused.delete('watch');
+        // What was forgotten is asked again as it is now: the cursor is of a watch that heard it.
+        if (LISTS.some(list => [...subscriber.names[list]].some(name => !still[list].has(name))) || !subscribers.size) cursor = null;
         tell();
       };
     },

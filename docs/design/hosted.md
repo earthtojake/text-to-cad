@@ -796,8 +796,9 @@ shell takes `cad_open`'s `launch` (`{"protocol": 1, "page": "viewer", "surface":
 "browser", "version"}`, `model` and `browser` the document's link, `kind` what that page is of, `document` or
 `share`, which the link does not say; a `cad_show` the sync hands on carries its `kind` too) and loads the app through `cad_http` (`GET /app`): here the
 hosted app (`apps/mcp`'s `src/hosted/`, built as one module, `dist/hosted/app.js`), the shared viewer over one document
-or share, read as the web viewer's page of it reads it (`@cad/core`'s `openHosted`). It syncs once a second
-(`cad_sync`, the hosted shape above): a `cad_show` switches it; a new revision of the document it shows (a build) is
+or share, read as the web viewer's page of it reads it (`@cad/core`'s `openHosted`). It syncs once a second, and
+each 30 s while no one sees it, inside `VIEW_SECONDS` (`cad_sync`, the hosted shape above; an answer's `nextSyncMs`,
+where it says one, sets the pace): a `cad_show` switches it; a new revision of the document it shows (a build) is
 read behind it and replaces it when drawn, asked for only when the sync's `revisions` say it moved. The deploy's build
 copies both files into the assets (`mcp/shell.html`, 19 KB; `mcp/app.js`, 1.9 MB: the renderers, each a gzip'd chunk
 loaded when a document needs it), which the server reads through the binding; the Worker's script is unchanged.
