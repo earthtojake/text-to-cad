@@ -550,8 +550,8 @@ browser (503: no display, a remote shell), or the card reaches the engine direct
 card open the launch's page through `ui/open-link` where the host offers it, else as a plain
 link. A view whose launches carried no page (the engine gave none) has no Browser item; the home,
 which has no file, has no file menu. In a tab, Codex's composer floats over the page, and the
-home's list scrolls clear of it (`--cad-host-bottom-inset`). The view's corner (the cube, or a
-flat view's zoom) stands at the top-right in every host and presentation, the bottom row
+home's list scrolls clear of it (`--cad-host-bottom-inset`). The desktop model's orientation control and a
+flat view's zoom sit at the top-right. Phones use gestures for 3D navigation. The display column sits at mid-right, the bottom row
 Quick Edit's: the composer and the sidebar's chat button float at the bottom, clear of it.
 
 ## Engine transport

@@ -203,11 +203,11 @@ unchanged after a runtime replacement does not.
 
 ## Where the controls live
 
-For 3D files the display column below the navigation gizmo holds Style, Projection, Clip and Explode where supported.
+For 3D files the display column at mid-right holds Style, Projection, Clip and Explode where supported.
 Style lists the modes offered by the renderer (`DisplayModeOptions.js`). The file's view stores the chosen mode
 and projection. Settings → Appearance holds the shared Background, Navigation and Show grid preferences.
 
-On a board, the column below zoom holds Side, 2D/3D, Style and, in 3D, Projection (`BoardDisplay.jsx`). The Layers
+On a board, the same column holds Side, 2D/3D, Style and, in 3D, Projection (`BoardDisplay.jsx`). The Layers
 tab controls individual layers, Others, Pours and opacity. Drawings and schematics have zoom alone.
 
 Preview opens from the navbar for 3D files and boards. It renders the model with the file's Preview settings,

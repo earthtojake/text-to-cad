@@ -8,27 +8,27 @@ one component for each job, and the input rules.
 
 ## Where things go, and why
 
-The top strip holds the tools used to work on the model. The viewport's upper-right corner holds camera navigation and the
-controls for changing the view while inspecting it. Settings holds preferences shared across files.
+The top strip holds the tools used to work on the model. Desktop model navigation and a flat view's zoom occupy the upper-right corner.
+Display controls sit at the midpoint of the right edge. Settings holds preferences shared across files.
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
 | **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, the Settings cog, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
-| **Upper-right corner** | Camera navigation, then the file's display column | Editing tools | A person can change the model's appearance while keeping the current tool in reach |
+| **Right edge** | Desktop model navigation or a flat view's zoom at the top, file-specific display controls at the midpoint | Editing tools | A person can change the model's appearance while keeping the current tool in reach |
 | **Quick Edit**, bottom centre | The note to the agent, what it carries (picks, ink) as chips, and Copy, Queue, Send | Settings, tools | Always there, so it is where the eye left it. The bottom of the view is its alone |
 | **Preview**, the whole view | The model presented: its own bar (the name, Settings, Exit), its Settings card, its playbar | Tools, the panel, the corner, Quick Edit | A mode of the whole view, not a setting of it: the picture alone, as it will be seen |
 
 These reasons decide the cases the table does not:
 
-- **The corner starts with navigation.** A 3D view has axis balls or a view cube. A flat view has a zoom menu.
-  File-specific display controls sit in a single right-aligned column below. Zoom to fit is also available with F or a
+- **The corner starts with navigation.** A desktop 3D view has axis balls or a view cube. A flat view has a zoom menu.
+  File-specific display controls sit at the midpoint of the viewport's right edge. Zoom to fit is also available with F or a
   double-click on empty space. The yellow centre ball on the axis gizmo returns to the opening view.
 - **The panel is for reading the file and setting what it declares.** Parameters, joints and routines are the file's
   own, so they are tabs after its structure. A board's layers and their display are the file's layers, changed now and
   then, so they are the Layers tab's, as in KiCad's Appearance panel.
-- **A board's Side, 2D/3D and Style** sit together under zoom. The Layers tab holds individual layers and their visibility.
+- **A board's Side, 2D/3D and Style** sit together at mid-right. The Layers tab holds individual layers and their visibility.
 - **Select, Draw and Measure** share the strip across the formats that support them.
 - **What is selected is read in Quick Edit's chips,** never in a panel pane: the panel's lists are the hierarchy.
 - **Nothing moves under the pointer.** No panel pushes anything, the model included: the picture fills the view under
@@ -244,7 +244,7 @@ no home).
 
 **The corner** starts with the camera controls. `viewportLayout.js` positions the display column beneath them.
 
-- A 3D view: the person's navigation, Settings' Navigation, one choice for every file and every CAD view (kept in their
+- A desktop 3D view: the person's navigation, Settings' Navigation, one choice for every file and every CAD view (kept in their
   settings beside the language: [viewer-host.md](viewer-host.md#host-chrome-slots)). A new person gets the axis balls.
   - **The axis balls** (`AxisGizmo.jsx`, the default), the viewer's first orientation sphere's balls with nothing
     behind them, in a 100px box whose opening-view balls stand 12px off the view's top and right edges. A stem from the
@@ -260,12 +260,11 @@ no home).
     turns the view there. A drag across it orbits.
 - A flat view, including a board in 3D, has a zoom percentage aligned with the middle of the strip. Its menu offers
   Zoom in, Zoom out, Zoom to 100%, Zoom to fit and Zoom to selection. On a board in 3D these act on its camera.
-- The host's corner offsets move navigation and the display column together. On a phone navigation stays fixed at the upper right
-  and overlays the centred tool strip and Draw palette where they meet. Preview, loading, failed and compact views hide the column.
+- The host's corner offsets move the desktop gizmo or a flat view's zoom. On a phone, including landscape, 3D navigation uses gestures. Preview, loading, failed and compact views hide the column.
 
 ### The display column
 
-`DisplayColumn.jsx` draws one bare button per row, right-aligned 8px below the navigation control. Each button shows
+`DisplayColumn.jsx` draws one bare button per row. The whole group is vertically centred in the viewport, 8px from the right edge. Each button shows
 the current choice. A desktop tooltip opens to its left.
 
 - **3D models** show Style, Projection, Clip and Explode in that order, wherever supported. Style opens a menu on the
@@ -273,7 +272,7 @@ the current choice. A desktop tooltip opens to its left.
   Projection switches between Orthographic (the default) and Perspective with one press or the **5** key.
 - **Clip and Explode** open a popover to the left of their button. A second press, Escape, or a press outside closes it.
   The current tool stays active and a dot marks each applied effect. Each row has its own Reset.
-- **Boards** show Side (Top or Bottom, **Shift+F**), **2D/3D** (**3**) and Style under the zoom percentage. Style
+- **Boards** show Side (Top or Bottom, **Shift+F**), **2D/3D** (**3**) and Style at mid-right. Style
   opens the Board, Copper, Assembly and Placement presets. Custom identifies a layer combination changed in the
   Layers tab. In 3D, Projection follows Style.
 - **Drawings and schematics** have just the zoom control.
@@ -338,8 +337,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 - **The strip** is one row of 36px tiles that never wraps. Tools that do not fit go, from the end, into More (an
   ellipsis, last, there only while a tool does not fit), where a tool is a row ticked while it is in hand. A slider row
   is 20rem, and Draw's row wraps.
-- **Navigation** stays above the display column. Tap the axis balls or cube to orient a model, or open a flat view's
-  zoom menu. Pinch to zoom, drag to orbit, or
+- **Navigation** uses gestures on a phone. Flat views keep the zoom menu at the top-right. Pinch to zoom, drag to orbit, or
   long-press for the view's menu, including Zoom to fit and Zoom to selection.
 - **Quick Edit** spans the view less 8px a side, above the safe area, and never takes the keyboard by itself.
 - **Menus** open and close at a finger's tap; a submenu opens in place ([Menus](design-system.md#menus)). No hint opens.

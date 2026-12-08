@@ -324,8 +324,9 @@ under the strip. An assembly's Model (Links for a robot) and Joints
 are tabs of the view's panel, docked at the left, whatever the tool. The
 file's name in the navbar is plain text; the logo leads home.
 The top-centre strip holds Select, Draw and Measure where supported.
-A 3D model's Style, Projection, Clip and, where parts can separate, Explode sit in the upper-right column below the
-axis balls or view cube. On a board the zoom percentage sits above Side, 2D/3D, Style and, in 3D, Projection. The
+A 3D model's Style, Projection, Clip and, where parts can separate, Explode sit in a column
+centred on the right edge. A desktop shows axis balls or a view cube at the top-right. A phone uses gestures.
+On a board, zoom stays top-right and the column holds Side, 2D/3D, Style and, in 3D, Projection. The
 left panel holds file structure and the file's Params, Joints and Animation tabs. Quick Edit at the bottom holds
 selection chips. A DXF has a Layers tab and a zoom menu. Settings → Appearance holds the shared Model view preferences.
 

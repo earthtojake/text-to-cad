@@ -202,7 +202,7 @@ commands should read the current viewport through a ref, avoiding parent/child
 render loops. These actions use existing host capabilities for effects. What a
 person tells the agent about a CAD file is [Quick Edit](#prompt-handoff)'s.
 
-A 3D renderer draws its display column below the axis balls or view cube (the person's `navigationGizmo`). It portals
+A 3D renderer centres its display column on the right edge. Desktop models show the person's `navigationGizmo` at the top-right. It portals
 Preview into the navbar's view slot. Preview has its own bar with Display and Exit preview. The host's `captureRequest`
 command is the same capture: to a composer destination it delivers the view and
 the selection through `promptContext.deliver`. Neither route detects the platform.
@@ -647,9 +647,8 @@ moving as it opens or shuts (collapsed on its own where under 640px of the view 
 opens or closes it on that file; a mouse resting on its toggle peeks
 it over the model as a floating card, and only the toggle pins it), Quick Edit's bar always at the bottom, one row (its attachments a row above it while something is picked), centred on the window as the strip is
 (the panel never moves either; where they meet it they stand over it), the bottom row Quick Edit's alone, and at the
-top-right the navigation gizmo or a flat view's zoom menu. A model's display column sits below the gizmo and a board's
-below zoom. The renderer portals Preview into the navbar's view slot for a 3D view or a board
-(`NavbarViewSlotContext`, `NavbarViewControls.jsx`). On a phone navigation and the display column overlay the centred tool rows where they meet,
+top-right the desktop navigation gizmo or a flat view's zoom menu. Models and boards centre their display column on the viewport's right edge. The renderer portals Preview into the navbar's view slot for a 3D view or a board
+(`NavbarViewSlotContext`, `NavbarViewControls.jsx`). On a phone gestures navigate the model,
 and the panel is a sheet from the left (shadcn's Sheet, portalled into the viewer's element:
 `ViewerElementContext`), so a host keeps the viewer's element round its view. A host's one notice goes through the shell
 too: `notice` is drawn at the top-right, under the corner (an inset under its lowest control), once the
@@ -688,7 +687,7 @@ that edge (a chat's composer) sets `--cad-host-bottom-inset` on an ancestor to t
 covers: the model library scrolls its last rows clear of it. A host whose own control
 floats over the view's top-right corner sets `--cad-viewport-corner-top` to the room
 it takes from the top edge, and the view's whole corner sits that much lower; `--cad-viewport-corner-right` (the cube's
-right inset, 2px, unset) moves it in from the right edge. The axis balls, the cube, a flat view's zoom and the display column all follow (the zoom placed
+right inset, 2px, unset) moves it in from the right edge. The desktop axis balls or cube and a flat view's zoom follow (the zoom placed
 from the same variable, the corner's inset from the edge: `viewportLayout.js`'s `viewCornerLayout`).
 The shared viewer consumes these layout values without identifying the host.
 

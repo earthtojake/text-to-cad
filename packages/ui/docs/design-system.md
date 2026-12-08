@@ -236,7 +236,7 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the view's menu, chip lists |
 | Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, Preview's Settings |
-| On the picture | the picture's scheme | the zoom and display column: muted, haloed glyphs or words on a transparent button, a faint fill on hover or while open; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom and display column, the update status, Preview's bar |
+| On the picture | the picture's scheme | the zoom and display column: muted, haloed glyphs or words on a transparent button, a faint fill on hover or while open; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom and the mid-right display column, the update status, Preview's bar |
 
 Corners: a tile is `rounded-control` (4px; 6 on a phone), and a bar round tiles takes the tile's radius + 6 (10px; 12),
 so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips and tooltips are `rounded-md` (8px).
@@ -580,7 +580,7 @@ with one).
   does: [Selection and gestures](viewer-ux.md#selection-and-gestures).
 - **A finger reaches further on the picture**: an edge within 20px (within 16px it wins over the face under it), ink,
   a measurement or the eraser within 16px (`TOUCH_HIT_PX`), a joint's knob within 22px, an axis ball within 22px of its
-  centre (the nearest wins: a 44px circle round each where they stand apart). The same gizmo supports both scales. When touch targets overlap,
+  centre (the nearest wins: a 44px circle round each where they stand apart). The gizmo appears on desktop-sized views. Phones use touch gestures for 3D navigation. When touch targets overlap,
   the frontmost ball at the contact point takes the tap.
 - **The pointer's kind never sets the layout**; only the viewer's width does. It may change how input is read (reach,
   slop, zoom speed, when a menu opens) and what waits for a hover (row actions, a peek, key hints). A canvas shows no

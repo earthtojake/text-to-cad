@@ -276,9 +276,9 @@ names without expanding anything. See [the engine document renderer](docs/cad-re
 for selection, isolation and references.
 
 The upper-centre strip offers Select, Draw and Measure where the file supports them. Draw's controls and Measure's
-chips hang below it. The upper-right column holds Style, Projection, Clip and, when parts can separate, Explode
-below the navigation gizmo. On a board, Side, 2D/3D and Style sit below zoom, followed by Projection in 3D.
-Clip and Explode each open a slider to the left of their button. Phones keep the same navigation controls above the column.
+chips hang below it. The column at the viewport's right midpoint holds Style, Projection, Clip and, when parts can separate, Explode.
+On a board, the same column holds Side, 2D/3D and Style, followed by Projection in 3D.
+Clip and Explode each open a slider to the left of their button. On phones, drag and pinch navigate the model. A flat view keeps its top-right zoom button.
 See [the display column](docs/viewer-ux.md#the-display-column) for the file-specific choices.
 
 The view's one panel, docked at the left, whatever the tool
@@ -307,7 +307,7 @@ the view's panel, mobile layout, keyboard scope, tooltips
 and Preview, and the binding [design system](docs/design-system.md) section density, the components and touch.
 RendererShell owns the strip and its sub-toolbar at the top centre of the window, the
 panel docked at its left (the strip and Quick Edit centred on the window over it), Quick Edit's bar at the bottom and the
-navigation gizmo and display column at the top-right. Preview (preview
+desktop navigation gizmo at the top-right and the display column at mid-right. Preview (preview
 mode) is the shell's own, the one place Render is drawn — whatever the file's display mode,
 which has no Render — and takes the whole page, the navbar and the strip with it, in every
 host; in the navbar's place its own bar, on no surface, names the file and holds Display
