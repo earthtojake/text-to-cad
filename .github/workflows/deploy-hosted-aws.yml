@@ -1,0 +1,96 @@
+name: Deploy Hosted (AWS)
+
+# Deploys the hosted service on AWS (apps/hosted/aws) as the stack cad-fun-<stage>: its function's package built and
+# uploaded, then the stack made or changed from apps/hosted/aws/template.yaml (scripts/deploy/hosted_aws.py), then its
+# address asked what it is. A dispatch deploys the ref it runs on (from the default branch's copy of this file); a
+# push to deploy/hosted-aws-staging or deploy/hosted-aws-production deploys the commit pushed. Nothing else starts it.
+#
+# No AWS key is stored: the job takes the role its GitHub environment (hosted-aws-staging, hosted-aws-production)
+# names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that role trusts for that
+# environment alone (apps/hosted/aws/deploy-role.yaml); the variable AWS_REGION names the region. Production's
+# environment has a required reviewer.
+
+on:
+  push:
+    branches:
+      - deploy/hosted-aws-staging
+      - deploy/hosted-aws-production
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Where to deploy.
+        required: true
+        default: staging
+        type: choice
+        options:
+          - staging
+          - production
+
+permissions:
+  contents: read
+  id-token: write  # the OpenID Connect token the role is taken with
+
+# One deploy of a stage at a time, never cancelled half way.
+concurrency:
+  group: deploy-hosted-aws-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+  cancel-in-progress: false
+
+env:
+  TARGET: ${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+
+jobs:
+  deploy:
+    name: Deploy Hosted on AWS (${{ inputs.environment || github.ref_name }})
+    runs-on: ubuntu-latest
+    environment: hosted-aws-${{ inputs.environment || (github.ref_name == 'deploy/hosted-aws-production' && 'production' || 'staging') }}
+    # A first deploy waits for CloudFront's distribution, up to a quarter of an hour.
+    timeout-minutes: 40
+
+    steps:
+      - name: Check the deploy's settings
+        env:
+          AWS_DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: |
+          case "$TARGET" in
+            staging|production) ;;
+            *) echo "No stage $TARGET: staging or production." >&2; exit 1 ;;
+          esac
+          for name in AWS_DEPLOY_ROLE AWS_REGION; do
+            if [ -z "${!name:-}" ]; then
+              echo "Missing variable of the GitHub environment hosted-aws-$TARGET: $name" >&2
+              exit 1
+            fi
+          done
+
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up uv
+        timeout-minutes: 5
+        uses: astral-sh/setup-uv@v10.4.0
+
+      # The service's own tests: its storage, routes and package, with the standard library and cad's source alone.
+      - name: Test the service
+        timeout-minutes: 10
+        env:
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/packages/cad/src
+        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_package
+
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@v5
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Deploy
+        timeout-minutes: 30
+        run: python3 scripts/deploy/hosted_aws.py deploy --stage "$TARGET"
+
+      - name: Ask the deployed service what it is
+        timeout-minutes: 5
+        run: |
+          address=$(aws cloudformation describe-stacks --stack-name "cad-fun-$TARGET" \
+            --query "Stacks[0].Outputs[?OutputKey=='Address'].OutputValue" --output text)
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "$address/api/server"

@@ -1,0 +1,187 @@
+# The role GitHub Actions deploys a stage of cad-fun on AWS with (.github/workflows/deploy-hosted-aws.yml): assumed
+# through GitHub's OpenID Connect provider by the repository's runs in the GitHub environment hosted-aws-<stage> alone,
+# so no AWS key is stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds, and
+# nothing else. Made once a stage by hand, by someone who may make IAM roles:
+#
+#   aws cloudformation deploy --stack-name cad-fun-<stage>-deploy-role --template-file apps/hosted/aws/deploy-role.yaml \
+#     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Stage=<stage> Repository=<owner>/<name> [Provider=<arn>]
+#
+# An account holds one provider for GitHub: give its ARN (Provider) where one is there already, else this makes it.
+# Its output Role is the GitHub environment's variable AWS_DEPLOY_ROLE (apps/hosted/aws/README.md).
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: The role GitHub Actions deploys cad-fun-<stage> on AWS with
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [staging, production]
+  Repository:
+    Type: String
+    Description: The repository whose runs may deploy, owner/name
+    AllowedPattern: "[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+"
+  Provider:
+    Type: String
+    Default: ""
+    Description: The account's OpenID Connect provider for token.actions.githubusercontent.com, where it has one
+
+Conditions:
+  MakeProvider: !Equals [!Ref Provider, ""]
+
+Resources:
+  GitHub:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: !Sub cad-fun-${Stage}-deploy
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If [MakeProvider, !Ref GitHub, !Ref Provider]
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                "token.actions.githubusercontent.com:aud": sts.amazonaws.com
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${Repository}:environment:hosted-aws-${Stage}"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: TheStack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                  - cloudformation:GetTemplateSummary
+                Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/cad-fun-${Stage}/*"
+              - Sid: Templates
+                Effect: Allow
+                Action: [cloudformation:ValidateTemplate, sts:GetCallerIdentity]
+                Resource: "*"
+              - Sid: TheBucket
+                Effect: Allow
+                Action:
+                  - s3:CreateBucket
+                  - s3:DeleteBucket
+                  - s3:GetBucket*
+                  - s3:PutBucket*
+                  - s3:DeleteBucketPolicy
+                  - s3:GetEncryptionConfiguration
+                  - s3:PutEncryptionConfiguration
+                  - s3:GetLifecycleConfiguration
+                  - s3:PutLifecycleConfiguration
+                  - s3:ListBucket
+                Resource: !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*"
+              - Sid: ThePackagesAndTheSite
+                Effect: Allow
+                Action: [s3:PutObject, s3:GetObject]
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/deploy/*"
+                  - !Sub "arn:${AWS::Partition}:s3:::cad-fun-${Stage}-bucket-*/site/*"
+              - Sid: TheTables
+                Effect: Allow
+                Action:
+                  - dynamodb:CreateTable
+                  - dynamodb:UpdateTable
+                  - dynamodb:DeleteTable
+                  - dynamodb:DescribeTable
+                  - dynamodb:UpdateTimeToLive
+                  - dynamodb:DescribeTimeToLive
+                  - dynamodb:UpdateContinuousBackups
+                  - dynamodb:DescribeContinuousBackups
+                  - dynamodb:TagResource
+                  - dynamodb:UntagResource
+                  - dynamodb:ListTagsOfResource
+                Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/cad-fun-${Stage}-*"
+              - Sid: TheFunction
+                Effect: Allow
+                Action:
+                  - lambda:CreateFunction
+                  - lambda:DeleteFunction
+                  - lambda:GetFunction
+                  - lambda:GetFunctionConfiguration
+                  - lambda:UpdateFunctionCode
+                  - lambda:UpdateFunctionConfiguration
+                  - lambda:AddPermission
+                  - lambda:RemovePermission
+                  - lambda:GetPolicy
+                  - lambda:CreateFunctionUrlConfig
+                  - lambda:UpdateFunctionUrlConfig
+                  - lambda:GetFunctionUrlConfig
+                  - lambda:DeleteFunctionUrlConfig
+                  - lambda:TagResource
+                  - lambda:UntagResource
+                  - lambda:ListTags
+                Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:cad-fun-${Stage}-*"
+              - Sid: TheFunctionsRole
+                Effect: Allow
+                Action:
+                  - iam:CreateRole
+                  - iam:DeleteRole
+                  - iam:GetRole
+                  - iam:PutRolePolicy
+                  - iam:DeleteRolePolicy
+                  - iam:GetRolePolicy
+                  - iam:TagRole
+                  - iam:UntagRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+              - Sid: PassTheFunctionsRole
+                Effect: Allow
+                Action: iam:PassRole
+                Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/cad-fun-${Stage}-ApiRole-*"
+                Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
+              - Sid: TheLog
+                Effect: Allow
+                Action:
+                  - logs:CreateLogGroup
+                  - logs:DeleteLogGroup
+                  - logs:PutRetentionPolicy
+                  - logs:DescribeLogGroups
+                  - logs:TagResource
+                  - logs:UntagResource
+                  - logs:ListTagsForResource
+                Resource: "*"
+              # CloudFront's resources are named by ids it gives: they cannot be named here before they are made.
+              - Sid: CloudFront
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateDistribution
+                  - cloudfront:UpdateDistribution
+                  - cloudfront:DeleteDistribution
+                  - cloudfront:GetDistribution
+                  - cloudfront:GetDistributionConfig
+                  - cloudfront:TagResource
+                  - cloudfront:UntagResource
+                  - cloudfront:ListTagsForResource
+                  - cloudfront:CreateFunction
+                  - cloudfront:UpdateFunction
+                  - cloudfront:PublishFunction
+                  - cloudfront:DeleteFunction
+                  - cloudfront:DescribeFunction
+                  - cloudfront:GetFunction
+                  - cloudfront:CreateOriginAccessControl
+                  - cloudfront:UpdateOriginAccessControl
+                  - cloudfront:DeleteOriginAccessControl
+                  - cloudfront:GetOriginAccessControl
+                  - cloudfront:GetCachePolicy
+                  - cloudfront:GetOriginRequestPolicy
+                Resource: "*"
+
+Outputs:
+  Role:
+    Description: The GitHub environment hosted-aws-<stage>'s variable AWS_DEPLOY_ROLE
+    Value: !GetAtt Role.Arn

@@ -85,10 +85,11 @@ class HostedApp:
         except (ValueError, TypeError) as error:
             send_json(response, 400, {"error": str(error) or type(error).__name__,
                                       "hint": "fix the request as the error says"})
-        except Exception as error:  # noqa: BLE001 -- a mistake of ours: said, and logged whole
+        except Exception as error:  # noqa: BLE001 -- a mistake of ours: logged whole, said by its kind alone (what a
+            # backend's error says, its resources' names, is not the caller's)
             traceback.print_exc(file=sys.stderr)
-            send_json(response, 500, {"error": str(error) or type(error).__name__,
-                                      "hint": "this is a bug in the hosted service: report it with the error"})
+            send_json(response, 500, {"error": f"the hosted service failed to answer ({type(error).__name__})",
+                                      "hint": "this is a bug in the hosted service: report it with the request"})
 
     def _dispatch(self, request, response) -> None:
         path = request.path

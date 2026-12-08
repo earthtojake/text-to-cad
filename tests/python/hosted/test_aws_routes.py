@@ -4,7 +4,9 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
+import io
 import json
 import os
 import unittest
@@ -52,6 +54,22 @@ class ServerTest(unittest.TestCase):
         answered = service.call("POST", "/api/server")  # a change without the guard: refused before any route
         self.assertEqual(answered["statusCode"], 403)
         self.assertIn("x-cad-viewer", payload(answered)["error"])
+
+
+    def test_a_failure_of_ours_is_a_500_that_names_nothing_of_the_backend(self) -> None:
+        service = Service()
+        token = service.token("alice")
+
+        def fails(_ident):
+            raise RuntimeError("arn:aws:iam::000000000000:role/the-functions-role may not read it")
+
+        service.store.document = fails
+        with contextlib.redirect_stderr(io.StringIO()) as logged:
+            answered = service.call("GET", "/api/documents/00000000-0000-4000-8000-000000000000", token=token)
+        self.assertEqual(answered["statusCode"], 500)
+        self.assertNotIn("arn:", answered["body"])
+        self.assertIn("RuntimeError", payload(answered)["error"])
+        self.assertIn("arn:aws:iam", logged.getvalue())  # the log has it whole
 
 
 class HomeTest(unittest.TestCase):

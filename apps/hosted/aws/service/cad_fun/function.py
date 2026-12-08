@@ -17,6 +17,7 @@ import base64
 import os
 from typing import Any
 
+from cad import __version__
 from cad._viewer.response import Captured, Request, Response
 from cad._viewer.url_norm import request_pathname, request_query
 
@@ -63,8 +64,6 @@ def app_of_environment(environ=os.environ) -> HostedApp:
     """The route table over the stack's bucket and tables, with boto3's clients, as the environment names them."""
     import boto3
     from botocore.config import Config
-
-    from cad import __version__
 
     region = environ.get("AWS_REGION")
     s3 = boto3.client("s3", region_name=region,

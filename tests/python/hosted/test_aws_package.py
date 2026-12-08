@@ -1,0 +1,124 @@
+"""The hosted service's function package (scripts/deploy/hosted_aws.py's ``package``) and its stack's template
+(apps/hosted/aws/template.yaml): the package answers every route with nothing beside it, and the template's tables
+are the ones the service's storage reads."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import unittest
+import zipfile
+from pathlib import Path
+
+from tests.python.hosted.aws_fakes import TABLES
+from tests.python.support.paths import REPO_ROOT
+from tests.python.support.tmp_root import temporary_directory
+
+SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+FAKES = Path(__file__).resolve().parent
+
+# Run in a process of its own with the package and the stand-ins alone on its path (no site-packages: -S).
+SERVE = """
+import json, sys, sysconfig
+sys.path[:0] = sys.argv[1:3]
+from aws_fakes import FakeDynamoDB, FakeS3
+from cad_fun.app import Facts, HostedApp
+from cad_fun.function import answer
+from cad_fun.storage import Store, Tables
+from cad_fun.who import Tokens
+tables = Tables("a", "d", "f", "t")
+dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t"})
+s3 = FakeS3()
+store = Store(s3, dynamodb, "b", tables)
+Tokens(dynamodb, "t").issue("alice", "secret")
+record = store.commit("alice", [("arm.step", store.put_blob("alice", b"ISO-10303-21;"))],
+                      parameters=[{"name": "w", "value": 1, "kind": "int", "min": None, "max": None, "step": None,
+                                   "unit": None}])
+s3.put_object(Bucket="b", Key="site/index.html", Body=b"<html><head></head></html>")
+from cad import __version__
+app = HostedApp(store, Tokens(dynamodb, "t"), Facts("i", "d", __version__))
+def call(method, path, query=""):
+    return answer(app, {"rawPath": path, "rawQueryString": query, "requestContext": {"http": {"method": method}},
+                        "headers": {"authorization": "Bearer secret", "x-cad-viewer": "1", "host": "h"}})["statusCode"]
+ident = record["id"]
+statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"), call("GET", f"/api/documents/{ident}"),
+            call("GET", f"/api/documents/{ident}/file", "name=arm.step"), call("GET", f"/api/documents/{ident}/thumbnail"),
+            call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}")]
+stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
+outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
+                 and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
+print(json.dumps({"statuses": statuses, "release": __version__, "outside": outside, "numpy": "numpy" in sys.modules}))
+"""
+
+
+def _script():
+    spec = importlib.util.spec_from_file_location("hosted_aws", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+class PackageTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.script = _script()
+        cls.folder = temporary_directory(prefix="cad-hosted-package-")
+        cls.out = Path(cls.folder.name)
+        cls.zip, cls.digest = cls.script.package(cls.out, python=sys.executable)
+        cls.tree = cls.out / "tree"
+        with zipfile.ZipFile(cls.zip) as archive:
+            archive.extractall(cls.tree)
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.folder.cleanup()
+
+    def test_the_package_is_the_service_and_the_cad_it_imports_alone(self) -> None:
+        names = set(zipfile.ZipFile(self.zip).namelist())
+        self.assertLessEqual({"cad_fun/function.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
+                              "cad/_engine/parameters.py"}, names)
+        self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
+        self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
+        self.assertLess(self.zip.stat().st_size, 2 * 2**20)
+        again, digest = self.script.package(self.out / "again", python=sys.executable)
+        self.assertEqual(digest, self.digest)  # its bytes are its contents'
+
+    def test_the_package_answers_every_route_with_nothing_beside_it(self) -> None:
+        served = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", SERVE, str(self.tree), str(FAKES)],
+                                capture_output=True, text=True, timeout=60)
+        self.assertEqual(served.returncode, 0, served.stderr)
+        answered = json.loads(served.stdout)
+        self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 501, 200])
+        self.assertEqual(answered["outside"], [])
+        self.assertFalse(answered["numpy"])
+        self.assertEqual(answered["release"], self.script._version())
+
+
+class TemplateTest(unittest.TestCase):
+    def test_the_templates_tables_are_the_ones_the_storage_reads(self) -> None:
+        template = TEMPLATE.read_text(encoding="utf-8")
+        for name, logical in (("accounts", "Accounts"), ("documents", "Documents"), ("feed", "Feed"),
+                              ("tokens", "Tokens")):
+            with self.subTest(table=name):
+                section = re.search(rf"\n  {logical}:.*?\n  (?=\S)", template, re.S).group(0)
+                hash_key, range_key = TABLES[name]["key"]
+                self.assertRegex(section, rf"\n      KeySchema:(\s*- )?\s*\[?\{{AttributeName: {hash_key}, KeyType: HASH\}}")
+                if range_key:
+                    self.assertIn(f"{{AttributeName: {range_key}, KeyType: RANGE}}", section.split("GlobalSecondary")[0])
+                for index, (index_hash, index_range) in TABLES[name].get("indexes", {}).items():
+                    self.assertIn(f"IndexName: {index}", section)
+                    self.assertIn(f"{{AttributeName: {index_hash}, KeyType: HASH}}", section.split(index)[1])
+                    self.assertIn(f"{{AttributeName: {index_range}, KeyType: RANGE}}", section.split(index)[1])
+        self.assertIn(f"Runtime: python{self.runtime()}", template)
+        self.assertIn("Handler: cad_fun.function.handler", template)
+
+    def runtime(self) -> str:
+        return _script().RUNTIME
+
+
+if __name__ == "__main__":
+    unittest.main()

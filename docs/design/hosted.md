@@ -2,7 +2,8 @@
 
 `cad.fun` and `mcp.cad.fun`, served by one Cloudflare Worker, `cad-fun` (`apps/hosted`): accounts, the files they
 keep, builds on a machine of their own, public links, and an MCP server agent apps reach over HTTP. This page holds
-what is built; the last section lists what is not yet.
+what is built; **Not built yet** lists what is not yet. The service on AWS that replaces the Worker, built beside it, is
+the last section (**The service on AWS**).
 
 ## Words
 
@@ -984,3 +985,122 @@ test runs the CLI against the Worker itself.
   after the commit (a runner route `POST /pieces` and a job of the account's object), each one waking the machine.
 - The end-to-end run under `wrangler dev` (the CLI's push and clone against the Worker itself, and a browser gate on
   the shares' page opened from it).
+
+## The service on AWS
+
+The Worker above is being replaced by a service on AWS, written in Python (`apps/hosted/aws`), built beside it until
+it does all the Worker does; the sections above describe the Worker until it is removed, this one the service that
+replaces it, as far as it is built.
+
+**The principle.** The hosted service and the local viewer service are one service in behaviour and API; only the
+backend differs. The API is the local one's ([wire-format.md](wire-format.md): `/api/...`, no version in the path,
+refusals `{"error", "hint"}` with their status), and so is a document's shape: its read, `{"id", "kind", "name",
+"version", "files": [{"name", "size", "version"}], ...}`, its files fetched by name. What only one side has is a
+capability `GET /api/server` declares, which the page reads. A deployment fills in five things:
+
+| Interface | On a computer | On AWS |
+| --- | --- | --- |
+| files | the computer's folders | S3, each file's bytes by their SHA-256, and DynamoDB, each document's record (`cad_fun/storage.py`) |
+| compute | cad's workers | Lambda functions running the native `cad`, an account's own (not built yet) |
+| the artifact store | the disk cache (`/api/derived`) | S3 (not built yet) |
+| who is asking | one person's token | an account's credential (`cad_fun/who.py`) |
+| events | the file watcher | the account's change feed, read by a WebSocket API (the feed is built; its reader is not) |
+
+**What is cad's.** The service imports the local service's code wherever the two do the same thing, from `cad`
+(`packages/cad/src`, a package: no app imports another): the request and its answer, written through the local
+`Response` (`_viewer/response.py`: `Request`, `Response`, `Captured`, so an answer's headers are the local one's), the
+target read as the local server reads it (`_viewer/url_norm.py`), the refusal (`_viewer/http_app.py`'s `ApiError`,
+`send_json`, the gate a change carries, `x-cad-viewer`, the page's headers and its `<base>`), a document's version
+(`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
+place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
+document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker
+(`_engine/parameters.served`). What is the computer's -- its folders, projects, library, settings, workers and
+watcher -- is the local backend's, and none of it is imported.
+
+**Ids and links.** A document's id is a random UUID (version 4: 122 random bits, unguessable), the shape of a local
+id, which the page checks (`@cad/core`'s `isDocumentId`); it is referred to by its link, `https://<host>/p/<id>`.
+
+**Bytes** (`cad_fun/storage.py`). Each file's bytes are kept once an account, at `accounts/<account>/blobs/<sha256>`:
+written once (`If-None-Match: *`, S3 checking the SHA-256 as it takes them), never changed, never shared between
+accounts. A file's version is its SHA-256, so the bytes a key names are that version for good. The bucket also holds
+`site/` (the static site CloudFront serves), `deploy/` (the function's packages, deleted a month after they are
+written) and `tmp/` (deleted a day after it is written).
+
+**Tables** (DynamoDB, on demand: nothing is paid while nothing is read or written):
+
+| Table | Key | What it holds |
+| --- | --- | --- |
+| accounts | `id` | `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `created` |
+| documents | `id` | `account`, `kind`, `name` (its own file's), `version`, `files`, `facts`, `parameters` (what the document records), `created`, `updated`, `starred`, `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first |
+| feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL) |
+| tokens | `digest` | a bearer token's SHA-256 (never the token): its `account`, `created`, `expires` (the table's TTL) |
+
+**A commit** (`Store.commit`), which a push and a build will call: every file's bytes held already (`Missing` names
+those that are not), then one transaction: the account's `seq` moved on by one (conditional on the number read), the
+document written (a new one conditional on no document of its id; a changed one on the version it was read at, and
+refused, `Conflict`, where the caller expected another) and the change written at that number. Two commits of one
+account at once take turns: the one whose number was taken reads it again. So every change to a document or to what
+an account's home lists has its number in the account's feed, in order, and the event stream will read the feed as
+the local stream reads the watcher: what changed after a cursor, each subject once at its latest state; a cursor
+older than the feed keeps, or of another epoch, reads the current state, as a local cursor of another watcher does.
+
+**The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through its function URL, which
+CloudFront forwards `/api/*` and `/p/*` to. It reads the URL's request (payload 2.0) as the local service's `Request`,
+answers it through `HostedApp.handle` (`cad_fun/app.py`, the local route table's style: a family a path, a method
+table each) into a `Captured` handler, and gives back its status, headers and body. Routes:
+
+| Route | What it answers |
+| --- | --- |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` `linux`; `capabilities`, the page's five and the local service's others it lacks (`events`, `derived`, `previews`, `projects`, `settings`, `pictures`), every one false |
+| `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `path` the document's link, `project` null; `projects` none; a project's place 404 |
+| `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker` |
+| `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
+| `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
+| `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
+
+`/api/events`, `/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
+answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
+change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the page
+asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one (its `WWW-Authenticate: Bearer` reaches a
+caller as `x-amzn-remapped-www-authenticate`: a function URL keeps that name for itself, and CloudFront runs no
+function on an answer of 400 or more), and
+another account's document is a 404, as one that is not there. The one answer built so far is `Tokens`: a bearer
+token looked up in the tokens table by its digest, until it expires. Sign-in, ported from the Worker, adds behind the
+same question a session's cookie for the page (the adapter joins a function URL's cookies into one `cookie` header
+again), the tokens `cad login` and agent apps are given, and a public share read by anyone with its link. The function
+is made once an instance as it starts, boto3's clients with it.
+
+**Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
+importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
+bytes depend on its contents alone (about 430 KB): no numpy, no kernel, no page. It is imported with nothing beside
+it before it is used.
+
+**The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
+`cad-fun-production`): the bucket (private, TLS only, its lifecycle rules, CORS for reads), the four tables (deletion
+protection and point-in-time recovery in production), the function, its log (two weeks), its role (it reads the
+accounts' bytes and the site and the tables, and nothing else; a later stage's routes that change something add their
+writes) and its URL, and CloudFront: the static site from `site/` through an origin access control, the default; `/api/*`
+and `/p/*` from the function URL, never cached, every header but `Host` sent on, and a CloudFront function that sends
+the host a viewer asked for as `x-forwarded-host`, which the links name. The stack is made in two steps (its bucket
+and tables first, since the function's package is kept in that bucket). Nothing in it costs anything while it is not
+used, but what its bucket and tables keep. Later stages add sections beside these without moving them: the VPC with no
+internet the CAD functions run in, those functions (container images of the native `cad`, an account's own), the
+WebSocket API the event stream is, and a custom domain (CloudFront's aliases and certificate), each behind a parameter
+where it is optional.
+
+**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (and `delete` for staging, and the operator's
+`token` and `seed`); from GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
+`apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
+environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/README.md` says how.
+
+**Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
+function's adapter, and the package, over stand-ins for S3 and DynamoDB written for them (`aws_fakes.py`: the calls
+the service makes, as boto3's low-level clients take them, with the conditions and transactions it writes), the
+standard library and cad's source alone; the package answers every route in a process with nothing but itself and
+the stand-ins on its path. No test reaches AWS.
+
+**Not built yet on AWS:** sign-in, sessions and the account's routes (ported from the Worker); the push and clone
+routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD functions;
+the event stream; the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
+the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes no
+document names.

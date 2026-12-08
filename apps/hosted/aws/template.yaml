@@ -1,0 +1,347 @@
+# cad-fun on AWS: one stack a stage (cad-fun-<stage>), made and changed by scripts/deploy/hosted_aws.py.
+#
+# What it holds, by section: the bucket (the accounts' bytes, the static site, the function's packages, a temporary
+# prefix); the tables (accounts and their feed's number, documents, the change feed, tokens); the API function, its
+# role, its log and its URL; and CloudFront in front, the one address a person and a program reach: /api/* and the
+# documents' pages /p/* go to the function, the rest to the static site. Nothing here costs anything while nothing
+# asks it: storage, on-demand tables and requests are paid as they are used.
+#
+# A stack is made in two steps, because the function's package is kept in the stack's own bucket: with no CodeKey,
+# the bucket and the tables alone; then, the package uploaded to deploy/, everything. Later stages add their own
+# sections beside these, each behind its own parameter where it is optional: the network the CAD functions run in,
+# those functions, the event stream's WebSocket API, and a custom domain (CloudFront's aliases and certificate).
+# docs/design/hosted.md says what each is for.
+
+AWSTemplateFormatVersion: "2010-09-09"
+Description: cad-fun, the hosted service, on AWS (apps/hosted/aws)
+
+Parameters:
+  Stage:
+    Type: String
+    AllowedValues: [staging, production]
+    Description: Which stage this stack is; names its function and its log.
+  CodeKey:
+    Type: String
+    Default: ""
+    Description: The function's package in the stack's bucket (deploy/function-<sha256>.zip); empty for the first step.
+  CodeDigest:
+    Type: String
+    Default: ""
+    Description: The SHA-256 of the function's package, which the service names its code by.
+
+Conditions:
+  HasCode: !Not [!Equals [!Ref CodeKey, ""]]
+  IsProduction: !Equals [!Ref Stage, production]
+
+Resources:
+  # --- the bucket ----------------------------------------------------------------------------------------------------
+  # accounts/<account>/blobs/<sha256>: each file's bytes, written once. site/: the static site CloudFront serves.
+  # deploy/: the function's packages. tmp/: what is kept a day (exports, uploads in a later stage).
+  Bucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+      LifecycleConfiguration:
+        Rules:
+          - Id: tmp-a-day
+            Status: Enabled
+            Prefix: tmp/
+            ExpirationInDays: 1
+          - Id: packages-a-month
+            Status: Enabled
+            Prefix: deploy/
+            ExpirationInDays: 30
+          - Id: unfinished-uploads-a-week
+            Status: Enabled
+            AbortIncompleteMultipartUpload: {DaysAfterInitiation: 7}
+      # A file's bytes are read by a link the function signs (GET /api/documents/<id>/file), from the page's origin.
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [GET, HEAD]
+            AllowedOrigins: ["*"]
+            AllowedHeaders: ["*"]
+            ExposedHeaders: [Content-Length, Content-Range, ETag]
+            MaxAge: 3600
+
+  BucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt Bucket.Arn, !Sub "${Bucket.Arn}/*"]
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+          - !If
+            - HasCode
+            - Sid: CloudFrontReadsTheSite
+              Effect: Allow
+              Principal: {Service: cloudfront.amazonaws.com}
+              Action: s3:GetObject
+              Resource: !Sub "${Bucket.Arn}/site/*"
+              Condition:
+                StringEquals:
+                  "AWS:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+            - !Ref AWS::NoValue
+
+  # --- the tables ----------------------------------------------------------------------------------------------------
+  # Each on demand: nothing is paid while nothing is read or written.
+  Accounts:  # id -> seq (the feed's last number), epoch (the feed's token, which its cursors name), created
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  Documents:  # id -> account, kind, name, version, files, facts, parameters, created, updated, starred, seq
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: updated, AttributeType: N}
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+      GlobalSecondaryIndexes:
+        - IndexName: account-updated  # an account's documents, the last changed first
+          KeySchema:
+            - {AttributeName: account, KeyType: HASH}
+            - {AttributeName: updated, KeyType: RANGE}
+          Projection: {ProjectionType: ALL}
+
+  Feed:  # (account, seq) -> document, version, places, at; kept until expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      AttributeDefinitions:
+        - {AttributeName: account, AttributeType: S}
+        - {AttributeName: seq, AttributeType: N}
+      KeySchema:
+        - {AttributeName: account, KeyType: HASH}
+        - {AttributeName: seq, KeyType: RANGE}
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  Tokens:  # digest (the token's SHA-256) -> account, created, expires
+    Type: AWS::DynamoDB::Table
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      AttributeDefinitions: [{AttributeName: digest, AttributeType: S}]
+      KeySchema: [{AttributeName: digest, KeyType: HASH}]
+      TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
+
+  # --- the API function ----------------------------------------------------------------------------------------------
+  ApiLog:
+    Type: AWS::Logs::LogGroup
+    Condition: HasCode
+    Properties:
+      LogGroupName: !Sub /aws/lambda/cad-fun-${Stage}-api
+      RetentionInDays: 14
+
+  # What the API reads, and no more: the accounts' bytes (it signs links to them) and the static site's page, and the
+  # tables; and the bucket's listing, without which S3 answers a file that is not there as refused, not as missing. A
+  # later stage's routes that change something add their own writes.
+  ApiRole:
+    Type: AWS::IAM::Role
+    Condition: HasCode
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: lambda.amazonaws.com}
+            Action: sts:AssumeRole
+      Policies:
+        - PolicyName: api
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action: [logs:CreateLogStream, logs:PutLogEvents]
+                Resource: !Sub "${ApiLog.Arn}"
+              - Effect: Allow
+                Action: s3:GetObject
+                Resource: [!Sub "${Bucket.Arn}/accounts/*/blobs/*", !Sub "${Bucket.Arn}/site/*"]
+              - Effect: Allow
+                Action: s3:ListBucket
+                Resource: !GetAtt Bucket.Arn
+              - Effect: Allow
+                Action: [dynamodb:GetItem, dynamodb:Query]
+                Resource:
+                  - !GetAtt Accounts.Arn
+                  - !GetAtt Documents.Arn
+                  - !Sub "${Documents.Arn}/index/account-updated"
+                  - !GetAtt Feed.Arn
+                  - !GetAtt Tokens.Arn
+
+  Api:
+    Type: AWS::Lambda::Function
+    Condition: HasCode
+    Properties:
+      FunctionName: !Sub cad-fun-${Stage}-api
+      Description: cad-fun's API, the local viewer service's routes over S3 and DynamoDB
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: cad_fun.function.handler
+      MemorySize: 1024
+      Timeout: 10
+      Role: !GetAtt ApiRole.Arn
+      Code:
+        S3Bucket: !Ref Bucket
+        S3Key: !Ref CodeKey
+      LoggingConfig:
+        LogGroup: !Ref ApiLog
+      Environment:
+        Variables:
+          BUCKET: !Ref Bucket
+          ACCOUNTS_TABLE: !Ref Accounts
+          DOCUMENTS_TABLE: !Ref Documents
+          FEED_TABLE: !Ref Feed
+          TOKENS_TABLE: !Ref Tokens
+          CODE_DIGEST: !Ref CodeDigest
+
+  # The function's own address, which CloudFront forwards to. It answers the same routes with the same credentials
+  # (a caller who reaches it directly is asked who they are as through CloudFront).
+  ApiUrl:
+    Type: AWS::Lambda::Url
+    Condition: HasCode
+    Properties:
+      TargetFunctionArn: !GetAtt Api.Arn
+      AuthType: NONE
+      InvokeMode: BUFFERED
+
+  ApiUrlInvoke:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Api
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  ApiUrlInvokeFunction:
+    Type: AWS::Lambda::Permission
+    Condition: HasCode
+    Properties:
+      FunctionName: !Ref Api
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+  # --- CloudFront ----------------------------------------------------------------------------------------------------
+  # The address the function is asked for, which a link it answers names (CloudFront sends the function its own host).
+  ForwardedHost:
+    Type: AWS::CloudFront::Function
+    Condition: HasCode
+    Properties:
+      Name: !Sub cad-fun-${Stage}-forwarded-host
+      AutoPublish: true
+      FunctionConfig:
+        Comment: The host a viewer asked for, as x-forwarded-host
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var request = event.request;
+          request.headers['x-forwarded-host'] = {value: request.headers.host.value};
+          return request;
+        }
+
+  SiteAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Condition: HasCode
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub cad-fun-${Stage}-site
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Condition: HasCode
+    Properties:
+      DistributionConfig:
+        Comment: !Sub cad-fun ${Stage}
+        Enabled: true
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_100
+        DefaultRootObject: index.html
+        Origins:
+          - Id: site
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            OriginPath: /site
+            OriginAccessControlId: !GetAtt SiteAccess.Id
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: api
+            DomainName: !Select [2, !Split ["/", !GetAtt ApiUrl.FunctionUrl]]
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
+        # The static site: the page's files, cached as CloudFront's managed CachingOptimized policy says.
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          AllowedMethods: [GET, HEAD]
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
+        # The API and the documents' pages: never cached, every header but Host sent on (Authorization among them).
+        CacheBehaviors:
+          - PathPattern: /api/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+          - PathPattern: /p/*
+            TargetOriginId: api
+            ViewerProtocolPolicy: redirect-to-https
+            Compress: true
+            AllowedMethods: [GET, HEAD]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad  # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac  # Managed-AllViewerExceptHostHeader
+            FunctionAssociations:
+              - {EventType: viewer-request, FunctionARN: !GetAtt ForwardedHost.FunctionMetadata.FunctionARN}
+
+Outputs:
+  Bucket:
+    Value: !Ref Bucket
+  AccountsTable:
+    Value: !Ref Accounts
+  DocumentsTable:
+    Value: !Ref Documents
+  FeedTable:
+    Value: !Ref Feed
+  TokensTable:
+    Value: !Ref Tokens
+  Function:
+    Condition: HasCode
+    Value: !Ref Api
+  FunctionUrl:
+    Condition: HasCode
+    Value: !GetAtt ApiUrl.FunctionUrl
+  Address:
+    Condition: HasCode
+    Description: The service's address, CloudFront's
+    Value: !Sub "https://${Distribution.DomainName}"

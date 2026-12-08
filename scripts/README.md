@@ -16,6 +16,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 | Check the release version and every stamp of it | `scripts/release/check-version.sh` |
 | Check the shipping contract | `scripts/github-workflows/check-builds.sh` |
 | Install this checkout into the agent apps to test it, and go back | `scripts/install/dev_install.py`, `scripts/install/dev_install.py --release` |
+| Deploy a stage of the hosted service on AWS, or build its function's package | `scripts/deploy/hosted_aws.py deploy --stage staging`, `scripts/deploy/hosted_aws.py package` |
 
 ## Index
 
@@ -398,6 +399,15 @@ where those files ship, so these scripts are what produces them.
   editable tool and runs `install.py` as it is, which hands the apps to the published cad. Developer step in
   `CONTRIBUTING.md` ("Test In Agent Apps"); tested with
   `install.py` by `tests/python/global/test_install_script.py`.
+
+`deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted/aws`): `package` builds its API function's
+package (the service and the modules of cad it imports, compiled for the function's Python, a zip whose bytes are its
+contents'), `deploy --stage staging|production` makes or changes the stack `cad-fun-<stage>` from
+`apps/hosted/aws/template.yaml` and prints its addresses, `delete --stage staging` empties its bucket and deletes it;
+`token` and `seed`, run with boto3 (`uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...`), keep a bearer token for
+an account and commit files as one of its documents through the service's storage. The AWS credentials and region are
+the environment's. Called by `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) and by hand; its
+package is tested by `tests/python/hosted/test_aws_package.py`.
 
 `git-hooks/pre-commit` — the body `.githooks/pre-commit` runs: `bundle.sh --check`
 when staged paths touch `packages`, `apps`, `skills` or `scripts/bundle`. It is
