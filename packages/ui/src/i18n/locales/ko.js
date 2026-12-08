@@ -374,7 +374,6 @@ export default {
   "gsl.detail.full": "전체",
   "gsl.detail.balanced": "균형",
   "gsl.detail.fast": "빠름",
-  "gsl.motionTab": "모션",
   "animation.clip": "애니메이션",
   "animation.sequence": "시퀀스",
   "animation.time": "시간",

@@ -374,7 +374,6 @@ export default {
   "gsl.detail.full": "最高",
   "gsl.detail.balanced": "バランス",
   "gsl.detail.fast": "高速",
-  "gsl.motionTab": "モーション",
   "animation.clip": "アニメーション",
   "animation.sequence": "シーケンス",
   "animation.time": "時間",

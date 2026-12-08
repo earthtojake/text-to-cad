@@ -391,7 +391,6 @@ export default {
   "gsl.detail.full": "Full",
   "gsl.detail.balanced": "Balanced",
   "gsl.detail.fast": "Fast",
-  "gsl.motionTab": "Motion",
   "animation.clip": "Animation",
   "animation.sequence": "Sequence",
   "animation.time": "Time",

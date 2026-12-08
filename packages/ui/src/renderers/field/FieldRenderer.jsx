@@ -51,7 +51,7 @@ function FieldSurface({ view, data }) {
   const shellRef = useRef(null);
   const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
   // A model that reads its clock plays in the panel's Motion tab, its time drawn as it runs (`useFieldClock.js`).
-  const animation = useFieldClock(scene, t("animation.time"), requestFrame, t("gsl.motionTab"));
+  const animation = useFieldClock(scene, t("animation.time"), requestFrame, t("animation.motionTab"));
   const preview = usePreviewState();
   const previewing = preview.previewing;
   // Select (the bodies the model returns), Draw, Measure (two points on the surface, `fieldScene.js`'s `pick`) and Clip.

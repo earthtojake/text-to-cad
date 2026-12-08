@@ -375,7 +375,6 @@ export default {
   "gsl.detail.full": "完整",
   "gsl.detail.balanced": "均衡",
   "gsl.detail.fast": "快速",
-  "gsl.motionTab": "運動",
   "animation.clip": "動畫",
   "animation.sequence": "序列",
   "animation.time": "時間",

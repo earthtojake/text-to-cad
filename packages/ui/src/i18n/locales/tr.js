@@ -388,7 +388,6 @@ export default {
   "gsl.detail.full": "Tam",
   "gsl.detail.balanced": "Dengeli",
   "gsl.detail.fast": "Hızlı",
-  "gsl.motionTab": "Hareket",
   "animation.clip": "Animasyon",
   "animation.sequence": "Sıra",
   "animation.time": "Zaman",
