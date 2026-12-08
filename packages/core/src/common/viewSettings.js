@@ -260,8 +260,14 @@ export const ALL_VIEW_FEATURES = Object.freeze({ modes: VIEW_MODE_VALUES, settin
 /** @type {ViewFeatures} */
 export const EDGELESS_VIEW_FEATURES = Object.freeze({ modes: Object.freeze(["solid"]), settings: Object.freeze([]) });
 
-/** A field, an implicit model the page marches: drawn one way, and cut by Clip, its cut capped by the field itself. @type {ViewFeatures} */
-export const FIELD_VIEW_FEATURES = Object.freeze({ modes: Object.freeze(["solid"]), settings: Object.freeze(["clip"]) });
+// A field, an implicit model the page marches: Solid with the edges the march finds on its surface
+// (`lib/render/fieldScene.js`'s `fieldEdge`), Shaded without them, X-ray its first surface seen
+// through, Parts where it returns several bodies; cut by Clip, its cut capped by the field itself.
+// Hidden line and Wireframe are drawn of lines a field has not, and Explode moves parts it cannot.
+/** A field of one body. @type {ViewFeatures} */
+export const FIELD_VIEW_FEATURES = Object.freeze({ modes: Object.freeze(["solid", "shaded", "xray"]), settings: Object.freeze(["edges", "clip"]) });
+/** A field of several bodies: Parts besides. @type {ViewFeatures} */
+export const FIELD_BODIES_VIEW_FEATURES = Object.freeze({ ...FIELD_VIEW_FEATURES, modes: Object.freeze(["solid", "shaded", "parts", "xray"]) });
 
 /** A STEP part file: one part, so no Parts and no Explode. @type {ViewFeatures} */
 export const STEP_PART_VIEW_FEATURES = Object.freeze({
@@ -281,7 +287,8 @@ export const XBF_PART_VIEW_FEATURES = STEP_PART_VIEW_FEATURES;
  * and Parts where it has several parts, objects or links (`parts`); Clip cuts whatever it draws
  * (`lib/viewer/sceneClip.js`), and a GLB of several parts explodes (`explodeParts`,
  * `sceneExplode.js`). A drawing (DXF) no more than an edgeless view: nothing in it to cut. A field
- * (GSL) has one look and Clip, its cut capped by its own march.
+ * (GSL) Solid, Shaded and X-ray, Parts where it returns several bodies (`parts`), and Clip, its cut
+ * capped by its own march.
  * @param {string} kind  The file's render kind (`xbf` for a STEP), without a dot.
  * @param {{ parts?: number, explodeParts?: number }} [scene]
  * @returns {ViewFeatures}
@@ -289,8 +296,8 @@ export const XBF_PART_VIEW_FEATURES = STEP_PART_VIEW_FEATURES;
 export function viewFeaturesForKind(kind, { parts = 0, explodeParts = 0 } = {}) {
   const normalized = String(kind || "").trim().toLowerCase();
   if (normalized === "dxf") return EDGELESS_VIEW_FEATURES;
-  // A field is drawn by marching it: one look, and Clip, which the march caps where it cuts the solid.
-  if (normalized === "gsl") return FIELD_VIEW_FEATURES;
+  // A field is drawn by marching it: the looks the march can draw, Parts where it has several bodies.
+  if (normalized === "gsl") return parts > 1 ? FIELD_BODIES_VIEW_FEATURES : FIELD_VIEW_FEATURES;
   // A cadgen engine document: an assembly everything, a part no Parts or Explode.
   if (normalized === "xbf") return parts > 1 ? XBF_VIEW_FEATURES : XBF_PART_VIEW_FEATURES;
   return {

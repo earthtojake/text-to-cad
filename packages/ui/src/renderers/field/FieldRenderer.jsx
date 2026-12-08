@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MousePointer2 } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -28,13 +28,16 @@ import { useFieldScene } from "./useFieldScene.js";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
-const FEATURES = viewFeaturesForKind("gsl");
 
 function FieldSurface({ view, data }) {
   const { t } = useI18n();
   const document = useWorkspaceDocument({ view, data });
   const loaded = useFieldScene({ client: document.client, file: view.file.path, revision: document.resource?.revision || "" });
   const scene = loaded.scene;
+  // Its Display's styles: Solid with the edges the march finds, Shaded, X-ray, and Parts where it returns several
+  // bodies, read from the payload so the menu holds still while the program compiles (`viewFeaturesForKind`).
+  const bodyCount = loaded.payload?.bodies?.length || 0;
+  const features = useMemo(() => viewFeaturesForKind("gsl", { parts: bodyCount }), [bodyCount]);
   // A model that does not compile says why in gsl's own words, which the server answers as they are.
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: null, modelKey: document.modelKey, hasScene: Boolean(scene), t
@@ -86,7 +89,7 @@ function FieldSurface({ view, data }) {
   }), [selection.active, measure.drafting, measure.selected.length, visibility.isolated.length]);
   const shell = useRendererShell({
     view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
-    features: FEATURES, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
+    features, toolModes: FIELD_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), progress: loaded.progress, alert: loadAlert },
     animation, live, escape, deleteSelection: measure.removeSelected, rendererState: visibility.rendererState
   });
@@ -97,6 +100,16 @@ function FieldSurface({ view, data }) {
   const previewScene = usePreviewScene(scene, previewing);
   const previewView = useMemo(() => ({ scene: previewScene,
     overlay: viewport => <FieldQuality viewport={viewport} scene={previewScene} /> }), [previewScene]);
+  // The edges the display mode draws, as the view resolved them (`fieldScene.js`'s `setEdgeLook`); Preview's scene
+  // draws none.
+  const edges = shell.frame.resolvedScene?.view?.edges || null;
+  const edgesKey = JSON.stringify(edges);
+  useEffect(() => {
+    if (!edges || !scene) return;
+    scene.setEdgeLook(edges);
+    shell.requestRender();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scene, edgesKey]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,
   // and Save writes the values into the file the field drawn was read from (`loaded.revision`).
@@ -105,7 +118,7 @@ function FieldSurface({ view, data }) {
     revision: loaded.revision, onChange: requestFrame });
   const fileSections = parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
-  const sceneTools = useSceneTools({ shell, scene, features: FEATURES, state: tools, measurable: true, clearParts: selection.clear });
+  const sceneTools = useSceneTools({ shell, scene, features, state: tools, measurable: true, clearParts: selection.clear });
   const selectActive = !previewing && Boolean(scene) && shell.toolMode === FIELD_TOOL.SELECT;
   const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON }), ...sceneTools.tools];
   // The picked bodies, as references (`model.gsl#gear1`, a body whose name a reference cannot carry by its index: `#b2`).

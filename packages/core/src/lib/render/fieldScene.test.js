@@ -243,6 +243,30 @@ test("a field is three's physical material over the marched surface: every repla
   assert.notEqual(drawn(buildFieldScene(THREE, payload({ code: "// another" }))).material.customProgramCacheKey(), material.customProgramCacheKey());
 });
 
+test("a field draws the edges a mode asks for, found on its surface pixel by pixel, in the mode's ink", () => {
+  const scene = buildFieldScene(THREE, payload({ code: "// the library" }));
+  const material = drawn(scene).material;
+  const shader = { uniforms: {}, vertexShader: THREE.ShaderLib.physical.vertexShader, fragmentShader: THREE.ShaderLib.physical.fragmentShader };
+  material.onBeforeCompile(shader, null);
+  // Each pixel's ink, from the field under its neighbours' rays, mixed in before three writes the colour; opaque under X-ray.
+  assert.match(shader.fragmentShader, /float fieldInk = uEdges > 0\.5 \? fieldEdge\(fieldPoint, fieldNormal\) : 0\.0;/);
+  assert.match(shader.fragmentShader, /fieldRay\(gl_FragCoord\.xy \+ step, origin, direction, pixelScale\);/);
+  assert.match(shader.fragmentShader, /outgoingLight = mix\( outgoingLight, uEdgeColor, fieldInk \);\n\tdiffuseColor\.a = mix\( diffuseColor\.a, 1\.0, fieldInk \);\n\t#include <opaque_fragment>/);
+  // On a cut, only the rim, where the plane leaves the solid.
+  assert.match(shader.fragmentShader, /most = max\(most, fieldCut \? apart : abs\(apart - own\)\);/);
+  assert.equal(shader.uniforms.uEdges, material.uniforms.uEdges);
+  // None until a mode asks; then the mode's own, or the viewer's ink where it names none.
+  assert.deepEqual(scene.edgeLook(), { enabled: false, color: "#253443" });
+  scene.setEdgeLook({ enabled: true, visibility: "visible", color: "#c9d3de" });
+  assert.deepEqual([scene.edgeLook(), material.uniforms.uEdges.value], [{ enabled: true, color: "#c9d3de" }, 1]);
+  scene.setEdgeLook({ enabled: false, color: "#c9d3de" });
+  assert.equal(scene.edgeLook().enabled, false);
+  scene.setEdgeLook({ visibility: "all" });
+  assert.deepEqual(scene.edgeLook(), { enabled: true, color: "#253443" });
+  // Preview's sibling draws none, whatever its editor draws.
+  assert.equal(scene.createSibling().edgeLook().enabled, false);
+});
+
 test("a field wears the host's look: its fill, its finish, Flat, X-ray's opacity and a surface model", () => {
   const scene = buildFieldScene(THREE, payload({ bodies: [{ index: 1, name: "a" }, { index: 2, name: "b" }] }));
   const material = drawn(scene).material;

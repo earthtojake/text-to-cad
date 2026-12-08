@@ -51,7 +51,7 @@ class TheBrowserFixturesAreCurrent(unittest.TestCase):
         pair = json.loads((FIXTURES / "pair.gsl.field.json").read_text(encoding="utf-8"))
         self.assertEqual(pair["bodies"], [{"index": 1, "name": "left"}, {"index": 2, "name": "right"}])
         self.assertEqual([(s["name"], s["integer"]) for s in pair["sliders"]], [("r", False), ("n", True)])
-        # Framed by the two balls (x from -15 to 15), not the @scene box; their union asks which bodies are shown.
+        # Framed by the ball and the cube (x from -15 to 15), not the @scene box; their union asks which bodies are shown.
         self.assertEqual([round(value) for value in pair["bounds"]], [-15, -6, -6, 15, 6, 6])
         self.assertIn("bool gsl_isShapeVisible(uint shapeIndex)", pair["code"])
 

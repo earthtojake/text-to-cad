@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
@@ -39,7 +39,7 @@ const field = (overrides = {}) => ({
 const GSL_BALL = JSON.parse(await readFile(new URL('./__fixtures__/ball.gsl.field.json', import.meta.url), 'utf8'));
 // And of a ball whose radius follows the model's clock (`__fixtures__/pulse.gsl`): 6 + 4 sin(time).
 const GSL_PULSE = JSON.parse(await readFile(new URL('./__fixtures__/pulse.gsl.field.json', import.meta.url), 'utf8'));
-// And of two balls it returns as two bodies, `left` (radius 6, at x = -9) and `right` (radius 6, a count, at 9)
+// And of a ball and a cube it returns as two bodies, `left` (radius 6, at x = -9) and `right` (half-size 6, a count, at 9)
 // (`__fixtures__/pair.gsl`): its union asks gsl's hook which bodies are shown.
 const GSL_PAIR = JSON.parse(await readFile(new URL('./__fixtures__/pair.gsl.field.json', import.meta.url), 'utf8'));
 
@@ -487,6 +487,80 @@ test('a model that reads its clock plays in the panel\'s Animation tab, its fiel
 });
 
 // Preview: in by the navbar's Preview, out by Exit preview in Preview's bar, each once its cover is gone.
+// Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes the field offers, an option each.
+async function displayModes(pane) {
+  const page = pane.page();
+  await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
+  const card = page.locator('[data-display-settings-card]');
+  await card.waitFor();
+  await card.locator('[data-settings-select="display"]').click();
+  const options = page.getByRole('menu').locator('[data-display-mode-option]');
+  await options.first().waitFor();
+  const modes = await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-mode-option')));
+  await page.keyboard.press('Escape');
+  await page.getByRole('menu').waitFor({ state: 'detached' });
+  const rows = { modes, grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
+    reset: await card.getByRole('button', { name: /^Reset/ }).count() > 0 };
+  await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
+  await card.waitFor({ state: 'detached' });
+  return rows;
+}
+// The pixels one picture draws in the edges' ink (`#253443`, the viewer's) where another draws something lighter: the
+// edges one mode draws over the same surfaces as another. (The ink is near the dark stage's own colour, so it is told
+// by the difference.)
+const inkedOver = (image, under) => {
+  let count = 0;
+  for (let at = 0; at < image.data.length; at += 4) {
+    const ink = Math.abs(image.data[at] - 37) + Math.abs(image.data[at + 1] - 52) + Math.abs(image.data[at + 2] - 67) < 45;
+    if (ink && under.data[at] + under.data[at + 1] + under.data[at + 2] - (image.data[at] + image.data[at + 1] + image.data[at + 2]) > 60) count += 1;
+  }
+  return count;
+};
+const same = (a, b) => a.data.every((value, at) => Math.abs(value - b.data[at]) < 3);
+const setMode = (page, mode) => page.evaluate(next => window.cadHarness.a.controller.setDisplaySettings(next), { mode });
+// The view in a mode, once it is drawn and still.
+async function drawnIn(page, mode, before) {
+  await setMode(page, mode);
+  if (before) await waitFor(async () => !same(await capture(page), before), `${mode} is drawn`);
+  let last = await capture(page);
+  await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, `${mode} is still`);
+  if (process.env.FIELD_SHOTS) await writeFile(`${process.env.FIELD_SHOTS}/${mode}.png`, PNG.sync.write(last));
+  return last;
+}
+
+test('Display offers the looks a field draws: Solid with the edges its march finds, Shaded without, X-ray seen through, Parts for its bodies', async (t) => {
+  served = { status: 200, body: GSL_PAIR };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  // Hidden line and Wireframe are drawn of lines a field has not: they are not offered.
+  assert.deepEqual(await displayModes(pane), { modes: ['solid', 'shaded', 'parts', 'xray'], grid: true, reset: true });
+  // Solid: each body's outline and folds in the ink; Shaded the same surfaces without it.
+  const solid = await drawnIn(page, 'solid');
+  const shaded = await drawnIn(page, 'shaded', solid);
+  assert.ok(Math.abs(covered(shaded) - covered(solid)) < 0.01, `the same surfaces: ${covered(shaded)} and ${covered(solid)}`);
+  assert.ok(inkedOver(solid, shaded) > 200, `Solid draws the edges: ${inkedOver(solid, shaded)} pixels`);
+  assert.ok(inkedOver(shaded, solid) < 20, `Shaded draws none: ${inkedOver(shaded, solid)} pixels`);
+  // X-ray: the first surface seen through, the stage through the bodies: they stand apart from it by far less.
+  const xray = await drawnIn(page, 'xray', shaded);
+  const apart = image => { let sum = 0; for (let at = 0; at < image.data.length; at += 4) for (let c = 0; c < 3; c += 1) sum += Math.abs(image.data[at + c] - image.data[c]); return sum; };
+  assert.ok(apart(xray) < apart(shaded) * 0.6, `X-ray is seen through: ${apart(xray)} against ${apart(shaded)}`);
+  // Parts: a colour a body, with the edges.
+  const parts = await drawnIn(page, 'parts', xray);
+  assert.ok(inkedOver(parts, shaded) > 200, `Parts draws the edges: ${inkedOver(parts, shaded)} pixels`);
+  assert.deepEqual(errors, []);
+});
+
+test('a field of one body offers no Parts, and its outline is Solid\'s', async (t) => {
+  served = { status: 200, body: GSL_BALL };
+  const { page, errors, pane } = await open(t);
+  await ready(pane);
+  assert.deepEqual((await displayModes(pane)).modes, ['solid', 'shaded', 'xray']);
+  const solid = await drawnIn(page, 'solid');
+  const shaded = await drawnIn(page, 'shaded', solid);
+  assert.ok(inkedOver(solid, shaded) > 100, `Solid draws the outline: ${inkedOver(solid, shaded)} pixels`);
+  assert.deepEqual(errors, []);
+});
+
 async function togglePreview(page, pane, enter) {
   const press = pane.getByRole('button', { name: enter ? 'Preview' : 'Exit preview', exact: true });
   if (enter) await press.click(); else await pressInPreview(page, pane, press);

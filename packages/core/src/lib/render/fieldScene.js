@@ -18,6 +18,7 @@
 // marched point, normal and body in place of a triangle's, so the stage's lights, its environment,
 // its tone curve and the surface look the host resolves (`setSurfaceLook`: its finish, its fills,
 // Flat, X-ray's opacity, a surface model) reach it as they reach a mesh, and Preview's studio too.
+// The edges a display mode draws are found on the field itself (`fieldEdge`, `setEdgeLook`).
 
 import { PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_HIGHLIGHT_BLEND } from "../viewer/partHighlight.js";
 import { FIELD_SCENE_UNITS } from "../viewer/sceneUnits.js";
@@ -27,6 +28,9 @@ import { selectionColorsFor } from "../viewportTheme.js";
 import { createFieldQuality } from "./fieldQuality.js";
 
 export const FIELD_SCHEMA_VERSION = 1;
+
+// The ink of an edge a mode asks for without a colour: the viewer's own (`common/viewSettings.js`).
+const EDGE_INK = "#253443";
 
 // The block's members by their WGSL type: how many floats, as three holds them.
 const COMPONENTS = { "f32": 1, "vec2<f32>": 2, "vec3<f32>": 3, "vec4<f32>": 4 };
@@ -87,6 +91,7 @@ const CAST = `
 uniform vec3 uBoxMin;
 uniform vec3 uBoxMax;
 uniform float uOrthographic;
+bool fieldCut = false;
 
 bool fieldCast(vec3 origin, vec3 direction, float pixelScale, float stepScale, out float t, out vec3 normal, out int shape) {
   vec3 a = (uBoxMin - origin) / direction;
@@ -104,7 +109,7 @@ bool fieldCast(vec3 origin, vec3 direction, float pixelScale, float stepScale, o
   if (cap != vec3(0.0)) {
     // The cut through the solid: the plane itself, facing what was cut away, in its body's colour.
     gsl_shape cut = gsl_field(origin + direction * tEntry);
-    if (cut.distance_ < 0.0) { t = tEntry; normal = -cap; shape = int(cut.shapeIndex); return true; }
+    if (cut.distance_ < 0.0) { t = tEntry; normal = -cap; shape = int(cut.shapeIndex); fieldCut = true; return true; }
   }
 #endif
   gsl_hit hit = gsl_march(origin, direction, tEntry, tExit, pixelScale, uOrthographic, stepScale, vec4(0.0));
@@ -118,6 +123,8 @@ bool fieldCast(vec3 origin, vec3 direction, float pixelScale, float stepScale, o
 
 // The surface this pixel's ray meets, in the scene's frame: where, its normal, the ray's direction
 // and its body. A pixel whose ray meets none is discarded; one that meets it writes its depth.
+// `fieldRay`: the ray through a point of the view, in pixels. `fieldPixel`: the size of a pixel where
+// the ray met the surface, and `fieldCut` whether it met the cut Clip caps (what `fieldEdge` reads).
 const SURFACE = `
 uniform mat4 uProjectionInverse;
 uniform mat4 uCameraToScene;
@@ -125,20 +132,28 @@ uniform mat4 uSceneToClip;
 uniform vec4 uViewport;
 uniform float uStepScale;
 uniform vec3 uSurface[${FIELD_SURFACE_SLOTS}];
+float fieldPixel = 0.0;
 
-void fieldSurface(out vec3 point, out vec3 normal, out vec3 direction, out int shape) {
-  vec2 ndc = (gl_FragCoord.xy - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
+void fieldRay(vec2 pixel, out vec3 origin, out vec3 direction, out float pixelScale) {
+  vec2 ndc = (pixel - uViewport.xy) / uViewport.zw * 2.0 - 1.0;
   vec4 nearView = uProjectionInverse * vec4(ndc, -1.0, 1.0);
   vec4 farView = uProjectionInverse * vec4(ndc, 1.0, 1.0);
   vec3 nearPoint = (uCameraToScene * vec4(nearView.xyz / nearView.w, 1.0)).xyz;
   vec3 farPoint = (uCameraToScene * vec4(farView.xyz / farView.w, 1.0)).xyz;
   vec3 eye = (uCameraToScene * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   direction = normalize(farPoint - nearPoint);
-  vec3 origin = mix(eye, nearPoint, uOrthographic);
-  float pixelScale = 2.0 * abs(uProjectionInverse[1][1]) / uViewport.w;
+  origin = mix(eye, nearPoint, uOrthographic);
+  pixelScale = 2.0 * abs(uProjectionInverse[1][1]) / uViewport.w;
+}
+
+void fieldSurface(out vec3 point, out vec3 normal, out vec3 direction, out int shape) {
+  vec3 origin;
+  float pixelScale;
+  fieldRay(gl_FragCoord.xy, origin, direction, pixelScale);
   float t;
   if (!fieldCast(origin, direction, pixelScale, uStepScale, t, normal, shape)) { discard; }
   point = origin + direction * t;
+  fieldPixel = pixelScale * mix(max(t, 1.0), 1.0, uOrthographic);
   vec4 clip = uSceneToClip * vec4(point, 1.0);
   gl_FragDepth = clamp(clip.z / clip.w * 0.5 + 0.5, 0.0, 1.0);
 }
@@ -176,6 +191,38 @@ void main() {
 }
 `;
 
+// The edges a mode draws, found where each pixel's surface is: its outline, where it turns from the view, and its
+// creases, where the field folds (a box's edges, where two bodies meet). A field has no edges to draw as a mesh has
+// its CAD edges; this finds them in the field itself, each pixel apart. The rays of the pixels around this one meet
+// the plane its surface is tangent to: where the surface holds to that plane under them, the field is near nothing
+// there (a face, flat or round), and where it does not (the face ends, folds, or turns away) the field is far from
+// it, or a neighbour's ray never meets the plane in front: an edge. On a cut (Clip's cap) only its rim is one, where
+// the plane leaves the solid. Five more evaluations of the field a pixel, none of a march; what lies behind the
+// first surface is never seen, so X-ray draws the edges of that surface only.
+const EDGE = `
+float fieldEdge(vec3 point, vec3 normal) {
+  float reach = 1.5;
+  float most = 0.0;
+  // The march stops short of the surface by up to half a pixel: the plane is held at the field's value here (a
+  // cut's plane at none: the rim is where it leaves the solid).
+  float own = gsl_field(point).distance_;
+  for (int k = 0; k < 4; k++) {
+    vec2 step = k == 0 ? vec2(reach, 0.0) : k == 1 ? vec2(-reach, 0.0) : k == 2 ? vec2(0.0, reach) : vec2(0.0, -reach);
+    vec3 origin;
+    vec3 direction;
+    float pixelScale;
+    fieldRay(gl_FragCoord.xy + step, origin, direction, pixelScale);
+    float facing = dot(direction, normal);
+    float along = facing < -1e-4 ? dot(point - origin, normal) / facing : -1.0;
+    if (along <= 0.0) { return 1.0; }
+    float apart = gsl_field(origin + direction * along).distance_;
+    most = max(most, fieldCut ? apart : abs(apart - own));
+  }
+  float size = reach * fieldPixel;
+  return smoothstep(0.2 * size, 0.4 * size, most);
+}
+`;
+
 // The field lit as a mesh is: three's physical program, its triangle's position, normal and colour
 // replaced by the marched surface's. Each pair is one replacement of three's own text, written against
 // three r187's `meshphysical` chunks: a three whose program has not the text a replacement names is
@@ -185,7 +232,9 @@ const LIT_UNIFORMS = `
 uniform mat4 uSceneToView;
 uniform float uLift;
 uniform float uFlat;
-`;
+uniform float uEdges;
+uniform vec3 uEdgeColor;
+${EDGE}`;
 export const FIELD_LIT_FRAGMENT = Object.freeze([
   // The view position is the marched point's, not a varying of the triangle that covers the view.
   ["varying vec3 vViewPosition;", "vec3 vViewPosition;"],
@@ -195,6 +244,7 @@ export const FIELD_LIT_FRAGMENT = Object.freeze([
   vec3 fieldDirection;
   int fieldShape;
   fieldSurface(fieldPoint, fieldNormal, fieldDirection, fieldShape);
+  float fieldInk = uEdges > 0.5 ? fieldEdge(fieldPoint, fieldNormal) : 0.0;
   vViewPosition = -(uSceneToView * vec4(fieldPoint, 1.0)).xyz;
   fieldNormal = normalize(mat3(uSceneToView) * fieldNormal);`],
   ["vec4 diffuseColor = vec4( diffuse, opacity );", `vec4 diffuseColor = vec4( uSurface[fieldShape % ${FIELD_SURFACE_SLOTS}], opacity );`],
@@ -203,8 +253,11 @@ export const FIELD_LIT_FRAGMENT = Object.freeze([
   // The look's lift: a trace of the surface's own colour (`surfaceLook.js`).
   ["vec3 totalEmissiveRadiance = emissive;", "vec3 totalEmissiveRadiance = diffuseColor.rgb * uLift;"],
   ["#include <normal_fragment_begin>", "float faceDirection = 1.0;\n\tvec3 normal = fieldNormal;\n\tvec3 nonPerturbedNormal = normal;"],
-  // "Flat": colour without shading.
-  ["#include <opaque_fragment>", "if ( uFlat > 0.5 ) { outgoingLight = diffuseColor.rgb; }\n\t#include <opaque_fragment>"]
+  // "Flat": colour without shading. An edge the mode draws (`fieldEdge`) in its ink, opaque through X-ray's surface.
+  ["#include <opaque_fragment>", `if ( uFlat > 0.5 ) { outgoingLight = diffuseColor.rgb; }
+	outgoingLight = mix( outgoingLight, uEdgeColor, fieldInk );
+	diffuseColor.a = mix( diffuseColor.a, 1.0, fieldInk );
+	#include <opaque_fragment>`]
 ]);
 export const FIELD_LIT_VERTEX = Object.freeze([
   ["#include <project_vertex>", "vec4 mvPosition = vec4( transformed, 1.0 );\n\tgl_Position = vec4( position.xy, 0.0, 1.0 );"]
@@ -380,6 +433,8 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
     uRayPixelScale: { value: 1e-3 },
     uLift: { value: 0 },
     uFlat: { value: 0 },
+    uEdges: { value: 0 },
+    uEdgeColor: { value: new THREE.Color(EDGE_INK) },
     uSurface: { value: SURFACES.map((rgb) => new THREE.Vector3(...rgb)) },
     uFieldHidden: { value: 0 },
     ...fieldClipUniforms(THREE)
@@ -660,6 +715,19 @@ export function buildFieldScene(THREE, payload, textures = {}, { now = () => glo
       model?.prepare(THREE);
       dressed.setModel(model);
       paint();
+    },
+    /**
+     * The edges the display mode draws (`resolveViewSettings`' `edges`, as an xbf scene takes them): drawn in their
+     * colour where `enabled` is not false (`fieldEdge`, the first surface's alone under X-ray's "all"); none until told.
+     * @param {{ enabled?: boolean, color?: string | null } | null} next
+     */
+    setEdgeLook(next) {
+      uniforms.uEdges.value = next?.enabled === false ? 0 : 1;
+      uniforms.uEdgeColor.value.setStyle(next?.color || EDGE_INK);
+    },
+    /** Whether the edges are drawn now, and in what colour (`#rrggbb`). */
+    edgeLook() {
+      return { enabled: uniforms.uEdges.value > 0.5, color: `#${uniforms.uEdgeColor.value.getHexString()}` };
     },
     // A field takes no shadow, and casts none: three's shadow pass would draw the triangle that covers the view.
     setShadowReception() {},
