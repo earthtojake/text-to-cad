@@ -4,10 +4,10 @@ reads a kernel file answers by; and the memory a process keeps and the system's 
 **The record of the documents** (``Server``) is the viewer service's (``cad._viewer.service``, which gives it
 the one listener the pages read over) and the CAD app's (``cad._mcp.stdio.transport``, with no listener): each knows every file
 a page or a launcher opened by its id (``add``, ``remember``, ``file_of``: ``ids.file_id``, a model's its
-``.xbf``'s), each preview a page asked for (``keep_preview``, ``preview_source``) and each document a page shows
-(``watch``, ``in_page``), and wakes the pages' sockets when any of it moves (``changed``, ``generation``). It reads,
-meshes and holds no document: a page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's
-``.xbf``: ``cad._viewer``'s document routes) and derives what it draws from them. The engine's own reads of a
+``.xbf``'s), each preview a page asked for (``keep_preview``, ``preview_file``: the file it is written to) and each
+document a page shows (``watch``, ``in_page``), and wakes the pages' sockets when any of it moves (``changed``,
+``generation``). It reads, meshes and holds no document: what a page draws of one is made by its file's reader
+(``cad._viewer.making``), a preview's as any other's. The engine's own reads of a
 document's file -- an inspection, a still, an export -- are its reader's (``cad._engine.readers``: one process per
 document file, which holds it in ``render.kept.Kept``); a file follows its disk there, read again whenever its bytes
 change.
@@ -538,9 +538,8 @@ class Server:
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
         # A page's look at a model at other values of its parameters (the viewer's ``engine.live.Previews``),
         # None for a server of its own; and the previews it made, each held here for the page that asked
-        # (``keep_preview``), by an id of its own (``<id>~preview-<token>``) that no listing, no version and no
-        # export names: its version and its document as an ``.xbf``'s bytes, which its page reads
-        # (``preview_source``) and nothing else, and when each was last read.
+        # (``keep_preview``), by an id of its own (``<id>~preview-<token>``) that no listing names: the file it is
+        # written to, which its page's reads name (``preview_file``), and when each was last read.
         self.preview_parameters: Callable[[str, Any, Any], dict[str, Any]] | None = None
         # A person's update of cad from the viewer's update button (the viewer's ``Service.update``, as ``cad update``
         # asks it; ``False``: begun nothing, where one waits to begin), None for a server of its own (a test's).
@@ -549,7 +548,6 @@ class Server:
         # ``viewer.watcher``), held here so it goes with the server; None until a page's socket needs one.
         self.watcher: Any = None
         self.previews: dict[str, str] = {}
-        self.preview_xbf: dict[str, bytes] = {}
         self.preview_reads: dict[str, float] = {}
         self.touch = touch
         self.clients_active = lambda: False
@@ -612,20 +610,18 @@ class Server:
         return ident
 
 
-    def keep_preview(self, ident: str, version: str, xbf: bytes) -> None:
-        """A preview of a model at other values (``parameters.Previewing``), held for the page that asked under its
-        own id: its version and its document as an ``.xbf``'s bytes, which the worker that built it serialised and
-        its page reads (``preview_source``); never the model's document, its version or its record."""
+    def keep_preview(self, ident: str, path: str) -> None:
+        """A preview of a model at other values (the viewer's ``live.Previews``), held for the page that asked under
+        its own id: the ``.xbf`` at ``path`` it was written to, which its page's reads name (``preview_file``); never
+        the model's document, its version or its record."""
         with self.load_lock:
-            self.previews[ident] = version
-            self.preview_xbf[ident] = xbf
+            self.previews[ident] = path
 
     def drop_previews(self, idents: Any) -> None:
-        """Previews let go (``parameters.Previewing``): what a page reads of them from now on is not found."""
+        """Previews let go (``live.Previews``): what a page reads of them from now on is not found."""
         with self.load_lock:
             for ident in idents:
                 self.previews.pop(ident, None)
-                self.preview_xbf.pop(ident, None)
                 self.preview_reads.pop(ident, None)
 
     def preview_read(self, ident: str) -> float:
@@ -665,19 +661,18 @@ class Server:
         documents, tessellations and facts held and evicted, none here (0)."""
         return {"budget": None, "documents": 0, "meshes": 0, "facts": 0, "evictions": 0}
 
-    # --- a preview's bytes, which a page reads as a document's file --------------------------
+    # --- a preview's file, which a page's reads name ---------------------------------------
 
-    def preview_source(self, ident: str) -> tuple[bytes, str]:
-        """A preview's document as an ``.xbf``'s bytes (the worker that built it serialised it,
-        ``keep_preview``) and its version; ``NotHeld`` for one let go, or never made."""
+    def preview_file(self, ident: str) -> str:
+        """The ``.xbf`` preview ``ident`` is written to (``keep_preview``), its read now noted (``preview_read``);
+        ``NotHeld`` for one let go, or never made."""
         with self.load_lock:
-            data = self.preview_xbf.get(ident)
-            version = self.previews.get(ident)
-            if data is not None:
+            path = self.previews.get(ident)
+            if path is not None:
                 self.preview_reads[ident] = time.monotonic()
-        if data is None or version is None:
+        if path is None:
             raise NotHeld("no such preview: the page's values were reset, or the document changed since")
-        return data, version
+        return path
 
 
     def _ids(self, texts: Any) -> list[str]:

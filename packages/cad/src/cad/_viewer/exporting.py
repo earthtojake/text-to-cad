@@ -13,7 +13,7 @@ none can be had -- and for a mesh file, which no reader holds -- by a process of
 **Kept** in the document's folder of the cache (``documents/<id>/exports/``, beside its note and picture: ``cad
 delete`` drops it with the folder, and ``cad cache prune`` once the file is gone; the next asking writes it again),
 one file a format, named by the version it was made of, the one of an earlier version removed as a later one is
-written. A page reads it a range at a time where it must (the CAD app's tunnel), each range a read of the kept file.
+written. A parameter preview's are kept beside the file it is written to, and go with it (``live.Previews``). A page reads it a range at a time where it must (the CAD app's tunnel), each range a read of the kept file.
 Where the cache folder refuses the write, the bytes are answered as they are, and kept nowhere. **Bounded**: at most
 ``JOBS`` exports (``making``'s) are made at once, one at a time a document's format.
 """
@@ -97,9 +97,11 @@ def folder_of(ident: str) -> Path:
     return cache_dir() / DOCUMENTS / ident / EXPORTS
 
 
-def export(ident: str, path: Path, format: str, version: str) -> tuple[Path | None, bytes]:  # noqa: A002
+def export(ident: str, path: Path, format: str, version: str,  # noqa: A002
+           folder: Path | None = None) -> tuple[Path | None, bytes]:
     """Document ``ident`` (its file at ``path``) exported as ``format``, of its file's ``version``: the kept file and
-    no bytes, or, where the cache folder refused it, no file and the bytes. ``Moved`` for a file in another version,
+    no bytes, or, where the cache folder refused it, no file and the bytes. Kept in ``folder`` where one is given (a
+    preview's, which goes with it), else in the document's (``folder_of``). ``Moved`` for a file in another version,
     ``Refused`` for an export its reader will not write; anything else the reader fails at is raised
     (``RuntimeError``)."""
     from cad._engine.atomic_replace import put
@@ -108,7 +110,7 @@ def export(ident: str, path: Path, format: str, version: str) -> tuple[Path | No
         raise ValueError(f"no export {format!r}: {', '.join(SUFFIXES)}")
     if not _VERSION.fullmatch(version):
         raise Moved(_version(path))
-    folder = folder_of(ident)
+    folder = folder_of(ident) if folder is None else folder
     kept = folder / f"{format}-{version}{SUFFIXES[format]}"
     if kept.is_file():  # read as it is: a range of it names the file as the first did (its etag), so nothing touches it
         return kept, b""

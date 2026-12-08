@@ -30,9 +30,9 @@ the same body. Any reply still longer is not sent: that request fails (502).
 
 A file is read a range at a time from the file itself (``Response.stream_file``), each part named by the file's
 own ``etag`` -- a document's export too (``GET /api/documents/<id>/export``), made once and kept, each later range a
-read of the kept file --; a preview's ``.xbf``, which the engine holds in memory, a part at a time from what the engine holds,
-each part named by its token. The page checks each part's ``etag`` against its first's: a body that changed between
-two parts is read again.
+read of the kept file, and a preview's file, which the engine writes where it keeps it --; a body held in memory, a
+part at a time from what the engine holds. The page checks each part's ``etag`` against its first's: a body that
+changed between two parts is read again.
 
 The view core's files (``/libcad/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
 and STEP in the page and draws every DXF, and the texts that go with it) are files of the viewer's build, which the

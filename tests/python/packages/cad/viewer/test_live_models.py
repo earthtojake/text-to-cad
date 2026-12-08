@@ -28,13 +28,17 @@ PLATE = """\
 
 
 class Kept:
-    """What ``Previews`` hands the page's server: each preview's bytes under its own id."""
+    """What ``Previews`` hands the page's server: each preview's file under its own id."""
 
-    def __init__(self) -> None:
-        self.held: dict[str, bytes] = {}
+    def __init__(self, files: dict[str, str] | None = None) -> None:
+        self.held: dict[str, str] = {}
+        self.files = files or {}
 
-    def keep_preview(self, ident: str, _version: str, xbf: bytes) -> None:
-        self.held[ident] = xbf
+    def file_of(self, ident: str) -> str | None:
+        return self.files.get(ident)
+
+    def keep_preview(self, ident: str, path: str) -> None:
+        self.held[ident] = path
 
     def drop_previews(self, idents) -> None:
         for ident in idents:
@@ -128,24 +132,37 @@ class LiveModelsTest(WorkerCase):
         from cad._engine.parameters import ParameterRefused
         from cad._viewer.live import LiveModels, Previews
 
+        from cad._engine.ids import stamp
+
         ident, xbf = self.built()
         live = LiveModels(holder="viewer-test")
-        kept = Kept()
-        previews = Previews(kept, live)
+        kept = Kept({ident: str(xbf)})
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(lambda: __import__("shutil").rmtree(folder, ignore_errors=True))
+        previews = Previews(kept, live, folder=folder)
 
         answer = previews.preview(ident, {"width": 30}, "page-1")
         shown = answer["preview"]
-        self.assertEqual((answer["id"], shown["values"], shown["id"]), (ident, {"width": 30.0}, f"{ident}~preview-{shown['version']}"))
+        self.assertEqual((answer["id"], shown["values"]), (ident, {"width": 30.0}))
+        self.assertRegex(shown["id"], rf"^{ident}~preview-[0-9a-f]{{16}}$")
         self.assertEqual(list(kept.held), [shown["id"]])
-        with tempfile.TemporaryDirectory() as folder:
-            looked = Path(folder) / "look.xbf"
-            looked.write_bytes(kept.held[shown["id"]])
-            self.assertEqual(api.inspect(looked, query="summary", progress=False)["summary"]["bounds"]["size"],
-                             [30.0, 20.0, 4.0])
+        # Written to a file of the viewer's own, named as the document's file, its version that file's.
+        looked = Path(kept.held[shown["id"]])
+        self.assertEqual((looked.name, looked.is_relative_to(folder), shown["version"]), ("plate.xbf", True, stamp(os.stat(looked))))
+        self.assertEqual(api.inspect(looked, query="summary", progress=False)["summary"]["bounds"]["size"],
+                         [30.0, 20.0, 4.0])
         self.assertEqual(api.inspect(xbf, query="summary", progress=False)["summary"]["bounds"]["size"],
                          [10.0, 20.0, 4.0], "the document's own file is as its run wrote it")
+        # The page's next two: the third is written over the first, which it lets go, in the slot it was in.
+        second = previews.preview(ident, {"width": 31}, "page-1")["preview"]
+        third = previews.preview(ident, {"width": 32}, "page-1")["preview"]
+        self.assertEqual(list(kept.held), [second["id"], third["id"]])
+        self.assertEqual(kept.held[third["id"]], str(looked))
+        self.assertNotEqual(kept.held[second["id"]], str(looked))
+        self.assertEqual(third["version"], stamp(os.stat(looked)))
         self.assertEqual(previews.preview(ident, {"width": 10}, "page-1"), {"id": ident, "preview": None})
         self.assertEqual(kept.held, {}, "the document's own values drop the page's previews")
+        self.assertEqual(list(folder.iterdir()), [], "and their files with them")
         with self.assertRaises(ParameterRefused) as refused:
             previews.preview(ident, {"depth": 3}, "page-1")
         self.assertEqual(refused.exception.code, "unknown_parameter")

@@ -5,9 +5,9 @@ A page of [the design documentation](README.md). A name in bold in parentheses, 
 The viewer and its document reads share the viewer service's HTTP listener. What the page draws of a kernel
 document (an `.xbf`, a STEP) -- its structure and its parts' meshes, and a part's element table at the first pick in
 it -- it reads from the viewer service, which has the document's reader make what its store lacks (`/api/derived`,
-**Wire format**'s **What a page draws**); the page derives none of it. What it does not read so yet (an export, a
-preview's `.xbf`) it derives in the browser with the view core (a WebAssembly build of the kernel), of the document's files
-(`/api/documents/<id>/file?name=`, as its read lists them), and it hears what changes on its event socket (`/api/events`, a WebSocket, **Wire format**), which the viewer service's one watcher
+**Wire format**'s **What a page draws**); the page derives none of it, a parameter preview's included (a file the
+viewer writes and serves as a document of its own id, **Parameters**), and its downloads are written by the viewer
+service too (`/api/documents/<id>/export`). It hears what changes on its event socket (`/api/events`, a WebSocket, **Wire format**), which the viewer service's one watcher
 feeds. The engine's record of documents (`serve.Server`) binds no listener of its own: the documents it records are
 served only through the viewer's. Reading a document for a page reads nothing of it in the engine.
 The view core comes from the same listener, beside the page at `/libcad/`: the module the viewer's build carries in

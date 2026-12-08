@@ -1,5 +1,5 @@
-// What a page reads of a kernel document (an `.xbf`, a STEP) where its backend does not make it for the page -- a
-// parameter preview, files in hand, a hosted share -- looked for a piece at a time in the document's own store before
+// What a page reads of a kernel document (an `.xbf`, a STEP) where its backend does not make it for the page -- files
+// in hand, a hosted share -- looked for a piece at a time in the document's own store before
 // the page derives it:
 //
 //   1. the document's own store   `CadDocument.derived`, which its backend gives (`client/derivedClient.js`): what

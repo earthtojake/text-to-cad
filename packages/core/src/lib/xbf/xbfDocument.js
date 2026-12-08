@@ -7,8 +7,8 @@
 // WHERE IT COMES FROM. A document whose backend makes what a page draws of it (a local viewer's, `CadDerivedStore`'s
 // `makes`: the document's reader makes it, `client/derivedClient.js`) is read from its backend alone: its structure,
 // then each part's mesh, asked again while the backend is still making it, and, at the first pick in a part, the
-// part's whole element table, which answers every pick in it; nothing of it is derived here. Any
-// other -- a parameter preview, a hosted share, files in hand -- is derived in this page by the view core
+// part's whole element table, which answers every pick in it; nothing of it is derived here (a parameter preview a
+// local viewer serves is one such document). Any other -- a hosted share, files in hand -- is derived in this page by the view core
 // (`libcad.js`), each piece looked for first in the document's own store where it has one (`derivedStore.js`: a
 // hosted revision's pieces).
 //

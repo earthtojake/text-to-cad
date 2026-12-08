@@ -1386,8 +1386,8 @@ class TunnelBoundTest(_Session):
         self.assertEqual((reply["status"], size < 1024), (502, True))
 
     def test_a_body_held_in_memory_read_in_parts_is_one_body(self) -> None:
-        # A preview's .xbf, which the engine holds in memory: read a range at a time, each range of the body it holds,
-        # every part named by that one body.
+        # A body the engine holds in memory: read a range at a time, each range of the body it holds, every part named
+        # by that one body.
         body = os.urandom(2 * MAX_REPLY_BYTES + 11)
         asked = []
 

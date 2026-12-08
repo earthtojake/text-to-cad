@@ -1001,7 +1001,7 @@ class CadApp:
     def _document_routes(self, request, response, rest) -> None:
         """``/api/documents``: a document's read (``read_document``), one of its files' bytes (``file``), its
         picture, an export of it and a preview of it at other values of its parameters. A preview
-        (``<id>~preview-<token>``) is a document of its own id, read and sent by the same two routes."""
+        (``<id>~preview-<token>``) is a document of its own id, read, sent and exported by the same routes."""
         if not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200,
                                                                     self.read_document(path=request.query.get("path")))})
@@ -1010,18 +1010,21 @@ class CadApp:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.read_document(ident))})
         if tail == ["file"]:
             return self._methods(request, {"GET": lambda: self._document_file(request, response, ident)})
+        if tail == ["export"]:
+            return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
         if PREVIEW_MARK not in ident:
             if tail == ["thumbnail"]:
                 return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
             if tail == ["preview"]:
                 return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
-            if tail == ["export"]:
-                return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
         """The file and kind of document ``ident`` while its file is there; 404 for an id that names nothing, with the
-        ``path`` of the file it was where this viewer service knows it, so a page says that file is gone."""
+        ``path`` of the file it was where this viewer service knows it, so a page says that file is gone. A preview's
+        is the ``.xbf`` it is written to while it is held (``_preview_file``)."""
+        if PREVIEW_MARK in str(ident):
+            return self._preview_file(ident), XBF
         path = self._file_of(ident) if is_id(ident) else None
         kind = file_kind(path) if path is not None else None
         if path is None or kind is None:
@@ -1090,37 +1093,25 @@ class CadApp:
 
     def _preview_read(self, ident) -> dict:
         """A preview's read (``<id>~preview-<token>``): a document of its own id, one file -- its document's as the
-        worker that built it serialised it, named as its document's file -- that no export, no picture and no
-        listing names; 404 once it is let go."""
-        from .document_files import together
+        worker that built it serialised it, written where the viewer keeps it while it is held and named as its
+        document's file (``live.Previews``) -- that no picture and no listing names; 404 once it is let go."""
+        from .document_files import entries
 
-        base = ident.split("~", 1)[0]
-        path = self._file_of(base) if is_id(base) else None
-        if path is None or file_kind(path) != XBF:
-            raise ApiError(404, f"no preview {ident}", "preview the values again")
-        data, version = self._preview_source(ident)
-        name = node_basename(path)
-        return {"id": ident, "kind": XBF, "name": name, "version": together([(name, path, version)]),
-                "files": [{"name": name, "size": len(data), "version": version}]}
+        path, kind = self._document_path(ident)
+        found = self._listing(ident, path, kind)
+        return {"id": ident, "kind": kind, "name": node_basename(path), "version": found.version,
+                "files": entries(found)}
 
     def _document_file(self, request, response, ident) -> None:
         """``GET /api/documents/<id>/file?name=<name>``: one file of the document by the name its read lists, its
         version in ``x-cad-version`` (``VERSION_HEADER``), a range answered as every file is (``Response``), its
-        ``etag`` naming the bytes themselves (``response.file_etag``; a preview's, its token). A name the listing does
-        not hold now is a 404: the path opened is the listing's own. A file this account may not read is a 403
-        (``code`` ``unreadable``)."""
+        ``etag`` naming the bytes themselves (``response.file_etag``). A name the listing does not hold now is a 404:
+        the path opened is the listing's own. A file this account may not read is a 403 (``code`` ``unreadable``)."""
         from .document_files import file_of
 
         name = request.query.get("name")
         if not name:
             raise ValueError("a document's file is named by the name its read lists: ?name=<name>")
-        if PREVIEW_MARK in ident:
-            read = self._preview_read(ident)
-            if name != read["name"]:
-                raise ApiError(404, f"{name} is no file of {ident}", "read the files its read lists")
-            data, version = self._preview_source(ident)
-            return response.send_bytes(200, data, "application/octet-stream", (*RAW_FILE_HEADERS, (VERSION_HEADER, version)),
-                                       etag=f'"{version}"')
         path, kind = self._document_path(ident)
         where = file_of(self._listing(ident, path, kind), name)
         try:
@@ -1172,7 +1163,8 @@ class CadApp:
         ``threemf``, ``glb`` and ``xbf``; of a mesh file the other two mesh kinds), the bytes ``cad export`` writes,
         of the ``version`` of its file the page holds (``x-cad-version`` says it), sent as any file is (a range at a
         time where the page asks so) and named to be saved (``content-disposition``). Made by the document's reader
-        and kept (``exporting``); the viewer's own process reads no document. Asked with the header alone, as a
+        and kept (``exporting``; a preview's, of the file it is written to, kept beside it and gone with it); the
+        viewer's own process reads no document. Asked with the header alone, as a
         change is, though it changes nothing a page reads: a page of another site cannot have this computer write a
         model as a file. A format the kind is not exported as is a 400; a file in another version now a 409
         (``code`` ``moved``, the ``version`` it is in); an export its reader refuses a 422."""
@@ -1197,7 +1189,9 @@ class CadApp:
                     raise exporting.Moved(stamp(found))
                 return response.stream_file(path, found, exporting.TYPES[format], (*RAW_FILE_HEADERS, *named),
                                             version_of=stamp)
-            kept, data = exporting.export(ident, Path(path), format, version)
+            # A preview's are kept beside the file it is written to, and go with it.
+            kept, data = exporting.export(ident, Path(path), format, version,
+                                          Path(path).parent / exporting.EXPORTS if PREVIEW_MARK in ident else None)
         except exporting.Moved as moved:
             raise ApiError(409, f"{node_basename(path)} changed: it is no longer the version asked of",
                            "export it again from the version on screen", code="moved", version=moved.version) from None
@@ -1516,14 +1510,18 @@ class CadApp:
 
     # --- a model's preview -----------------------------------------------------------------
 
-    def _preview_source(self, ident) -> tuple[bytes, str]:
-        """A preview's bytes and version: the engine's (``serve.Server.preview_source``); 404 for one it let go."""
+    def _preview_file(self, ident) -> str:
+        """The ``.xbf`` a preview is written to: the engine's (``serve.Server.preview_file``); 404 for one it let go,
+        or whose file is gone."""
         try:
-            return self.server.preview_source(ident)
+            path = self.server.preview_file(ident)
         except ValueError as error:
             if type(error).__name__ != "NotHeld":  # the engine's, for a preview it does not hold
                 raise
             raise ApiError(404, str(error), "preview the values again") from None
+        if not os.path.isfile(path):
+            raise ApiError(404, f"no preview {ident} is here", "preview the values again")
+        return path
 
     def preview_parameters(self, ident, values, page) -> dict:
         """A model's preview (``_preview_document``): the engine's own (``serve.Server.preview_parameters``); none where

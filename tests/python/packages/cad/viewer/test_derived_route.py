@@ -350,6 +350,43 @@ class MadeOnAMissTestCase(unittest.TestCase):
                              "a version the file is no longer in makes nothing")
             self.assertEqual(self.served.app._maker.started, started)
 
+    def test_a_preview_is_made_of_the_file_it_is_written_to_and_goes_with_it(self) -> None:
+        # A parameter preview, as the viewer holds one (``live.Previews``): written to a file of its own, named as its
+        # document's, and read, drawn and downloaded as any document is, by its own id; let go, nothing of it is
+        # read or kept any more but the meshes of its parts, which are kept by their geometry.
+        from cad._viewer.live import Previews
+
+        with mock.patch.dict(os.environ, {"CAD_READER": "0"}):
+            path, ident, _version = self.document("xbf9_plate.xbf", "plate.xbf")
+            previews = Previews(self.served.app.server)
+            held = f"{ident}~preview-{'0123456789abcdef'}"
+            version = previews._hold(ident, "page-1", held, (FIXTURES / "xbf9_materials.xbf").read_bytes())
+            written = Path(self.served.app.server.preview_file(held))
+            self.assertEqual((written.name, written.is_relative_to(self.served.cache / "previews")), ("plate.xbf", True))
+            status, _headers, body = self.served.request("GET", f"/api/documents/{quote(held)}", guard=False)
+            self.assertEqual(status, 200, body[:300])
+            read = json.loads(body)
+            self.assertEqual((read["id"], read["kind"], read["name"], [each["version"] for each in read["files"]]),
+                             (held, "xbf", "plate.xbf", [version]))
+            status, headers, body = self.served.request("GET", f"/api/documents/{quote(held)}/file?name=plate.xbf",
+                                                        guard=False)
+            self.assertEqual((status, headers["x-cad-version"], body), (200, version, written.read_bytes()))
+            structure = self.expected(written)[0]
+            named = f"xbf:{version}:plate"
+            self.assertEqual(self.made("structure", [named], held, version), [structure])
+            status, headers, body = self.served.request("GET", f"/api/documents/{quote(held)}/export?format=stl"
+                                                               f"&version={quote(version)}")
+            self.assertEqual((status, headers["x-cad-version"]), (200, version), body[:300])
+            self.assertTrue(list((written.parent / "exports").iterdir()), "kept beside the preview's file")
+            previews.drop(ident)
+            for route in ("", "/file?name=plate.xbf", f"/export?format=stl&version={quote(version)}"):
+                self.assertEqual(self.served.request("GET", f"/api/documents/{quote(held)}{route}")[0], 404, route)
+            self.assertEqual(self.ask("structure", [named], held, version)[0], 404)
+            self.assertEqual(self.served.held("structure", [named]), [None], "its structure removed from the store")
+            self.assertFalse(written.parent.exists(), "its file and its downloads went with it")
+            [own] = (self.served.cache / "previews").iterdir()
+            self.assertEqual(list(own.iterdir()), [], "and the page's folder with its last")
+
     def test_a_dxf_s_drawing_is_drawn_by_a_process_of_its_own_and_answered(self) -> None:
         import ezdxf
 
