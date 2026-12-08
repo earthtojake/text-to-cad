@@ -53,7 +53,7 @@ test('scene caps use normal look colors under highlights and update with a new l
   const scene = twoBoxes();
   const stage = new THREE.Scene(); stage.add(scene.object3D);
   const clip = createSceneClip(THREE,{stage});
-  const settings={enabled:true,axis:'x',at:5};
+  const settings={enabled:true,axis:'x',at:5,partColors:true};
   const look={materialSettings:{defaultColor:'#336699',fillColors:['#336699'],overrideSourceColors:true},authored:false,surface:{style:'flat',opacity:.2}};
   scene.setSurfaceLook(look);
   clip.sync(scene,settings);
@@ -68,6 +68,9 @@ test('scene caps use normal look colors under highlights and update with a new l
   clip.sync(scene,settings);
   assert.equal(cap.material.color.getHexString(),'aa4433');
   clip.sync(scene,{...settings,partColors:false});
+  assert.equal(cap.material.color.getHex(),0xe9a451);
+  // A clip that does not say is the section colour too: part colours are asked for.
+  clip.sync(scene,{enabled:true,axis:'x',at:5});
   assert.equal(cap.material.color.getHex(),0xe9a451);
   clip.dispose(); scene.dispose();
 });

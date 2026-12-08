@@ -1016,7 +1016,6 @@ export default {
   "web.prompt.partial": "Metin ve PNG, ayrı pano temsilleri olarak kopyalandı. Bazı uygulamalar yalnızca birini yapıştırır; göndermeden önce ikisini de yapıştırıp denetleyin.",
   "flatPanel.show": "Paneli göster",
   "flatPanel.hide": "Paneli gizle",
-  "flatPanel.moreTabs": "Daha çok sekme",
   "flatPanel.closeSearch": "Aramayı kapat",
   "flatPanel.tabChanged": "{name} değişti",
   "flatPanel.resize": "Paneli yeniden boyutlandır",

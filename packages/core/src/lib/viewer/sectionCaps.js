@@ -27,7 +27,8 @@ export function disposeSectionCaps(runtime) {
 }
 
 export function syncSectionCaps(runtime, clipPlane, settings = null) {
-  const partColors = settings?.partColors !== false;
+  // The section colour, unless the clip asks for each part's own (`clipPlane.js`: off unless `true`).
+  const partColors = settings?.partColors === true;
   const THREE = runtime?.THREE;
   const parent = runtime?.scene || runtime?.modelGroup?.parent;
   if (!THREE || !parent || !clipPlane) {

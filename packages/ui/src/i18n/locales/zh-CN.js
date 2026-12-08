@@ -990,7 +990,6 @@ export default {
   "web.prompt.partial": "文本和 PNG 已作为不同的剪贴板格式复制。有些应用只会粘贴其中一种；发送前请粘贴并检查两者。",
   "flatPanel.show": "显示面板",
   "flatPanel.hide": "隐藏面板",
-  "flatPanel.moreTabs": "更多标签页",
   "flatPanel.closeSearch": "关闭搜索",
   "flatPanel.tabChanged": "{name}，已更改",
   "flatPanel.resize": "调整面板大小",

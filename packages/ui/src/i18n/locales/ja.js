@@ -989,7 +989,6 @@ export default {
   "web.prompt.partial": "テキストと PNG を別々のクリップボード形式でコピーしました。片方しか貼り付けないアプリもあるため、送信前に貼り付けて両方を確認してください。",
   "flatPanel.show": "パネルを表示",
   "flatPanel.hide": "パネルを隠す",
-  "flatPanel.moreTabs": "その他のタブ",
   "flatPanel.closeSearch": "検索を閉じる",
   "flatPanel.tabChanged": "{name}、変更あり",
   "flatPanel.resize": "パネルのサイズを変更",
