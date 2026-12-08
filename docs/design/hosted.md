@@ -1096,7 +1096,9 @@ tasks' routes (**Tasks**): `POST /api/tasks?wait=0`, so that the task's id is he
 command is stopped. A verb's `source` is the document's id, its other arguments the catalogue's; a build sends
 `name`, `code` and `model`. A result's files are read from their links with no bearer, and written where the command
 writes them on the computer; a result too long for an answer is read from its `link` the same way. A refusal is the
-command's failure in its own words: a 429 with `running` and `Retry-After` is said and not waited out, a 409 names
+command's failure in its own words: a start's 429 is said and not waited out (with `running`, the account's tasks
+at once; without, its requests a minute), a read's 429 is asked again after its `Retry-After`, a read answered sooner
+than it asked (**Limits**: the waits an account holds) is asked again a second later, a 409 names
 the build in the way, a 501 says the remote runs no CAD work. The CLI's **Work on the remote** says what each
 command takes, prints and writes. Their tests run the commands against the service's own tasks, in process, the CAD
 functions' side run by their own handler with a command that stands in for `cad`, and once with the command itself

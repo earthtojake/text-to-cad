@@ -368,7 +368,9 @@ this computer`, or `off on this computer`), and `--json` adds `"sharing": {"on",
 export` and `cad dfm` given a link run there, on the document as the account holds it now, and nothing of this
 computer's is read in its place; `cad build --remote` sends one script's text and builds it there. Each is a task of
 the signed-in account ([hosted.md](hosted.md), **Tasks**): `POST /api/tasks?wait=0`, which answers its id at once,
-then `GET /api/tasks/<id>?wait=20` until it has ended. The command says once on stderr that it runs there, with the
+then `GET /api/tasks/<id>?wait=20` until it has ended: the remote holds each read for the task's end, a read it
+answers sooner (an account that holds all the waits it may) is asked again a second later, and one refused for
+asking too often (429) after the `Retry-After` it names. The command says once on stderr that it runs there, with the
 task's id (`cad build: building parts/arm.py on cad.fun (task <id>); Ctrl-C cancels it`), and an interrupt cancels it
 (`DELETE /api/tasks/<id>`) and says what became of it (`canceled`, exit 130): stopped before it began, asked to stop
 (what it started is killed, and a build commits nothing), or ended already.
@@ -398,7 +400,8 @@ task's id (`cad build: building parts/arm.py on cad.fun (task <id>); Ctrl-C canc
   none of them and a model that raises are said as a build here says them.
 - **Refused before any task**: no sign-in, or a credential without the scope (`signin_required`, `cad login`); a
   link that names no document the account may read (`not_found`); the account's limit of tasks at once (429: said
-  with `running` and `retry_after`, and not waited out, since it lasts until one of the account's tasks ends); the
+  with `running` and `retry_after`, and not waited out, since it lasts until one of the account's tasks ends), or of
+  requests a minute (429 with no `running`: said the same, with when to run it again); the
   same module being built (409, with its `task`); a remote with no CAD functions (501: `runs no CAD work`). Under
   `--json` the failure carries what the remote said beside it (`remote`, `status`, `task`, `detail`).
 - **What takes no link**: `cad fea`, `cad push` and a snapshot's or an export's destination work on files of this

@@ -151,8 +151,11 @@ def _refusal(refusal: Any, origin: str, doing: str, link: str | None = None) -> 
         return Remote(f"{host} refused {doing}: {refusal.error}. `cad login` signs in again with it; a token "
                       "(CAD_TOKEN) is made with it", "signin_required", next=("cad login",), **more)
     if status == 429:
-        running = [each for each in found.get("running") or () if isinstance(each, str)]
         again = f" in about {refusal.after:.0f} seconds" if refusal.after else ""
+        if "running" not in found:  # asked too often, whatever runs: the remote's limit of requests a minute
+            return Remote(f"{host} did not start {doing}: {refusal.error}. Run it again{again}",
+                          retry_after=refusal.after, **more)
+        running = [each for each in found.get("running") or () if isinstance(each, str)]
         return Remote(f"{host} did not start {doing}: {refusal.error}. Run it again{again}, once one has ended",
                       running=running, retry_after=refusal.after, **more)
     if status == 409:

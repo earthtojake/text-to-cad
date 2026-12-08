@@ -11,7 +11,8 @@ it holds. A verb on a link runs there with the command's own options, sent as th
 the command's own JSON and words; what it writes is written here, read from the task's short link with no credential
 of the account's; its exit status is the command's there. What the remote refuses before any task (no sign-in, a scope
 the credential lacks, the account's limit, a document being built, a remote with no CAD functions) is the command's
-failure, in words that say what to do. ``cad fea`` and ``cad push`` take no link, and ``cad viewer LINK`` is the
+failure, in words that say what to do; a read of a task refused for asking too often is asked again, and one
+answered sooner than it asked is not asked again at once. ``cad fea`` and ``cad push`` take no link, and ``cad viewer LINK`` is the
 link, opened in the browser. Once, with the kernel (Linux, where this checkout has it), a verb on a link answers what
 the same command answers for the file.
 """
@@ -398,6 +399,25 @@ class RefusedTest(_Remote):
         self.assertEqual((code, found["reason"], sorted(found["running"]), found["retry_after"], found["status"]),
                          (1, "failed", sorted(running), 10.0, 429))
 
+    def test_asked_too_often_a_start_says_so_and_a_wait_for_a_task_that_runs_asks_again(self) -> None:
+        script = self.script()
+        often = remote_service.refusal(429, "too many requests from this account: wait 60 seconds",
+                                       "slow down, then ask again", {"retry-after": "60"}, code="rate_limited")
+        self.remote.fault("api", "POST", "/api/tasks", often)
+        code, out, _err = run("build", "--remote", str(script), "--json")
+        found = json.loads(out)
+        self.assertEqual((code, found["reason"], found["retry_after"], "running" in found), (1, "failed", 60.0, False))
+        self.assertTrue(found["error"].endswith("wait 60 seconds. Run it again in about 60 seconds"), found["error"])
+        # Its task started, a read of it refused the same way is asked again after the wait it names: the task is
+        # there still, and the command ends as the task does.
+        slept: list[float] = []
+        client = tasks.Tasks
+        self.remote.fault("api", "GET", "/api/tasks/", often)
+        with mock.patch.object(tasks, "Tasks", lambda origin: client(origin, sleep=slept.append)):
+            code, out, err = run("build", "--remote", str(script), "--json")
+        self.assertEqual((code, slept, json.loads(out)["ok"]), (0, [60.0], True), out + err)
+        self.assertEqual(len(self.asked("GET")), 2)
+
     def test_a_remote_with_no_cad_functions_says_so_and_names_this_computer(self) -> None:
         link = self.document()
         self.remote.service.refusing = ClientError("ResourceNotFoundException", "Function not found: arn:aws:lambda")
@@ -450,6 +470,27 @@ class RefusedTest(_Remote):
         with mock.patch.dict(os.environ, {"CAD_TOKEN": theirs}):  # another account's, not shared: the same words
             code, out, _err = run("inspect", link, "--json")
             self.assertEqual((code, json.loads(out)["reason"]), (2, "not_found"))
+
+
+class WaitTest(unittest.TestCase):
+    def test_a_read_answered_sooner_than_it_asked_is_not_asked_again_at_once(self) -> None:
+        """The remote holds a read for the task's end, but answers at once an account that holds all the waits it
+        may: the client then pauses before it asks again, and never where the read took its time or the task
+        ended."""
+        slept: list[float] = []
+        now = [0.0]
+        found = iter([(0.0, "queued"), (0.2, "running"), (20.0, "running"), (0.0, "done")])
+
+        def read(_client: Any, ident: str, *, wait: int = tasks.MAX_WAIT) -> dict[str, Any]:
+            took, state = next(found)
+            now[0] += took
+            return {"id": ident, "state": state}
+
+        client = tasks.Tasks("https://remote.example", sleep=slept.append, clock=lambda: now[0])
+        with mock.patch.object(tasks.Tasks, "read", read):
+            ended = client.ended({"id": "t", "state": "queued"})
+        self.assertEqual((ended, [round(each, 3) for each in slept]),
+                         ({"id": "t", "state": "done"}, [tasks.PAUSE, tasks.PAUSE - 0.2]))
 
 
 class VerbTest(_Remote):

@@ -19,9 +19,10 @@ task of the signed-in account:
 
 A request is the signed-in account's (``cad._account.client.request``) and carries the header the API asks of a
 change (``sharing.GUARD``). The remote's refusal is ``Refused``, with all it said (``found``: the tasks running at
-a 429, the build in the way at a 409) and how long it asks to wait (``after``); it is never waited out here, since a
-task refused for the account's limit is refused until another of its tasks ends. No answer is
-``sharing.Unreachable``.
+a 429, the build in the way at a 409) and how long it asks to wait (``after``). A start refused is never waited out
+here, since a task refused for the account's limit is refused until another of its tasks ends; a read of a task
+that runs, refused for asking too often (429), is asked again after the wait it names (``LONGEST_PAUSE`` at most):
+the task is there still. No answer is ``sharing.Unreachable``.
 """
 
 from __future__ import annotations
@@ -36,7 +37,8 @@ from typing import Any
 
 from cad._share import sharing
 
-__all__ = ["ANSWER_BYTES", "Canceled", "ENDED", "MAX_WAIT", "PAUSE", "Refused", "Tasks", "abandon", "fetch", "result"]
+__all__ = ["ANSWER_BYTES", "Canceled", "ENDED", "LONGEST_PAUSE", "MAX_WAIT", "PAUSE", "Refused", "Tasks", "abandon",
+           "fetch", "result"]
 
 #: The longest a request asks the remote to hold its answer for a task's end, in seconds: the API's own most.
 MAX_WAIT = 20
@@ -46,6 +48,8 @@ ENDED = ("done", "failed", "canceled")
 SLACK = 30.0
 #: The least time between two reads of a task that has not ended, where the remote answered sooner than asked.
 PAUSE = 1.0
+#: The longest a read refused for asking too often waits before it asks again.
+LONGEST_PAUSE = 60.0
 #: The most of a task's answer that is read: its result is at most a few megabytes, a larger one a link.
 ANSWER_BYTES = 8 * 1024 * 1024
 #: How long a cancel may take where the process is ending (``abandon``).
@@ -143,7 +147,13 @@ class Tasks:
             if waiting is not None:
                 waiting(task)
             asked = self.clock()
-            task = self.read(task["id"])
+            try:
+                task = self.read(task["id"])
+            except Refused as refusal:
+                if refusal.status != 429:
+                    raise
+                self.sleep(min(refusal.after or PAUSE, LONGEST_PAUSE))  # asked too often: the task is there still
+                continue
             short = PAUSE - (self.clock() - asked)
             if task.get("state") not in ENDED and short > 0:
                 self.sleep(short)  # an answer sooner than the wait asked: never a loop that only asks

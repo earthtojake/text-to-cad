@@ -5,7 +5,7 @@ store its signed links name, at another origin (another port), as the real one i
 ``cad list --remote``, ``cad delete LINK`` and ``cad login`` are held to what the service answers, not to a copy of
 it. So are the tasks a command starts there (``cad build --remote``, a verb on a document's link): the service's
 own tasks over the stand-ins (``tests.python.hosted.aws_tasks.TaskService``), and the CAD functions' side run by
-their own handler (``cad_fun.work.function.handle``) while a request waits on a task, as a function would run it
+their own handler (``cad_fun.work.function.handle``) while a request waits on a task or reads one, as a function would run it
 meanwhile -- with a command that stands in for ``cad`` where a test wants no kernel (``stand_in``: it answers each
 verb as the command does, its JSON's shape the command's own), or with this Python itself (``Remote.real``), which
 runs the command. ``hold`` keeps the functions from running, as a remote too busy to start one, until ``release``.
@@ -306,6 +306,12 @@ class Remote:
         if self.held or not self.service.invoked:
             time.sleep(0.005)
             return
+        self._functions()
+
+    def _functions(self) -> None:
+        """Each task a function was asked to run, run to its end, unless they are held."""
+        if self.held:
+            return
         scratch, python, _log = self.work()
         while self.service.invoked:
             self.ran.append(self.service.run(scratch, sys.executable if self.real else python))
@@ -409,6 +415,10 @@ class Remote:
         if headers.get("cookie"):
             event["cookies"] = [each.strip() for each in headers["cookie"].split(";")]
         with self.lock:  # one request at a time, as an instance of the function answers
+            if method == "GET" and parts.path.startswith("/api/tasks/"):
+                # The functions run whoever waits: a read the service answers at once (an account past the waits
+                # it may hold) finds what they have done by now.
+                self._functions()
             answered = aws_service.answer(self.service.app, event)
         data = answered.get("body") or ""
         raw = base64.b64decode(data) if answered.get("isBase64Encoded") else data.encode("utf-8")
