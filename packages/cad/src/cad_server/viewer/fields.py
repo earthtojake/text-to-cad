@@ -9,7 +9,9 @@ as raw texels from the route beside this one, by its ``name``.
 
 It is made off the request, one piece of work per model at a time (every request for that model joins it): a
 request waits on it as long as ``hold_seconds``, then answers 202 ``{"state": "compiling", "retryMs"}`` and is
-asked again; neither gsl nor the reading of the model's files runs on a request's thread.
+asked again; neither gsl nor the reading of the model's files runs on a request's thread. gsl writes ``COMPILES``
+fields at once, the rest waiting their turn, and each in a process of its own that is stopped, gsl with it, past
+``fields.TIMEOUT`` (a refusal, kept until the model changes).
 
 The key is what the field is made of: the model's bytes, the bytes of what it reads, and the ``gsl`` that writes it
 (``fields.key``). The work reads them, and reads them again once gsl has written the field: where they moved
@@ -37,7 +39,7 @@ from typing import Any
 from .backend import absolute_path
 from .scanner import node_basename
 
-__all__ = ["HELD", "HOLD_SECONDS", "SETTLED", "FieldAnswers"]
+__all__ = ["COMPILES", "HELD", "HOLD_SECONDS", "SETTLED", "FieldAnswers"]
 
 # How long a request waits on a field before it answers 202.
 HOLD_SECONDS = 2.0
@@ -45,6 +47,9 @@ HOLD_SECONDS = 2.0
 HELD = 12
 # How old (s) a file's stat must be, when it was read, for the same stat to stand for the same bytes after.
 SETTLED = 2.0
+# How many fields gsl writes at once: a model saved again and again, or many open at once, queue for these, each
+# read again as it is once its turn comes, so what waited is never written of a version since replaced.
+COMPILES = 2
 # How many times the work writes the field again of a model that moved while gsl wrote it, before it answers the
 # last of them.
 _AGAIN = 3
@@ -95,6 +100,7 @@ class FieldAnswers:
         self._work: dict[str, _Work] = {}
         self._held: OrderedDict[str, _Work] = OrderedDict()
         self._keys: dict[str, _Known] = {}
+        self._slots = threading.BoundedSemaphore(COMPILES)
 
     @staticmethod
     def _model(file_ref) -> str | None:
@@ -175,6 +181,19 @@ class FieldAnswers:
             self._keys[str(model)] = _Known(field_key, stamps, read_ns)
         return field_key
 
+    def _answer(self, field_key: str) -> tuple[int, Any] | None:
+        """What is known of ``field_key`` without gsl: held in memory, or kept on disk; else None."""
+        from cad_server._internal import fields
+
+        from .compressed import Coded
+
+        with self._lock:
+            held = self._held.get(field_key)
+        if held is not None:
+            return held.status, held.body
+        body = fields.kept(field_key)
+        return None if body is None else (200, Coded(body))
+
     def _make(self, work: _Work, path: str) -> None:
         from cad.omega._shader import ShaderRefused
         from cad_server._internal import fields
@@ -186,19 +205,20 @@ class FieldAnswers:
         try:
             field_key = self._keyed(model)
             for _again in range(_AGAIN):
-                with self._lock:
-                    held = self._held.get(field_key)
-                if held is not None:
-                    work.status, work.body, work.key = held.status, held.body, field_key
-                    break
-                body = fields.kept(field_key)
-                if body is None:
-                    try:
-                        body = fields.keep(model, field_key, self._shader)
-                    except ShaderRefused as error:
-                        work.status, work.body, work.key = 400, {"error": str(error)}, field_key
-                if body is not None:
-                    work.status, work.body, work.key = 200, Coded(body), field_key
+                answer = self._answer(field_key)
+                if answer is None:
+                    with self._slots:
+                        # What waited for its turn is written of the model as it is now.
+                        now = self._keyed(model)
+                        if now != field_key:
+                            field_key, answer = now, self._answer(now)
+                        if answer is None:
+                            try:
+                                answer = 200, Coded(fields.keep(model, field_key, self._shader))
+                            except ShaderRefused as error:
+                                answer = 400, {"error": str(error)}
+                work.status, work.body = answer
+                work.key = field_key
                 # What gsl wrote is of the files as they were read; where they moved meanwhile, it is written again
                 # (a few times at most: a model written on and on is answered as it last was).
                 now = self._keyed(model)

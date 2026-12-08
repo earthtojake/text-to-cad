@@ -13,6 +13,7 @@ from __future__ import annotations
 import http.client
 import importlib.util
 import json
+import os
 import tempfile
 import threading
 import unittest
@@ -154,6 +155,42 @@ class FieldRules(unittest.TestCase):
         self.assertEqual(key, made_key(self.model, GSL())[0])
         self.assertEqual(field["key"], key)
 
+    def test_gsl_writes_two_fields_at_once_and_a_model_saved_while_it_waits_is_written_as_it_is_then(self) -> None:
+        from cad_server.viewer import fields as route
+
+        turn = threading.Condition()
+        writing: list[str] = []
+        written: list[str] = []
+        release = threading.Event()
+
+        def held_up(model: Path, out_dir: Path) -> dict:
+            with turn:
+                writing.append(model.read_text(encoding="utf-8"))
+                turn.notify_all()
+            release.wait(30)
+            written.append(model.name)
+            return Shader()(model, out_dir)
+
+        answers = FieldAnswers(version=GSL, shader=held_up, hold_seconds=0)
+        models = []
+        for name in ("a", "b", "c"):
+            models.append(self.folder / f"{name}.gsl")
+            models[-1].write_text(BALL.replace("ball", f"body_{name}"), encoding="utf-8")
+        for model in models:
+            self.assertEqual(answers.response(str(model))[0], 202)
+        with turn:
+            self.assertTrue(turn.wait_for(lambda: len(writing) == route.COMPILES, 30))
+        # The third waits for a turn; saved meanwhile, it is written once, as it is when its turn comes.
+        waiting = next(model for model in models if all(f"body_{model.stem}" not in text for text in writing))
+        waiting.write_text(BALL.replace("ball", f"body_{waiting.stem}").replace("8.0", "6.0"), encoding="utf-8")
+        self.assertEqual(len(writing), route.COMPILES)
+        release.set()
+        answers.hold_seconds = 30
+        for model in models:
+            self.assertEqual(answers.response(str(model))[0], 200)
+        self.assertEqual(sorted(written), ["a.gsl", "b.gsl", "c.gsl"])
+        self.assertIn("6.0", writing[-1])
+
     def test_a_request_naming_the_key_it_has_is_answered_304(self) -> None:
         answers = FieldAnswers(version=GSL, shader=Shader(), hold_seconds=30)
         _, _, key = self.answered(answers)
@@ -291,6 +328,44 @@ class FieldRoute(unittest.TestCase):
         self.assertIn("field", json.loads(body).get("hint", "") + json.loads(body).get("error", ""))
 
 
+@unittest.skipIf(os.name == "nt", "a session of its own is POSIX's; Windows stops the tree with taskkill")
+class Stopped(unittest.TestCase):
+    def test_a_program_that_outlives_its_time_is_stopped_with_what_it_started(self) -> None:
+        import subprocess
+        import sys
+
+        from cad_server._internal.fields import run
+
+        with tempfile.TemporaryDirectory() as folder:
+            told = Path(folder) / "grandchild.pid"
+            # A child that starts a grandchild, as cad.omega._shader starts gsl, and neither ever ends.
+            script = ("import subprocess, sys, time; "
+                      "g = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(600)']); "
+                      f"open({str(told)!r}, 'w').write(str(g.pid)); time.sleep(600)")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run([sys.executable, "-c", script], 5.0)
+            grandchild = int(told.read_text())
+
+            def gone() -> bool:
+                try:
+                    state = Path(f"/proc/{grandchild}/stat").read_text().split(")")[-1].split()[0]
+                    return state in ("Z", "X")
+                except OSError:
+                    try:
+                        os.kill(grandchild, 0)
+                    except ProcessLookupError:
+                        return True
+                    return False
+
+            stopped = threading.Event()
+            for _ in range(300):
+                if gone():
+                    stopped.set()
+                    break
+                stopped.wait(0.1)
+            self.assertTrue(stopped.is_set(), "gsl's stand-in outlived its parent's timeout")
+
+
 HAS_OMEGA = importlib.util.find_spec("omega_core") is not None
 
 
@@ -343,6 +418,22 @@ class Shades(unittest.TestCase):
         model.write_text("@scene(40)\nreturn nothing_named_this(p);\n", encoding="utf-8")
         with self.assertRaisesRegex(ShaderRefused, "nothing_named_this"):
             payload(model, self.folder)
+
+
+    def test_the_engine_asks_gsl_in_a_process_of_its_own_and_keeps_its_whole_words(self) -> None:
+        from cad.omega._shader import ShaderRefused
+        from cad_server._internal import fields
+
+        model = self.folder / "ball.gsl"
+        model.write_text(BALL, encoding="utf-8")
+        out = self.folder / "out"
+        out.mkdir()
+        self.assertIn("gsl_march(", fields.shader(model, out)["code"])
+        self.assertRegex(fields.version(), r"^gsl \d+\.\d+\.\d+ ")
+        broken = self.folder / "broken.gsl"
+        broken.write_text("@scene(40)\nreturn nothing_named_this(p);\n", encoding="utf-8")
+        with self.assertRaisesRegex(ShaderRefused, r"\d+:\d+: undefined identifier: nothing_named_this"):
+            fields.shader(broken, out)
 
 
 @unittest.skipUnless(HAS_OMEGA, "needs omega-core (cad[omega]: macOS and Linux)")

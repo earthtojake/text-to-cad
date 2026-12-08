@@ -1,8 +1,10 @@
 """A GSL model's field, made for the page with omega's ``gsl`` and kept by what it is made of: what the viewer's
 ``field`` route answers (``cad_server.viewer.fields``).
 
-The shader library is written by ``cad.omega._shader``, run here where this environment holds omega-core (a
-checkout's), else with the Python of ``cad[omega]``'s environment, made on first need. What it wrote is kept on
+The shader library is written by ``cad.omega._shader``, always in a process of its own: this environment's Python
+where it holds omega-core (a checkout's), else the Python of ``cad[omega]``'s environment, made on first need. A
+process that has not answered in ``TIMEOUT`` seconds is stopped with everything it started (its own session, so
+gsl with it; on Windows its tree), so a model gsl never finishes costs its time and no more. What it wrote is kept on
 disk under cad's cache (``omega/fields/<key>/``: ``payload.json`` and each texture's file), so the engine's next
 start answers the same bytes without asking gsl again. ``key`` is the model's bytes, the bytes of the files it
 reads (``cad.omega._mesh.made_of``), the ``gsl`` that writes it (``version``) and this code's; a refusal is kept
@@ -12,19 +14,22 @@ in memory alone, by the route.
 from __future__ import annotations
 
 import json
+import os
+import signal
 import subprocess
 from pathlib import Path
 from typing import Any
 
 from cad._internal.atomic_replace import replace_atomic
 
-__all__ = ["SCHEMA", "folder", "keep", "kept", "key", "shader", "version"]
+__all__ = ["SCHEMA", "TIMEOUT", "folder", "keep", "kept", "key", "shader", "version"]
 
 #: The payload's version, which the page reads (``fieldScene.js``'s ``FIELD_SCHEMA_VERSION``).
 SCHEMA = 1
 #: What a kept field is keyed with besides its inputs: raised when what is asked of gsl, or what is kept, changes.
 _KEPT = 2
-_TIMEOUT = 300
+#: The longest gsl may take to write one field (s).
+TIMEOUT = 300.0
 
 
 def key(model: Path | str, gsl: str) -> tuple[str, tuple[tuple[Any, ...], ...]]:
@@ -44,51 +49,66 @@ def folder(field_key: str) -> Path:
     return cache_dir() / "omega" / "fields" / field_key
 
 
+def _python() -> str:
+    """The Python that runs ``cad.omega._shader``: this one where it holds omega-core, else ``cad[omega]``'s."""
+    from cad_server._internal import integration_env
+
+    return integration_env.environment("omega", lambda _line: None, engine=False)
+
+
+def run(command: list[str], timeout: float) -> subprocess.CompletedProcess:
+    """``command`` run with nothing to read, what it printed captured, in a session (on Windows a process group) of
+    its own; after ``timeout`` seconds it is stopped with every process it started and ``subprocess.TimeoutExpired``
+    is raised."""
+    group = ({"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)} if os.name == "nt"
+             else {"start_new_session": True})
+    process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                               text=True, encoding="utf-8", errors="replace", **group)
+    try:
+        out, err = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "nt":
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(process.pid)], stdin=subprocess.DEVNULL,
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False)
+            else:
+                os.killpg(process.pid, signal.SIGKILL)
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if process.poll() is None:
+            process.kill()
+        process.communicate()
+        raise
+    return subprocess.CompletedProcess(command, process.returncode, out, err)
+
+
 def version() -> str:
     """Which ``gsl`` writes the field (``cad.omega._shader.version``), asked where omega-core is.
     ``cad.omega._shader.ShaderRefused`` where it cannot say."""
     from cad.omega._shader import ShaderRefused
-    from cad_server._internal import integration_env
 
-    if integration_env.carries("omega"):
-        from cad.omega._program import OmegaMissingError
-        from cad.omega._shader import version as asked
-
-        try:
-            return asked()
-        except OmegaMissingError as error:
-            raise ShaderRefused(str(error)) from None
-    python = integration_env.environment("omega", lambda _line: None, engine=False)
-    done = subprocess.run([python, "-P", "-m", "cad.omega._shader", "--version"], stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=60, check=False)
+    try:
+        done = run([_python(), "-P", "-m", "cad.omega._shader", "--version"], 60.0)
+    except subprocess.TimeoutExpired:
+        raise ShaderRefused("gsl did not say its version in 60 s") from None
     if done.returncode != 0:
         raise ShaderRefused(done.stderr.strip() or f"gsl's version was not read (exit {done.returncode})")
     return done.stdout.strip()
 
 
-def shader(model: Path, out_dir: Path) -> dict[str, Any]:
-    """``cad.omega._shader.payload`` where omega-core is: in this process, or in ``cad[omega]``'s environment.
-    ``cad.omega._shader.ShaderRefused`` in gsl's words when it writes none."""
+def shader(model: Path, out_dir: Path, *, timeout: float = TIMEOUT) -> dict[str, Any]:
+    """``cad.omega._shader.payload`` of ``model``, its textures written into ``out_dir``, in a process of its own
+    (``run``). ``cad.omega._shader.ShaderRefused`` in gsl's whole words when it writes none, or when it took longer
+    than ``timeout`` seconds and was stopped."""
     from cad.omega._shader import ShaderRefused
-    from cad_server._internal import integration_env
 
-    if integration_env.carries("omega"):
-        from cad.omega._program import OmegaMissingError
-        from cad.omega._shader import payload
-
-        try:
-            return payload(model, out_dir)
-        except OmegaMissingError as error:
-            raise ShaderRefused(str(error)) from None
-    python = integration_env.environment("omega", lambda _line: None, engine=False)
     try:
-        done = subprocess.run([python, "-P", "-m", "cad.omega._shader", str(model), str(out_dir)],
-                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=_TIMEOUT, check=False)
+        done = run([_python(), "-P", "-m", "cad.omega._shader", str(model), str(out_dir)], timeout)
     except subprocess.TimeoutExpired:
-        raise ShaderRefused(f"gsl did not write the field in {_TIMEOUT} s") from None
+        raise ShaderRefused(f"gsl did not write the field in {timeout:g} s, so it was stopped: simplify the model, or "
+                            "ask gsl what takes the time (cad run gsl render)") from None
     if done.returncode != 0:
-        said = [line for line in done.stderr.splitlines() if line.strip()]
-        raise ShaderRefused(said[-1] if said else f"gsl's shader exited {done.returncode}")
+        raise ShaderRefused(done.stderr.strip() or f"gsl's shader exited {done.returncode}")
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
