@@ -655,7 +655,7 @@ class CadApp:
                 "telemetry": self._consent(share) if self.analytics is not None else None, "whats_new": whats_new.read()}
 
     def _change_settings(self, request) -> dict:
-        """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,
+        """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"community": {"donate"?, "discord"?, "discord_opened"?}}``, ``{"grid": {"show"}}``,
         ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"telemetry": {"share"}}``, ``{"whats_new": {"seen"}}`` or several --
         answered with the settings as they now are. It takes what ``GET`` answers: the telemetry's read-only
         ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along and are ignored, a null telemetry (a server that keeps
@@ -666,7 +666,7 @@ class CadApp:
         self._limit(request, 4096)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or not set(payload) <= {"background", "community", "grid", "language", "navigation", "telemetry", "whats_new"}:
-            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, \"grid\"?: {\"show\"}, "
+            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?, \"discord_opened\"?}, \"grid\"?: {\"show\"}, "
                              "\"language\"?: {\"locale\"}, \"navigation\"?: {\"gizmo\"}, \"telemetry\"?: {\"share\"}, \"whats_new\"?: {\"seen\"}}")
         if "background" in payload:
             background.change(payload["background"])

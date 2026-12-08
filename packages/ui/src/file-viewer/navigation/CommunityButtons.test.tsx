@@ -10,7 +10,9 @@ afterEach(cleanup);
 
 const shown = () => [...document.querySelectorAll('[data-community]')].map(button => button.getAttribute('data-community'));
 
-it('draws Donate then Discord, each a filled link in its mark\'s colour with its words and an X that hides it; a press counted, the X counted', async () => {
+const classes = (node: Element) => node.getAttribute('class')!.split(' ');
+
+it('draws Donate in the brand\'s fill with its words and an X that hides it, then Discord an icon; a press counted, the X counted', async () => {
   const user = userEvent.setup({ skipHover: true });
   const reports: { control: string; count: number }[][] = [];
   const donate = vi.fn(), discord = vi.fn();
@@ -21,15 +23,41 @@ it('draws Donate then Discord, each a filled link in its mark\'s colour with its
   const link = (name: string) => screen.getByRole('link', { name });
   expect([link('Donate').getAttribute('href'), link('Donate').getAttribute('target'), link('Discord').getAttribute('href')])
     .toEqual(['https://ko-fi.com/earthtojake', '_blank', 'https://discord.gg/5FGB9DwJYU']);
-  // The marks' own fills (`--donate`, `--discord`), white words, the control tall.
-  const pill = (id: string) => document.querySelector<HTMLElement>(`[data-community="${id}"]`)!;
-  expect([pill('donate').className.split(' ').includes('bg-donate'), pill('discord').className.split(' ').includes('bg-discord'),
-    pill('donate').className.includes('h-control'), link('Donate').className.includes('text-white')]).toEqual([true, true, true, true]);
+  // Donate: the update button's fill (`--brand`, white words in light), the control tall, its words and the X.
+  const pill = document.querySelector<HTMLElement>('[data-community="donate"]')!;
+  expect([classes(pill).includes('bg-brand'), classes(pill).includes('text-white'), classes(pill).includes('h-control'), link('Donate').textContent])
+    .toEqual([true, true, true, 'Donate']);
+  // Discord: an icon, no words and no X, the control square.
+  expect([link('Discord').textContent, classes(link('Discord')).includes('size-control'), screen.getAllByRole('button').map(b => b.getAttribute('aria-label'))])
+    .toEqual(['', true, ['Hide the Donate button']]);
   fireEvent.click(link('Donate'));
-  await user.click(screen.getByRole('button', { name: 'Hide the Discord button' }));
-  expect([donate.mock.calls, discord.mock.calls]).toEqual([[], [[false]]]);
+  await user.click(screen.getByRole('button', { name: 'Hide the Donate button' }));
+  expect([donate.mock.calls, discord.mock.calls]).toEqual([[[false]], []]);
   cleanup();
-  expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ donate: 1, discord_hide: 1 });
+  expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ donate: 1, donate_hide: 1 });
+});
+
+it('draws Discord in its own colour until the person opens it once, which the host keeps; from then on a quiet icon', () => {
+  const opened = vi.fn();
+  const reports: { control: string; count: number }[][] = [];
+  const view = (value: boolean) => <ControlUsageProvider report={(counts: unknown) => reports.push(counts as { control: string; count: number }[])}>
+    <CommunityButtons links={viewerLinks({ version: '0.7.4' })}
+      community={{ donate: { value: false, onChange() {} }, discord: { value: true, onChange() {} }, discordOpened: { value, onChange: opened } }} />
+  </ControlUsageProvider>;
+  const { rerender } = render(view(false));
+  const discord = () => screen.getByRole('link', { name: 'Discord' });
+  expect([shown(), classes(discord()).includes('bg-discord'), classes(discord()).includes('text-white'), discord().hasAttribute('data-discord-opened')])
+    .toEqual([['discord'], true, true, false]);
+  fireEvent.click(discord());
+  expect(opened.mock.calls).toEqual([[true]]);
+  rerender(view(true));
+  expect([classes(discord()).includes('bg-discord'), classes(discord()).includes('text-muted-foreground'), discord().hasAttribute('data-discord-opened')])
+    .toEqual([false, true, true]);
+  // Pressed again, it opens the link and keeps nothing more.
+  fireEvent.click(discord());
+  expect(opened.mock.calls).toEqual([[true]]);
+  cleanup();
+  expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ discord: 2 });
 });
 
 it('shows a button only where the host links to it and the person has not hidden it; with no choice kept, no X', () => {
@@ -49,12 +77,13 @@ it('follows a link the host\'s way where the page cannot open one itself', async
   await waitFor(() => expect(opened).toEqual(['https://ko-fi.com/earthtojake']));
 });
 
-it('on a phone each is its glyph alone, the control square, named, with no X', () => {
+it('on a phone each is its glyph alone, the control square, named, with no X: Donate in the brand\'s fill', () => {
   render(<ViewerMobileContext.Provider value={true}>
     <CommunityButtons links={viewerLinks({ version: '0.7.4' })} community={{ donate: { value: true, onChange() {} }, discord: { value: true, onChange() {} } }} />
   </ViewerMobileContext.Provider>);
   const links = screen.getAllByRole('link');
   expect(links.map(link => [link.getAttribute('aria-label'), link.textContent, link.className.includes('size-control')]))
     .toEqual([['Donate', '', true], ['Discord', '', true]]);
+  expect(classes(links[0]).includes('bg-brand')).toBe(true);
   expect(screen.queryAllByRole('button')).toEqual([]);
 });

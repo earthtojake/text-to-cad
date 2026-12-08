@@ -32,7 +32,7 @@ the phone's. Every primitive and shared class reads them; script that counts pix
 
 | Token (Tailwind) | Desktop | Phone | What uses it |
 | --- | --- | --- | --- |
-| `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons (the Settings cog, Donate and Discord), panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields, a segmented control's options, the scale's text button (`Button size="control"`) |
+| `--cad-control` (`h-control`, `size-control`) | 28 | 36 | strip and sub-toolbar tiles, navbar buttons (Donate, Discord and the Settings cog), panel tabs, head buttons and settings rows, a tab's actions, Quick Edit's buttons, dropdown triggers, fields, a segmented control's options, the scale's text button (`Button size="control"`) |
 | `--cad-icon-button` (`size-icon-button`) | 24 | 36 | small icon buttons (a card's X), a settings card's controls, the `xs` button |
 | `--cad-row` (`min-h-row`), `--cad-row-sm` | 28, 24 | 36 | menu and dropdown items, the panel's tree rows; the explorer's rows |
 | `--cad-chip` (`h-chip`) | 20 | 28 | chips |
@@ -148,24 +148,27 @@ blue-grey in dark, over a canvas a step deeper in each.
 | `--brand-text`, `--brand-icon` | #2a6fd0, #2f7de0 | #6aaeff | a search's match; the tool in hand's glyph, the changed dot |
 | `--brand-subtle` | the brand 18% into the background | 22% | a selected row |
 | `--warning`, `--destructive` | amber, red | amber, red | a warning's icon, edge and tint (its words `--warning-foreground`); an error |
-| `--donate`, `--discord` | #ff5e5b, #5865f2 | #ff5e5b, #5865f2 | the navbar's Donate (Ko-fi's red) and Discord (Discord's blurple), under white words and glyphs |
+| `--discord` | #5865f2 | #5865f2 | the navbar's Discord icon until the person has opened it once (Discord's blurple), under its white glyph |
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
   selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's chosen layout and its focused
   card. The logo keeps its own blue (#249ddd). It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
-  blue says "on" only while nothing else is blue. The one brand fill is the update button's (`@cad/ui/update`: `--brand`, the selection's blue, not Tailwind's `blue-500`; its
-  hover `--brand-icon` in light and the brand at 75% in dark; its ring and spinner `--brand-icon`): a newer release is the one
-  thing the chrome asks a person to act on, so it is the one thing that stands out ([viewer layout](viewer-ux.md#the-navbar)).
-  Its glyph is white in light (3.4:1 on `--brand`, 4.1:1 on hover) and `--primary-foreground` in dark (5:1 on
-  `--brand`); its glyph is a download arrow, or a restart arrow where a release is installed and
-  only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
+  blue says "on" only while nothing else is blue. **The one brand fill** has two users, the update button's
+  (`@cad/ui/update`) and the navbar's Donate (`CommunityButtons.jsx`): `--brand`, the selection's blue, not Tailwind's
+  `blue-500`; its hover `--brand-icon` in light and the brand at 75% in dark; the update's ring and spinner
+  `--brand-icon`. They are the things the chrome asks a person to act on, a newer release and the project's support, so
+  they are what stands out ([viewer layout](viewer-ux.md#the-navbar)). Their ink is white in light (3.4:1 on `--brand`,
+  4.1:1 on hover) and `--primary-foreground` in dark (5:1 on `--brand`). The update's glyph is a download arrow, or a
+  restart arrow where a release is installed and only the restart is left, never words; Donate has its glyph (a mug
+  with a heart) and its word at medium weight, then its X. When both show they never touch: Donate stands after the
+  file's own actions, then Discord, Settings, the view's and the host's controls, and the update is the row's
+  outermost, so a person reads Donate as a button with words and the update as the corner's one blue icon. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
-- **Other services' colours, once**: the navbar's Donate and Discord (`CommunityButtons.jsx`) are filled in their
-  services' own marks' colours, `--donate` (Ko-fi's red) and `--discord` (Discord's blurple), the same in both themes,
-  their words and glyphs white; their hover and their X's a black wash (10%, 15%) over the fill. They are the one
-  exception to "never a button's fill": they are other services' marks, not the chrome's, and a person knows them by
-  their colours. White on Discord's blurple is 4.6:1; on Ko-fi's red it is 3:1, enough for its medium-weight words and
-  its glyph beside a mark that says what it is, as Ko-fi's own buttons are. No other control takes these colours.
+- **Another service's colour, once**: the navbar's Discord icon (`CommunityButtons.jsx`) is filled with Discord's
+  blurple (`--discord`, the same in both themes) under its white glyph (4.6:1) until the person has opened it once,
+  and from then on is a quiet navbar icon, as Settings is (`community.discord_opened`, kept in their settings). It is
+  the one exception to "never a button's fill": it is another service's mark, not the chrome's, a person knows it by
+  its colour, and it asks only until it has been answered. No other control takes this colour.
 - **A link in the chrome** is muted `text-tiny` that turns the foreground and underlined under the pointer or
   keyboard focus; a link out from a row of Settings is an outline button (`Button size="control"`), its words and a ↗.
   A slider's colours are its own `--slider-*` tokens.
@@ -352,7 +355,8 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
 | Navbar items (logo, Back, Forward, the name, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; Display and Preview a 16px muted glyph |
 | The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
-| The navbar's Donate and Discord | `CommunityButtons` | the control tall, `rounded-md`, filled `--donate` or `--discord`; a glyph (14px) and `text-xs` medium words in white, `--cad-pad` in, then an X (the icon button, white at 80%) 2px from its end; a phone's is the glyph alone, the control square, no X |
+| The navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in its ink, `--cad-pad` in, then an X (the icon button, the ink at 80%) 2px from its end; a phone's is the glyph alone, the control square, no X |
+| The navbar's Discord | `CommunityButtons` | an icon link the control square, a 16px glyph, its hint "Discord" below (none on a phone), no X: `--discord` under a white glyph until the person has opened it once, then as Settings (muted, the foreground and the toolbar's hover fill under the pointer) |
 | A link out from a row of Settings | `Button variant="outline" size="control"` | the control tall, `--cad-pad` in at each side, `text-ui` at regular weight, its words and a ↗ (the glyph token) |
 | A tab's actions | `PANEL_ACTION_CLASS` | the control tall, 8px in, regular weight; Reset ghost, Save `default` while it can save |
 | A status screen's action; the Home's Open | `StatusAction`; `Button variant="outline"` | outline, the control tall, `text-ui` at regular weight (Open with a 16px FolderOpen), never a filled primary |
@@ -628,7 +632,7 @@ transitions and drawn sizes, not class names, and a test of a layout that is gon
 | … "a toolbar button under the pointer is seen…", "Preview's bar takes the backdrop's ink…" | hover fills and ink read on their surface |
 | … "three tabs and the search fit the 232px panel…", "Display's card is the peek card's mirror…" | the tab budget, and past it the row's sideways scroll, its fades, its wheel and keys; the card's top, gaps and 12px inset, its 288px width, its dropdowns one width, nothing cut |
 | `file-viewer/navigation/SettingsDialog.test.tsx`, `SettingsButton.test.tsx` | Settings' sections and their groups, a row only where the host keeps its setting, one control a row and each writing its setting, the search by label and sentence (Enter, Escape), the sections' keys, the focus held and given back to the cog, a phone's whole-window card; the cog's name, hint and open state |
-| `file-viewer/navigation/CommunityButtons.test.tsx` | Donate and Discord where the host links to them and the person shows them, their fills, a press following the link the host's way, the X hiding one, a phone's glyph-only square with no X |
+| `file-viewer/navigation/CommunityButtons.test.tsx` | Donate and Discord where the host links to them and the person shows them, Donate's brand fill and its X hiding it, Discord an icon in its colour until opened once and quiet after, a press following the link the host's way, a phone's glyph-only squares with no X |
 | `primitives/segmented-control.test.tsx` | the segmented control's pressed state, its one Tab stop and its keys, and its measures from the scale's tokens |
 | `scripts/test/check-ui-strings.mjs`, `i18n/i18n.test.mjs` | no English literal in the chrome; the locales mirror `en.js` |
 | `tests/python/global/test_document_links.py` | every relative link and `#anchor` in these docs lands on a heading |

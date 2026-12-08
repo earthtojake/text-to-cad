@@ -47,7 +47,7 @@ export interface ViewerLinks {
   release: string;
   x: string;
   github: string;
-  /** The community's chat: the app menu's Discord, and the navbar's Discord button (Settings' Community shows or hides it). Empty: neither is offered. */
+  /** The community's chat: the app menu's Discord, and the navbar's Discord icon (Settings' Community shows or hides it). Empty: neither is offered. */
   discord: string;
   /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
   donate?: string;
@@ -109,11 +109,17 @@ export interface ViewerHost {
    */
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
   /**
-   * Whether the navbar shows its Donate and Discord buttons (each shown by default), and what hides or shows each: a
-   * button's X and Settings' Community. Kept for every CAD view by the host as `showGrid` is (`CadViewer`: its client's
-   * `community`). Absent: both shown, where `links` has their address, with no X and no Community section.
+   * Whether the navbar shows its Donate and Discord buttons (each shown by default), and what hides or shows each:
+   * Donate's X and Settings' Community; and whether the person has opened Discord from the navbar once
+   * (`discordOpened`): emphasised in Discord's colour until then, a quiet icon after. Kept for every CAD view by the
+   * host as `showGrid` is (`CadViewer`: its client's `community`). Absent: both shown, where `links` has their address,
+   * Discord emphasised, with no X and no Community section.
    */
-  community?: { donate: { value: boolean; onChange(value: boolean): void } | null; discord: { value: boolean; onChange(value: boolean): void } | null } | null;
+  community?: {
+    donate: { value: boolean; onChange(value: boolean): void } | null;
+    discord: { value: boolean; onChange(value: boolean): void } | null;
+    discordOpened?: { value: boolean; onChange(value: boolean): void } | null;
+  } | null;
   /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**

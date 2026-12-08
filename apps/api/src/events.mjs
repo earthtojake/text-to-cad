@@ -232,9 +232,9 @@ export const CONTROLS = new Set([
   'file_import_folder', 'file_open_beside', 'file_download_files', 'project_crumb', 'project_previous', 'project_next',
   'search_open', 'search_pick', 'search_new_tab',
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
-  // Settings opened, and the navbar's Donate and Discord buttons: a press, the X that hides one, and Settings'
+  // Settings opened, and the navbar's Donate and Discord: a press, the X that hides Donate, and Settings'
   // Community switches.
-  'settings', 'donate', 'discord', 'donate_hide', 'discord_hide', 'community_donate', 'community_discord',
+  'settings', 'donate', 'discord', 'donate_hide', 'community_donate', 'community_discord',
   // Export, by format.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',

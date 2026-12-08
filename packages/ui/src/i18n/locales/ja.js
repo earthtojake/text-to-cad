@@ -258,7 +258,6 @@ export default {
   "settings.description": "あなたの設定です。変更はその場で保存されます。",
   "community.donate": "寄付",
   "community.hideDonate": "寄付ボタンを隠す",
-  "community.hideDiscord": "Discord ボタンを隠す",
 
   "consent.shareUsage": "テレメトリ",
   "consent.shareUsageEnvironment": "テレメトリ（環境で設定済み）",

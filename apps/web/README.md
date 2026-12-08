@@ -515,7 +515,7 @@ The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
 left the logo (the C mark, on the home and over a file alike), which opens the app menu, then the open file's name (no glyph),
 which opens the name menu (Models and Files), with its ⋯ (Export, over a file that writes formats). The app menu holds Back to home (the home),
-Send feedback (a new issue titled "Feedback: "), GitHub and Discord. At the right, Donate and Discord (each with an X that hides it) and
+Send feedback (a new issue titled "Feedback: "), GitHub and Discord. At the right, Donate (in the brand's blue, with an X that hides it), Discord (an icon, in its own colour until first opened) and
 the Settings cog, which opens the person's settings (Theme and the model view's, Language — Automatic or a named language —, Telemetry,
 which community buttons show, and the version, a link to its release notes, and "Made by @…"), as in the CAD app, over a file and on the
 home alike.

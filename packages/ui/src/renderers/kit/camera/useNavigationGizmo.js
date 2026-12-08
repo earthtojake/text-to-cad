@@ -49,10 +49,23 @@ const notHidden = value => value !== false;
 
 /**
  * Whether the navbar shows one of its community buttons (Donate, Discord; shown by default): Settings' Community and
- * the button's own X, kept as the grid is.
+ * Donate's own X, kept as the grid is.
  * @param {{ getSnapshot(): boolean, subscribe(listener: () => void): () => void, update(value: boolean): void } | null | undefined} button
  * @returns {{ value: boolean, onChange: (value: boolean) => void } | null}  null with no store.
  */
 export function useShownButton(button) {
   return usePersonSetting(button, notHidden, alwaysShown);
+}
+
+const neverYet = () => false;
+const once = value => value === true;
+
+/**
+ * Whether the person has done something once, for good (false until then): Discord opened from the navbar, after
+ * which its button is quiet. Kept as the grid is.
+ * @param {{ getSnapshot(): boolean, subscribe(listener: () => void): () => void, update(value: boolean): void } | null | undefined} flag
+ * @returns {{ value: boolean, onChange: (value: boolean) => void } | null}  null with no store.
+ */
+export function useOnceFlag(flag) {
+  return usePersonSetting(flag, once, neverYet);
 }

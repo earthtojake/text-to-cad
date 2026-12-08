@@ -258,7 +258,6 @@ export default {
   "settings.description": "내 설정입니다. 바꾸는 즉시 저장됩니다.",
   "community.donate": "후원",
   "community.hideDonate": "후원 버튼 숨기기",
-  "community.hideDiscord": "Discord 버튼 숨기기",
 
   "consent.shareUsage": "원격 분석",
   "consent.shareUsageEnvironment": "원격 분석(환경에서 설정됨)",

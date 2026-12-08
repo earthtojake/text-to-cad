@@ -264,7 +264,6 @@ export default {
   "settings.description": "Ayarlarınız. Bir değişiklik, yaptığınız anda kaydedilir.",
   "community.donate": "Bağış yap",
   "community.hideDonate": "Bağış düğmesini gizle",
-  "community.hideDiscord": "Discord düğmesini gizle",
 
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetri",

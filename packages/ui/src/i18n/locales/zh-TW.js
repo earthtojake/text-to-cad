@@ -259,7 +259,6 @@ export default {
   "settings.description": "你的設定。變更會立即儲存。",
   "community.donate": "贊助",
   "community.hideDonate": "隱藏贊助按鈕",
-  "community.hideDiscord": "隱藏 Discord 按鈕",
 
   "consent.shareUsage": "遙測",
   "consent.shareUsageEnvironment": "遙測（由你的環境設定）",

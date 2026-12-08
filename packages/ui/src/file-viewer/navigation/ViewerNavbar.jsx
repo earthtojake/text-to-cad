@@ -51,8 +51,9 @@ const TAB_CONTROLS = Object.freeze({ models: "models", files: "explorer" });
  * text and control in the panel beside it stands on.
  *
  * Right, left to right: the file's own actions, where it has one (the viewer's one: a dismissed alert's icon, which
- * brings its card back); the project's Donate and Discord buttons (`CommunityButtons`, each where the host links to it
- * and the person has not hidden it); Settings (`SettingsButton`: the cog, the one way into the person's settings);
+ * brings its card back); the project's Donate and Discord (`CommunityButtons`, each where the host links to it and the
+ * person has not hidden it: Donate a button in the brand's fill, the update button's, with its X; Discord an icon, in
+ * Discord's colour until the person has opened it once, quiet after); Settings (`SettingsButton`: the cog, the one way into the person's settings);
  * the view's own controls, Display (the plain cube) then, where the view has it, Preview, which the view on screen
  * portals into the row's view slot (`../navbarSlots.js`); the host's own actions (`actions`: the CAD app's Full size,
  * inline); last, outermost, the host's update button while its install is behind or an update is underway or failed

@@ -116,12 +116,18 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   a file's view settings are Display's.
 - **Donate and Discord** (`navigation/CommunityButtons.jsx`), after the file's own actions, over every file and the
   home, each where the host links to it (`links.donate`, the project's Ko-fi; `links.discord`) and the person has not
-  hidden it. Each is a filled button the control tall in its mark's colour (Ko-fi's red, Discord's blurple) with white
-  words and glyph (a mug with a heart; Discord's mark), and a small X at its end. A press opens the link the host's
-  way; the X hides that button, which unticks its switch in Settings' Community, where it is shown again. Both are
-  shown by default, and the choice is the person's, kept in `settings.json` and the same in every view and both apps.
-  Why: the project lives on its community and its donors, and a person who does not want to be asked says so once.
-  On a phone each is its glyph alone, the control square, with no X ([A phone](#a-phone)).
+  hidden it. Both are shown by default; a press opens the link the host's way.
+  - **Donate** is a button the control tall in the viewer's one brand fill, the update button's blue, its glyph (a mug
+    with a heart) and "Donate", and a small X at its end that hides it, unticking its switch in Settings' Community,
+    where it is shown again. With the update button showing too, Donate stays here and the update stays outermost:
+    a worded blue button among the controls, and the one blue icon in the corner.
+  - **Discord** is an icon the control square, its hint "Discord", with no X. Until the person has opened it once it is
+    filled in Discord's blurple under a white glyph; from then on it is a quiet icon, as Settings is. That it was opened
+    is kept with the person's settings (`community.discord_opened`), so it holds in every tab, both apps and after a
+    restart. Settings' Community hides it.
+  - The choices are the person's, kept in `settings.json` and the same in every view and both apps. Why: the project
+    lives on its community and its donors; a person who does not want to be asked says so once, and Discord asks only
+    until it is answered. On a phone each is its glyph alone, the control square, with no X ([A phone](#a-phone)).
 - **The name menu**, a 17.5rem popover under the name that moves nothing, has two tabs: Models (the library's models by
   last activity, at most 8; the home has the rest) and Files (an explorer from the file's folder, one folder at a time,
   its filter searching the files under it). It opens on Models over a model and on Files over a file. Its filter takes
@@ -358,9 +364,10 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 - **The navbar** is 48px, with no Back or Forward (no room). Its right end keeps its order. Display, Preview and the
   Settings cog stay in it, without tooltips. At 390px the row holds the toggle, the logo, the name, the ⋯, Donate,
   Discord, Settings, Display and Preview, each its 36px square; the file's name is what gives way, cut short to an
-  ellipsis (to its first letter at that width), and over the home the search folds to its icon. Donate and Discord are their glyphs alone, 36px squares in their colours, named for assistive technology, with no X: there
-  is no room for their words, and an X beside a button a thumb is reaching for is a mistake waiting. Settings'
-  Community hides them.
+  ellipsis (to its first letter at that width), and over the home the search folds to its icon. Donate is its glyph
+  alone, a 36px square in the brand's blue, named for assistive technology, with no X: there is no room for its word,
+  and an X beside a button a thumb is reaching for is a mistake waiting. Discord is the same icon as on a desktop,
+  emphasised until opened once. Settings' Community hides either.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
   opens.
 - **The panel is a sheet** from the left, under the navbar and over the model: 85% of the width, at most
@@ -830,9 +837,9 @@ The server keeps Background and Language across viewers. Each viewer keeps its o
 - **Never kept**: the tool in hand (every open starts in Select), the selection, measurements, ink, an open card, menu
   or peek, the phone's sheet, Orbit, and where a routine was.
 - **The person's own settings** (the language, the telemetry switch, the What's new already seen, the Background,
-  Navigation and Show grid, whether the navbar shows Donate and Discord) are the host's, kept in `settings.json` in the
+  Navigation and Show grid, whether the navbar shows Donate and Discord, and whether Discord was opened from it) are the host's, kept in `settings.json` in the
   state folder and the same everywhere. Settings changes them, Display's card the Background, Navigation and Show grid
-  too, and a navbar button's X its own; a file's view settings are never there. The theme is the tab's (above), and
+  too, and Donate's X its own; a file's view settings are never there. The theme is the tab's (above), and
   Settings' Theme changes it.
 
 ## Keyboard
@@ -866,11 +873,11 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 
 - Every hint is the one `TooltipHint` ([Tooltips](design-system.md#tooltips)); below is which controls have one.
 - **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets, the zoom,
-  the navbar's Settings, Display and Preview, and Preview's bar; to the right of the panel toggle.
-- **No hint** where the control says what it is: the logo, Back, Forward, the name, the ⋯, Donate and Discord, the X on
+  the navbar's Discord, Settings, Display and Preview, and Preview's bar; to the right of the panel toggle.
+- **No hint** where the control says what it is: the logo, Back, Forward, the name, the ⋯, Donate, the X on
   a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's Settings, Display and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's Discord, Settings, Display and Preview have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.

@@ -586,6 +586,11 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   assert.equal(client.community.discord.getSnapshot(), false, 'a choice shows at once');
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(client.community.donate.getSnapshot(), true, 'the other button as it was');
+  t.after(client.community.discordOpened.subscribe(() => {}));
+  assert.equal(client.community.discordOpened.getSnapshot(), false, 'Discord not opened yet');
+  client.community.discordOpened.update(true);
+  assert.equal(client.community.discordOpened.getSnapshot(), true, 'opened once, for good');
+  await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
   await new Promise((resolve) => setImmediate(resolve));
@@ -604,6 +609,7 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { navigation: { gizmo: 'cube' } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: false } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { community: { discord: false } }],
+    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { community: { discord_opened: true } }],
     ['/api/v1/local/link', 'GET', null, null],
     ['/api/v1/local/activity', 'POST', '1', { touched: true }],
   ]);

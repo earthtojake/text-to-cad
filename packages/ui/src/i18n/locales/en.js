@@ -269,7 +269,6 @@ export default {
   "settings.description": "Your settings. A change is kept as you make it.",
   "community.donate": "Donate",
   "community.hideDonate": "Hide the Donate button",
-  "community.hideDiscord": "Hide the Discord button",
 
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetry",
