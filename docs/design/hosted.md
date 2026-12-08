@@ -850,18 +850,20 @@ the viewer running, *kept* the page opened again.
 
 | File | hosted: cold | warm | kept | a computer: cold | warm | kept |
 | --- | --- | --- | --- | --- | --- | --- |
-| a bracket as STEP (53 KB, 1 part) | 3.2 s | 2.5 s | 1.1 s | 1.2 s | 1.0 s | 0.6 s |
-| the same as `.xbf` (10 KB) | 2.7 s | 2.8 s | 1.0 s | 1.0 s | 0.8 s | 0.6 s |
-| an assembly of 600 parts as STEP (46 MB; 29 MB of pieces) | 22.0 s | 21.3 s | 4.1 s | 12.5 s | 14.5 s | 1.3-2.2 s |
-| the same as `.xbf` (9 MB) | 10.6 s | 9.6 s | 4.0 s | 3.4 s | 2.3 s | 0.9 s |
+| a bracket as STEP (53 KB, 1 part) | 3.2 s | 2.7 s | 0.7-0.8 s | 1.2 s | 1.0 s | 0.6 s |
+| the same as `.xbf` (10 KB) | 2.8 s | 2.2 s | 0.7-1.0 s | 1.0 s | 0.8 s | 0.6 s |
+| an assembly of 600 parts as STEP (46 MB; 29 MB of pieces) | 23.0 s | 21.4 s | 2.9-4.2 s | 12.5 s | 14.5 s | 1.3-2.2 s |
+| the same as `.xbf` (9 MB) | 11.1 s | 9.9 s | 3.0-4.0 s | 3.4 s | 2.3 s | 0.9 s |
 
 (That machine is shared and was busy, so the computer's columns are rough: its warm STEP was slower than its cold
-one.) A small model's page makes two reads of `/api/derived`, the assembly's 11 where its pieces are kept and 14 to 20
-while they are being made (a computer's answers carry 32 MiB, so 6 there); none asks for anything under `/libcad/`.
-The hosted service is two to three times a computer for a small model and for an assembly's first sight, and three
-to four times once kept, where the 29 MB of pieces come 4 MiB a read. Kept, the hosted page's time is the page itself
-and its reads through CloudFront and the function; not kept, it is the making: a function's start where the account
-has none, the file fetched, read and meshed, and the pieces written and copied.
+one.) A small model's page makes two reads of `/api/derived` (three where the first found nothing made yet), the
+assembly's 11 where its pieces are kept and 14 to 20 while they are being made (a computer's answers carry 32 MiB, so
+6 there); none asks for anything under `/libcad/`. Not yet kept, the hosted service is two to three times a computer
+for a small model, about twice for the assembly as STEP and three to four times as `.xbf`; kept, a small model is
+within a few tenths of a second of a computer, and the assembly two to four times it, where the 29 MB of pieces come
+4 MiB a read. Kept, the hosted page's time is the page itself and its reads through CloudFront and the function; not
+kept, it is the making: a function's start where the account has none, the file fetched, read and meshed, and the
+pieces written and copied.
 
 *Costs.* A making is the `read` function's seconds at 4 GB ($0.0000667 a second), twice a version (what the page
 draws, and the element tables): a small model's two are about 2 s each, **$0.0003** a version with what is around
@@ -1323,7 +1325,10 @@ itself was sent against staging, reads and EC2's dry runs alone: refused staging
 integrations and stages), socket API, stream mapping, function, bucket, origin secret and stack; refused a role with
 no boundary, taking a boundary off and rewriting the boundary; and, with `Edge` given, refused staging's
 distribution, access control and headers policy, which it had read before (CloudFront says no tags), while it
-still changed its own distribution.
+still changed its own distribution. The trial was then deployed again with the role from the tree as merged, and
+CloudTrail read for every call made in the role's name over both runs (some 2,200): three were refused, each a read
+CloudFormation makes and goes on without (what carries the boundary, once; the tags of a CloudFront function, twice,
+after `Edge` was given), and the role now allows both, as the simulator answers.
 
 ## Tests
 

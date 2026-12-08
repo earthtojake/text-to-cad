@@ -237,6 +237,7 @@ class RoleTest(unittest.TestCase):
         # Logs and CloudFront's functions are named by the stage.
         self.assertIn("log-group:/aws/lambda/cad-fun-${Stage}-*", self.statements["TheLog"])
         self.assertIn("function/cad-fun-${Stage}-*", self.statements["CloudFrontsFunctions"])
+        self.assertIn("cloudfront:ListTagsForResource", self.statements["CloudFrontsFunctions"])  # CloudFormation's read
 
     def test_the_role_reaches_every_kind_of_resource_the_template_makes(self) -> None:
         kinds = set(re.findall(r"Type: AWS::(\w+)::\w+", self.template))

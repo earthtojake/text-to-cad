@@ -398,6 +398,8 @@ Resources:
               - cloudfront:DeleteFunction
               - cloudfront:DescribeFunction
               - cloudfront:GetFunction
+              - cloudfront:ListTagsForResource
+              - cloudfront:UntagResource
             Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:function/cad-fun-${Stage}-*"
           # Made, and tagged as it is made: nothing names what does not exist yet.
           - Sid: CloudFrontMakes
