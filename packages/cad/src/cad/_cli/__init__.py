@@ -5,7 +5,8 @@ Three kinds of command. The verbs on a file: ``cad <verb> FILE``, its type by it
 robot.urdf``), each running what the file's type does for it (``cad.registry.VERBS``). An integration's, a tool's own
 operations on its files: ``cad <integration> <operation> FILE`` (``cad._cli.integrations``: ``cad kicad drc
 board.kicad_pcb``, ``cad mujoco check robot.xml``), only for the integrations the registry gives operations. And the
-commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), ``build`` (a model of a script),
+commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), the home's (``list``, what it
+shows of this computer, and ``delete``, a file or a project of it forgotten), ``build`` (a model of a script),
 ``run`` (a program, unlisted), the remote's (``login``,
 ``logout``, ``push`` and ``clone``),
 the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent app starts (``mcp``), and the
@@ -85,6 +86,10 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "fea": ("cad._cli.fea", "a linear static stress study of a part or a bonded assembly"),
     # A page of the viewer's, which it starts where it is not running; the launcher exits.
     "viewer": ("cad._cli.viewer", "open a viewer page, starting the viewer where it is not running"),
+    # The viewer's home, with no viewer: what it lists of this computer, read as the home reads it; and a file or a
+    # project of it forgotten, no file touched.
+    "list": ("cad._cli.list_", "what the viewer's home lists: recents, starred, projects or a project's folder"),
+    "delete": ("cad._cli.delete", "forget a file or a project on this computer; the file itself is never touched"),
     # What runs (the viewer, each script's worker and each document's reader), and stopping it.
     "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun"),
     "stop": ("cad._cli.stop", "stop every script's worker, every document's reader and the viewer"),
@@ -149,8 +154,9 @@ _GONE: dict[str, str] = {
     "orcaslicer": "OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as it is, "
                   "and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read"}
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
-# with no command named, for none is what they did (``_unknown``).
-_REMOVED = frozenset({"serve", "delete"})
+# with no command named, for none is what they did (``_unknown``). (`cad delete`, which 0.11 deleted cad's own copy of
+# a document by, is a command again, which forgets a file by its path and deletes nothing.)
+_REMOVED = frozenset({"serve"})
 # A document type's operations as the command spelled them (``cad <type> <operation>``, ``cad model <operation>``),
 # each with the verb that does it now.
 _OPERATIONS_NOW: dict[str, str] = {

@@ -72,7 +72,8 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
                                and argument.get("flag") not in excluded]
                     places = sorted(argument["position"] for argument in offered if "position" in argument)
                     self.assertEqual(places, list(range(len(places))), server)
-                    self.assertEqual(offered[0]["name"], "source")
+                    # The first is what the command is of: a file, or the home's place (``cad list``).
+                    self.assertEqual(offered[0]["name"], "place" if verb == "list" else "source")
                     # Every argument at once, on the command line the tool runs, read by the command's own parser.
                     arguments = {argument["name"]: sample(argument["name"], argument["schema"]) for argument in offered}
                     words = command_line(entry["name"], arguments, server)
@@ -108,9 +109,12 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
     def test_each_server_offers_what_it_can_mean(self) -> None:
         local = {tool["name"]: tool for tool in catalog.listed("local")}
         hosted = {tool["name"]: tool for tool in catalog.listed("hosted")}
-        self.assertEqual(list(local), ["cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
-        # cad_build builds a script of the computer's: the hosted service's build tool is its own, no command's.
-        self.assertEqual(list(hosted), [name for name in local if name != "cad_build"])
+        self.assertEqual(list(local), ["cad_build", "cad_inspect", "cad_snapshot", "cad_export", "cad_dfm", "cad_list",
+                                       "cad_delete"])
+        # cad_build builds a script of the computer's, cad_list reads its viewer's home and cad_delete forgets a file
+        # of it: the hosted service's tools of those names are its own, no command's.
+        self.assertEqual(catalog.LOCAL_ONLY, {"build", "list", "delete"})
+        self.assertEqual(list(hosted), ["cad_inspect", "cad_snapshot", "cad_export", "cad_dfm"])
         self.assertEqual(local["cad_build"]["inputSchema"]["required"], ["source"])
         self.assertFalse(local["cad_build"]["annotations"]["readOnlyHint"])
         # Locally a tool writes a file of the computer's; hosted, nothing of the computer's is named.
@@ -124,6 +128,26 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
             self.assertTrue(tool["annotations"]["readOnlyHint"], name)
         self.assertFalse(local["cad_export"]["annotations"]["readOnlyHint"])
         self.assertTrue(local["cad_inspect"]["annotations"]["readOnlyHint"])
+
+    def test_cad_list_reads_the_home_and_cad_delete_forgets_and_destroys_nothing(self) -> None:
+        local = {tool["name"]: tool for tool in catalog.listed("local")}
+        self.assertEqual(local["cad_list"]["inputSchema"]["properties"].keys(), {"place", "search"})
+        self.assertNotIn("required", local["cad_list"]["inputSchema"], "the place is Recents where none is named")
+        self.assertEqual(local["cad_list"]["inputSchema"]["properties"]["place"]["default"], "recents")
+        self.assertEqual(local["cad_list"]["annotations"], {"readOnlyHint": True, "destructiveHint": False,
+                                                            "idempotentHint": True, "openWorldHint": False})
+        self.assertEqual(command_line("cad_list", {}), ["list", "--json"])
+        self.assertEqual(command_line("cad_list", {"place": "starred", "search": "arm x"}),
+                         ["list", "starred", "--search=arm x", "--json"])
+        # It changes what the computer keeps, and no file of the person's: no read, and nothing destroyed.
+        self.assertEqual(local["cad_delete"]["inputSchema"]["properties"].keys(), {"source"})
+        self.assertEqual(local["cad_delete"]["inputSchema"]["required"], ["source"])
+        self.assertEqual(local["cad_delete"]["annotations"], {"readOnlyHint": False, "destructiveHint": False,
+                                                              "idempotentHint": True, "openWorldHint": False})
+        self.assertEqual(command_line("cad_delete", {"source": "/models/arm.stl"}), ["delete", "/models/arm.stl", "--json"])
+        said = local["cad_delete"]["description"]
+        for words in ("delete nothing", "stays exactly as it is", "Recents and Starred", "what the cache kept of it"):
+            self.assertIn(words, said)
 
     def test_a_tool_says_what_a_call_does_where_its_commands_help_does_not(self) -> None:
         # A call has no standard input, so no tool offers -; a job's picture that names no path goes into out locally,
@@ -144,7 +168,7 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         # On either server: an agent that cannot open a file of the computer that drew the picture still sees it.
         images = {entry["name"]: entry["images"] for entry in catalog.catalog()}
         self.assertEqual(images, {"cad_build": None, "cad_inspect": None, "cad_snapshot": catalog.IMAGES,
-                                  "cad_export": None, "cad_dfm": None})
+                                  "cad_export": None, "cad_dfm": None, "cad_list": None, "cad_delete": None})
         self.assertEqual(catalog.IMAGES, {"mimeType": "image/png", "maxCount": 8, "maxBytes": 3 * 2**20})
         for server in catalog.SERVERS:
             described = {tool["name"]: tool["description"] for tool in catalog.listed(server)}
@@ -187,7 +211,7 @@ class CadMcpListsTheCatalogue(unittest.TestCase):
             server.handle("initialize", initialize_params(CODEX), None)
             tools = server.handle("tools/list", {}, None)["tools"]
         verbs = [tool for tool in tools if tool["name"] in {"cad_build", "cad_inspect", "cad_snapshot", "cad_export",
-                                                            "cad_dfm"}]
+                                                            "cad_dfm", "cad_list", "cad_delete"}]
         self.assertEqual(verbs, catalog.listed("local"))
         # The tools 0.11.10 removed are back, and answer as tools; the two 0.12 removed are still removed.
         self.assertEqual(sorted(_REMOVED_TOOLS), ["cad_screenshot", "cad_view"])

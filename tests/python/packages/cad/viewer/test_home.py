@@ -1,6 +1,7 @@
 """The home's one read per place (``GET /api/home``), its one row, its changes (``POST /api/home``, the projects opened
-and forgotten) and each place's revision on the event socket (``cad._viewer.home``, ``watcher.py``), against a
-live engine's application of this test's own and real files in a folder of its own.
+and forgotten, a file or a project forgotten for a command) and each place's revision on the event socket
+(``cad._viewer.home``, ``watcher.py``), against a live engine's application of this test's own and real files in a
+folder of its own.
 
 Every place answers one shape, every list one row; a place's revision in its read is the one its ``home`` event
 carries, moves on every change to what the place shows and on no other; a change made through the engine reaches
@@ -434,6 +435,48 @@ class TheRevision(HomeTestCase):
             self.fixture.request("DELETE", f"/api/projects/{self.project['id']}")
             _name, data = self.events.until(lambda name, data: name == "home" and data["place"] == self.folder)
             self.assertIsNone(data["revision"], "a place that names nothing now")
+
+    def test_what_a_command_has_the_viewer_forget_leaves_every_place_at_once(self) -> None:
+        part = self.work / "part.step"
+        self.change("star", part)
+        self.moved("recents", "starred", self.folder)
+        watcher = self.fixture.app.watcher
+        # The watcher states nothing from now on: what it says, it says because the answer told it.
+        with mock.patch.object(watcher_module, "LOOK", 3600.0):
+            watcher.poke()
+            answer = home_module.answer({"op": "forget", "path": str(part)}, watcher)  # the viewer's, to ``cad delete``
+            self.assertEqual((answer["ok"], answer["forgotten"]["row"]["starred"]), (True, True))
+            self.moved("recents", "starred", self.folder)
+            self.assertEqual((self.read("recents")["rows"], self.read("starred")["rows"]), ([], []))
+            listed = self.row(self.read(self.folder), "part.step")
+            self.assertEqual((listed["starred"], listed["opened"]), (False, None), "its folder lists it, as the disk is")
+            self.assertEqual(part.read_bytes(), b"part.step")
+            # Its project, by its own folder: every place says its projects again, and its folder names nothing.
+            self.assertEqual(home_module.answer({"op": "forget", "path": str(self.work)}, watcher)["forgotten"],
+                             {"forgot": "project", "project": mock.ANY})
+            _name, data = self.events.until(lambda name, data: name == "home" and data["place"] == self.folder)
+            self.assertIsNone(data["revision"], "a place that names nothing now")
+            self.assertEqual(self.read("projects")["projects"], [])
+
+    def test_what_a_command_forgot_with_no_viewer_to_ask_is_heard_at_the_watchers_next_look(self) -> None:
+        part = self.work / "part.step"
+        self.change("opened", part)
+        self.moved("recents", self.folder)
+        # Another process's write of the library, as ``cad delete``'s is where no viewer answers it.
+        self.assertEqual(home_module.forget(home_module.State(), part)["forgot"], "file")
+        self.moved("recents", self.folder)
+        self.assertEqual(self.read("recents")["rows"], [])
+        self.assertIsNone(home_module.forget(home_module.State(), part), "nothing is kept of it now")
+        self.assertIsNone(home_module.forget(home_module.State(), self.work / "sub"), "a folder inside a project")
+
+    def test_a_folders_path_names_its_place(self) -> None:
+        state = home_module.State()
+        self.assertEqual(home_module.place_of(state, self.work), self.folder)
+        self.assertEqual(home_module.place_of(state, self.work / "sub"), f"{self.folder}/sub")
+        self.assertEqual(home_module.place_of(state, self.work / "gone" / "deeper"), f"{self.folder}/gone/deeper")
+        self.assertIsNone(home_module.place_of(state, self.fixture.base))
+        self.assertEqual(home_module.read(state, self.folder).answer, self.read(self.folder),
+                         "read with no application, a place is what the application answers")
 
 
 class WhatAPlaceIsLookedAtBy(HomeTestCase):

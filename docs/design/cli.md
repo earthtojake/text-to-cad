@@ -130,6 +130,18 @@ cad viewer [FILE|FOLDER ...] [--port N] [--host HOST] [--json] [--no-open]
                                              file's, a folder opened as a project, or the home (The viewer
                                              and the snapshot); --dist and --api-only, the web client's
                                              development seams
+cad list [PLACE] [-q WORDS] [--json]         what the viewer's home lists of this computer, a place at a
+                                             time: recents (the default), starred, projects or a project's
+                                             folder by its path; read by the home's own read from the files
+                                             it is read from, no viewer asked and none started; a row a line
+                                             (its star, name, kind, when it changed, where it is), --json
+                                             the read's own JSON, what GET /api/home answers (The home's
+                                             commands)
+cad delete PATH [--json]                     what this computer keeps of a file the home lists, or of a
+                                             project by its own folder, forgotten: its entry of the library
+                                             (its star, where it was pushed), what the cache kept of it, the
+                                             project alone; no file and no folder touched; a path it knows
+                                             nothing of refused, a link too (The home's commands)
 cad status [--json]                          what runs: the viewer and each script's worker, read from
                                              the record; starts nothing (The workers and the viewer);
                                              then who is signed in to the remote and the account's usage,
@@ -208,6 +220,48 @@ any case, which no document id ends in. The commands are the commands' side's (`
 runner, `cad._cli.document_types`), each verb's its own module (`python -m cad._cli.export ...`);
 `python -m cad._cli.engine_verbs VERB ...` takes the engine's verbs, its own entry.
 
+**The home's commands** (`cad._cli.list_`, `cad._cli.delete`, over `cad._viewer.home`). What the viewer's home shows
+is read from files -- the library (`<state>/library.json`), the cache's notes of each file and the ids the builds
+said (wire-format.md's **The home**) -- so a command reads it with no viewer: `cad list` calls the home's own read
+(`home.read`, the function `GET /api/home?place=<place>` answers with) over the same three (`home.State`), and
+prints its answer, unchanged with `--json` (`{"place", "q", "rows", "recent", "projects", "truncated", "revision"}`)
+and else the place and a row a line:
+
+```text
+$ cad list
+Recents: 2 files
+*  plate.stl  stl  2026-03-02 10:41  /home/ada/loose/plate.stl
+   arm.stl    stl  2026-03-02 10:38  /home/ada/work/parts/arm.stl
+```
+
+A star marks a starred file, a folder's name ends in `/` and its kind is `folder`, a file no page reads has `-` for
+its kind, and a file the library keeps that is not there says `gone` for when it changed. `PLACE` is `recents`,
+`starred`, `projects` (a project a line), a project's folder by its path (`cad list ~/arm/parts`: `home.place_of`)
+or the home's own name for one (`project/<id>[/<path below its root>]`); one of the three names is the place, never
+a folder of that name (`./starred` is the folder). A project's top folder then lists what it leads with (`recent
+below it`), and a place that held more than it lists says so last. `-q WORDS` (`--search`) is the home's search of
+the place. It asks no viewer and starts none, and a viewer that runs answers the same. A word that is no place and no
+folder, a folder in no project, a project forgotten and a folder gone are `not_found`, a search of the projects
+`invalid_argument` (exit 2).
+
+`cad delete PATH` forgets and deletes nothing (`home.forget`; document-lifetime.md's **Forgetting**). Of a file the
+library knows, there or gone: the ids its builds said (`record.ids_forget`), its entry (`Library.forget`: its star,
+when it was opened, this computer's record of what it is on a remote and of the link a clone took it from) and the
+cache's folder of it (`Notes.forget`: `documents/<id>/`, its picture and count, its kept checks, a board's kept
+exports, where the files of its last push live). It leaves Recents and Starred; its project's folder lists it still,
+as the disk is; a page that opens it, a star or a run makes it known again. What the cache keeps by a part's geometry
+or a file's bytes (`parts/`) is no one file's and stays for `cad cache prune`. Of a project's own folder it is the
+home's Remove from CAD (`Projects.remove`): the project alone, its files in Recents as before. One line says what it
+forgot and that the file is untouched (`forgot /home/ada/loose/plate.stl: off Recents and Starred, what the cache
+kept of it dropped; the file itself is untouched`); `--json`: `{"ok": true, "forgot": "file", "row": <its row as the
+home listed it>, "cache": <whether the cache kept a folder of it>, "remote"?, "origin"?}` or `{"ok": true, "forgot":
+"project", "project"}`. A path the library has no entry of, and a folder that is no project's own, name nothing it
+knows (`not_found`, exit 2); a link is no path (`invalid_argument`): what the remote keeps is not this command's. It
+asks nothing, for it destroys nothing. The viewer that runs forgets for the command (the door's `{"op": "forget",
+"path"}`, as it keeps a push for `cad push`): a shell whose sandbox may not write cad's folders needs no permission,
+and that viewer's pages hear every place again at once; where none answers, or one of a release before the request,
+the command does it itself and starts none, and a viewer's pages hear it at their watcher's next look.
+
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
 `cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export` and bare `cad server` are
 each answered in one line with the spelling the command has now, exit 2 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
@@ -233,7 +287,7 @@ and need nothing running. An `.xbf` an earlier release wrote in
 writes over the file, saying so in one line on stderr, and leaves in memory alone only where the file cannot be
 written (**Document compatibility**). `cad viewer`, `cad mcp`
 and the kept `cad server start` start the viewer where none runs, detached: `cad mcp` never waits on it and says
-nothing where it cannot start. `cad build` and `cad run` start none: they are headless. `cad status` and `cad stop` never start one, nor does an MCP host closing its
+nothing where it cannot start. `cad build` and `cad run` start none: they are headless. `cad status`, `cad stop`, `cad list` and `cad delete` never start one, nor does an MCP host closing its
 session.
 `daemon=False` on the Python functions (`Model.build`, `snapshot`) is a seam for tests
 and debugging only: it runs in this process, cold, in no worker.

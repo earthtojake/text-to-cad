@@ -85,6 +85,31 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(sorted(self.on_disk()["files"]), sorted([file_id(arm), file_id(kept), file_id(tag)]))
         self.assertIsNone(self.library.path_of(file_id(gone)))
 
+    def test_a_file_forgotten_loses_its_entry_whole_and_no_file_is_touched(self) -> None:
+        arm, tag = self.file("arm.xbf"), self.file("tag.stl")
+        self.library.opened(arm)
+        self.library.pin(arm, True)
+        self.library.opened(tag)
+        entry = self.on_disk()["files"][file_id(arm)]
+        data = arm.read_bytes()
+        self.assertEqual(self.library.forget(arm), entry, "the entry as it was, its star with it")
+        self.assertEqual(list(self.on_disk()["files"]), [file_id(tag)])
+        self.assertEqual((arm.read_bytes(), self.library.path_of(file_id(arm))), (data, None))
+        written = (self.state / "library.json").stat().st_mtime_ns
+        self.assertIsNone(self.library.forget(arm), "known no more: nothing to forget")
+        self.assertIsNone(self.library.forget(self.work / "never.stl"))
+        self.assertEqual((self.state / "library.json").stat().st_mtime_ns, written, "nothing changed: nothing written")
+        # A pinned file that is gone is kept by every other write, and forgotten by this one.
+        tag.unlink()
+        self.library.pin(tag, True)
+        self.assertEqual(self.library.forget(tag)["pinned"], True)
+        self.assertEqual(self.on_disk()["files"], {})
+        # Known again as any file is: a page that opens it makes its entry anew.
+        self.now[0] += 50
+        self.library.opened(arm)
+        self.assertEqual(self.on_disk()["files"][file_id(arm)],
+                         {"path": str(arm), "created": 1_764_000_050.0, "opened": 1_764_000_050.0})
+
     def test_the_library_is_this_users_alone(self) -> None:
         self.library.opened(self.file("shared.stl"))
         if os.name != "nt":
@@ -139,6 +164,29 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(json.loads((folder / "note.json").read_text(encoding="utf-8")),
                          {"schema": 1, "path": canonical(arm), "version": second, "parts": 5})
         self.assertFalse((folder / "picture.png").exists(), "the picture of the version before went with its note")
+
+    def test_a_file_forgotten_loses_its_folder_of_the_cache_and_what_this_process_held_of_it(self) -> None:
+        notes = Notes(self.cache)
+        arm, tag = self.file("arm.xbf", b"one"), self.file("tag.stl")
+        ident, version = file_id(arm), file_version(arm)
+        self.assertFalse(notes.forget(ident), "nothing kept of it yet")
+        notes.count(arm, 3)
+        notes.picture(arm, PNG)
+        notes.count(tag, 1)
+        kept = self.cache / "documents" / ident / "checks" / "kept.json"  # what else is kept by the file's id
+        kept.parent.mkdir()
+        kept.write_text("{}", encoding="utf-8")
+        written = library_module.notes_written()
+        self.assertTrue(notes.forget(ident))
+        self.assertFalse((self.cache / "documents" / ident).exists())
+        self.assertEqual((notes.read(ident, version), notes.png(ident, version)), ({}, None))
+        self.assertGreater(library_module.notes_written(), written, "what is said of the file moved")
+        self.assertEqual(notes.read(file_id(tag), file_version(tag))["parts"], 1, "another file's is as it was")
+        self.assertEqual(arm.read_bytes(), b"one")
+        self.assertFalse(notes.forget(ident))
+        self.assertFalse(notes.forget("../" + ident), "an id alone names a folder")
+        notes.count(arm, 4)
+        self.assertEqual(notes.read(ident, version)["parts"], 4, "made again when the file is next seen")
 
     def test_the_records_of_0_11_17_are_carried_once_and_removed(self) -> None:
         """A state and a cache folder as 0.11.17 wrote them (``Registry.put``'s ``document.json``, one per

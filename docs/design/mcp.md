@@ -12,7 +12,7 @@ conversation) share what must be shared through files: the record, the library.
 
 **Its tools.** The Codex app is offered its surfaces' tools, the app's entry points (`cad_home`, `cad_tab`,
 `cad_file`), `cad_open` and `cad_show`, which show a model in a tab, the page's own tools (`cad_sync`, `cad_http`),
-and the verb tools, `cad_build`, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`; every other app is offered none
+and the verb tools, `cad_build`, `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`, `cad_list` and `cad_delete`; every other app is offered none
 (`cad._mcp.host`). A verb tool is its `cad` command: one catalogue (`cad._mcp.catalog`) reads each tool off its
 command's parser -- its title the command, its description the verb's summary and forms, an argument per positional
 and option with the parser's own help: the file is `source` (`cad_build`'s, the script and its model,
@@ -36,11 +36,19 @@ MiB of PNG (its base64 under the 5 MB an image most hosts take, `catalog.IMAGES`
 named by its path in a text item after the images, and is still its file. `source` and `dst` are absolute paths, as every tool
 names a model; a model's id or a share's link is the command's to read. `cad_build` is `cad build`: one model of a
 script of this computer's built in the environment `cad run` makes for it, its report (or the addresses of a script's
-models, where it declares several and the call names none) answered as its JSON. There is no account tool, and `cad
+models, where it declares several and the call names none) answered as its JSON. `cad_list` is `cad list`: the
+home's read of a place of this computer (`place`, Recents where none is named; `search`, its `-q`), answered as the
+read's own JSON, what the viewer's `GET /api/home` answers; it reads, and starts no viewer. `cad_delete` is `cad
+delete`: what this computer keeps of the file or the project `source` names forgotten, and nothing deleted; it is
+annotated as it is, no read (`readOnlyHint` false) and nothing destroyed (`destructiveHint` false: the file, and
+every file in a project's folder, is as it was, and what was forgotten is known again once the file is opened,
+starred or built), and its description says each thing it forgets. There is no account tool, and `cad
 mcp` never signs in. The remote's MCP server lists its tools from the same catalogue, where each argument says
 which server offers it (`dst` and the options that name a path of the computer's locally alone, an export's `format`
-hosted alone), and each tool which server offers it: `cad_build` locally alone (`catalog.LOCAL_ONLY`), for the remote's
-`cad_build` is its own tool, which builds code sent to it, and is left out of its copy (`catalog.as_json`): its copy is `apps/hosted/src/mcp/tools.generated.json`, written by `scripts/generated/regenerate.py`
+hosted alone), and each tool which server offers it: `cad_build`, `cad_list` and `cad_delete` locally alone
+(`catalog.LOCAL_ONLY`), for the remote's tools of those names are its own, no command's -- its `cad_build` builds code
+sent to it, its `cad_list` lists the account's files and its `cad_delete` deletes one of them (hosted.md) -- and each
+is left out of its copy (`catalog.as_json`): its copy is `apps/hosted/src/mcp/tools.generated.json`, written by `scripts/generated/regenerate.py`
 and held to the parsers by `tests/python/packages/cad/mcp/test_catalog.py`. Each tool's exchanges are data, `tests/mcp/verbs/<tool>.json` (a call,
 then the structured content it answers, what changes from run to run masked, and the images beside it), which `cad mcp` answers over stdio and
 its command prints alike.

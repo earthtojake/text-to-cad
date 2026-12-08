@@ -109,9 +109,11 @@ presentation on any client, to test the page's tabs outside Codex, or no tools.
 <declared>; launcher: <host>)`, and `a view called back: <app> shows CAD views` at its first call back. The
 log is the viewer service's (`cad server start --foreground`, the kept spelling, shows it in a terminal; a started viewer writes it to its log file).
 
-Beside its tabs, the Codex app's agent has the verb tools, `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`:
+Beside its tabs, the Codex app's agent has the verb tools, `cad_build`, `cad_inspect`, `cad_snapshot`, `cad_export`,
+`cad_dfm`, `cad_list` and `cad_delete`:
 each runs its `cad` command with `--json` and answers that command's JSON, its arguments read off the command's parser
-([the CAD app's stdio side](../../docs/design/mcp.md)). An app offered no tools is told the commands, which its agent
+([the CAD app's stdio side](../../docs/design/mcp.md)). `cad_list` reads what the viewer's home lists of this computer;
+`cad_delete` forgets what this computer keeps of a file or of a project, and deletes no file. An app offered no tools is told the commands, which its agent
 runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`, `cad snapshot model.xbf out.png`, a
 model by its `.xbf` and any other file by its path). No tool reads a view for the agent: what the person means comes
 with their message, the references they copy from the view or send with Quick Edit, which `cad_inspect` or `cad

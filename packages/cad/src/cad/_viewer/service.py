@@ -535,11 +535,12 @@ def switch_plugin(request: dict[str, Any]) -> dict[str, Any]:
 SERVING = frozenset({"serve", "viewer", "http", "warm"})
 # The requests that are no command's, which the last command's time (``Service.worked``) never counts
 # (``Service.ended``): who answers, a page token read again, an app's hold, cad's own update or the plugin's switched,
-# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad push``, or
-# whether a page shows a document (``cad mcp``'s ask). Besides these, any request marked
-# ``internal`` (what one server asks another) and an ``http`` that names a port (an updater handing the pages' port on,
-# 0.11.10's among them) are not counted either.
-UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share", "page"})
+# cad's update asked for (``cad update``, and its looks while it waits), what sharing keeps written for ``cad push``,
+# a file or a project forgotten for ``cad delete``, or whether a page shows a document (``cad mcp``'s ask). Besides
+# these, any request marked ``internal`` (what one server asks another) and an ``http`` that names a port (an updater
+# handing the pages' port on, 0.11.10's among them) are not counted either.
+UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share", "forget",
+                       "page"})
 
 
 # --- the viewer service ----------------------------------------------------------------------------------------
@@ -851,6 +852,12 @@ class Service:
             from cad._share import sharing
 
             send(sharing.answer(request))
+        elif op == "forget":
+            # What ``cad delete`` forgets -- a file's entry of the library with what the cache keeps of it, or a
+            # project -- forgotten for it, as a push is kept for ``cad push``, and said to every page at once.
+            from .home import answer as forgotten
+
+            send(forgotten(request, getattr(self.server, "watcher", None)))
         elif op == "update":
             send(self.update(request))
         elif op == "stop":

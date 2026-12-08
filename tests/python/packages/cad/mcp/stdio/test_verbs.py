@@ -106,7 +106,8 @@ class VerbTools(unittest.TestCase):
 
     def test_each_tool_answers_its_exchanges_as_its_command_prints_them(self) -> None:
         files = sorted(DATA.glob("*.json"))
-        self.assertEqual(sorted(path.stem for path in files), ["cad_build", "cad_dfm", "cad_export", "cad_inspect", "cad_snapshot"])
+        self.assertEqual(sorted(path.stem for path in files), ["cad_build", "cad_delete", "cad_dfm", "cad_export",
+                                                               "cad_inspect", "cad_list", "cad_snapshot"])
         stdio = Stdio(self, self.env)
         stdio.result("initialize", CODEX)
         listed = {tool["name"] for tool in stdio.result("tools/list")["tools"]}
@@ -137,6 +138,56 @@ class VerbTools(unittest.TestCase):
                     printed = self._command(call["name"], arguments)
                     self.assertEqual(printed[0], error)
                     self.assertEqual(mismatches(exchange["structuredContent"], self._out(printed[1])), [])
+
+    def test_cad_delete_forgets_what_cad_list_lists_and_leaves_the_file_as_it_is(self) -> None:
+        # What a call that forgets answers, which no exchange run twice can hold: the second run finds nothing to forget.
+        from unittest import mock
+
+        from cad._viewer import home
+
+        folder = self.work / "parts"
+        folder.mkdir()
+        arm, plate = folder / "arm.stl", self.work / "plate.stl"
+        for path in (arm, plate):
+            path.write_text("solid t\nendsolid t\n", encoding="utf-8", newline="\n")
+        with mock.patch.dict(os.environ, {key: self.env[key] for key in ("CAD_RUNTIME_DIR", "CAD_STATE_DIR",
+                                                                         "CAD_CACHE_DIR")}):
+            state = home.State()
+            project = state.projects.add(str(folder))[0]
+            for path in (arm, plate):
+                state.library.opened(path)
+            state.library.pin(arm, True)
+        stdio = Stdio(self, self.env)
+        stdio.result("initialize", CODEX)
+
+        def listed(**arguments: str) -> dict[str, Any]:
+            answered = stdio.tool("cad_list", arguments)
+            self.assertFalse(answered.get("isError"), answered)
+            self.assertEqual(json.loads(answered["content"][0]["text"]), answered["structuredContent"])
+            return answered["structuredContent"]
+
+        recents = listed()
+        self.assertEqual([(row["name"], row["starred"]) for row in recents["rows"]], [("arm.stl", True),
+                                                                                    ("plate.stl", False)])
+        self.assertEqual(listed(place="starred", search="ARM")["rows"], recents["rows"][:1])
+        self.assertEqual([row["name"] for row in listed(place=str(folder))["rows"]], ["arm.stl"])
+        self.assertEqual(listed(place="projects")["projects"][0]["id"], project["id"])
+        forgotten = stdio.tool("cad_delete", {"source": str(arm)})
+        self.assertFalse(forgotten.get("isError"), forgotten)
+        self.assertEqual(forgotten["structuredContent"], {"ok": True, "forgot": "file", "row": recents["rows"][0],
+                                                          "cache": False})
+        self.assertEqual(([row["name"] for row in listed()["rows"]], listed(place="starred")["rows"]),
+                         (["plate.stl"], []))
+        self.assertEqual(arm.read_text(encoding="utf-8"), "solid t\nendsolid t\n")
+        again = stdio.tool("cad_delete", {"source": str(arm)})
+        self.assertEqual((again["isError"], again["structuredContent"]["reason"]), (True, "not_found"))
+        project_forgotten = stdio.tool("cad_delete", {"source": str(folder)})["structuredContent"]
+        self.assertEqual((project_forgotten["forgot"], project_forgotten["project"]["id"]), ("project", project["id"]))
+        self.assertEqual(listed(place="projects")["projects"], [])
+        self.assertTrue(arm.is_file() and plate.is_file())
+        relative = stdio.tool("cad_delete", {"source": "plate.stl"})
+        self.assertTrue(relative["isError"])
+        self.assertIn("is not an absolute path", relative["content"][0]["text"])
 
     def test_a_packet_longer_than_a_command_line_reaches_its_command_whole(self) -> None:
         # A Quick Edit packet carries each ink mark's points: a few strokes pass what one word of a command line holds

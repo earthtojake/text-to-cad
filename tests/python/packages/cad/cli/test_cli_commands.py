@@ -35,9 +35,9 @@ TYPES = {
     "kicad_pcb": ("export",),
     "kicad_sch": ("export",),
 }
-COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "build", "run", "requirement",
-            "doctor", "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login", "logout", "push",
-            "clone")
+COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "list", "delete", "server", "mcp", "build", "run",
+            "requirement", "doctor", "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login",
+            "logout", "push", "clone")
 # Run, never listed by `cad --help`: the bridge's (0.10.0 to 0.11.11's updaters run `cad setup`), and the commands
 # for programs rather than people (`requirement`, whose output a program reads, and `run`, which runs a program;
 # `cad build` builds a model).

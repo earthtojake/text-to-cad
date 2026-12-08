@@ -111,6 +111,11 @@ ADAPTERS: dict[str, frozenset[str]] = {
        for document_type in ("xbf", "step", "glb")},
     # The server's commands (start, stop, status), and the page token replaced, asking first.
     "server": frozenset({"command", "start", "stop", "status", "port", "rotate_token", "yes"}),
+    # The viewer's home with no viewer: a place of it read as the home reads it (its name or a project's folder, a
+    # search of it), and a file or a project of it forgotten by its path. The home's read and its forgetting are the
+    # viewer's own (``cad._viewer.home``), no function a signature mirrors.
+    "list": frozenset({"place", "search", "json"}),
+    "delete": frozenset({"source", "json"}),
     # What runs, read and never started, and stopping it: the viewer's and the workers' lines, no function's.
     "status": frozenset({"json"}),
     "stop": frozenset({"workers", "json"}),
@@ -294,9 +299,9 @@ class Manifest(unittest.TestCase):
         self.assertEqual((2, ""), (code, out))
         self.assertEqual("cad: unknown command 'frobnicate'; 'cad --help' lists the commands\n", err)
         # A command a release took away is one more unknown word, with no note about history.
-        code, out, err = self._dispatch("delete", "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab", "--yes")
+        code, out, err = self._dispatch("serve", "model.xbf")
         self.assertEqual((2, ""), (code, out))
-        self.assertTrue(err.startswith("cad: unknown command 'delete'"), err)
+        self.assertEqual("cad: unknown command 'serve'; 'cad --help' lists the commands\n", err)
         code, out, err = self._dispatch("expotr")
         self.assertEqual(2, code)
         self.assertEqual("cad: unknown command 'expotr' (did you mean 'export'?); 'cad --help' lists the commands\n",

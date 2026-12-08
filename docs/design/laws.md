@@ -52,7 +52,8 @@ its operations and what writes it.
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
 launcher for the viewer’s one page, every document at `/p/<id>`, every file read by its absolute path, a folder opened
-as a project); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
+as a project; `cad list`: what its home lists of this computer, read with no viewer; `cad delete PATH`: what this
+computer keeps of a file or of a project forgotten, no file touched); a file published to the account's remote and shared for anyone with its link to open and to download (`cad push`:
 the file with the assets its viewing reads, uploaded to the remote as a revision of the account's file, and with
 `--share` its link, which the hosted viewer reads as the viewer does, and of a model, unless `--no-source`, the source
 its build record names, which no page reads; `cad clone`: a link's files and source written into a folder, nothing
@@ -138,7 +139,9 @@ renumbers the list and every citation in the same change.
    as it is, where each file of a pushed file's last push lives on the remote (`stored.json`, a file of any
    kind) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
-   folder (each worker's and each reader's door, lock and state, and the viewer's). The code stays the only source of truth: a document is what its last run made,
+   folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file is
+   forgotten when a person says so (`cad delete PATH`: its entry of the library, the ids its builds said, its folder
+   of the cache), and forgetting deletes, moves and writes no file of theirs. The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the viewer service's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the commands' side or the CAD app's, so a model runs where
@@ -289,7 +292,9 @@ renumbers the list and every citation in the same change.
     *Every document.* What is done to a file is a verb of the command (`cad export`, `cad inspect`, `cad
     snapshot`, `cad dfm`, `cad fea`; a tool's check, its integration's: `cad kicad drc`), with no function of the
     library (**Operation**); a name the library had for one answers in one line that names the command. Serving,
-    what runs (`cad status`) and stopping it (`cad stop`) are commands only too. Every successful build reports
+    what runs (`cad status`) and stopping it (`cad stop`) are commands only too. What the viewer's home lists is
+    read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers), and what it
+    keeps of a file is forgotten by the command alone (`cad delete`), which deletes nothing. Every successful build reports
     its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and

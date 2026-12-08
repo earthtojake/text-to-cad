@@ -23,7 +23,8 @@ reaches it (a file in a linked folder); ``remote`` only once it is pushed, by ea
 owns, its document's id and its file's name, which a push of it commits to again. ``cad._share.sharing`` keeps
 both. Nothing else is kept of a document: it is its file, and everything said of it is read from the file or worked
 out from its path. An entry goes with any write once its file is gone, unless it is pinned: a pinned file comes back
-with its file. The file is this user's alone to read or write (0600 where the system has modes).
+with its file; and it goes, whole, when a person forgets the file (``Library.forget``: ``cad delete``), which touches
+no file. The file is this user's alone to read or write (0600 where the system has modes).
 
 ``<cache>/documents/<id>/note.json`` (``places.cache_dir``) is what was last seen of the file of that id, with
 ``picture.png`` beside it::
@@ -35,7 +36,7 @@ library: ``cad cache prune`` removes the folder of a file that is gone (a note a
 ``version`` is the file's (``state.file_version``) when the note was written, and a note is read only while it
 is the file's version now: a file that changed has no count and no picture until one is in hand again (a page
 opens it, a run builds it), which replaces the note whole. Nothing is read to fill one. The cache folder
-deleted loses nothing that is not made again.
+deleted loses nothing that is not made again, and a file forgotten loses its folder there (``Notes.forget``).
 
 Several processes write the library (the viewer, each CAD app's server, a command that pushes or clones a
 file, a worker), of this release and of others: a change (``Library.update``) is a read and a write under the state
@@ -283,6 +284,22 @@ class Library:
 
         self.update(change)
 
+    def forget(self, path: str | os.PathLike) -> dict[str, Any] | None:
+        """The file at ``path`` known no more: its entry gone, whole -- its star, when a page opened it, what it is on
+        a remote and where a clone took it from. The entry as it was; None where the library knew no such file. No
+        file is touched: the file is as it was, and is known again once a page opens it, a person stars it or a run
+        writes it."""
+        ident = file_id(canonical(path))
+        gone: list[dict[str, Any]] = []
+
+        def change(data: dict[str, Any]) -> None:
+            entry = data["files"].pop(ident, None)
+            if entry is not None:
+                gone[:] = [entry]
+
+        self.update(change)
+        return gone[0] if gone else None
+
     # --- an earlier release's records ----------------------------------------------------------
 
     def migrate(self) -> dict[str, Any]:
@@ -430,6 +447,23 @@ class Notes:
             _NOTES[(str(self.cache.root), ident)] = note
             if note != old:
                 _WRITTEN += 1
+
+    def forget(self, ident: str) -> bool:
+        """What the cache keeps of the file of id ``ident``, removed: its folder, whole (``documents/<id>``: the note
+        and the picture, and what else is kept there by the file's id -- its kept checks, a board's kept exports,
+        where the files of its last push live), each made again when the file is next opened, built, checked or
+        pushed. Whether there was one. Nothing kept by a part's geometry or a file's bytes is its alone (a part's
+        mesh, a page's pieces: ``parts/``), and stays."""
+        global _WRITTEN
+        if not is_id(ident):
+            return False
+        inside = f"{DOCUMENTS}/{ident}"
+        with self._lock(ident):
+            there = self.cache.path(inside).is_dir()
+            self.cache.remove(inside)
+            if _NOTES.pop((str(self.cache.root), ident), None):
+                _WRITTEN += 1  # what this process says of the file's count and picture moved (``notes_written``)
+        return there
 
     def png(self, ident: str, version: str | None) -> bytes | None:
         """The picture of the file of id ``ident`` at ``version``; None where there is none of that version."""

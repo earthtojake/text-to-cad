@@ -47,8 +47,11 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 - **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its path.
   `cad viewer FILE` starts the viewer where none runs and opens that model's page. A model's
   handle has no page either: its `url` is `None`.
-- **`cad delete` is removed.** It is answered as any unknown command is: it has no replacement to name. cad has
-  no copy of a document to delete: to be rid of one, delete its file.
+- **`cad delete` deletes nothing.** 0.11's `cad delete <id>` deleted cad's own copy of a document. cad has no copy
+  of a document now, so there is none to delete: to be rid of a document, delete its file. `cad delete PATH` forgets
+  what this computer keeps of a file -- its place in Recents and Starred, and what the cache kept of it -- or of a
+  project, by its folder, and leaves every file as it is. It takes a path, never an id, and asks nothing: `--yes` and
+  `--dry-run` are gone with what they guarded.
 - **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote
   the file last. 0.11 built again when the file was not the one the server had written.
 - **A script moved to another folder is a new document**, its `.xbf` there, with that file's page. Moved
@@ -168,6 +171,8 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
+| `cad delete <id> [--yes] [--dry-run]`: cad's own copy of a document deleted, asked first | `cad delete PATH`: what this computer keeps of the file (or of the project whose folder it is) forgotten, no file touched and nothing asked. An id is no path, and is refused as a path this computer keeps nothing of; `--yes` and `--dry-run` are unrecognized arguments |
+| none: the home's lists were the page's alone | `cad list [recents\|starred\|projects\|FOLDER] [-q WORDS] [--json]`: what the viewer's home lists, read with no viewer running |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step`: a bare id is refused as any word that is no file is |
 | `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
@@ -327,7 +332,7 @@ kicad-cli`, and read through KiPy inside their edit; the viewer shows them as be
 ## The CAD app's tools (tier 1)
 
 The CAD app (the CAD tabs in Codex) offers the agent `cad_open` and `cad_show`, and the verb tools again: `cad_build`,
-`cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm`, each its `cad` command run with `--json`, answering at once
+`cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`, `cad_list` and `cad_delete`, each its `cad` command run with `--json`, answering at once
 with that command's JSON (its arguments are the command's positionals and options, `--min-volume` as `min_volume`).
 It never signs in. `cad_view` and `cad_screenshot` are gone.
 
@@ -339,6 +344,8 @@ It never signs in. `cad_view` and `cad_screenshot` are gone.
 | `cad_export {"source", "destinations": [...]}`, up to 32 at once | `{"source", "dst"}`: one destination a call, as `cad export`; `as`, `tolerance`, `angle` and `zero` as its options |
 | No build tool | `cad_build {"source": "/abs/arm.py::arm"}`, which is `cad build` |
 | No manufacturing check | `cad_dfm {"source"}` with `cad dfm`'s options (`process`, `material`, `strict` and each process's) |
+| No tool listed what the home shows | `cad_list {"place"?, "search"?}`, which is `cad list`: Recents, Starred, the projects or a project's folder, as the home reads it |
+| No tool forgot a file | `cad_delete {"source"}`, which is `cad delete`: what this computer keeps of the file or the project forgotten; it deletes no file, and says so in its annotations (`destructiveHint` false) |
 | `cad_view`: the models open in the thread's CAD views, what the person had selected and the camera | What the person means comes with their message: the references they copy from the view or send with Quick Edit, each read with `cad_inspect` or `cad inspect FILE '<ref>'` |
 | `cad_screenshot`: a PNG of what a CAD view showed | `cad_snapshot` or `cad snapshot FILE OUT.png`, of a model (its `.xbf`) or any CAD file, and `cad snapshot --job '<packet>'`, each view of a Quick Edit's snapshot packet with what the person drew on it |
 

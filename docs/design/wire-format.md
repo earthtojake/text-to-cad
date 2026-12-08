@@ -262,6 +262,17 @@ opened as a project: `201 {"project", "made": true}`, or `200` with the project 
 /api/projects/<id>` (the project forgotten, nothing in its folder changed: `{"projects"}`) are the home's too. Each
 change made through the viewer service moves the revision of every place it changes at once, on every socket.
 
+Everything the read answers is in files -- the library, the cache's notes, the ids the builds said -- so a command
+reads a place with no viewer: `cad list [PLACE] [-q WORDS]` calls the same read over the same files (`home.State`) and
+prints it, with `--json` the object above unchanged; a project's folder is named there by its path (`home.place_of`)
+or as the place is. It asks no viewer and starts none, and a viewer that runs answers the same ([cli.md](cli.md)'s
+**The home's commands**). A file or a project forgotten is no route of the page's: `cad delete PATH` forgets it
+(`home.forget`: a file's entry of the library with the ids its builds said and the cache's folder of it; a project
+as `DELETE /api/projects/<id>` does), through the viewer service's door where one runs (`{"op": "forget", "path":
+<an absolute path>}`: `{"ok": true, "forgotten": {"forgot": "file", "row", "cache"} | {"forgot": "project",
+"project"} | null}`, null where the path names nothing it knows), which then says every place again at once, and
+else in the command's own process, which a viewer hears at its next look at the library's file.
+
 What a place's revision is looked at by (`_viewer/watcher.py`): it is the place's read again, made only when what the
 read depends on moved. On every look (twice a second), one `stat` each: the library's file; each project's folder,
 for whether it is there and no more (the read says only `missing` of it, so an entry added to one project's top

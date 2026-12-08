@@ -66,7 +66,8 @@ its file is, and when `cad push` pushes it (`remote`: its file on each remote an
 writes it (`origin`: the link it came from) ([sharing.md](sharing.md), **What is kept**). Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned
-(`library._kept`): a pinned file comes back with its file (**Forgetting**).
+(`library._kept`): a pinned file comes back with its file; and it goes, pinned or not, when a person forgets the file
+(`cad delete`: **Forgetting**).
 Recents is every entry (`GET /api/home?place=recents`, `cad._viewer.home`): pinned first, then by last
 activity, the later of a row's `opened` and `updated` (the file's time on disk), with the file's size from the
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
@@ -185,9 +186,17 @@ file is the document until a run builds it again.
 after which its id names nothing. The library keeps an entry for every file it knows, and Recents lists 200 of them at
 most (starred first, then the latest); the entry of a file that is gone is listed `gone` until a write of the library finds it gone, and then
 goes, unless it is starred (**The library**). Nothing a page asks forgets a file that is
-there: what a person takes back is its star (`POST /api/home`'s `unstar`). No file is touched, nor what the cache
-derived of its bytes (its note, its kept checks), which is the file's whether or not Recents lists it.
-A file in a project's folder stays on its folder's page: the folder lists it. An
+there: what a person takes back there is its star (`POST /api/home`'s `unstar`), which touches no file, nor what the
+cache derived of its bytes (its note, its kept checks), which is the file's whether or not Recents lists it.
+A file that is there, or a starred one that is gone, is forgotten by a command, `cad delete PATH` (`home.forget`):
+the ids its builds said are taken out of `ids.jsonl` (`record.ids_forget`: no read finds it by them again until a
+build says them again), its entry goes whole (`Library.forget`: its star, when it was opened, what it is on a remote
+and where a clone took it from; the remote keeps its own) and so does its folder of the cache (`Notes.forget`:
+`documents/<id>/`). The file is not opened, moved or written, and is known again as any file is: a page opens it, a
+person stars it, a run writes it. What the cache keeps by a part's geometry or a file's bytes is no one file's, and
+stays for `cad cache prune`. A project is forgotten by the home's Remove from CAD or by `cad delete` of its own
+folder (`Projects.remove`): its entry alone, nothing in its folder, its files' entries as they were.
+A file in a project's folder stays on its folder's page, forgotten or not: the folder lists it. An
 unsupported document format or a failed saved-format conversion preserves the file (**Document compatibility**).
 
 **Drain.** A worker that retires -- the count cap's least recently used, replaced for another environment, near its

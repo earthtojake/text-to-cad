@@ -20,8 +20,9 @@ CAD view is verified. Every other app is offered none, and shows a model the way
 - *Tabs* (the Codex app). The host presents CAD as a sidebar page, a tab per thread and a file handler. The
   agent opens a tab once (``cad_open``) and then drives it (``cad_show``). Codex starts one ``cad mcp`` and MCP
   session per thread, so a call that names no view reaches the thread's own tab. Beside them the agent has the verb
-  tools (``cad_build``, ``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``: ``catalog.py``), each its
-  ``cad`` command run with ``--json`` in a process of its own (``_verb``), which needs no view.
+  tools (``cad_build``, ``cad_inspect``, ``cad_snapshot``, ``cad_export``, ``cad_dfm``, ``cad_list``, ``cad_delete``:
+  ``catalog.py``), each its ``cad`` command run with ``--json`` in a process of its own (``_verb``), which needs no
+  view.
 - *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
   Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
   with the link ``cad viewer`` prints.
@@ -1171,6 +1172,12 @@ class Server:
 
     def _tool_cad_dfm(self, arguments, context):
         return self._verb("cad_dfm", arguments, context)
+
+    def _tool_cad_list(self, arguments, context):
+        return self._verb("cad_list", arguments, context)
+
+    def _tool_cad_delete(self, arguments, context):
+        return self._verb("cad_delete", arguments, context)
 
     def _verb(self, name: str, arguments: dict[str, Any], context: RequestContext | None = None) -> dict[str, Any]:
         """A verb tool's call (``catalog.py``): its ``cad`` command run with ``--json``, as the agent's shell would run

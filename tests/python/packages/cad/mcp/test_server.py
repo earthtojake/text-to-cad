@@ -217,14 +217,16 @@ class TabServerTest(_Session):
         self.assertEqual(entrypoints, {"cad_home": "global", "cad_tab": "thread", "cad_file": "file"})
         agent = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") != ["app"]}
         self.assertEqual(agent, {"cad_open", "cad_show", "cad_build", "cad_inspect", "cad_snapshot", "cad_export",
-                                 "cad_dfm"})
+                                 "cad_dfm", "cad_list", "cad_delete"})
         # The page's own: its sync, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
         self.assertEqual(page, {"cad_sync", "cad_http"})
-        # All but the verb tools that write a file (a build's files, a snapshot's PNG, an export) and the page's
-        # requests (its library, settings and telemetry answer among them) read.
+        # All but the verb tools that write a file (a build's files, a snapshot's PNG, an export), the one that forgets
+        # a file of the home (and destroys nothing) and the page's requests (its library, settings and telemetry answer
+        # among them) read.
         self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]],
-                         ["cad_build", "cad_snapshot", "cad_export", "cad_http"])
+                         ["cad_build", "cad_snapshot", "cad_export", "cad_delete", "cad_http"])
+        self.assertFalse(tools["cad_delete"]["annotations"]["destructiveHint"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
         self.assertRegex(uri, r"^ui://cad/[0-9a-f]{16}/app\.html$")
         self.assertEqual(tools["cad_open"]["_meta"]["ui"]["resourceUri"], uri)

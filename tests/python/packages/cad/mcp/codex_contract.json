@@ -540,6 +540,14 @@
    "name": "cad_dfm"
   },
   {
+   "catalogue": "local",
+   "name": "cad_list"
+  },
+  {
+   "catalogue": "local",
+   "name": "cad_delete"
+  },
+  {
    "_meta": {
     "ui": {
      "visibility": [
