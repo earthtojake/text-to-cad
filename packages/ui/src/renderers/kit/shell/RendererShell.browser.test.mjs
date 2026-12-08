@@ -283,7 +283,9 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
   await page.locator('[data-settings-card-slide="in"] [data-preview-settings-panel]').waitFor();
   await sweep('Preview\'s Settings', '[data-settings-card-slide="in"]');
-  assert.ok(tried.length >= 7, `the triggers tried: ${JSON.stringify(tried)}`);
+  const expected = ['the view: File actions', 'the view: Style: Solid',
+    ...['Colour source', 'Quality', 'Placement', 'Finish'].map(label => `Preview's Settings: ${label}`)];
+  for (const name of expected) assert.ok(tried.includes(name), `missing ${name} among the triggers tried: ${JSON.stringify(tried)}`);
 });
 
 // A finger on a phone (`viewport/touchGestures.js`, the navbar's menus, Preview's idle chrome): each navbar menu a tap
