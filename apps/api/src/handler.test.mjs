@@ -104,6 +104,13 @@ test("the build daemon's counts are rows of their own, under the process that sa
   assert.ok(store.rows.every(row => row.process === 'daemon' && row.client === null && row.presentation === null));
 });
 
+test('a cad run that used Blender is a feature of its own', async () => {
+  const store = memory();
+  const batch = { ...DAEMON, events: [{ name: 'feature', feature: 'blender', count: 1 }] };
+  assert.equal((await send(store, 'POST', '/v1/events', batch)).status, 204);
+  assert.deepEqual(store.rows.map(fieldsOf), [{ event: 'feature', feature: 'blender', count: 1 }]);
+});
+
 test('a crash is one row, its frames checked one by one, and nothing it said', async () => {
   const store = memory();
   const worker = { name: 'exception', where: 'build', type: 'WorkerDied', handled: false, status: -11, frames: [], count: 1 };
