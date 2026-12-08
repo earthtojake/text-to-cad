@@ -403,6 +403,9 @@ project with it). An agent's tool result shows the model the launch alone (`stru
 `protocol`, `page`, `model`, `surface` and the server's `version`); what the page starts on names the person's files,
 so it rides in the result's UI-only metadata beside the view's capability, which hosts keep from the model:
 `_meta["dev.texttocad/server"]`, `_meta["dev.texttocad/document"]` and `_meta["dev.texttocad/home"]`.
+A page whose call is refused for its capability (`structuredContent: {"refused": "capability" | "stale"}`), or whose
+launch is an earlier protocol's, asks for its launch again with `cad_resume` (`{"page": "home" | "viewer", "model":
+"<the launch's> | null", "surface": "<the launch's>"}`), and is answered as a launch is, the same metadata with it.
 
 **This computer's routes.** What a local viewer service does on this computer, under `/api/local`:
 

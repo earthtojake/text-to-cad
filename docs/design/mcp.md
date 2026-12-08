@@ -10,8 +10,32 @@ reads through it, by its card's call (`cad_http`), the documents' bytes, the vie
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
 conversation) share what must be shared through files: the record, the library.
 
+**Its views' capability.** Every launch hands its page, in the result's UI-only metadata, the capability the page's
+own tools take (`cad._mcp.capability`). It is the user's, not this process's: the first `cad mcp` makes a random key
+and writes it, whole and once (`Folder.create`, `0600`), to `mcp/capability` in cad's state folder, a file only that
+user can read, never in a project's folder, and never printed or logged; every later `cad mcp` of that user reads it.
+So a view a chat app draws again from a result it kept, after the `cad mcp` that launched it ended (Claude keeps a
+thread's page until it restarts; Codex starts one `cad mcp` per thread), connects to the one that answers now. A
+key an earlier release's relay names for its session is not taken: the session hands out the user's. Where the file
+cannot be made or read -- the folder cannot be written, or the file is readable by anyone else -- this process makes
+a key of its own, which ends with it, and logs why, without the key. A view whose key is refused (`stale`: an earlier
+release's, whose key was its process's own, or one from before the file was removed) or whose launch speaks an
+earlier protocol asks for its launch again (`cad_resume`, app-only, `{page, model, surface}`), and starts on the
+answer, the same page and document; the shell loads the app first, for `GET /app` is answered whatever key the call
+carries (the app's code is the file every install of the release ships).
+
+The key keeps the page's tools from a model, where a host fails to keep app-only tools from it: the model never sees
+the key, which rides only in metadata the host hands the page. It is no boundary against the user's own programs:
+any process of theirs can read the file, as it can read their documents and the viewer service's own token, and could
+then call the page's tools through a host connection it already has. Kept now beyond one process, a key that leaked
+(a host that logged a result's metadata, a copied chat) keeps working for later `cad mcp` processes and every host
+connection of that user, until the file is removed; removing it ends every key handed out, and views then ask for
+their launch again. `cad_resume` hands the key where `cad_open` does, to the result's UI-only metadata, so a model
+that can call it learns nothing it could not by opening a file.
+
 **Its tools.** The Codex app is offered its surfaces' tools, the app's entry points (`cad_home`, `cad_tab`,
-`cad_file`), `cad_open` and `cad_show`, which show a model in a tab, the page's own tools (`cad_sync`, `cad_http`),
+`cad_file`), `cad_open` and `cad_show`, which show a model in a tab, the page's own tools (`cad_resume`, `cad_sync`,
+`cad_http`),
 and the verb tools, `cad_build`, `cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`, `cad_list`, `cad_delete`,
 `cad_push` and `cad_clone`; every other app is offered none
 (`cad._mcp.host`). A verb tool is its `cad` command: one catalogue (`cad._mcp.catalog`) reads each tool off its

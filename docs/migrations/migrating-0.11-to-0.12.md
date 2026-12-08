@@ -360,7 +360,10 @@ It never signs in. `cad_view` and `cad_screenshot` are gone.
 `source` and `dst` are absolute paths, as before; a path another option names (a `job` file, an `annotation`) is read
 from the agent's folder. A session that started before the update may still list `cad_view` and `cad_screenshot`: a
 call by either name answers in one line with the command that does its work now. The view's own call (`cad_sync`) no longer says what it shows to an agent or answers
-a capture; its page and its server ship together.
+a capture; its page and its server ship together. A CAD view a chat kept from 0.11 no longer says it was opened before
+CAD restarted: drawn again, it loads 0.12's app, which asks for its launch again (`cad_resume`) and shows the same
+model, at rest. Views keep connecting after a restart from then on, for their capability is the user's, kept in cad's
+state folder, not each `cad mcp` process's own.
 
 ## The skills and the CAD app of 0.11
 
