@@ -1,19 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  PARAMETER_REASONS, PARAMETER_REFUSALS, changedParameters, formatParameterValue, parameterIsRanged, parameterStep, parameterValue,
-  sameParameterValue, savedParametersNote, settledDrafts, unsavedParametersNote, xbfParameters
+  PARAMETER_REFUSALS, changedParameters, parameterValue, sameParameterValue, savedParametersNote, settledDrafts, unsavedParametersNote, xbfParameters
 } from "@cad/core/lib/xbf/xbfParameters.js";
-import { Button } from "@cad/ui/primitives/button";
-import { Spinner } from "@cad/ui/primitives/spinner";
-import ToolPanel from "../kit/tools/ToolPanel.jsx";
-import { FileSheetNumberProperty, FileSheetSettingRow, parseFileSheetNumberInput } from "../kit/inspector/FileSheet.js";
-import { SliderField } from "../kit/inspector/SliderField.jsx";
-import { PANEL_ACTION_CLASS, PanelActions } from "../kit/inspector/PanelActions.jsx";
-import { TooltipHint } from "@cad/ui/primitives/tooltip";
-import { TreeRowHeading } from "@cad/ui/primitives/tree-row";
-import { cn } from "@cad/ui/utils";
-import { useI18n } from "@cad/ui/i18n";
-import { FlatPanelChanged } from "../kit/shell/FlatPanel.jsx";
+
+// The tab itself is the kit's (`kit/inspector/ParametersSection.jsx`), which draws any view's parameters.
+export { default, parameterGroups } from "../kit/inspector/ParametersSection.jsx";
 
 // An engine document's Parameters: the view's panel's tab for a model whose script declares named
 // numbers (`docs/viewer-ux.md`, "Parameters"). Each is a control over the value the document was
@@ -60,32 +51,6 @@ const pageToken = () => {
   const random = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
   return `page-${random}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
 };
-// A reason that is the whole document's, not one parameter's: said once, over the list, in this order
-// (a file's before anything else; a script no worker holds before a view that could not save anyway).
-const DOCUMENT_REASONS = ["file", "no_worker", "unavailable"];
-// A parameter's row: its name takes the room, and its value a column at the right, ending on the panel's line.
-const ROW_COLUMNS = "grid-cols-[minmax(0,1fr)_5.5rem]";
-const FOOT_MARKS = Object.freeze({ "data-parameters-foot": "" });
-
-/**
- * The parameters by the file that declares them, where they come from more than one: the model's own
- * first and unnamed (every parameter not set in another file), then each other file's (`shared`: declared
- * in an imported module) under its name, in the order they are first met. Parameters all from one file are
- * one unnamed group: no heading at all.
- * @param {readonly import("@cad/core/lib/xbf/xbfParameters.js").XbfParameter[]} parameters
- * @returns {{ file: string | null, parameters: import("@cad/core/lib/xbf/xbfParameters.js").XbfParameter[] }[]}
- */
-export function parameterGroups(parameters) {
-  const own = [], others = new Map();
-  for (const parameter of parameters) {
-    if (parameter.reason === "shared" && parameter.source) {
-      if (!others.has(parameter.source)) others.set(parameter.source, []);
-      others.get(parameter.source).push(parameter);
-    } else own.push(parameter);
-  }
-  const groups = [...(own.length ? [{ file: null, parameters: own }] : []), ...[...others].map(([file, listed]) => ({ file, parameters: listed }))];
-  return groups.length > 1 ? groups : [{ file: null, parameters: [...parameters] }];
-}
 
 /**
  * A save or preview that failed, as the tab says it: the engine's `code` where it is one of its refusals.
@@ -421,131 +386,4 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
   return useMemo(() => ({ parameters, drafts: state.drafts, changed, dirty: Object.keys(changed).length > 0, saving: state.saving, saved: state.saved,
     error: state.error, locked: state.locked, ofModel: Boolean(model), savable, setDraft, commit, reset, save, notes }),
   [parameters, state.drafts, state.saving, state.saved, state.error, state.locked, changed, model, savable, setDraft, commit, reset, save, notes]);
-}
-
-/**
- * A control that is off for a reason the person can act on: its hint says why, on a wrapper that takes the
- * pointer and the keyboard for it (a disabled control takes neither).
- */
-function Explained({ reason, description = "", children, className = "", ...props }) {
-  if (!reason) return children;
-  return <TooltipHint content={reason} explainsDisabled side="right">
-    <div tabIndex={0} aria-description={description || (typeof reason === "string" ? reason : undefined)}
-      className={cn("rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/45 [&_:disabled]:pointer-events-none", className)} {...props}>
-      {children}
-    </div>
-  </TooltipHint>;
-}
-
-/**
- * @param {{ parameters: ReturnType<typeof useXbfParameters> }} props  The view's parameters (`useXbfParameters`).
- */
-export default function XbfParametersSection({ parameters: model }) {
-  const { t } = useI18n();
-  const { parameters, drafts, saving, savable } = model;
-  // The panel's search covers its tree-like tabs alone, never Parameters: every parameter is shown.
-  const shown = parameters;
-  // Why a parameter is not set here: the engine's reason; a document that is no model's (a file,
-  // whatever it says); or this view's own (a host that cannot save).
-  const reasonOf = parameter => (!parameter.writable ? parameter.reason || "unknown" : !model.ofModel ? "file" : savable ? "" : "unavailable");
-  const reasons = parameters.map(reasonOf);
-  // A reason that is the document's own (a file, a model whose script no worker holds, a view that cannot
-  // save), or a refusal that says the same (the script changed or ran out since it ran): every control is
-  // off, and Save says why. A parameter's own (declared elsewhere, computed) is said on its control.
-  const documentReason = DOCUMENT_REASONS.find(reason => reasons.includes(reason)) || "";
-  const locked = model.locked;
-  const why = (parameter, reason) => (reason === "shared" ? (parameter.source ? t("parameters.reason.sharedIn", { source: parameter.source }) : t("parameters.reason.shared"))
-    : t(`parameters.reason.${[...PARAMETER_REASONS, "unavailable"].includes(reason) ? reason : "unknown"}`));
-  const editable = reasons.some(reason => !reason);
-  const error = model.error;
-  // Why nothing in the tab can work, where that is so: a file's document, a script no worker holds (its reason,
-  // or a refusal that found it), a script changed since it ran. Said once, as the foot's status, in place of
-  // "Saved"; Save is simply off then, with no hint of its own.
-  const blockedBy = saving ? ""
-    : documentReason === "file" || documentReason === "no_worker" ? documentReason
-    : locked?.code === "no_worker" || error?.code === "script_changed" ? (locked || error).code
-    : "";
-  const blocked = blockedBy ? t(blockedBy === "script_changed" ? "parameters.error.script_changed" : `parameters.reason.${blockedBy}`) : "";
-  // No count of what is unsaved: Save on is the sign. "Saved" once a save is answered and nothing differs.
-  const status = blocked || (!saving && !model.dirty && model.saved ? t("parameters.saved") : "");
-  // Why Save is off, where it is for another reason: a view that cannot save, then the last refusal (until an
-  // edit). One short line, the tab's own: the engine's message is never in it (a build's can run to many lines).
-  // Nothing to save is no reason: Save is simply off.
-  const failure = locked || error;
-  const saveReason = saving || blocked ? ""
-    : documentReason ? t(`parameters.reason.${documentReason}`)
-    : failure ? t(failure.code
-      ? (failure.during === "preview" && failure.code === "build_failed" ? "parameters.error.preview_build_failed" : `parameters.error.${failure.code}`)
-      : failure.during === "preview" ? "parameters.error.preview_failed" : "parameters.error.failed")
-    : "";
-  const frozen = saving || Boolean(documentReason) || Boolean(locked);
-
-  const row = (parameter) => {
-    const reason = reasons[parameters.indexOf(parameter)];
-    const name = parameter.name;
-    // A parameter of its own reason (declared elsewhere, computed) is off, its hint saying why; one the
-    // document's reason or a lock holds is off, Save saying why.
-    const own = reason && !DOCUMENT_REASONS.includes(reason) ? why(parameter, reason) : "";
-    const off = Boolean(reason) || frozen;
-    const value = !reason && Object.hasOwn(drafts, name) ? drafts[name] : parameter.value;
-    const text = formatParameterValue(parameter, value);
-    const typed = draft => {
-      // A value left as it shows writes nothing: its text may round the value it shows.
-      if (String(draft ?? "").trim() === text.trim()) return;
-      model.commit(name, parseFileSheetNumberInput(draft, { fallback: value, min: parameter.min ?? -Infinity, max: parameter.max ?? Infinity, integer: parameter.kind === "int" }));
-    };
-    const ranged = parameterIsRanged(parameter);
-    const marks = { "data-parameter": name, "data-parameter-control": ranged ? "slider" : "number", "data-parameter-reason": reason || undefined };
-    if (ranged) {
-      const control = <SliderField key={name} label={name} labelTitle={name} name={name} disabled={off} text={text} onTextCommit={typed}
-        textLabel={t("field.value", { name })} value={value} min={parameter.min} max={parameter.max} step={parameterStep(parameter) ?? 1}
-        onValueChange={next => model.setDraft(name, next ?? value)} onValueCommit={next => model.commit(name, next ?? value)}
-        {...(own ? {} : marks)} />;
-      return own ? <Explained key={name} reason={own} {...marks}>{control}</Explained> : control;
-    }
-    const control = <FileSheetSettingRow label={name} disabled={off} className={`h-control ${ROW_COLUMNS}`}>
-      <FileSheetNumberProperty label={name} value={text} disabled={off} onValueCommit={typed} className="w-full" />
-    </FileSheetSettingRow>;
-    // 8px under it, as under a slider, before the next control or the foot.
-    return own ? <Explained key={name} reason={own} className="pb-2" {...marks}>{control}</Explained> : <div key={name} className="pb-2" {...marks}>{control}</div>;
-  };
-
-  // Save and Reset, the section's foot, under the list; what they say (the status: why they are off, or "Saved")
-  // directly over them, right-aligned on their right edge, one line or two (a narrow panel), read whole, never cut
-  // off — and the hint of a button it holds off. Save off for another reason says why in its own hint, on the wrapper
-  // that takes the pointer for it.
-  const actions = (editable || documentReason) && shown.length ? <PanelActions footProps={FOOT_MARKS} className="flex-col items-end gap-1" data-parameters-actions="">
-    <span role="status" className={cn("max-w-full text-right leading-(--cad-leading-xs) text-muted-foreground empty:hidden", blocked ? "line-clamp-2" : "truncate")} data-parameters-status=""
-      data-parameters-status-reason={blockedBy || undefined}>{status}</span>
-    <div className="flex items-center justify-end gap-2" data-parameters-buttons="">
-    <Explained reason={blocked && !(saving || !model.dirty) ? "" : blocked} className="shrink-0">
-      <Button type="button" variant="ghost" size="xs" className={PANEL_ACTION_CLASS} disabled={saving || !model.dirty} onClick={model.reset}
-        data-parameters-reset="">{t("parameters.reset")}</Button>
-      {/* The tab's dot: on exactly while Reset is. */}
-      <FlatPanelChanged on={!(saving || !model.dirty)} />
-    </Explained>
-    <Explained reason={saveReason || blocked} className="shrink-0" data-parameters-save-reason={saveReason ? (documentReason || failure?.code || "unknown") : undefined}>
-      {/* Save is the one filled button while it can save; off, it is drawn as Reset is off (the neutral button's
-          disabled look), so it never reads as a button to press. */}
-      <Button type="button" variant={saving || (model.dirty && !(saveReason || blocked)) ? "default" : "ghost"} size="xs" className={PANEL_ACTION_CLASS} disabled={saving || !model.dirty || Boolean(saveReason || blocked)}
-        aria-busy={saving || undefined} onClick={model.save} data-parameters-save="">
-        {saving ? <Spinner className="size-3" role="presentation" aria-hidden="true" aria-label={undefined} /> : null}
-        {t(saving ? "parameters.saving" : "parameters.save")}
-      </Button>
-    </Explained>
-    </div>
-  </PanelActions> : null;
-
-  return <ToolPanel id="parameters" title={t("parameters.title")} label={t("parameters.controls")} fit="details">
-    <div>
-      {parameterGroups(shown).map(group => <div key={group.file ?? ""} className="contents" data-parameters-group={group.file ?? undefined}>
-        {group.file ? <TreeRowHeading as="h4" data-parameters-file={group.file}>{group.file}</TreeRowHeading> : null}
-        {group.parameters.map(row)}
-      </div>)}
-      {/* The tab's foot (`PanelActions`): kept in sight at the panel's bottom edge while a long list scrolls
-          under it, so Save is never scrolled away from the values it saves; where the list is short it stands
-          under the last row. */}
-      {actions}
-    </div>
-  </ToolPanel>;
 }

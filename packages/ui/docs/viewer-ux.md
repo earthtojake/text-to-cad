@@ -404,9 +404,9 @@ mounting its rows as they scroll into view (`VirtualRows`).
 
 ### Parameters
 
-The engine document's Params tab (`XbfParametersSection.jsx`), after Model and before Joints, on a phone too, wherever
-the document declares parameters. It is the one control in the viewer that changes a design, and only through the
-engine; everything else in the viewer only looks.
+The Params tab (`kit/inspector/ParametersSection.jsx`) of an engine document, and of a GSL model (`.gsl`), after Model
+and before Joints, on a phone too, wherever the model declares parameters. It is the one control in the viewer that
+changes a design; everything else in the viewer only looks.
 
 - **Edits are drafts until Save.** While a draft differs, the view shows the model built at the drafts; nothing is
   written until Save.
@@ -430,6 +430,11 @@ engine; everything else in the viewer only looks.
 - **The agent learns of a save**: the next Quick Edit message says once what was saved, so the agent keeps the values.
   Unsaved drafts add a line to every message saying they are shown, not saved. How the tab works:
   [cad-renderer.md](cad-renderer.md#engine-document-panels).
+- **A GSL model's sliders** are the names it ranges (`@range(2, 15)` over `r = 8.0;`), each a slider. A draft is drawn
+  at once: the field's own number moves, with no build and no request. Save writes the values into the `.gsl` file,
+  rewriting only those numbers, and the field is read again. The server refuses a file changed since the page read it
+  ("File changed. Save again.": the drafts stay, on the file as it is now), a name that is no slider, and a value
+  outside its range. The agent is told as for an engine document, of the file rather than a script.
 
 ### Joints
 

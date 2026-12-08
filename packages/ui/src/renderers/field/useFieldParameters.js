@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   PARAMETER_REFUSALS, changedParameters, parameterValue, sameParameterValue, savedParametersNote, settledDrafts, unsavedParametersNote
-} from "@cad/core/lib/xbf/xbfParameters.js";
+} from "@cad/core/lib/viewer/parameters.js";
 
-// A GSL model's sliders as the Params tab edits them (the tab an engine document has: `../xbf/XbfParametersSection.jsx`).
+// A GSL model's sliders as the Params tab edits them (the kit's, an engine document's too: `kit/inspector/ParametersSection.jsx`).
 // Each `@range` slider the field reads is a parameter of the tab, its value the number in the file. What a person
 // sets is a draft, drawn at once: the field's uniform is written (`scene.setParameter`), with no request, since the
 // field is marched from them on every frame. Save sends the changed values in one request
@@ -15,7 +15,7 @@ const NO_DRAFTS = Object.freeze({});
 const IDLE = Object.freeze({ drafts: NO_DRAFTS, sent: null, saving: false, saved: false, error: null });
 const NONE = Object.freeze([]);
 
-/** The field's sliders as the tab's parameters (`xbfParameters.js`'s shape): floats with both ends of a range, each writable. */
+/** The field's sliders as the tab's parameters (`lib/viewer/parameters.js`'s `Parameter`): floats with both ends of a range, each writable. */
 export function fieldParameters(scene) {
   const sliders = scene?.parameters || NONE;
   if (!sliders.length) return NONE;
@@ -28,7 +28,7 @@ export function fieldParameters(scene) {
 const failureOf = error => ({ code: typeof error?.code === "string" && PARAMETER_REFUSALS.includes(error.code) ? error.code : "" });
 
 /**
- * A GSL model's sliders as the Params tab edits them (`XbfParametersSection`'s `parameters`), kept by the view for as
+ * A GSL model's sliders as the Params tab edits them (`ParametersSection`'s `parameters`), kept by the view for as
  * long as the file is on screen.
  *
  * `setDraft(name, value)` holds a value as the slider takes it (inside its range, six decimals) and draws the field at
@@ -124,7 +124,7 @@ export function useFieldParameters({ client, file, scene, revision, onChange = n
     }
   }, []);
 
-  // What a message on its way carries, handed out once (`XbfParametersSection.jsx`'s `notes`, the file's words).
+  // What a message on its way carries, handed out once (the shell's `promptNotes`, the file's words).
   const handed = useRef(new Set());
   const notes = useMemo(() => ({
     take() {

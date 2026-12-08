@@ -1153,7 +1153,7 @@ order, whatever the tool:
   it, and its eye; no Isolate, as a part has nothing to isolate it from.
 - **Params** (where the document records any: the structure's `parameters`, read by
   `@cad/core/lib/xbf/xbfParameters.js`): the named numbers the model's script declares, drafts, their
-  preview and Save (`XbfParametersSection.jsx`'s `useXbfParameters`, held by the renderer for as long as
+  preview and Save (`XbfParametersSection.jsx`'s `useXbfParameters`, drawn by the kit's `ParametersSection.jsx`, held by the renderer for as long as
   the file is on screen, so its drafts and what it saved outlive the tab's mount); see
   [Parameters](viewer-ux.md#parameters). The one control of the viewer that changes a design. A
   preview of the drafts (`client.previewModelParameters`, asked at the cadence the model's preview time

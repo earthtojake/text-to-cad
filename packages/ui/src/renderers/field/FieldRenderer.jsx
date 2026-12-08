@@ -8,8 +8,7 @@ import { failureAlert } from "../kit/status/loadAlerts.js";
 import { useSceneToolState } from "../kit/tools/sceneTools.jsx";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
-// The viewer's one Params tab, an engine document's, over a field's sliders (`useFieldParameters.js`).
-import XbfParametersSection from "../xbf/XbfParametersSection.jsx";
+import ParametersSection from "../kit/inspector/ParametersSection.jsx";
 import { FIELD_DECLINED_LIVE_COMMANDS, FIELD_TOOL, FIELD_TOOL_MODES } from "./tools.js";
 import { useFieldParameters } from "./useFieldParameters.js";
 import { useFieldScene } from "./useFieldScene.js";
@@ -47,7 +46,7 @@ function FieldSurface({ view, data }) {
   // and Save writes the values into the file the field drawn was read from (`loaded.revision`).
   const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
   const parameters = useFieldParameters({ client: document.client, file: view.file.path, scene, revision: loaded.revision, onChange: requestFrame });
-  const fileSections = scene && parameters.parameters.length ? <XbfParametersSection parameters={parameters} /> : null;
+  const fileSections = scene && parameters.parameters.length ? <ParametersSection parameters={parameters} /> : null;
 
   const strip = [shell.tools.own({ id: FIELD_TOOL.SELECT, label: t("tool.select"), shortcut: TOOL_SHORTCUTS.select, icon: SELECT_ICON })];
   return <RendererShell shell={shell} tools={strip} sidebar={null} fileSections={fileSections} promptNotes={parameters.notes}
