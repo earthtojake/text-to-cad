@@ -481,6 +481,9 @@ class Shades(unittest.TestCase):
                          framed("@scene(40)\n@range(2.0, 15.0)\nr = 8.0;\nreturn length(p) - r;\n"))
         # One that fills all space: its @scene box.
         self.assertEqual(("scene", None), framed("@scene(40)\nreturn sin(p.x) + sin(p.y) + sin(p.z);\n"))
+        # An evaluator that does not answer in its time is stopped, and the model framed by its @scene box.
+        with mock.patch("cad.omega._shader.BOUNDS_SECONDS", 0.0):
+            self.assertEqual(("scene", None), framed("@scene(40)\nreturn min(length(p) - 8.0, sin(p.x) + 2.5);\n"))
 
     def test_each_body_is_named_short_and_a_slider_written_whole_is_a_count(self) -> None:
         from cad.omega._shader import payload
