@@ -92,7 +92,9 @@ class PackageTest(unittest.TestCase):
         names = set(zipfile.ZipFile(self.zip).namelist())
         self.assertLessEqual({"cad_fun/function.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py"}, names)
-        self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad/_cli/"))])
+        # Not the kernel's side, the page, or the CAD functions' own code (the command's parsers are there: a task's
+        # arguments are checked against them, cad_fun/verbs.py).
+        self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad_fun/work/"))])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
         self.assertLess(self.zip.stat().st_size, 2 * 2**20)
         again, digest = self.script.package(self.out / "again", python=sys.executable)

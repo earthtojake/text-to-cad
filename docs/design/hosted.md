@@ -1001,7 +1001,7 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 | Interface | On a computer | On AWS |
 | --- | --- | --- |
 | files | the computer's folders | S3, each file's bytes by their SHA-256, and DynamoDB, each document's record (`cad_fun/storage.py`) |
-| compute | cad's workers | Lambda functions running the native `cad`, an account's own (not built yet) |
+| compute | cad's workers | Lambda functions running the native `cad`, an instance an account's own: a build of a model and the command's verbs, each a task (`cad_fun/tasks.py`, `cad_fun/work`) |
 | the artifact store | the disk cache (`/api/derived`) | S3 (not built yet) |
 | who is asking | one person's token | an account's credential: a personal token, an access token, a session (`cad_fun/who.py`, `cad_fun/auth`) |
 | events | the file watcher | the account's change feed, read by a WebSocket API (the feed is built; its reader is not) |
@@ -1067,6 +1067,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
 | `GET .../thumbnail`, `POST .../preview` | no picture yet (404); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET /p/<id>` | the viewer's `index.html` from the static site, `<base href="/">` first in its head, as the local service serves a document's page |
+| `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (Tasks, below) |
 
 `/api/events`, `/api/derived`, `/api/projects`, `/api/settings`, `/api/local/...` and `/api/look/environment`
 answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
@@ -1140,8 +1141,200 @@ once there is one).
 
 **Its package** (`scripts/deploy/hosted_aws.py package`) is the service and the modules of cad it imports, found by
 importing it, compiled for Python 3.13 (a start reads no source), with cad's version beside them, in a zip whose
-bytes depend on its contents alone (about 430 KB): no numpy, no kernel, no page. It is imported with nothing beside
-it before it is used.
+bytes depend on its contents alone (about 1.5 MB, most of it the command's catalogue and parsers, which the tasks'
+verbs are read off): no numpy, no kernel, no page, none of `cad_fun/work`. It is imported with nothing beside it
+before it is used.
+
+**Tasks** (`cad_fun/tasks.py`) are the one way the API offers work that outlasts a request: a build of a model from
+its code, and the command's verbs on a document. The API never waits on such work; it writes the task, asks the
+function that runs it (an asynchronous invocation, the account its tenant) and answers. The function runs the
+account's code and is trusted with nothing: it is handed the task's files as links, leaves what it made under the
+task's own prefix of the bucket, and the service settles the task from that (Settling, below).
+
+| Route | What it does |
+| --- | --- |
+| `POST /api/tasks` | starts one: `{"kind": "build", "name", "code", "model"?}` or `{"kind": "inspect" \| "snapshot" \| "export" \| "dfm", "source", ...the verb's arguments, "dst"?}`; `202 {"id", "state"}` |
+| `GET /api/tasks/<id>` | `{"id", "kind", "state", "created", "started", "ended", "timings", "result" \| "error"}`: `state` is `queued`, `running`, `done`, `failed` or `canceled`, its `result` or `error` there once it has ended |
+| `DELETE /api/tasks/<id>` | cancels it: one that waits is canceled at once, one that runs is asked to stop, which its function hears within a second and answers by killing what it started; `202 {"id", "state"}`, `409` for one that has ended |
+
+`POST` and `GET` take `?wait=<seconds>`, 20 at most (the API function's own time is 29), and hold the answer until
+the task ends or the wait runs out: a `POST` whose task ended in time answers `200` with the task as `GET` reads
+it, so a short task is one round trip. A verb that reads needs `cad:read`; a build, and an export that names a
+destination in the account, `cad:build`; a task is canceled by the scope that started it. A task is its account's:
+another's is a 404, as one that is not there. A task is kept a day.
+
+*A build's input* is one module: `name`, its file's name in the account (`robots/arm.py`); `code`, its text (a
+million characters at most), kept among the account's bytes before the task is written, so the task holds its digest
+and the built document its source; and `model`, the function to build, which may be left out where the module
+declares one. *A verb's input* is its tool's as the command's own catalogue offers it hosted
+(`cad._mcp.catalog`, read by `cad_fun/verbs.py`: the arguments are the command's parsers', never a second list):
+`source` names a document of the account by its id, its link or its own file's name in the account, the rest are the
+command's options by their names (`query`, `camera`, `format`, ...), checked before the task starts (400, in the
+catalogue's words). `dst`, on an export, is a name in the account of the format's kind: the exported file is then
+committed there as a document.
+
+*A result.* A build's is `{"document": {"id", "kind", "name", "version", "new", "link"}, "report", "warm",
+"left_out", "stderr"}`: `report` is what `cad build --json` prints for the model, its files by their names in the
+account. A verb's is `{"json", "files", "document"?, "stderr"}`: `json` is the command's own answer, and each file it
+wrote (a snapshot's PNG, an export) is `{"name", "bytes", "url"}`, `url` a link that reads it from the bucket's
+temporary prefix for five minutes (signed at each read of the task, for a day); an export with a `dst` answers its
+`document` instead. A failure's `error` is `{"reason", "message", ...}`: `message` is Python's own last line or the
+command's own refusal, `reason` the command's (`failed`, `usage`, `invalid_argument`, `wrong_type`, `not_found`) or
+the service's (`missing_package`, `timeout`, `too_large`, `canceled`, `not_started`, `lost`, `internal_error`), and a
+build's carries the build's own words in full (`error`, the model's frames) and the end of what it wrote (`stdout`,
+`stderr`). `timings` splits the task's time: `queued` (from the API's write to its function taking it: the
+invocation's wait, and an instance's start where none was warm), `cold` and `init` (whether an instance was started
+for it, and how long its process took to be ready), `prepare`, `run` and `keep` (placing the files, the command,
+writing what it made), `work` (the function's whole) and `settle` (the service's part: checking and committing).
+
+*The record* is the stack's tasks table (`account`, `sk`; each item deleted at its `expires`): `task:<id>`, the
+task (its request, state, times, result or error as JSON; a result over 200 KB is an object of the temporary prefix
+instead); `run:<id>`, one for each task of the account that has not ended; and `lock:<name>`, the build of a module
+going now. A state moves by a conditional write, to its end by whoever ends it first.
+
+*What a function is given.* A CAD function holds no credential of the service's (Isolation, below), so each
+invocation carries what its task needs, as links the API signs for that task alone and that die with it
+(`Tasks._grant`, read by `work/carry.py`): a read of each file to place (a build's module; a read's document, 64
+files and 1 GiB at most, as it was when the task was started), one form (S3's POST) that writes under
+`tmp/tasks/<account>/<task>/` and nowhere else, 500 MiB an object at most, each with the SHA-256 S3 checks as it
+takes it, and the reads of the task's two marks: `started`, which the function that takes the task writes (an
+invocation delivered twice finds it and stops), and `cancel`, which the API writes where the task is asked to stop.
+The function writes what its run made (`out/<name>`), then its answer (`result.json`: its state, its result or
+error, its timings).
+
+*Settling* (`Tasks.settle`) is the service's: a task is brought up to what its prefix holds whenever it is read
+(a `GET`, each turn of a `wait`), and when its invocation ends: Lambda sends every invocation's end to the `finish`
+function (`cad_fun.tasks.finished`, the API's package and role), so a task nobody waits for is settled too, and one
+whose function died is failed at once (`lost`; `not_started` where no instance took it in five minutes) and not at
+its deadline. What a function left is the account's own word and is checked as such: the answer's shape and size,
+each file's name, and its size and SHA-256 as S3 holds them, never as the answer claims them. A build's document
+(its file, copied within the bucket to the account's bytes by its SHA-256, with the module's code the API kept) and
+an export's with a `dst` are committed here (`Store.commit`), as the next version of the account's document of that
+name or as a new one. One settles a task at a time (a conditional claim), an ended task is never settled again, and
+the `finish` function believes a record only by the task's own word, a random key the API made for that invocation
+and keeps as its digest. A task whose function never answers and whose end never arrives is read as `failed` once
+its deadline has passed (the function's timeout and five minutes to start).
+
+**Limits.** One build at a time for a document: a second build of a module while one waits or runs is refused (409,
+naming the first). An account runs at most six tasks at once, two of them builds (429, `Retry-After`, the tasks it
+runs listed): the count is read before the task is written, so two requests at the same instant can pass it by one.
+Across accounts, each function's reserved concurrency is the ceiling (the stack's `BuildConcurrency`, 10, and
+`ReadConcurrency`, 20): an invocation past it waits in Lambda's queue for at most five minutes, then is dropped and
+its task reads `not_started`. A build has 900 seconds and 10,240 MB, a read 300 seconds and 4,096 MB, each 2 GB of
+scratch; a build commits a document of 300 MiB at most; a read answers 32 files and 500 MB at most.
+
+**The CAD functions** (`cad_fun/work`, the stack's `build` and `read`) are two Lambda functions of one container
+image, each invoked with its task and what the task is given, and answering under the task's prefix alone.
+`function.py` is their entries: it marks the task started, runs it and writes its answer, with the timings above.
+`carry.py` is the task's links, called over HTTPS with the standard library (the image holds no AWS SDK). `runs.py`
+is a run: one command started in a scratch folder (`/tmp/cad/work`, emptied before each run) with an environment
+made for it, watched until it ends, is asked to stop (the task's `cancel` mark, read every second) or runs out of
+time, and every process it started found again and killed.
+
+* *A build* (`build.py`) places the module at its name and runs `cad build --json` on it: the script imported as a
+  module, never run as a program (a module that calls nothing under `__main__` still builds), its model called in
+  the script's worker. Built, the model's `.xbf` (a model that declares none: the first document it declares) is
+  written under the task's prefix, and the service commits it with the module's code in one change, as the next
+  version of the account's document whose own file has that name, or as a new one, with the model's parameters;
+  what else the build wrote (a file the model derives beside its `.xbf`, a child model's document) is named in
+  `left_out` and not kept. A build has its one
+  module: another file of the account's is not placed beside it yet. Until the `cad` package of this branch has
+  `cad build`, the function runs a program of its own that answers the same (`build_program.py`), and takes the
+  package's the day it is there.
+* *A read* (`read.py`) fetches the document's files to their names (16 at a time), runs the verb as the command
+  (`python -m cad._cli <verb> ... --json`, the document read in the command's own process) and answers the
+  command's JSON; a verb writes into `.out/` of the run's folder, which no name of an account's is, and each file
+  there goes to `tmp/tasks/<account>/<task>/out/` in the bucket, from where the service answers it as a link, or
+  commits it to the account where the request named a `dst`. A
+  kind of read is one row of `read.KINDS` (the command it runs): the pieces a page draws a document from will be one
+  more row, answered the same way.
+
+A build's worker (the engine's, which outlives the command on purpose) is kept between an account's builds in an
+instance, so the next build of the module starts warm; it is killed with everything else where a build fails, is
+canceled or runs out of time.
+
+**The CAD functions' image** (`apps/hosted/aws/Dockerfile`) is `python:3.13-slim` (Debian) for Linux x86_64 with the
+kernel's OpenGL library and the stills' font, cad's wheel of the commit with its `build123d` and `trimesh` extras,
+Lambda's runtime interface client (and no AWS SDK: a CAD function has no credential to call with), and the
+service's package at `/var/task`; every module is compiled at
+the image's build into one folder (`PYTHONPYCACHEPREFIX`, which cad's workers honour), as a function's filesystem is
+read-only and a cold start should compile nothing. It is built from the repository's own scripts:
+`packages/libcad`'s scripts link the native library (`libcad.so`, in the manylinux_2_28 container, as the workflows'
+`libcad-native` action does), `scripts/release/wheel_contents.py build` builds cad's wheel around it
+(`manylinux_2_28_x86_64`), and `scripts/deploy/hosted_aws.py image` builds the image from that wheel with docker;
+`deploy --image` pushes it to the stack's repository (ECR, the last three images kept) and deploys both functions
+with it, named by its digest.
+
+**What a build may import** is what the image holds: `cad`; the `build123d` extra (build123d, the OCP kernel,
+bd_materials, threejs-materials, matplotlib, shapely, ezdxf and what they bring, numpy and scipy among them); the
+`trimesh` extra (trimesh, rtree, scipy, shapely, networkx); Pillow; and the standard library. Nothing is installed
+for a build: its function has no route to a package index. A module that asks for anything else is refused before it
+runs, saying which (`missing_package`: `missing` names each, from its PEP 723 header's `dependencies` and from each
+import that names no module of the image; `packages` lists every package the image holds with its version); an
+import only met at run time fails as Python says it and is named the same way. The versions are the image's: a
+header's version bounds are not checked.
+
+**Isolation.** Each function is isolated by tenant (`TenancyConfig: PER_TENANT`), the account its tenant: an
+instance serves one account for its whole life, so what an account's code leaves in an instance's memory or its
+`/tmp` is met by that account's later runs alone, and an invocation whose tenant is not its task's account is
+refused. Inside an instance nothing separates an account's code from the function that started it: a function has
+one user, and Lambda lets a process neither change it nor close itself to its own user's other processes (the
+`prctl` call that would is refused there), so the account's code can read the function's memory and environment,
+the role's temporary credentials among them. The design therefore gives a CAD function nothing worth reading. Its
+role may write its log, hold its network interfaces and have Lambda send its invocations' ends to the `finish`
+function; it names no bucket and no table. Everything of an account's comes and goes by the task's own links, which
+reach that account's files and that task's prefix alone, and what the function answers is checked by the service as
+the account's own word, which is what it may be. The `finish` function, which that role may invoke, believes a
+record only by its task's key, so a credential taken from an instance settles no task but its taker's own.
+
+Both functions run in a network with no route out: two private subnets whose route table holds the gateway endpoint
+for S3 and nothing else (no internet gateway, no NAT gateway, no interface endpoint), the endpoint's policy letting
+through reads of the accounts' bytes and reads and writes of the tasks' prefix in this stack's bucket alone, each
+of which S3 still refuses without a link the API signed. The command runs in a process of its own whose environment
+is made for it (`PATH`, cad's folders under `/tmp/cad`, the run's mark; none of the function's settings), and what
+fails in the function is recorded by its type alone. Every process a run starts carries the scratch's mark in its
+environment and is found by it (`/proc`), since the engine's workers leave their run's process group; a run that is
+stopped is killed by group and by mark, then every other process of the function's user but the function itself,
+and `/tmp` is emptied, so the account's next run in that instance starts as its first did.
+
+**Times**, measured on a stage in us-east-2 through CloudFront, a small model (a box with a hole, a 12 KB `.xbf`),
+the client's whole wait and the task's own `timings`:
+
+| | client | `queued` (of it `init`) | `run` | `work` | `settle` | billed |
+| --- | --- | --- | --- | --- | --- | --- |
+| a build, its module built before in this instance (its worker warm) | 0.9 s | 0.22 s | 0.16-0.18 s | 0.34 s | 0.09-0.15 s | 0.54 s |
+| a build, a module new to a warm instance (its worker started, the kernel loaded) | 4 s | 0.22 s | 2.5-3.0 s | 2.7-3.3 s | 0.13 s | 2.9-3.5 s |
+| a build, an account's first in a while (an instance started) | 5.7-9.4 s | 0.9-1.5 s (0.5-1.0 s) | 4.1-6.8 s | 4.3-6.9 s | 0.1 s | 4.9-8.1 s |
+| the first build after an image is deployed (Lambda fetches the image as it is read) | 75 s | 5.1 s (4.4 s) | 69 s | 69 s | 0.15 s | 73 s |
+| an inspect, the instance warm | 0.8-1.1 s | 0.2 s | 0.25 s | 0.35-0.4 s | 0 | 0.51-0.6 s |
+| an inspect, an instance started | 1.6 s | 0.8 s (0.3 s) | 0.34 s | 0.46 s | 0 | 0.99 s |
+| a snapshot, warm (cold: 2.8 s) | 1.3 s | 0.3 s | 0.4 s | 0.6 s | 0.04 s | 0.86 s |
+
+`queued` is the API's signing of the task's links, Lambda's delivery of the invocation and, cold, the instance's
+start; a client's wait is those and a turn of the API's own poll (it reads the task every 0.1 to 0.5 seconds). A
+cancel is heard within a second (measured: 1.1 s from the `DELETE` to the task read as `canceled`). The small build
+used 543 MB of its function's 10,240 (948 MB after builds of several modules, each with a worker of its own), an
+inspect 102 MB of 4,096, a snapshot 262 MB.
+
+**Costs**, by AWS's published prices for us-east-2 (Lambda x86 $0.0000166667 a GB-second and arm64 $0.0000133334,
+$0.20 a million requests; DynamoDB on demand $0.625 a million writes, $0.125 a million reads; S3 $0.005 a thousand
+writes, $0.0004 a thousand reads). A function is billed for the memory it is given, not what it uses, so a build's
+price is its seconds times 10 GB:
+
+* one small build, warm: 0.54 s x 10 GB = $0.00009, and about $0.00005 more for everything around it (the API's
+  second of waiting, the `finish` function, some 14 writes to the tables, five writes and eight reads of the
+  bucket): **$0.00014**, seven thousand builds a dollar. With a new worker $0.0006; an instance started, $0.0008 to
+  $0.0014; the first after a deploy, $0.012. A build that runs its whole 900 seconds is $0.15;
+* one inspect, warm: 0.56 s x 4 GB = $0.00004, about **$0.00005** in all; an instance started, $0.00007 to
+  $0.00016;
+* waiting is not free: a request that holds its answer (`?wait`) holds the API function, 1 GB, for as long,
+  $0.00027 for the full 20 seconds;
+* nothing is paid while nothing runs but storage: the image, about 0.46 GB a copy in the repository (three kept:
+  $0.14 a month), and what the bucket and the tables keep. The network's pieces (the VPC, its subnets, the gateway
+  endpoint) cost nothing.
+
+The memory a build is given is the obvious lever: a small build fits in a tenth of it, and Lambda's price follows the
+size, not the use (Not built yet, below).
 
 **The stack** (`apps/hosted/aws/template.yaml`, plain CloudFormation, one a stage: `cad-fun-staging`,
 `cad-fun-production`): the bucket (private, TLS only, its lifecycle rules, CORS for reads), the four tables (deletion
@@ -1155,19 +1348,31 @@ its reads (write sign-in's tables and the tokens table, delete an account's docu
 secrets' path, and mail from `MailFrom` alone) and its paths in CloudFront (`/signin*`, `/signout`, `/device*`,
 `/account`, `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`, each as `/api/*`). The stack is made in two steps (its bucket
 and tables first, since the function's package is kept in that bucket). Nothing in it costs anything while it is not
-used, but what its bucket and tables keep. Later stages add sections beside these without moving them: the VPC with no
-internet the CAD functions run in, those functions (container images of the native `cad`, an account's own), the
+used, but what its bucket and tables keep. Its CAD functions' section, marked apart, holds the image's repository
+and the tasks table (both there from the first step), what the service may do for a task (ask either function, keep
+a build's code, sign and read what is under a task's prefix, commit what a task made), and, once the stack is given
+an image (`ImageUri`): the `finish` function, the network (a VPC, two private subnets, one route table, the gateway
+endpoint for S3, a security group), the CAD functions' role, their logs, the two functions and each one's
+invocation settings (no retry; an invocation not taken in five minutes dropped; every end sent to `finish`). The
+API finds the tasks table and the two functions by the names the stack gives them beside its own
+(`cad-fun-<stage>-tasks`, `-build`, `-read`). Later stages add sections beside these without moving them: the
 WebSocket API the event stream is, and a custom domain (CloudFront's aliases and certificate), each behind a parameter
 where it is optional.
 
-**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (and `delete` for staging, and the operator's
+**Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built, pushed and deployed too; and `delete` for any stage but production, and the operator's
 `secrets`, `token`, `seed` and, on staging, `session`, a browser's cookie for a test where no provider is set up); from GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/aws/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-aws-<stage>` alone: no AWS key is stored. `apps/hosted/aws/README.md` says how.
 
 **Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
 function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
-device flow, email codes, GitHub, sessions, tokens and the account), and the package, over stand-ins for S3, DynamoDB,
+device flow, email codes, GitHub, sessions, tokens and the account), tasks (`test_aws_tasks.py`: each route and
+refusal, a task's life, the limits, what a function left checked and settled, an invocation's end believed by its
+task's key alone, the package and the template's names and the CAD functions' empty role) and the CAD functions (`test_aws_work.py`:
+a task started through the API, run as its function's invocation runs it with a command that stands in for `cad`
+and the stand-in bucket answering the task's links, and read back: what is placed, left and settled, the run's
+environment, a cancel and a timeout leaving no process and no file; and, where the checkout has the kernel, one build and one inspect with the command itself),
+and the package, over stand-ins for S3, DynamoDB,
 SSM, SES and the providers written for them (`aws_fakes.py`: the calls the service makes, as boto3's low-level clients
 take them, with the conditions, updates and transactions it writes), the standard library and cad's source alone; the package answers every route in a process with nothing but itself and
 the stand-ins on its path. No test reaches AWS.
@@ -1175,7 +1380,12 @@ the stand-ins on its path. No test reaches AWS.
 **Not built yet on AWS:** the account's usage and limits (`GET /v1/account` answers no plan, limits or usage: there
 are no quotas yet); signing a client in by `private_key_jwt` (not offered: the metadata does not name it); the city
 and country of a device flow's address on its page; the push and clone
-routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); builds and reads on the CAD functions;
+routes over `Store.commit` (`cad push` and `cad clone` speak the Worker's today); a build of a module that reads
+another file of the account's (a build has its one module), a build's other documents (a child model's, a derived
+file's) and the pieces a page draws a document from (one more kind of read); a build function sized to its build (a
+small one pays for ten times the memory it uses), an image whose layers Lambda still holds after a deploy that
+changed only the service's code (the first build after any deploy waits a minute for the image), and a read of a
+document of more than 64 files;
 the event stream; the artifact store (`/api/derived`); shares; the home's changes (`POST /api/home`) and pictures;
 the viewer's page on the static site; the MCP server; reports and takedowns; a custom domain; a sweep of bytes no
 document names.

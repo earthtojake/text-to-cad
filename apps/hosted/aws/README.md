@@ -2,13 +2,14 @@
 
 The hosted service rebuilt on AWS in Python, beside the Cloudflare Worker (`apps/hosted`) it replaces: the local
 viewer service's API, answered from accounts' documents kept in S3 and DynamoDB, by a Lambda function behind
-CloudFront. What it does and how is [docs/design/hosted.md](../../../docs/design/hosted.md#the-service-on-aws); this
+CloudFront, with two more functions, of one container image, that run an account's builds and the command's verbs. What it does and how is [docs/design/hosted.md](../../../docs/design/hosted.md#the-service-on-aws); this
 page is how to work on it.
 
 **MAY DEPEND ON** — the `cad` package's source (`packages/cad/src`), whose modules it imports where the local
 service has the same code (its request and answer, its refusals, its document version, its home's places and
-revision, a model's parameters); the Python standard library; and, in the function alone, boto3, which Lambda's
-Python runtime carries. Nothing of any other app.
+revision, a model's parameters, the command's catalogue of verbs); the Python standard library; and, in the API's
+functions alone, boto3, which Lambda's Python runtime carries. The CAD functions' image holds the `cad` package
+itself, as its wheel, with its `build123d` and `trimesh` extras, and no AWS SDK. Nothing of any other app.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
@@ -19,7 +20,17 @@ service/cad_fun/            # the API function's code (the package the function 
   who.py                    # who is asking: a personal token, an access token or the browser's session
   auth/                     # sign-in and the account, the Worker's routes and wire kept (routes.py: all of them)
   function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
-template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the function, CloudFront
+  tasks.py                  # /api/tasks: a build or a verb started, read, canceled and settled; the tasks table
+  verbs.py                  # the command's verbs and their arguments, read off cad's own catalogue
+  work/                     # the CAD functions' code (the image's, never the API's package)
+    function.py             # the two Lambda entries, build and read: a task taken, run and answered
+    carry.py                # what a task is given: its files, its upload form and its marks, as links
+    build.py                # a build: the module placed, `cad build --json`, the document handed over
+    read.py                 # a read: the document's files placed, one verb run, its JSON and files answered
+    runs.py                 # a run: its scratch folder, its environment, every process it starts found and killed
+    build_program.py        # `cad build --json` until the package has it
+Dockerfile                  # the CAD functions' image: cad's wheel with its kernel, and work/
+template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the functions, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
 ```
 
@@ -29,10 +40,13 @@ standard library and cad's source alone; `scripts/test/test-hosted.sh` runs them
 
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
-  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_package
+  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_package \
+  tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_work
 ```
 
-No test reaches AWS.
+No test reaches AWS. `test_aws_work.py` runs the CAD functions' handlers with a command that stands in for `cad`
+(Linux: a run's processes are found by `/proc`), and, where the checkout has the kernel (the native library built,
+`build123d` installed), one build and one inspect with the command itself.
 
 ## Deploy
 
@@ -41,22 +55,34 @@ No test reaches AWS.
 ```bash
 scripts/deploy/hosted_aws.py package                     # tmp/hosted-aws/function.zip, and its SHA-256
 scripts/deploy/hosted_aws.py deploy --stage staging      # the stack cad-fun-staging, made or changed; its addresses
+scripts/deploy/hosted_aws.py image                       # the CAD functions' image, built here with docker
+scripts/deploy/hosted_aws.py deploy --stage staging --image   # the same, the image pushed and its functions deployed
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
 CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
 $operator token --stage staging --email me@example.com --out tmp/token    # a personal token, written to the file
 $operator session --stage staging --email me@example.com --out tmp/cookie # a browser's session cookie (staging)
 $operator seed --stage staging --account <account> part.step    # a document of the account: its id and link
 curl -H "Authorization: Bearer $(cat tmp/token)" "<Address>/api/home?place=recents"
-scripts/deploy/hosted_aws.py delete --stage staging      # its bucket emptied, the stack deleted
+scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack deleted
 ```
+
+A stage is `staging`, `production`, or a trial's own name (a lower-case word): `--stage try1` makes `cad-fun-try1`,
+whole and apart, and `delete` removes it.
+
+The CAD functions' image (`Dockerfile`) needs the native library for Linux x86_64 at `packages/libcad/dist/libcad.so`
+(or `--library FILE`): `packages/libcad`'s scripts link it, in the manylinux_2_28 container as the workflows'
+`libcad-native` action does, and `image` builds cad's wheel around it (`scripts/release/wheel_contents.py`) and the
+image from that wheel. A deploy without `--image` leaves the functions the image they have; a stack that never had
+one has no CAD functions, and a task is refused there (501). Deleting a stack that has them waits for Lambda to
+give up their network interfaces, which can take half an hour.
 
 A stack is made in two steps, since the function's package is kept in its own bucket: its bucket and tables first,
 then everything; a stack made new is deployed once more with its `Origin` (the authorization server's issuer) set to
 CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the address codes are
 mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from the environment
 (its `--help` names the variables) and never printed; a function instance reads them once, so one already running
-keeps what it read until it is replaced. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket
-and its tables. Nothing in it costs anything while it is not used but what its bucket keeps.
+keeps what it read until it is replaced. Its outputs are its addresses (`Address`, CloudFront's; `ApiEndpoint`, its HTTP API's own), its bucket,
+its tables, its image repository and, once it has them, its CAD functions. Nothing in it costs anything while it is not used but what its bucket keeps.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment

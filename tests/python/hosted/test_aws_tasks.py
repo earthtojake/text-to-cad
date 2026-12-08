@@ -1,0 +1,630 @@
+"""The hosted service's tasks (apps/hosted/aws/service/cad_fun/tasks.py) as its URL offers them: what starts one,
+who may, what it reads as while it waits, runs and ends, and each refusal. No function runs a task here: a test
+leaves under the task's prefix what its function would (``TaskService.took``, ``left``), and the service settles it."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import re
+import subprocess
+import sys
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from tests.python.hosted.aws_fakes import ClientError
+from tests.python.hosted.aws_service import BUCKET, ORIGIN, payload
+from tests.python.hosted.aws_tasks import GUARD, PNG, TASKS, TaskService
+from tests.python.support.paths import REPO_ROOT
+from tests.python.support.tmp_root import temporary_directory
+
+from cad._mcp import catalog
+from cad_fun import tasks as tasks_module
+from cad_fun import verbs
+from cad_fun.storage import blob_key
+from cad_fun.tasks import ACCOUNT_BUILDS, ACCOUNT_TASKS, KINDS, MAX_WAIT, QUEUE_SECONDS, SECONDS, temporary_key
+
+SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
+TEMPLATE = REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml"
+FAKES = Path(__file__).resolve().parent
+
+# The API's package alone (no site-packages: -S) starts a task of each kind: the command's catalogue is in it.
+SERVE = """
+import json, sys, sysconfig
+sys.path[:0] = sys.argv[1:3]
+from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3
+from cad_fun.app import Facts, HostedApp
+from cad_fun.auth.accounts import Identity
+from cad_fun.auth.routes import Auth
+from cad_fun.auth.settings import Settings
+from cad_fun.auth.store import AuthTables
+from cad_fun.function import answer
+from cad_fun.storage import Store, Tables
+from cad_fun.tasks import Functions, Tasks
+tables = Tables("a", "d", "f", "t")
+dynamodb = FakeDynamoDB({"accounts": "a", "documents": "d", "feed": "f", "tokens": "t", "identities": "i",
+                         "sessions": "s", "codes": "c", "oauth": "o"})
+dynamodb.schemas["k"], dynamodb.items["k"] = {"key": ("account", "sk")}, {}
+s3 = FakeS3()
+s3.generate_presigned_post = lambda **asked: {"url": "https://b.s3.example/", "fields": {"key": asked["Key"]}}
+store = Store(s3, dynamodb, "b", tables)
+auth = Auth(dynamodb=dynamodb, tables=tables, auth=AuthTables("i", "s", "c", "o"), store=store,
+            settings=lambda: Settings(), mailer=None, http=FakeHttp())
+alice = auth.accounts.sign_in(Identity("email", "alice@example.com", "alice@example.com", ""))
+secret = auth.tokens.make(alice, {"name": "test"})["token"]
+record = store.commit(alice, [("arm.xbf", store.put_blob(alice, b"an xbf"))])
+app = HostedApp(store, auth, Facts("i", "d", "0"), auth=auth)
+asked = []
+app.tasks = Tasks(store, "k", Functions("build", "read"), lambda *invocation: asked.append(invocation[0]))
+def call(method, path, body=None):
+    return answer(app, {"rawPath": path, "rawQueryString": "", "body": json.dumps(body) if body else "",
+                        "requestContext": {"http": {"method": method, "sourceIp": "192.0.2.1"}},
+                        "headers": {"authorization": f"Bearer {secret}", "x-cad-viewer": "1", "host": "h"}})["statusCode"]
+statuses = [call("POST", "/api/tasks", {"kind": "build", "name": "arm.py", "code": "x = 1"}),
+            call("POST", "/api/tasks", {"kind": "inspect", "source": "arm.xbf", "query": "summary"}),
+            call("POST", "/api/tasks", {"kind": "snapshot", "source": record["id"]}),
+            call("POST", "/api/tasks", {"kind": "export", "source": record["id"], "format": "step"}),
+            call("POST", "/api/tasks", {"kind": "dfm", "source": record["id"]}),
+            call("POST", "/api/tasks", {"kind": "export", "source": record["id"], "format": "nope"}),
+            call("GET", "/api/tasks/00000000-0000-4000-8000-000000000000")]
+stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
+outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
+                 and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
+print(json.dumps({"statuses": statuses, "asked": asked, "outside": outside, "numpy": "numpy" in sys.modules}))
+"""
+
+CODE = "from cad import xbf\n\n\n@xbf\ndef arm():\n    ...\n"
+BUILD = {"kind": "build", "name": "robots/arm.py", "code": CODE, "model": "arm"}
+XBF = b"an xbf's bytes"
+
+
+class StartTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.service = TaskService()
+        self.alice = self.service.account("alice")
+        self.token = self.service.token(self.alice)
+        self.reader = self.service.token(self.alice, ["cad:read"])
+        self.document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+
+    def test_a_build_is_queued_its_function_asked_and_its_code_kept(self) -> None:
+        answered = self.service.post(self.token, BUILD)
+        self.assertEqual(answered["statusCode"], 202)
+        started = payload(answered)
+        self.assertEqual(started, {"id": "00000000-0000-4000-8000-000000000001", "state": "queued"})
+        # The function is asked as the account, its tenant, with the task and what it is given to work with: the
+        # module by a link, one form that writes under the task's own prefix, the task's marks. No text of the
+        # code, and nothing that reads or writes anything else.
+        [(function, tenant, sent)] = self.service.invoked
+        self.assertEqual((function, tenant), ("f-build", self.alice))
+        self.assertEqual({key: sent[key] for key in ("account", "task", "kind", "request")},
+                         {"account": self.alice, "task": started["id"], "kind": "build",
+                          "request": {"name": "robots/arm.py", "model": "arm"}})
+        self.assertEqual(set(sent), {"account", "task", "kind", "request", "created", "key", "files", "upload", "marks"})
+        self.assertEqual([each["name"] for each in sent["files"]], ["robots/arm.py"])
+        self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], CODE.encode())
+        self.assertEqual(sent["upload"]["prefix"], f"tmp/tasks/{self.alice}/{started['id']}/")
+        self.assertEqual(set(sent["marks"]), {"started", "cancel"})
+        self.assertNotIn(CODE, json.dumps(sent))
+        task = self.service.read(self.token, started["id"])
+        self.assertEqual({key: task[key] for key in ("id", "kind", "state", "started", "ended", "timings")},
+                         {"id": started["id"], "kind": "build", "state": "queued", "started": None, "ended": None,
+                          "timings": None})
+        self.assertNotIn("result", task)
+        # The code is the account's bytes, by its digest: what the function reads and the document will carry.
+        held = self.service.tasks.table.get(account=self.alice, sk=f"task:{started['id']}")
+        request = json.loads(held["request"])
+        self.assertEqual({key: request[key] for key in ("name", "model")}, {"name": "robots/arm.py", "model": "arm"})
+        self.assertEqual(self.service.s3.objects[(BUCKET, blob_key(self.alice, request["code"]))]["Body"], CODE.encode())
+        self.assertNotIn(CODE, json.dumps(held))
+        # The invocation's own word is kept as its digest: its end is believed by it (``settled``).
+        self.assertEqual(held["key"], hashlib.sha256(sent["key"].encode()).hexdigest())
+        self.assertNotIn(sent["key"], json.dumps(held))
+        self.assertEqual(held["expires"], int(held["created"]) + tasks_module.TASK_SECONDS)
+
+    def test_each_verb_is_a_task_of_the_read_function_with_the_catalogues_arguments(self) -> None:
+        self.assertEqual(set(KINDS) - {"build"}, set(catalog.VERBS))  # the command's verbs, and no list of ours
+        asked = {"inspect": {"query": "summary"}, "snapshot": {"camera": "iso", "width": 640},
+                 "export": {"format": "step"}, "dfm": {"process": "cnc"}}
+        for verb, arguments in asked.items():
+            with self.subTest(verb=verb):
+                ident = self.service.started(self.reader, {"kind": verb, "source": self.document["id"], **arguments})
+                function, tenant, sent = self.service.invoked.pop()
+                self.assertEqual((function, tenant, sent["task"], sent["kind"], sent["request"]),
+                                 ("f-read", self.alice, ident, verb, {"arguments": arguments}))
+                self.assertEqual([each["name"] for each in sent["files"]], ["parts/bracket.xbf"])  # the document's
+                self.assertEqual(self.service.s3.fetch(sent["files"][0]["url"])[0], XBF)
+                held = self.service.tasks.table.get(account=self.alice, sk=f"task:{ident}")
+                self.assertEqual(json.loads(held["request"]),
+                                 {"kind": verb, "document": self.document["id"], "version": self.document["version"],
+                                  "arguments": arguments, "dst": None})
+                self.assertEqual((held["scope"], held["function"]), ("cad:read", "read"))
+                self.service.left(self.alice, ident, "done", result={"json": {}})
+
+    def test_a_source_is_the_accounts_document_by_its_id_its_link_or_its_name(self) -> None:
+        ident = self.document["id"]
+        for source in (ident, f"{ORIGIN}/p/{ident}", "parts/bracket.xbf"):
+            with self.subTest(source=source):
+                started = self.service.started(self.reader, {"kind": "inspect", "source": source})
+                held = self.service.tasks.table.get(account=self.alice, sk=f"task:{started}")
+                self.assertEqual(json.loads(held["request"])["document"], ident)
+                self.service.left(self.alice, started, "done", result={"json": {}})
+        self.service.invoked.clear()
+        bob = self.service.account("bob")
+        theirs = self.service.document(bob, {"secret.xbf": XBF})
+        for source in (theirs["id"], f"{ORIGIN}/p/{theirs['id']}", "secret.xbf", "bracket.xbf",
+                       f"https://elsewhere.example/p/{ident}", "00000000-0000-4000-8000-00000000dead"):
+            with self.subTest(source=source):
+                answered = self.service.post(self.reader, {"kind": "inspect", "source": source})
+                self.assertEqual(answered["statusCode"], 404, answered["body"])
+                self.assertEqual(set(payload(answered)), {"error", "hint"})
+        self.assertEqual(self.service.invoked, [])
+
+    def test_what_is_not_a_task_is_refused_in_words_before_anything_starts(self) -> None:
+        refused = [
+            (b"not json", '"kind"'),
+            ({"kind": "render"}, '"kind"'),
+            ({"kind": "build", "name": "arm.txt", "code": CODE}, ".py"),
+            ({"kind": "build", "name": "../arm.py", "code": CODE}, "arm.py"),
+            ({"kind": "build", "name": ".hidden/arm.py", "code": CODE}, "hidden"),
+            ({"kind": "build", "name": "arm.py"}, "code"),
+            ({"kind": "build", "name": "arm.py", "code": "x" * (tasks_module.MAX_CODE + 1)}, "code"),
+            ({"kind": "build", "name": "arm.py", "code": CODE, "model": "arm()"}, "model"),
+            ({"kind": "build", "name": "arm.py", "code": CODE, "packages": ["numpy"]}, "packages"),
+            ({"kind": "inspect"}, "source"),
+            ({"kind": "inspect", "source": self.document["id"], "nope": 1}, "unknown nope"),
+            ({"kind": "inspect", "source": self.document["id"], "query": 3}, "query"),
+            ({"kind": "export", "source": self.document["id"]}, "missing format"),
+            ({"kind": "export", "source": self.document["id"], "format": "urdf"}, "format is one of"),
+            ({"kind": "snapshot", "source": self.document["id"], "job": "-"}, "standard input"),
+            ({"kind": "snapshot", "source": self.document["id"], "out": "/tmp/x"}, "unknown out"),
+            ({"kind": "inspect", "source": self.document["id"], "dst": "parts/out.step"}, "only an export"),
+            ({"kind": "export", "source": self.document["id"], "format": "step", "dst": "parts/out.glb"}, "dst"),
+        ]
+        for body, said in refused:
+            with self.subTest(body=body if isinstance(body, bytes) else {**body, "code": "..."}):
+                answered = self.service.post(self.token, body)
+                self.assertEqual(answered["statusCode"], 400, answered["body"])
+                self.assertIn(said, payload(answered)["error"])
+        for wait in ("-1", "21", "soon"):
+            answered = self.service.post(self.token, BUILD, query={"wait": wait})
+            self.assertEqual(answered["statusCode"], 400)
+            self.assertIn(str(MAX_WAIT), payload(answered)["error"])
+        self.assertEqual((self.service.invoked, self.service.dynamodb.items[TASKS]), ([], {}))
+
+    def test_a_verbs_line_is_the_catalogues_with_where_it_writes(self) -> None:
+        self.assertEqual(verbs.words("inspect", {"query": "summary", "ref": "#f1"}, "parts/b.xbf"),
+                         ["inspect", "parts/b.xbf", "#f1", "--query=summary", "--json"])
+        self.assertEqual(verbs.words("snapshot", {"camera": "iso"}, "parts/b.xbf"),
+                         ["snapshot", "parts/b.xbf", ".out/b.png", "--camera=iso", "--json"])
+        self.assertEqual(verbs.words("snapshot", {"job": "{}"}, "parts/b.xbf"),
+                         ["snapshot", "parts/b.xbf", "--job={}", "--out=.out/", "--json"])
+        self.assertEqual(verbs.words("export", {"format": "step", "tolerance": 0.1}, "parts/b.xbf"),
+                         ["export", "parts/b.xbf", ".out/b.step", "--as=step", "--tolerance=0.1", "--json"])
+        for verb in catalog.VERBS:  # each line is the catalogue's own, but for the file it writes
+            arguments = {"format": "glb"} if verb == "export" else {}
+            line = verbs.words(verb, arguments, "b.xbf")
+            own = catalog.command_line(f"cad_{verb}", {**arguments, "source": "b.xbf"}, "hosted")
+            self.assertEqual([word for word in line if not word.startswith(".out/")], own)
+
+    def test_who_may_start_read_and_cancel(self) -> None:
+        export = {"kind": "export", "source": self.document["id"], "format": "step"}
+        answered = self.service.post(None, BUILD)
+        self.assertEqual((answered["statusCode"], answered["headers"]["www-authenticate"]), (401, "Bearer"))
+        self.assertEqual(self.service.call("GET", "/api/tasks/00000000-0000-4000-8000-000000000001")["statusCode"], 401)
+        # A credential that only reads: every verb, but a build and what writes a document.
+        for body in (BUILD, {**export, "dst": "exports/bracket.step"}):
+            answered = self.service.post(self.reader, body)
+            self.assertEqual(answered["statusCode"], 403)
+            self.assertIn("cad:build", payload(answered)["error"])
+        self.assertEqual(self.service.post(self.reader, export)["statusCode"], 202)
+        built = self.service.started(self.token, BUILD)
+        self.assertEqual(self.service.read(self.reader, built)["state"], "queued")  # reading it needs cad:read alone
+        answered = self.service.call("DELETE", f"/api/tasks/{built}", token=self.reader, headers=GUARD)
+        self.assertEqual(answered["statusCode"], 403)  # what started it stops it
+        # A change without the viewer's header is refused before any route, as every changing request is.
+        self.assertEqual(self.service.call("POST", "/api/tasks", token=self.token, body=b"{}")["statusCode"], 403)
+        answered = self.service.call("PUT", "/api/tasks", token=self.token, headers=GUARD)
+        self.assertEqual((answered["statusCode"], answered["headers"]["allow"]), (405, "POST"))
+        answered = self.service.call("POST", f"/api/tasks/{built}", token=self.token, headers=GUARD)
+        self.assertEqual((answered["statusCode"], answered["headers"]["allow"]), (405, "GET, DELETE, HEAD"))
+        self.assertEqual(self.service.call("GET", f"/api/tasks/{built}/more", token=self.token)["statusCode"], 404)
+
+    def test_a_task_is_its_accounts_and_a_404_to_any_other(self) -> None:
+        built = self.service.started(self.token, BUILD)
+        bob = self.service.token(self.service.account("bob"))
+        missing = self.service.call("GET", "/api/tasks/00000000-0000-4000-8000-00000000dead", token=bob)
+        theirs = self.service.call("GET", f"/api/tasks/{built}", token=bob)
+        self.assertEqual((theirs["statusCode"], missing["statusCode"]), (404, 404))
+        self.assertEqual(payload(theirs)["error"].replace(built, "X"),
+                         payload(missing)["error"].replace("00000000-0000-4000-8000-00000000dead", "X"))
+        self.assertEqual(self.service.call("DELETE", f"/api/tasks/{built}", token=bob, headers=GUARD)["statusCode"], 404)
+        self.assertEqual(self.service.call("GET", "/api/tasks/not-an-id", token=self.token)["statusCode"], 404)
+        self.assertEqual(self.service.read(self.token, built)["state"], "queued")
+
+
+class LifeTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.service = TaskService()
+        self.alice = self.service.account("alice")
+        self.token = self.service.token(self.alice)
+        self.tasks = self.service.tasks
+
+    def test_a_task_runs_and_ends_with_its_result_its_files_as_links(self) -> None:
+        document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        ident = self.service.started(self.token, {"kind": "snapshot", "source": document["id"]})
+        self.assertTrue(self.service.took(self.alice, ident))
+        self.assertFalse(self.service.took(self.alice, ident))  # delivered twice: taken once
+        running = self.service.read(self.token, ident)  # read while it runs: its mark says it was taken
+        self.assertEqual((running["state"], running["ended"]), ("running", None))
+        self.assertGreater(running["started"], running["created"])
+        # What the function left is the account's own word: a file is what the bucket holds under the task's
+        # prefix (its size the bucket's), and a document it only claims is no document.
+        self.service.clock.now += 2
+        self.service.left(self.alice, ident, "done", settle=False, timings={"queued": 0.2, "work": 1.5, "x" * 40: 1,
+                                                                             "words": "none"},
+                          files={"bracket.png": PNG}, result={
+                              "json": {"ok": True}, "files": [{"name": "bracket.png", "bytes": 1, "key": "accounts/x"}],
+                              "document": {"id": document["id"], "name": "parts/bracket.xbf"}})
+        done = self.service.read(self.token, ident)  # read once it answered: settled as it is read
+        self.assertEqual((done["state"], set(done["timings"])), ("done", {"queued", "work", "settle"}))
+        self.assertEqual(done["started"], done["created"] + 0.2)
+        self.assertGreater(done["ended"], done["started"])
+        [file] = done["result"]["files"]
+        self.assertEqual({key: file[key] for key in ("name", "bytes")}, {"name": "bracket.png", "bytes": len(PNG)})
+        self.assertNotIn("key", file)  # where the bucket keeps it is not said: the link reads it
+        self.assertEqual(self.service.s3.fetch(file["url"]), (PNG, "image/png"))
+        self.assertIn(f"tmp/tasks/{self.alice}/{ident}/out/bracket.png", file["url"])
+        self.assertNotIn("document", done["result"])
+        self.service.left(self.alice, ident, "failed", error={"reason": "failed"})  # ended once
+        self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+
+    def test_a_build_is_committed_by_the_service_from_what_its_function_left(self) -> None:
+        ident = self.service.started(self.token, BUILD)
+        self.service.left(self.alice, ident, "done", files={"robots/arm.xbf": XBF}, result={
+            "built": {"name": "robots/arm.xbf", "bytes": 3}, "warm": True, "stderr": "said",
+            "report": {"ok": True, "parameters": "none"}, "left_out": [{"name": "robots/arm.step", "bytes": 13}, 7]})
+        done = self.service.read(self.token, ident)
+        self.assertEqual(done["state"], "done", done)
+        result = done["result"]
+        document = result["document"]
+        self.assertEqual({key: document[key] for key in ("kind", "name", "new", "link")},
+                         {"kind": "xbf", "name": "robots/arm.xbf", "new": True, "link": f"{ORIGIN}/p/{document['id']}"})
+        self.assertEqual({key: result[key] for key in ("report", "warm", "left_out", "stderr")},
+                         {"report": {"ok": True, "parameters": "none"}, "warm": True, "stderr": "said",
+                          "left_out": [{"name": "robots/arm.step", "bytes": 13}]})
+        # The document: the file as the bucket took it, by its SHA-256, and the module's code the API kept.
+        held = self.service.store.document(document["id"])
+        self.assertEqual([(file["name"], file["version"]) for file in held["files"]],
+                         [("robots/arm.xbf", hashlib.sha256(XBF).hexdigest()),
+                          ("robots/arm.py", hashlib.sha256(CODE.encode()).hexdigest())])
+        self.assertEqual(self.service.s3.objects[(BUCKET, blob_key(self.alice, held["files"][0]["version"]))]["Body"],
+                         XBF)
+        # The next build of the module is that document's next version, also where S3 kept no checksum for a
+        # small file (the service works it out).
+        again = self.service.started(self.token, BUILD)
+        self.service.left(self.alice, again, "done", settle=False, files={"robots/arm.xbf": XBF + b"2"},
+                          result={"built": {"name": "robots/arm.xbf"}})
+        del self.service.s3.objects[(BUCKET, temporary_key(self.alice, again, "out/robots/arm.xbf"))]["Checksum"]
+        second = self.service.read(self.token, again)["result"]["document"]
+        self.assertEqual((second["id"], second["new"]), (document["id"], False))
+        self.assertNotEqual(second["version"], document["version"])
+
+    def test_what_a_function_left_is_checked_before_anything_is_kept(self) -> None:
+        document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        before = self.service.store.documents(self.alice, 10)
+        unread = [
+            (BUILD, {"result": {"built": {"name": "../../other/blobs/x.xbf"}}}, {}),          # no name of a file
+            (BUILD, {"result": {"built": {"name": "robots/arm.txt"}}}, {"robots/arm.txt": b"t"}),  # no document
+            (BUILD, {"result": {"built": {"name": "robots/arm.py"}}}, {"robots/arm.py": b"t"}),    # the module itself
+            (BUILD, {"result": {"built": {"name": "robots/arm.xbf"}}}, {}),                    # named, never written
+            (BUILD, {"result": "done"}, {}),
+            ({"kind": "inspect", "source": document["id"]}, {"result": {"files": [{"name": "/etc/passwd"}]}}, {}),
+            ({"kind": "inspect", "source": document["id"]}, {"result": {"files": [{"name": "a.png"}]}}, {}),
+        ]
+        for body, answer, files in unread:
+            with self.subTest(answer=answer):
+                ident = self.service.started(self.token, body)
+                self.service.left(self.alice, ident, "done", files=files, **answer)
+                task = self.service.read(self.token, ident)
+                self.assertEqual((task["state"], task["error"]["reason"]), ("failed", "internal_error"), task)
+        for label, data in (("no JSON", b"{"), ("no state", b'{"state": "running"}'), ("a list", b"[]")):
+            with self.subTest(label=label):
+                ident = self.service.started(self.token, BUILD)
+                self.service._leave(temporary_key(self.alice, ident, "result.json"), data)
+                self.assertEqual(self.service.read(self.token, ident)["error"]["reason"], "internal_error")
+        # More than a task answers, or a document larger than one is kept: refused, saying so.
+        ident = self.service.started(self.token, {"kind": "inspect", "source": document["id"]})
+        many = {f"{n}.png": b"p" for n in range(tasks_module.MAX_FILES + 1)}
+        self.service.left(self.alice, ident, "done", files=many, result={"files": [{"name": name} for name in many]})
+        self.assertEqual(self.service.read(self.token, ident)["error"]["reason"], "too_large")
+        ident = self.service.started(self.token, BUILD)
+        with mock.patch.object(tasks_module, "MAX_DOCUMENT", 4):
+            self.service.built(self.alice, ident)
+        self.assertEqual(self.service.read(self.token, ident)["error"]["reason"], "too_large")
+        # An error too long for the record is trimmed to its reason and its words.
+        ident = self.service.started(self.token, BUILD)
+        self.service.left(self.alice, ident, "failed", error={"reason": "failed", "message": "ValueError: no",
+                                                              "stderr": "x" * (tasks_module.INLINE_RESULT + 1)})
+        self.assertEqual(self.service.read(self.token, ident)["error"],
+                         {"reason": "failed", "message": "ValueError: no", "trimmed": True})
+        self.assertEqual(self.service.store.documents(self.alice, 10), before)  # nothing was committed
+
+    def test_an_invocations_end_settles_its_task_and_is_believed_by_the_tasks_own_word(self) -> None:
+        ident = self.service.started(self.token, BUILD)
+        other = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        [(_f, _a, sent), (_g, _b, sent_other)] = self.service.invoked
+        # A record that does not carry the task's word settles nothing: not a forged one, not another task's.
+        self.service.left(self.alice, ident, "done", settle=False, files={"robots/arm.xbf": XBF},
+                          result={"built": {"name": "robots/arm.xbf"}})
+        for forged in ({**sent, "key": "guessed"}, {**sent, "key": sent_other["key"]}, {**sent, "task": "nope"},
+                       {"account": self.alice, "task": ident}, {}):
+            self.assertEqual(self.service.ended(forged, {"ran": True})["settled"], False)
+        held = self.tasks.table.get(account=self.alice, sk=f"task:{ident}")
+        self.assertEqual(held["state"], "queued")
+        # The invocation's own end settles it, with nobody reading the task; a second delivery changes nothing.
+        self.assertEqual(self.service.ended(sent, {"ran": True}), {"settled": True, "state": "done"})
+        self.assertEqual(self.tasks.table.get(account=self.alice, sk=f"task:{ident}")["state"], "done")
+        self.assertEqual(self.service.ended(sent, {"ran": True}), {"settled": True, "state": "done"})
+        self.assertEqual(len(self.service.store.documents(self.alice, 10)[0]), 1)
+        # One that ended by itself and left no answer was not the one that ran it: the task is as it was. One
+        # that failed, or was never delivered, says the task is lost, at once.
+        self.assertEqual(self.service.ended(sent_other, {"ran": False}), {"settled": True, "state": "queued"})
+        self.assertTrue(self.service.took(self.alice, other))
+        failed = self.service.ended(sent_other, {"errorType": "Sandbox.Timedout", "errorMessage": "arn:aws:..."},
+                                    condition="RetriesExhausted")
+        self.assertEqual(failed, {"settled": True, "state": "failed"})
+        lost = self.service.read(self.token, other)
+        self.assertEqual((lost["error"]["reason"], lost["error"]["how"]), ("lost", "Sandbox.Timedout"))
+        self.assertNotIn("arn:", json.dumps(lost))
+        late = self.service.started(self.token, {**BUILD, "name": "robots/hand.py"})
+        self.service.ended(self.service.invoked[-1][2], None, condition="EventAgeExceeded")
+        self.assertEqual(self.service.read(self.token, late)["error"]["reason"], "not_started")
+
+    def test_one_settles_a_task_at_a_time_and_a_settling_that_failed_is_taken_again(self) -> None:
+        ident = self.service.started(self.token, BUILD)
+        self.service.left(self.alice, ident, "done", settle=False, files={"robots/arm.xbf": XBF},
+                          result={"built": {"name": "robots/arm.xbf"}})
+        commit, commits = self.service.store.commit, []
+
+        def meanwhile(*args, **options):  # another read of the task while this one settles it
+            commits.append(self.tasks.settle(self.alice, ident)["state"])
+            return commit(*args, **options)
+
+        with mock.patch.object(self.service.store, "commit", meanwhile):
+            self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+        self.assertEqual(commits, ["queued"])  # the other left it alone
+        self.assertEqual(len(self.service.store.documents(self.alice, 10)[0]), 1)
+        # A settling the bucket or a table failed lets go of the task: the next read settles it.
+        again = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})
+        self.service.built(self.alice, again, "robots/leg.xbf", settle=False)
+        with mock.patch.object(self.service.store, "commit", side_effect=RuntimeError("a table is away")):
+            with self.assertRaises(RuntimeError):
+                self.tasks.settle(self.alice, again)
+        self.assertEqual(self.service.read(self.token, again)["state"], "done")
+
+    def test_a_long_result_is_kept_in_the_bucket_and_read_the_same(self) -> None:
+        ident = self.service.started(self.token, BUILD)
+        report = {"said": "x" * (tasks_module.INLINE_RESULT + 1)}
+        self.service.built(self.alice, ident, settle=False)
+        self.service.left(self.alice, ident, "done", result={"built": {"name": "robots/arm.xbf"}, "report": report})
+        held = self.tasks.table.get(account=self.alice, sk=f"task:{ident}")
+        self.assertEqual((held.get("result"), held["result_key"]),
+                         (None, temporary_key(self.alice, ident, "kept-result.json")))
+        self.assertEqual(self.service.read(self.token, ident)["result"]["report"], report)
+
+    def test_a_failure_is_read_with_its_reason(self) -> None:
+        ident = self.service.started(self.token, BUILD)
+        error = {"reason": "failed", "message": "ValueError: Box width must be positive", "stderr": "Traceback ..."}
+        self.service.left(self.alice, ident, "failed", error=error)
+        failed = self.service.read(self.token, ident)
+        self.assertEqual((failed["state"], failed["error"]), ("failed", error))
+        self.assertNotIn("result", failed)
+
+    def test_one_build_at_a_time_for_a_document(self) -> None:
+        first = self.service.started(self.token, BUILD)
+        answered = self.service.post(self.token, {**BUILD, "code": CODE + "# changed\n"})
+        self.assertEqual(answered["statusCode"], 409)
+        self.assertEqual(payload(answered)["task"], first)
+        self.assertIn("robots/arm.py is being built", payload(answered)["error"])
+        other = self.service.started(self.token, {**BUILD, "name": "robots/leg.py"})  # another document's is its own
+        self.service.left(self.alice, first, "failed", error={"reason": "failed"})
+        again = self.service.started(self.token, BUILD)  # ended, however it ended: the next may start
+        self.assertNotIn(again, (first, other))
+        # A build whose function never answered holds its document until its deadline, no longer.
+        self.service.clock.now += QUEUE_SECONDS + SECONDS["build"] + 120
+        self.assertEqual(self.service.post(self.token, BUILD)["statusCode"], 202)
+        self.assertEqual(self.service.read(self.token, again)["error"]["reason"], "not_started")
+
+    def test_an_account_runs_so_many_at_once(self) -> None:
+        document = self.service.document(self.alice, {"parts/bracket.xbf": XBF})
+        inspect = {"kind": "inspect", "source": document["id"]}
+        builds = [self.service.started(self.token, {**BUILD, "name": f"part{n}.py"}) for n in range(ACCOUNT_BUILDS)]
+        answered = self.service.post(self.token, {**BUILD, "name": "one-more.py"})
+        self.assertEqual((answered["statusCode"], answered["headers"]["retry-after"]), (429, "10"))
+        self.assertIn(f"{ACCOUNT_BUILDS} builds", payload(answered)["error"])
+        self.assertEqual(sorted(payload(answered)["running"]), sorted(builds))
+        reads = [self.service.started(self.token, inspect) for _ in range(ACCOUNT_TASKS - ACCOUNT_BUILDS)]
+        answered = self.service.post(self.token, inspect)
+        self.assertEqual(answered["statusCode"], 429)
+        self.assertIn(f"{ACCOUNT_TASKS} tasks", payload(answered)["error"])
+        bob = self.service.token(self.service.account("bob"))  # another account's count is its own
+        self.assertEqual(self.service.post(bob, {**BUILD, "name": "theirs.py"})["statusCode"], 202)
+        self.service.left(self.alice, reads[0], "done", result={"json": {}})
+        self.assertEqual(self.service.post(self.token, inspect)["statusCode"], 202)
+
+    def test_a_waiting_task_is_canceled_at_once_and_a_running_one_asked_to_stop(self) -> None:
+        waiting = self.service.started(self.token, BUILD)
+        answered = self.service.call("DELETE", f"/api/tasks/{waiting}", token=self.token, headers=GUARD)
+        self.assertEqual((answered["statusCode"], payload(answered)), (202, {"id": waiting, "state": "canceled"}))
+        self.assertFalse(self.service.took(self.alice, waiting))  # its function, starting late, runs nothing
+        self.assertEqual(self.service.read(self.token, waiting)["error"]["reason"], "canceled")
+        running = self.service.started(self.token, BUILD)  # the canceled build holds its document no longer
+        self.assertTrue(self.service.took(self.alice, running))
+        self.assertFalse(self.service.stopping(self.alice, running))
+        answered = self.service.call("DELETE", f"/api/tasks/{running}", token=self.token, headers=GUARD)
+        self.assertEqual((answered["statusCode"], payload(answered)),
+                         (202, {"id": running, "state": "running", "cancel": True}))
+        self.assertTrue(self.service.stopping(self.alice, running))  # the mark its function reads
+        self.assertEqual(self.service.read(self.token, running)["cancel"], True)
+        self.service.left(self.alice, running, "canceled", error={"reason": "canceled",
+                                                                  "message": "the build was canceled"})
+        self.assertEqual(self.service.read(self.token, running)["state"], "canceled")
+        answered = self.service.call("DELETE", f"/api/tasks/{running}", token=self.token, headers=GUARD)
+        self.assertEqual(answered["statusCode"], 409)
+        self.assertIn("has ended (canceled)", payload(answered)["error"])
+
+    def test_a_wait_holds_the_answer_until_the_task_ends_or_the_wait_runs_out(self) -> None:
+        before = self.service.clock.now
+        answered = self.service.post(self.token, BUILD, query={"wait": "5"})  # nothing ends it: the wait runs out
+        self.assertEqual((answered["statusCode"], payload(answered)["state"]), (202, "queued"))
+        self.assertTrue(5 <= self.service.clock.now - before < 6)
+        first = payload(answered)["id"]
+        self.assertTrue(self.service.took(self.alice, first))
+        began = self.service.clock.now
+
+        def ends() -> None:  # its function, three seconds on
+            held = self.tasks.table.get(account=self.alice, sk=f"task:{first}")
+            if self.service.clock.now - began > 3 and held["state"] == "running":
+                self.service.built(self.alice, first, settle=False)
+
+        self.service.sleeping.append(ends)
+        read = self.service.read(self.token, first, query={"wait": "20"})
+        self.assertEqual((read["state"], read["result"]["report"]), ("done", {"ok": True}))
+        self.assertTrue(3 <= self.service.clock.now - began < 4)
+        self.service.sleeping.clear()
+        self.service.invoked.clear()
+
+        def runs() -> None:  # a function that takes each task asked of it and ends it
+            while self.service.invoked:
+                _function, account, sent = self.service.invoked.pop()
+                self.service.took(account, sent["task"])
+                self.service.built(account, sent["task"], "leg.xbf", settle=False)
+
+        # A task that ends within its start's wait is answered whole, in the one round trip.
+        self.service.sleeping.append(runs)
+        answered = self.service.post(self.token, {**BUILD, "name": "leg.py"}, query={"wait": "20"})
+        self.assertEqual(answered["statusCode"], 200)
+        whole = payload(answered)
+        self.assertEqual((whole["kind"], whole["state"], whole["result"]["report"]), ("build", "done", {"ok": True}))
+        self.assertEqual(whole["result"]["document"]["name"], "leg.xbf")
+
+    def test_a_task_no_function_ended_is_read_as_failed_past_its_deadline(self) -> None:
+        waiting = self.service.started(self.token, BUILD)
+        running = self.service.started(self.token, {**BUILD, "name": "leg.py"})
+        self.assertTrue(self.service.took(self.alice, running))
+        self.service.clock.now += QUEUE_SECONDS + SECONDS["build"] + 30
+        self.assertEqual(self.service.read(self.token, waiting)["state"], "queued")
+        self.service.clock.now += 60
+        lost = self.service.read(self.token, running)
+        self.assertEqual((lost["state"], lost["error"]["reason"]), ("failed", "lost"))
+        unstarted = self.service.read(self.token, waiting)
+        self.assertEqual((unstarted["state"], unstarted["error"]["reason"]), ("failed", "not_started"))
+        self.assertEqual(self.service.post(self.token, BUILD)["statusCode"], 202)  # and holds nothing
+
+    def test_a_function_that_cannot_be_asked_fails_the_task_and_holds_nothing(self) -> None:
+        self.service.refusing = RuntimeError("arn:aws:lambda:us-east-2:000000000000:function:f-build is throttled")
+        answered = self.service.post(self.token, BUILD)
+        self.assertEqual((answered["statusCode"], answered["headers"]["retry-after"]), (503, "5"))
+        self.assertNotIn("arn:", answered["body"])
+        [task] = [each for key, each in self.service.dynamodb.items[TASKS].items() if "task:" in key[1]]
+        self.assertEqual(task["state"], {"S": "failed"})
+        # A deployment with no CAD functions says so, as it says of every family it does not offer.
+        self.service.refusing = ClientError("ResourceNotFoundException", "Function not found: arn:aws:lambda:...")
+        answered = self.service.post(self.token, BUILD)
+        self.assertEqual(answered["statusCode"], 501)
+        self.assertNotIn("arn:", answered["body"])
+        self.service.refusing = None
+        self.assertEqual(self.service.post(self.token, BUILD)["statusCode"], 202)
+
+
+class PackageTest(unittest.TestCase):
+    def test_the_apis_package_starts_every_kind_of_task_with_nothing_beside_it(self) -> None:
+        spec = importlib.util.spec_from_file_location("hosted_aws", SCRIPT)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        with temporary_directory(prefix="cad-hosted-tasks-") as folder:
+            package, _digest = script.package(Path(folder), python=sys.executable)
+            names = set(zipfile.ZipFile(package).namelist())
+            self.assertLessEqual({"cad_fun/tasks.py", "cad_fun/verbs.py", "cad/_mcp/catalog.py"}, names)
+            # The functions that run a task are the image's, not the API's: its package holds none of their code.
+            self.assertFalse([name for name in names if name.startswith("cad_fun/work/")])
+            with zipfile.ZipFile(package) as archive:
+                archive.extractall(Path(folder, "tree"))
+            served = subprocess.run([sys.executable, "-I", "-S", "-B", "-c", SERVE, str(Path(folder, "tree")),
+                                     str(FAKES)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(served.returncode, 0, served.stderr)
+        answered = json.loads(served.stdout)
+        self.assertEqual(answered["statuses"], [202, 202, 202, 202, 202, 400, 404])
+        self.assertEqual(answered["asked"], ["build", "read", "read", "read", "read"])
+        self.assertEqual((answered["outside"], answered["numpy"]), ([], False))
+
+
+class TemplateTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.template = TEMPLATE.read_text(encoding="utf-8")
+
+    def resource(self, logical: str) -> str:
+        return re.search(rf"\n  {logical}:.*?\n(?=  \S|\S)", self.template, re.S).group(0)
+
+    def test_the_stack_names_what_the_api_works_out_from_its_own_name(self) -> None:
+        names = {"Api": "cad-fun-${Stage}-api", "Build": "cad-fun-${Stage}-build", "Read": "cad-fun-${Stage}-read",
+                 "Finish": "cad-fun-${Stage}-finish"}
+        for logical, name in names.items():
+            self.assertIn(f"FunctionName: !Sub {name}\n", self.resource(logical))
+        tasks = self.resource("Tasks")
+        self.assertIn("TableName: !Sub cad-fun-${Stage}-tasks\n", tasks)
+        self.assertRegex(tasks, r"\{AttributeName: account, KeyType: HASH\}\s+- \{AttributeName: sk, KeyType: RANGE\}")
+        self.assertIn("TimeToLiveSpecification: {AttributeName: expires, Enabled: true}", tasks)
+        self.assertIn("BillingMode: PAY_PER_REQUEST", tasks)
+
+    def test_each_function_has_the_time_its_tasks_are_given_and_one_tenant_an_instance(self) -> None:
+        for logical, memory in (("Build", 10240), ("Read", 4096)):
+            with self.subTest(function=logical):
+                function = self.resource(logical)
+                self.assertIn(f"Timeout: {SECONDS[logical.lower()]}\n", function)
+                self.assertIn(f"MemorySize: {memory}\n", function)
+                self.assertIn("TenancyConfig: {TenantIsolationMode: PER_TENANT}", function)
+                self.assertIn(f"ImageConfig: {{Command: [cad_fun.work.function.{logical.lower()}]}}", function)
+                self.assertIn("SubnetIds: [!Ref WorkSubnetA, !Ref WorkSubnetB]", function)
+                invocations = self.resource(f"{logical}Invocations")
+                self.assertIn("MaximumRetryAttempts: 0\n", invocations)
+                self.assertIn(f"MaximumEventAgeInSeconds: {QUEUE_SECONDS}\n", invocations)
+                # However an invocation ends, the service is told, and settles its task.
+                self.assertIn("OnSuccess: {Destination: !GetAtt Finish.Arn}", invocations)
+                self.assertIn("OnFailure: {Destination: !GetAtt Finish.Arn}", invocations)
+                self.assertNotIn("Environment", function)  # nothing of the stack's is named to it
+
+    def test_a_cad_function_holds_nothing_of_the_services(self) -> None:
+        role = self.resource("WorkRole")
+        self.assertEqual(sorted(set(re.findall(r"\b(s3|dynamodb|ssm|ses|iam|kms):", role))), [])
+        self.assertEqual(re.findall(r"Action: (lambda:\w+)\s+Resource: (.+)", role),
+                         [("lambda:InvokeFunction", "!GetAtt Finish.Arn")])
+        # Its one way out carries a task's links: the accounts' bytes read, a task's prefix read and written.
+        endpoint = self.resource("WorkBucketEndpoint")
+        self.assertEqual(re.findall(r"Action: (\S+)\s+Resource: (.+)", endpoint), [
+            ("s3:GetObject", '[!Sub "${Bucket.Arn}/accounts/*/blobs/*", !Sub "${Bucket.Arn}/tmp/tasks/*"]'),
+            ("s3:PutObject", '!Sub "${Bucket.Arn}/tmp/tasks/*"')])
+        finish = self.resource("Finish")
+        self.assertIn("Handler: cad_fun.tasks.finished\n", finish)
+        self.assertNotIn("VpcConfig", finish)
+        # The two sides name a task's files alike.
+        from cad_fun.work import carry
+
+        self.assertEqual((carry.OUT, carry.RESULT, carry.STARTED, carry.CANCEL, carry.MAX_UPLOAD),
+                         (tasks_module.OUT, tasks_module.RESULT, tasks_module.STARTED, tasks_module.CANCEL,
+                          tasks_module.MAX_UPLOAD))
+
+    def test_the_functions_network_has_no_way_out_and_nothing_that_is_paid_by_the_hour(self) -> None:
+        kinds = set(re.findall(r"Type: (AWS::[A-Za-z0-9:]+)", self.template))
+        self.assertFalse(kinds & {"AWS::EC2::NatGateway", "AWS::EC2::InternetGateway", "AWS::EC2::EIP",
+                                  "AWS::EC2::Route", "AWS::EC2::VPCGatewayAttachment", "AWS::EC2::Instance"})
+        endpoints = re.findall(r"VpcEndpointType: (\w+)", self.template)
+        self.assertEqual(endpoints, ["Gateway"])  # S3's, which costs nothing
+        self.assertNotIn("ProvisionedConcurrency", self.template)
+
+
+if __name__ == "__main__":
+    unittest.main()

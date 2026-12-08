@@ -14,7 +14,8 @@ code, imported, and only what the backend is differs. The routes built:
 * ``GET /api/documents/<id>/thumbnail``: none yet (404); ``POST .../preview``: refused as the local service refuses
   a model no live worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
 * ``GET /p/<id>``: the page, the viewer's ``index.html`` from the static site with ``<base href="/">``, as the local
-  service serves it.
+  service serves it;
+* ``/api/tasks``: a build of a model and the command's verbs on a document, each a task (``tasks``).
 
 The local families this service does not offer yet (``ABSENT``) answer 501, saying so; anything else is the local
 404. Every route but ``/api/server`` and the page asks who is asking (``who.Who``): 401 for no one, 403 for a
@@ -39,6 +40,7 @@ from cad._viewer.http_app import (_DOCTYPE, _HEAD, _PAGE_BASE, CHANGING_METHODS,
 from cad._viewer.pages import PAGE_PREFIX, document_page
 from cad._viewer.response import VERSION_HEADER
 
+from . import tasks
 from .storage import LINK_SECONDS, Store
 from .who import Asker, Who
 
@@ -107,6 +109,8 @@ class HostedApp:
                 self._asker(request), request.query.get("place"), request.query.get("q") or "", self._origin(request)))})
         if head == "documents":
             return self._document_routes(request, response, rest)
+        if head == "tasks":  # builds and the command's verbs, as tasks (``tasks``)
+            return tasks.answer(self, request, response, rest)
         family = f"/api/{head}" if head != "look" else "/api/look/environment"
         if family in ABSENT:
             raise ApiError(501, f"{family} is not offered by the hosted service", _ABSENT_HINT)
@@ -119,9 +123,10 @@ class HostedApp:
             raise ApiError.method(request.method, request.path, tuple(routes))
         return answer()
 
-    def _asker(self, request) -> Asker:
-        """Who asks, with the scope the request needs: ``cad:build`` to change something, else ``cad:read``. 401 for
-        no one; 403 for a suspended account, and for a credential without that scope."""
+    def _asker(self, request, scope: str | None = None) -> Asker:
+        """Who asks, with the scope the request needs: ``scope`` where the route says it, else ``cad:build`` to change
+        something and ``cad:read`` to read. 401 for no one; 403 for a suspended account, and for a credential without
+        that scope."""
         asker = self.who.ask(request)
         if asker is None:
             raise ApiError(401, f"{request.path} is an account's: no credential came with the request",
@@ -129,7 +134,7 @@ class HostedApp:
                            "<token>)", [("www-authenticate", "Bearer")])
         if asker.suspended is not None:
             raise ApiError(403, asker.suspended, "write to the address the line names")
-        scope = "cad:build" if request.method in CHANGING_METHODS else "cad:read"
+        scope = scope or ("cad:build" if request.method in CHANGING_METHODS else "cad:read")
         if scope not in asker.scopes:
             raise ApiError(403, f"this needs the {scope} scope, which this credential does not carry",
                            f"sign in again asking for {scope}, or use a token made with it")

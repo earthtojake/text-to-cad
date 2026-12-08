@@ -402,9 +402,11 @@ where those files ship, so these scripts are what produces them.
 
 `deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted/aws`): `package` builds its API function's
 package (the service and the modules of cad it imports, compiled for the function's Python, a zip whose bytes are its
-contents'), `deploy --stage staging|production` makes or changes the stack `cad-fun-<stage>` from
-`apps/hosted/aws/template.yaml` (its `Origin` CloudFront's address unless `--origin` names one) and prints its
-addresses, `delete --stage staging` empties its bucket and deletes it; `secrets`, `token`, `session` and `seed`, run
+contents'), `image` builds the CAD functions' container image with docker (cad's wheel built around the native
+library by `release/wheel_contents.py`, then `apps/hosted/aws/Dockerfile`), `deploy --stage <stage>` makes or changes
+the stack `cad-fun-<stage>` from `apps/hosted/aws/template.yaml` (its `Origin` CloudFront's address unless `--origin`
+names one; with `--image`, the image built, pushed and its functions deployed) and prints its
+addresses, `delete --stage <stage>` empties its bucket and image repository and deletes it (never production); `secrets`, `token`, `session` and `seed`, run
 with boto3 (`uv run --no-project --with boto3 scripts/deploy/hosted_aws.py ...`), put sign-in's secrets in SSM from
 the environment (never printed), write a personal token of an email's account to a file, write a staging browser's
 session cookie to a file, and commit files as one document of an account through the service's storage. The AWS
