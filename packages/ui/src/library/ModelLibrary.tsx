@@ -54,15 +54,20 @@ const FORMATS: Readonly<Record<string, string>> = { step: "STEP", stp: "STEP", s
   dxf: "DXF", urdf: "URDF", kicad_pcb: "KiCad PCB", kicad_sch: "KiCad SCH" };
 /** The formats the viewer opens, under the welcome: names, not language. */
 const WELCOME_FORMATS = ["STEP", "STL", "3MF", "GLB", "DXF", "KiCad", "URDF"].join(" · ");
-const extensionOf = (path: string) => {
-  const name = path.split(/[\\/]/).pop() ?? "";
+/**
+ * A row's own file's name, what its format, its extension and its glyph are read from: its `name`, the file's name in
+ * every list (a hosted service's row's `path` is its document's link, which names no file), else its path's last part.
+ */
+export const fileNameOf = (item: { name?: string; path: string }) => item.name || (item.path.split(/[\\/]/).pop() ?? "");
+const extensionOf = (item: { name?: string; path: string }) => {
+  const name = fileNameOf(item);
   return name.includes(".") ? name.slice(name.lastIndexOf(".") + 1).toLowerCase() : "";
 };
 /**
  * Whether a row is a model: an `.xbf`, the engine's own document saved as a file (the same thing a model's page shows),
  * by its kind, else by its extension. Only its label: an xbf is a file, kept as one.
  */
-const isModel = (item: Pick<HomeRow, "kind" | "path">) => documentKind(item.kind) === "xbf" || extensionOf(item.path) === "xbf";
+const isModel = (item: Pick<HomeRow, "kind" | "path"> & { name?: string }) => documentKind(item.kind) === "xbf" || extensionOf(item) === "xbf";
 /**
  * What a model (`isModel`) is called, as desktop CAD calls its own documents: a `part` when its document holds one part
  * occurrence, an `assembly` when it holds more, and where the engine does not know how many (`parts`) its format, `xbf`
@@ -73,12 +78,12 @@ export interface ModelLabels { xbf: string; part: string; assembly: string }
  * What a card's badge and a row's Type say: a model's `labels` (`ModelLabels`), else a file's format ("STEP", "KiCad
  * PCB"); a file that is no document, its extension as its name writes it, upper case ("PDF", "PY"), and nothing with none.
  */
-export function formatLabel(item: Pick<HomeRow, "kind" | "path" | "parts">, labels: ModelLabels): string {
+export function formatLabel(item: Pick<HomeRow, "kind" | "path" | "parts"> & { name?: string }, labels: ModelLabels): string {
   if (isModel(item)) {
     const parts = item.parts;
     return typeof parts !== "number" || !Number.isInteger(parts) || parts < 1 ? labels.xbf : parts === 1 ? labels.part : labels.assembly;
   }
-  const extension = extensionOf(item.path);
+  const extension = extensionOf(item);
   return FORMATS[extension] ?? extension.toUpperCase();
 }
 
@@ -182,7 +187,7 @@ function Picture({ item, label, load, opening = false, badge = null, row = false
   }, [item.path, item.picture, item.gone, load]);
   return <span className={cn(row ? ROW_PICTURE_CLASS : cn(PICTURE_CLASS, "w-full border-b border-border"), "group-data-missing/entry:opacity-50")} data-library-picture="" ref={element}>
     {image ? <img src={image} alt="" className={cn("absolute inset-0 size-full object-contain", row && "p-0.5")} draggable={false} />
-      : <DocumentGlyph path={item.path} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} />}
+      : <DocumentGlyph path={fileNameOf(item)} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} />}
     {badge ? <Badge variant="secondary" className="absolute top-2 left-2 h-chip border-border font-medium" aria-hidden="true" data-library-format="">{badge}</Badge> : null}
     {opening ? <span className="absolute inset-0 grid place-items-center bg-background/50 text-foreground" data-library-opening="">
       <Spinner className="size-glyph" aria-label={t("home.openingAria", { name: label })} /></span> : null}
@@ -820,7 +825,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     const busy = opening === item.path;
     const body = <>
       {busy ? <Spinner className="size-glyph flex-none" aria-label={t("home.openingAria", { name: labelOf(item) })} />
-        : <span className="flex flex-none text-muted-foreground"><DocumentGlyph path={item.path} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} /></span>}
+        : <span className="flex flex-none text-muted-foreground"><DocumentGlyph path={fileNameOf(item)} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} /></span>}
       <span className="truncate font-medium text-foreground" data-library-label="">{labelOf(item)}</span>
     </>;
     return <li key={item.path} className={FILE_TILE_CLASS} data-opening={busy || undefined}>
