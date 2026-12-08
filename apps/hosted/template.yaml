@@ -1661,7 +1661,7 @@ Resources:
 
   # The viewer's built files (its scripts, its workers, its styles), named by their content: its workers are scripts
   # whose answer's policy is theirs, so it is the page's own (``cad_fun/page.py``) but for its inline scripts, which a
-  # worker has none of: its own origin, WebAssembly, and the bucket's links to a document's bytes.
+  # worker has none of: its own origin, WebAssembly (its mesh decoder), and the bucket's links to a document's bytes.
   ViewerAssetsHeaders:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Condition: HasCode
@@ -1751,16 +1751,6 @@ Resources:
         CacheBehaviors:
           # The viewer's built files, under their own policy (ViewerAssetsHeaders).
           - PathPattern: /assets/*
-            TargetOriginId: site
-            ViewerProtocolPolicy: redirect-to-https
-            Compress: true
-            AllowedMethods: [GET, HEAD]
-            CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6  # Managed-CachingOptimized
-            ResponseHeadersPolicyId: !Ref ViewerAssetsHeaders
-            FunctionAssociations:  # the one address (SiteRequest's canonical; its / alone is the landing page's)
-              - {EventType: viewer-request, FunctionARN: !GetAtt SiteRequest.FunctionMetadata.FunctionARN}
-          # The view core, where the viewer's build carries it: its worker and its WebAssembly, under the same policy.
-          - PathPattern: /libcad/*
             TargetOriginId: site
             ViewerProtocolPolicy: redirect-to-https
             Compress: true

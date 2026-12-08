@@ -272,7 +272,7 @@ class TemplateTest(unittest.TestCase):
         distribution = re.search(r"\n  Distribution:.*?\n  (?=\S)", self.template, re.S).group(0)
         behaviours = [each for each in re.split(r"\n          - PathPattern: ", distribution)[1:]]
         default = re.search(r"DefaultCacheBehavior:.*?CacheBehaviors:", distribution, re.S).group(0)
-        self.assertEqual(len(behaviours), 15)
+        self.assertEqual(len(behaviours), 14)
         for behaviour in [default, *behaviours]:
             with self.subTest(behaviour=behaviour.split("\n", 1)[0]):
                 function = re.search(r"FunctionARN: !GetAtt (\w+)\.FunctionMetadata", behaviour)
