@@ -29,6 +29,15 @@ export const GUIDE_PATH = "/site/connect.json";
 /** The service's mark, the logo its pages wear, and its icon (the static site's `brand/`). */
 export const SERVICE_MARK = "/brand/cadfun-mark-small.svg";
 export const SERVICE_ICON = "/brand/favicon.svg";
+/** Where a takedown is contested, and abuse reported by mail: the service's own address (the static site's rules). */
+export const CONTACT_ADDRESS = "contact@cad.fun";
+/** The report form (the service's `/report`, anyone's, no account needed). */
+export const REPORT_PATH = "/report";
+
+/** The report form's address for the document of `id`, its page's link filled in: `/report?link=<origin>/p/<id>`. */
+export function reportFor(id, origin = globalThis.location?.origin ?? "") {
+  return `${REPORT_PATH}?${new URLSearchParams({ link: `${origin}/p/${encodeURIComponent(id)}` })}`;
+}
 /** What a change sends, as the page's every change does. */
 const CHANGE = { "x-cad-viewer": "1" };
 

@@ -67,6 +67,7 @@ scripts/deploy/hosted_aws.py deploy --stage staging      # the stack cad-fun-sta
 scripts/deploy/hosted_aws.py image                       # the CAD functions' image, built here with docker
 scripts/deploy/hosted_aws.py deploy --stage staging --image   # the same, the image pushed and its functions deployed
 scripts/deploy/hosted_aws.py deploy --stage trial --sweep-grace 120   # a trial's sweep: unnamed bytes go at 2 minutes
+scripts/deploy/hosted_aws.py deploy --stage staging --reports-to ops@example.com   # where new reports are mailed (kept)
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
 CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
 $operator token --stage staging --email me@example.com --out tmp/token    # a personal token, written to the file
@@ -77,6 +78,18 @@ $operator seed --stage staging --account <account> --document <id> part.step    
 npm run build:web && npm run build -w @cad/mcp
 $operator site --stage staging                           # the static site built for the stage, put in its bucket
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack deleted
+```
+
+An operator's commands (reports, takedowns, suspensions, and the record of each), on credentials with the stack's
+`OperatorPolicy`, are in [ABUSE.md](../ABUSE.md):
+
+```bash
+$operator reports --stage staging [--show <report>]      # the newest reports, or one with its document's state
+$operator takedown --stage staging --document <id|link> --reason copyright [--report <report>]
+$operator restore --stage staging --document <id|link>
+$operator suspend --stage staging --account <account> --reason "Breaks the acceptable use rules"
+$operator unsuspend --stage staging --account <account>
+$operator actions --stage staging                        # who did what, and when
 ```
 
 The event socket is `wss://<Address's host>/api/events` (the bearer header from a program, `?token=<token>` or the

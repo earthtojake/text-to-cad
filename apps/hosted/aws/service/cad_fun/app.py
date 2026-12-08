@@ -41,7 +41,13 @@ something), and a document of another account is a 404, as one that is not there
 owner reads, ``OWNER_ONLY``), its files and its source, its thumbnail's answer; with no credential, or with another
 account's. Nothing else of its account answers a visitor: not the home, no other document, no change, no event socket.
 A document that is not shared, or whose account is suspended, is to a visitor as before: 401 with no credential, 404
-with another account's.
+with another account's. A document an operator took down is shared no more (``moderation.py``): its owner reads it as
+before, its row and its read saying so (``takenDown``: the reason and when), and sharing it, or a document with any of
+its files' bytes, is refused (403, ``code`` ``taken_down``).
+
+**Limits** (``limits.py``, where given): an account's requests counted a minute, here and at its MCP server; a
+visitor's of a shared document by their address; each past its limit answered 429 with ``Retry-After``. ``/report``
+(``reports.py``, where given) is answered before every other route: anyone's, with no credential.
 """
 
 from __future__ import annotations
@@ -65,7 +71,9 @@ from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
 
 from . import documents, event_socket, page, tasks
 from .auth.basics import origin_of
+from .limits import Limits
 from .mcp import McpServer
+from .moderation import Withheld
 from .preferences import Preferences
 from .storage import LINK_SECONDS, Conflict, Missing, Store, TooLarge
 from .views import Views
@@ -85,7 +93,7 @@ _DOCUMENT_HINT = ("a document's routes are GET and DELETE /api/documents/<id>, G
 # reads. Everything else answers a visitor as a document that is not shared.
 VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<id>"),
            ("GET", "/api/documents/<id>/file"), ("GET", "/api/documents/<id>/thumbnail"))
-OWNER_ONLY = ("location", "shared", "link")
+OWNER_ONLY = ("location", "shared", "link", "takenDown")
 _SHARE_SHAPE = "a share is {\"shared\": true or false}"
 # What this service does for who asks: the local service's keys (``docs/design/wire-format.md``), each said: none of a
 # computer's (a chooser, a file manager, the page's link, usage counted, projects, Open in), and its documents an
@@ -108,8 +116,11 @@ class HostedApp:
     """The route table (the module) over an account's documents (``store``), asking ``who`` who is asking."""
 
     def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None, views: Views | None = None,
-                 work: tasks.Tasks | None = None) -> None:
+                 work: tasks.Tasks | None = None, limits: Limits | None = None, reports: Any = None) -> None:
         self.store, self.who, self.facts, self.auth = store, who, facts, auth
+        self.limits, self.reports = limits, reports
+        if auth is not None and limits is not None:
+            auth.limits = limits
         # The task mechanism (``tasks.py``), where the deployment has the CAD functions: /api/tasks and the MCP
         # server's CAD tools are both its callers.
         self.tasks = work
@@ -121,10 +132,13 @@ class HostedApp:
         self.mcp = McpServer(self, views, secret=auth.origin_secret if auth is not None else None) \
             if views is not None else None
         if self.mcp is not None and auth is not None:
-            auth.serve_mcp = self.mcp.serve
+            auth.serve_mcp = self._metered(self.mcp.serve)
 
     def handle(self, request, response) -> None:
-        """Answer one request, exactly once: sign-in's routes first (``auth.routes.Auth``), then the table's."""
+        """Answer one request, exactly once: the report form first (``reports.py``), then sign-in's routes
+        (``auth.routes.Auth``), then the table's."""
+        if self.reports is not None and self.reports.answers(request, response):
+            return
         if self.auth is not None and self.auth.answers(request, response):
             return
         if request.method in CHANGING_METHODS and not request.header(POST_GUARD_HEADER):
@@ -193,9 +207,9 @@ class HostedApp:
         for a credential without that scope."""
         return self._checked(request, self.who.ask(request), scope)
 
-    @staticmethod
-    def _checked(request, asker: Asker | None, scope: str | None = None) -> Asker:
-        """``_asker``'s gates, of the asker found already."""
+    def _checked(self, request, asker: Asker | None, scope: str | None = None) -> Asker:
+        """``_asker``'s gates, of the asker found already, and the account's requests counted: 429 past its
+        limit."""
         if asker is None:
             raise ApiError(401, f"{request.path} is an account's: no credential came with the request",
                            "sign in to cad.fun first: cad login, or a token in CAD_TOKEN (Authorization: Bearer "
@@ -206,7 +220,27 @@ class HostedApp:
         if scope not in asker.scopes:
             raise ApiError(403, f"this needs the {scope} scope, which this credential does not carry",
                            f"sign in again asking for {scope}, or use a token made with it")
+        wait = self.limits.account(asker.account) if self.limits is not None else None
+        if wait is not None:
+            raise _too_many(wait, "this account")
         return asker
+
+    def _visited(self, request) -> None:
+        """A visitor's read of a shared document counted by their address: 429 past its limit."""
+        wait = self.limits.visitor(request) if self.limits is not None else None
+        if wait is not None:
+            raise _too_many(wait, "this address")
+
+    def _metered(self, serve):
+        """The MCP server's ``serve``, the account's calls counted with its other requests: 429 past the limit."""
+
+        def metered(request, response, asker, challenge) -> None:
+            wait = self.limits.account(asker.account) if self.limits is not None else None
+            if wait is not None:
+                return _too_many(wait, "this account").send(response)
+            serve(request, response, asker, challenge)
+
+        return metered
 
     def renewal(self, request, headers: dict[str, str], cookies: list[str]) -> str | None:
         """The cookie that renews the browser's session with this answer, where it was due (``auth``)."""
@@ -333,6 +367,7 @@ class HostedApp:
             self._checked(request, asker)
             return record, True
         if record is not None and record.get("shared") and not self._suspended(record["account"]):
+            self._visited(request)
             return record, False
         self._checked(request, asker)  # 401 for no one, 403 for a suspended account or a scope it lacks
         raise self._absent(ident)
@@ -369,6 +404,8 @@ class HostedApp:
                            code="conflict") from None
         except TooLarge as large:
             raise ApiError(413, str(large), "commit a smaller document") from None
+        except Withheld as withheld:
+            raise _withheld(withheld) from None
         send_json(response, 201 if record["created"] == record["updated"] else 200,
                   owned_read(record, origin_of(request)))
 
@@ -392,7 +429,10 @@ class HostedApp:
         record = self._mine(asker, ident)
         if bool(record.get("shared")) != payload["shared"]:
             places = ["recents", "starred"] if record.get("starred") else ["recents"]
-            record = self._changed(asker, ident, {"shared": payload["shared"]}, places)
+            try:
+                record = self._changed(asker, ident, {"shared": payload["shared"]}, places)
+            except Withheld as withheld:
+                raise _withheld(withheld) from None
         return owned_read(record, origin_of(request))
 
     def _file(self, request, response, ident: str) -> None:
@@ -447,6 +487,8 @@ class HostedApp:
         record = self.store.document(ident) if is_id(ident) else None
         mine = record is not None and asker is not None and record.get("account") == asker.account
         if mine or (record is not None and record.get("shared") and not self._suspended(record["account"])):
+            if not mine and self.limits is not None and self.limits.visitor(request) is not None:
+                return response.send_plain(429, "Too many requests from this address: wait a minute.")
             return self._page(request, response)
         page.nothing_here(response, f"{PAGE_PREFIX}{ident}", signed_in=asker is not None)
 
@@ -461,6 +503,15 @@ class HostedApp:
         served = built[:at] + _PAGE_BASE + built[at:]
         response.send_bytes(200, served, "text/html; charset=utf-8",
                             page.headers(served, origin_of(request), self.store.bucket_origin()))
+
+
+def _too_many(wait: int, who: str) -> ApiError:
+    return ApiError(429, f"too many requests from {who}: wait {wait} seconds", "slow down, then ask again",
+                    [("retry-after", str(wait))], code="rate_limited")
+
+
+def _withheld(withheld: Withheld) -> ApiError:
+    return ApiError(403, str(withheld), "keep it unshared, or write to contact@cad.fun", code="taken_down")
 
 
 def _entries(listed: Any) -> list[dict[str, Any]]:
@@ -486,19 +537,25 @@ def read(record: dict[str, Any]) -> dict[str, Any]:
 
 def owned_read(record: dict[str, Any], origin: str) -> dict[str, Any]:
     """The read its owner reads (``OWNER_ONLY`` beside ``read``): the account's name of it (``location``, null for one
-    it names none), whether it is ``shared`` and its ``link``, ``<origin>/p/<id>``."""
-    return {**read(record), "location": record.get("location"), "shared": bool(record.get("shared")),
-            "link": origin + document_page(record["id"])}
+    it names none), whether it is ``shared``, its ``link``, ``<origin>/p/<id>``, and where an operator took it down,
+    why and when (``takenDown``: ``{"reason", "at"}``)."""
+    answer = {**read(record), "location": record.get("location"), "shared": bool(record.get("shared")),
+              "link": origin + document_page(record["id"])}
+    if record.get("taken_down"):
+        answer["takenDown"] = record["taken_down"]
+    return answer
 
 
 def row(record: dict[str, Any], origin: str) -> dict[str, Any]:
     """A document's row of the home, the local row's keys: ``name`` its own file's, ``path`` its link, no project,
     never a folder or gone, its own file's ``version`` and ``size``, ``updated`` when it last changed; no picture or
     count of its parts yet. Beside them, the account's name of it (``location``: ``parts/arm.xbf``, its folder what
-    comes before the last ``/``; null for a document it names none) and whether it is ``shared``."""
+    comes before the last ``/``; null for a document it names none), whether it is ``shared``, and where an operator took
+    it down, why and when (``takenDown``)."""
     own = record["files"][0]
     return {"id": record["id"], "kind": record["kind"], "name": record["name"],
             "path": origin + document_page(record["id"]), "project": None, "folder": False, "gone": False,
             "version": own["version"], "size": own["size"], "updated": record["updated"], "opened": None,
             "starred": bool(record.get("starred")), "picture": None, "parts": None,
-            "location": record.get("location"), "shared": bool(record.get("shared"))}
+            "location": record.get("location"), "shared": bool(record.get("shared")),
+            **({"takenDown": record["taken_down"]} if record.get("taken_down") else {})}

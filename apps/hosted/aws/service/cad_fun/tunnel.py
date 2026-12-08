@@ -189,6 +189,7 @@ class Tunnel:
         else:
             app = copy.copy(self.app)
             app.who = _As(asker)
+            app.limits = None  # counted once, as the MCP call it rides in
             app.inline = lambda answer, account, listed: self._bytes(
                 answer, blob_key(account, listed["version"]), content_type_for_path(listed["name"]), request,
                 listed["version"])

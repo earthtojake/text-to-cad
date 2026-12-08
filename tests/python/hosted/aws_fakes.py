@@ -19,6 +19,8 @@ For the event socket: a table's stream (``FakeDynamoDB.stream``: the records a f
 each write's new image), DynamoDB's ``batch_get_item``, and ``FakeSockets``, the WebSocket API's management client
 (``post_to_connection``, ``delete_connection``), which keeps what each open connection was told.
 
+For moderation: the moderation table, and SNS's ``publish`` (``FakeSns``), which keeps each message.
+
 For the sweeper: each object's ``LastModified`` (by the clock given) and a listing's ``StartAfter``; DynamoDB's
 ``batch_write_item``, a query's pages as small as a test asks (``page_items``), and its refusal of a name or value no
 expression uses; and ``FakeLambda``, which keeps each function called without waiting for it.
@@ -36,8 +38,8 @@ import time
 from typing import Any
 from urllib.parse import parse_qs, quote, urlparse
 
-__all__ = ["ClientError", "FakeDynamoDB", "FakeHttp", "FakeLambda", "FakeS3", "FakeSes", "FakeSockets", "FakeSsm",
-           "MESSAGE_BYTES", "TABLES"]
+__all__ = ["ClientError", "FakeDynamoDB", "FakeHttp", "FakeLambda", "FakeS3", "FakeSes", "FakeSns", "FakeSockets",
+           "FakeSsm", "MESSAGE_BYTES", "TABLES"]
 
 # The stack's tables (apps/hosted/aws/template.yaml): each one's key, and its indexes' keys.
 TABLES = {
@@ -51,6 +53,7 @@ TABLES = {
     "oauth": {"key": ("pk", "sk")},
     "connections": {"key": ("connection", None), "indexes": {"account": ("account", None)}},
     "views": {"key": ("account", "key")},
+    "moderation": {"key": ("pk", "sk")},
 }
 # How many items this stand-in reads in one ``batch_get_item``: fewer than it is asked for at once, so the rest come
 # back to be asked again, as DynamoDB gives back what did not fit its answer.
@@ -540,6 +543,21 @@ class FakeSes:
     def send_email(self, **mail: Any) -> dict[str, Any]:
         self.sent.append(mail)
         return {"MessageId": f"m{len(self.sent)}"}
+
+
+class FakeSns:
+    """SNS's ``publish``: each message kept (``sent``), to a topic a test names; ``fails`` refuses them all."""
+
+    def __init__(self) -> None:
+        self.sent: list[dict[str, Any]] = []
+        self.fails = False
+
+    def publish(self, *, TopicArn: str, Message: str, Subject: str | None = None) -> dict[str, Any]:
+        if self.fails:
+            raise ClientError("InternalError", "the topic refused the message")
+        assert len(Message.encode()) <= 256 * 1024 and (Subject is None or len(Subject) <= 100), "SNS refuses it"
+        self.sent.append({"topic": TopicArn, "subject": Subject, "message": Message})
+        return {"MessageId": str(len(self.sent))}
 
 
 class FakeHttp:
