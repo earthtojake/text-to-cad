@@ -31,7 +31,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
 
-__all__ = ["DRAWN", "PAGE_DRAWN", "SETTLE", "SIZE", "Pictures", "count", "draw"]
+__all__ = ["DRAWN", "PAGE_DRAWN", "SETTLE", "SIZE", "Pictures", "asked", "count", "draw", "occurrences", "taken"]
 
 #: The picture's size in pixels: the home card's 3:2 (``@cad/ui``'s library), twice what a wide screen draws.
 SIZE = (480, 320)
@@ -45,20 +45,30 @@ SETTLE = 2.0
 RECORDS = 256
 
 
-def draw(path: Path, kind: str) -> bytes | None:
-    """The picture of the file at ``path`` (of ``kind``) as it is now, drawn by its reader or a process of its own
-    (``making.ask``): its PNG's bytes, or None where it was not drawn."""
+def asked(kind: str) -> dict[str, Any]:
+    """What a reader is asked for the picture of a file of ``kind`` (its ``snapshot``): the one still, ``SIZE``, the
+    model on nothing, a drawing on its paper. Whoever draws a document's picture asks this."""
     from cad._engine.snapshot import Still
 
-    from . import making
+    return {"op": "snapshot", "stills": [Still(size=SIZE, transparent=kind != "dxf").as_json()]}
 
-    still = Still(size=SIZE, transparent=kind != "dxf")
-    answer, data = making.ask(path, {"op": "snapshot", "stills": [still.as_json()]}, lambda _frame: None)
+
+def taken(answer: dict[str, Any], data: bytes) -> bytes | None:
+    """The picture in a reader's answer to ``asked`` and the bytes after it: its PNG's bytes, or None where the
+    answer holds none."""
     done = answer.get("done")
     if not isinstance(done, dict) or not done.get("lengths"):
         return None
     png = data[:int(done["lengths"][0])]
     return png if png.startswith(b"\x89PNG") else None
+
+
+def draw(path: Path, kind: str) -> bytes | None:
+    """The picture of the file at ``path`` (of ``kind``) as it is now, drawn by its reader or a process of its own
+    (``making.ask``): its PNG's bytes, or None where it was not drawn."""
+    from . import making
+
+    return taken(*making.ask(path, asked(kind), lambda _frame: None))
 
 
 class Pictures:
@@ -122,17 +132,24 @@ class Pictures:
             self._told()
 
 
+def occurrences(structure: bytes | None) -> int | None:
+    """How many part occurrences a kernel document's ``structure`` holds (its ``instances``), the bytes its reader
+    made for a page; None where they say none."""
+    try:
+        instances = json.loads(structure or b"null").get("instances")
+    except (ValueError, AttributeError):
+        return None
+    return len(instances) if isinstance(instances, list) else None
+
+
 def count(notes: Any, ident: str, path: str, version: str, structure: bytes | None) -> bool:
     """The count of part occurrences of document ``ident`` (its file at ``path``) at ``version`` kept in its note
     (``library.Notes.count``) from ``structure``, the bytes of its structure at that version as its reader made it
-    (its ``instances``), where the note holds none of that version. Whether one was kept."""
+    (``occurrences``), where the note holds none of that version. Whether one was kept."""
     if structure is None or "parts" in notes.read(ident, version):
         return False
-    try:
-        instances = json.loads(structure).get("instances")
-    except (ValueError, AttributeError):
+    found = occurrences(structure)
+    if found is None:
         return False
-    if not isinstance(instances, list):
-        return False
-    notes.count(path, len(instances), version)
+    notes.count(path, found, version)
     return True
