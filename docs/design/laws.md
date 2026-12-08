@@ -80,10 +80,11 @@ imports use (worked out without running it, from the library's table of integrat
 `cad._internal.integrations`; a script's header that names `cad[...]` chooses them), and the packages
 the program names itself -- its script's inline metadata (a `# /// script` block's `dependencies`),
 `cad run --with`, or its uv project's. A header or project never pins the library to another release:
-the device decides it. A person who runs models with a Python of their own gives it the library at the
-installation's release (`cad requirement build123d` prints it: `cad[build123d]==<release>`): a script run
-with that Python is built by a worker of that Python, the environment's own packages importable
-there. The library's layer over that kernel -- the
+the device decides it. A person who runs models with a Python of their own installs the library there,
+of any release from 0.12 (`cad requirement build123d` prints the installation's: `cad[build123d]==<release>`):
+a script run with that Python is built by a worker of that Python and of that library's release, the
+environment's own packages importable there, and the installation's commands and viewer read what it writes,
+list its worker and stop it, with no comparison of the two releases (**Running a model**, *A Python of its own*). The library's layer over that kernel -- the
 model API and the engine's `kernel/` (the memo and element naming) -- is the
 build123d integration: a
 third-party technology and the application layer over it are an integration, named for the

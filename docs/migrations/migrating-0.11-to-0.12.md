@@ -95,20 +95,21 @@ own process: it asks the running viewer to build, and joins whichever one answer
 than start its own. So once a 0.12 viewer runs on the computer, every run of the script stops at its first model:
 
 ```
-cad: this cad (0.12.0) builds in the script's own process, and reads a document in the command that asks; the cad that asked ('build') is an earlier release: update its cad pin to the requirement `cad requirement` prints, then run it again
+cad: this cad (0.12.0) builds in the script's own process, and reads a document in the command that asks; the cad that asked ('build') is an earlier release, which builds in the viewer: update its cad to 0.12 or later (`cad requirement` prints this cad's requirement), then run it again
 ```
 
 With no viewer running it stops too, with 0.11's ``cad: the cad server is not running: run `cad server start` ``,
-and the viewer that command starts now is 0.12's. Raise the pin to the release the computer runs:
+and the viewer that command starts now is 0.12's. Raise the pin to 0.12 or later, which builds in the script's own
+process whatever release the computer runs; `cad requirement` prints the computer's:
 
 ```bash
 cad requirement build123d    # cad[build123d]==0.12.0; plain `cad requirement` prints cad==0.12.0
 ```
 
 Put that requirement where the project names cad (its `pyproject.toml`, a requirements file, a script's header),
-then sync the environment (`uv sync`, or `pip install -r requirements.txt`). Pin it with `==`, as printed: `cad run`
-runs a project whose lock or header pins cad to the computer's release, and refuses any other pin of cad in one
-line naming that release.
+then sync the environment (`uv sync`, or `pip install -r requirements.txt`). To build it with `cad build` or `cad
+run` too, pin it with `==`, as printed: they make the environment of a project whose lock or header pins cad to the
+computer's release, and refuse any other pin of cad in one line naming that release.
 
 ## A document's reader (tier 1)
 

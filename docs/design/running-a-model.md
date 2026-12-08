@@ -308,8 +308,26 @@ none, is built there to hand its shape over. `cad.save(shape, ...)` writes its `
 A script's builds are its own worker's, of its own release: a worker is keyed by the script, its Python, that
 Python's environment and the library's release (`workers.key`), so another release meets another worker and no
 build meets another release (**A script's worker**). An earlier release's library that asks the viewer service to
-build is refused in one line naming this release and `cad requirement`, which prints the pin to update to
-(`service.EARLIER`). What is left of
+build (0.11 and before) is refused in one line saying to update it to 0.12 or later (`service.EARLIER`).
+
+**A Python of its own, any release.** A script run with a Python of its own builds with the library installed
+there, whatever release that is and whatever release the device's `cad` runs: nothing compares the two, and
+nothing tells a person to match them. The two meet in three places, each keyed by what decides it, never by
+the release. The `.xbf` its build writes is read by the device's commands, viewer and readers by its format
+alone (`xbf/10`, `previous.FORMAT`; `xbf/9` read too, an older one refused in one line, a newer one refused saying
+to update cad: `document.unsupported`, libcad's `refuse_other_format`). Its worker and the readers its build hands
+on to are entries of the one record every release finds (`places.engine_dir`, `record.json`'s `cad worker/1`,
+its `release` among the rest), so `cad status` lists them with their release, `cad stop` ends them by the process
+each records, and the viewer asks a worker of either release for its parameter rows and a preview over the same
+door (`live.LiveModels.ask`: the `parameters` and `preview` requests), a request it does not know answered
+`failed`, which the page takes as none. The parts it meshes are kept on disk under a folder named only by what
+decides a mesh's bytes (`mesh_format.meshed_by`: the mesher, the mesh's format, the mesher's number, OCCT's
+release, the tessellation) and the structures likewise (`structured_by`), never cad's release, so either side
+reads what the other kept wherever those agree. What is not checked: that a worker of another release answers
+those two requests in the shape this release reads (no protocol number is recorded beside its release), so a
+release that changes their answers changes what a page of an earlier viewer shows.
+
+What is left of
 **the worker contract** (`cad._engine.contract`) is the measuring side a kept check is served by
 (`contract.measuring`, `contract.measures_for`, **The kept results**); its order-time refusal and notice
 (`contract.refusal`, `contract.notice`, `contract.interpreter`) have no caller in cad. A script in the base names no
