@@ -29,6 +29,12 @@ import { sayUnreachable, UnreachableLine } from '../file-viewer/unreachable.jsx'
 import { NotLiveMark } from '../file-viewer/navigation/NotLiveMark.jsx';
 import { DropdownMenuItem } from '../primitives/dropdown-menu.jsx';
 
+/**
+ * The kinds whose home picture the page makes and sends (`Workspace.keepPicture`): a board and a schematic, which the
+ * page's own reader draws. The engine draws every other kind's itself, and refuses the page's.
+ */
+const PAGE_PICTURED: ReadonlySet<string> = new Set(['kicad_pcb', 'kicad_sch']);
+
 /** One folder of a project, as one word. */
 const folderKey = (project: string, path: string) => JSON.stringify([project, path]);
 
@@ -163,19 +169,21 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   // The names the view knows of documents it opened from a row (a card, a search's row): the navbar's until it is read.
   const names = useRef(new Map<string, string>());
   const name = shownDocument?.name || names.current.get(file) || '';
-  // Its version now, and its own file's, as they move while it is shown (`watch`): what its picture is taken of, and
-  // the version of its file the picture is kept by (the one its home row carries).
+  // Of a board or a schematic, which the page's own reader draws, its version now, and its own file's, as they move
+  // while it is shown (`watch`): what the page's picture of it is taken of, and the version of its file the picture
+  // is kept by (the one its home row carries). Every other kind's picture is the engine's, which draws it.
+  const pictured = shownDocument && PAGE_PICTURED.has(shownDocument.kind) ? shownDocument : null;
   const [version, setVersion] = useState<{ id: string; version: string; file: string } | null>(null);
   useEffect(() => {
-    if (!shownDocument) return undefined;
-    setVersion({ id: shownDocument.id, version: shownDocument.version, file: shownDocument.files[0]?.version ?? '' });
-    return shownDocument.watch?.(change => {
-      if (change.type === 'version') setVersion({ id: shownDocument.id, version: change.version, file: change.files?.[0]?.version ?? '' });
+    if (!pictured) return undefined;
+    setVersion({ id: pictured.id, version: pictured.version, file: pictured.files[0]?.version ?? '' });
+    return pictured.watch?.(change => {
+      if (change.type === 'version') setVersion({ id: pictured.id, version: change.version, file: change.files?.[0]?.version ?? '' });
     });
-  }, [shownDocument]);
-  const now = shownDocument && version?.id === shownDocument.id ? version : null;
-  const shownVersion = now ? now.version : shownDocument?.version ?? '';
-  const shownFileVersion = now ? now.file : shownDocument?.files[0]?.version ?? '';
+  }, [pictured]);
+  const now = pictured && version?.id === pictured.id ? version : null;
+  const shownVersion = now ? now.version : pictured?.version ?? '';
+  const shownFileVersion = now ? now.file : pictured?.files[0]?.version ?? '';
 
   // Only the file on screen keeps its view in the tab (`tab-store`): leaving a file -- for another file, or for the
   // home -- sets its view aside for the page, and showing it again in the same page gives it back, as a reload of the
@@ -186,6 +194,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
 
   // What is on screen, said to the host once it is read: a document joins the home's Recents (counted where usage is).
   // Once each time a document is shown: its read again (a folder imported over it, the view reloaded) is no new showing.
+  // Its count of parts is the engine's, and so is its picture but of a kind the page's own reader draws.
   const told = useRef<string | null>(null);
   useEffect(() => {
     if (!shownDocument) { if (!file) told.current = null; return; }
@@ -194,11 +203,11 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     latest.current.onShown?.({ document: shownDocument });
     if (workspace) void workspace.opened(shownDocument.id).catch(() => {});
   }, [shownDocument, file, workspace]);
-  // ... and its picture, once it has settled, at each version drawn: kept by the version of its own file, and only
-  // where what was drawn is what is shown.
-  useModelThumbnail(live, workspace && shownDocument ? shownPath : null, shownVersion,
-    (png, drawn) => (workspace && shownDocument && drawn === shownVersion && shownFileVersion
-      ? workspace.keepPicture(shownDocument.id, png, shownFileVersion) : Promise.resolve()));
+  // ... and a board's or a schematic's picture, once it has settled, at each version drawn: kept by the version of its
+  // own file, and only where what was drawn is what is shown.
+  useModelThumbnail(live, workspace && pictured ? shownPath : null, shownVersion,
+    (png, drawn) => (workspace && pictured && drawn === shownVersion && shownFileVersion
+      ? workspace.keepPicture(pictured.id, png, shownFileVersion) : Promise.resolve()));
   // Something on screen to say What's new over: the home, or a file's view once its renderer is up (past the loading
   // page), never a file that would not open.
   const viewing = useSyncExternalStore(live.subscribe, live.current, live.current);

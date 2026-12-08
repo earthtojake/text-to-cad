@@ -152,6 +152,8 @@ class Auth:
             return True
         if methods is None:
             return False
+        # An app's description is read for this request's caller only within its address's count (``limits``).
+        self.provider.may_fetch = None if self.limits is None else (lambda: self.limits.fetch(request) is None)
         self._guarded(response, lambda: self._route(request, response, methods))
         return True
 
@@ -241,6 +243,8 @@ class Auth:
         """``POST /oauth/token``: the device grant here; every other the authorization server's, a refresh watched for
         reuse. A refresh token that worked once and is refused now was rotated away: whoever holds it is not the
         client that rotated it, or that client lost a pair it was given. Either way its grant ends."""
+        if self._too_many_tokens(request, response):
+            return
         form = dict(reversed(form_pairs(request.body())))  # the first of a name, as URLSearchParams.get reads it
         site = self.site(request)
         if form.get("grant_type") == DEVICE_GRANT:
@@ -263,8 +267,18 @@ class Auth:
 
     def revoke(self, request: Any, response: Any) -> None:
         """``POST /oauth/revoke``: RFC 7009's revocation, which the token endpoint answers."""
+        if self._too_many_tokens(request, response):
+            return
         site = self.site(request)
         self._oauth(request, response, lambda: self.provider.token(site, request))
+
+    def _too_many_tokens(self, request: Any, response: Any) -> bool:
+        """Whether ``request``'s address is past its token requests a minute (``limits``): answered 429 where it is."""
+        wait = self.limits.token(request) if self.limits is not None else None
+        if wait is not None:
+            refuse(response, "rate_limited", "Too many token requests from here: wait a minute.", {},
+                   cors(request, [*_NO_CACHE, ("retry-after", str(wait))]))
+        return wait is not None
 
     def register(self, request: Any, response: Any) -> None:
         """``POST /oauth/register``: RFC 7591's registration; 429 past an address's registrations an hour."""
@@ -282,13 +296,19 @@ class Auth:
         return request.path + (f"?{query}" if query else "")
 
     def authorize(self, request: Any, response: Any) -> None:
-        """``GET /oauth/authorize``: an app asks to act for the person; signed in, they are asked whether it may."""
+        """``GET /oauth/authorize``: an app asks to act for the person; signed in, they are asked whether it may. 429
+        past the address's authorizations a minute. A request that cannot go on is answered here, never by a redirect
+        to the app: the person has not seen the question yet, and any app registers its own redirect, so a redirect
+        from this address would lead anywhere (RFC 9700's open redirector). Only the person's answer (``consent``)
+        goes back to the app."""
+        wait = self.limits.authorization(request) if self.limits is not None else None
+        if wait is not None:
+            return pages.consent_failed(response, "Too many requests from here: wait a minute.", 429,
+                                        [("retry-after", str(wait))])
         site = self.site(request)
         try:
             asked = self.provider.parse(site, request.query)
         except AuthorizationError as error:
-            if error.redirect_to:
-                return redirect(response, error.redirect_to)
             return pages.consent_failed(response, error.description)
         except CimdError:
             return pages.consent_failed(response, "This app could not be verified: its description could not be read.")
@@ -374,7 +394,8 @@ class Auth:
         if not found:
             return pages.device_page(response, refusal=_UNKNOWN_CODE, status=404)
         allowed = given.get("decision") == "allow"
-        self.devices.answer(found[0], found[1], session[0] if allowed else None)
+        if not self.devices.answer(found[0], found[1], session[0] if allowed else None):
+            return pages.device_page(response, refusal=_UNKNOWN_CODE, status=404)  # answered already, elsewhere
         pages.device_done(response, allowed)
 
     # --- the account ---------------------------------------------------------------------------------------------

@@ -65,7 +65,6 @@ export function fakeWorkspace({ read = async (place: string) => homeRead(place),
     star: async (id: string, on: boolean) => { changed.push(['star', id, on]); return star ? star(id, on) : rowOf(id, { starred: on }); },
     opened: async (id: string) => { changed.push(['opened', id]); return rowOf(id, {}); },
     keepPicture: async (id: string, _png: Blob, version: string) => { changed.push(['picture', id, version]); return rowOf(id, {}); },
-    count: async (id: string, parts: number, version: string) => { changed.push(['count', id, parts, version]); return rowOf(id, {}); },
     projects: {
       add: async (folder: string) => { changed.push(['add', folder]); const name = folder.split('/').pop() ?? folder;
         return add ? add(folder) : { project: { id: `project-${name}`, name, root: folder, created: null, opened: null, missing: false }, made: true }; },

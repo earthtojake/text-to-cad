@@ -158,8 +158,9 @@ test("a model's preview is one guarded POST of the values and the page's token, 
   const [method, path, body, guard] = asked.at(-1);
   assert.deepEqual([method, path, Object.keys(body), body.values, guard], ['POST', `/api/documents/${ID}/preview`, ['values', 'page'], { wall: 3 }, '1']);
   assert.match(body.page, /^page-[A-Za-z0-9_-]+$/);
-  assert.deepEqual([shown.document.id, shown.document.version, shown.document.watch, shown.document.parameters, shown.document.exports],
-    [held, 'p-1', undefined, undefined, undefined], 'a preview never changes, and has no preview or export of its own');
+  assert.deepEqual([shown.document.id, shown.document.version, shown.document.watch, shown.document.parameters],
+    [held, 'p-1', undefined, undefined], 'a preview never changes, and has no preview of its own');
+  assert.equal(typeof shown.document.exports?.create, 'function', "its downloads are the engine's, as a document's are");
   assert.deepEqual([...await shown.document.read('bracket.xbf')], [9]);
   assert.equal(asked.at(-1)[1], `/api/documents/${encodeURIComponent(held)}/file?name=bracket.xbf`, 'its file read as a document\'s, by its own id');
   // The document's own values let the page's previews go; one a newer request replaced is said so.
@@ -294,7 +295,7 @@ test('the read kept is ONE: the next keep replaces it, an open of another docume
   assert.equal(asked.length, 8);
 });
 
-test("a kernel document carries the host's store of what pages draw of it, of its version where the store makes them; a preview and any other kind carry none", async () => {
+test("a kernel document carries the host's store of what pages draw of it, of its version where the store makes them, a preview's too; any other kind carries none", async () => {
   const derived = { name: 'disk', read: async () => [] };
   const held = `${ID}~preview-0123456789abcdef`;
   const reads = {
@@ -314,7 +315,7 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board derives nothing with the view core');
   const { document: preview } = await model.parameters.preview({ wall: 3 });
   assert.equal(preview.id, held);
-  assert.equal('derived' in preview, false, "a preview's pieces are this page's alone, and go with it");
+  assert.equal(preview.derived, derived, "a preview's pieces are the engine's to make, as a document's are");
   // A host that gives none: the page derives what it draws.
   assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID), false);
   // A store that makes what it lacks is asked of the document's version: the one its file is at.

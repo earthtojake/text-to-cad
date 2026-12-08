@@ -86,12 +86,12 @@ class Caller:
 _CALLER: contextvars.ContextVar[Caller | None] = contextvars.ContextVar("cad_caller", default=None)
 
 POST_GUARD_HEADER = "x-cad-viewer"
-# A thumbnail travels as base64 in the change's JSON: 512 KiB of PNG, and room for the rest, an earlier
-# release's page's second picture included (its dark theme's, which is not read).
+# A change to what the home shows is a small JSON body, but a board's or a schematic's picture, which travels as
+# base64 in it: 512 KiB of PNG, and room for the rest, an earlier release's page's second picture included (its dark
+# theme's, which is not read).
 _LIBRARY_BODY_LIMIT = 1536 * 1024
 # The changes a page makes to what the home shows (``POST /api/home``), each with what it takes beside its id.
-_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "version"),
-                 "count": ("parts", "version")}
+_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "version")}
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
@@ -512,6 +512,10 @@ class CadApp:
         self._derived_store = None
         # What is made of a document where that store holds none (``making.Maker``), once a read asks for it.
         self._maker = None
+        # Whether the home's pictures of the documents pages show are drawn here (``pictures.Pictures``, made once
+        # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
+        self.draws_pictures = False
+        self._pictures = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -1001,7 +1005,7 @@ class CadApp:
     def _document_routes(self, request, response, rest) -> None:
         """``/api/documents``: a document's read (``read_document``), one of its files' bytes (``file``), its
         picture, an export of it and a preview of it at other values of its parameters. A preview
-        (``<id>~preview-<token>``) is a document of its own id, read and sent by the same two routes."""
+        (``<id>~preview-<token>``) is a document of its own id, read, sent and exported by the same routes."""
         if not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200,
                                                                     self.read_document(path=request.query.get("path")))})
@@ -1010,18 +1014,21 @@ class CadApp:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.read_document(ident))})
         if tail == ["file"]:
             return self._methods(request, {"GET": lambda: self._document_file(request, response, ident)})
+        if tail == ["export"]:
+            return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
         if PREVIEW_MARK not in ident:
             if tail == ["thumbnail"]:
                 return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
             if tail == ["preview"]:
                 return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
-            if tail == ["export"]:
-                return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
         """The file and kind of document ``ident`` while its file is there; 404 for an id that names nothing, with the
-        ``path`` of the file it was where this viewer service knows it, so a page says that file is gone."""
+        ``path`` of the file it was where this viewer service knows it, so a page says that file is gone. A preview's
+        is the ``.xbf`` it is written to while it is held (``_preview_file``)."""
+        if PREVIEW_MARK in str(ident):
+            return self._preview_file(ident), XBF
         path = self._file_of(ident) if is_id(ident) else None
         kind = file_kind(path) if path is not None else None
         if path is None or kind is None:
@@ -1090,37 +1097,25 @@ class CadApp:
 
     def _preview_read(self, ident) -> dict:
         """A preview's read (``<id>~preview-<token>``): a document of its own id, one file -- its document's as the
-        worker that built it serialised it, named as its document's file -- that no export, no picture and no
-        listing names; 404 once it is let go."""
-        from .document_files import together
+        worker that built it serialised it, written where the viewer keeps it while it is held and named as its
+        document's file (``live.Previews``) -- that no picture and no listing names; 404 once it is let go."""
+        from .document_files import entries
 
-        base = ident.split("~", 1)[0]
-        path = self._file_of(base) if is_id(base) else None
-        if path is None or file_kind(path) != XBF:
-            raise ApiError(404, f"no preview {ident}", "preview the values again")
-        data, version = self._preview_source(ident)
-        name = node_basename(path)
-        return {"id": ident, "kind": XBF, "name": name, "version": together([(name, path, version)]),
-                "files": [{"name": name, "size": len(data), "version": version}]}
+        path, kind = self._document_path(ident)
+        found = self._listing(ident, path, kind)
+        return {"id": ident, "kind": kind, "name": node_basename(path), "version": found.version,
+                "files": entries(found)}
 
     def _document_file(self, request, response, ident) -> None:
         """``GET /api/documents/<id>/file?name=<name>``: one file of the document by the name its read lists, its
         version in ``x-cad-version`` (``VERSION_HEADER``), a range answered as every file is (``Response``), its
-        ``etag`` naming the bytes themselves (``response.file_etag``; a preview's, its token). A name the listing does
-        not hold now is a 404: the path opened is the listing's own. A file this account may not read is a 403
-        (``code`` ``unreadable``)."""
+        ``etag`` naming the bytes themselves (``response.file_etag``). A name the listing does not hold now is a 404:
+        the path opened is the listing's own. A file this account may not read is a 403 (``code`` ``unreadable``)."""
         from .document_files import file_of
 
         name = request.query.get("name")
         if not name:
             raise ValueError("a document's file is named by the name its read lists: ?name=<name>")
-        if PREVIEW_MARK in ident:
-            read = self._preview_read(ident)
-            if name != read["name"]:
-                raise ApiError(404, f"{name} is no file of {ident}", "read the files its read lists")
-            data, version = self._preview_source(ident)
-            return response.send_bytes(200, data, "application/octet-stream", (*RAW_FILE_HEADERS, (VERSION_HEADER, version)),
-                                       etag=f'"{version}"')
         path, kind = self._document_path(ident)
         where = file_of(self._listing(ident, path, kind), name)
         try:
@@ -1129,6 +1124,8 @@ class CadApp:
             found = None
         if found is None or not stat.S_ISREG(found.st_mode):
             raise ApiError(404, f"{name} is no file of document {ident} now", "read the files its read lists")
+        if os.path.normcase(os.path.abspath(where)) == os.path.normcase(os.path.abspath(path)):
+            self._shown(ident, path, kind, stamp(found))  # a page reads the document's own file: it shows it
         try:
             response.stream_file(where, found, content_type_for_path(where), RAW_FILE_HEADERS, version_of=stamp)
         except PermissionError as error:
@@ -1172,7 +1169,8 @@ class CadApp:
         ``threemf``, ``glb`` and ``xbf``; of a mesh file the other two mesh kinds), the bytes ``cad export`` writes,
         of the ``version`` of its file the page holds (``x-cad-version`` says it), sent as any file is (a range at a
         time where the page asks so) and named to be saved (``content-disposition``). Made by the document's reader
-        and kept (``exporting``); the viewer's own process reads no document. Asked with the header alone, as a
+        and kept (``exporting``; a preview's, of the file it is written to, kept beside it and gone with it); the
+        viewer's own process reads no document. Asked with the header alone, as a
         change is, though it changes nothing a page reads: a page of another site cannot have this computer write a
         model as a file. A format the kind is not exported as is a 400; a file in another version now a 409
         (``code`` ``moved``, the ``version`` it is in); an export its reader refuses a 422."""
@@ -1197,7 +1195,9 @@ class CadApp:
                     raise exporting.Moved(stamp(found))
                 return response.stream_file(path, found, exporting.TYPES[format], (*RAW_FILE_HEADERS, *named),
                                             version_of=stamp)
-            kept, data = exporting.export(ident, Path(path), format, version)
+            # A preview's are kept beside the file it is written to, and go with it.
+            kept, data = exporting.export(ident, Path(path), format, version,
+                                          Path(path).parent / exporting.EXPORTS if PREVIEW_MARK in ident else None)
         except exporting.Moved as moved:
             raise ApiError(409, f"{node_basename(path)} changed: it is no longer the version asked of",
                            "export it again from the version on screen", code="moved", version=moved.version) from None
@@ -1274,8 +1274,32 @@ class CadApp:
             except making.Unmade as unmade:
                 raise ApiError(422, unmade.error, unmade.hint) from None
             if pieces or not coming or time.monotonic() >= until:
+                if pieces and kind in ("structure", "drawing") and current is not None and version == current:
+                    self._shown(ident, path, doc_kind, current, store.get(kind, idents[0]) if kind == "structure" else None)
                 return body
             self._maker.wait(until)
+
+    def _shown(self, ident, path, kind, version=None, structure=None) -> None:
+        """A page shows document ``ident`` (its file at ``path``, of ``kind``) at ``version`` (its file's now, by
+        default): its picture asked for (``pictures.Pictures``, where this application draws them), and, with ``structure`` (the bytes of the structure
+        its reader made of that version), its count of part occurrences kept (``pictures.count``) -- each once a
+        version, in the cache's note of the file. A preview is none of it: it is no file of the home's."""
+        from cad._state.folder import file_version
+
+        from . import pictures
+
+        if PREVIEW_MARK in str(ident):
+            return
+        version = version or file_version(path)
+        if version is None:
+            return
+        if structure is not None:
+            pictures.count(self.notes, ident, path, version, structure)
+        if not self.draws_pictures:
+            return
+        if self._pictures is None:
+            self._pictures = pictures.Pictures(self.notes, self.watcher.refresh_home)
+        self._pictures.want(ident, path, kind, version)
 
     # --- the event socket: /api/events ---------------------------------------------------
 
@@ -1456,13 +1480,15 @@ class CadApp:
     def _change_home(self, request) -> dict:
         """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
-        entry, made where it had none, and counted), ``picture`` (``png``) and ``count`` (``parts``), each with the
-        ``version`` of the file it was read at (its state token, its bytes' ``x-cad-version``) and kept only while the
-        file is that version. A file that is gone is unstarred all the same. Every page's socket says each place as it
-        is now, at once."""
-        from cad._state.library import reaching
+        entry, made where it had none, and counted, and its picture asked for: ``_shown``), and ``picture`` (``png``,
+        with the ``version`` of the file it was drawn at: its state token, its bytes' ``x-cad-version``; kept only while
+        the file is that version) of a kind the page's own reader draws (``pictures.PAGE_DRAWN``), a 400 of any other,
+        whose picture the viewer draws itself. A file that is gone is unstarred all the same. Every page's socket says
+        each place as it is now, at once."""
         from cad._state.folder import file_version
+        from cad._state.library import reaching
 
+        from . import pictures
         from .home import picture_png, present, row_of
 
         self._limit(request, _LIBRARY_BODY_LIMIT)
@@ -1481,27 +1507,24 @@ class CadApp:
             named = path or self._named(ident)
             raise ApiError(404, f"no document {ident} is here", "open the file from where it is now",
                            **({"path": to_posix_path(named)} if named else {}))
-        version = payload.get("version")
-        if "version" in _HOME_ACTIONS[action]:
-            if not isinstance(version, str) or not version:
-                raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
-            version = version.strip('"')
         if action == "star":
             self.library.pin(path, True)
         elif action == "unstar":
             self.library.pin(path, False)
         elif action == "picture":
+            kind = file_kind(path)
+            if kind not in pictures.PAGE_DRAWN:
+                raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
+                               "send the picture of a board or a schematic alone: the page's own reader draws those")
+            version = payload.get("version")
+            if not isinstance(version, str) or not version:
+                raise ValueError("a picture takes the version of the file it was drawn at: its x-cad-version")
             png = picture_png(payload.get("png"))
-            if version == file_version(path):  # a picture of other bytes than the file's now is none of it
-                self.notes.picture(path, png, version)
-        elif action == "count":
-            parts = payload.get("parts")
-            if type(parts) is not int or parts < 0:
-                raise ValueError("a count's parts is a whole number")
-            if version == file_version(path):  # a count of other bytes than the file's now is no note of it
-                self.notes.count(path, parts, version)
+            if version.strip('"') == file_version(path):  # a picture of other bytes than the file's now is none of it
+                self.notes.picture(path, png, version.strip('"'))
         else:
             self.library.opened(path, reached=self._reached_by.get(ident))
+            self._shown(ident, path, file_kind(path))
             if self.analytics is not None:
                 from cad._viewer.live import LIVE
 
@@ -1516,14 +1539,18 @@ class CadApp:
 
     # --- a model's preview -----------------------------------------------------------------
 
-    def _preview_source(self, ident) -> tuple[bytes, str]:
-        """A preview's bytes and version: the engine's (``serve.Server.preview_source``); 404 for one it let go."""
+    def _preview_file(self, ident) -> str:
+        """The ``.xbf`` a preview is written to: the engine's (``serve.Server.preview_file``); 404 for one it let go,
+        or whose file is gone."""
         try:
-            return self.server.preview_source(ident)
+            path = self.server.preview_file(ident)
         except ValueError as error:
             if type(error).__name__ != "NotHeld":  # the engine's, for a preview it does not hold
                 raise
             raise ApiError(404, str(error), "preview the values again") from None
+        if not os.path.isfile(path):
+            raise ApiError(404, f"no preview {ident} is here", "preview the values again")
+        return path
 
     def preview_parameters(self, ident, values, page) -> dict:
         """A model's preview (``_preview_document``): the engine's own (``serve.Server.preview_parameters``); none where
@@ -1786,7 +1813,7 @@ class CadApp:
         path = self._file_of(ident) if is_id(ident) else None
         png = self.notes.png(ident, file_version(path)) if path is not None else None
         if png is None:
-            raise ApiError(404, f"no picture of {ident}", "a document's picture is taken when its page shows it")
+            raise ApiError(404, f"no picture of {ident}", "a document's picture is drawn when a page shows it")
         response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
 
     def _handle_pick(self, request, response):

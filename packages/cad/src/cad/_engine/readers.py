@@ -36,7 +36,7 @@ from cad._state import places
 from cad._engine import record
 
 __all__ = ["OPT_OUT", "DOCUMENTS", "ask", "begin", "draw", "export", "here", "interpreter", "kernel", "key", "last_reason",
-           "given_up", "listed", "reach", "retire_all", "stop_all"]
+           "given_up", "listed", "reach", "retire", "retire_all", "stop_all"]
 
 # ``CAD_READER=0`` reads every document in the asking process, with no reader.
 OPT_OUT = "CAD_READER"
@@ -332,6 +332,15 @@ def listed() -> list[dict[str, Any]]:
                       "version": seen.state.get("version"), "parts": seen.state.get("parts"),
                       "requests": seen.state.get("requests")})
     return found
+
+
+def retire(path: str | os.PathLike) -> bool:
+    """``path``'s reader asked to retire (``workers.retire``), where one is alive: a file nobody reads again (a
+    preview's, let go). Whether one answered."""
+    from cad._engine.workers import retire as retire_one
+
+    python, prefix, _env = interpreter()
+    return retire_one(record.entry(key(path, python, prefix), record.READERS))
 
 
 def retire_all() -> list[str]:

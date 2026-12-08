@@ -548,6 +548,13 @@ class TabServerTest(_Session):
         # The model on screen joins the library this server lists on the home (each path in this
         # platform's spelling), and is counted once, here.
         read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]
+        # Its picture is the engine's, drawn as a page shows it (here a stand-in for the stills: ``pictures.draw``).
+        from cad._viewer.pictures import Pictures
+
+        app = self.server.tunnel.app
+        drawn = b"\x89PNG\r\n\x1a\n" + bytes(64)
+        app.draws_pictures = True
+        app._pictures = Pictures(app.notes, app.watcher.refresh_home, lambda _path, _kind: drawn, settle=0)
         with mock.patch.object(self.server.analytics, "opened") as counted:
             status, opened = self.http("POST", "/api/home", {"action": "opened", "id": read["id"]})
         self.assertEqual((status, opened["row"]["path"]), (200, self.bracket.replace(os.sep, "/")))
@@ -556,10 +563,13 @@ class TabServerTest(_Session):
         home = self.call("cad_home")
         self.assertEqual([row["path"] for row in home["_meta"]["dev.texttocad/home"]["rows"]], [self.bracket.replace(os.sep, "/")])
         self.assertNotIn(Path(self.bracket).name, json.dumps({key: value for key, value in home.items() if key != "_meta"}))
-        # Its picture, kept at the version read and read again by its document's id.
-        png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode("ascii")
-        row = self.http("POST", "/api/home", {"action": "picture", "id": read["id"], "png": png, "version": read["files"][0]["version"]})[1]["row"]
-        self.assertEqual(self.http("GET", f"/api/documents/{read['id']}/thumbnail?v={row['picture']}"), (200, base64.b64decode(png)))
+        # Its picture, drawn of the version opened and read by its document's id, as the home's card reads it.
+        for _ in range(200):
+            status, png = self.http("GET", f"/api/documents/{read['id']}/thumbnail")
+            if status == 200:
+                break
+            time.sleep(0.05)
+        self.assertEqual((status, png), (200, drawn))
         # The home's Open, and the person's answer on the app menu's Share anonymous usage data: the CAD app's own.
         with mock.patch.object(FilePicker, "choose", return_value=self.loose):
             self.assertEqual(self.http("POST", "/api/local/pick", {}), (200, {"path": self.loose.replace(os.sep, "/")}))
@@ -1386,8 +1396,8 @@ class TunnelBoundTest(_Session):
         self.assertEqual((reply["status"], size < 1024), (502, True))
 
     def test_a_body_held_in_memory_read_in_parts_is_one_body(self) -> None:
-        # A preview's .xbf, which the engine holds in memory: read a range at a time, each range of the body it holds,
-        # every part named by that one body.
+        # A body the engine holds in memory: read a range at a time, each range of the body it holds, every part named
+        # by that one body.
         body = os.urandom(2 * MAX_REPLY_BYTES + 11)
         asked = []
 

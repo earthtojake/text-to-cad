@@ -8,9 +8,11 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import re
 import unittest
 from typing import Any
+from unittest import mock
 
 from tests.python.hosted.aws_fakes import MESSAGE_BYTES, ClientError, FakeSockets
 from tests.python.hosted.aws_service import FACTS, VOUCH, Service, payload
@@ -202,6 +204,18 @@ class HandshakeTest(unittest.TestCase):
         self.assertEqual(service.connect(direct=True)[1]["statusCode"], 403)  # before who is asking
         self.assertEqual(service.api.open, set())
 
+    def test_production_admits_no_handshake_without_its_origin_secret(self) -> None:
+        # A stage that keeps none admits a handshake from anywhere, but production's fails closed: 503 to every one.
+        service = Sockets()
+        service.app.auth.origin_secret = lambda: ""
+        token = service.token("alice")
+        self.assertEqual(service.connect(token=token, direct=True)[1]["statusCode"], 200)
+        with mock.patch.dict(os.environ, {"STAGE": "production"}), contextlib.redirect_stderr(io.StringIO()):
+            for direct in (True, False):
+                with self.subTest(direct=direct):
+                    self.assertEqual(service.connect(token=token, direct=direct)[1]["statusCode"], 503)
+        self.assertEqual(len(service.api.open), 1)
+
     def test_the_events_function_reads_the_origin_secret_alone_and_may_count_what_it_admits(self) -> None:
         # Its environment names the one parameter, not sign-in's path: the handshake's gate has the secret to hold
         # it to, and nothing else of the stage's secrets is the function's.
@@ -229,6 +243,7 @@ class HandshakeTest(unittest.TestCase):
         function = re.search(r"\n  Events:\n.*?\n  (?=\S)", template, re.S).group(0)
         self.assertIn("ORIGIN_SECRET_PARAMETER: !Sub /cad-fun/${Stage}/origin-secret", function)
         self.assertNotIn("SECRETS_PATH", function)
+        self.assertIn("STAGE: !Ref Stage", function)  # production's handshakes fail closed without the secret
         role = re.search(r"\n  EventsRole:\n.*?\n  (?=\S)", template, re.S).group(0)
         self.assertEqual(re.findall(r"ssm:\w+", role), ["ssm:GetParameter"])
         self.assertRegex(role, r"Action: ssm:GetParameter\n\s+Resource: .*"

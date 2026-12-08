@@ -8,8 +8,8 @@ code, imported, and only what the backend is differs. The routes built:
 * ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's five keys, each
   false, as no computer of the asker's is here;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows; ``POST /api/home``:
-  a change to what it shows (``star``, ``unstar``; ``opened``, ``picture`` and ``count`` checked and kept nowhere yet),
-  answered ``{"row"}``, as the local service answers it;
+  a change to what it shows (``star``, ``unstar``; ``opened`` and ``picture`` checked and kept nowhere yet), answered
+  ``{"row"}``, as the local service answers it;
 * ``GET`` and ``PUT /api/settings``: the account's settings, the local wire (``preferences.py``);
 * ``POST /api/uploads``: links to PUT the bytes of files the account does not hold yet (``documents.py``);
 * ``POST /api/documents``: a commit, the next version of the account's document of a name, or a new one
@@ -70,6 +70,8 @@ from cad._viewer.response import VERSION_HEADER
 
 from cad._viewer.home import picture_png
 from cad._viewer.http_app import _HOME_ACTIONS, _LIBRARY_BODY_LIMIT
+from cad._viewer.kinds import file_kind
+from cad._viewer.pictures import PAGE_DRAWN
 
 from . import documents, event_socket, page, pieces, tasks
 from .auth.basics import origin_of
@@ -77,7 +79,7 @@ from .limits import Limits
 from .mcp import McpServer
 from .moderation import Withheld
 from .preferences import Preferences
-from .storage import LINK_SECONDS, Conflict, Missing, Store, TooLarge
+from .storage import LINK_SECONDS, Conflict, Missing, OverBudget, Store, TooLarge
 from .views import Views
 from .who import Asker, Who
 
@@ -302,8 +304,9 @@ class HostedApp:
     def home_change(self, request) -> dict[str, Any]:
         """``POST /api/home``: a change to what the home shows, of a document by its id, the local wire
         (``_HOME_ACTIONS``), answered ``{"row"}``: ``star`` and ``unstar`` kept (a change in the account's feed, which
-        the home's places hear), ``opened``, ``picture`` (``png``) and ``count`` (``parts``) checked as the local
-        service checks them and kept nowhere yet (the hosted home has no pictures or counts of parts)."""
+        the home's places hear), ``opened`` and ``picture`` (``png``, of a kind the page's own reader draws: a 400 of
+        any other, as the local service answers) checked as the local service checks them and kept nowhere yet (the
+        hosted home has no pictures)."""
         asker = self._asker(request)
         payload = documents.body(request, _LIBRARY_BODY_LIMIT)
         if type(payload) is not dict or payload.get("action") not in _HOME_ACTIONS:
@@ -320,11 +323,11 @@ class HostedApp:
             if not isinstance(version, str) or not version:
                 raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
         if action == "picture":
+            kind = file_kind(record["name"])
+            if kind not in PAGE_DRAWN:
+                raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
+                               "send the picture of a board or a schematic alone: the page's own reader draws those")
             picture_png(payload.get("png"))
-        elif action == "count":
-            parts = payload.get("parts")
-            if type(parts) is not int or parts < 0:
-                raise ValueError("a count's parts is a whole number")
         elif action in ("star", "unstar") and bool(record.get("starred")) != (action == "star"):
             record = self._changed(asker, ident, {"starred": action == "star"}, ["recents", "starred"])
         return {"row": row(record, origin_of(request))}
@@ -379,11 +382,17 @@ class HostedApp:
         if record is not None and asker is not None and record.get("account") == asker.account:
             self._checked(request, asker)
             return record, True
-        if record is not None and record.get("shared") and not self._suspended(record["account"]):
+        if record is not None and self._open_to_all(record):
             self._visited(request)
             return record, False
         self._checked(request, asker)  # 401 for no one, 403 for a suspended account or a scope it lacks
         raise self._absent(ident)
+
+    def _open_to_all(self, record: dict[str, Any]) -> bool:
+        """Whether anyone may read ``record`` (a visitor's every path: the routes, the page, a source an agent or a
+        task names): it is shared, not taken down (whatever ``shared`` says: a takedown ends the share, and a
+        record that says both is refused), and its account is not suspended."""
+        return bool(record.get("shared")) and not record.get("taken_down") and not self._suspended(record["account"])
 
     def _suspended(self, account: str) -> bool:
         """Whether the account's shared documents are refused their visitors: it is suspended, gone, or being
@@ -415,6 +424,9 @@ class HostedApp:
         except Conflict as conflict:
             raise ApiError(409, str(conflict), "read the document again and commit onto its version",
                            code="conflict") from None
+        except OverBudget as over:
+            raise ApiError(413, str(over), "delete documents the account no longer needs, then commit it again") \
+                from None
         except TooLarge as large:
             raise ApiError(413, str(large), "commit a smaller document") from None
         except Withheld as withheld:
@@ -491,7 +503,7 @@ class HostedApp:
         asker = self.who.ask(request)
         record = self.store.document(ident) if is_id(ident) else None
         mine = record is not None and asker is not None and record.get("account") == asker.account
-        if mine or (record is not None and record.get("shared") and not self._suspended(record["account"])):
+        if mine or (record is not None and self._open_to_all(record)):
             if not mine and self.limits is not None and self.limits.visitor(request) is not None:
                 return response.send_plain(429, "Too many requests from this address: wait a minute.")
             return self._page(request, response)

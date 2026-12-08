@@ -53,18 +53,12 @@ const partsProgress = onProgress => ({ phase, done, total }) => {
 export const releaseXbf = ({ scene, document }) => { scene.dispose(); document.release(); };
 
 /**
- * What the page does as a kernel document goes on screen (`useDocument`'s `adopt`): its home row says how many part
- * occurrences it holds, of the bytes the page read and drew, by the version of the document's own file they are
- * (the engine reads no file to count it, and keeps the count only while its file is that version); and the reader of
- * the document failing later (a pick it trapped on) is said (`fail`), until a Retry. A page with no engine (a share's,
- * files in hand) has no workspace, and no home to tell.
- * @param {{ workspace: import("@cad/core/client").Workspace | null }} options
+ * What the page does as a kernel document goes on screen (`useDocument`'s `adopt`): the reader of the document failing
+ * later (a pick it trapped on) is said (`fail`), until a Retry. Its home row's count of part occurrences is the
+ * engine's, counted from the structure it serves the page.
  */
-export function adoptXbf({ workspace }) {
-  return ({ document }, cad, { fail }) => {
-    if (workspace) void workspace.count(cad.id, document.structure.instances.length, document.source.fileVersion).catch(() => {});
-    return document.onCoreFailure?.(fail);
-  };
+export function adoptXbf() {
+  return ({ document }, _cad, { fail }) => document.onCoreFailure?.(fail);
 }
 
 /**

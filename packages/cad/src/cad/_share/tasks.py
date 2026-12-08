@@ -245,10 +245,12 @@ def fetch(file: dict[str, Any], target: Path) -> Path:
         raise sharing.Damaged(f"{file.get('name')} arrived as {len(data)} bytes; the task says {size}")
     target = Path(target)
     target.parent.mkdir(parents=True, exist_ok=True)
+    from cad._internal.atomic_replace import replace_atomic
+
     staged = target.with_name(f".{target.name}.{os.getpid()}.part")
     try:
         staged.write_bytes(data)
-        os.replace(staged, target)
+        replace_atomic(staged, target)
     finally:
         staged.unlink(missing_ok=True)
     return target

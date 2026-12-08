@@ -167,6 +167,18 @@ class ReadTest(Drawn):
         pieces._INDEXES.clear()
         self.assertEqual(self.read("mesh", [mesh("part-b")], document), [b"mesh of part-b" + MODEL[:8]])
 
+    def test_what_is_made_of_a_document_is_not_counted_among_the_accounts_documents(self) -> None:
+        # The account's budget is of its documents (Store.commit): the pieces a page draws are the service's own.
+        document = self.commit("bracket.step", MODEL)
+        self.assertEqual(self.make(), 2)
+        self.assertNotEqual(self.read("structure", [self.structure(document)], document), [LATER])
+        kept = [key for bucket, key in self.service.s3.objects if key.startswith(f"accounts/{self.alice}/derived/")]
+        self.assertEqual(len(kept), 4, kept)  # the two packs and their indexes
+        self.assertEqual(int(self.service.store._account(self.alice).get("stored") or 0), len(MODEL))
+        # And a commit that fits is not refused for what was made of the last.
+        self.service.store.account_bytes = 2 * len(MODEL) + 1
+        self.commit("second.step", MODEL + b" ")
+
     def test_a_read_is_asked_and_refused_as_a_computers_viewer_refuses_it(self) -> None:
         document = self.commit("bracket.step", MODEL)
         self.make()

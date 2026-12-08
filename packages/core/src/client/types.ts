@@ -446,14 +446,14 @@ export interface Workspace {
   picture(row: Pick<HomeRow, 'id' | 'picture'>, options?: CadRequestOptions): Promise<string | null>;
   /** `POST /api/home`: each answers the document's row as it is now. */
   star(id: string, on: boolean): Promise<HomeRow>;
+  /** A page opened the document: it joins Recents, and the engine draws its picture and counts its parts (its row's `picture`, `parts`). */
   opened(id: string): Promise<HomeRow>;
   /**
-   * A picture of the document as the page drew it, kept only while the document's own file is `version`: its file's
+   * A picture of a board or a schematic as the page drew it (the page's own reader draws those; the engine draws
+   * every other kind's, and refuses this for it), kept only while the document's own file is `version`: its file's
    * version (`files[0].version`, the token its home row's `version` carries), never the document's.
    */
   keepPicture(id: string, png: Blob, version: string): Promise<HomeRow>;
-  /** How many part occurrences the page read in the document while its own file was `version`, kept likewise. */
-  count(id: string, parts: number, version: string): Promise<HomeRow>;
   readonly projects: {
     /** A folder opened as a project: the project, and whether it was made now (false: it was one, or is inside the one answered). */
     add(folder: string): Promise<{ project: HomeProject; made: boolean }>;

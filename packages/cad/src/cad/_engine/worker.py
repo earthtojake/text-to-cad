@@ -31,8 +31,11 @@ what the worker set for itself. A run is the script in its caller's environment,
 A ``{"op": "preview", "document", "values"}`` request asks for one model of the script at other values of its
 declared parameters, which a page is trying (``previewing``, ``build.preview``): checked against the parameters
 the last build recorded for that document, built in this worker's memo, in the working folder and environment of
-that build, and answered ``{"done": ...}`` with its document as an ``.xbf``'s bytes after the line, which the page
-reads -- never kept, never written, never said as a build's progress (no page but the one that asked sees it).
+that build, and answered ``{"done": ...}`` with its document as an ``.xbf``'s bytes after the line, which the
+viewer writes to a file of its own for the page -- never kept here, never written to the model's files, never said
+as a build's progress (no page but the one that asked sees it) -- and that document's structure after them, the mesh
+of each part it made new written first where the viewer's store answers a page (``giving.previewed``), so the page's
+first reads of it find them kept.
 Values that change nothing are answered with no preview (``"preview": null``); a refusal (``ParameterRefused``,
 or ``busy`` while a build runs or waits) is answered ``{"failed", "code", "hint"}``.
 
@@ -618,6 +621,23 @@ def idle_seconds(variable: str = IDLE_VARIABLE, default: float = IDLE_SECONDS) -
     except ValueError:
         value = float("nan")
     return value if value >= 0 else default
+
+
+def _previewed(answer: dict[str, Any], payload: bytes,
+               described: tuple[bytes, list[str]]) -> tuple[dict[str, Any], bytes]:
+    """A preview's answer with what a page reads of it made first (``giving.previewed``): the meshes of the parts it
+    made new written where the viewer's store answers a page, and its structure sent after the ``.xbf``
+    (``pieces``: its size and how many meshes were written; ``timings``' ``pieces``: how long that took). Where that
+    fails, the answer as it was: a page's reads make what it lacks."""
+    from cad._engine import document, giving
+
+    clock = time.perf_counter()
+    try:
+        structure, meshed = giving.previewed(described[0], described[1], document.fresh())
+    except Exception:  # noqa: BLE001 - nothing kept: a page's reads make it
+        return answer, payload
+    timings = {**(answer.get("timings") or {}), "pieces": round(time.perf_counter() - clock, 4)}
+    return {**answer, "timings": timings, "pieces": {"structure": len(structure), "meshed": meshed}}, payload + structure
 
 
 class _Job:
@@ -1216,10 +1236,13 @@ class Serving:
             cwd = last.get("cwd")
             os.chdir(cwd or self.home)
             asked = {each["name"]: value for each, value in found}
+            described: list[tuple[bytes, list[str]]] = []
             answer, payload = engine_build.preview(Path(str(found[0][0]["file"])), str(row["name"]), asked,
                                                    cwd=Path(cwd) if cwd else None, digest=found[0][0].get("digest"),
                                                    argv=last.get("argv") or [str(found[0][0]["file"])],
-                                                   umask=last.get("umask"))
+                                                   umask=last.get("umask"), described=described)
+            if answer.get("ok") and described:
+                answer, payload = _previewed(answer, payload, described[0])
             send({"done": {**answer, "values": asked, "generation": row["generation"]}}, payload)
         except ParameterRefused as refused:
             send({"failed": str(refused), "code": refused.code, "hint": refused.hint,

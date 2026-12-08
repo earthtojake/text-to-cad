@@ -283,19 +283,25 @@ class TheChanges(HomeTestCase):
         version = stamp(path.stat())
         self.assertTrue(self.change("star", path)["row"]["starred"])
         self.assertFalse(self.change("unstar", path)["row"]["starred"])
-        self.assertEqual(self.change("count", path, parts=3, version=version)["row"]["parts"], 3)
-        self.assertEqual(self.change("count", path, parts=9, version="0-0-0-0")["row"]["parts"], 3,
-                         "a count of other bytes than the file's now is kept of none")
-        self.assertIsNone(self.change("picture", path, png=PNG, version="0-0-0-0")["row"]["picture"])
-        pictured = self.change("picture", path, png=PNG, version=f'"{version}"')["row"]  # its etag, quoted, as well
-        self.assertIsNotNone(pictured["picture"])
+        # The engine's count and picture of the file (``pictures.py``, as it serves a page the document), each of the
+        # file's version now: its row says them, a picture by a token its address carries.
+        notes = self.fixture.app.notes
+        notes.count(str(path), 9, "0-0-0-0")
+        notes.picture(str(path), base64.b64decode(PNG), "0-0-0-0")
+        self.assertEqual([self.change("star", path)["row"][key] for key in ("parts", "picture")], [None, None],
+                         "a count and a picture of other bytes than the file's now are none of it")
+        notes.count(str(path), 3, version)
+        notes.picture(str(path), base64.b64decode(PNG), version)
+        pictured = self.change("unstar", path)["row"]
+        self.assertEqual(pictured["parts"], 3)
         self.assertEqual(self.picture(pictured), base64.b64decode(PNG))
-        # The same picture again, as a page sends one each time it shows the file, is no news; another one is kept.
+        # The same picture again is no news; another one is kept.
         written = library_module.notes_written()
-        self.assertEqual(self.change("picture", path, png=PNG, version=version)["row"], pictured)
-        self.assertEqual(library_module.notes_written(), written)
+        notes.picture(str(path), base64.b64decode(PNG), version)
+        self.assertEqual((self.change("unstar", path)["row"], library_module.notes_written()), (pictured, written))
         other = base64.b64decode(PNG) + b"another"
-        again = self.change("picture", path, png=base64.b64encode(other).decode("ascii"), version=version)["row"]
+        notes.picture(str(path), other, version)
+        again = self.change("unstar", path)["row"]
         self.assertEqual((self.picture(again), library_module.notes_written()), (other, written + 1))
         opened = self.change("opened", path)["row"]
         self.assertIsNotNone(opened["opened"])
@@ -304,14 +310,42 @@ class TheChanges(HomeTestCase):
         self.assertEqual([row["name"] for row in self.read("recents")["rows"]], ["model.xbf"])
         self.assertTrue(path.is_file())
 
+    def test_a_board_s_and_a_schematic_s_picture_are_the_page_s_and_a_model_s_is_the_engine_s(self) -> None:
+        # One maker per kind: the page's own reader draws a board and a schematic, so the page pictures them.
+        for name in ("board.kicad_pcb", "sheet.kicad_sch"):
+            with self.subTest(name=name):
+                path = self.work / name
+                version = stamp(path.stat())
+                self.assertIsNone(self.change("picture", path, png=PNG, version="0-0-0-0")["row"]["picture"],
+                                  "a picture of other bytes than the file's now is kept of none")
+                pictured = self.change("picture", path, png=PNG, version=f'"{version}"')["row"]  # its etag, quoted
+                self.assertEqual(self.picture(pictured), base64.b64decode(PNG))
+                # The same picture again, as a page sends one each time it shows the file, is no news.
+                written = library_module.notes_written()
+                self.assertEqual(self.change("picture", path, png=PNG, version=version)["row"], pictured)
+                self.assertEqual(library_module.notes_written(), written)
+        # The engine draws every kind it reads itself, and refuses the page's picture of one, saying so.
+        for name in ("model.xbf", "part.step", "mesh.stl", "drawing.dxf", "arm.urdf"):
+            with self.subTest(name=name):
+                path = self.work / name
+                got, answer = self.fixture.request("POST", "/api/home", {
+                    "action": "picture", "id": file_id(path), "png": PNG, "version": stamp(path.stat())})
+                self.assertEqual(got, 400)
+                self.assertIn("the viewer draws the picture of a", answer["error"])
+                self.assertIn("board or a schematic", answer["hint"])
+                self.assertIsNone(self.change("unstar", path)["row"]["picture"])
+
     def test_a_change_it_cannot_make_is_refused(self) -> None:
         path = self.work / "part.step"
         for body, status in (({"action": "pin", "id": file_id(path)}, 400), ({"action": "star"}, 400),
                              ({"action": "star", "id": slashed(path)}, 400),
                              ({"action": "star", "id": file_id(path), "png": PNG}, 400),
-                             ({"action": "count", "id": file_id(path), "parts": 1}, 400),
-                             ({"action": "count", "id": file_id(path), "parts": -1, "version": "v"}, 400),
-                             ({"action": "picture", "id": file_id(path), "png": "not a png", "version": "v"}, 400),
+                             # A page counts nothing, and pictures a model of none: the engine does both.
+                             ({"action": "count", "id": file_id(path), "parts": 1, "version": "v"}, 400),
+                             ({"action": "picture", "id": file_id(path), "png": PNG, "version": "v"}, 400),
+                             ({"action": "picture", "id": file_id(self.work / "board.kicad_pcb"), "png": "not a png",
+                               "version": "v"}, 400),
+                             ({"action": "picture", "id": file_id(self.work / "board.kicad_pcb"), "png": PNG}, 400),
                              ({"action": "star", "id": file_id(self.work / "none.step")}, 404),
                              ({"action": "opened", "id": file_id(self.work / "notes.txt")}, 404)):
             with self.subTest(body=body):

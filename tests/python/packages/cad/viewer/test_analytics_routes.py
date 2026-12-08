@@ -29,8 +29,8 @@ STL = b"solid t\nendsolid t\n"
 
 class _ClientThatLeft:
     """A connection whose page cancelled its fetch: its request arrived, and its ``fails_at``-th write
-    onto the socket (the first is the status line and headers) finds it gone, as Windows says it
-    (WinError 10053, a ``ConnectionAbortedError``)."""
+    onto the socket (the first is the status line and headers, and a small answer's body with them) finds it
+    gone, as Windows says it (WinError 10053, a ``ConnectionAbortedError``)."""
 
     def __init__(self, request: bytes, fails_at: int = 1) -> None:
         self._request = io.BytesIO(request)
@@ -201,13 +201,15 @@ class ViewerAnalyticsTest(unittest.TestCase):
     def test_a_page_that_leaves_mid_answer_is_no_crash_and_a_route_that_breaks_still_is(self) -> None:
         self.request("PUT", "/api/settings", {"telemetry": {"share": True}})
         handler_class = handler_module.make_handler_class(self.app)
-        for path, fails_at in (("/api/server", 1), ("/api/server", 2), ("/api/documents?path=/x.stl", 1)):
+        # A small answer is one write, its headers and body together: a page that leaves after the first has it all.
+        for path, fails_at, writes in (("/api/server", 1, 1), ("/api/server", 2, 1),
+                                       ("/api/documents?path=/x.stl", 1, 1)):
             with self.subTest(path=path, fails_at=fails_at), \
                     mock.patch.object(type(self.app), "read_document", side_effect=KeyError("secret")):
                 client = _ClientThatLeft(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode(), fails_at)
                 handler_class(client, ("127.0.0.1", 50000), None)  # the server's own path: raises nothing
                 # The answer stopped where the page left: the broken route's 400 is not tried after it.
-                self.assertEqual(client.writes, fails_at)
+                self.assertEqual(client.writes, writes)
         self.assertTrue(self.app.analytics.flush())
         crashes = [(event["where"], event["type"]) for event in self.sent[-1]["events"] if event["name"] == "exception"]
         self.assertEqual(crashes, [("route", "KeyError")], "the route's own mistake, once; never the page leaving")

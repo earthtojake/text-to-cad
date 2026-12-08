@@ -142,8 +142,7 @@ function XbfSurface({ view, data }) {
   // no longer there has the host reopen it, once (the file viewer then says what became of its file).
   const { client } = document;
   const read = useMemo(() => xbfReader(client.viewCore()), [client]);
-  const workspace = useContext(WorkspaceContext);
-  const adopt = useMemo(() => adoptXbf({ workspace }), [workspace]);
+  const adopt = useMemo(() => adoptXbf(), []);
   const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseXbf, adopt,
     preview: parameterPreview, opening: openingProgress(view.file.path), onGone: view.reload });
   const resource = useDocumentResource(view.file, loaded.version);

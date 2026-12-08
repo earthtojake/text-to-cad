@@ -25,8 +25,9 @@ it ``lacking`` of the version (a reader just started holds nothing, and reads th
 the description with the parts it lacks, each in libcad's canonical form (``cad._libcad.canonical``: the reader keeps
 it with no second read), in ``take``, or first in ``parts`` frames of ``PARTS_BYTES`` or ``PARTS_COUNT`` parts at most
 where they do not fit. A reader that holds the version, or lacks a part this build did not make (one dropped since,
-on both sides), is handed nothing more: it reads its file. Nothing waits on the hand-off; a worker that goes
-(``stop``) drops what was to come.
+on both sides), is handed nothing more: it reads its file. Nothing waits on the hand-off but a profiled build, which
+starts once the one in hand has ended (``_Newest``, ``profiling``); a worker that goes (``stop``) drops what was to
+come.
 
 **What a page reads of it** (``write``, ``Writer``): once a version is handed (whatever came of it), a second thread
 of the worker's own (``cad-pieces``), at the lowest priority the system gives a thread and paused while a build or a
@@ -38,6 +39,12 @@ asks for it by (``xbf:<the file's state>:<its stem>``) under what decides its by
 the structure it wrote of the file's version before removed. Nothing is written of a file no longer in the state the
 build left it in. A newer version of the file stops it between two parts, the parts it had yet to mesh carried to that
 version.
+
+**Of a preview** (``previewed``): a preview is handed to no reader, and nothing waits for the worker to be idle. Before
+its answer is sent, the worker writes the mesh of each part the preview gave libcad first where none is kept, on
+threads, and makes its structure of the description, which goes back with the ``.xbf``: the viewer keeps it under the
+name of the file it writes the preview to (``structure_name``), so a page's first read of either finds it kept and its
+reader reads nothing.
 
 **The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
 builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a fresh
@@ -54,13 +61,14 @@ import os
 import sys
 import threading
 import time
+import traceback
 from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_pieces", "promised", "rows", "structure_id",
-           "structure_name", "write"]
+__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_pieces", "previewed", "promised", "rows",
+           "structure_id", "structure_name", "write"]
 
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
@@ -271,19 +279,8 @@ def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None
 
     did: dict[str, Any] = {"meshed": 0, "structure": None, "whole": False}
     parts = Parts()
-    # From the other end of the document than a reader's threads take its parts, so the two mesh one part twice the
-    # least.
-    for key in [key for key in reversed(row.keys) if key in row.fresh]:
-        if not go_on():
-            return did
-        data = cad._libcad.canonical(row.fresh.pop(key))
-        if parts.has(key):
-            continue
-        with cad._libcad.open_shape(data) as part:
-            mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
-        if parts.put(key, mesh, unmeshed):
-            did["meshed"] += 1
-    if not go_on():
+    did["meshed"], gone_on = _meshed(row.keys, row.fresh, parts, go_on)
+    if not gone_on or not go_on():
         return did
 
     def current() -> bool:
@@ -305,24 +302,80 @@ def write(row: Row, go_on: Callable[[], bool] = lambda: True, before: str | None
     return did
 
 
+def _mesh_one(key: str, data: bytes, parts: Any) -> bool:
+    """The part ``key`` written as ``data`` (the bytes it was given to libcad in) meshed into ``parts`` where no mesh of
+    it is kept: whether one was written."""
+    import cad._libcad
+
+    data = cad._libcad.canonical(data)
+    if parts.has(key):
+        return False
+    with cad._libcad.open_shape(data) as part:
+        mesh, unmeshed = part.mesh(0), json.loads(part.unmeshed(0))
+    return bool(parts.put(key, mesh, unmeshed))
+
+
+def _meshed(keys: list[str], fresh: dict[str, bytes], parts: Any,
+            go_on: Callable[[], bool] = lambda: True) -> tuple[int, bool]:
+    """Each part of ``fresh`` that ``keys`` names meshed into ``parts`` where no mesh of it is kept, by its key, taken
+    from ``fresh`` as it is seen to: how many were written, and whether ``go_on`` said yes to each."""
+    meshed = 0
+    # From the other end of the document than a reader's threads take its parts, so the two mesh one part twice the
+    # least.
+    for key in [key for key in reversed(keys) if key in fresh]:
+        if not go_on():
+            return meshed, False
+        meshed += _mesh_one(key, fresh.pop(key), parts)
+    return meshed, True
+
+
+def previewed(description: bytes, keys: list[str], fresh: dict[str, bytes]) -> tuple[bytes, int]:
+    """What a page reads of a preview (the module docstring), made as the preview is answered: the mesh of each part of
+    ``fresh`` (the parts the preview gave libcad first, by key) that its description names written where none is kept,
+    as ``write`` writes a build's but on threads, as a reader meshes a version's new parts, and the structure of the
+    document libcad opens of ``description`` returned, with how many meshes were written. The viewer keeps the
+    structure under the name of the file it writes the preview to (``structure_name``), which only it knows."""
+    import concurrent.futures
+
+    import cad._libcad
+
+    from cad._engine.render.kept import Parts
+
+    parts = Parts()
+    new = [key for key in dict.fromkeys(keys) if key in fresh]
+    if len(new) > 1:  # on threads, as a reader meshes a version's new parts: the page waits on them
+        with concurrent.futures.ThreadPoolExecutor(min(len(new), os.cpu_count() or 1)) as threads:
+            meshed = sum(threads.map(lambda key: _mesh_one(key, fresh[key], parts), new))
+    else:
+        meshed = sum(_mesh_one(key, fresh[key], parts) for key in new)
+    with cad._libcad.open_parts(description) as document:
+        return document.structure(), meshed
+
+
 class _Newest:
     """Threads of the worker's own that see to rows, only the newest of each file waiting (``give``): one thread, the
-    files in turn, or (``apart``) one per file while that file has a row waiting, so no file's row waits on another's;
-    ``stop`` drops what waits and ends them."""
+    files in turn, or (``apart``) one per file, so no file's row waits on another's; each while a row waits. ``stop``
+    drops what waits and ends them.
+
+    A build that follows runs beside them, profiled too (``profiling``): each row is seen to in a unit of the thread's
+    (``profiling.unit``; the writer's, a piece at a time, ``Writer.go_on``), so a profile starts once the row or piece
+    in hand is done, and a build that is not profiled never waits for one. A thread starts where nothing records (its
+    starter waits for it to stand at its first unit) and leaves inside its last (``profiling.leave``)."""
 
     name = "cad-give"
     apart = False
 
     def __init__(self) -> None:
         self.waiting: "OrderedDict[str, Row]" = OrderedDict()
-        self.changed = threading.Condition()
+        self.lock = threading.Lock()  # over ``waiting``, ``stopped`` and ``threads``
         self.stopped = False
         self.threads: dict[str | None, threading.Thread] = {}  # by file where ``apart``, else the one thread's (None)
 
     def give(self, found: list[Row]) -> None:
         if not found:
             return
-        with self.changed:
+        starting = []
+        with self.lock:
             if self.stopped:
                 return
             for row in found:
@@ -332,10 +385,14 @@ class _Newest:
                 self.waiting[row.path] = row
                 which = row.path if self.apart else None
                 if which not in self.threads:
-                    self.threads[which] = threading.Thread(target=self._run, args=(which,), name=self.name,
+                    ready = threading.Lock()
+                    ready.acquire()
+                    self.threads[which] = threading.Thread(target=self._run, args=(which, ready), name=self.name,
                                                            daemon=True)
                     self.threads[which].start()
-            self.changed.notify_all()
+                    starting.append(ready)
+        for ready in starting:  # each at its first unit, which waits for any profile that records
+            ready.acquire()
 
     @staticmethod
     def carried(older: Row, row: Row) -> None:
@@ -347,32 +404,48 @@ class _Newest:
                 row.fresh.setdefault(key, data)
 
     def stop(self) -> None:
-        with self.changed:
+        with self.lock:
             self.stopped = True
             self.waiting.clear()
-            self.changed.notify_all()
 
     def started(self) -> None:
         """Its thread, as it starts."""
 
-    def _run(self, which: str | None) -> None:
-        """The rows of file ``which`` (each file's in turn where it is None), until none waits (until ``stop``)."""
-        self.started()
-        while True:
-            with self.changed:
-                if which is None:
-                    while not self.waiting and not self.stopped:
-                        self.changed.wait()
-                    row = None if self.stopped else self.waiting.popitem(last=False)[1]
-                else:
-                    row = None if self.stopped else self.waiting.pop(which, None)
-                    if row is None:
-                        del self.threads[which]  # the file's next row starts another
-                if row is None:
-                    return
-            self.see_to(row)
+    def _run(self, which: str | None, ready: Any) -> None:
+        """The rows of file ``which`` (each file's in turn where it is None), until none waits (or ``stop``), each in
+        a unit of the thread's (the class docstring): between two it runs no Python, only takes ``quiet`` then its
+        own lock."""
+        from cad._engine import profiling
 
-    def see_to(self, row: Row) -> None:
+        held, own = profiling.quiet(), profiling.unit()
+        self.started()
+        ready.release()
+        with held:
+            own.acquire()
+        while True:
+            with self.lock:
+                if self.stopped:
+                    row = None
+                elif which is None:
+                    row = self.waiting.popitem(last=False)[1] if self.waiting else None
+                else:
+                    row = self.waiting.pop(which, None)
+                if row is None:
+                    del self.threads[which]  # the next row starts another
+                    profiling.leave(own)
+            if row is None:
+                own.release()
+                return
+            try:
+                self.see_to(row, own)
+            except Exception:  # noqa: BLE001 - what it heard of the row failed: the unit ends all the same
+                traceback.print_exc()
+            own.release()  # a profile that waits for this unit starts here
+            with held:
+                own.acquire()
+
+    def see_to(self, row: Row, own: Any) -> None:
+        """``row`` seen to, inside the unit ``own`` holds."""
         raise NotImplementedError
 
 
@@ -395,7 +468,7 @@ class Giver(_Newest):
         super().stop()
         self.writer.stop()
 
-    def see_to(self, row: Row) -> None:
+    def see_to(self, row: Row, own: Any) -> None:
         try:
             outcome = hand(row)
         except Exception as error:  # noqa: BLE001 - a hand-off that fails leaves the file to be read
@@ -424,25 +497,34 @@ class Writer(_Newest):
             except (OSError, AttributeError):
                 pass
 
-    def go_on(self, row: Row) -> bool:
+    def go_on(self, row: Row, own: Any) -> bool:
         """Whether to write the next piece of ``row``: once the worker is idle; not where it goes or a newer version
-        of the file waits."""
+        of the file waits. Each piece in a unit of its own (``own``, the class docstring): the one before ends here,
+        and the next begins once no profile records, looked for again every ``PAUSE_SECONDS`` while the worker is
+        not idle."""
+        from cad._engine.profiling import quiet
+
+        held = quiet()
+        own.release()
         while True:
-            with self.changed:
+            with held:
+                own.acquire()
+            with self.lock:
                 if self.stopped or row.path in self.waiting:
                     return False
-                if self.idle():
-                    return True
-                self.changed.wait(self.PAUSE_SECONDS)
+            if self.idle():
+                return True
+            own.release()
+            time.sleep(self.PAUSE_SECONDS)
 
-    def see_to(self, row: Row) -> None:
+    def see_to(self, row: Row, own: Any) -> None:
         try:
-            did = write(row, lambda: self.go_on(row), self.structures.get(row.path))
+            did = write(row, lambda: self.go_on(row, own), self.structures.get(row.path))
         except Exception as error:  # noqa: BLE001 - nothing written: a page derives what it needs
             did = {"failed": f"{type(error).__name__}: {error}"}
         if did.get("structure"):
             self.structures[row.path] = did["structure"]
-        with self.changed:
+        with self.lock:
             newer = self.waiting.get(row.path)
             if newer is not None and row.fresh:
                 self.carried(row, newer)

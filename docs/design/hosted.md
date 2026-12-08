@@ -153,7 +153,8 @@ Its scopes are `cad:read` and `cad:build`; its resources `<ORIGIN>/v1` (the API)
 Every request carries the stage's origin secret (`x-cad-origin-secret`, which CloudFront alone adds, and the adapter
 checks and removes); one without it did not come through CloudFront (the HTTP API's own `execute-api` address) and is
 refused, 403, on every route, before anything else is read (`function.through_cloudfront`; 503 where the secret
-cannot be read). A client's address, which limits count by, is the viewer's as CloudFront gives it
+cannot be read, and on the `production` stage where it is empty: a parameter deleted, or a stack made by hand, never
+runs open; any other stage that keeps none refuses nothing). A client's address, which limits count by, is the viewer's as CloudFront gives it
 (`x-viewer-address`), taken beside the secret alone, else the HTTP API's (`x-cad-source-ip`, which the adapter sets,
 in place of any the request carried). The pages are plain HTML (their
 look is the site's to give), never framed or cached, their forms posting to the service alone.
@@ -183,6 +184,24 @@ look is the site's to give), never framed or cached, their forms posting to the 
 call; the service's own API has none. Deleting an account (`DELETE /v1/account`, or the account
 page's form) answers at once (`204`, the page's "deleted"): the account is marked as being deleted, and from then no
 credential of it is taken; the sweeper deletes the rest (**Deletion and the sweep**, below).
+
+**What it fetches** (`auth.settings.Fetcher`): an app's client metadata document, which an app names by its
+`client_id` URL, and the sign-in providers' endpoints. Each fetch is https alone, to a name every address of which is
+on the public internet (no loopback, private, link-local, shared or reserved address, IPv4-mapped ones included),
+connected to the address checked (never resolved again), with no redirect followed, and ended at one deadline for the
+whole exchange, 5 seconds, however slowly the other end answers (the providers' calls one deadline each). A
+document that could not be read is not asked for again for a minute (the last good copy, where there is one, still
+answers), and each read is counted by the caller's address (10 a minute) before it is made.
+
+**`/oauth/authorize`** answers a request it cannot take (an unknown app, a redirect it did not register, a missing
+PKCE challenge, a scope or resource it does not know) on the service's own page, 400, never by a redirect to the app:
+any app registers its own redirect, so a redirect there would make the service's address an open redirector. Only the
+person's answer on the consent page goes back to the app's redirect.
+
+**The device flow's writes** are conditional on the state they read (`auth.store.Kv.put_if`, `delete_if`): a poll
+never writes `pending` over the person's answer, an answer is written only over a pending flow (a code already
+answered is the page's 404), and of polls that read `allowed` at once, the one whose conditional delete lands is given
+tokens and every other `invalid_grant`.
 
 **Its secrets** are SSM Parameter Store's SecureString parameters under `/cad-fun/<stage>/` (`github-client-id`,
 `github-client-secret`, `google-client-id`, `google-client-secret`, `email-code-key`), put by
@@ -304,7 +323,8 @@ that hears the same change adds its message. Nothing is paid while no socket is 
 
 **The account's documents** (`cad_fun/documents.py`, `preferences.py`, `app.py`, over `storage.py`): everything a
 client needs to put documents in an account, change them and share them, with no CAD work. Only a document's current
-version is kept; a file's bytes once an account, by their SHA-256, whatever names them; no quotas.
+version is kept; a file's bytes once an account, by their SHA-256, whatever names them; held to the account's budget
+(*The account's budget*, below).
 
 *An upload*, `POST /api/uploads` `{"files": [{"sha256", "size", "name"?}]}` (at most 1,000), is answered `{"uploads":
 [{"sha256", "url", "method": "PUT", "headers"}], "held": [<sha256>], "expires"}`: for each file whose bytes the
@@ -331,7 +351,8 @@ PUT takes up to 5 GB, past the 4 GiB a document holds in all. A size said of byt
 * `source`, a model's alone, the same shape: what a clone writes beside its files to build it again, each a name a
   source takes (`sharing.source_name`: never a hidden file, settings, compiled code or a library). A page never
   fetches it; the read lists it apart (`source`);
-* every name a path a share takes (`sharing.sharable`); no two of them one file where a system compares names
+* every name a path a share takes (`sharing.sharable`), none beginning with `-` (a command handed it would read it as
+  an option: `storage._name`); no two of them one file where a system compares names
   without their case (`sharing.collision_key`), none that would make a command in a clone's folder read a version
   control's settings (`sharing.controlled`): as `cad push` and `cad clone` judge them;
 * `facts` (an object) and `parameters` (a list), where the client knows them; `shared`, where it says (else a new
@@ -344,7 +365,21 @@ next version, and 200, nothing written, for the version it holds (a commit sent 
 past a ceiling; 400 for anything else, saying what. A commit is the storage's transaction (**A commit**, above): the
 document's change in the account's feed, which a page watching it, or its home, hears.
 
-*Ceilings*, technical, no quota: a file at most 4 GiB (what a push sends in all, under one PUT's 5 GB); a document's
+*The account's budget* (`storage.py`'s `ACCOUNT_BYTES`, the stack's `AccountBytes`, 5 GiB by default): what an
+account's documents hold together, each document's current version (its files and source) counted, not deduplicated
+across documents, so never less than the bucket holds of them. It is counted on the account's item (`stored`), set in
+the commit's own transaction and given back by a document's delete (the sweep frees the bytes themselves within its
+grace). A commit that would take the account past it is refused 413, as is an upload whose new bytes would (an MCP
+tool's refusal says `too_large`); the error says what the account holds, its budget and what the request needs.
+The links signed in a day are counted too (`signed`, `signed_day`), one budget's worth a day: bytes uploaded and
+never committed are counted by nothing until the sweep removes them a day later, so at worst an account holds its
+budget committed and two days' links (two budgets) uncommitted, 15 GiB of S3 ($0.023 a GB-month: about $0.37 a month
+held so; a full budget alone about $0.12). The capability answer has no place for it, so the budget is said by the
+413 alone. A task's commit is a commit: a build whose document would take the account past its budget fails
+(`too_large`, the same words) and keeps nothing. What the service makes of a document for its page (**What a page
+draws**: about as large again as a STEP, three times an `.xbf`) is the service's own and is not counted.
+
+*Ceilings*, technical: a file at most 4 GiB (what a push sends in all, under one PUT's 5 GB); a document's
 files and source at most 1,000 together and 4 GiB together; its item at most 300 KB (its names, facts and parameters:
 a table's item holds 400 KB); a request's body 4 MiB (an upload's or a commit's); an upload's link 15 minutes; a file's
 read link 5 minutes.
@@ -384,9 +419,10 @@ push is seen by a visitor when the page is loaded again.
 
 *The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`;
 413 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving
-`recents` and `starred`); `opened`, `picture` (`png`, `version`) and `count` (`parts`, `version`) checked as the local
-service checks them and kept nowhere yet: the hosted home has no pictures or counts of parts, and orders by when a
-document changed. A document that is not the account's is the local 404 ("no document <id> is here").
+`recents` and `starred`); `opened` and `picture` (`png`, `version`) checked as the local service checks them and kept
+nowhere yet: a picture is the page's to send only of a kind its own reader draws (a board, a schematic), none of
+which the service keeps, so each is refused (400) in the local service's words; the hosted home has no pictures, and
+orders by when a document changed. A document that is not the account's is the local 404 ("no document <id> is here").
 
 *The account's settings*, `GET` and `PUT /api/settings`, the local wire, kept per account (the `settings` map of the
 account's item, a section a setting, as the local settings file keeps them), checked by the local modules' own rules
@@ -571,11 +607,15 @@ document's `link` (one that names `/p/<id>`), a `reason` of the closed list (`il
 `words` (2,000 characters kept) and an optional `address`; a report not taken is the form again, saying why, with
 what was given (400). A report taken is kept (the moderation table's `report`, a year), the operator is told, and the
 answer is `303` to `/report-sent`, the same whatever the link names: the reporter learns nothing of the document or
-its owner. Reports are counted by the client's address (5 an hour) and all together (200 a day), each over its limit
-answered 429 with `Retry-After`. The operator is told by an SNS topic (`ReportsTopic`), which mails the address the
-stack's `ReportsTo` names (SNS asks it once to confirm): the first 50 reports of a day, the 50th saying it is the
-day's last, so the form cannot be used to flood that mailbox; a notice that fails is logged, its report kept. SES is
-not used: the topic needs nothing always on and its first thousand mails a month cost nothing.
+its owner. Reports are counted by the client's address alone (5 an hour), over it answered 429 with `Retry-After`;
+never by the day's total, so no one can fill the day and silence everyone else's reports. Every field is kept as
+printable text (control and format characters out). The operator is told by an SNS topic (`ReportsTopic`), which
+mails the address the stack's `ReportsTo` names (SNS asks it once to confirm), of a report whose link names a
+document that is there and shared (one taken down, or never shared, is kept and not mailed: the reporter's answer is
+the same), once a day a document, within 50 notices a day, the 50th saying it is the day's last, so the form cannot
+be used to flood that mailbox; a notice that fails is logged, its report kept. The notice names the document by the
+service's own link, `<origin>/p/<id>`, built from its id, never the link the reporter typed. SES is not used: the
+topic needs nothing always on and its first thousand mails a month cost nothing.
 
 **A takedown** (`Moderation.takedown`) of one document: where its reason is one the law asks what was taken down to be
 preserved for (`HOLDS`: `csam`, `illegal`), its files (its own, its assets and its source) copied under `held/<id>/`
@@ -600,26 +640,33 @@ again as it was and unmarked, and the record marked restored, kept a year more. 
 **The operator's commands** are the deploy script's (`hosted_aws.py reports`, `reports --show`, `actions`, `takedown`,
 `restore`, `suspend`, `unsuspend`), run on AWS credentials: no route of the service reaches any of it, and there is no
 admin token. Each act writes an `action` record: what, to what, why, when, and who (the caller's ARN, `sts
-get-caller-identity`), kept a year. The stack's managed policy (its output `OperatorPolicy`) is what they
+get-caller-identity`), kept a year. What they print of a report (its link the document's own, built from its id; its
+words and address as kept) escapes control and format characters, so nothing a reporter typed acts on the terminal. The stack's managed policy (its output `OperatorPolicy`) is what they
 need, and nothing more: `DescribeStacks` on the stack; `GetItem`, `PutItem`, `DeleteItem`, `Query` and
 `BatchGetItem` on the moderation table; `GetItem`, `UpdateItem`, `PutItem` and `ConditionCheckItem` on the accounts,
 documents and feed tables; `s3:GetObject` on `accounts/*/blobs/*`; `s3:PutObject` and `s3:DeleteObject` on `held/*`.
 
-**Limits.** No firewall product (WAF is a standing cost): API Gateway's own throttling, and counters in the codes
-table (`cad_fun/limits.py`, `auth.store.count`: one conditional update a request, its window's row expiring).
+**Limits.** No firewall product (WAF is a standing cost): API Gateway's own throttle on the stage, and counters in
+the codes table (`cad_fun/limits.py`, `auth.store.count`: one conditional update a request, its window's row
+expiring), by account or by the client's address. There are no per-route throttles: each was a total for everyone,
+so one caller at a few requests a second took that route (sign-in, the report form, every build) from everyone.
 
 | What | Limit | Where it came from |
 | --- | --- | --- |
 | The HTTP API, every route together | 50 requests a second, bursts of 100 (the stack's `ThrottleRate`, `ThrottleBurst`) | with the API function's 50 reserved instances (the stack's `ApiConcurrency`, of the account's 400), what one stage may hold; well above a person's use and a few agents' |
-| `POST /report`, `POST /oauth/register` | 1 a second, bursts of 5 | the cheapest to abuse: no account, a write each |
-| `POST /api/tasks` | 5 a second, bursts of 10 | each starts a CAD function; beside it the task mechanism's own, 6 tasks and 2 builds an account at once, and the CAD functions' reserved concurrency (`BuildConcurrency` 10, `ReadConcurrency` 20) |
-| `POST /signin/email`, `POST /signin/email/verify`, `GET /signin/github`, `GET /signin/google`, `POST /oauth/device` | 2 a second, bursts of 10 | no account; an email code or a device flow written each (the email code keeps its own counts by address) |
 | An account | 600 requests a minute, API and MCP server together | the service this one replaced |
+| A task (`POST /api/tasks`) | 6 tasks and 2 builds an account at once, and the CAD functions' reserved concurrency (`BuildConcurrency` 10, `ReadConcurrency` 20) | each starts a CAD function |
 | A wait for a task's end (`?wait=`, `cad_wait`) that would hold | 6 begun in 20 seconds an account, 15 from everyone (30% of `ApiConcurrency`) | a wait holds an API instance up to 20 seconds, so waits hold 30 of the 50 at most (60%), and the rest answer every other request; a wait past either count is answered at once, as `wait=0` is |
 | A visitor's read of a shared document (its read, files and page) | 120 a minute by the client's address | the replaced service's public limit |
 | A client registration | 10 an hour by address | the replaced service's sign-ins: 10 |
-| A report | 5 an hour by address, 200 a day all together | a person reports a few things; 200 a day is past any honest day and bounds the table |
-| The operator's notices | 50 a day | a mailbox a person reads |
+| A sign-in's step (`GET /signin/github`, `GET /signin/google`, `POST /signin/email`, `POST /signin/email/verify`, `POST /oauth/device`) | 10 a minute by address, together | a person signs in a few times; an email code keeps its own counts besides (by address, by mailbox, by both) |
+| An app's request (`GET /oauth/authorize`) | 30 a minute by address | an app asks once a sign-in; a few apps at once |
+| A token's exchange or revocation (`POST /oauth/token`, `POST /oauth/revoke`) | 60 a minute by address | a refresh an hour an app; many apps behind one address |
+| A read of an app's client metadata document | 10 a minute by address, before it is made; one that failed is not read again for a minute | each is a fetch the service makes on the caller's word (**What it fetches**) |
+| A report | 5 an hour by address | a person reports a few things; never the day's total, which would let one caller silence everyone |
+| The operator's notices | one a document a day, 50 a day | a mailbox a person reads |
+| An account's documents | 5 GiB (the stack's `AccountBytes`), and one budget's upload links a day | *The account's budget* (**The account's documents**) |
+| An account's time on the CAD functions | 1,200 seconds of builds and 1,800 of reads in an hour of the clock, and four makings of what a page draws at once | the instances are everyone's: *An hour's seconds* (**Tasks**) |
 
 Over a counter's limit the answer is 429 with `Retry-After` (its window's length, in seconds), `code` `rate_limited`
 where it is JSON. The HTTP API's own throttle answers 429 `{"message":"Too Many Requests"}` with no `Retry-After`:
@@ -627,19 +674,25 @@ API Gateway adds no header to its own answers. A request inside an MCP call is c
 replaced service's 30 builds an account is the task mechanism's: 6 tasks and 2 builds an account at once
 (`tasks.py`), beside the account's 600 requests a minute.
 
-*What an attacker can still cost, an hour, at the limits* (us-east-2's prices). Through the HTTP API, at its
-throttle of 50 a second, 180,000 requests: API Gateway $0.18, CloudFront's requests $0.18 and its bytes out (the
-function's answers are a few KB; at 50 KB each) $0.77, Lambda's requests $0.04 and its time at most $2.40 (50
-reserved instances of 1 GiB on arm64 busy the whole hour; about $0.25 at a tenth of a second each), DynamoDB about
-$0.35 (two writes and five reads a request, on demand), CloudWatch's logs a few cents: about **$1.80 an hour
-typically, $4 at worst**, under $100 a day, while honest callers share the same 50 a second. The event socket's
+*What an attacker can still cost, an hour, at the limits* (us-east-2's prices). The stage's throttle is the
+ceiling: the per-route throttles never lowered the total, and the counters by address add a write to a request at
+most. Through the HTTP API, at its throttle of 50 a second, 180,000 requests: API Gateway $0.18, CloudFront's
+requests $0.18 and its bytes out (the function's answers are a few KB; at 50 KB each) $0.77, Lambda's requests $0.04
+and its time at most $2.40 (50 reserved instances of 1 GiB on arm64 busy the whole hour, as fetches held to their
+5 seconds could keep them; about $0.25 at a tenth of a second each), DynamoDB about $0.45 (three writes and five
+reads a request, on demand), CloudWatch's logs a few cents: about **$1.90 an hour typically, $4 at worst**, under
+$100 a day. The accounts' bytes are each account's budget at most (about $0.12 a month a full one, $0.37 with two
+days' uploads never committed). That is a bill, not an outage, but anyone at the stage's rate stops the API for
+everyone: honest callers share the same 50 a second, and only a rule by address at the edge closes that, which is a
+firewall's standing cost (WAF's rate rule, about $6 a month a stage and $0.60 a million requests); the owner decides
+on the firewall. The event socket's
 API (100 a second) adds about $1 an hour. The CAD functions, for whoever has accounts enough to fill them, are
 bounded by their reserved concurrency: 10 builds of 10 GiB and 20 reads of 4 GiB (x86_64) busy the whole hour are
 $6.00 and $4.80, **about $11 an hour** more at worst, a stack parameter each. Not bounded by any of this: what CloudFront serves without the function (the
 static site and the viewer's files, cached: $0.085 a GB out, so a flood of the viewer's largest file costs what its
 bytes do) and the bucket's own links, each good for five minutes and reusable ($0.09 a GB out). AWS Shield Standard,
-included, absorbs floods at the network's layers, not requests that look real; the answer to a flood of those is a
-WAF rate rule, a standing cost, or a smaller throttle, a stack parameter.
+included, absorbs floods at the network's layers, not requests that look real; the answer to a flood of those is the
+WAF rate rule above, or a smaller throttle, a stack parameter, which lowers the bill and not the gap.
 
 ## The front pages and the static site
 
@@ -1214,7 +1267,8 @@ read from `deploy/templates/`).
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
 pushed, deployed and warmed too; `--sweep-grace <seconds>` the stack's `SweepGraceSeconds`, a day unless a trial
-shortens it; `warm`, the warm-up alone; and `delete` for any stage but production: its bucket and repository
+shortens it; `--account-bytes <n>` the stack's `AccountBytes`, kept as it was where not given; `warm`, the warm-up
+alone; and `delete` for any stage but production: its bucket and repository
 emptied, the stack deleted, and the origin secret the first deploy made, `/cad-fun/<stage>/origin-secret`, with it;
 the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `site`, the static site
 built for the stage and put in the bucket (**The static site**), `end`, a session or personal token a file holds ended and the file deleted,
@@ -1357,7 +1411,8 @@ functions' side run by their own handler with a command that stands in for `cad`
 
 ## Not built yet
 
-- The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; there are no quotas.
+- The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; an account's budget of bytes
+  (*The account's budget*, **The account's documents**) is said by the 413 that refuses a request past it alone.
 - Signing a client in by `private_key_jwt` (not offered: the metadata does not name it), remembering an app's consent
   (each authorization asks again), and the city and country of a device flow's address on its page.
 - Of the tasks' client on a computer: a wait for the account's limit (a 429 is said, with what runs, and the

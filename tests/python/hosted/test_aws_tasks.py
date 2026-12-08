@@ -598,6 +598,25 @@ class LifeTest(unittest.TestCase):
                 refused = self.service.post(self.token, {**BUILD, "out": out})
                 self.assertEqual(refused["statusCode"], 400, refused)
 
+    def test_a_build_past_the_accounts_budget_commits_nothing_and_says_the_budget(self) -> None:
+        # A task's commit is a commit: held to what the account's documents may hold together (Store.commit).
+        store, made = self.service.store, b"an xbf a build made"
+        store.account_bytes = len(made) + len(BUILD["code"].encode()) - 1
+        ident = self.service.started(self.token, BUILD)
+        self.service.built(self.alice, ident)
+        refused = self.service.read(self.token, ident)
+        self.assertEqual((refused["state"], refused["error"]["reason"]), ("failed", "too_large"), refused)
+        self.assertIn("the account's documents hold", refused["error"]["message"])
+        self.assertIn("this commit needs", refused["error"]["message"])
+        self.assertEqual(store.documents(self.alice, 10)[0], [])
+        self.assertEqual(int(store._account(self.alice).get("stored") or 0), 0)
+        # With room for it, the build's document and its source are what the account then holds.
+        store.account_bytes += 1
+        ident = self.service.started(self.token, BUILD)
+        self.service.built(self.alice, ident)
+        self.assertEqual(self.service.read(self.token, ident)["state"], "done")
+        self.assertEqual(int(store._account(self.alice).get("stored") or 0), store.account_bytes)
+
     def test_a_failure_is_read_with_its_reason(self) -> None:
         ident = self.service.started(self.token, BUILD)
         error = {"reason": "failed", "message": "ValueError: Box width must be positive", "stderr": "Traceback ..."}

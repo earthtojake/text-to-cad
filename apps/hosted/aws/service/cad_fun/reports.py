@@ -4,12 +4,19 @@ The form is the static site's page ``report`` (``apps/hosted/site/pages/report.t
 the link reported (``?link=``, as a shared document's page's Report link gives it), and, where a report was not
 taken, what was given and why it was not (its marks, ``MARKS``). A report is the document's link (any address whose
 path is ``/p/<id>``), a reason from the rules' list (``moderation.REASONS``), the reporter's own words (at most
-``moderation.WORDS`` characters) and, where they give one, their address; a body of at most ``BODY`` bytes. Taken,
-it is kept (``Moderation.report``), told to the operator (``notify(subject, text)``: the stack's topic, which mails
-whoever it names) while the day's notices are within ``limits.NOTICES_A_DAY``, and answered by ``303`` to the page
-that thanks the reporter (``/report-sent``). Every report of a well-formed link is answered alike: whether the link
-names a document, whether it is shared, and whose it is are never said. Too many reports from one address, or from
-everyone in a day (``Limits.report``), are answered 429 with ``Retry-After`` and the abuse address to write to.
+``moderation.WORDS`` characters) and, where they give one, their address; a body of at most ``BODY`` bytes. Every
+field is kept as printable text alone (no C0 or C1 control character, no format character), so nothing in it acts on
+the operator's mail or terminal. Taken, it is kept (``Moderation.report``) and answered by ``303`` to the page that
+thanks the reporter (``/report-sent``). Every report of a well-formed link is answered alike: whether the link names
+a document, whether it is shared, and whose it is are never said, and no count of everyone's refuses one (a report is
+one small item: a day's total would let whoever is reported silence the form). Too many reports from one address
+(``Limits.report``) are answered 429 with ``Retry-After`` and the abuse address to write to.
+
+**The operator's notice** (``notify(subject, text)``: the stack's topic, which mails whoever it names). Told only of a
+report whose link names a document that exists and is shared now (a report of nothing anyone can see is kept and
+listed, not mailed), of each document once a day (``Limits.noticed``), and within the day's ``limits.NOTICES_A_DAY``
+notices, the mailbox's guard, the last of which says so. The notice names the document by the service's own link,
+``<origin>/p/<id>``, built from its id: never the address the reporter typed.
 """
 
 from __future__ import annotations
@@ -24,7 +31,7 @@ from urllib.parse import unquote, urlsplit
 from cad._engine.ids import is_id
 
 from .auth.accounts import plausible_email
-from .auth.basics import escape, form_pairs, said_length, send
+from .auth.basics import escape, form_pairs, origin_of, said_length, send
 from .limits import NOTICES_A_DAY, Limits
 from .moderation import ADDRESS, LINK, REASONS, WORDS, Moderation
 
@@ -55,14 +62,19 @@ def document_of(link: str) -> str | None:
     return found.group(1) if found and is_id(found.group(1)) else None
 
 
+def _printable(text: str, lines: bool = False) -> str:
+    """``text`` with no character that is not printable (C0 and C1 controls, format characters such as the bidi
+    overrides, line and paragraph separators), its line breaks kept where ``lines``."""
+    return "".join(char for char in text.replace("\r\n", "\n") if (lines and char == "\n") or char.isprintable())
+
+
 def _one_line(text: str, most: int) -> str:
-    return " ".join(text.split())[:most]
+    return " ".join(_printable(text.replace("\n", " ")).split())[:most]
 
 
 def _words(text: str) -> str:
     """The reporter's words: their lines kept, any other control character dropped, at most ``WORDS`` characters."""
-    kept = "".join(char for char in text.replace("\r\n", "\n") if char == "\n" or char.isprintable())
-    return kept.strip()[:WORDS]
+    return _printable(text, lines=True).strip()[:WORDS]
 
 
 class Reports:
@@ -70,9 +82,10 @@ class Reports:
     the limits and the operator's notice."""
 
     def __init__(self, moderation: Moderation, site_file: Callable[[str], bytes | None], limits: Limits,
-                 notify: Callable[[str, str], None] | None = None, stage: str = "") -> None:
+                 notify: Callable[[str, str], None] | None = None, stage: str = "", origin: str = "") -> None:
         self.moderation, self.site_file, self.limits, self.notify, self.stage = (
             moderation, site_file, limits, notify, stage)
+        self.origin = origin.rstrip("/")  # the service's own (``ORIGIN``); empty, the request's
 
     def answers(self, request: Any, response: Any) -> bool:
         """Answer ``/report``; False for any other path."""
@@ -127,15 +140,21 @@ class Reports:
                               **kept)
         ident = self.moderation.report(link=link, document=document, reason=reason, words=words,
                                        address=address or None)
-        self._tell(ident, link, document, reason, words, address)
+        self._tell(ident, f"{self.origin or origin_of(request)}/p/{document}", document, reason, words, address)
         send(response, 303, b"", "", [("location", SENT), ("cache-control", "no-store")])
 
     def _tell(self, ident: str, link: str, document: str, reason: str, words: str, address: str) -> None:
-        """Tell the operator of a report, while the day's notices are within their limit; a notice that fails is
-        logged, and the report is kept either way."""
+        """Tell the operator of a report (the module's **notice**): of a document shared now, once a day each, while
+        the day's notices are within their limit; a notice that fails is logged, and the report is kept either
+        way. ``link`` is the service's own, built from the document's id."""
         if self.notify is None:
             return
         try:
+            record = self.moderation.store.document(document) if self.moderation.store is not None else None
+            if record is None or not record.get("shared") or record.get("taken_down"):
+                return
+            if not self.limits.noticed(document):
+                return
             told = self.limits.notice()
             if told > NOTICES_A_DAY:
                 return

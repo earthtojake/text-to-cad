@@ -35,8 +35,10 @@ from cad._engine import documents, record
 
 __all__ = ["LIVE", "LiveModels", "PREVIEW_IDLE", "Previews"]
 
-# How long a preview is held with nothing reading it, in seconds: a page that closed without dropping its own.
-PREVIEW_IDLE = 120.0
+# How long a preview is held with nothing reading it, in seconds: a page that closed without dropping its own. A
+# preview is a file and what its reader made of it, and a page on it reads from it again only at a pick in a part
+# it has not measured yet, or a download: it is kept for as long as a person may look at it.
+PREVIEW_IDLE = 1800.0
 # The previews held per page (the one on screen and the next) and pages held at once, the least recent dropped.
 PREVIEWS_PER_PAGE = 2
 PAGES_HELD = 8
@@ -287,22 +289,56 @@ def served(server: Any, live: LiveModels = LIVE) -> "Previews":
 class Previews:
     """A page's look at a model at other values of its parameters: asked of the model's live worker, which checks
     the values against what its last run recorded and the script's bytes against that run's, and builds that one
-    model with nothing written. The ``.xbf`` bytes it sends back are held in ``server``'s memory for the page that
-    asked (``serve.Server.keep_preview``, under an id of its own, ``<id>~preview-<token>``), and are nothing else. A
-    page holds two at most, the viewer sixteen; a page's are dropped by its next answer, by values equal to the
-    document's, and once nobody has read them for ``PREVIEW_IDLE`` seconds."""
+    model with nothing written. The ``.xbf`` bytes it sends back are written to a file of the viewer's own, named as
+    the document's file, and held for the page that asked under an id of its own (``serve.Server.keep_preview``,
+    ``<id>~preview-<token>``): what the page draws of it, and its downloads, are made of that file as any document's
+    are (its reader: ``making``, ``exporting``), and that is all it is. A page holds two at most, the viewer those of
+    ``PAGES_HELD`` pages; a page's are dropped by its next answer, by values equal to the document's, and once
+    nobody has read them for ``PREVIEW_IDLE`` seconds.
 
-    def __init__(self, server: Any, live: LiveModels = LIVE) -> None:
+    **Where.** In the cache folder (``places.cache_dir``), ``previews/<this process>/<page>/<slot>/<file name>``:
+    ``<this process>`` its id and when it started (a folder of a process that no longer runs is removed by the
+    next that starts here), ``<page>`` a digest of the document's id and the page's token, and ``<slot>`` one of
+    ``PREVIEWS_PER_PAGE``: a page's next preview is written over the one it lets go, so the reader of that file,
+    started where a page's read first needs it, reads each one after it warm. Beside each file, its downloads (``exports/``).
+    **What is kept of it first.** The worker writes the mesh of each part the preview made new where the viewer's
+    store answers a page, and sends the document's structure with its bytes (``giving.previewed``), which is kept
+    under the name of the file's version before the page is told it: a page's first reads of a preview find both,
+    and no reader reads the file for them.
+    **What removes them.** A preview let go has the structure kept of it removed (by its file's version:
+    no other names it; the meshes of its parts are kept by their geometry, as any document's are, and stay), and the
+    slot it was in where no preview took it: the file, its downloads, and its reader asked to retire. A page's folder
+    goes with its last slot."""
+
+    def __init__(self, server: Any, live: LiveModels = LIVE, folder: Any = None) -> None:
         self.server, self.live = server, live
         self.lock = threading.Lock()
         self.pages: "OrderedDict[tuple[str, str], list[str]]" = OrderedDict()
         self.made: dict[str, float] = {}
+        self.files: dict[str, tuple[str, str]] = {}  # per preview held, its file and that file's version
+        self._folder = folder
+
+    @property
+    def folder(self) -> Any:
+        """This process's folder of previews, the folders of processes that no longer run removed as it is first
+        named."""
+        if self._folder is None:
+            from pathlib import Path
+
+            from cad._engine import workers
+            from cad._state.places import cache_dir
+
+            root = Path(cache_dir()) / "previews"
+            self._folder = root / f"{os.getpid()}-{workers.started(os.getpid()) or 0}"
+            _sweep(root, self._folder)
+        return self._folder
 
     def preview(self, ident: str, values: Any, page: Any) -> dict[str, Any]:
         """Model document ``ident`` at ``values`` (``{name: number}``), for the page ``page`` names: ``{"id",
-        "preview": {"id", "version", "basis", "values", "seconds", "memo"}}``; ``{"id", "preview": null}`` where the
-        values are the document's; ``{"id", "superseded": true}`` where a newer request took its place.
-        ``ParameterRefused`` as the worker refuses it, ``no_worker`` where none holds the document."""
+        "preview": {"id", "version", "basis", "values", "seconds", "memo"}}`` -- ``version`` its file's --;
+        ``{"id", "preview": null}`` where the values are the document's; ``{"id", "superseded": true}`` where a newer
+        request took its place. ``ParameterRefused`` as the worker refuses it, ``no_worker`` where none holds the
+        document."""
         from cad._engine.parameters import ParameterRefused
         from cad._engine.previewing import last_line
 
@@ -338,19 +374,51 @@ class Previews:
                                        "build_failed", "try other values, or fix the model's code for these")
             refused.detail = str(done.get("error"))  # type: ignore[attr-defined]
             raise refused
-        xbf = payload[:int(done.get("xbf") or 0)] if done.get("xbf") else payload
-        token = secrets.token_hex(8)
-        held = f"{ident}~preview-{token}"
-        self.server.keep_preview(held, token, xbf)
-        self._hold(ident, page, held)
-        return {"id": ident, "preview": {"id": held, "version": token, "basis": done.get("generation"),
+        size = int(done.get("xbf") or 0) or len(payload)
+        xbf = payload[:size]
+        made = int((done.get("pieces") or {}).get("structure") or 0)
+        structure = payload[size:size + made] if made else None
+        held = f"{ident}~preview-{secrets.token_hex(8)}"
+        version = self._hold(ident, page, held, xbf, structure)
+        return {"id": ident, "preview": {"id": held, "version": version, "basis": done.get("generation"),
                                          "values": done.get("values"),
                                          "seconds": (done.get("timings") or {}).get("total"), "memo": done.get("memo")}}
 
-    def _hold(self, ident: str, page: str, held: str) -> None:
+    def _hold(self, ident: str, page: str, held: str, xbf: bytes, structure: bytes | None = None) -> str:
+        """Preview ``held`` written to the slot of ``page``'s folder that the one it lets go was in (the class
+        docstring) and held: its file's version. ``structure``, where the worker made it, kept under the name of
+        that file's version before the page can name it."""
+        import hashlib
+        import shutil
+
+        from cad._engine.atomic_replace import put
+        from cad._engine.giving import structure_name
+        from cad._engine.ids import stamp
+
+        named = self.server.file_of(ident)
+        name = os.path.basename(named) if named else f"{ident}.xbf"
+        place = hashlib.blake2b(f"{ident}\0{page}".encode("utf-8"), digest_size=8).hexdigest()
         dropped: list[str] = []
         with self.lock:
             kept = self.pages.pop((ident, page), [])
+            staying = kept[len(kept) - PREVIEWS_PER_PAGE + 1:] if PREVIEWS_PER_PAGE > 1 else []
+            taken = {os.path.basename(os.path.dirname(self.files[each][0])) for each in staying if each in self.files}
+            slot = next(str(at) for at in range(PREVIEWS_PER_PAGE) if str(at) not in taken)
+            folder = self.folder / place / slot
+            path = folder / name
+            # What the slot's preview before was downloaded as goes with it.
+            shutil.rmtree(folder / "exports", ignore_errors=True)
+            if folder.is_dir():
+                for other in folder.iterdir():
+                    if other.is_file() and other.name != name:
+                        other.unlink(missing_ok=True)
+            folder.mkdir(parents=True, exist_ok=True)
+            put(path, lambda temporary: temporary.write_bytes(xbf), compare=False)
+            version = stamp(os.stat(path))
+            if structure is not None:
+                _keep_structure(structure_name(path, version), structure)
+            self.files[held] = (str(path), version)
+            self.server.keep_preview(held, str(path))
             kept.append(held)
             self.made[held] = time.monotonic()
             dropped += kept[:-PREVIEWS_PER_PAGE]
@@ -361,6 +429,7 @@ class Previews:
             for gone in dropped:
                 self.made.pop(gone, None)
         self._let_go(dropped)
+        return version
 
     def drop(self, ident: str, page: str | None = None) -> None:
         """Document ``ident``'s previews dropped: ``page``'s, else every page's."""
@@ -388,8 +457,81 @@ class Previews:
         self._let_go(sorted(stale))
 
     def _let_go(self, dropped: list[str]) -> None:
-        if dropped:
-            self.server.drop_previews(dropped)
+        """Previews dropped: no page reads them from now on, the structure their readers kept of them is removed, and
+        each slot no preview took since is removed, its reader asked to retire (the class docstring)."""
+        if not dropped:
+            return
+        import shutil
+
+        from cad._engine.giving import kept_structure, structure_id
+
+        self.server.drop_previews(dropped)
+        freed = []
+        with self.lock:  # a slot is removed only while no preview is written to it
+            gone = [self.files.pop(held) for held in dropped if held in self.files]
+            used = {os.path.dirname(path) for path, _version in self.files.values()}
+            for path, _version in gone:
+                slot = os.path.dirname(path)
+                if slot in used or path in freed:
+                    continue
+                freed.append(path)
+                shutil.rmtree(slot, ignore_errors=True)
+                try:
+                    os.rmdir(os.path.dirname(slot))  # the page's, once its last slot is gone
+                except OSError:
+                    pass
+        try:
+            from cad._engine.render.kept import Parts
+
+            parts = Parts()
+        except Exception:  # noqa: BLE001 - no reader in this install: it kept nothing
+            parts = None
+        for path, version in gone:
+            if parts is not None:
+                parts.drop(kept_structure(structure_id(path, version)))
+        if freed:
+            threading.Thread(target=_retire, args=(freed,), name="cad-previews", daemon=True).start()
+
+
+def _keep_structure(name: str, structure: bytes) -> None:
+    """A preview's structure kept where the viewer's store answers a page (``kept.Parts``, as ``giving.write`` keeps a
+    build's); nothing where this install has no reader: a page's read makes it."""
+    try:
+        from cad._engine.render.kept import Parts
+
+        Parts().put(name, structure, {})
+    except Exception:  # noqa: BLE001 - nothing kept: a page's read makes it
+        pass
+
+
+def _retire(paths: list[str]) -> None:
+    """The reader of each of ``paths`` asked to retire, where one is alive: a slot removed, which nobody reads again."""
+    from cad._engine import readers
+
+    for path in paths:
+        try:
+            readers.retire(path)
+        except OSError:
+            pass
+
+
+def _sweep(root: Any, own: Any) -> None:
+    """The folders of previews under ``root`` of processes that no longer run removed (each named ``<pid>-<when it
+    started>``, ``Previews.folder``); one whose process cannot be told is left."""
+    import shutil
+
+    from cad._engine import workers
+
+    try:
+        found = list(root.iterdir())
+    except OSError:
+        return
+    for folder in found:
+        pid, _dash, mark = folder.name.partition("-")
+        if folder == own or not pid.isdigit() or not mark.isdigit():
+            continue
+        if workers.runs(int(pid), int(mark) or None) is False:
+            shutil.rmtree(folder, ignore_errors=True)
 
 
 def _since(stamp: Any, now: float) -> float | None:
