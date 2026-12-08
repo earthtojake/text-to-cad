@@ -101,11 +101,15 @@ each runs its `cad` command with `--json` and answers that command's JSON, its a
 ([the CAD app's stdio side](../../docs/design/mcp.md)). `cad_list` reads what the viewer's home lists of this computer, or with `remote` the signed-in account's documents;
 `cad_delete` forgets what this computer keeps of a file or of a project, and deletes no file, or, given a document's
 link and the person's `yes`, deletes that document of the account's; `cad_push` uploads a file to the account and
-`cad_clone` writes a document's files into a new folder, each as its command does, signed in by `cad login`;
+`cad_clone` writes a document's files into a new folder, each as its command does, signed in by `cad login` (which
+the person runs in a terminal; `uvx cad login` where no `cad` command is installed);
 `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm` given a document's link run on the remote, and `cad_build`
-with `remote` builds a script there, as their commands do, a stopped call canceling the work there. An app offered no tools is told the commands, which its agent
-runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`, `cad snapshot model.xbf out.png`, a
-model by its `.xbf` and any other file by its path). No tool reads a view for the agent: what the person means comes
+with `remote` builds a script there, as their commands do, a stopped call canceling the work there. Each answers
+within the minute an agent app gives a call: its command starts no check for a newer release, and where another
+process is making the CAD kernel environment, or cad's own update is switching releases, it waits a bounded time and
+then says so and to try again in a minute. An app offered no tools is told the commands, and what installs them
+where they are not, which its agent runs in its shell (`cad export model.xbf model.step`, `cad inspect model.xbf`,
+`cad snapshot model.xbf out.png`, a model by its `.xbf` and any other file by its path). No tool reads a view for the agent: what the person means comes
 with their message, the references they copy from the view or send with Quick Edit, which `cad_inspect` or `cad
 inspect model.xbf '<ref>'` reads. The two tools 0.12 removed (`cad_view`, which said what a view showed and had
 selected, and `cad_screenshot`, its picture) are never listed, but a call by either name, from a session that still

@@ -47,8 +47,12 @@ in a process of its own, from the agent's folder (where any other path an option
 on its standard input, never on its command line, which holds less than a call may give (a Quick Edit packet's ink
 passes Windows' 32,767 characters), and answers what it printed: its JSON as the result's structured content and as
 its text, and a refusal of the command's own (`{"ok": false, "error", "reason"}`) as an error result with that JSON; a
-process that cannot be started is an error result that says why. Its standard input stays open while it runs, its
-leash: a call the app cancels (`notifications/cancelled`), and every call still running as this process leaves, is
+process that cannot be started is an error result that says why. The command runs as the app's (`cad._cli.main`'s
+`app`), its answer a tool's result, which an agent app waits a minute for (Codex's default): it starts no check for a
+newer release (the app's release is the one its server line pins), and it waits on another process a bounded time
+alone -- 30 s for one making the CAD kernel environment (`base.WAIT`), 15 s for cad's own update switching releases
+(`in_use.APP_WAIT_SECONDS`) --, then answers what is under way and to try again in a minute. Its standard input stays
+open while it runs, its leash: a call the app cancels (`notifications/cancelled`), and every call still running as this process leaves, is
 stopped, its command ended at once and the call answered that it was; and should this process go without leaving
 (killed), the leash's end ends the command. On macOS and Linux the command runs in a session of its own, which ends
 with it, every process it started in it too; on Windows each process the command keeps on its standard input (a
@@ -91,8 +95,9 @@ a document's `link` and the folder its files are written into, `dst`, which the 
 folder of its own for the command's default; it writes a folder that is not there yet and runs nothing. Each of the
 nine reaches the remote where its call asks it to, and says so (`openWorldHint` true). There is no sign-in tool, and `cad mcp` never signs in: a tool
 that needs the account and has none answers the command's `signin_required`, naming `cad login`, which a person
-runs. The remote's MCP server lists its tools from the same catalogue, where each argument says
-which server offers it (`dst` and the options that name a path of the computer's locally alone, an export's `format`
+runs in a terminal; the tools that need a sign-in say so in their descriptions, with `uvx cad login` where no `cad`
+command is installed (a sign-in is kept for the user: every cad of theirs reads it). The remote's MCP server lists its
+tools from the same catalogue, where each argument says which server offers it (`dst` and the options that name a path of the computer's locally alone, an export's `format`
 hosted alone), and each tool which server offers it: `cad_build`, `cad_list`, `cad_delete`, `cad_push` and
 `cad_clone` locally alone (`catalog.LOCAL_ONLY`), for the remote's tools of the first three names are its own, no
 command's -- its `cad_build` builds code sent to it, its `cad_list` lists the account's files and its `cad_delete`
@@ -105,9 +110,13 @@ its command prints alike.
 What it does on its own:
 
 - **Makes the base as it begins**, the environment the CAD kernel runs in, where it is not, on a thread it never
-  waits for, so the first answer is never late for it. It starts no viewer service, installs nothing and runs no other
-  cad: the viewer is the person's own, started by `cad viewer`, and nothing in this process asks it anything, so
+  waits for, so the first answer is never late for it, and stops the uv making it as it leaves (`base.halt`). It starts
+  no viewer service, installs nothing and runs no other cad: the viewer is the person's own, started by `cad viewer`, and nothing in this process asks it anything, so
   whether one runs, and of which release, changes nothing here.
+- **Names no `cad` command it may not have.** It runs from uv's cache, where none need be installed: what it says to
+  do next names its own tools and a new chat (`launch.APP`): where the base could not be made, a `cad_build` call,
+  which makes it at once; where its own files are missing, a new chat, uv's copy of it cleared (`uv cache clean cad`)
+  where that is not enough. An app offered no tools is told what installs the `cad` command it is sent to.
 - **Serves the CAD app at its own release**, the plugin's, whatever other cad is installed. The app is never offered
   an update: its page has no update button and its agent no update line.
 - **Shows a model in a tab alone.** In an app that shows no views (a text app, a `codex exec` turn), `cad_show` and
@@ -121,4 +130,4 @@ What it does on its own:
   and ignored.
 
 Ending: it leaves when its input closes, or on SIGTERM, SIGHUP or SIGINT, the verb tools' commands still running
-stopped and its app closed, whatever signals follow.
+stopped, its app closed and the uv making its base stopped, whatever signals follow.
