@@ -5,7 +5,7 @@
 // parity bench's headless stage both load through here, so they draw the same bytes.
 //
 // WHERE IT COMES FROM. A document whose backend makes what a page draws of it (a local viewer's, `CadDerivedStore`'s
-// `makes`: the document's reader makes it, `client/derivedClient.js`) is read from its backend alone: its structure,
+// `makes`: the document's reader makes it, `lib/derivedClient.js`) is read from its backend alone: its structure,
 // then each part's mesh, asked again while the backend is still making it, and, at the first pick in a part, the
 // part's whole element table, which answers every pick in it; nothing of it is derived here (a parameter preview a
 // local viewer serves is one such document). Any other -- a hosted share, files in hand -- is derived in this page by the view core
@@ -202,9 +202,9 @@ class OtherStructure extends Error {
  * @returns {Promise<XbfDocument>}
  */
 export async function loadXbfDocument(document, { core, previous = null, signal, look: lookOf = xbfPageLook, onProgress, onRead } = {}) {
-  if (!core) throw new Error("a kernel document is read in the page by the view core: none was given");
   const own = document?.files?.[0];
   if (!own || typeof document.read !== "function") throw new Error("a kernel document is read from its own file: this document lists none");
+  if (!core && !(document.derived?.makes && own.version)) throw new Error("a kernel document is read in the page by the view core: none was given");
   const started = performance.now();
   const looked = Promise.resolve().then(() => (lookOf ? lookOf() : null));
   // Read beside the document; a failure of it is reported once the structure is in.

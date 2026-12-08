@@ -9,11 +9,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-import { VIEW_CORE_UNREADABLE } from '../lib/xbf/libcad.js';
-import { derivedId, xbfStem } from '../lib/xbf/xbfDocument.js';
+import { VIEW_CORE_UNREADABLE } from './xbf/libcad.js';
+import { derivedId, xbfStem } from './xbf/xbfDocument.js';
 import { ANSWER_MOST, createDerivedClient, createEngineDerived, DERIVED, DERIVED_NOT_OFFERED, readDerivedAnswer, readDerivedStream } from './derivedClient.js';
 
-const WIRE = JSON.parse(readFileSync(new URL('../lib/xbf/derived-wire.json', import.meta.url), 'utf8'));
+const WIRE = JSON.parse(readFileSync(new URL('./xbf/derived-wire.json', import.meta.url), 'utf8'));
 
 const NONE = 0xFFFFFFFF;
 const LATER = 0xFFFFFFFE;

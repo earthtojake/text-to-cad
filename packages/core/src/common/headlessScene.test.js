@@ -84,6 +84,48 @@ test("every file family the parity page draws reaches its viewer builder; a STEP
   for (const scene of [glb, mesh, robot]) scene.dispose();
 });
 
+test("an engine document's family reads what the engine makes of it: its structure and meshes, never its file", async () => {
+  const fixture = new URL("../lib/xbf/__fixtures__/bracket/", import.meta.url);
+  const structure = JSON.parse(readFileSync(new URL("structure.json", fixture), "utf8"));
+  const bytesOf = name => { const file = readFileSync(new URL(name, fixture)); return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); };
+  const pieces = new Map([[`structure:xbf:${structure.version}:abc123`, new TextEncoder().encode(JSON.stringify(structure)).buffer],
+    ...structure.prototypes.map(prototype => [`mesh:${prototype.key}@${structure.tessellation ?? ""}`, bytesOf(`${prototype.key}.xbm`)])]);
+  const asked = [];
+  const environment = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"), 255, 255, 255, 128]);
+  const engine = async (target) => {
+    const url = new URL(String(target));
+    asked.push(`${url.pathname}${url.searchParams.get("kind") ? ` ${url.searchParams.get("kind")}` : ""}`);
+    if (url.pathname === "/api/documents") {
+      return Response.json({ id: "abc123", kind: "xbf", name: "abc123.xbf", version: structure.version,
+        files: [{ name: "abc123.xbf", size: 1, version: structure.version }] });
+    }
+    if (url.pathname === "/api/look/environment") return new Response(environment);
+    if (url.pathname !== "/api/derived") return new Response("", { status: 404 });
+    assert.deepEqual([url.searchParams.get("doc"), url.searchParams.get("version")], ["abc123", structure.version]);
+    const found = url.searchParams.getAll("id").map(id => new Uint8Array(pieces.get(`${url.searchParams.get("kind")}:${id}`)));
+    const answer = new Uint8Array(found.reduce((sum, piece) => sum + 4 + piece.byteLength, 0));
+    let at = 0;
+    for (const piece of found) {
+      new DataView(answer.buffer).setUint32(at, piece.byteLength, true);
+      answer.set(piece, at + 4);
+      at += 4 + piece.byteLength;
+    }
+    return new Response(answer);
+  };
+  const real = globalThis.fetch;
+  globalThis.fetch = engine;
+  try {
+    const family = headlessSceneFamily(job("xbf"));
+    const document = await family.load({ resolved: { kind: "xbf", url: "http://engine.test/x", inputPath: "/models/abc123.xbf" } });
+    assert.deepEqual([document.parts.size, document.load.structureFrom], [structure.prototypes.length, "disk"]);
+    assert.deepEqual(asked.filter(each => each.startsWith("/api/derived")), ["/api/derived structure", "/api/derived mesh"]);
+    assert.equal(asked.some(each => each.includes("/file")), false, "its file is never read");
+    family.release(document);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
 test("a family scene on the headless stage wears exactly the look the viewer's viewport puts on it", async () => {
   const meshData = await buildMeshDataFromStlBuffer(stlBytes());
   const family = headlessSceneFamily(job("stl"));

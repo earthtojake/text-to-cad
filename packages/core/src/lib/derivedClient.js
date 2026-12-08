@@ -14,8 +14,8 @@
 // this revision's, or has no such route) is not asked again. An answer is read as it arrives and only so far
 // (`ANSWER_MOST`): a piece past that is none, as a piece not held is.
 
-import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
-import { VIEW_CORE_UNREADABLE } from '../lib/xbf/libcad.js';
+import { normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
+import { VIEW_CORE_UNREADABLE } from './xbf/libcad.js';
 
 /** The local viewer's route. */
 export const DERIVED = '/api/derived';

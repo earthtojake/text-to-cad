@@ -58,7 +58,7 @@ export function movedDocument(name) {
  * which a document has no `watch`; `store`: the host's store of file bytes behind the page's memory of them; `given`:
  * the reads its host holds already (the CAD app's launch carries its document's), each taken by the first open of its
  * document instead of asking the engine, so that open's first request is for its bytes; `derived`: the host's store of
- * what pages derive of kernel documents (`derivedClient.js`), which each document that is one carries, a preview
+ * what pages derive of kernel documents (`lib/derivedClient.js`), which each document that is one carries, a preview
  * too: the engine makes what it lacks of a preview as of any document, of the file it holds the preview in, while it
  * holds it.
  * @param {{ origin?: string, fetch?: typeof fetch, events?: import('./types.js').CadEventsPort | null,
