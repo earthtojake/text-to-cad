@@ -1,4 +1,4 @@
-"""Signing in, and the account: the Worker's sign-in, its routes and wire kept, over DynamoDB.
+"""Signing in, and the account: sign-in's routes and their wire, over DynamoDB.
 
 ``routes.Auth`` is the whole of it: its routes (``Auth.answers``), who is asking (``Auth.ask``, the three ways of
 ``who.Credentials``), and the session's renewal as each answer goes out (``Auth.renewal``). Its parts: ``accounts``

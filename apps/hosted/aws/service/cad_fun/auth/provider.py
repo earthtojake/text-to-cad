@@ -1,7 +1,7 @@
 """The authorization server, issuer ``ORIGIN``, for two protected resources: the API, ``<ORIGIN>/v1``, and the MCP
-server, ``<MCP_ORIGIN>/mcp``. It answers on the wire as the Worker's does (the Workers OAuth Provider 1.4.0 in its
-authorization-server role, as the Worker configures it): the same metadata, endpoints, checks, error words and
-descriptions, token shapes and lifetimes.
+server, ``<MCP_ORIGIN>/mcp``. It answers on the wire as the Workers OAuth Provider library 1.4.0 does in its
+authorization-server role, which the clients of this service were made against: the same metadata, endpoints, checks,
+error words and descriptions, token shapes and lifetimes.
 
 * ``GET /.well-known/oauth-authorization-server`` (RFC 8414): its metadata, with the device grant and its endpoint
   (RFC 8628). ``OPTIONS`` of it, of the token endpoint and of registration answers a browser's preflight; each of
@@ -278,7 +278,7 @@ _FIELDS = ("client_name", "client_uri", "logo_uri", "policy_uri", "tos_uri", "jw
 def client_metadata(meta: Any, *, accepted: tuple[str, ...] = _AUTH_METHODS, default_method: str = "client_secret_basic",
                     full_policy: bool = True) -> dict[str, Any]:
     """A client's metadata (a registration's, or a metadata document's) checked and settled: its fields, its grant
-    and response types, and the one way it authenticates. Raises ``ValueError`` with the line the Worker says."""
+    and response types, and the one way it authenticates. Raises ``ValueError`` with the line that says why."""
     if not isinstance(meta, dict):
         raise ValueError("Client metadata must be a JSON object")
     method = _string(meta, "token_endpoint_auth_method")

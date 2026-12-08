@@ -1,4 +1,4 @@
-"""Sign-in's routes, each path and wire as the Worker answers it, and who is asking (``Auth.ask``, ``who.Credentials``)
+"""Sign-in's routes, each path and its wire, and who is asking (``Auth.ask``, ``who.Credentials``)
 for every route of the service.
 
 | Path | Methods | What |
