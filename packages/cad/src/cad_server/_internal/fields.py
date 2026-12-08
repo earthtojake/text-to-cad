@@ -6,15 +6,16 @@ where it holds omega-core (a checkout's), else the Python of ``cad[omega]``'s en
 process that has not answered in ``TIMEOUT`` seconds is stopped with everything it started (its own session, so
 gsl with it; on Windows its tree), so a model gsl never finishes costs its time and no more. What it wrote is kept on
 disk under cad's cache (``omega/fields/<key>/``: ``payload.json`` and each texture's file), so the engine's next
-start answers the same bytes without asking gsl again. ``key`` is the model's bytes, the bytes of the files it
-reads (``cad.omega._mesh.made_of``), the ``gsl`` that writes it (``version``) and this code's; a refusal is kept
-in memory alone, by the route.
+start answers the same bytes without asking gsl again; the ``FIELDS_KEPT`` used last are kept. ``key`` is the
+model's bytes, the bytes of the files it reads (``cad.omega._mesh.made_of``), the ``gsl`` that writes it
+(``version``) and this code's; a refusal is kept in memory alone, by the route.
 """
 
 from __future__ import annotations
 
 import json
 import os
+import shutil
 import signal
 import subprocess
 from pathlib import Path
@@ -22,7 +23,7 @@ from typing import Any
 
 from cad._internal.atomic_replace import replace_atomic
 
-__all__ = ["SCHEMA", "TIMEOUT", "Unavailable", "folder", "keep", "kept", "key", "shader", "version"]
+__all__ = ["FIELDS_KEPT", "SCHEMA", "TIMEOUT", "Unavailable", "folder", "keep", "kept", "key", "shader", "version"]
 
 #: The payload's version, which the page reads (``fieldScene.js``'s ``FIELD_SCHEMA_VERSION``).
 SCHEMA = 1
@@ -30,6 +31,8 @@ SCHEMA = 1
 _KEPT = 2
 #: The longest gsl may take to write one field (s).
 TIMEOUT = 300.0
+#: How many fields cad's cache keeps, the least recently used removed past them (``cad cache clean`` removes all).
+FIELDS_KEPT = 64
 
 
 class Unavailable(RuntimeError):
@@ -120,10 +123,14 @@ def shader(model: Path, out_dir: Path, *, timeout: float = TIMEOUT) -> dict[str,
 
 def kept(field_key: str) -> bytes | None:
     """The field's payload as the route answers it (JSON, UTF-8), as kept under ``field_key``; None where none is."""
+    from cad.omega._mesh import _touched
+
     try:
-        return (folder(field_key) / "payload.json").read_bytes()
+        body = (folder(field_key) / "payload.json").read_bytes()
     except OSError:
         return None
+    _touched(folder(field_key))
+    return body
 
 
 def keep(model: Path, field_key: str, write=None) -> bytes:
@@ -140,4 +147,8 @@ def keep(model: Path, field_key: str, write=None) -> bytes:
     making = kept / "payload.json.making"
     making.write_bytes(body)
     replace_atomic(making, kept / "payload.json")
+    from cad.omega._mesh import bound
+
+    bound([entry for entry in kept.parent.iterdir() if entry.is_dir()], FIELDS_KEPT,
+          lambda old: shutil.rmtree(old) if old != kept else None)
     return body

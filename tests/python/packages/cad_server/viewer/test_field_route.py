@@ -245,6 +245,25 @@ class FieldRules(unittest.TestCase):
         for name in ("other.bin", "../payload.json", "payload.json", "", "noiseTex.bin/..", "/etc/hosts"):
             self.assertIsNone(answers.texture(str(self.model), name), name)
 
+    def test_the_cache_keeps_the_fields_used_last_and_removes_the_rest(self) -> None:
+        from cad_server._internal import fields
+
+        made = []
+        with mock.patch.object(fields, "FIELDS_KEPT", 2):
+            for at, radius in enumerate(("5.0", "6.0")):
+                model = self.folder / f"ball{radius}.gsl"
+                model.write_text(BALL.replace("8.0", radius), encoding="utf-8")
+                key, _stamps = fields.key(model, GSL())
+                fields.keep(model, key, Shader())
+                os.utime(fields.folder(key), ns=(at * 10**9, at * 10**9))
+                made.append(key)
+            self.assertIsNotNone(fields.kept(made[0]), "read, the first is the one used last")
+            model = self.folder / "ball7.gsl"
+            model.write_text(BALL.replace("8.0", "7.0"), encoding="utf-8")
+            key, _stamps = fields.key(model, GSL())
+            fields.keep(model, key, Shader())
+        self.assertEqual(sorted(entry.name for entry in fields.folder(key).parent.iterdir()), sorted([made[0], key]))
+
     def test_a_file_that_is_no_gsl_and_one_that_is_gone_are_refused(self) -> None:
         answers = FieldAnswers(version=GSL, shader=Shader(), hold_seconds=30)
         other = self.folder / "part.stl"

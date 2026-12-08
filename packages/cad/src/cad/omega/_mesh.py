@@ -17,7 +17,8 @@ Three things make the mesh one that can be trusted and is not paid for twice:
   written to ``out`` and not kept.
 - **The key.** A mesh that passed is kept in cad's cache (``cad.engine.places.cache_dir``, under ``omega``) by
   what made it: the model's bytes, the bytes of the files it imports, the values, the depth and the ``gsl``.
-  Asked for again with nothing changed, it is copied, not meshed.
+  Asked for again with nothing changed, it is copied, not meshed. The ``MESHES_KEPT`` used last are kept.
+  What is written to ``out`` is whole or not there: it is copied beside it and moved into place.
 
 Meshing is ``gsl eval``'s ``mesh``: one indexed GLB, a node for each of the model's returns, a normal at every
 vertex from the field's gradient.
@@ -36,12 +37,16 @@ from typing import Any
 
 from cad.results import CheckResult
 
-__all__ = ["DEFAULT_DEPTH", "digest", "key", "made_of", "mesh", "read_glb", "reads", "statements"]
+__all__ = ["DEFAULT_DEPTH", "MESHES_KEPT", "bound", "digest", "key", "made_of", "mesh", "read_glb", "reads",
+           "statements"]
 
 #: The octree depth ``gsl`` meshes at when none is named (its ``--subdivision``).
 DEFAULT_DEPTH = 9
 #: What a kept mesh is keyed with besides its inputs: raised when what is kept, or how it is judged, changes.
 _KEPT = 2
+#: How many meshes cad's cache keeps, the least recently used removed past them: a mesh is megabytes, made again
+#: on request (``cad cache clean`` removes them all).
+MESHES_KEPT = 32
 
 _DEFINE = re.compile(r"\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(\S+)\s*")
 _SCENE = re.compile(r"^\s*@scene\s*\(\s*([-+0-9.eE]+)", flags=re.M)
@@ -125,6 +130,30 @@ def key(model: Path, defs: str, depth: int | None, gsl: str) -> str:
 def digest(made: dict[str, Any]) -> str:
     """The key of what ``made`` says a thing is made of: a SHA-256 of it as sorted JSON."""
     return hashlib.sha256(json.dumps(made, sort_keys=True).encode()).hexdigest()
+
+
+def bound(entries: list[Path], keep: int, remove) -> None:
+    """The ``keep`` most recently used of ``entries`` (by ``mtime``: a use touches its entry) left, ``remove``
+    called with each of the others. One that is gone meanwhile, or will not go, is passed over."""
+    def used(entry: Path) -> int:
+        try:
+            return entry.stat().st_mtime_ns
+        except OSError:
+            return 0
+
+    for entry in sorted(entries, key=used, reverse=True)[keep:]:
+        try:
+            remove(entry)
+        except OSError:
+            pass
+
+
+def _touched(path: Path) -> None:
+    """``path`` marked as used now, for ``bound``."""
+    try:
+        os.utime(path)
+    except OSError:
+        pass
 
 
 def read_glb(path: Path):
@@ -272,6 +301,8 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
             measurements = json.loads(record.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             measurements = None
+        else:
+            _touched(record)
     cached = measurements is not None
     if cached:
         # What was kept passed; its warnings are said again, and under ``strict`` they refuse it as they would have.
@@ -314,15 +345,25 @@ def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), d
                 return refused(measurements)
             # Kept only once it has passed, the mesh before its record: a record names a mesh that is there.
             replace_atomic(making, glb)
-            record.write_text(json.dumps(measurements), encoding="utf-8")
+            recording = kept / f"{kept_under}.{os.getpid()}.making.json"
+            recording.write_text(json.dumps(measurements), encoding="utf-8")
+            replace_atomic(recording, record)
+            bound(list(kept.glob("*[0-9a-f].json")), MESHES_KEPT,
+                  lambda old: (old.unlink(), old.with_suffix(".glb").unlink(missing_ok=True)))
         finally:
             making.unlink(missing_ok=True)
 
     written = glb
     if out is not None:
+        # Whole or not at all: a file being written is never the one asked for.
         written = Path(out).expanduser().absolute()
         written.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(glb, written)
+        copying = written.with_name(f".{written.name}.{os.getpid()}.making")
+        try:
+            shutil.copyfile(glb, copying)
+            replace_atomic(copying, written)
+        finally:
+            copying.unlink(missing_ok=True)
     measurements = dict(measurements, glb=str(written), cached=cached)
     low, high = measurements["bbox_min"], measurements["bbox_max"]
     size = " x ".join(f"{b - a:.4g}" for a, b in zip(low, high))

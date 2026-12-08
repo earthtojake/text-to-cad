@@ -177,6 +177,23 @@ class Key(unittest.TestCase):
         self.assertEqual(self.key(), key(moved, "", None, "gsl 0.2.0"))
 
 
+class Bound(unittest.TestCase):
+    def test_the_entries_used_last_are_kept_and_the_rest_removed(self) -> None:
+        from cad.omega._mesh import bound
+
+        with tempfile.TemporaryDirectory() as folder:
+            entries = []
+            for at, name in enumerate(("c", "a", "d", "b")):
+                entry = Path(folder) / name
+                entry.write_bytes(b"")
+                os.utime(entry, ns=(at * 10**9, at * 10**9))
+                entries.append(entry)
+            removed = []
+            bound(entries + [Path(folder) / "gone"], 2, lambda old: (removed.append(old.name), old.unlink()))
+            self.assertEqual(removed, ["a", "c", "gone"], "one that is gone is passed over")
+            self.assertEqual(sorted(path.name for path in Path(folder).iterdir()), ["b", "d"])
+
+
 @unittest.skipUnless(MESHES, NEEDS_MESH)
 class Mesh(unittest.TestCase):
     def setUp(self) -> None:
@@ -225,6 +242,23 @@ class Mesh(unittest.TestCase):
         low, high = result.measurements["field_volume_mm3"]
         self.assertLess(low, 4 / 3 * np.pi * 12 ** 3)
         self.assertGreater(high, 4 / 3 * np.pi * 12 ** 3)
+
+    def test_a_mesh_that_cannot_be_written_whole_leaves_nothing_where_it_was_asked_for(self) -> None:
+        import shutil
+
+        from cad.gsl import mesh
+
+        model, out = self.model("ball", BALL), self.folder / "made" / "ball.glb"
+
+        def halfway(source, target, *args, **kwargs):
+            Path(target).write_bytes(Path(source).read_bytes()[:100])
+            raise OSError("the disk is full")
+
+        with mock.patch.object(shutil, "copyfile", side_effect=halfway), self.assertRaises(OSError):
+            mesh(model, out, depth=6)
+        self.assertEqual(list(out.parent.iterdir()), [])
+        self.assertTrue(mesh(model, out, depth=6).ok)
+        self.assertEqual([path.name for path in out.parent.iterdir()], ["ball.glb"])
 
     def test_the_same_model_and_values_are_meshed_once(self) -> None:
         from cad.gsl import mesh
