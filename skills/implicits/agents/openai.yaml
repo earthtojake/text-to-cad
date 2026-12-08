@@ -1,0 +1,4 @@
+interface:
+  display_name: "Implicits"
+  short_description: "Implicit models in GSL: lattices, infill and blended forms"
+  default_prompt: "Use $implicits to write a GSL model with sliders for its dimensions, check it, show it, and export a mesh when a file is wanted."
