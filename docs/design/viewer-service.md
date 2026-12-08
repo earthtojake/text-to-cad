@@ -51,9 +51,9 @@ cad/
                          #   tools and launches (server), the verb tools' catalogue (catalog), which apps are
                          #   offered tools and how (host: the Codex app alone), open views and the
                          #   agent's requests for them (views), the viewer service's one router
-                         #   reached in process as each session's caller (tunnel), the page (ui), the
-                         #   viewer link for a call that shows no view (browser); and the side an agent
-                         #   app starts, over stdio (stdio/: transport, which `cad mcp` runs)
+                         #   reached in process as each session's caller (tunnel), the page (ui); and
+                         #   the side an agent app starts, over stdio (stdio/: transport, which `cad mcp`
+                         #   runs)
   _plugin/               # the plugin in the agent apps, and the one place that names an app, a plugin or
                          #   a skill: the table of apps (apps), this computer and its files (computer),
                          #   where the plugin comes from and what is ours (source), what a person's
@@ -62,8 +62,8 @@ cad/
   _update/               # cad's own update (auto, and updater, which the release it updates to runs),
                          #   the hourly read of the version feed and PyPI asked for `cad update`
                          #   (check, newest), the project's notices the feed carries (notices), the
-                         #   plugin kept as new as cad (plugin_catch_up), cad installed globally by a cad
-                         #   run from uv's cache (tool_install), how cad is installed and run (launch), the
+                         #   plugin kept as new as cad (plugin_catch_up), cad installed globally by an
+                         #   earlier release's updater (tool_install), how cad is installed and run (launch), the
                          #   lock every command holds while it runs (in_use), the releases the viewer
                          #   service started as (started), and a checkout's development build (editable)
   _telemetry/            # usage counts and crash reports, on by default once a command has said so, never
@@ -125,10 +125,8 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   start` names any uv folder in an app's private copy of AppData, and says to delete it in File Explorer (a delete
   from inside that app does not reach it).
 - **`cad mcp`**: the CAD app an agent app starts (Codex's plugin line), served over MCP on stdio by this
-  process itself, at its own release, over a router of its own. As it begins it starts the viewer, detached and
-  never waited for, and makes the base, on a thread of its own. Run from uv's cache on a computer with no global
-  cad, it installs one first (`_update/tool_install.py`) and starts that cad's viewer
-  ([cad mcp](mcp.md)).
+  process itself, at its own release, over a router of its own. As it begins it makes the base, on a thread of its
+  own; it starts no viewer, installs nothing and asks no viewer anything ([cad mcp](mcp.md)).
 - **`cad run`**: a program exactly as `uv run` runs it, with cad pinned at this release and the
   integrations its imports use (`_envs/extras.py`, `_envs/scan.py`), in an environment the command makes itself,
   offline first from uv's cache. It starts no viewer: a run is headless, and `cad viewer` starts it. The viewer
@@ -227,8 +225,6 @@ cad_server/              # forwarders alone: the modules earlier releases run by
   first (**Sharing**: **Listing and deleting**).
 
 No command removes cad, and installing it is uv's (`uv tool install cad`, `uv tool uninstall cad`).
-One command can install it with uv where a computer has none: `cad mcp` run from uv's cache, which
-runs that same `uv tool install`.
 A command that destroys asks first (`cad server --rotate-token`: a terminal's `(y/N)`, else `--yes`;
 `_cli/consent.py`).
 

@@ -32,7 +32,7 @@ LOG = logging.getLogger("cad._mcp")
 # (``Server.handle``), and its words are cad's own, never a traceback's.
 INTERNAL = "internal MCP request failure"
 # The facts a transport adds to the client's initialize about itself (``cad._mcp.stdio.transport.initialize_params``): the
-# folder its agent works in, the program that launched it, its browser, the development switch, the CAD app's page
+# folder its agent works in, the program that launched it, the development switch, the CAD app's page
 # folder, and, from an earlier release's relay, the name of its hold and the capability its views carry.
 TRANSPORT = "dev.texttocad/transport"
 
@@ -121,34 +121,20 @@ def transport(params: dict[str, Any]) -> dict[str, Any]:
     return said if isinstance(said, dict) else {}
 
 
-def session(params: dict[str, Any], *, router: Callable[[], Any], analytics: Any, launch: Callable[[dict], dict],
-            in_browser: Callable[[str], bool] = lambda _model: False,
-            browser_opened: Callable[[str], None] = lambda _model: None) -> Server:
+def session(params: dict[str, Any], *, router: Callable[[], Any], analytics: Any) -> Server:
     """The session's server an ``initialize`` opens (``params``): over the one ``router`` (``http_app.CadApp``), served
     as the session's own caller (``http_app.Caller``: its use counted under the app its client names, by
     ``analytics.of``, and the folder its agent works in); its views the CAD app's page (the transport's ``appDir``, a
-    development app's copy, else the installed one); the web viewer's page of a model what ``launch`` answers (the
-    viewer's launch, ``EngineApp.launch``); and whether a browser page shows a model, and that one was opened on it,
-    ``in_browser`` and ``browser_opened``."""
-    from .browser import ViewerUnavailable
-
+    development app's copy, else the installed one)."""
     told = transport(params)
     directory = told.get("appDir")
     page = AppPage(Path(directory)) if isinstance(directory, str) and directory else AppPage()
     client = params.get("clientInfo") if isinstance(params.get("clientInfo"), dict) else {}
     cwd = told.get("cwd")
     start = to_posix_path(os.path.abspath(cwd if isinstance(cwd, str) and cwd else os.path.expanduser("~")))
-
-    def viewer_url(model: str | None = None) -> str:
-        answer = launch({"start": start, "files": [model] if model else []})
-        answer = answer if isinstance(answer, dict) else {}
-        if "failed" in answer or not isinstance(answer.get("url"), str):
-            raise ViewerUnavailable(str(answer.get("failed") or "the viewer gave no page"))
-        return answer["url"]
-
     # The capability every view this session launches carries: the user's (``capability.users``), which any later
     # ``cad mcp`` of theirs takes too. One an earlier release's relay names for its host (``told["app"]``) is not
     # used: the user's outlives the relay as it outlives this process. Where it cannot be kept, the session's own.
     token = users()
     return Server(router=router, caller=Caller(analytics=analytics.of(client.get("name")), start=start), page=page,
-                  app_token=token, viewer_url=viewer_url, in_browser=in_browser, browser_opened=browser_opened)
+                  app_token=token)

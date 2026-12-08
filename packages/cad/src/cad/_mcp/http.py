@@ -75,11 +75,8 @@ class Sessions:
                     for ident, session in self.sessions.items()]
 
     def _opened(self, params):
-        """The session's server an initialize opens (``core.session``), over the viewer's one router: its web page of a
-        model the viewer's own launch, and its browser pages the viewer's."""
-        return session(params, router=self.engine.default_app, analytics=self.engine.analytics,
-                       launch=self.engine.launch, in_browser=self.engine.server.in_page,
-                       browser_opened=self.engine.server.page_opening)
+        """The session's server an initialize opens (``core.session``), over the viewer's one router."""
+        return session(params, router=self.engine.default_app, analytics=self.engine.analytics)
 
     def handle(self, request, response):
         origin = request.header('origin')

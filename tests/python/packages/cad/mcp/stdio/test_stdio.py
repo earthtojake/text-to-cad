@@ -1,7 +1,7 @@
-"""``cad mcp`` as an agent app runs it: real processes, on state, cache and record folders of the test's own, with
-the viewer service running there. One protocol core answers the same conversation over stdio and over the viewer's
-``/mcp`` route; and a text host's ``cad_show`` opens the browser from ``cad mcp``'s own environment once, the viewer
-telling it the page is open after."""
+"""``cad mcp`` as an agent app runs it: real processes, on state, cache and record folders of the test's own. One
+protocol core answers the same conversation over stdio and over the viewer's ``/mcp`` route, with the viewer service
+running there; and with none running, ``cad mcp`` serves the CAD app whole and starts none, its text host's
+``cad_show`` saying that nothing was shown and opening nothing."""
 
 from __future__ import annotations
 
@@ -9,7 +9,6 @@ import http.client
 import json
 import os
 import queue
-import re
 import shutil
 import subprocess
 import sys
@@ -18,7 +17,7 @@ import threading
 import unittest
 from pathlib import Path
 from unittest import mock
-from urllib.parse import urlsplit
+from urllib.parse import quote, urlsplit
 
 from cad._engine.client import request
 from cad._mcp.stdio.transport import initialize_params
@@ -26,10 +25,10 @@ from tests.python.support import viewer_service
 
 CODEX = {"protocolVersion": "2025-06-18", "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"},
          "capabilities": {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}}
-# What a `codex exec` turn's call carries: the turn shows no app, so a show opens the person's browser.
+# What a `codex exec` turn's call carries: the turn shows no app, so a show says nothing was shown.
 HEADLESS = {"x-codex-turn-metadata": {"turn_trigger": "exec"}}
 STL = b"solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n"
-# A ``BROWSER`` that records each page it is given, and who gave it (its parent's pid), and opens nothing.
+# A ``BROWSER`` that records each page it is given, and who gave it (its parent's pid), and opens nothing: none should be.
 RECORDER = """import json, os, sys
 with open({record!r}, 'a', encoding='utf-8') as out:
     out.write(json.dumps({{'pid': os.getppid(), 'url': sys.argv[1]}}) + '\\n')
@@ -104,7 +103,11 @@ def http_call(method: str, path: str, body: bytes = b"", headers: dict | None = 
         connection.close()
 
 
-class CadMcpTest(unittest.TestCase):
+class _CadMcp(unittest.TestCase):
+    """A test's own folders, a model and a recording ``BROWSER``; a viewer service started there where ``viewer``."""
+
+    viewer = True
+
     def setUp(self) -> None:
         self.tmp = Path(os.path.realpath(tempfile.mkdtemp(prefix="cad-mcp-")))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
@@ -119,13 +122,14 @@ class CadMcpTest(unittest.TestCase):
         browser = self.tmp / "browser"
         browser.write_text(f"#!{sys.executable}\n" + RECORDER.format(record=str(self.record)), encoding="utf-8")
         browser.chmod(0o755)
-        # uv's tools of its own, none: the viewer each `cad mcp` starts is this Python's, as the runner's is.
+        # uv's tools of its own, none, which no `cad mcp` adds to.
+        self.tools = self.tmp / "tools"
         self.env = viewer_service.watched({
             **os.environ, "CAD_RUNTIME_DIR": engine, "CAD_STATE_DIR": str(self.tmp / "state"),
             "CAD_CACHE_DIR": str(self.tmp / "cache"), "CAD_UPDATE_CHECK": "0",
             "CAD_VIEWER_DIST": str(page), "CAD_MCP_APP_DIR": str(page), "CAD_MCP_PRESENTATION": "tabs",
-            "UV_TOOL_DIR": str(self.tmp / "tools"), "BROWSER": str(browser), "DISPLAY": ":0", "CI": ""},
-            self.addCleanup)
+            "UV_TOOL_DIR": str(self.tools), "BROWSER": str(browser), "DISPLAY": ":0", "CI": ""},
+            self.addCleanup, started=self.viewer)
         for name in ("SSH_CONNECTION", "SSH_TTY"):
             self.env.pop(name, None)
         patched = mock.patch.dict(os.environ, self.env)
@@ -135,6 +139,8 @@ class CadMcpTest(unittest.TestCase):
         self.model.parent.mkdir()
         self.model.write_bytes(STL)
 
+
+class CadMcpTest(_CadMcp):
     def test_one_core_answers_the_same_conversation_over_stdio_and_over_the_viewer_s_route(self) -> None:
         stdio = Stdio(self, self.env)
         stdio.result("initialize", CODEX)
@@ -158,19 +164,35 @@ class CadMcpTest(unittest.TestCase):
         self.assertEqual(launches[0], launches[1])
         self.assertEqual(launches[0]["model"], str(self.model))
 
-    @unittest.skipIf(os.name == "nt", "a BROWSER command here is a script run by its #! line")
-    def test_a_text_turn_s_show_opens_the_browser_from_cad_mcp_once(self) -> None:
+
+class NoViewerTest(_CadMcp):
+    """No viewer service runs, as on a computer where the agent app's plugin line is the only cad: ``cad mcp`` serves
+    every part of the CAD app by itself and starts none."""
+
+    viewer = False
+
+    def test_cad_mcp_serves_the_app_with_no_viewer_and_starts_none(self) -> None:
         stdio = Stdio(self, {**self.env, "CAD_MCP_PRESENTATION": ""})
         stdio.result("initialize", CODEX)
+        self.assertIn("cad_show", [tool["name"] for tool in stdio.result("tools/list")["tools"]])
+        # A text turn's show (before any view calls back, which proves the app shows tabs): an answer, never an
+        # error, that says nothing was shown and where the model's page is.
         shown = stdio.tool("cad_show", {"source": str(self.model)}, HEADLESS)
-        text = shown["content"][0]["text"]
-        self.assertRegex(text, "^" + re.escape(str(self.model))
-                         + r" opened in your browser at http://127\.0\.0\.1:\d+/p/[0-9a-f-]{36}\?token=")
-        # The viewer was told the page opened (its ``page`` op): a second show opens nothing.
-        again = stdio.tool("cad_show", {"source": str(self.model)}, HEADLESS)["content"][0]["text"]
-        self.assertTrue(again.startswith(f"{self.model} is already open in your browser at "), again)
-        opened = [json.loads(line) for line in self.record.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual([row["pid"] for row in opened], [stdio.process.pid], "opened by cad mcp, never the viewer")
+        self.assertNotIn("isError", shown)
+        self.assertIn(f"`cad viewer --json {self.model}`", shown["content"][0]["text"])
+        # A tab: its launch carries no viewer service's page, and the page's own reads are answered here.
+        opened = stdio.tool("cad_open", {"source": str(self.model)})
+        self.assertNotIn("browser", opened["structuredContent"]["launch"])
+        token = opened["_meta"]["dev.texttocad/httpToken"]
+        for url in ("/api/server", f"/api/documents?path={quote(str(self.model), safe='')}"):
+            reply = stdio.tool("cad_http", {"method": "GET", "url": url, "headers": {"x-cad-app": token}})
+            self.assertEqual(reply["structuredContent"]["status"], 200, url)
+        link = stdio.tool("cad_http", {"method": "GET", "url": "/api/local/link", "headers": {"x-cad-app": token}})
+        self.assertEqual(link["structuredContent"]["status"], 404, "no Copy link: the page's link is the viewer's")
+        # Nothing started a viewer, nothing opened a browser, and nothing was installed with uv.
+        self.assertIsNone(request({"op": "status"}, start=False))
+        self.assertFalse(self.record.exists())
+        self.assertFalse(self.tools.exists())
 
 
 if __name__ == "__main__":

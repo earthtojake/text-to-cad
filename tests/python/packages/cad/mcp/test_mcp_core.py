@@ -59,14 +59,9 @@ class _Core(unittest.TestCase):
         patched.start()
         self.addCleanup(patched.stop)
         app = router(self.tmp / "state")
-        self.launched: list[dict] = []
-
-        def launch(options: dict) -> dict:
-            self.launched.append(options)
-            return {"url": "http://127.0.0.1:1/page"}
 
         def opened(params: dict):
-            return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"), launch=launch)
+            return session(params, router=lambda: app, analytics=Analytics(self.tmp / "state"))
 
         self.opened = opened
         self.core = Core(opened)

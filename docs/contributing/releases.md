@@ -138,9 +138,8 @@ major](#before-the-first-release-of-a-higher-major).
   (only for the `cad` commands running, which the switch would cut short). Only a cad `uv tool install` made updates itself:
   one pipx or pip installed is updated the way it was installed, and one pinned to a release by hand is
   left alone. Nothing installs an older release.
-- **Nothing names a release or holds a major back.** cad's update, its install of itself where a
-  computer has none (the plugin's server line and the bridge: `tool_install`, `uv tool install cad`),
-  the install command and `cad plugin install` (the plugin from `latest`) all take the newest. What
+- **Nothing names a release or holds a major back.** cad's update, its install of itself by an earlier release's
+  updater (the bridge: `tool_install`, `uv tool install cad`), the install command and `cad plugin install` (the plugin from `latest`) all take the newest. What
   holds a release back is a yank on PyPI, for every one of them at once; what holds a computer back is
   the person's own pin, or a range of their own in uv's record of the install (one that only caps the
   major, as 0.11.18 and earlier wrote it, is replaced by the update that meets it).

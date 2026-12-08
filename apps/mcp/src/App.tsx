@@ -17,7 +17,7 @@ import { chatReach } from './host/prompt';
 import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/release';
 import type { Launch, Server } from './host/server';
 import { createViewSync, viewVisibility } from './host/sync';
-import { createTunnelClient, createTunnelFetch, createTunnelWorkspace, TUNNEL_ORIGIN } from './host/tunnel';
+import { createTunnelClient, createTunnelFetch, createTunnelWorkspace } from './host/tunnel';
 import { sendCrashesTo } from './host/crashes';
 import { stopFollowingHostTheme } from './host/theme';
 import ModelView, { type ViewReporter } from './ModelView';
@@ -93,19 +93,10 @@ export function pageOf(pages: Pages, model: string | null): string | null {
 }
 
 /**
- * Open the web viewer's page of `model` (a document's id; the home's with none) in the person's browser. The server
- * opens it itself, from this computer (`POST /api/local/browser/open`, the app's alone, naming the
- * document and never a URL), as a host may not follow a link to a loopback page (Codex does not);
- * where it cannot (no display, a remote shell), the launch's page goes through the host's open-link
- * request where it offers one, else as a plain link.
+ * Open the launch's page of what the view shows in the person's browser: through the host's open-link request where it
+ * offers one, else as a plain link. Only the hosted service's launches carry a page; `cad mcp`'s carry none.
  */
-async function openBrowserPage({ tunnel, bridge, model, page }: {
-  tunnel: typeof fetch; bridge: Bridge; model: string | null; page: string;
-}) {
-  const response = await tunnel(`${TUNNEL_ORIGIN}/api/local/browser/open`, {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }),
-  }).catch(() => null);
-  if (response?.ok) return;
+async function openBrowserPage({ bridge, page }: { bridge: Bridge; page: string }) {
   const plain = () => { window.open(page, '_blank', 'noopener,noreferrer'); };
   if (declaresOpenLinks(bridge.hostCapabilities)) await bridge.request('ui/open-link', { url: page }).catch(plain);
   else plain();
@@ -227,8 +218,8 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   engineOrigin.current = originOf(pages.values().next().value) ?? '';
   const openInBrowser = useMemo(() => browsable ? (model: string) => {
     const page = pageOf(pages, model);
-    if (page) void openBrowserPage({ tunnel, bridge, model, page });
-  } : undefined, [browsable, pages, tunnel, bridge]);
+    if (page) void openBrowserPage({ bridge, page });
+  } : undefined, [browsable, pages, bridge]);
   const { launch } = showing;
   return <Frame context={context}
     overlay={stale ? <Banner message={translator(locale)('cad.updated.message')} />

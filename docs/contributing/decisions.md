@@ -81,8 +81,9 @@ servers. One cad is what every other command-line tool does. The update
 chooses a release, and no command names one.
 
 **What it costs.** A chat that is open while cad updates meets the new release. Skills may be older
-than cad, which [replaced, not kept](#replaced-not-kept) covers. A server started from uv's cache would
-never update itself, which is why the CAD app's line installs cad first.
+than cad, which [replaced, not kept](#replaced-not-kept) covers. The CAD app's line runs `cad mcp` from
+uv's cache at the plugin's release, which updates with the plugin, never by cad's own update: it installs
+nothing and starts no viewer, so it needs no global cad and leaves one alone.
 
 ## uv installs cad, and uv updates it where it is
 
@@ -231,8 +232,7 @@ whatever is wrong on each.
 **Decision.** cad installs by itself the newest release there is, a patch, a minor and a new major
 version alike (the owner's word, November 2026: holding a major back is not worth what it costs). No
 part of cad names a release to install or sets a bound: the automatic update, a typed `cad update`, the
-viewer's button, the repair (`uv tool install --force cad`), the CAD app's line where a computer has no
-cad, the install command and `cad plugin install` (the plugin from `latest`) all take the newest. A
+viewer's button, the repair (`uv tool install --force cad`), the install command and `cad plugin install` (the plugin from `latest`) all take the newest. A
 person who wants to stay on a release pins it (`uv tool install cad==X`), which cad
 respects, or turns automatic updates off.
 

@@ -279,8 +279,9 @@ renumbers the list and every citation in the same change.
     worker**).
 19. **A worker per script, one viewer per computer; a tab selects a document at `/p/<id>`.** *Every
     document.* A script's library starts its worker or joins the one alive, and builds in its own process
-    where none can run (**A script's worker**). The viewer is started, detached and never waited for, by
-    `cad mcp`, `cad viewer` and the kept `cad server start`, and by no run or build (`cad run` and `cad build` are headless); a newer release's
+    where none can run (**A script's worker**). The viewer is started by `cad viewer` and the kept `cad server
+    start`, and by no run, no build and no `cad mcp` (`cad run` and `cad build` are headless; `cad mcp` serves the CAD
+    app itself and asks the viewer nothing); a newer release's
     start replaces an older viewer, forward only. Kernel work runs in a worker, in a document's reader's kernel
     process (the one process in the kernel's environment that reader starts, keeps warm while it is asked and holds
     to the limits its caller sends), or in the command that asked, never in the viewer and never in a reader's own

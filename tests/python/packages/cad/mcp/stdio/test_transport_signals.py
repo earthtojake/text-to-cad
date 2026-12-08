@@ -17,10 +17,10 @@ from cad._mcp.stdio import transport as serve
 
 
 class Stubbed:
-    """``serve.serve`` with every collaborator a stand-in: no viewer started, no router made, no host read."""
+    """``serve.serve`` with every collaborator a stand-in: no base made, no router made, no host read."""
 
     def stubbed(self, app):
-        patches = [mock.patch.object(serve, "Starting"), mock.patch.object(serve, "App", return_value=app),
+        patches = [mock.patch.object(serve, "start_base"), mock.patch.object(serve, "App", return_value=app),
                    mock.patch("cad._mcp.core.Core"),
                    mock.patch.object(serve, "claim_stdin", return_value=io.BytesIO(b"")),
                    mock.patch.object(serve, "claim_stdout", return_value=io.BytesIO()),

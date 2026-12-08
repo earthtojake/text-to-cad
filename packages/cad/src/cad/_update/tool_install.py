@@ -1,13 +1,5 @@
-"""cad installed globally, as the uv tool ``cad``, by a cad that runs from uv's cache: ``cad mcp`` started by an app's
-server line (``uvx ... cad@<release> mcp``) on a computer with no global cad (``cad._mcp.stdio.transport.viewer_command``). uvx only
-runs a release from uv's cache: it installs no ``cad`` command for the agent's shell, and a viewer started from there
-never updates itself. So that cad installs the global one, and its viewer is the one that runs.
-
-**From uv's cache** (``from_uv_cache``): this process's environment (``sys.prefix``) lies in the folder uv names as its
-cache, ``uv cache dir``, asked both with ``--no-config`` (as a server line runs uvx) and without it (as a person may): a
-``cache-dir`` in uv's settings is the one thing that tells the two apart. Asked of uv, never read from the shape of the
-folder, which is uv's own and changes with it. A project's Python, a development checkout and a global install are not
-in it, and nothing is installed from them.
+"""cad installed globally, as the uv tool ``cad``, by the bridge an earlier release's updater runs (``cli.setup``), and
+the command cad's own update takes (``command``: ``cad._update.updater``).
 
 **The install** (``install``): ``uv tool install --managed-python --python 3.14 cad`` (``command``), the newest
 release, as the install command and cad's own update take it (``auto_update``); uv's receipt names ``cad`` with no
@@ -22,7 +14,7 @@ which uv would refuse to replace. Where uv's bin folder holds it (``uv tool dir 
 it is renamed beside itself first (``ASIDE``). It is deleted once uv ends 0 (one that still runs on Windows stays,
 harmless, for the install command to delete), and put back where uv did not, unless uv left a ``cad`` there. Nothing
 else is moved: another program's ``cad`` still makes uv refuse. This is how a computer of those releases gets cad
-installed globally, by this bridge (``cli.setup``) or by an app's server line.
+installed globally, by this bridge (``cli.setup``).
 
 uv is the person's, found as everywhere in cad (``base.find_uv``).
 Imports the standard library alone at module scope.
@@ -33,13 +25,12 @@ from __future__ import annotations
 import os
 import re
 import subprocess
-import sys
 import time
 from pathlib import Path
 
-__all__ = ["ASK_SECONDS", "Failed", "command", "find", "from_uv_cache", "install", "old_launcher"]
+__all__ = ["ASK_SECONDS", "Failed", "command", "find", "install", "old_launcher"]
 
-# How long one ``uv`` question (``uv cache dir``) may take.
+# How long one ``uv`` question (``uv tool dir --bin``) may take.
 ASK_SECONDS = 15.0
 # BRIDGE-ONLY: the mark in the first lines of the ``cad`` command 0.10.0 to 0.11.11 wrote, with its revision: ``# `` in
 # the sh script and in the ``__main__.py`` of the zip behind 0.11's cad.exe (Windows), ``rem `` in 0.10's cad.cmd.
@@ -68,28 +59,6 @@ def _run(command: list[str], timeout: float) -> subprocess.CompletedProcess[str]
                           errors="replace", timeout=timeout,
                           env={name: value for name, value in os.environ.items() if name not in _UNSET},
                           creationflags=0x08000000 if os.name == "nt" else 0)  # CREATE_NO_WINDOW
-
-
-def _inside(path: str, folder: str) -> bool:
-    folder = os.path.normcase(os.path.realpath(folder)).rstrip(os.sep) + os.sep
-    return os.path.normcase(os.path.realpath(path)).rstrip(os.sep).startswith(folder)
-
-
-def from_uv_cache(prefix: str | None = None, uv: str | None = None) -> bool:
-    """Whether the environment at ``prefix`` (``sys.prefix``) lies in uv's cache (see the module). False where uv is
-    not found or does not answer. Never raises."""
-    try:
-        uv = uv or find()
-        if uv is None:
-            return False
-        for asked in ([uv, "cache", "dir", "--no-config"], [uv, "cache", "dir"]):
-            done = _run(asked, ASK_SECONDS)
-            lines = [line.strip() for line in done.stdout.splitlines() if line.strip()]
-            if done.returncode == 0 and lines and _inside(prefix or sys.prefix, lines[-1]):
-                return True
-    except Exception:  # noqa: BLE001 - a uv that cannot be asked: not known to be its cache
-        return False
-    return False
 
 
 def command(uv: str) -> list[str]:

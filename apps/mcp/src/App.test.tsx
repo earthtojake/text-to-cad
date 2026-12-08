@@ -250,21 +250,15 @@ it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a t
   expect([viewer.props!.notice, browser()]).toEqual([undefined, undefined]);
 });
 
-it("Open in › Browser is the file menu's where a launch carried the page: the server opens it from this computer, and only where it cannot is the launch's page opened through the host", async () => {
+it("Open in › Browser is the file menu's where a launch carried the page, opened through the host", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
-  let display = true;
-  server.answers['/api/local/browser/open'] = () => display ? { opened: true } : new Status(503, { error: 'there is no display to open a browser on' });
-  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/p/id-a?token=t' })} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a b.step', browser: 'https://cad.fun/p/id-a' })} />);
   // Never a navbar button: the file menu's item, the host's file action.
   expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
   // The library's cards keep their own menu: Copy path, Copy link and Reveal, the browser no host card's.
   expect(Object.keys(viewer.props!.host.fileActions!.perform!).sort()).toEqual(['browser', 'copy-link', 'copy-path', 'reveal']);
   act(() => { void openInBrowser(); });
-  // The request names the document, never a URL; the server opened it, so the host is asked nothing.
-  await waitFor(() => expect(server.asked('/api/local/browser/open')).toEqual([{ model: idOf('/work/a b.step') }]));
-  display = false;
-  act(() => { void openInBrowser(); });
-  await waitFor(() => expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'http://127.0.0.1:3245/p/id-a?token=t' }));
+  await waitFor(() => expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'https://cad.fun/p/id-a' }));
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toHaveLength(1);
   // A launch with no page (the engine gave none) has no Browser.
   cleanup();
@@ -275,17 +269,17 @@ it("Open in › Browser is the file menu's where a launch carried the page: the 
 
 it("a page in an app's frame has no addresses: a document opens beside the view in the browser, where a launch carried a page, and a place does not", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
-  server.answers['/api/local/browser/open'] = () => ({ opened: true });
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' }} />);
   const navigation = viewer.props!.host.navigation!;
   // No link to anything (every card and row a button), and Open in browser for a document alone.
   expect([navigation.hrefOf, navigation.openBeside!.kind, navigation.openBeside!.places, viewer.props!.history.hrefOf]).toEqual([undefined, 'browser', false, undefined]);
-  // A document by its id: the server opens its page from this computer.
+  // A document by its id: its page opens through the host.
   act(() => { void navigation.openBeside!.open({ document: ID }); });
-  await waitFor(() => expect(server.asked('/api/local/browser/open')).toEqual([{ model: ID }]));
+  await waitFor(() => expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toHaveLength(1));
   // A place is not offered, and asking for one opens nothing.
   act(() => { void navigation.openBeside!.open({ home: { view: 'project', project: 'p1' } }); });
-  expect(server.asked('/api/local/browser/open')).toHaveLength(1);
+  await new Promise(resolve => setTimeout(resolve, 20));
+  expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toHaveLength(1);
   // The view on screen stays as it was.
   expect(step().document).toBe('');
   // The file handler shows its file alone: nothing opens beside it.
@@ -315,7 +309,6 @@ it("Open in › Browser follows what the view shows: each launch's page, the age
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
-  server.answers['/api/local/browser/open'] = () => new Status(503, { error: 'there is no display to open a browser on' });
   const open = vi.fn();
   vi.stubGlobal('open', open);
   const opened = async (url: string) => {
