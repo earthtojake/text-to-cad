@@ -985,11 +985,13 @@ class Server:
     # the agent's tools ----------------------------------------------------------
 
     def _target(self, context: RequestContext, view_id: Any) -> Any:
-        """The view the agent means, of its thread's: the one it names, else the one a person touched last, a file
-        handler's only where it is named."""
+        """The view the agent means, of its thread's: the one it names, seen or not, else the one a person touched last
+        of those in sight, and only where none is, of those no one sees (``seen: false``, which may be a frame closed
+        unseen: ``views.HIDDEN_SECONDS``); a file handler's only where it is named."""
         own = self.views.live(context.meta.get("threadId"))
         if not view_id:
-            return next((view for view in own if view.surface != "file"), None)
+            tabs = [view for view in own if view.surface != "file"]
+            return next((view for view in tabs if not view.hidden), next(iter(tabs), None))
         return next((view for view in own if view.id == view_id), None)
 
     def _not_open(self, view_id: Any, context: RequestContext, opening: bool) -> str:
@@ -1002,7 +1004,7 @@ class Server:
                     "to show the model there.")
         if tabs:
             return (f"{said}; its open CAD views are {', '.join(tabs)}. Call cad_show with one of them, or without a "
-                    "view to show the model in the one the person used last.")
+                    "view to show the model in the one in sight the person used last.")
         if opening:
             return (f"{said}. The CAD tab cad_open opened is still opening: call cad_show without a view, and the tab "
                     "shows the model once it opens.")
@@ -1051,6 +1053,10 @@ class Server:
                              "wrong_view")
         launch = self._shown(model)
         self.views.post([view.id], {"type": "show", "launch": launch})
+        if view.hidden:
+            # The view said no one sees it: the show waits for its next sync, when someone looks at it.
+            return _text(f"Sent {model} to the CAD view, which is not in sight now: it shows the model when someone "
+                         "looks at it.", {"delivered": 1, "view": view.id, "seen": False})
         return _text(f"Showing {model} in CAD.", {"delivered": 1, "view": view.id})
 
     def _browser_url(self, model: str | None = None) -> str:
@@ -1284,7 +1290,7 @@ class Server:
     def _tool_cad_sync(self, arguments, context):
         """A view's one call each second: it reports, the server answers with what waits and what changed.
 
-        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to), ``seen: false`` on
+        Up: the view's model, ``focused`` when a person just touched it (the view a show goes to, of those in sight), ``seen: false`` on
         its last call before no one sees it (it asks again only when someone does: ``views.HIDDEN_SECONDS``), and what
         it watches (``watch``: documents by id, places of the home, export jobs by id) with the ``cursor`` the last
         answer gave. Down: the agent's requests for it (``requests``: ``show``), the engine's events since that cursor

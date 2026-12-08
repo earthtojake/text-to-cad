@@ -449,7 +449,9 @@ list CAD twice in the Code tab.
   the browser page's too) hands to each subscriber that watches what an event is of, each change once. A view no one
   sees — its page hidden (`visibilitychange`), its frame scrolled out of sight (an `IntersectionObserver` on its own
   document) — says so on one last sync (`seen: false`) and asks nothing more until someone does, when it asks at
-  once; the server keeps it, and the agent's shows for it, meanwhile (`views.HIDDEN_SECONDS`). The host's teardown of
+  once; the server keeps it, and the agent's shows for it, meanwhile (`views.HIDDEN_SECONDS`). A show that names
+  no view goes to such a view only where none is in sight, and its answer says the view is not in sight now
+  (`"seen": false`). The host's teardown of
   the view (`ui/resource-teardown`) ends its sync. A name
   the viewer service refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
   longer sent; the rest go on. What it watches stays watched while it syncs, so a model's worker stays warm. The

@@ -346,12 +346,43 @@ class TabServerTest(_Session):
         # Its last sync before it stops: no one sees it (its tab in the background, its frame scrolled away).
         self.call("cad_sync", {"view": "v1", "surface": "tab", "seen": False})
         now[0] += views.LIVE_SECONDS * 4
-        self.assertEqual(self.call("cad_show", {"source": self.bracket})["structuredContent"], {"delivered": 1, "view": "v1"})
+        # The show is kept for it, and its answer says the view is not in sight.
+        shown = self.call("cad_show", {"source": self.bracket})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1", "seen": False})
+        self.assertEqual(shown["content"][0]["text"], f"Sent {self.bracket} to the CAD view, which is not in sight now: it "
+                                                      "shows the model when someone looks at it.")
         # Seen again, it syncs at once and is shown it; from then on it is held to the pace of a view in sight.
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
         now[0] += views.LIVE_SECONDS + 1
         self.assertNotIn("v1", [view.id for view in self.server.views.live()])
+
+    def test_a_show_goes_to_a_view_in_sight_before_one_no_one_sees_and_to_a_named_one_seen_or_not(self) -> None:
+        now = [1000.0]
+        self.server.views._clock = lambda: now[0]
+        # v1 is in sight; v2, touched since, is not (its frame scrolled away, or closed while unseen).
+        self.call("cad_sync", {"view": "v1", "surface": "tab"})
+        now[0] += 1
+        self.call("cad_sync", {"view": "v2", "surface": "tab", "focused": True})
+        now[0] += 1
+        self.call("cad_sync", {"view": "v2", "surface": "tab", "seen": False})
+        self.assertEqual([view.id for view in self.server.views.live()], ["v2", "v1"], "v2 was touched last")
+        shown = self.call("cad_show", {"source": self.bracket})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
+        self.assertEqual(shown["content"][0]["text"], f"Showing {self.bracket} in CAD.")
+        # Named, the view no one sees takes the show, and the answer says it is not in sight.
+        shown = self.call("cad_show", {"source": self.loose, "view": "v2"})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v2", "seen": False})
+        self.assertIn("not in sight now", shown["content"][0]["text"])
+        self.assertNotIn("cad_open", shown["content"][0]["text"])
+        # Where no view is in sight, the one touched last of those no one sees takes it.
+        now[0] += views.LIVE_SECONDS + 1
+        self.assertEqual([view.id for view in self.server.views.live()], ["v2"])
+        shown = self.call("cad_show", {"source": self.bracket})
+        self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v2", "seen": False})
+        # Seen again, it is the one a show goes to, and its answer is a seen view's.
+        self.call("cad_sync", {"view": "v2", "surface": "tab"})
+        self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"], {"delivered": 1, "view": "v2"})
 
     def test_a_show_naming_a_view_that_is_not_open_says_which_are_and_goes_to_none(self) -> None:
         now = [1000.0]
@@ -364,7 +395,7 @@ class TabServerTest(_Session):
         cases = (
             # A view that never was, while the tab cad_open opened is open (inside the time a tab takes to open).
             ("v1-typo", "View v1-typo is not open in this thread; its open CAD views are v2, v1. Call cad_show with "
-                        "one of them, or without a view to show the model in the one the person used last."),
+                        "one of them, or without a view to show the model in the one in sight the person used last."),
             # The closed one, once it has stopped syncing: the open one is named.
             ("v2", "View v2 is not open in this thread; its open CAD view is v1. Call cad_show with view v1, or "
                    "without a view, to show the model there."),

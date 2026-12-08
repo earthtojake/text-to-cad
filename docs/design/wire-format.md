@@ -326,7 +326,10 @@ Its answer:
 keeps to it between 250 and 60000, waits 1000 where an answer does not say, and asks again at once after an answer
 that brought `requests`. A view that said `seen: false` stays known to the server for `views.HIDDEN_SECONDS` (30
 minutes) without syncing, the agent's shows kept for it; one in sight that stops syncing is gone after
-`views.LIVE_SECONDS` (75 s).
+`views.LIVE_SECONDS` (75 s). A `cad_show` that names no view goes to the view in sight a person touched last, and to
+one no one sees (which may be a frame closed while unseen) only where none is in sight; a view it names takes it, seen
+or not. Its answer is `{"delivered": 1, "view": "<id>"}`, and where that view is not in sight it says so in its words
+and in `"seen": false` beside them: the view shows the model when someone looks at it.
 
 `events` and `cursor` are those of `events_since` for what `watch` names (the socket's first events where it gives
 no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`. A name

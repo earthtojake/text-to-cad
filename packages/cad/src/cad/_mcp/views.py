@@ -10,7 +10,8 @@ when it is seen again and syncs at once.
 
 Nothing here reaches into a view. A view syncs about once a second, the pace each
 answer sets (``nextSyncMs``, :data:`POLL_SECONDS`): it reports what it shows -- its
-model, and when a person touched it, which makes it the view a show goes to -- and
+model, and when a person touched it, which makes it the view a show goes to of those
+in sight (one no one sees takes a show only where none is in sight) -- and
 :meth:`ViewRegistry.poll` hands it the requests the server queued for it since (show
 this model). A poll never waits: a host relays every call its views make through a
 few slots they all share (Codex holds a call until one frees), so a request held
@@ -30,7 +31,8 @@ POLL_SECONDS = 1.0
 # A view that has not polled for this long is gone: a view in sight polls each POLL_SECONDS.
 LIVE_SECONDS = 75.0
 # A view that said no one sees it (``seen: false``) polls again only when it is seen: it is gone after this long,
-# a frame closed unseen with it.
+# a frame closed unseen with it. The cost: a frame closed while unseen stays a show's target this long where no view
+# in sight exists, which is why a show takes a view in sight first (``server._target``) and says when its view is not.
 HIDDEN_SECONDS = 30 * 60.0
 
 
