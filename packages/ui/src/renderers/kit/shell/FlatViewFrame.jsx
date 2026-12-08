@@ -11,7 +11,7 @@ import ViewFrame from "./ViewFrame.jsx";
 import ZoomPill from "./ZoomControl.jsx";
 import NavbarViewControls from "./NavbarViewControls.jsx";
 import DisplayColumn from "./DisplayColumn.jsx";
-import { ZOOM_BOTTOM_PX, displayColumnTop } from "./viewportLayout.js";
+import { zoomBottom, displayColumnTop } from "./viewportLayout.js";
 
 /**
  * A FLAT view's frame — a picture on a canvas, head on (a board, a schematic, a drawing) — which is
@@ -91,13 +91,12 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
   // The picture catching up: said as every view says it (`ViewFrame.jsx`'s status). A flat view's update
   // has nothing of its own to retry: one that fails is the card's, whose Retry reloads the file.
   const status = { update: updating ? updateStatus : null };
-  // The corner holds the zoom, the same whether the picture is drawn flat or in 3D (a phone's none: a pinch zooms), and
-  // under it the display column: how the picture is drawn (on a phone, at the corner itself).
+  // The corner holds zoom above the display column at both scales and in both board views.
   const previewOffered = Boolean(preview?.offered);
   const navbarNode = shown && previewOffered ? <NavbarViewControls>{preview.navbarButton}</NavbarViewControls> : null;
   const cornerNode = shown && zoom ? <ZoomPill zoom={zoom} /> : null;
   const columnNode = shown && viewGroups?.length ? <DisplayColumn groups={viewGroups} mobile={mobile}
-    top={displayColumnTop(mobile || !zoom ? 0 : ZOOM_BOTTOM_PX)} /> : null;
+    top={displayColumnTop(zoom ? zoomBottom(mobile) : 0)} /> : null;
   return (
     <ViewFrame rootRef={preview?.rootRef ?? null} surface={surface} viewport={viewport} canvasBoxRef={containerRef} busy={busy} file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed}
       selecting={!preview?.previewing && (!tools.length || tools.some(tool => tool.id === FLAT_TOOL.SELECT && tool.active))} inspect={inspect} {...preview?.frame}

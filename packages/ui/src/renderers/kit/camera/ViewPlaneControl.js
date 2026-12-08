@@ -260,10 +260,11 @@ function ViewPlaneControl({
     draggedRef.current = false;
     let lastX = event.clientX;
     let lastY = event.clientY;
+    const slop = event.pointerType === "touch" ? 6 : 3;
     const startX = lastX;
     const startY = lastY;
     const move = (moveEvent) => {
-      if (!draggedRef.current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < 3) return;
+      if (!draggedRef.current && Math.hypot(moveEvent.clientX - startX, moveEvent.clientY - startY) < slop) return;
       // The drag's first turn says so: the orbit holds its sideways sense from there to the drag's end.
       const starts = !draggedRef.current;
       if (starts) {

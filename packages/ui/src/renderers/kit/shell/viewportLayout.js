@@ -1,3 +1,4 @@
+import { scaleFor } from "../../../lib/scale.js";
 import { CHROME_INSET_PX } from "../../../lib/chromeInset.js";
 
 // The chrome's inset from the viewer's edges: the gap between the tool strip and the stack under
@@ -39,11 +40,11 @@ export function viewCornerLayout() {
 }
 
 /** The bottom of a flat view's zoom, from the view's top (the host's corner top aside): the column starts under it. */
-export const ZOOM_BOTTOM_PX = ZOOM_TOP_PX + ZOOM_CONTROL_PX;
+export const zoomBottom = mobile => ZOOM_TOP_PX + scaleFor(mobile).control;
 
 /**
  * Where the display column starts: `DISPLAY_COLUMN_GAP_PX` under what stands above it in the corner (`belowPx`, from the
- * view's top: the axis balls' area, the zoom's bottom; on a phone, with no corner control, 0: the chrome's inset), lowered
+ * view's top: the axis balls' area, the zoom's bottom, or 0 where the corner is empty), lowered
  * by `--cad-viewport-corner-top`.
  */
 export const displayColumnTop = belowPx => `calc(${Math.round(belowPx + DISPLAY_COLUMN_GAP_PX)}px + ${TOP})`;

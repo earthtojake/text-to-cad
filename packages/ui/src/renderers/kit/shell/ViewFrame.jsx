@@ -68,7 +68,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  * - **The navbar's view controls** (`navbar`: what a view portals into the file's navbar, `NavbarViewControls.jsx`:
  *   Preview), drawn while the chrome is, on a desktop and a phone alike.
  * - **The corner** (`corner`, the view's top-right: a flat view's zoom; a 3D view's axis balls or cube are its
- *   viewport's), a desktop's alone; **the display column** under it (`column`, `DisplayColumn.jsx`: how the picture is
+ *   viewport's); **the display column** under it (`column`, `DisplayColumn.jsx`: how the picture is
  *   drawn, and the model's effects), on a desktop and a phone alike; **the bottom centre** (`bottomCentre`, a playbar),
  *   the renderer's `underlay` (between the canvas and the chrome: Preview's view) and its `overlays` (over everything:
  *   Preview's cover).
@@ -264,7 +264,16 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       frame.style.setProperty("--cad-tools-bottom", `${Math.round(VIEWPORT_INSET_PX * 2 + Math.max(top, ...rows.map(box => box.bottom)) - top)}px`);
       // The corner at the top-right (the cube or the zoom): the host's notice stands under it,
       // an inset away.
-      const cornerBoxes = [...stage.querySelectorAll(CORNER_CONTROLS)].map(element => element.getBoundingClientRect()).filter(box => box.height > 0);
+      const cornerElements = [...stage.querySelectorAll(CORNER_CONTROLS)];
+      // Keep the phone's centred strip and its open tool row clear of the navigation hit area. A row can
+      // widen independently (Draw), so lower the corner only past rows that reach it horizontally.
+      if (mobile) {
+        const left = Math.min(...cornerElements.map(element => element.getBoundingClientRect().left));
+        const crossing = rows.filter(row => row.right + VIEWPORT_INSET_PX > left);
+        const clearance = Math.max(0, ...crossing.map(row => row.bottom - stageBox.top + VIEWPORT_INSET_PX));
+        stage.style.setProperty("--cad-phone-corner-clearance", `${Math.ceil(clearance)}px`);
+      }
+      const cornerBoxes = cornerElements.map(element => element.getBoundingClientRect()).filter(box => box.height > 0);
       if (cornerBoxes.length) frame.style.setProperty("--cad-corner-below", `${Math.round(Math.max(...cornerBoxes.map(box => box.bottom)) - stageBox.top + VIEWPORT_INSET_PX)}px`);
       else frame.style.removeProperty("--cad-corner-below");
       if (mobile || !rows.length) {
@@ -286,7 +295,15 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
     if (quickEditRow.current) resized.observe(quickEditRow.current);
     const watch = () => { for (const element of stage.querySelectorAll(CORNER_BOXES)) resized.observe(element); };
     watch();
-    const changed = typeof MutationObserver === "undefined" ? null : new MutationObserver(() => { watch(); measure(); });
+    const changed = typeof MutationObserver === "undefined" ? null : new MutationObserver(records => {
+      // The 3D viewport mounts its gizmo when the scene is ready and replaces it if the preference changes.
+      if (records.some(record => record.target.parentElement?.closest("[data-viewport-top-right]") ||
+        record.target.matches?.("[data-viewport-top-right]") ||
+        [...record.addedNodes, ...record.removedNodes].some(node => node.matches?.(CORNER_CONTROLS) || node.querySelector?.(CORNER_CONTROLS)))) {
+        watch(); measure();
+      }
+    });
+    if (mobile) changed?.observe(stage, { childList: true, subtree: true });
     for (const element of stage.querySelectorAll("[data-viewport-top-right]")) {
       changed?.observe(element, { attributes: true, attributeFilter: ["data-open"], childList: true, subtree: true });
     }
@@ -298,12 +315,14 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
 
   // The stage's own variables: its colour, where it is the scene's.
   const stageVariables = {
+    // Resolve the host's offset on the frame, before combining it with this stage's measured clearance.
+    ...(mobile ? { "--cad-viewport-corner-top": "max(var(--cad-host-corner-top), var(--cad-phone-corner-clearance, 0px))" } : {}),
     ...(stageColor ? { backgroundColor: stageColor } : {})
   };
   return (
     <InspectContext.Provider value={inspect}>
     <div ref={root} className={cn("relative flex h-full min-h-0 flex-row overflow-hidden bg-canvas text-foreground", className)}
-      style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined}
+      style={{ ...(viewport?.canvas ? { "--canvas": viewport.canvas } : {}), "--cad-host-corner-top": "var(--cad-viewport-corner-top, 0px)" }}
       data-viewport-scheme={scheme ?? undefined} data-sidebar={mode} data-sidebar-peek={peek.peeking ? "" : undefined}
       data-slot="cad-file-view" data-cad-surface="" data-cad-selecting={selecting ? "" : undefined} {...surface} tabIndex={-1} {...rootHandlers}
       onPointerDownCapture={event => {
@@ -330,7 +349,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
         {underlay}
         <PreviewChrome active={false} {...preview}>
           {/* The corner's buttons stand bare on the picture: in the viewport's theme, so they and their halo read on it. */}
-          {toolsHidden || previewing || mobile ? null : <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>}
+          {toolsHidden || previewing ? null : <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>}
           {/* Under it, the display column: bare on the picture too, on a desktop and a phone alike. */}
           {toolsHidden || previewing || !column ? null : <div className={cn("contents", scheme)} data-view-column-scope="">{column}</div>}
           {/* What the view portals into the file's navbar (its view settings), on a desktop and a phone alike. */}
@@ -388,7 +407,7 @@ const TOOLBAR_POSITION = Object.freeze({ top: INSET, left: INSET, right: INSET, 
 // What stands in the top-right corner: the corner's control (the axis balls, the cube, or a flat view's zoom) and the
 // display column under it, and the host's notice under them (not its column). The axis balls' box is larger than what
 // they draw, and the column stands under them in their area.
-const CORNER_CONTROLS = "[data-view-cube], [data-zoom-pill], [data-view-column]";
+const CORNER_CONTROLS = "[data-nav-gizmo], [data-view-cube], [data-zoom-pill], [data-view-column]";
 const CORNER_BOXES = `[data-viewport-top-right] [data-viewport-notice], ${CORNER_CONTROLS}`;
 const MEASURED = ["--cad-tools-bottom", "--cad-top-right-left", "--cad-corner-below", "--cad-quick-edit-reserve"];
 // Quick Edit's bar: 560px at most, centred on the whole view, narrower only with the view, 16px in from each side; a

@@ -20,7 +20,7 @@ import {
  * A click on a ball looks down its axis at the model, as a cube's face does; on the axis already looked down, from the
  * other side. A drag anywhere within its circle orbits, as a drag across the cube does. Every ball is a button with its
  * view's name (`viewCube.view.*`), in the Tab order Home, X, Y, Z, -X, -Y, -Z. A finger's tap within 22px of a ball's
- * centre picks the nearest ball. A phone has no corner control.
+ * centre picks the nearest ball.
  */
 
 // The views each ball turns to, in the view's language (`viewCube.view.*`).

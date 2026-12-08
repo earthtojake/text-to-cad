@@ -348,11 +348,11 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     resource={frame.resource} references={references} chips={referenceChips} nameReference={nameReference} annotation={annotation} prompt={frame.quickEditPrompt}
     notes={promptNotes} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
   // **Preview**, a play triangle: the file's navbar's right end, a phone's too. How the picture is drawn is the display
-  // column's, under the corner's axis balls or cube (on a phone, with no corner control, at the corner itself).
+  // column's, under the corner's axis balls or cube at both scales.
   const viewControls = shell.previewable && !previewing;
   const viewSettings = viewControls ? <NavbarViewControls>{previewFrame.navbarButton}</NavbarViewControls> : null;
   const column = <DisplayColumn groups={viewControls ? viewGroups : []} tools={columnTools} mobile={mobile} disabled={shell.idle}
-    top={displayColumnTop(mobile ? 0 : AXIS_GIZMO_AREA.top + AXIS_GIZMO_AREA.height)} />;
+    top={displayColumnTop(AXIS_GIZMO_AREA.top + AXIS_GIZMO_AREA.height)} />;
   // Under Select a press on the canvas picks, front to back: the renderer's own overlays (a
   // measurement), then the annotation's mark (and the marks drawn with it), then a part. Shift adds or
   // takes away; a press that picks one kind lets go of the others, unless Shift keeps them.
@@ -443,8 +443,8 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
             // Under Preview the editor draws nothing; it draws what it owes as Preview goes.
             suspended={previewing}
             isLoading={viewerLoading}
-            // The corner's control, the axis balls or the cube: none in a compact view, after a failure or on a phone.
-            viewCube={!compact && !failed && !mobile}
+            // The corner's control, the axis balls or the cube: hidden in compact views and after a failure.
+            viewCube={!compact && !failed}
             navigationGizmo={gizmo}
             viewUpdate={frame.viewUpdate}
             loadingPresentation={frame.loading}
