@@ -10,7 +10,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 
 | Path | What it is |
 |---|---|
-| `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
+| `skills/` | The agent skills that ship in the plugin, each with a `SKILL.md` and any references |
 | `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the stdio transport agent apps start (`src/cad_mcp`) |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
