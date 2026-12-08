@@ -186,10 +186,10 @@ def consent_page(response: Any, details: dict[str, Any], handle: str, headers: l
     page(response, f"Connect {details['clientName']}", body, headers=headers, forms_leave=True)
 
 
-def consent_failed(response: Any, why: str, status: int = 400) -> None:
+def consent_failed(response: Any, why: str, status: int = 400, headers: list[tuple[str, str]] | None = None) -> None:
     """An authorization that cannot go on: why, said here, since the app that asked is not trusted with it."""
     page(response, "Not connected", f'<h1>This app was not connected</h1>\n{_notice(e(why))}\n'
-                                    '<p class="lead">Start again from the app.</p>', status=status)
+                                    '<p class="lead">Start again from the app.</p>', status=status, headers=headers or [])
 
 
 def _asking(action: str, ident: str, label: str) -> str:

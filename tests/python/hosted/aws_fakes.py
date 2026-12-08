@@ -570,7 +570,7 @@ class FakeHttp:
 
     def request(self, method: str, url: str, headers: Any, body: bytes | None = None, *, timeout: float = 10,
                 limit: int = 1 << 20) -> tuple[int, dict[str, str], bytes | None]:
-        self.asked.append({"method": method, "url": url, "headers": dict(headers), "body": body})
+        self.asked.append({"method": method, "url": url, "headers": dict(headers), "body": body, "timeout": timeout})
         found = self.answers.get((method, url))
         if found is None:
             raise OSError(f"no answer for {method} {url}")

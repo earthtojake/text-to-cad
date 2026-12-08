@@ -142,6 +142,19 @@ class Kv:
     def delete(self, pk: str, sk: str = "-") -> None:
         self.table.delete({"pk": pk, "sk": sk})
 
+    def put_if(self, pk: str, record: dict[str, Any], held: str | None, *, until: float, sk: str = "-") -> bool:
+        """Keep ``record`` until ``until``, its ``state`` kept beside it where a condition reads it, only where the
+        record kept now is in the state ``held`` (None: where there is none): whether it was kept."""
+        condition, values = ("attribute_not_exists(#pk)", None) if held is None else ("#state = :held", {":held": held})
+        return self.table.put({"pk": pk, "sk": sk, "data": json.dumps(record, separators=(",", ":")),
+                               "state": record["state"], "expires": int(until)},
+                              condition, {"#pk": "pk"} if held is None else {"#state": "state"}, values)
+
+    def delete_if(self, pk: str, held: str, sk: str = "-") -> bool:
+        """Delete the record of ``pk`` only where it is in the state ``held``: whether this deleted it."""
+        return self.table.delete({"pk": pk, "sk": sk}, "#state = :held", {"#state": "state"},
+                                 {":held": held}) is not None
+
     def under(self, pk: str, prefix: str) -> list[tuple[str, Any]]:
         """The records of ``pk`` whose ``sk`` begins with ``prefix``, each with its ``sk``: those not expired."""
         found = self.table.query("#pk = :pk AND begins_with(#sk, :prefix)", {"#pk": "pk", "#sk": "sk"},

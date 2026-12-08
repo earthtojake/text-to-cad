@@ -77,7 +77,7 @@ from .limits import Limits
 from .mcp import McpServer
 from .moderation import Withheld
 from .preferences import Preferences
-from .storage import LINK_SECONDS, Conflict, Missing, Store, TooLarge
+from .storage import LINK_SECONDS, Conflict, Missing, OverBudget, Store, TooLarge
 from .views import Views
 from .who import Asker, Who
 
@@ -371,11 +371,17 @@ class HostedApp:
         if record is not None and asker is not None and record.get("account") == asker.account:
             self._checked(request, asker)
             return record, True
-        if record is not None and record.get("shared") and not self._suspended(record["account"]):
+        if record is not None and self._open_to_all(record):
             self._visited(request)
             return record, False
         self._checked(request, asker)  # 401 for no one, 403 for a suspended account or a scope it lacks
         raise self._absent(ident)
+
+    def _open_to_all(self, record: dict[str, Any]) -> bool:
+        """Whether anyone may read ``record`` (a visitor's every path: the routes, the page, a source an agent or a
+        task names): it is shared, not taken down (whatever ``shared`` says: a takedown ends the share, and a
+        record that says both is refused), and its account is not suspended."""
+        return bool(record.get("shared")) and not record.get("taken_down") and not self._suspended(record["account"])
 
     def _suspended(self, account: str) -> bool:
         """Whether the account's shared documents are refused their visitors: it is suspended, gone, or being
@@ -407,6 +413,9 @@ class HostedApp:
         except Conflict as conflict:
             raise ApiError(409, str(conflict), "read the document again and commit onto its version",
                            code="conflict") from None
+        except OverBudget as over:
+            raise ApiError(413, str(over), "delete documents the account no longer needs, then commit it again") \
+                from None
         except TooLarge as large:
             raise ApiError(413, str(large), "commit a smaller document") from None
         except Withheld as withheld:
@@ -491,7 +500,7 @@ class HostedApp:
         asker = self.who.ask(request)
         record = self.store.document(ident) if is_id(ident) else None
         mine = record is not None and asker is not None and record.get("account") == asker.account
-        if mine or (record is not None and record.get("shared") and not self._suspended(record["account"])):
+        if mine or (record is not None and self._open_to_all(record)):
             if not mine and self.limits is not None and self.limits.visitor(request) is not None:
                 return response.send_plain(429, "Too many requests from this address: wait a minute.")
             return self._page(request, response)

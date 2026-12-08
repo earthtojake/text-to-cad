@@ -4,7 +4,7 @@
     scripts/deploy/hosted_aws.py package [--out DIR]
     scripts/deploy/hosted_aws.py image [--library FILE] [--tag NAME]
     scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE]] [--origin URL] [--mail-from ADDRESS]
-                                        [--sweep-grace SECONDS] [--api-concurrency N]
+                                        [--sweep-grace SECONDS] [--api-concurrency N] [--account-bytes N]
                                         [--reports-to ADDRESS] [--domain HOST | --no-domain]
     scripts/deploy/hosted_aws.py certificate --stage S --domain HOST
     scripts/deploy/hosted_aws.py mail --stage S --domain HOST
@@ -35,7 +35,9 @@ deployed once more with it, as CloudFront's address is known only once it is mad
 sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`` is the sweeper's grace (the stack's
 ``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). ``--api-concurrency`` is the
 API function's reserved concurrency (the stack's ``ApiConcurrency``: 50 unless given, 0 for none, kept as it was where
-not given), from which the function counts the waits it holds (``cad_fun/limits.py``). ``--reports-to`` is the
+not given), from which the function counts the waits it holds (``cad_fun/limits.py``). ``--account-bytes`` is what
+an account's documents may hold together (the stack's ``AccountBytes``: 5 GiB unless given, kept as it was where not
+given; ``cad_fun/storage.py``). ``--reports-to`` is the
 address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once to confirm; kept as it was where not
 given). ``--domain`` puts the stage on its own host (the stack's ``Domain`` and ``CertificateArn``: CloudFront's alias
 and certificate), its origin ``https://<host>`` unless ``--origin`` says another: the host's certificate must be
@@ -116,6 +118,7 @@ import sys
 import tempfile
 import time
 import tomllib
+import unicodedata
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -572,7 +575,8 @@ def mail(stage: str, domain: str) -> dict:
 
 def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, with_image: bool = False,
            library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None,
-           api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False) -> None:
+           api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False,
+           account_bytes: int | None = None) -> None:
     # The domain first: a deploy that names one whose certificate is not issued stops before anything is changed.
     certificate_arn = issued_certificate(stage, domain) if domain else None
     if outputs(stage) is None:
@@ -602,7 +606,8 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     concurrency = str(api_concurrency) if api_concurrency is not None else None
     _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
                   SweepGraceSeconds=grace, ReportsTo=reports_to, ApiConcurrency=concurrency, Domain=host,
-                  CertificateArn=certificate_arn)
+                  CertificateArn=certificate_arn,
+                  AccountBytes=str(account_bytes) if account_bytes is not None else None)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
@@ -796,7 +801,18 @@ def _document_named(given: str) -> str:
 
 
 def _printed(value) -> None:
-    print(json.dumps(value, indent=2, default=str, ensure_ascii=False))
+    """``value`` as JSON for the operator's terminal: any control or format character escaped (JSON escapes C0's;
+    C1's, such as U+009B, and the bidi overrides are escaped here too), so nothing a reporter typed acts on it."""
+    text = json.dumps(value, indent=2, default=str, ensure_ascii=False)
+    print("".join(f"\\u{ord(char):04x}" if char not in "\n" and unicodedata.category(char) in ("Cc", "Cf", "Zl", "Zp")
+                  else char for char in text))
+
+
+def _report_shown(report: dict, address: str) -> dict:
+    """A report as the operator is shown it: its document's link the service's own, built from the id, never the
+    address the reporter gave."""
+    document = report.get("document")
+    return {**report, "link": f"{address.rstrip('/')}/p/{document}" if document else None}
 
 
 def moderate(arguments) -> None:
@@ -813,9 +829,9 @@ def moderate(arguments) -> None:
                 "account": record["account"], "name": record["name"], "shared": bool(record.get("shared")),
                 "taken_down": record.get("taken_down") or None}
             report["takedown"] = moderation.takedown_of(report["document"]) if report.get("document") else None
-            _printed(report)
+            _printed(_report_shown(report, found.get("Address", "")))
         elif command == "reports":
-            _printed(moderation.reports(arguments.most))
+            _printed([_report_shown(each, found.get("Address", "")) for each in moderation.reports(arguments.most)])
         elif command == "actions":
             _printed(moderation.actions(arguments.most))
         elif command == "takedown":
@@ -877,6 +893,8 @@ def main(argv: list[str] | None = None) -> int:
                                  help="how old unnamed bytes must be before the sweep takes them (a day by default)")
             command.add_argument("--api-concurrency", type=int, metavar="N",
                                  help="the API function's reserved concurrency (50 by default; 0 reserves none)")
+            command.add_argument("--account-bytes", type=int, metavar="N",
+                                 help="what an account's documents may hold together, in bytes (5 GiB by default)")
             command.add_argument("--reports-to", metavar="ADDRESS", help="the address a new report is mailed to")
             placed = command.add_mutually_exclusive_group()
             placed.add_argument("--domain", type=_host, metavar="HOST",
@@ -926,7 +944,7 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "deploy":
         deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
                arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency, arguments.domain,
-               arguments.no_domain)
+               arguments.no_domain, arguments.account_bytes)
     elif arguments.command == "certificate":
         certificate(arguments.stage, arguments.domain)
     elif arguments.command == "mail":

@@ -59,6 +59,8 @@ _BLOCKED_SCHEMES = ("javascript", "data", "vbscript", "file", "mailto", "blob")
 _REGISTRATION_BYTES = 1 << 20
 _CIMD_BYTES = 5120
 _CIMD_AGENT = "cad-fun (authorization server)"
+_CIMD_SECONDS = 5  # one deadline for the whole read of a client metadata document (``settings.Fetcher``)
+_CIMD_FAILED_SECONDS = 60  # a document that could not be read is not asked for again in this long
 _NO_CACHE = (("cache-control", "no-store"), ("pragma", "no-cache"))
 _JSON = "application/json"
 _SCOPE_TOKEN = re.compile(r"[\x21\x23-\x5b\x5d-\x7e]+")
@@ -345,6 +347,9 @@ class Provider:
         # Whether an account may be given tokens: False for one that is gone or being deleted (``Accounts.live``).
         self.live: Callable[[str], bool] = lambda account: True
         self._documents: dict[str, tuple[float, dict[str, Any]]] = {}
+        # Whether this request's caller may have one more document read for it (its address counted, ``limits``):
+        # set by the routes for each request (an instance answers one at a time); None reads without counting.
+        self.may_fetch: Callable[[], bool] | None = None
 
     # --- metadata ------------------------------------------------------------------------------------------------
 
@@ -429,13 +434,20 @@ class Provider:
         held = self._documents.get(url)
         if held and held[0] > now:
             return held[1]
-        copy_key = f"cimd:{sha256(url)}"
-        try:
-            status, headers, body = self.http.request("GET", url, {"Accept": _JSON, "Cache-Control": "no-store",
-                                                                   "User-Agent": _CIMD_AGENT},
-                                                      timeout=10, limit=_CIMD_BYTES)
-        except OSError:
+        copy_key, failed_key = f"cimd:{sha256(url)}", f"cimd-failed:{sha256(url)}"
+        if self.kv.get(failed_key):  # failed within the minute: not asked again, its last good copy or the failure
             status, headers, body = 0, {}, b""
+        else:
+            if self.may_fetch is not None and not self.may_fetch():
+                raise CimdError("Too many app descriptions were read for this address: wait a minute")
+            try:
+                status, headers, body = self.http.request("GET", url, {"Accept": _JSON, "Cache-Control": "no-store",
+                                                                       "User-Agent": _CIMD_AGENT},
+                                                          timeout=_CIMD_SECONDS, limit=_CIMD_BYTES)
+            except OSError:
+                status, headers, body = 0, {}, b""
+            if not 200 <= status < 300 or body is None:
+                self.kv.put(failed_key, "1", ttl=_CIMD_FAILED_SECONDS)
         if status == 410:
             self.kv.delete(copy_key)
         if not 200 <= status < 300:

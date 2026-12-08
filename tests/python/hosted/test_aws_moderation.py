@@ -23,8 +23,8 @@ from tests.python.hosted.test_aws_documents import GUARD, MESH, XBF, Api, sha
 from tests.python.support.paths import REPO_ROOT
 
 from cad_fun.limits import (ACCOUNT_A_MINUTE, NOTICES_A_DAY, REGISTRATIONS_AN_HOUR, REPORTS_AN_HOUR,  # noqa: E402
-                            REPORTS_A_DAY, VISITOR_A_MINUTE, WAIT_WINDOW, WAITS_HELD, WAITS_HELD_BY_ALL,
-                            waits_held_by_all)
+                            VISITOR_A_MINUTE, WAIT_WINDOW, WAITS_HELD, WAITS_HELD_BY_ALL, waits_held_by_all)
+from cad_fun import documents  # noqa: E402
 from cad_fun.moderation import HELD, REASONS, held_key  # noqa: E402
 from cad_fun.reports import MARKS, document_of  # noqa: E402
 
@@ -67,15 +67,17 @@ class Reporting(unittest.TestCase):
                                                                      self.shared["id"]])
         self.assertEqual({each["reason"] for each in kept}, {"copyright"})
         self.assertEqual(kept[0]["address"], "me@example.com")
+        # The operator is told of the shared document alone (no one can see the others), and of it once today.
         told = self.service.sns.sent
-        self.assertEqual(len(told), 4)
+        self.assertEqual(len(told), 1)
         self.assertIn(kept[-1]["id"], told[0]["message"])
         self.assertIn("my part", told[0]["message"])
         self.assertLessEqual(len(told[0]["subject"]), 100)
         # A notice that fails keeps the report.
+        other = payload(self.alice.commit("cap.xbf", {"cap.xbf": XBF + b"cap"}, shared=True))
         self.service.sns.fails = True
         with contextlib.redirect_stderr(io.StringIO()) as logged:
-            self.assertEqual(self.report(viewer="203.0.113.8")["statusCode"], 303)
+            self.assertEqual(self.report(viewer="203.0.113.8", link=other["link"])["statusCode"], 303)
         self.assertIn("the topic refused the message", logged.getvalue())
         self.assertEqual(len(self.service.moderation.reports()), 5)
 
@@ -108,21 +110,57 @@ class Reporting(unittest.TestCase):
         self.assertEqual(mcp["statusCode"], 400)
         self.assertIn("Content-Length is not a number", mcp["body"])
 
-    def test_reports_are_bounded_from_an_address_and_from_everyone_and_so_are_the_notices(self) -> None:
+    def test_reports_are_bounded_by_address_alone_and_never_by_the_days_total(self) -> None:
         for _ in range(REPORTS_AN_HOUR):
             self.assertEqual(self.report()["statusCode"], 303)
         refused = self.report()
         self.assertEqual((refused["statusCode"], refused["headers"]["retry-after"]), (429, "3600"))
         self.assertEqual(self.report(viewer="203.0.113.9")["statusCode"], 303)  # another address
-        # The day's: every address together; and the operator is told the first of them alone.
-        for at in range(REPORTS_A_DAY - REPORTS_AN_HOUR - 1):
+        # Whoever is reported cannot silence the form: however many addresses report, the next is taken.
+        for at in range(300):
             self.assertEqual(self.report(viewer=f"198.18.{at // 200}.{at % 200}")["statusCode"], 303)
-        self.assertEqual(self.report(viewer="192.0.2.1")["statusCode"], 429)
-        self.assertEqual(len(self.service.moderation.reports(1000)), REPORTS_A_DAY)
-        self.assertEqual(len(self.service.sns.sent), NOTICES_A_DAY)
-        self.assertIn("the day's last notice", self.service.sns.sent[-1]["message"])
+        self.assertEqual(self.report(viewer="192.0.2.1", link=self.private["link"])["statusCode"], 303)
+        self.assertEqual(len(self.service.moderation.reports(1000)), REPORTS_AN_HOUR + 302)
+        # And the flood of one document tells the operator of it once today.
+        self.assertEqual(len(self.service.sns.sent), 1)
         self.service.clock.now += 86_400
         self.assertEqual(self.report(viewer="192.0.2.1")["statusCode"], 303)
+        self.assertEqual(len(self.service.sns.sent), 2)
+
+    def test_the_operator_is_told_of_each_shared_document_once_a_day_within_the_mailboxs_guard(self) -> None:
+        links = [payload(self.alice.commit(f"part{at}.xbf", {f"part{at}.xbf": XBF + str(at).encode()},
+                                           shared=True))["link"] for at in range(NOTICES_A_DAY + 1)]
+        for at, link in enumerate(links):
+            self.assertEqual(self.report(viewer=f"198.18.0.{at}", link=link)["statusCode"], 303)
+        told = self.service.sns.sent
+        self.assertEqual(len(told), NOTICES_A_DAY)
+        self.assertIn("the day's last notice", told[-1]["message"])
+        self.assertNotIn("the day's last notice", told[-2]["message"])
+        self.assertEqual(len(self.service.moderation.reports(1000)), NOTICES_A_DAY + 1)  # every one kept
+
+    def test_what_a_reporter_typed_never_reaches_the_operator_as_given(self) -> None:
+        # The notice names the document by the service's own link, whatever address the report gave for it.
+        lure = f"https://evil.example/p/{self.shared['id']}"
+        controls = "\x1b\x9b\u202e\u2028\x07"
+        self.assertEqual(self.report(link=lure + controls, address=f"me{controls}@example.com",
+                                     words=f"see{controls} this\nline two")["statusCode"], 303)
+        kept, = self.service.moderation.reports()
+        self.assertEqual((kept["link"], kept["address"], kept["words"]),
+                         (lure, "me@example.com", "see this\nline two"))
+        told, = self.service.sns.sent
+        self.assertIn(f"Link: {ORIGIN}/p/{self.shared['id']}\n", told["message"])
+        self.assertNotIn("evil.example", told["message"])
+        self.assertFalse(re.search("[\x00-\x09\x0b-\x1f\x7f-\x9f\u202e\u2028]", told["message"]))
+        # The operator's commands print a report's link built from its id, and escape any control character.
+        spec = importlib.util.spec_from_file_location("hosted_aws_reports", SCRIPT)
+        script = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(script)
+        shown = script._report_shown({**kept, "words": "a\x9bb\u202ec"}, ORIGIN + "/")
+        self.assertEqual(shown["link"], f"{ORIGIN}/p/{self.shared['id']}")
+        with contextlib.redirect_stdout(io.StringIO()) as printed:
+            script._printed(shown)
+        self.assertIn("a\\u009bb\\u202ec", printed.getvalue())
+        self.assertFalse(re.search("[\x7f-\x9f\u202e]", printed.getvalue()))
 
     def test_the_reasons_and_the_marks_are_the_site_pages(self) -> None:
         page = (REPO_ROOT / "apps" / "hosted" / "site" / "pages" / "report.ts").read_text(encoding="utf-8")
@@ -238,6 +276,45 @@ class Takedown(unittest.TestCase):
         read = payload(self.alice.send("GET", f"/api/documents/{self.ident}"))
         self.assertEqual((read["shared"], read["takenDown"]["reason"]), (False, "illegal"))
 
+    def test_a_share_in_flight_as_a_takedown_is_written_does_not_land_on_it(self) -> None:
+        # The owner shares while the operator takes the document down: the takedown is written between the share's
+        # check (the document not taken down yet) and its write. The share reads it again and is refused.
+        unshared = self.alice.send("POST", f"/api/documents/{self.ident}/share", {"shared": False})
+        self.assertEqual(payload(unshared)["shared"], False)
+        store, check, took = self.service.store, self.service.store.share_check, []
+
+        def checked(record: dict) -> None:
+            check(record)
+            if not took:
+                took.append(self.service.moderation.takedown(self.ident, "illegal", OPERATOR))
+
+        store.share_check = checked
+        try:
+            shared = self.alice.send("POST", f"/api/documents/{self.ident}/share", {"shared": True})
+        finally:
+            store.share_check = check
+        self.assertEqual(len(took), 1)
+        self.assertEqual((shared["statusCode"], payload(shared)["code"]), (403, "taken_down"))
+        now = store.document(self.ident)
+        self.assertEqual((bool(now["shared"]), now["taken_down"]["reason"]), (False, "illegal"))
+        visitor = self.service.call("GET", f"/api/documents/{self.ident}/file", query={"name": "arm.xbf"})
+        self.assertEqual(visitor["statusCode"], 401)
+
+    def test_a_record_that_says_taken_down_is_refused_every_visitor_whatever_it_says_of_its_share(self) -> None:
+        # The second wall: were a record ever both (a write no check saw), no visitor's path answers it.
+        store, path = self.service.store, f"/api/documents/{self.ident}"
+        store.change(self.alice.account, self.ident, {"taken_down": {"reason": "illegal", "at": 0}}, ["recents"])
+        self.assertTrue(store.document(self.ident)["shared"])
+        for each, query in ((path, None), (f"{path}/file", {"name": "arm.xbf"}), (f"{path}/thumbnail", None)):
+            with self.subTest(path=each):
+                self.assertEqual(self.service.call("GET", each, query=query)["statusCode"], 401)
+                self.assertEqual(self.service.call("GET", each, query=query, token=self.bob.token)["statusCode"], 404)
+        self.assertEqual(self.service.call("GET", f"/p/{self.ident}")["statusCode"], 404)  # the page that shows nothing
+        self.assertIsNone(documents.named(self.service.app, self.bob.account, self.made["link"], ORIGIN))
+        self.assertIsNone(documents.named(self.service.app, self.bob.account, self.ident, ORIGIN))
+        # Its owner still reads it.
+        self.assertEqual(self.alice.send("GET", path)["statusCode"], 200)
+
     def test_a_suspension_and_its_lifting_are_the_operators_and_recorded(self) -> None:
         tables = self.service.store.tables
         self.service.moderation.suspend(tables.accounts, self.alice.account, "Breaks the rules", OPERATOR)
@@ -291,12 +368,17 @@ class Limits(unittest.TestCase):
         refused = self.service.call("POST", "/oauth/register", body=body, headers={"content-type": "application/json"})
         self.assertEqual((refused["statusCode"], refused["headers"]["retry-after"]), (429, "3600"))
 
-    def test_the_template_throttles_the_stage_and_its_cheapest_routes_and_reserves_the_functions_concurrency(self) -> None:
+    def test_the_template_throttles_the_stage_alone_and_reserves_the_functions_concurrency(self) -> None:
+        # The stage's throttle is everyone's together: the cost ceiling. A lower one on a route would be no caller's
+        # limit but a lever, one caller at its rate taking the route from everyone; callers are counted in the
+        # function instead (by account, or by address where no credential comes).
         template = (REPO_ROOT / "apps" / "hosted" / "aws" / "template.yaml").read_text(encoding="utf-8")
         stage = re.search(r"\n  HttpApiStage:.*?\n  (?=\S)", template, re.S).group(0)
         self.assertIn("ThrottlingRateLimit: !Ref ThrottleRate", stage)
-        self.assertEqual(sorted(re.findall(r'"(\S+ \S+)": \{Throttling', stage)), sorted(
-            re.findall(r"RouteKey: (\S+ \S+), Target", template)))
+        self.assertNotIn("RouteSettings:", stage.replace("DefaultRouteSettings:", ""))
+        http_api = template[template.index("\n  HttpApi:"):template.index("\n  HttpApiInvoke:")]
+        self.assertEqual(re.findall(r"RouteKey: (\S+)", template[:template.index("\n  EventsApi:")]), ["$default"])
+        self.assertIn("RouteKey: $default", http_api)
         api = re.search(r"\n  Api:.*?\n  (?=\S)", template, re.S).group(0)
         self.assertIn("ReservedConcurrentExecutions: !If [HasApiConcurrency, !Ref ApiConcurrency, !Ref AWS::NoValue]",
                       api)

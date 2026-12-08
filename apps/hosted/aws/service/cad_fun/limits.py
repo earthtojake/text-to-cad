@@ -10,8 +10,14 @@ Each limit counts a request against one key within a window, and a request past 
 * a visitor of a shared document (a caller of no account of the document's), ``VISITOR_A_MINUTE`` a minute, by
   their address (``auth.basics.client_address``);
 * a client registration (``/oauth/register``), ``REGISTRATIONS_AN_HOUR`` an hour from an address;
-* a report (``/report``), ``REPORTS_AN_HOUR`` an hour from an address, and ``REPORTS_A_DAY`` a day from everyone,
-  of which the first ``NOTICES_A_DAY`` are told to the operator (``reports.py``);
+* the authorization server's routes no credential comes with, by address: ``/oauth/authorize``,
+  ``AUTHORIZATIONS_A_MINUTE`` a minute; ``/oauth/token`` and ``/oauth/revoke``, ``TOKENS_A_MINUTE``; and an app's
+  client metadata document read for a caller (only where it is read, not where it is held already),
+  ``FETCHES_A_MINUTE``, counted before it is asked for;
+* a report (``/report``), ``REPORTS_AN_HOUR`` an hour from an address, and never a count of everyone's (a report is
+  one small item, and a day's total would let whoever is reported silence the form); the operator is told of a
+  document once a day (``noticed``), and of ``NOTICES_A_DAY`` reports a day at most, the mailbox's guard
+  (``reports.py``);
 * a wait for a task's end (``?wait=``, ``cad_wait``: ``tasks.Tasks.wait``), which holds one of the API function's
   instances for as long as it waits: ``WAITS_HELD`` begun in ``WAIT_WINDOW`` seconds an account, and
   ``waits_held_by_all`` from everyone. A wait past either is not refused: it is answered at once, as ``wait=0`` is.
@@ -31,14 +37,17 @@ from typing import Any
 from .auth.basics import client_address, sha256
 from .auth.store import Table, count
 
-__all__ = ["ACCOUNT_A_MINUTE", "API_CONCURRENCY", "Limits", "NOTICES_A_DAY", "REGISTRATIONS_AN_HOUR", "REPORTS_AN_HOUR",
-           "REPORTS_A_DAY", "VISITOR_A_MINUTE", "WAITS_HELD", "WAITS_HELD_BY_ALL", "WAIT_WINDOW", "waits_held_by_all"]
+__all__ = ["ACCOUNT_A_MINUTE", "API_CONCURRENCY", "AUTHORIZATIONS_A_MINUTE", "FETCHES_A_MINUTE", "Limits",
+           "NOTICES_A_DAY", "REGISTRATIONS_AN_HOUR", "REPORTS_AN_HOUR", "TOKENS_A_MINUTE", "VISITOR_A_MINUTE",
+           "WAITS_HELD", "WAITS_HELD_BY_ALL", "WAIT_WINDOW", "waits_held_by_all"]
 
 ACCOUNT_A_MINUTE = 600
 VISITOR_A_MINUTE = 120
 REGISTRATIONS_AN_HOUR = 10
+AUTHORIZATIONS_A_MINUTE = 30
+TOKENS_A_MINUTE = 60
+FETCHES_A_MINUTE = 10
 REPORTS_AN_HOUR = 5
-REPORTS_A_DAY = 200
 NOTICES_A_DAY = 50
 MINUTE, HOUR, DAY = 60, 3600, 86400
 
@@ -83,10 +92,22 @@ class Limits:
     def registration(self, request: Any) -> int | None:
         return self._over(f"count:register:{sha256(client_address(request))}", REGISTRATIONS_AN_HOUR, HOUR)
 
+    def authorization(self, request: Any) -> int | None:
+        return self._over(f"count:authorize:{sha256(client_address(request))}", AUTHORIZATIONS_A_MINUTE, MINUTE)
+
+    def token(self, request: Any) -> int | None:
+        return self._over(f"count:token:{sha256(client_address(request))}", TOKENS_A_MINUTE, MINUTE)
+
+    def fetch(self, request: Any) -> int | None:
+        return self._over(f"count:fetch:{sha256(client_address(request))}", FETCHES_A_MINUTE, MINUTE)
+
     def report(self, request: Any) -> int | None:
-        """A report from ``request``'s address, and one of the day's: the seconds to wait where either is past."""
-        return (self._over(f"count:report:{sha256(client_address(request))}", REPORTS_AN_HOUR, HOUR)
-                or self._over("count:reports", REPORTS_A_DAY, DAY))
+        """A report from ``request``'s address: the seconds to wait where its address is past its reports an hour."""
+        return self._over(f"count:report:{sha256(client_address(request))}", REPORTS_AN_HOUR, HOUR)
+
+    def noticed(self, document: str) -> bool:
+        """Whether the operator may be told of a report of ``document`` now: its first today."""
+        return count(self.codes, f"count:noticed:{sha256(document)}", DAY, self.clock()) == 1
 
     def wait(self, account: str) -> bool:
         """One more wait of ``account``'s begun: whether it may hold its instance (within the account's waits and

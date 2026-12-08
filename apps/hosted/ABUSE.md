@@ -16,8 +16,17 @@ How an operator handles a report of something shared on cad.fun. The rules peopl
 
 A new report reaches the operator by mail through the stage's SNS topic (the stack's `ReportsTopic`), which mails the
 address given as `--reports-to` at deploy (the stack's `ReportsTo`; SNS asks that address once to confirm). The topic
-mails the first 50 reports of a day, the 50th saying it is the day's last; every report is kept whether or not it was
-mailed, so `reports` (below) lists them all.
+mails a report only where its link names a document that is there and shared, once a day a document, and 50 a day at
+most, the 50th saying it is the day's last; every report is kept whether or not it was mailed, so `reports` (below)
+lists them all. The mail and `reports` name the document by its own link, built from its id, never the link the
+reporter typed, and the commands print what a reporter typed with control characters escaped. The form takes 5
+reports an hour from an address and is never closed by the day's total, so no one can fill it to silence everyone
+else.
+
+The service answers at most the stage's rate (50 requests a second) for everyone together: anyone at that rate stops
+the API, the report form included, and only a per-address rule at the edge closes that, which is a firewall's
+standing cost (AWS WAF's rate rule, about $6 a month a stage); the owner decides on the firewall. Until then, mail to
+`contact@cad.fun` still reaches the operator.
 
 A document shared on the service is reached by its link, `https://cad.fun/p/<id>`: the id is the document's.
 

@@ -12,7 +12,9 @@ CloudFront adds to every request it forwards) did not come through CloudFront: o
 ``execute-api`` address. It is refused, ``403``, on every route (``through_cloudfront``), as the event socket refuses
 such a handshake: the limits by address, the cache's rules, the one canonical address and the host a link names
 (``x-forwarded-host``, which CloudFront's function sets) are all CloudFront's. The secret is read with sign-in's (SSM);
-where it cannot be, the request is answered ``503``; a stage that keeps none (a test's stand-in) refuses nothing.
+where it cannot be, the request is answered ``503``. A stage that keeps none (a test's stand-in) refuses nothing,
+except ``production`` (``STAGE``), which answers ``503`` to everything without it: a parameter deleted, or a stack made
+by hand, never runs open.
 
 The caller's address is the HTTP API's (``requestContext.http.sourceIp``), given as ``x-cad-source-ip`` in place of
 any header of that name the request carried; through CloudFront it is CloudFront's, and CloudFront's function gives
@@ -99,11 +101,18 @@ def _vouched(presented: str | None, secret: Callable[[], str | None] | None) -> 
     return bool(held) and hmac.compare_digest(presented.encode(), held.encode())
 
 
-def through_cloudfront(headers: Any, secret: Callable[[], str | None] | None) -> bool:
+# The stage that never answers without its origin secret: a parameter deleted, or a stack made by hand, fails closed.
+SECRET_REQUIRED = "production"
+
+
+def through_cloudfront(headers: Any, secret: Callable[[], str | None] | None, stage: str | None = None) -> bool:
     """Whether a request whose headers are ``headers`` came through CloudFront: it carries the stage's origin secret
-    (``secret()``), or the stage keeps none. Raises what reading the secret raises."""
+    (``secret()``), or the stage keeps none (any stage but production: ``stage``, the function's ``STAGE`` where not
+    given). Raises what reading the secret raises, and, for production keeping none, that it keeps none."""
     held = secret() if secret is not None else None
     if not held:
+        if (stage if stage is not None else os.environ.get("STAGE", "")) == SECRET_REQUIRED:
+            raise LookupError(f"the {SECRET_REQUIRED} stage has no origin secret: nothing is answered without it")
         return True
     presented = next((str(value) for name, value in (headers or {}).items() if str(name).lower() == ORIGIN_SECRET), "")
     return bool(presented) and hmac.compare_digest(presented.encode(), held.encode())
@@ -203,7 +212,8 @@ def app_of_environment(environ=os.environ) -> HostedApp:
         moderation = Moderation(dynamodb, environ["MODERATION_TABLE"], store)
         topic = environ.get("REPORTS_TOPIC")
         notify = notifier(boto3.client("sns", region_name=region), topic) if topic else None
-        reports = Reports(moderation, store.site_file, limits, notify, environ.get("STAGE", ""))
+        reports = Reports(moderation, store.site_file, limits, notify, environ.get("STAGE", ""),
+                          origins_of(environ)[0])
     return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
                      views=views, work=tasks.of_environment(store, environ), limits=limits,
                      reports=reports)
