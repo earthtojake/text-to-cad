@@ -1,5 +1,5 @@
-"""The viewer's page as this service serves it (``app.py``'s ``/home`` and ``/p/<id>``): its security headers, the way
-to sign in from it, and the one page that shows nothing.
+"""The viewer's page as this service serves it (``app.py``'s ``/home`` and ``/p/<id>``): its security headers, where a
+browser signed in to no one is sent from it, and the one page that shows nothing.
 
 The page is the one a computer's viewer serves (``apps/web``), speaking the local wire to this origin; it is the
 static site's ``index.html``, read by the function so that each answer carries what the static site's own policy
@@ -21,12 +21,16 @@ from typing import Any
 from urllib.parse import quote
 
 from .auth.basics import escape, page, redirect
+from .auth.sessions import session_cookie
 
-__all__ = ["HOME", "headers", "nothing_here", "policy", "to_signin"]
+__all__ = ["FRONT", "HOME", "headers", "nothing_here", "policy", "to_front"]
 
 # The account's home: the page's, at the address a computer's page has its own (``/``) taken by the service's front
 # page.
 HOME = "/home"
+# The site's front page, which a browser signed in to no one is shown (CloudFront sends one that carries a session's
+# cookie on to the home: ``template.yaml``'s SiteRequest).
+FRONT = "/"
 
 _SCRIPT = re.compile(rb"<script\b([^>]*)>(.*?)</script\s*>", re.IGNORECASE | re.DOTALL)
 _SOURCED = re.compile(rb"\bsrc\s*=", re.IGNORECASE)
@@ -72,9 +76,11 @@ def signin_address(back: str) -> str:
     return f"/signin?next={quote(back, safe='')}"
 
 
-def to_signin(response: Any, back: str) -> None:
-    """A browser signed in to no one, sent to sign in and back to ``back``."""
-    redirect(response, signin_address(back), [("cache-control", "no-store")])
+def to_front(response: Any) -> None:
+    """A browser signed in to no one, at the home: sent to the site's front page, its session's cookie ended with the
+    answer. A cookie whose session is over would have CloudFront send it from there to the home again; without one
+    the front page is shown, so the two never send a browser round."""
+    redirect(response, FRONT, [("set-cookie", session_cookie(None)), ("cache-control", "no-store")])
 
 
 def nothing_here(response: Any, back: str, *, signed_in: bool) -> None:

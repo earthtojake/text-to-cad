@@ -1,7 +1,7 @@
 /** cad.fun's Privacy Policy (`GET /privacy`), its Cookie Notice a section of it, in the Markdown `markdown.ts`
  * renders, filled in from `facts.ts`. */
 
-import { contactList, FACTS, type LegalFacts } from "./facts";
+import { contactList, FACTS, scope, type LegalFacts } from "./facts";
 
 export const PRIVACY_TITLE = "Privacy Policy";
 
@@ -15,6 +15,8 @@ export function privacy(facts: LegalFacts = FACTS): string {
     facts.ukRepresentative && `- **Our Representative in the UK.** Our UK representative appointed under the UK GDPR is ${facts.ukRepresentative}.`,
   ].filter(Boolean).join("\n");
   return `
+${scope("This Privacy Policy")}
+
 **California Notice at Collection/State Privacy Rights Notice**: See the
 [State privacy rights notice](#state-privacy-rights) section below for important information about your rights under
 applicable state privacy laws.
@@ -211,7 +213,7 @@ We may share your personal information with the following parties (or as otherwi
 in other applicable notices, or at the time of collection).
 
 - **Affiliates.** Our corporate parent, subsidiaries, and affiliates.
-- **Service providers.** Third parties that provide services on our behalf or help us operate the Service or our business (such as hosting, information technology, customer support, email delivery, marketing, consumer research and website analytics). For example, Cloudflare, Inc. hosts the Service, stores its data and delivers its email.
+- **Service providers.** Third parties that provide services on our behalf or help us operate the Service or our business (such as hosting, information technology, customer support, email delivery, marketing, consumer research and website analytics). For example, Amazon Web Services, Inc. hosts the Service, stores its data and delivers its email.
 - **Payment processors**. Any payment card information you use to make a purchase on the Service is collected and processed directly by our payment processors.
 - **Advertising partners.** Third-party advertising companies for the interest-based advertising purposes described above.
 - **Third parties designated by you.** We may share your personal information with third parties where you have instructed us or provided your consent to do so, such as the apps and AI agents you allow to access your account.

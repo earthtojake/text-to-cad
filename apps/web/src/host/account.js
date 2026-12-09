@@ -7,7 +7,8 @@
  *
  * - The home is the account's, at `/home` (`HOME_PATH`: the service's own front page is at `/`).
  * - A read the service answers 401 (a session that ended, a document no longer shared) sends the browser to sign in,
- *   and back to the address it was at (`signinOnRefusal`): what decides it is the answer, not the page.
+ *   and back to the address it was at; from the home, to the home's address again, which the service answers a
+ *   browser signed in to no one with its front page (`signinOnRefusal`): what decides it is the answer, not the page.
  * - The account the browser is signed in to (`GET /v1/account`), as the navbar shows it, with its own page
  *   (`/account`) and Sign out (`POST /signout`).
  * - A document's share, from its home's row (`POST /api/documents/<id>/share`), and its deletion
@@ -55,7 +56,8 @@ const ACCOUNT_READ = /^\/api\/(?:home|documents\/[^/?]+)$/;
 
 /**
  * `fetch`, but a read of the home or of a document the service answers 401 sends the browser to sign in and back
- * (`go(signinFor(where()))`), the page staying as it is until it leaves. Every other answer, a visitor's refused
+ * (`go(signinFor(where()))`), or from the home to the home again (`go(HOME_PATH)`, where the service shows a browser
+ * signed in to no one its front page), the page staying as it is until it leaves. Every other answer, a visitor's refused
  * settings among them, is the caller's.
  * @param {typeof globalThis.fetch} fetchImpl
  * @param {{ go?: (href: string) => void, where?: () => string, origin?: string }} [options]
@@ -70,7 +72,8 @@ export function signinOnRefusal(fetchImpl, { go = href => globalThis.location.as
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, origin || "http://page.invalid");
     if (ACCOUNT_READ.test(url.pathname)) {
       going = true;
-      go(signinFor(where(), origin || undefined));
+      const here = where();
+      go(here.split("?")[0] === HOME_PATH ? HOME_PATH : signinFor(here, origin || undefined));
     }
     return response;
   };

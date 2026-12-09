@@ -11,11 +11,11 @@ import { pageClipboard } from './host/clipboard';
 
 /**
  * The hosted service's home with no model in it yet: Get started. The project's logo, then the agent apps as tabs
- * and, for the chosen one, the two steps in order: connect it (the app's one action, as the service's landing page
+ * and, for the chosen one, the two steps in order: connect it (the app's one action, as the site's homepage
  * has it), then ask it for a model (a first prompt to copy, and where the app takes one in its address, a button
  * that opens a new chat with it). A coding agent's prompt does both, so it is one box. What it shows is the guide
- * the service keeps beside its front pages (`/site/connect.json`, in `@cad/core/connect`'s shape, the one the landing
- * page is drawn from: `AccountWelcome`); the home's list is heard as ever, and the first model takes the screen's place.
+ * the service keeps beside the site's pages (`/site/connect.json`, in `@cad/core/connect`'s shape, the one the site's
+ * homepage is drawn from: `AccountWelcome`); the home's list is heard as ever, and the first model takes the screen's place.
  */
 
 // The named apps a narrow row keeps: the rest are in Other, first.
@@ -110,7 +110,8 @@ function AgentSteps({ agent, onSteps }: { agent: ConnectAgent; onSteps: (from: H
   const { t } = useI18n();
   const { action, ask } = agent;
   const how = <Button variant="outline" size="control" onClick={event => onSteps(event.currentTarget)} data-started-how="">{t('hosted.started.how')}</Button>;
-  if (action.kind === 'send') {
+  // An app set up by a prompt, or by one command its first prompt carries: the one box does both.
+  if (action.kind === 'send' || action.kind === 'run') {
     return <div className="flex w-full flex-col items-center gap-2" data-started-agent={agent.id}>
       <PromptBox title={t('hosted.started.sendTo', { name: ask.to })} text={ask.text} label={t('hosted.started.copyPrompt', { name: ask.to })} />
       <p className="m-0 flex flex-wrap items-center justify-center gap-x-2 text-muted-foreground">
