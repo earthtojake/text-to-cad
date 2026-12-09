@@ -27,6 +27,8 @@ function Install-TextToCad {
     $UvMinimum = [Version]'0.9.0'
     # Where a failure's one report goes: cad's own service (CAD_API_URL, cad's own hook, names a stand-in's base).
     $ReportUrl = 'https://api.texttocad.dev/v1/install'
+    # What cad's settings must reach to count as a yes to what is sent now: install.py's AGREED (cad's DISCLOSURE).
+    $Agreed = 1
     # Said once, near the start, by a person's run that could send a report: install.py's NOTICE, word for word.
     $Notice = 'You turned telemetry on for cad, so if the install fails before cad can run, one anonymous report of where it failed is sent to texttocad.dev (DO_NOT_TRACK=1 turns it off).'
 
@@ -120,7 +122,10 @@ function Install-TextToCad {
                 continue
             }
             if ($kept -and $kept.telemetry -and $kept.telemetry.choice -ceq 'off') { return $false }
-            if ($kept -and $kept.telemetry -and $kept.telemetry.choice -ceq 'on') { $agreed = $true }
+            # A yes to what is sent now, as install.py reads it: "disclosure" a number at $Agreed or more.
+            $disclosure = if ($kept -and $kept.telemetry) { $kept.telemetry.disclosure } else { $null }
+            if ($kept -and $kept.telemetry -and $kept.telemetry.choice -ceq 'on' -and
+                ($disclosure -is [int] -or $disclosure -is [long]) -and $disclosure -ge $Agreed) { $agreed = $true }
         }
         return $agreed
     }

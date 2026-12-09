@@ -272,10 +272,12 @@ export default {
   "consent.shareUsage": "Telemetri",
   "consent.shareUsageEnvironment": "Telemetri (ortamınız tarafından ayarlanmış)",
   "consent.telemetryInfo": "text-to-cad'ın geliştirilmesine yardımcı olan anonim kullanım verileri ve çökme raporları. İstemleriniz, modelleriniz ve dosyalarınız hiçbir zaman gönderilmez.",
-  "consent.ask.title": "text-to-cad'ın gelişmesine yardım etmek ister misiniz?",
-  "consent.ask.later": "Bunu istediğiniz zaman menüdeki Telemetri'den değiştirebilirsiniz.",
-  "consent.ask.yes": "Paylaş",
-  "consent.ask.no": "Hayır, teşekkürler",
+  "consent.card.title": "Analitiğe izin ver",
+  "consent.card.body": "text-to-cad ücretsiz ve açık kaynaklıdır. Anonim kullanıcı ve hata sayıları hataları düzeltmemize ve projeyi geliştirmemize yardımcı olur. Dosyalarınızı, modellerinizi veya istemlerinizi asla toplamayız. {policy} sayfamızı okuyun.",
+  "consent.card.policy": "Gizlilik Politikası",
+  "consent.card.yes": "İzin ver",
+  "consent.card.no": "Hayır, teşekkürler",
+  "consent.card.close": "Kapat ve paylaşma",
 
   // The colour schemes (Settings' Theme).
   "appearance.system": "Sistem",

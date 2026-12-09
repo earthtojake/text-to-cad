@@ -151,8 +151,8 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   const { locale, language } = useLanguage(client.language, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
-  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the CAD app's: asked once where
-  // nobody has answered (`ask`, after What's new), and Settings' switch changes it. The answer is the
+  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the CAD app's: asked by a card,
+  // top-right, until the person answers (`ask`), and Settings' switch changes it. The answer is the
   // person's, shared with the CAD app.
   const { appSettings, ask } = useAnalyticsConsent(client.consent, locale);
   // What's new: once after a release with notes is installed, over the home or a file's view, kept
@@ -228,6 +228,6 @@ export default function App({ client, server, tabStore, language: chosenLanguage
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
       whatsNew={engineGone || updating ? undefined : { entry: whatsNew.entry, onDismiss: whatsNew.dismiss }}
-      consent={engineGone || updating ? undefined : { open: ask.open, onAnswer: ask.answer, onLater: ask.later }} />
+      consent={engineGone || updating ? undefined : { open: ask.open, policy: ask.policy, onAnswer: ask.answer }} />
   </div></div>;
 }

@@ -51,10 +51,17 @@ kept_no() {
   tr -d ' \t\r\n' < "$1/settings.json" 2>/dev/null | grep -q '"telemetry":{[^{}]*"choice":"off"'
 }
 
-# Whether cad's settings in the state folder $1 say yes to telemetry: "choice": "on" in the "telemetry" section.
+# What cad's settings must reach to count as a yes to what is sent now: install.py's AGREED (cad's DISCLOSURE).
+AGREED=1
+
+# Whether cad's settings in the state folder $1 say yes to telemetry, as install.py reads them: "choice": "on" in the
+# "telemetry" section, with its "disclosure" a number at AGREED or more (a yes to less than is sent now is no yes).
 kept_yes() {
   [ -r "$1/settings.json" ] || return 1
-  tr -d ' \t\r\n' < "$1/settings.json" 2>/dev/null | grep -q '"telemetry":{[^{}]*"choice":"on"'
+  section=$(tr -d ' \t\r\n' < "$1/settings.json" 2>/dev/null | grep -o '"telemetry":{[^{}]*}' | head -n 1)
+  printf '%s' "$section" | grep -q '"choice":"on"' || return 1
+  disclosure=$(printf '%s' "$section" | sed -n 's/.*"disclosure":\([0-9][0-9]*\)[,}].*/\1/p')
+  [ -n "$disclosure" ] && [ "$disclosure" -ge "$AGREED" ] 2>/dev/null
 }
 
 # Whether a failure of this run may be reported: only with the person's yes (CAD_TELEMETRY on, or "choice": "on" kept

@@ -276,11 +276,12 @@ export default function PrivacyPolicyPage() {
             automatic updates are on, the downloads that install an update (section 1).
           </li>
           <li>
-            <strong>Telemetry is off unless you turn it on.</strong> The viewer and the CAD app ask you once,
-            with Share and No thanks; closing the question answers nothing, and it is asked again later. The
-            first <code>cad</code> command you run in a terminal asks you the same, once; one your agent runs
-            says it in a line of its output instead. Being asked or told turns nothing on, and nothing is sent,
-            the install command&rsquo;s failure report included, until you say yes.{" "}
+            <strong>Telemetry is off unless you turn it on.</strong> The viewer and the CAD app ask with a card,
+            Allow or No thanks, until you answer; closing it is a no. One answer covers usage counts, crash
+            reports and the install command&rsquo;s failure report. The install command and the first{" "}
+            <code>cad</code> command you run say once, in one line, that telemetry is off and that{" "}
+            <code>cad telemetry on</code> turns it on; neither asks or waits. Being asked or told turns nothing
+            on, and nothing is sent until you say yes.{" "}
             <code>cad plugin install</code>, which our install command runs, says it before it starts on
             your apps. A command&rsquo;s help, and a
             command whose answer is JSON for a program to read, say nothing of it: the next one does. If we ever send more than you

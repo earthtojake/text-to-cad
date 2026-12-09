@@ -277,8 +277,8 @@ export default function App({ bridge, server, launch: initial, presentation = 't
     return () => { lifetime.abort(); stop(); window.removeEventListener('pointerdown', touched, true); window.removeEventListener('focus', touched); };
   }, [bridge, sync, superseded, direct]);
 
-  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the browser viewer's: asked once where
-  // the view has the page (a tab), after What's new, and Settings' switch changes it.
+  // The usage stats text-to-cad can send (its telemetry, opt-in), the same as the browser viewer's: asked by a card,
+  // top-right, until the person answers, in a tab and in the card inline in a chat alike; Settings' switch changes it.
   // The person's language: inferred from the host's locale (its context's `locale`), else the frame's
   // browser languages, until they choose one in Settings, which their settings keep for every CAD
   // view (`useLanguage`, the same as the browser viewer's).
@@ -334,7 +334,7 @@ export default function App({ bridge, server, launch: initial, presentation = 't
     <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} tunnel={tunnel}
       tabStore={tabStore} live={live} links={links} appSettings={appSettings}
       whatsNew={presentation === 'tabs' && !lost && !updating ? { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } : undefined}
-      consent={presentation === 'tabs' && !lost && !updating ? { open: ask.open, onAnswer: ask.answer, onLater: ask.later } : undefined}
+      consent={!lost && !updating ? { open: ask.open, policy: ask.policy, onAnswer: ask.answer } : undefined}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
       alert={updater.alert}
       fullSize={inline && context.availableDisplayModes?.includes('fullscreen') !== false ? <FullSizeButton bridge={bridge} /> : null}
