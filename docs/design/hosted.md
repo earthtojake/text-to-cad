@@ -855,7 +855,7 @@ apart); and by the name the file is read under (its stem, which a STEP's
 unnamed roots are named by). An index is written last and never changed: a read finds every piece of a version or
 none.
 
-*When they are made.* Every commit of a model or a drawing (an `.xbf`, a STEP, a DXF: `pieces.DRAWN`) starts the
+*When they are made.* Every commit of a model or a drawing (an `.xbf`, a STEP, a DXF: the types that say pieces are made of them for a page, `artifacts`) starts the
 making of what its page draws and of its parts' element tables, and every commit of a document the viewer pictures
 that of its picture (below): three tasks of the `read` function at once for a model, two for a drawing, one for a
 mesh, so the first page that opens it finds them or waits for no more than is left of them; a miss by the document's

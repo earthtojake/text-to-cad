@@ -290,10 +290,13 @@ class WhatABackendDerives(unittest.TestCase):
         return tuple(made)
 
     def test_the_pieces_made_of_each_type(self) -> None:
+        from cad._documents import of
+
         for type_id, row in TABLE.items():
             with self.subTest(type=type_id):
                 path = written(self.served.base / type_id, type_id)
                 self.assertEqual(self.read_artifacts(path), row.artifacts)
+                self.assertEqual(of(type_id).pieces_made(), row.artifacts)
 
 
 if __name__ == "__main__":

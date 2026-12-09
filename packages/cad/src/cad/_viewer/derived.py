@@ -34,12 +34,16 @@ import struct
 from pathlib import Path
 from typing import Any
 
+from cad._documents import of
+from cad.registry import DOCUMENT_TYPES
+
 __all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "Store", "answer", "answer_bytes",
            "answered"]
 
-#: The pieces a page reads, each with the most bytes one may be: a document's structure, a part's mesh, a part's
-#: whole element table and a DXF's drawing.
-KINDS = {"structure": 256 * 2**20, "mesh": 256 * 2**20, "elements": 256 * 2**20, "drawing": 256 * 2**20}
+#: The pieces a page reads, each with the most bytes one may be: what every document type says is made of it for a
+#: page (its ``artifacts``), in the types' order -- a document's structure, a part's mesh, a part's whole element
+#: table and a DXF's drawing.
+KINDS = {piece.kind: piece.most for entry in DOCUMENT_TYPES.values() for piece in of(entry.id).artifacts()}
 #: The most pieces one read may ask for, and the longest name one may have.
 IDS = 256
 ID_LENGTH = 512

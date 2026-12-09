@@ -38,7 +38,11 @@ which a type's entry names (`implementation`, `module:Class`, a string: the regi
 document's own file (`Source`) and what asks its reader (`Ask`), so a computer's viewer and the hosted service's
 function call the same method, each with its own. It is the commands' side's (law 3): `cad.<type>._type` finds it
 by name on first use, and the type's package imports none of it. So far the services ask a type for the files a
-page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `document_files.listing` asks), who
+page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `document_files.listing` asks), the
+kinds of piece a backend makes of it for a page (`artifacts`: a kernel document's `structure`, `mesh` and
+`elements`, a DXF's `drawing`, none of a type whose page reads its files alone; the kinds `GET /api/derived` takes
+are every type's, a read of a document of a type with none is answered what no document holds, and the hosted
+service starts a making of the types with a piece it leaves), who
 draws its picture for the home and the picture (`pictured`, `picture`: a still of a file the engine reads, the
 page's own of a KiCad file, none of a GSL model), its count of parts from its structure (`count`), and what a page
 downloads it as (`exports`, `own`, `export`: `GET /api/documents/<id>/export`); a computer's viewer and the hosted

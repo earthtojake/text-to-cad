@@ -42,8 +42,8 @@ from typing import Any, NamedTuple
 
 from cad._state.folder import stamp
 
-__all__ = ["BACKEND", "PAGE", "PICTURE_SIZE", "Artifact", "Ask", "Listing", "Made", "Refused", "Source", "Type",
-           "file_stamp", "inside", "own_file", "together"]
+__all__ = ["BACKEND", "PAGE", "PICTURE_SIZE", "PIECE_BYTES", "Artifact", "Ask", "Listing", "Made", "Refused", "Source",
+           "Type", "file_stamp", "inside", "own_file", "together"]
 
 #: Who draws a type's picture for the home (``Type.pictured``): the backend, by the type's ``picture``; or its page,
 #: whose own reader draws the document and sends the picture.
@@ -77,6 +77,10 @@ class Listing(NamedTuple):
     @property
     def version(self) -> str:
         return together(self.files)
+
+
+#: The most bytes one piece made for a page may be.
+PIECE_BYTES = 256 * 2**20
 
 
 class Artifact(NamedTuple):
@@ -217,8 +221,13 @@ class Type(ABC):
 
     def artifacts(self) -> tuple[Artifact, ...]:
         """The kinds of piece a backend makes of the type for a page; none for a type whose page reads its files
-        alone. Not called yet: the services name the types with pieces themselves."""
+        alone. The kinds a page may ask for are every type's (``cad._viewer.derived.KINDS``), and a read that
+        names a document of a type with none is answered what is held under no document's name."""
         return ()
+
+    def pieces_made(self) -> tuple[str, ...]:
+        """The kinds of ``artifacts`` alone."""
+        return tuple(each.kind for each in self.artifacts())
 
     def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
         """The pieces ``what`` names made of the document's version and kept, by one bounded job: what it says of

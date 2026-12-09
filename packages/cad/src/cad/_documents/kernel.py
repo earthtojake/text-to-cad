@@ -7,6 +7,7 @@ import json
 from collections.abc import Callable, Mapping
 from typing import Any
 
+from .base import PIECE_BYTES, Artifact
 from .engine import PRINTER, EngineFile
 
 __all__ = ["Kernel", "Model"]
@@ -16,6 +17,10 @@ class Kernel(EngineFile):
     """An ``.xbf`` or a STEP: one file, which a page reads through the pieces its reader makes of it, pictured by a
     still, counted from its structure, and exported as a STEP, each mesh kind and an ``.xbf`` -- the one of those it
     already is, its file as it is."""
+
+    def artifacts(self) -> tuple[Artifact, ...]:
+        """Its structure, each part's mesh, and each part's whole element table (what a page measures in it)."""
+        return (Artifact("structure", PIECE_BYTES), Artifact("mesh", PIECE_BYTES), Artifact("elements", PIECE_BYTES))
 
     def count(self, structure: bytes | None) -> int | None:
         """How many part occurrences ``structure`` holds (its ``instances``), the bytes its reader made for a

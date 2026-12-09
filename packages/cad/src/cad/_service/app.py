@@ -19,10 +19,8 @@ from . import wire
 from .backend import Bytes, Held, Pieces, Stale
 from .wire import ApiError
 
-__all__ = ["DRAWN", "export", "read_pieces"]
+__all__ = ["export", "read_pieces"]
 
-# The kinds of document a page draws from pieces: of any other, a read finds what is held under no document's name.
-DRAWN = ("xbf", "step", "dxf")
 _PIECES = "application/octet-stream"
 # How often a read is made again from a new view, where what it read from moved meanwhile.
 _AGAIN = 2
@@ -37,9 +35,10 @@ def read_pieces(pieces: Pieces, request, response, *, find: Callable[[str], Held
     nor than the service carries (``Pieces.answer_bytes``). A read that names its document (``doc``) and the version
     of its file the page holds (``version``: the one it is in now, by default) has what the store lacks of it made
     (``making``): each such piece ``LATER`` until it is made, a read that would carry none of them waiting up to
-    ``making.WAIT_SECONDS`` for one first; a document that cannot be read is a 422. One that names none, or one no
-    page draws from pieces (``DRAWN``), reads what is held under no document's name (``Pieces.kept``); ``admit`` is
-    who may ask where no document's read says so."""
+    ``making.WAIT_SECONDS`` for one first; a document that cannot be read is a 422. One that names none, or one of a
+    type no page draws from pieces (its ``artifacts`` are none), reads what is held under no document's name
+    (``Pieces.kept``); ``admit`` is who may ask where no document's read says so."""
+    from cad._documents import of
     from cad._viewer import derived
 
     idents = request.query.get_all("id")
@@ -58,7 +57,7 @@ def read_pieces(pieces: Pieces, request, response, *, find: Callable[[str], Held
         held = None
     else:
         held = find(ident)
-    if held is None or held.kind not in DRAWN:
+    if held is None or not of(held.kind).artifacts():
         found: Bytes = wire.Blob(derived.answer(pieces.kept(), kind, idents, most), _PIECES)
     else:
         found = _pieces_of(pieces, held, kind, idents, most, request.query.get("version") or held.version or "")

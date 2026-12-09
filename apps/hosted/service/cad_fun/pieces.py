@@ -64,7 +64,7 @@ that started none (the account's makings at once taken, its hour's seconds spent
 pictures were drawn) by the page that shows the document: its owner's ``POST /api/home`` ``opened``, or a read of
 its structure or its drawing (a visitor's only where nothing ever tried, as above). A picture that could not be drawn
 is a card without one, and no error of the document's. The count is of part occurrences, read from the structure a
-page draws the document from (its type's ``count``) once that is kept: of a model alone (``COUNTED``), and none of
+page draws the document from (its type's ``count``) once that is kept: of a type with a structure alone, and none of
 a structure longer than ``STRUCTURE_BYTES``. Both are **said by the document's record**, so the home reads no object
 of the bucket for a row: ``pictured`` (``{"version", "by", "at"}``: the bytes it is of, its maker, when it was
 noted) and ``parts`` (``{"version", "count"}``), each written when what it says is kept (``settled``), or found kept
@@ -122,7 +122,7 @@ from cad.hosted import (FACTS_VERSION, RAW_FILE_HEADERS, ApiError, Held, Stale, 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
 
-__all__ = ["ANSWER_BYTES", "COUNTED", "DRAWN", "MADE", "MAX_SOURCE", "PACK_LEAST", "PACK_TIMES", "PICTURE",
+__all__ = ["ANSWER_BYTES", "MADE", "MAX_SOURCE", "PACK_LEAST", "PACK_TIMES", "PICTURE",
            "PICTURED", "PICTURE_BYTES", "RETRY_SECONDS", "STRUCTURE_BYTES", "WHATS", "committed", "export", "folder",
            "kept", "maker", "noted", "picture", "pictured", "prefix", "read", "said", "settled", "shown"]
 
@@ -130,8 +130,6 @@ __all__ = ["ANSWER_BYTES", "COUNTED", "DRAWN", "MADE", "MAX_SOURCE", "PACK_LEAST
 MADE = 1
 #: What is made of a document a page draws, each a task of its own.
 WHATS = ("draw", "elements")
-#: The kinds of document a page draws from pieces, as a computer's viewer makes them.
-DRAWN = ("xbf", "step", "dxf")
 #: A document's picture for its row of the home: a making of its own beside those, of every kind a computer's viewer
 #: pictures (its type's ``pictured``).
 PICTURE = "picture"
@@ -139,8 +137,7 @@ PICTURE = "picture"
 PICTURED = 1
 #: The most a picture is, in bytes (a card's 480 by 320 is a few tens of thousands).
 PICTURE_BYTES = 2**20
-#: The kinds whose structure says how many part occurrences a document holds, and the largest structure read for it.
-COUNTED = ("xbf", "step")
+#: The largest structure read for a document's count of part occurrences.
 STRUCTURE_BYTES = 32 * 2**20
 #: The most bytes one answer carries: a function's answer is at most about 6 MB, and its bytes travel as base64.
 ANSWER_BYTES = 4 * 2**20
@@ -158,7 +155,8 @@ MAX_INDEX = 32 * 2**20
 MAX_PIECES = 250_000
 #: Where an answer too long for a function is written for its link (the bucket keeps ``tmp/`` a day).
 COMPOSED = "tmp/answers/"
-# The kinds of piece each making leaves; a making's failures another may be started after.
+# The kinds of piece each making leaves, so a making is of the types with one of them (their ``artifacts``); a
+# making's failures another may be started after.
 _LEAVES = {"draw": ("structure", "mesh", "drawing"), "elements": ("elements",)}
 _LOST = ("not_started", "internal_error", "error", "other_build", "failed")
 # S3 copies a part of an object into another only where the part is at least this long (but an object's last).
@@ -190,7 +188,14 @@ def pictured() -> str:
 
 def _by(what: str, name: str) -> str:
     """Who makes ``what`` of the file ``name``, as its folder and its row name it."""
-    return pictured() if what == PICTURE else maker(file_kind(name) == "dxf")
+    return pictured() if what == PICTURE else maker("drawing" in _pieces(name))
+
+
+def _pieces(name: str) -> tuple[str, ...]:
+    """The kinds of piece made of the file ``name`` for its page, as a computer's viewer makes them (its type's
+    ``artifacts``); none of a file of no type, or of a type whose page reads its files alone."""
+    kind = file_kind(name)
+    return () if kind is None else document_types.of(kind).pieces_made()
 
 
 def _one(what: str) -> bool:
@@ -371,10 +376,10 @@ def begin(tasks: Any, record: dict[str, Any], what: str, fresh: bool = False) ->
 def _drawn(record: dict[str, Any]) -> tuple[str, ...]:
     """What is made of the document for its page: nothing of one no page draws from pieces, or too large to read."""
     own = record["files"][0]
-    kind = file_kind(own["name"])
-    if kind not in DRAWN or int(own.get("size") or 0) > MAX_SOURCE:
+    made = _pieces(own["name"])
+    if int(own.get("size") or 0) > MAX_SOURCE:
         return ()
-    return WHATS[:1] if kind == "dxf" else WHATS
+    return tuple(what for what in WHATS if any(piece in made for piece in _LEAVES[what]))
 
 
 def _made_of(record: dict[str, Any]) -> tuple[str, ...]:
@@ -440,12 +445,12 @@ def noted(tasks: Any, record: dict[str, Any], drawn: bool | None = None) -> dict
     document's own file is still those bytes. ``drawn``: whether its picture is kept, where the caller knows. The
     record as it is then."""
     account, own = record["account"], record["files"][0]
-    sha, name, kind = own["version"], own["name"], file_kind(own["name"])
+    sha, name = own["version"], own["name"]
     values: dict[str, Any] = {}
     if PICTURE in _made_of(record) and said(record)["picture"] is None and drawn is not False:
         if drawn or _there(tasks.store, folder(account, sha, name, PICTURE) + PICTURE) is not None:
             values["pictured"] = {"version": sha, "by": pictured(), "at": tasks.clock()}
-    if kind in COUNTED and (record.get("parts") or {}).get("version") != sha:
+    if "structure" in _pieces(name) and (record.get("parts") or {}).get("version") != sha:
         made, count = _count(tasks, account, sha, name)
         if made:
             values["parts"] = {"version": sha, "count": count}
@@ -464,7 +469,8 @@ def shown(tasks: Any, record: dict[str, Any], owner: bool) -> dict[str, Any]:
         account, own = record["account"], record["files"][0]
         told = said(record)
         pictures_it = PICTURE in _made_of(record)
-        counted = file_kind(own["name"]) not in COUNTED or (record.get("parts") or {}).get("version") == own["version"]
+        counted = "structure" not in _pieces(own["name"]) \
+            or (record.get("parts") or {}).get("version") == own["version"]
         if counted and (told["picture"] is not None or not pictures_it):
             return record
         drawn = None

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from .base import Ask, Source
+from .base import PIECE_BYTES, Artifact, Ask, Source
 from .engine import EngineFile, still
 
 __all__ = ["Drawing"]
@@ -12,6 +12,9 @@ __all__ = ["Drawing"]
 
 class Drawing(EngineFile):
     """A DXF: one file, which a page reads through the drawing made of it, pictured on its paper."""
+
+    def artifacts(self) -> tuple[Artifact, ...]:
+        return (Artifact("drawing", PIECE_BYTES),)
 
     def picture(self, source: Source, ask: Ask) -> bytes | None:
         return still(source, ask, transparent=False)
