@@ -140,12 +140,12 @@ class Local:
             release.wait(30)
             return None
 
-        self.app._maker = making.Maker(asking)
+        self.app.pieces.maker = making.Maker(asking)
 
     def refused_by_its_reader(self, document: Document, *, error: str, hint: str) -> None:
         """What makes a document's pieces here refuses every file, as a reader refuses one it cannot read."""
         assert hint == "fix the file, or build its model again", hint  # what a reader's refusal is said with
-        self.app._maker = making.Maker(lambda _path, _request, _told: ({"failed": error, "code": "refused"}, b""))
+        self.app.pieces.maker = making.Maker(lambda _path, _request, _told: ({"failed": error, "code": "refused"}, b""))
 
     def settings_failing(self, error: Exception):
         """While it is entered, the settings' read fails with ``error``: a mistake of the service's own."""

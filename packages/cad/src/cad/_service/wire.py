@@ -2,8 +2,9 @@
 
 A computer's viewer service (``cad._viewer.http_app``) and the hosted service answer one API. What that API fixes is
 here, so neither side writes it again and neither can drift from the other: the header a change carries and the methods
-that change something, the refusal every route answers (``ApiError``: ``{"error", "hint"}``), a body under its
-route's ceiling (``limit``, and ``body``, which reads its JSON), a change to the home and a change of the settings as
+that change something, the refusal every route answers (``ApiError``: ``{"error", "hint"}``), the ways bytes
+are answered (``Stream``, ``Blob``, ``Link``) and the headers that go with them, a body under its route's ceiling
+(``limit``, and ``body``, which reads its JSON), a change to the home and a change of the settings as
 each is checked before either service acts on it (``home_change``, ``settings_change``), the settings a service has
 not, refused (``absent_setting``), what a service says it does for who asks (``capabilities``) and the status of a
 preview refused (``PARAMETER_STATUS``). ``docs/design/wire-format.md`` is the prose of it.
@@ -16,19 +17,28 @@ service's.
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Callable, Iterable
 
 __all__ = ["CAPABILITIES", "CHANGING_METHODS", "HOME_ACTIONS", "HOME_BODY_LIMIT", "PARAMETER_STATUS",
-           "POST_GUARD_HEADER", "SETTINGS_BODY_LIMIT", "SETTINGS_SECTIONS", "ApiError", "SettingsChange",
-           "absent_setting", "body", "capabilities", "home_change", "limit", "send_json", "settings_change",
-           "unguarded"]
+           "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "SETTINGS_BODY_LIMIT", "SETTINGS_SECTIONS", "VERSION_HEADER",
+           "ApiError", "Blob", "Link", "SettingsChange", "Stream", "absent_setting", "body", "capabilities",
+           "home_change", "limit", "send_json", "settings_change", "unguarded"]
 
 # The header every request that changes something carries: a page of another site cannot set it without a preflight,
 # which fails (no ``Access-Control-*`` is ever answered).
 POST_GUARD_HEADER = "x-cad-viewer"
 # The methods that change something: each must carry the guard header.
 CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+# The header naming the version of a document the bytes of an answer are (a kernel document's ``source``).
+VERSION_HEADER = "x-cad-version"
+# A document's files are served as data, never as pages. Opened straight in the browser, one is a
+# sandboxed document that runs no script and has an origin of its own -- a robot description's XML
+# can carry an XHTML <script>, which would otherwise run as the viewer, its routes and their guard
+# header in reach -- and ``nosniff`` keeps a browser from reading it as anything but its type. The
+# viewer's renderers fetch these bytes, and neither header applies to a fetch.
+RAW_FILE_HEADERS = (("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; sandbox"))
 # A change to what the home shows is a small JSON body, but a board's or a schematic's picture, which travels as
 # base64 in it: 512 KiB of PNG, and room for the rest, an earlier release's page's second picture included (its dark
 # theme's, which is not read).
@@ -88,6 +98,56 @@ class ApiError(Exception):
 
     def send(self, response) -> None:
         send_json(response, self.status, {"error": self.error, "hint": self.hint, **self.extra}, self.headers)
+
+
+def _versioned(version: str | None) -> tuple[tuple[str, str], ...]:
+    return ((VERSION_HEADER, version),) if version is not None else ()
+
+
+@dataclass(frozen=True)
+class Stream:
+    """A file's bytes, streamed from ``path`` as ``content_type`` (a range of them where the request asks for one):
+    how a computer answers bytes it has as a file (``backend.Bytes``). Their ``version`` is said as given; or, with
+    ``stamped``, as that says it of the file opened (its ``os.stat_result``), with an ``etag`` of it."""
+
+    path: Any
+    content_type: str
+    version: str | None = None
+    stamped: Callable[[os.stat_result], str] | None = None
+
+    def send(self, response, headers: Iterable[tuple[str, Any]] = ()) -> None:
+        if self.stamped is not None:
+            return response.stream_file(self.path, os.stat(self.path), self.content_type, tuple(headers),
+                                        version_of=self.stamped)
+        response.stream_file(self.path, os.stat(self.path), self.content_type,
+                             (*headers, *_versioned(self.version)))
+
+
+@dataclass(frozen=True)
+class Blob:
+    """Bytes a service holds, answered themselves as ``content_type`` (``backend.Bytes``): of ``version`` where
+    they are a document's, named by ``etag`` where they have a name of their own."""
+
+    data: bytes
+    content_type: str
+    version: str | None = None
+    etag: str | None = None
+
+    def send(self, response, headers: Iterable[tuple[str, Any]] = ()) -> None:
+        response.send_bytes(200, self.data, self.content_type, (*headers, *_versioned(self.version)), etag=self.etag)
+
+
+@dataclass(frozen=True)
+class Link:
+    """Bytes answered by a short-lived link to them (``307``): how the hosted service answers what a function
+    cannot carry (``backend.Bytes``). The link's own answer says their type and what else goes with them; this one
+    says their ``version``."""
+
+    url: str
+    version: str | None = None
+
+    def send(self, response, headers: Iterable[tuple[str, Any]] = ()) -> None:
+        response.send_empty(307, [("location", self.url), ("cache-control", "no-store"), *_versioned(self.version)])
 
 
 def unguarded(request) -> ApiError | None:

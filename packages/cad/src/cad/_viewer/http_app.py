@@ -37,8 +37,10 @@ import time
 from pathlib import Path
 
 from cad._engine.ids import canonical, is_id
+from cad._service import app as service
 from cad._service import wire
-from cad._service.wire import PARAMETER_STATUS, POST_GUARD_HEADER, ApiError, send_json
+from cad._service.backend import Held
+from cad._service.wire import PARAMETER_STATUS, RAW_FILE_HEADERS, ApiError, send_json
 
 from .backend import absolute_path
 from .content_types import content_type_for_path, content_type_for_static_asset, extension_of
@@ -46,9 +48,9 @@ from .encoding import UriError, strict_decode_uri_component
 from .scanner import VIEWER_EXTENSIONS, is_document_file, node_basename, to_posix_path
 
 from .kinds import XBF, file_kind
+from .local import Pieces
 from .pages import PAGE_PREFIX, document_page
 from .projects import Projects, Refused, locate, public
-from .response import VERSION_HEADER
 from cad._state.folder import stamp
 
 __all__ = [
@@ -217,12 +219,6 @@ def _is_ascii_digits(value: str) -> bool:
     return bool(value) and value.isascii() and value.isdigit()
 
 
-# A project's files are served as data, never as pages. Opened straight in the browser, one is a
-# sandboxed document that runs no script and has an origin of its own -- a robot description's XML
-# can carry an XHTML <script>, which would otherwise run as the viewer, its routes and their guard
-# header in reach -- and ``nosniff`` keeps a browser from reading it as anything but its type. The
-# viewer's renderers fetch these bytes, and neither header applies to a fetch.
-RAW_FILE_HEADERS = (("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; sandbox"))
 # Every page the viewer service answers may be framed by its own origin alone.
 PAGE_HEADERS = (("content-security-policy", "frame-ancestors 'self'"),)
 # What a page two segments deep is given first in its head, so the build's relative asset URLs (``./assets/...``)
@@ -478,10 +474,9 @@ class CadApp:
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
-        # The store of what pages draw of kernel documents (``derived.Store``), once a read asks for it.
-        self._derived_store = None
-        # What is made of a document where that store holds none (``making.Maker``), once a read asks for it.
-        self._maker = None
+        # What pages draw of this computer's documents, and a document written as another format: the API's
+        # handlers of both are answered from it (``local.Pieces``).
+        self.pieces = Pieces(self._shown)
         # Whether the home's pictures of the documents pages show are drawn here (``pictures.Pictures``, made once
         # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
         self.draws_pictures = False
@@ -1038,7 +1033,7 @@ class CadApp:
 
     def _document_file(self, request, response, ident) -> None:
         """``GET /api/documents/<id>/file?name=<name>``: one file of the document by the name its read lists, its
-        version in ``x-cad-version`` (``VERSION_HEADER``), a range answered as every file is (``Response``), its
+        version in ``x-cad-version`` (``wire.VERSION_HEADER``), a range answered as every file is (``Response``), its
         ``etag`` naming the bytes themselves (``response.file_etag``). A name the listing does not hold now is a 404:
         the path opened is the listing's own. A file this account may not read is a 403 (``code`` ``unreadable``)."""
         from .document_files import file_of
@@ -1140,121 +1135,41 @@ class CadApp:
 
         self._parameter_answer(response, answer)
 
+    def _held(self, ident) -> Held:
+        """Document ``ident`` as this computer holds it (``backend.Held``), its file's path its handle; the 404 of
+        ``_document_path`` for an id that names nothing."""
+        path, kind = self._document_path(ident)
+        try:
+            version = stamp(os.stat(path))
+        except OSError:
+            version = None
+        return Held(ident, kind, node_basename(path), version, handle=path)
+
     def _export(self, request, response, ident) -> None:
         """``GET /api/documents/<id>/export?format=<format>&version=<version>``, with the ``x-cad-viewer`` header: the
-        document's file written as ``format`` (``exporting.FORMATS``: of an ``.xbf`` or a STEP ``step``, ``stl``,
-        ``threemf``, ``glb`` and ``xbf``; of a mesh file the other two mesh kinds), the bytes ``cad export`` writes,
-        of the ``version`` of its file the page holds (``x-cad-version`` says it), sent as any file is (a range at a
-        time where the page asks so) and named to be saved (``content-disposition``). Made by the document's reader
-        and kept (``exporting``; a preview's, of the file it is written to, kept beside it and gone with it); the
-        viewer's own process reads no document. Asked with the header alone, as a
-        change is, though it changes nothing a page reads: a page of another site cannot have this computer write a
-        model as a file. A format the kind is not exported as is a 400; a file in another version now a 409
-        (``code`` ``moved``, the ``version`` it is in); an export its reader refuses a 422."""
-        from . import exporting
-
-        if not request.header(POST_GUARD_HEADER):
-            raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
-                           f"send '{POST_GUARD_HEADER}: 1'")
-        path, kind = self._document_path(ident)
-        format = request.query.get("format") or ""  # noqa: A001 - the route's word
-        version = request.query.get("version") or ""
-        if format not in exporting.FORMATS.get(kind, ()):
-            known = ", ".join(exporting.FORMATS.get(kind, ())) or "nothing"
-            raise ApiError(400, f"a {kind} is exported as {known}, not {format or 'nothing'}", "ask for one of those")
-        if not version:
-            raise ValueError("an export names the version of the file it is of: ?version=<version>")
-        named = (("content-disposition", exporting.disposition(f"{Path(path).stem}{exporting.SUFFIXES[format]}")),)
+        API's handler of it (``service.export``), over this computer's pieces: the document's file written as
+        ``format`` (``exporting.FORMATS``: of an ``.xbf`` or a STEP ``step``, ``stl``, ``threemf``, ``glb`` and
+        ``xbf``; of a mesh file the other two mesh kinds), of the ``version`` of its file the page holds
+        (``x-cad-version`` says it), sent as any file is (a range at a time where the page asks so). Made by the
+        document's reader and kept (``exporting``; a preview's, of the file it is written to, kept beside it and
+        gone with it); the viewer's own process reads no document. A file this computer may not read is its 403
+        (``code`` ``unreadable``)."""
         try:
-            if exporting.own(kind, format):
-                found = os.stat(path)
-                if stamp(found) != version:
-                    raise exporting.Moved(stamp(found))
-                return response.stream_file(path, found, exporting.TYPES[format], (*RAW_FILE_HEADERS, *named),
-                                            version_of=stamp)
-            # A preview's are kept beside the file it is written to, and go with it.
-            kept, data = exporting.export(ident, Path(path), format, version,
-                                          Path(path).parent / exporting.EXPORTS if PREVIEW_MARK in ident else None)
-        except exporting.Moved as moved:
-            raise ApiError(409, f"{node_basename(path)} changed: it is no longer the version asked of",
-                           "export it again from the version on screen", code="moved", version=moved.version) from None
-        except exporting.Refused as refused:
-            raise ApiError(422, refused.error, refused.hint) from None
+            service.export(self.pieces, request, response, ident, find=self._held)
         except PermissionError as error:
+            path, _kind = self._document_path(ident)
             refused = _unreadable(path, error)
             if refused is None:
                 raise
             raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
-        headers = (*RAW_FILE_HEADERS, *named, (VERSION_HEADER, version))
-        if kept is None:
-            return response.send_bytes(200, data, exporting.TYPES[format], headers,
-                                       etag=f'"{hashlib.blake2b(data, digest_size=16).hexdigest()}"')
-        response.stream_file(kept, os.stat(kept), exporting.TYPES[format], headers)
 
     # --- what a page draws of a kernel document: /api/derived -------------------------------
 
-    def _derived(self, kind):
-        """The store of what pages draw of kernel documents (``derived.Store``), for a piece of ``kind``: a kind that
-        is none is a 400."""
-        from . import derived
-
-        if kind not in derived.KINDS:
-            raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(derived.KINDS)}: {kind!r} is none")
-        if self._derived_store is None:
-            self._derived_store = derived.Store()
-        return self._derived_store
-
     def _derived_get(self, request, response) -> None:
-        """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``:
-        each piece of that kind the store holds by those names, in one answer (``derived.answer``: per name four bytes
-        of length, little-endian, then the bytes; ``derived.NONE`` for one not held, ``derived.LATER`` for one to ask
-        for again), as every server of a page's pieces answers the page's one client of them (``@cad/core``'s
-        ``createDerivedClient``), no longer than the request asks (``derived.ANSWER_HEADER``: the CAD app's tunnel
-        asks for one reply). A read that names its document (``doc``) and the version of its file the page holds
-        (``version``) has what the store lacks of it made by the document's reader (``making``): each such piece
-        ``LATER`` until it is made, a read that would carry none of them waiting up to ``making.WAIT_SECONDS`` for
-        one first; a document its reader cannot read is a 422. One that names none reads the store alone."""
-        from . import derived
-
-        idents = request.query.get_all("id")
-        if len(idents) > derived.IDS:
-            raise ValueError(f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} of them")
-        kind = request.query.get("kind")
-        store = self._derived(kind)
-        most = derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER))
-        ident = request.query.get("doc")
-        if ident is None:
-            response.send_bytes(200, derived.answer(store, kind, idents, most), "application/octet-stream")
-            return
-        response.send_bytes(200, self._made_answer(store, kind, idents, most, ident, request.query.get("version")),
-                            "application/octet-stream")
-
-    def _made_answer(self, store, kind, idents, most, ident, version) -> bytes:
-        """The answer of a read that names document ``ident`` and the ``version`` of its file the page holds
-        (``_derived_get``)."""
-        from . import derived, making
-
-        path, doc_kind = self._document_path(ident)
-        if doc_kind not in ("xbf", "step", "dxf"):
-            return derived.answer(store, kind, idents, most)
-        try:
-            current = stamp(os.stat(path))
-        except OSError:
-            current = None
-        if self._maker is None:
-            self._maker = making.Maker()
-        asked = making.Asked(self._maker, Path(path), version or current or "", current)
-        until = time.monotonic() + making.WAIT_SECONDS
-        while True:
-            try:
-                body, pieces, coming = derived.answered(store, kind, idents, most, asked)
-            except making.Unmade as unmade:
-                raise ApiError(422, unmade.error, unmade.hint) from None
-            if pieces or not coming or time.monotonic() >= until:
-                if pieces and kind in ("structure", "drawing") and current is not None and version == current:
-                    self._shown(ident, path, doc_kind, current, store.get(kind, idents[0]) if kind == "structure" else None)
-                return body
-            self._maker.wait(until)
+        """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: the API's handler of it
+        (``service.read_pieces``), over this computer's pieces: the store its reader keeps (``derived.Store``), what
+        that lacks of a document the read names made by the document's reader (``making``)."""
+        service.read_pieces(self.pieces, request, response, find=self._held)
 
     def _shown(self, ident, path, kind, version=None, structure=None) -> None:
         """A page shows document ``ident`` (its file at ``path``, of ``kind``) at ``version`` (its file's now, by

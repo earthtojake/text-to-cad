@@ -1,7 +1,7 @@
 """One API, two services: a computer's viewer service and the hosted service asked the same things in process
 (``conformance.Local``, ``conformance.Hosted``), and their answers held to each other.
 
-Three parts:
+Four parts:
 
 * **what both answer alike** (``SameTest``): every route both have, by its status, its keys, its refusal's words, its
   405, the guard header and how the pieces a page draws are framed. A case asks both and compares what it saw, so
@@ -12,7 +12,9 @@ Three parts:
 * **who may ask the hosted service** (``IdentityTest``): no credential (401), another account's and a credential
   without the scope (404, 403), a suspended account (403), a count past its limit (429), and what a visitor of a
   shared document reaches (``cad_fun.app.VISITOR``) and does not. A computer's service has one person; these hold
-  the hosted side's gates wherever its routes are answered from.
+  the hosted side's gates wherever its routes are answered from;
+* **what each backend implements** (``BackendsTest``): where a route's handler is written once
+  (``cad._service.app``), each service's backend has every function the handler calls (``cad._service.backend``).
 """
 
 from __future__ import annotations
@@ -30,7 +32,9 @@ from unittest import mock
 
 from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 
-from cad._viewer import derived
+from cad._service import backend, wire
+from cad._viewer import derived, local, making
+from cad_fun import pieces
 from cad_fun.app import OWNER_ONLY, VISITOR
 
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
@@ -844,6 +848,25 @@ class IdentityTest(unittest.TestCase):
             with self.subTest(route=route.named, unshared=True):
                 self.assertEqual(self.ask(route, document, None).status, 401)
                 self.assertEqual(self.ask(route, document, "other").status, 404)
+
+
+def lacking(implementation: type, protocol: type) -> list[str]:
+    """The functions and values ``protocol`` names that ``implementation`` has not."""
+    named = {name for name in (*vars(protocol), *vars(protocol).get("__annotations__", {})) if not name.startswith("_")}
+    return sorted(name for name in named if not hasattr(implementation, name))
+
+
+class BackendsTest(unittest.TestCase):
+    def test_each_services_backend_has_every_function_the_shared_handlers_call(self) -> None:
+        for protocol, implementations in (
+                (backend.Pieces, (local.Pieces, pieces.Pieces)),
+                (backend.PieceStore, (derived.Store, pieces._View, pieces._Nothing)),
+                (backend.PieceMaker, (making.Maker, pieces._View)),
+                (backend.Bytes, (wire.Stream, wire.Blob, wire.Link, pieces._Inline))):
+            self.assertTrue([name for name in vars(protocol) if not name.startswith("_")], protocol.__name__)
+            for implementation in implementations:
+                with self.subTest(protocol=protocol.__name__, implementation=implementation.__qualname__):
+                    self.assertEqual(lacking(implementation, protocol), [])
 
 
 if __name__ == "__main__":

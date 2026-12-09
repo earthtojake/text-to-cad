@@ -38,7 +38,10 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 target read as the local server reads it (`_viewer/url_norm.py`), the API's wire, which the local service answers
 by too (`_service/wire.py`: the refusal, `ApiError` and `send_json`, the gate a change carries, `x-cad-viewer`, a
 body's ceiling, a change to the home and a change of the settings as each is checked, the keys of what a service says
-it does), a raw file's headers and the page's `<base>` (`_viewer/http_app.py`), a document's version
+it does, a raw file's headers, the ways bytes are answered), the API's handlers that are written once
+(`_service/app.py`: what a page draws, `/api/derived`, and a document's export, each answered over the service's own
+pieces, `cad_fun/pieces.py`'s `Pieces`, which implements `_service/backend.py`'s Protocol as the local service's
+`_viewer/local.py` does), the page's `<base>` (`_viewer/http_app.py`), a document's version
 (`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
 place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
 document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker

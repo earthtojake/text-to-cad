@@ -86,6 +86,11 @@ class Store:
                 self._own = False
         return self._own or None
 
+    def ready(self, kind: str, idents: list[str], most: int) -> None:
+        """Nothing to make ready for an answer (``backend.PieceStore``): each piece is a file here, read as it is
+        asked for, and none is too long to answer."""
+        return None
+
     def get(self, kind: str, ident: str, claimed: dict[str, str] | None = None) -> bytes | None:
         """Piece ``ident`` of ``kind`` where the reader keeps it; None for none. ``claimed``: what the mesh of each key a
         file's claims made of several geometries is kept by, of the document the read is of

@@ -19,7 +19,8 @@ A name is the private one's own where it says what it is here, else one that doe
 ``parameters_served``, ...); none is a name its own module keeps private. Where the service uses many names of one
 module, the module itself is named, as a namespace (``wire``, ``derived``, ``making``, ``sharing``, ``catalog``, the
 settings' modules, ...). The API's wire -- what both services must say alike -- is ``wire`` (``cad._service.wire``),
-which the local service answers by too.
+and its handlers that are written once ``service`` (``cad._service.app``), each answered over what a backend
+implements (``cad._service.backend``: the hosted service's is its own code); the local service answers by both too.
 
 Importing it loads no CAD kernel and no numpy: the service's API function imports it.
 """
@@ -27,18 +28,23 @@ Importing it loads no CAD kernel and no numpy: the service's API function import
 from __future__ import annotations
 
 # The request and its answer, as the local service reads and writes them.
-from cad._viewer.response import VERSION_HEADER, Captured, Request, Response
+from cad._viewer.response import Captured, Request, Response
 from cad._viewer.url_norm import Query, request_pathname, request_query
 from cad._viewer.content_types import content_type_for_path
 
 # The API's wire, said once for every service of it (``wire``): the refusal, what a change carries, a body read under
 # its ceiling, a change to the home and a change of the settings checked, what a service says it does.
 from cad._service import wire
-from cad._service.wire import (CHANGING_METHODS, HOME_ACTIONS, PARAMETER_STATUS, POST_GUARD_HEADER, ApiError,
-                               send_json)
+from cad._service.wire import (CHANGING_METHODS, HOME_ACTIONS, PARAMETER_STATUS, POST_GUARD_HEADER, RAW_FILE_HEADERS,
+                               VERSION_HEADER, ApiError, send_json)
 
-# The headers of a file's raw bytes, and the page's ``<base>``.
-from cad._viewer.http_app import RAW_FILE_HEADERS, with_page_base
+# The API's handlers, each written once (``service``), and what a backend of them implements and answers
+# (``cad._service.backend``): a document as it is held, and a store's word that what it read from moved.
+from cad._service import app as service
+from cad._service.backend import Held, Stale
+
+# The page's ``<base>``.
+from cad._viewer.http_app import with_page_base
 
 # The home: its places, the most rows a place lists, a place's revision, a search's match, a row's picture.
 from cad._viewer.home import LIMIT as HOME_LIMIT
@@ -74,10 +80,10 @@ from cad._viewer.whats_new import seen_releases
 __all__ = [
     "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_ACTIONS", "HOME_LIMIT",
     "PAGE_PREFIX", "PARAMETER_STATUS", "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "TESSELLATION", "VERSION_HEADER",
-    "ApiError", "Captured", "Query", "Request", "Response",
+    "ApiError", "Captured", "Held", "Query", "Request", "Response", "Stale",
     "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page", "exporting",
     "file_kind", "files_version", "giving", "holds_words", "is_id", "language", "making", "meshed_by",
     "navigation", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
     "picture_png", "pictures", "place_revision", "request_pathname", "request_query", "seen_releases", "send_json",
-    "sharing", "stamp", "structured_by", "theme", "whats_new", "wire", "with_page_base",
+    "service", "sharing", "stamp", "structured_by", "theme", "whats_new", "wire", "with_page_base",
 ]
