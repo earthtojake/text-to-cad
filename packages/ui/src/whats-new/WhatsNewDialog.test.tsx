@@ -33,7 +33,7 @@ it("an update says what's new: the release's title, each item a bold title and i
   expect(dialog).toBeTruthy();
   expect(screen.getByRole('heading', { name: "What's New (v0.11.0)" })).toBeTruthy();
   expect([...dialog!.querySelectorAll('li strong')].map(node => node.textContent)).toEqual(
-    ['KiCad.', 'Blender.', 'MuJoCo.']);
+    ['KiCad.', 'Blender.', 'GSL models.']);
   expect(dialog!.querySelector('li')?.textContent).toContain('Design circuit boards with KiCad: “Design a 9-key macropad PCB.”');
   // What a feature is for and a prompt, never a command.
   expect(dialog!.querySelectorAll('li code')).toHaveLength(0);
