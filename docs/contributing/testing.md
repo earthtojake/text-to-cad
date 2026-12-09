@@ -64,6 +64,7 @@ two it leaves out.
    | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
    | The hosted service's front pages and static site | Node test | `apps/hosted/site/*.test.mjs`, `apps/hosted/*.test.mjs` | `hosted` |
    | The hosted service on AWS | unit, over stand-ins for S3 and DynamoDB | `tests/python/hosted/test_aws_*.py` | `hosted` |
+   | The one API as both services answer it: a computer's viewer service and the hosted service asked the same things in process, their known differences a table | unit, both routers in process | `tests/python/hosted/test_conformance.py` | `hosted` |
 
    `test_ci_workspace_selection.py` lists the names and extensions each runner collects, and fails a
    test file that none does.

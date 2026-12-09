@@ -1408,7 +1408,9 @@ after `Edge` was given), and the role now allows both, as the simulator answers.
 
 ## Tests
 
-**Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job): the storage, each route through the
+**Tests** (`tests/python/hosted/test_aws_*.py`, in CI's `hosted` job; and `test_conformance.py` beside them, which asks
+this service and a computer's the same things in process: what both answer alike, the table of where they differ
+today, and who may ask this one): the storage, each route through the
 function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
 device flow, email codes, GitHub, sessions, tokens and the account), the event socket called as API Gateway and the
 feed's stream call its functions (`test_aws_events.py`), the MCP server (`test_aws_mcp.py`: the transport, the
