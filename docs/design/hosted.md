@@ -35,8 +35,10 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 **What is cad's.** The service imports the local service's code wherever the two do the same thing, from `cad`
 (`packages/cad/src`, a package: no app imports another): the request and its answer, written through the local
 `Response` (`_viewer/response.py`: `Request`, `Response`, `Captured`, so an answer's headers are the local one's), the
-target read as the local server reads it (`_viewer/url_norm.py`), the refusal (`_viewer/http_app.py`'s `ApiError`,
-`send_json`, the gate a change carries, `x-cad-viewer`, the page's headers and its `<base>`), a document's version
+target read as the local server reads it (`_viewer/url_norm.py`), the API's wire, which the local service answers
+by too (`_service/wire.py`: the refusal, `ApiError` and `send_json`, the gate a change carries, `x-cad-viewer`, a
+body's ceiling, a change to the home and a change of the settings as each is checked, the keys of what a service says
+it does), a raw file's headers and the page's `<base>` (`_viewer/http_app.py`), a document's version
 (`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
 place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
 document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker
@@ -424,7 +426,7 @@ by the document's id alone, held under the owner's account (so the publisher rea
 surface that costs the owner and that nothing limits yet. It is left for when there are limits; until then a later
 push is seen by a visitor when the page is loaded again.
 
-*The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`_HOME_ACTIONS`; 413
+*The home's changes*, `POST /api/home` `{"action", "id", ...}`, the local wire and its refusals (`wire.HOME_ACTIONS`; 413
 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving `recents`
 and `starred`); `opened`, a page shows the document: its picture is started where none is kept or being drawn (**What
 a page draws**), and when it was opened is kept nowhere (a row's `opened` is null, and the home orders by when a

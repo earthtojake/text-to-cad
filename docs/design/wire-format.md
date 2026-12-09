@@ -2,7 +2,9 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-**The HTTP API.** Everything a page calls is under `/api` (`cad/_viewer/http_app.py`); the pages are at the
+**The HTTP API.** Everything a page calls is under `/api` (`cad/_viewer/http_app.py`; what every service of the API
+says alike -- the refusal, the header a change carries, a body's ceiling, a change's shape -- is `cad/_service/wire.py`,
+which the hosted service answers by too); the pages are at the
 root -- `/` the home, `/p/<id>` a document's page (`/<id>`, its address in a release before, sent on to it), `/app`
 the CAD app's module a card's shell imports. The API has no
 version number: the page, the CAD app and the viewer service ship together in one release, and the API is that release's

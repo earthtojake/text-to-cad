@@ -16,8 +16,10 @@ imports (its function's package carries the modules of cad this one imports, its
 so a name here changes together with the service, in one change; renaming or removing one is a change to the service.
 
 A name is the private one's own where it says what it is here, else one that does (``HOME_LIMIT``, ``files_version``,
-``parameters_served``, ...). Where the service uses many names of one module, the module itself is named, as a
-namespace (``derived``, ``making``, ``sharing``, ``catalog``, the settings' modules, ...).
+``parameters_served``, ...); none is a name its own module keeps private. Where the service uses many names of one
+module, the module itself is named, as a namespace (``wire``, ``derived``, ``making``, ``sharing``, ``catalog``, the
+settings' modules, ...). The API's wire -- what both services must say alike -- is ``wire`` (``cad._service.wire``),
+which the local service answers by too.
 
 Importing it loads no CAD kernel and no numpy: the service's API function imports it.
 """
@@ -29,17 +31,18 @@ from cad._viewer.response import VERSION_HEADER, Captured, Request, Response
 from cad._viewer.url_norm import Query, request_pathname, request_query
 from cad._viewer.content_types import content_type_for_path
 
-# The refusal, what a change carries, the page's headers and its ``<base>``, a change to the home.
-from cad._viewer.http_app import (CHANGING_METHODS, PARAMETER_STATUS, POST_GUARD_HEADER, RAW_FILE_HEADERS, ApiError,
-                                  send_json, with_page_base)
-from cad._viewer.http_app import _HOME_ACTIONS as HOME_ACTIONS
-from cad._viewer.http_app import _LIBRARY_BODY_LIMIT as HOME_BODY_LIMIT
+# The API's wire, said once for every service of it (``wire``): the refusal, what a change carries, a body read under
+# its ceiling, a change to the home and a change of the settings checked, what a service says it does.
+from cad._service import wire
+from cad._service.wire import (CHANGING_METHODS, HOME_ACTIONS, PARAMETER_STATUS, POST_GUARD_HEADER, ApiError,
+                               send_json)
+
+# The headers of a file's raw bytes, and the page's ``<base>``.
+from cad._viewer.http_app import RAW_FILE_HEADERS, with_page_base
 
 # The home: its places, the most rows a place lists, a place's revision, a search's match, a row's picture.
 from cad._viewer.home import LIMIT as HOME_LIMIT
-from cad._viewer.home import _holds as holds_words
-from cad._viewer.home import _revision as place_revision
-from cad._viewer.home import parse_place, picture_png
+from cad._viewer.home import holds_words, parse_place, picture_png, place_revision
 
 # A document: its id's shape, a file's state, its kind, its version (its files together), its page's address.
 from cad._engine.ids import is_id, stamp
@@ -63,19 +66,18 @@ from cad._share import sharing
 from cad._mcp import catalog
 
 # The settings a page keeps, and the release notes and notices it has been shown.
-from cad._state import background, community, grid, language, navigation, theme
-from cad._update import notices
-from cad._update.notices import _ids as dismissed_notices
+from cad._state import background, community, language, navigation, theme
+from cad._update.notices import dismissed_notices
 from cad._viewer import whats_new
-from cad._viewer.whats_new import _seen as seen_releases
+from cad._viewer.whats_new import seen_releases
 
 __all__ = [
-    "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_ACTIONS", "HOME_BODY_LIMIT", "HOME_LIMIT",
+    "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_ACTIONS", "HOME_LIMIT",
     "PAGE_PREFIX", "PARAMETER_STATUS", "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "TESSELLATION", "VERSION_HEADER",
     "ApiError", "Captured", "Query", "Request", "Response",
     "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page", "exporting",
-    "file_kind", "files_version", "giving", "grid", "holds_words", "is_id", "language", "making", "meshed_by",
-    "navigation", "notices", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
+    "file_kind", "files_version", "giving", "holds_words", "is_id", "language", "making", "meshed_by",
+    "navigation", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
     "picture_png", "pictures", "place_revision", "request_pathname", "request_query", "seen_releases", "send_json",
-    "sharing", "stamp", "structured_by", "theme", "whats_new", "with_page_base",
+    "sharing", "stamp", "structured_by", "theme", "whats_new", "wire", "with_page_base",
 ]

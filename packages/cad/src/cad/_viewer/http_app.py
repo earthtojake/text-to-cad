@@ -13,7 +13,7 @@ browser gates defend against cross-origin requests:
   127.0.0.1/localhost/::1 — the DNS-rebinding case, where an attacker domain
   re-resolves to loopback and the browser treats us as same-origin. Skipped when
   bound non-loopback, matching Jupyter's ``allow_remote_access``.
-* Every request that changes something -- a POST, PUT, PATCH or DELETE (``CHANGING_METHODS``:
+* Every request that changes something -- a POST, PUT, PATCH or DELETE (``wire.CHANGING_METHODS``:
   the model library, a person's settings, an export) -- requires an ``x-cad-viewer``
   header. A cross-origin POST whose params ride the query string is otherwise a no-preflight
   "simple request"; a custom header forces a preflight instead.
@@ -37,6 +37,8 @@ import time
 from pathlib import Path
 
 from cad._engine.ids import canonical, is_id
+from cad._service import wire
+from cad._service.wire import PARAMETER_STATUS, POST_GUARD_HEADER, ApiError, send_json
 
 from .backend import absolute_path
 from .content_types import content_type_for_path, content_type_for_static_asset, extension_of
@@ -50,10 +52,8 @@ from .response import VERSION_HEADER
 from cad._state.folder import stamp
 
 __all__ = [
-    "ApiError",
     "CadApp",
     "Caller",
-    "POST_GUARD_HEADER",
     "hostname_only",
     "host_is_allowed",
     "read_viewer_version",
@@ -84,14 +84,6 @@ class Caller:
 
 # The caller of the request this thread serves, where it is not the router's own page (``CadApp.serving``).
 _CALLER: contextvars.ContextVar[Caller | None] = contextvars.ContextVar("cad_caller", default=None)
-
-POST_GUARD_HEADER = "x-cad-viewer"
-# A change to what the home shows is a small JSON body, but a board's or a schematic's picture, which travels as
-# base64 in it: 512 KiB of PNG, and room for the rest, an earlier release's page's second picture included (its dark
-# theme's, which is not read).
-_LIBRARY_BODY_LIMIT = 1536 * 1024
-# The changes a page makes to what the home shows (``POST /api/home``), each with what it takes beside its id.
-_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "version")}
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
@@ -255,8 +247,6 @@ def _working_folder() -> str:
         return os.path.expanduser("~")
 
 
-# The methods that change something: each must carry the guard header (``POST_GUARD_HEADER``).
-CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # What to do, said with an error of each status the routes' funnel answers.
 # The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
 API_ROUTES = ("/api/documents", "/api/derived", "/api/events", "/api/home", "/api/projects", "/api/server",
@@ -403,28 +393,12 @@ class _EventSocket:
         if refused:
             batch["refused"] = refused
         return batch
-# The status a refused preview of a model's parameters is answered with, by its ``code``
-# (``cad._engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
-# does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
-# that recorded where its parameters are, one the code does not spell as a number, a script changed since its
-# run, a build of it running, a build at those values that failed.
-PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
-                    "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
 # This start of the viewer service: a page that sees another one (``GET /api/server``'s ``instance``, the ``engine`` event's) is
 # served by a viewer service that restarted since it loaded. One per process, the viewer service's.
 INSTANCE = secrets.token_hex(8)
 # The hand-over to an earlier release's open page (``CadApp.handover``): the one route outside ``/api``'s own, which a
 # page of 0.11 and before, and the CAD app's card of one, read to notice that the viewer service came back as another release.
 HANDOVER_ROUTE = "/api/v1/server"
-
-
-def send_json(response, status: int, payload, headers=()) -> None:
-    """``payload`` as the JSON answer of ``status``, with ``headers`` beside it."""
-    headers = tuple(headers)
-    if not headers:
-        return response.send_json(status, payload)
-    response.send_bytes(status, json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
-                        "application/json; charset=utf-8", headers)
 
 
 # What to do about a file the engine may not read (``_unreadable``).
@@ -443,25 +417,6 @@ def _unreadable(path: str, error: PermissionError) -> tuple[int, dict] | None:
     why = error.strerror or "permission denied"
     return 403, {"error": f"{path} cannot be read: {why[:1].lower()}{why[1:]}", "hint": UNREADABLE_HINT,
                  "code": "unreadable"}
-
-
-class ApiError(Exception):
-    """An API request refused: its status, what is wrong (``error``) and what to do (``hint``), the
-    answer every route gives (``{"error", "hint"}``, and any ``extra`` keys)."""
-
-    def __init__(self, status: int, error: str, hint: str, headers=(), **extra) -> None:
-        super().__init__(error)
-        self.status, self.error, self.hint, self.headers, self.extra = status, error, hint, tuple(headers), extra
-
-    @classmethod
-    def method(cls, method: str, path: str, allowed) -> "ApiError":
-        """The 405 of a route ``method`` does not reach, naming the methods it takes."""
-        allowed = tuple(allowed)
-        named = ", ".join((*allowed, "HEAD") if "GET" in allowed else allowed)
-        return cls(405, f"{method} is not allowed on {path}", f"use {' or '.join(allowed)}", [("allow", named)])
-
-    def send(self, response) -> None:
-        send_json(response, self.status, {"error": self.error, "hint": self.hint, **self.extra}, self.headers)
 
 
 class CadApp:
@@ -646,18 +601,6 @@ class CadApp:
         )
         return True
 
-    def _rejected_as_cross_site_post(self, request, response) -> bool:
-        if request.header(POST_GUARD_HEADER):
-            return False
-        response.send_json(
-            403,
-            {
-                "error": f"missing {POST_GUARD_HEADER} header (cross-site {request.method} blocked)",
-                "hint": f"send '{POST_GUARD_HEADER}: 1'",
-            },
-        )
-        return True
-
     # --- static dist + SPA ------------------------------------------------
 
     def _serve_file(self, response, file_path, content_type, cache_control="no-store") -> bool:
@@ -769,8 +712,9 @@ class CadApp:
             return
         # Gated before dispatch, not per route, so a route that changes something added later is
         # covered by construction.
-        if method in CHANGING_METHODS and self._rejected_as_cross_site_post(request, response):
-            return
+        refusal = wire.unguarded(request)
+        if refusal is not None:
+            return refusal.send(response)
         if pathname == "/api" or pathname.startswith("/api/"):
             try:
                 self._api(request, response)
@@ -875,8 +819,9 @@ class CadApp:
         what a computer's service is, against a hosted one (``docs/wire-format.md``): its documents are no signed-in
         account's (``account`` false), it keeps projects (``projects``) and opens a document's files in this computer's
         apps (``openIn``: ``/api/local/open-in``)."""
-        return {"pick": self.pick, "pickAny": self.pick_any, "reveal": self.reveal, "link": self.issue_link is not None,
-                "activity": self.analytics is not None, "account": False, "projects": True, "openIn": True}
+        return wire.capabilities(pick=self.pick, pickAny=self.pick_any, reveal=self.reveal,
+                                 link=self.issue_link is not None, activity=self.analytics is not None,
+                                 projects=True, openIn=True)
 
     def _look_environment(self, response) -> None:
         """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in
@@ -939,46 +884,15 @@ class CadApp:
         from cad._share import sharing
         from cad._viewer import whats_new
 
-        self._limit(request, 4096)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or not set(payload) <= {"background", "community", "grid", "language", "navigation", "theme",
-                                                             "telemetry", "auto_update", "share", "whats_new", "notices"}:
-            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, "
-                             "\"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
-                             "\"navigation\"?: {\"gizmo\"}, \"theme\"?: {\"mode\"}, \"telemetry\"?: {\"share\"}, "
-                             "\"auto_update\"?: {\"on\"}, \"share\"?: {\"on\"}, \"whats_new\"?: {\"seen\"}, "
-                             "\"notices\"?: {\"dismissed\"}}")
-        switches = {}
-        for name in ("auto_update", "share"):
-            if payload.get(name) is not None:
-                value = payload[name]
-                if type(value) is not dict or set(value) != {"on"} or not isinstance(value["on"], bool):
-                    raise ValueError(f"a{'n' if name == 'auto_update' else ''} {name} change is {{\"on\": true or false}}")
-                switches[name] = value["on"]
-        # A theme put back as it was read, none chosen (``{"mode": null}``), changes nothing; any other is checked before
-        # anything is written.
-        chosen = payload.get("theme")
-        if chosen is not None and not (type(chosen) is dict and set(chosen) == {"mode"} and (chosen["mode"] is None or chosen["mode"] in theme.MODES)):
-            raise ValueError(f"a theme change is {{\"mode\": one of {', '.join(theme.MODES)}}}")
-        if "auto_update" in switches and self._auto_update() is None:
-            raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
         # Every part checked before any is written: a change refused changes nothing.
-        for name, check in (("background", background.check), ("community", community.check),
-                            ("language", language.check), ("navigation", navigation.check), ("grid", grid.check),
-                            ("whats_new", whats_new.check), ("notices", notices.check)):
-            if name in payload:
-                check(payload[name])
-        share = None
-        if payload.get("telemetry") is not None:
-            telemetry = payload["telemetry"]
-            if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
-                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
-                raise ValueError("a telemetry change is {\"share\": true or false}")
-            if self.analytics is None:
-                raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
-            share = telemetry["share"]
-        if chosen is not None and chosen["mode"] is not None:
-            theme.change(chosen)
+        change = wire.settings_change(wire.body(request, wire.SETTINGS_BODY_LIMIT))
+        payload, switches, share = change.sections, change.switches, change.telemetry
+        if "auto_update" in switches and self._auto_update() is None:
+            raise wire.absent_setting("auto_update")
+        if share is not None and self.analytics is None:
+            raise wire.absent_setting("telemetry")
+        if change.mode is not None:
+            theme.change({"mode": change.mode})
         if "auto_update" in switches:
             from cad._update import auto as auto_update
 
@@ -1002,12 +916,6 @@ class CadApp:
         answer = self.settings(share)
         self.watcher.refresh()  # every page's socket says the settings as they are now
         return answer
-
-    @staticmethod
-    def _limit(request, limit: int) -> None:
-        """A body over ``limit`` bytes is refused (413) before it is read."""
-        if int(request.header("content-length") or 0) > limit:
-            raise ApiError(413, f"the request's body is over {limit} bytes", "send less", [("connection", "close")])
 
     # --- documents ------------------------------------------------------------
 
@@ -1214,7 +1122,7 @@ class CadApp:
         path, kind = self._document_path(ident)
         if kind != XBF:
             raise ApiError(404, f"no route {request.path}", f"a {kind} has no parameters to preview")
-        self._limit(request, 65536)
+        wire.limit(request, 65536)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or set(payload) != {"values", "page"} or type(payload["values"]) is not dict:
             raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')
@@ -1547,7 +1455,7 @@ class CadApp:
                 self._reached_by[row["id"]] = reached
 
     def _change_home(self, request) -> dict:
-        """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
+        """``POST /api/home``: a change to what the home shows, of a document by its id (``wire.HOME_ACTIONS``), answered
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
         entry, made where it had none, and counted, and its picture asked for: ``_shown``), and ``picture`` (``png``,
         with the ``version`` of the file it was drawn at: its state token, its bytes' ``x-cad-version``; kept only while
@@ -1560,16 +1468,8 @@ class CadApp:
         from . import pictures
         from .home import picture_png, present, row_of
 
-        self._limit(request, _LIBRARY_BODY_LIMIT)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or payload.get("action") not in _HOME_ACTIONS:
-            raise ValueError(f"a change to the home is {{\"action\": {' | '.join(_HOME_ACTIONS)}, \"id\"}}")
-        action, ident = payload["action"], payload.get("id")
-        takes = ("action", "id", *_HOME_ACTIONS[action])
-        if not set(payload) <= set(takes):
-            raise ValueError(f"{action} takes {', '.join(takes[1:])}")
-        if not is_id(ident):
-            raise ValueError(f"{ident!r} is not a document id")
+        payload = wire.body(request, wire.HOME_BODY_LIMIT)
+        action, ident = wire.home_change(payload)
         either = action == "unstar"  # what a file that is gone takes all the same
         path = self._file_of(ident) or (self._named(ident) if either else None)
         if path is None or (not either and present(path) is None):
@@ -1659,7 +1559,7 @@ class CadApp:
         project, answered ``201 {"project", "made": true}`` -- or ``200 {"project", "made": false}`` with the
         project it already is, or is inside (projects do not nest by accident). 400 for a folder that is no
         project (the home folder, one above it, a disk's root), 404 for a path that is no folder."""
-        self._limit(request, 8192)
+        wire.limit(request, 8192)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or set(payload) != {"path"}:
             raise ValueError("a project opened is {\"path\": its folder's absolute path}")
@@ -1711,7 +1611,7 @@ class CadApp:
 
         from .reveal import CannotReveal, reveal_path
 
-        self._limit(request, 8192)
+        wire.limit(request, 8192)
         payload = json.loads(request.body())
         if type(payload) is not dict or set(payload) != {"path"}:
             raise ValueError("Reveal requires a path")
@@ -1769,7 +1669,7 @@ class CadApp:
         none (``Detected.handles``), whatever the request says, and an app that could not be started."""
         from cad._viewer import open_in as apps
 
-        self._limit(request, 8192)
+        wire.limit(request, 8192)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or set(payload) != {"id", "target", "app"} \
                 or not all(isinstance(value, str) for value in payload.values()):
@@ -1814,7 +1714,7 @@ class CadApp:
     def _clipboard(self, request, response) -> None:
         from .clipboard import MAX_PNG_BYTES, NoClipboard, copy_png
 
-        self._limit(request, MAX_PNG_BYTES)
+        wire.limit(request, MAX_PNG_BYTES)
         try:
             copy_png(request.body())
         except NoClipboard:
@@ -1826,7 +1726,7 @@ class CadApp:
 
     def _activity(self, request, response) -> None:
         # A page's crash report carries its frames (``_report_activity``): room for them, and no more.
-        self._limit(request, 16384)
+        wire.limit(request, 16384)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict:
             raise ValueError("an activity report is an object")
@@ -1893,7 +1793,7 @@ class CadApp:
         person chose, answered with whether it is a folder."""
         from cad._viewer.picker import PickerFailed, takes_either
 
-        self._limit(request, 8192)
+        wire.limit(request, 8192)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or not set(payload) <= {"folder", "start", "any"} \
                 or any(type(payload.get(flag, False)) is not bool for flag in ("folder", "any")) \
@@ -1952,7 +1852,7 @@ class CadApp:
         from cad._update import newest as updates
         from cad._update import auto as auto_update
 
-        self._limit(request, 1024)
+        wire.limit(request, 1024)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or not set(payload) <= {"dismiss"} or (
                 "dismiss" in payload and (type(payload["dismiss"]) not in (int, float))):

@@ -45,6 +45,10 @@ cad/
                          #   clipboard (clipboard), a page opened in a browser (browser_open), and the
                          #   HTTP plumbing (handler, response, url_norm, encoding, content_types,
                          #   threads, natural_sort)
+  _service/              # the API a page speaks, as every service of it answers (a computer's viewer service,
+                         #   and the hosted service through cad.hosted): what its wire fixes, said once
+                         #   (wire: the header a change carries, the refusal, a body under its ceiling, a
+                         #   change to the home and of the settings checked, what a service says it does)
   _mcp/                  # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
                          #   that answers a connection's messages with no transport (core),
                          #   the viewer's /mcp route for earlier releases' relays (http),

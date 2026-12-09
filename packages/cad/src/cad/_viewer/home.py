@@ -74,8 +74,8 @@ from .document_files import state
 from .kinds import file_kind
 from .projects import below, public
 
-__all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "listed_projects", "parse_place", "picture_png",
-           "place_of", "present", "read", "row", "row_of"]
+__all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "holds_words", "listed_projects", "parse_place",
+           "picture_png", "place_of", "place_revision", "present", "read", "row", "row_of"]
 
 # The most rows Recents and Starred list.
 LIMIT = 200
@@ -228,13 +228,13 @@ def listed_projects(library, projects) -> list[dict[str, Any]]:
     return [public(record) for record in sorted(records, key=lambda record: activity[record["id"]], reverse=True)]
 
 
-def _revision(answer: dict[str, Any]) -> str:
+def place_revision(answer: dict[str, Any]) -> str:
     """A place's revision: a digest of what its read answers."""
     said = {key: answer[key] for key in ("place", "rows", "recent", "projects", "truncated")}
     return hashlib.sha256(json.dumps(said, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
-def _holds(words: list[str], *texts: str) -> bool:
+def holds_words(words: list[str], *texts: str) -> bool:
     """Whether every one of ``words`` (folded) is in one of ``texts``, whatever its case."""
     text = "\n".join(texts).casefold()
     return all(word in text for word in words)
@@ -273,7 +273,7 @@ def read(app, place: str, words: str = "") -> Read:
                 continue
             listed, said = row_of(app, ident, path, entry=entry, reached=reaching(entry.get("reached"), path),
                                   records=records)
-            if _holds(needles, listed["name"], listed["path"]):
+            if holds_words(needles, listed["name"], listed["path"]):
                 found.append((listed, (path, said)))
         found.sort(key=lambda each: (what == "recents" and not each[0]["starred"], -_activity(each[0])))
         truncated = len(found) > LIMIT
@@ -294,7 +294,7 @@ def read(app, place: str, words: str = "") -> Read:
                 looked, truncated = looked + below_top, truncated or more
     answer = {"place": place, "q": words or None, "rows": rows, "recent": recent, "projects": projects,
               "truncated": truncated}
-    answer["revision"] = None if words else _revision(answer)
+    answer["revision"] = None if words else place_revision(answer)
     return Read(answer, "", tuple(fixed), roots, tuple(looked))
 
 

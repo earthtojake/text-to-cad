@@ -92,6 +92,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from cad._service.wire import POST_GUARD_HEADER
+
 SECTION = "share"
 # Why a file of a document was left out of its files (``Sources.left_out``), in a line's words: what ``cad push``
 # says of each.
@@ -180,9 +182,9 @@ PATH_BYTES = 1024
 # The most bytes a document's files are, its source with them, and so the most a clone writes (the remote's
 # ceiling).
 IMPORT_BYTES = 4 * 1024 * 1024 * 1024
-# The header a request that changes anything carries, as the API asks of one (the viewer's
-# ``cad._viewer.http_app.POST_GUARD_HEADER``): a page of another site cannot set it.
-GUARD = "x-cad-viewer"
+# The header a request that changes anything carries, as the API asks of one (``wire.POST_GUARD_HEADER``): a page of
+# another site cannot set it.
+GUARD = POST_GUARD_HEADER
 # The names Windows gives its devices, which no file there takes (``con.py`` neither): the consoles' too, and the ports
 # numbered by a superscript digit, which it reads as that digit.
 _DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$",

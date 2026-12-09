@@ -89,7 +89,7 @@ def _release(version: Any) -> str | None:
     return minor(named) if RELEASE.fullmatch(named) else None
 
 
-def _seen(value: Any) -> list[str]:
+def seen_releases(value: Any) -> list[str]:
     """The releases a section names as seen: minors only, once each, oldest first."""
     kept = {item for item in value if isinstance(item, str) and MINOR.fullmatch(item)} if isinstance(value, list) else set()
     return sorted(kept, key=_order)
@@ -116,7 +116,7 @@ def read(*, path: Path | None = None, release: str | None = None,
     except OSError:
         LOG.debug("could not keep what's new in %s", path, exc_info=True)
         return {"seen": [release], "release": release}
-    return {"seen": _seen(section.get("seen")), "release": release}
+    return {"seen": seen_releases(section.get("seen")), "release": release}
 
 
 def check(choice: Any) -> None:
@@ -133,5 +133,5 @@ def change(choice: Any, *, path: Path | None = None, release: str | None = None)
     a release once seen stays seen, whichever view put back what -- and answer as ``read``. Raises
     ``ValueError`` for anything else, and ``OSError`` when the settings cannot be written."""
     check(choice)
-    update_section(SECTION, lambda kept: {**kept, "seen": _seen(_seen(kept.get("seen")) + choice["seen"])}, path=path)
+    update_section(SECTION, lambda kept: {**kept, "seen": seen_releases(seen_releases(kept.get("seen")) + choice["seen"])}, path=path)
     return read(path=path, release=release)

@@ -17,25 +17,15 @@ answers as; the first read keeps that, so the next release's notes show.
 
 from __future__ import annotations
 
-import json
 from typing import Any, Callable
 
-from cad.hosted import (ApiError, background, community, dismissed_notices, grid, language, navigation, notices,
-                        seen_releases, theme, whats_new)
+from cad.hosted import (ApiError, background, community, dismissed_notices, language, navigation, seen_releases,
+                        theme, whats_new, wire)
 
-from .auth.basics import said_length
 from .storage import Store, error_code, item, plain
 
-__all__ = ["BODY_LIMIT", "SECTIONS", "Preferences"]
+__all__ = ["Preferences"]
 
-# The local service's ceiling of a settings change, and the sections it takes.
-BODY_LIMIT = 4096
-SECTIONS = ("background", "community", "grid", "language", "navigation", "theme", "telemetry", "auto_update", "share",
-            "whats_new", "notices")
-_SHAPE = ("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, "
-          "\"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
-          "\"navigation\"?: {\"gizmo\"}, \"theme\"?: {\"mode\"}, \"telemetry\"?: {\"share\"}, \"auto_update\"?: "
-          "{\"on\"}, \"share\"?: {\"on\"}, \"whats_new\"?: {\"seen\"}, \"notices\"?: {\"dismissed\"}}")
 # How many times a change is made again where another one of the account's settings came between its read and write.
 _TURNS = 8
 
@@ -93,45 +83,21 @@ class Preferences:
         return answer(kept, release)
 
     def change(self, account: str, request: Any) -> dict[str, Any]:
-        """``PUT /api/settings`` with part of the settings: checked whole before anything is kept, as the local
-        service checks it, then kept; the settings as they are now."""
-        said = said_length(request)
-        if said is None:
-            raise ApiError(400, "the request's Content-Length is not a number", "send the body's length in bytes")
-        if said > BODY_LIMIT or len(request.body() or b"") > BODY_LIMIT:
-            raise ApiError(413, f"the request's body is over {BODY_LIMIT} bytes", "send less", [("connection", "close")])
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or not set(payload) <= set(SECTIONS):
-            raise ValueError(_SHAPE)
-        for name in ("auto_update", "share"):
-            if payload.get(name) is not None:
-                value = payload[name]
-                if type(value) is not dict or set(value) != {"on"} or not isinstance(value["on"], bool):
-                    raise ValueError(f"a{'n' if name == 'auto_update' else ''} {name} change is {{\"on\": true or false}}")
-        chosen = payload.get("theme")
-        if chosen is not None and not (type(chosen) is dict and set(chosen) == {"mode"}
-                                       and (chosen["mode"] is None or chosen["mode"] in theme.MODES)):
-            raise ValueError(f"a theme change is {{\"mode\": one of {', '.join(theme.MODES)}}}")
-        if payload.get("auto_update") is not None:
-            raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
-        if payload.get("share") is not None:
+        """``PUT /api/settings`` with part of the settings: checked whole before anything is kept, by the check the
+        local service makes (``wire.settings_change``), then kept; the settings as they are now."""
+        change = wire.settings_change(wire.body(request, wire.SETTINGS_BODY_LIMIT))
+        payload = change.sections
+        if "auto_update" in change.switches:
+            raise wire.absent_setting("auto_update")
+        if "share" in change.switches:
             raise ApiError(409, "this service shares each document by its own switch",
                            "share a document with POST /api/documents/<id>/share {\"shared\": true}")
-        for name, check in (("background", background.check), ("community", community.check),
-                            ("language", language.check), ("navigation", navigation.check), ("grid", grid.check),
-                            ("whats_new", whats_new.check), ("notices", notices.check)):
-            if name in payload:
-                check(payload[name])
-        if payload.get("telemetry") is not None:
-            telemetry = payload["telemetry"]
-            if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
-                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
-                raise ValueError("a telemetry change is {\"share\": true or false}")
-            raise ApiError(409, "this viewer keeps no usage stats", "change it in Settings on CAD's page in your browser")
+        if change.telemetry is not None:
+            raise wire.absent_setting("telemetry")
 
         def changed(kept: dict[str, Any]) -> dict[str, Any]:
-            if chosen is not None and chosen["mode"] is not None:
-                kept["theme"] = {"mode": chosen["mode"]}
+            if change.mode is not None:
+                kept["theme"] = {"mode": change.mode}
             for name in ("background", "navigation", "grid"):
                 if name in payload:
                     kept[name] = dict(payload[name])

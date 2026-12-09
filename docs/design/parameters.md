@@ -180,5 +180,5 @@ run.
 A refusal is `parameters.ParameterRefused`, a `ValueError` with `code` (one of `parameters.CODES`), `hint` and,
 for `not_writable`, `reason`. The route answers `200` with the answer, and a refusal as every route does (`{"error",
 "hint"}`) with `code`, `reason` and `detail` (a failed build's whole words) likewise: `400` for `unknown_parameter`,
-`not_a_number` and `out_of_range`, `409` for the rest (`http_app.PARAMETER_STATUS`); a body that is not `{"values":
+`not_a_number` and `out_of_range`, `409` for the rest (`wire.PARAMETER_STATUS`); a body that is not `{"values":
 {...}, "page": token}` is a `400` with no `code`.

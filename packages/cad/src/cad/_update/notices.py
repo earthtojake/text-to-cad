@@ -119,7 +119,7 @@ def _time(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _ids(value: Any) -> list[str]:
+def dismissed_notices(value: Any) -> list[str]:
     """The ids a section names as dismissed: notice ids only, once each, in the order dismissed, the newest ``KEPT``."""
     found: list[str] = []
     for item in value if isinstance(value, list) else []:
@@ -137,7 +137,7 @@ def dismissed(*, path: Path | None = None) -> dict[str, list[str]]:
     except OSError:
         LOG.debug("could not read the dismissed notices in %s", path, exc_info=True)
         kept = {}
-    return {"dismissed": _ids(kept.get("dismissed"))}
+    return {"dismissed": dismissed_notices(kept.get("dismissed"))}
 
 
 def check(choice: Any) -> None:
@@ -154,6 +154,6 @@ def dismiss(choice: Any, *, path: Path | None = None) -> dict[str, list[str]]:
     from cad._state.settings import update_section
 
     check(choice)
-    update_section(SECTION, lambda kept: {**kept, "dismissed": _ids(_ids(kept.get("dismissed")) + choice["dismissed"])},
+    update_section(SECTION, lambda kept: {**kept, "dismissed": dismissed_notices(dismissed_notices(kept.get("dismissed")) + choice["dismissed"])},
                    path=path)
     return dismissed(path=path)

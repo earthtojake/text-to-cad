@@ -26,14 +26,12 @@ service's or cad.fun's), or the account's name of it (``parts/arm.xbf``); the ac
 
 from __future__ import annotations
 
-import json
 from typing import Any
 
 from urllib.parse import urlsplit
 
 from cad.hosted import PAGE_PREFIX, ApiError, file_kind, is_id, sharing
 
-from .auth.basics import said_length
 from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, OverBudget, Store, _sha
 
 __all__ = ["BODY_LIMIT", "HOSTS", "TYPES", "checked_commit", "commit", "named", "type_of", "uploads"]
@@ -44,16 +42,6 @@ BODY_LIMIT = 4 * 1024 * 1024
 TYPES = {kind: file_kind("x" + suffixes[0]) for kind, suffixes in sharing.KINDS.items()}
 # The hosts a document's link names beside the origin a request was asked at.
 HOSTS = ("cad.fun", "www.cad.fun")
-
-
-def body(request: Any, limit: int = BODY_LIMIT) -> Any:
-    """The request's JSON body; 413 over ``limit`` bytes, as the local service refuses it."""
-    said = said_length(request)
-    if said is None:
-        raise ApiError(400, "the request's Content-Length is not a number", "send the body's length in bytes")
-    if said > limit or len(request.body() or b"") > limit:
-        raise ApiError(413, f"the request's body is over {limit} bytes", "send less", [("connection", "close")])
-    return json.loads(request.body() or b"{}")
 
 
 def type_of(kind: Any) -> str:
