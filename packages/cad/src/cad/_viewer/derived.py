@@ -9,7 +9,8 @@ and holds nothing of a reader. What it lacks of a document a read names is made 
 (``making``: ``answer``'s ``making``) and kept there, where the next read finds it. What a piece's bytes are is the
 page's to check as it reads them.
 
-**Who keeps what.** Every piece is the command line's own, kept by the reader's rules: a mesh is what a still, an
+**Who keeps what.** Every piece is the command line's own, kept by the reader's rules, which the type a kind of
+piece is of reads it by (its ``kept``): a mesh is what a still, an
 export, an inspection or a page's read had the reader mesh, kept by ``serve._kept_by`` -- the bare key where the key is
 the digest of the part's own shape bytes or names no geometry by digest (a STEP's), else the key and the digest of the
 bytes held for it -- in a folder named by what decides a mesh's bytes, so a page names a mesh by its part's geometry
@@ -34,7 +35,7 @@ import struct
 from pathlib import Path
 from typing import Any
 
-from cad._documents import of
+from cad._documents import Made, Type, of
 from cad.registry import DOCUMENT_TYPES
 
 __all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "Store", "answer", "answer_bytes",
@@ -44,6 +45,12 @@ __all__ = ["ANSWER_BYTES", "ANSWER_HEADER", "IDS", "KINDS", "LATER", "NONE", "St
 #: page (its ``artifacts``), in the types' order -- a document's structure, a part's mesh, a part's whole element
 #: table and a DXF's drawing.
 KINDS = {piece.kind: piece.most for entry in DOCUMENT_TYPES.values() for piece in of(entry.id).artifacts()}
+# The type each kind of piece is of (the first that says it): where one is kept is that type's to say (``kept``),
+# whichever document the read is of, and of a read that names none.
+_OF: dict[str, Type] = {}
+for _entry in DOCUMENT_TYPES.values():
+    for _piece in of(_entry.id).artifacts():
+        _OF.setdefault(_piece.kind, of(_entry.id))
 #: The most pieces one read may ask for, and the longest name one may have.
 IDS = 256
 ID_LENGTH = 512
@@ -78,17 +85,16 @@ class Store:
         self._root = root
         self._own: Any = None
 
-    def _reader(self) -> tuple[Any, str] | None:
-        """This install's own reader's parts and its tessellation; None where it has no reader (no library here)."""
+    def _reader(self) -> Any:
+        """This install's own reader's parts; None where it has no reader (no library here)."""
         if self._own is None:
-            from cad._engine.mesh_format import TESSELLATION
             from cad._engine.render.kept import Parts
 
             try:
-                self._own = (Parts(self._root), TESSELLATION)
+                self._own = Parts(self._root)
             except Exception:  # noqa: BLE001 - no reader in this install: nothing is held
                 self._own = False
-        return self._own or None
+        return None if self._own is False else self._own
 
     def ready(self, kind: str, idents: list[str], most: int) -> None:
         """Nothing to make ready for an answer (``backend.PieceStore``): each piece is a file here, read as it is
@@ -96,30 +102,14 @@ class Store:
         return None
 
     def get(self, kind: str, ident: str, claimed: dict[str, str] | None = None) -> bytes | None:
-        """Piece ``ident`` of ``kind`` where the reader keeps it; None for none. ``claimed``: what the mesh of each key a
-        file's claims made of several geometries is kept by, of the document the read is of
-        (``making.Made.claimed``)."""
+        """Piece ``ident`` of ``kind`` where the reader keeps it, by what the type the piece is of says it is kept
+        by (its ``kept``); None for none. ``claimed``: what the mesh of each key a file's claims made of several
+        geometries is kept by, of the document the read is of (``making.Made.claimed``)."""
         named(kind, ident)
-        reader = self._reader()
-        if reader is None:
+        parts = self._reader()
+        if parts is None:
             return None
-        if kind in ("structure", "drawing"):
-            from cad._engine.giving import kept_drawing, kept_structure
-
-            found = reader[0].get((kept_structure if kind == "structure" else kept_drawing)(ident))
-            return None if found is None else found[0]
-        key, mark, tessellation = ident.rpartition("@")
-        # A name with a ``~`` is the reader's own for a claimed key's mesh, never a page's: it finds none here; nor
-        # does one with a ``/``, which is a piece of another kind kept there, never a part's key.
-        if not mark or "~" in key or "/" in key or not key or tessellation != reader[1]:
-            return None
-        kept_by = (claimed or {}).get(key, key)
-        if kind == "elements":
-            from cad._engine.giving import kept_elements
-
-            kept_by = kept_elements(kept_by)
-        found = reader[0].get(kept_by)
-        return None if found is None else found[0]
+        return _OF[kind].kept(kind, ident, Made(None, claimed or {}), parts)
 
 
 def answer_bytes(asked: str | None) -> int:

@@ -20,7 +20,7 @@ from tests.python.support.paths import REPO_ROOT, SOURCE_PATH, add_sources
 add_sources()
 
 from cad import _documents  # noqa: E402
-from cad._documents import (BACKEND, PAGE, PICTURE_SIZE, Refused, Source, Table, Type, kept,  # noqa: E402
+from cad._documents import (BACKEND, PAGE, PICTURE_SIZE, Made, Refused, Source, Table, Type, kept,  # noqa: E402
                             local_options, of)
 from cad.registry import ALIASES, DOCUMENT_TYPES, KEPT, DocumentTypeEntry  # noqa: E402
 
@@ -117,6 +117,12 @@ class ATypeThatSaysNothing(unittest.TestCase):
             raise AssertionError("nothing asks a reader of it")
 
         self.assertEqual(self.plain.artifacts(), ())
+        self.assertEqual(self.plain.pieces_made(), ())
+        with self.assertRaisesRegex(NotImplementedError, "nothing is made of a stl for a page"):
+            self.plain.make(source, "draw", ask, print)
+        self.assertFalse(self.plain.later(source, None, "mesh", "a@b"))
+        self.assertIsNone(self.plain.kept("mesh", "a@b", None, {}))
+        self.assertEqual(list(self.plain.pieces(source, "v", Made(None, {}), "draw", None)), [])
         self.assertIsNone(self.plain.pictured())
         self.assertIsNone(self.plain.picture(source, ask))
         self.assertIsNone(self.plain.count(b'{"instances": [1, 2]}'))
@@ -358,6 +364,151 @@ class WhatIsMadeOfAFileTheEngineReads(unittest.TestCase):
         from cad._viewer import exporting
 
         self.assertIs(exporting.Refused, Refused)
+
+
+class _Parts(dict):
+    """A reader's store of what it made, as a type reads it: ``(bytes, what else it keeps of them)`` by name."""
+
+    def get(self, name):  # noqa: A003 - the store's word
+        return (self[name], None) if name in self else None
+
+
+class _Store:
+    """The pieces a backend's store answers, as a type lists them: by kind and the name a page asks by."""
+
+    def __init__(self, held: dict) -> None:
+        self.held, self.claims = held, []
+
+    def get(self, kind, ident, claimed=None):  # noqa: A003 - the store's word
+        self.claims.append(claimed)
+        return self.held.get((kind, ident))
+
+
+class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
+    """The pieces a backend makes of a kernel document and of a DXF for a page: what a job asks the file's reader,
+    which names are pieces of a version, where each is kept, and what a backend that packs them lists."""
+
+    def setUp(self) -> None:
+        self.asked: list[tuple[Path, dict]] = []
+        self.answer: tuple[dict, bytes] | None = ({"done": {"keys": ["b", "a"], "claimed": {"a": "a~1"}}}, b"")
+
+    def ask(self, path: Path, request: dict, _told) -> tuple[dict, bytes] | None:
+        self.asked.append((path, request))
+        return self.answer
+
+    def test_only_the_types_a_page_reads_through_pieces_say_any(self) -> None:
+        said = {entry.id: of(entry.id).pieces_made() for entry in DOCUMENT_TYPES.values()}
+        self.assertEqual({type_id: kinds for type_id, kinds in said.items() if kinds},
+                         {"xbf": ("structure", "mesh", "elements"), "step": ("structure", "mesh", "elements"),
+                          "dxf": ("drawing",)})
+
+    def test_a_job_asks_the_reader_for_what_the_type_says(self) -> None:
+        step, dxf = Source(Path("part.step"), "v1"), Source(Path("plate.dxf"), "v1")
+        made = of("step").make(step, "draw", self.ask, print)
+        self.assertEqual(self.asked[-1],
+                         (step.path, {"op": "pieces", "version": "v1", "structure": True, "meshes": True}))
+        self.assertEqual(made, Made(frozenset({"a", "b"}), {"a": "a~1"}))
+        of("xbf").make(Source(Path("part.xbf"), "v1"), "elements", self.ask, print)
+        self.assertEqual(self.asked[-1][1], {"op": "pieces", "version": "v1", "elements": True})
+        of("dxf").make(dxf, "draw", self.ask, print)
+        self.assertEqual(self.asked[-1], (dxf.path, {"op": "drawing", "version": "v1"}))
+
+    def test_a_job_s_end_is_what_the_reader_said(self) -> None:
+        source = Source(Path("part.step"), "v1")
+        self.answer = ({"done": {"stale": True}}, b"")
+        self.assertTrue(of("step").make(source, "draw", self.ask, print).stale)
+        self.answer = ({"failed": "libcad: no header", "code": "refused"}, b"")
+        with self.assertRaises(Refused) as refused:
+            of("step").make(source, "draw", self.ask, print)
+        self.assertEqual((refused.exception.error, refused.exception.hint),
+                         ("libcad: no header", "fix the file, or build its model again"))
+        self.answer = ({"failed": "Traceback\nValueError: it broke"}, b"")
+        with self.assertRaises(Refused) as refused:
+            of("dxf").make(Source(Path("plate.dxf"), "v1"), "draw", self.ask, print)
+        self.assertEqual((refused.exception.error, refused.exception.hint),
+                         ("ValueError: it broke", "open it again, or run cad inspect on its file"))
+        self.answer = None
+        with self.assertRaisesRegex(Refused, "no reader could read the document"):
+            of("step").make(source, "draw", self.ask, print)
+
+    def test_which_names_are_pieces_of_a_version(self) -> None:
+        from cad._engine.giving import drawing_id, structure_id
+        from cad._engine.mesh_format import TESSELLATION
+
+        step, kernel, mesh = Source(Path("part.step"), "v1"), of("step"), f"a@{TESSELLATION}"
+        self.assertTrue(kernel.later(step, None, "structure", structure_id(step.path, "v1")))
+        self.assertFalse(kernel.later(step, None, "structure", structure_id(step.path, "v2")))
+        for kind in ("mesh", "elements"):
+            with self.subTest(kind=kind):
+                self.assertTrue(kernel.later(step, None, kind, mesh))
+                self.assertTrue(kernel.later(step, Made(None, {}), kind, mesh))  # a job not yet told its parts
+                self.assertTrue(kernel.later(step, Made(frozenset({"a"}), {}), kind, mesh))
+                self.assertFalse(kernel.later(step, Made(frozenset({"b"}), {}), kind, mesh))
+                for name in ("a", "a@other", f"@{TESSELLATION}", f"a~1@{TESSELLATION}", f"mesh/a@{TESSELLATION}"):
+                    self.assertFalse(kernel.later(step, None, kind, name), name)
+        self.assertFalse(kernel.later(step, None, "drawing", drawing_id(step.path, "v1")))
+        dxf, drawing = Source(Path("plate.dxf"), "v1"), of("dxf")
+        self.assertTrue(drawing.later(dxf, None, "drawing", drawing_id(dxf.path, "v1")))
+        self.assertFalse(drawing.later(dxf, None, "drawing", drawing_id(dxf.path, "v2")))
+        self.assertFalse(drawing.later(dxf, None, "structure", structure_id(dxf.path, "v1")))
+        self.assertFalse(drawing.later(dxf, None, "mesh", mesh))
+
+    def test_where_each_piece_is_kept(self) -> None:
+        from cad._engine.giving import kept_drawing, kept_elements, kept_structure
+        from cad._engine.mesh_format import TESSELLATION
+
+        parts = _Parts({kept_structure("s"): b"S", "a": b"A", "c~1": b"C", kept_elements("a"): b"E",
+                        kept_drawing("d"): b"D"})
+        kernel = of("xbf")
+        self.assertEqual(kernel.kept("structure", "s", None, parts), b"S")
+        self.assertIsNone(kernel.kept("structure", "t", None, parts))
+        self.assertEqual(kernel.kept("mesh", f"a@{TESSELLATION}", None, parts), b"A")
+        self.assertEqual(kernel.kept("elements", f"a@{TESSELLATION}", None, parts), b"E")
+        # A key a file's claims made of several geometries: found by what the document's job says it is kept by.
+        self.assertIsNone(kernel.kept("mesh", f"c@{TESSELLATION}", None, parts))
+        self.assertEqual(kernel.kept("mesh", f"c@{TESSELLATION}", Made(None, {"c": "c~1"}), parts), b"C")
+        for name in ("a", "a@other", f"c~1@{TESSELLATION}", f"structure/s@{TESSELLATION}"):
+            self.assertIsNone(kernel.kept("mesh", name, None, parts), name)
+        self.assertEqual(of("dxf").kept("drawing", "d", None, parts), b"D")
+        self.assertIsNone(of("dxf").kept("drawing", "s", None, parts))
+
+    def test_the_store_asks_the_type_each_kind_of_piece_is_of(self) -> None:
+        from cad._viewer import derived
+
+        self.assertEqual(list(derived.KINDS), ["structure", "mesh", "elements", "drawing"])
+        store, parts = derived.Store(), _Parts({})
+        store._own = parts  # noqa: SLF001 - this test's reader's parts
+        with mock.patch.object(type(of("xbf")), "kept", return_value=b"K") as kernel, \
+                mock.patch.object(type(of("dxf")), "kept", return_value=b"D") as drawing:
+            self.assertEqual(store.get("mesh", "a@b", {"a": "a~1"}), b"K")
+            self.assertEqual(kernel.call_args.args, ("mesh", "a@b", Made(None, {"a": "a~1"}), parts))
+            self.assertEqual(store.get("drawing", "d"), b"D")
+            self.assertEqual(drawing.call_args.args, ("drawing", "d", Made(None, {}), parts))
+        with self.assertRaisesRegex(ValueError, "is one of structure, mesh, elements, drawing"):
+            store.get("field", "f")
+
+    def test_what_a_backend_that_packs_them_lists(self) -> None:
+        from cad._engine.giving import drawing_id, mesh_id, structure_id
+        from cad._engine.mesh_format import TESSELLATION
+
+        step, made = Source(Path("part.step"), "stamp"), Made(frozenset({"a", "b", "c"}), {"a": "a~1"})
+        structure = json.dumps({"prototypes": [{"key": "c"}, {"key": "gone"}, {"key": "a"}]}).encode()
+        names = {key: mesh_id(key, TESSELLATION) for key in "abc"}
+        store = _Store({("structure", structure_id(step.path, "stamp")): structure, ("mesh", names["a"]): b"A",
+                        ("mesh", names["c"]): b"C", ("elements", names["b"]): b"E"})
+        # The structure by the name a page that holds the version asks by, then the parts in the order it lists
+        # them, then those it does not list; one the reader keeps none of is none.
+        self.assertEqual(list(of("step").pieces(step, "sha", made, "draw", store)),
+                         [("structure", structure_id(step.path, "sha"), structure), ("mesh", names["c"], b"C"),
+                          ("mesh", names["a"], b"A"), ("mesh", names["b"], None)])
+        self.assertEqual(store.claims[1:], [made.claimed] * 3)
+        self.assertEqual(list(of("xbf").pieces(step, "sha", made, "elements", store)),
+                         [("elements", names["a"], None), ("elements", names["b"], b"E"),
+                          ("elements", names["c"], None)])
+        dxf = Source(Path("plate.dxf"), "stamp")
+        store = _Store({("drawing", drawing_id(dxf.path, "stamp")): b"D"})
+        self.assertEqual(list(of("dxf").pieces(dxf, "sha", Made(frozenset(), {}), "draw", store)),
+                         [("drawing", drawing_id(dxf.path, "sha"), b"D")])
 
 
 if __name__ == "__main__":

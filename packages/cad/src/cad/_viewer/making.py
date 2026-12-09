@@ -13,6 +13,9 @@ the reader does (``cad._engine.readers.ask``), started where none runs, else -- 
 a record folder refused -- a process of its own that reads the file once and goes (``reading --once``), never the
 viewer.
 
+**What a job asks is the document's type's to say** (``cad._documents``: its ``make``, and ``later`` for which
+names are pieces of a version); this module is the jobs, whatever they make.
+
 **One job a document's version** (``Made``): every read of it that misses joins the job under way, or the one made,
 which said which parts its version holds (``keys``) and which of them a file's claims made of several geometries,
 with what each one's mesh is kept by (``claimed``, ``serve._kept_by``). A piece the version does not hold, or of a
@@ -38,6 +41,11 @@ import time
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any, Callable
+
+from cad import _documents as document_types
+from cad._documents.engine import NO_READER, unmade
+
+from .kinds import file_kind
 
 __all__ = ["JOBS", "Asked", "Made", "Maker", "Tables", "Unmade", "WAIT_SECONDS", "ask", "halt", "once"]
 
@@ -95,9 +103,10 @@ class Made:
     def under_way(self) -> bool:
         return self.state in ("waiting", "making")
 
-    def holds(self, key: str) -> bool:
-        """Whether the version holds part ``key`` (as far as it is known: a job not yet told holds every key)."""
-        return self.keys is None or key in self.keys
+    @property
+    def said(self) -> document_types.Made:
+        """What the job says of the version so far, as its type reads it (``Type.later``, ``Type.pieces``)."""
+        return document_types.Made(self.keys, self.claimed, self.state == "stale")
 
 
 class Tables:
@@ -129,9 +138,10 @@ class Maker:
     (``ask``: the document's reader). ``changed``: notified at each piece made and each job's end, so a read
     waiting on one wakes (``wait``)."""
 
-    def __init__(self, asking: Ask | None = None, jobs: int = JOBS) -> None:
+    def __init__(self, asking: Ask | None = None, jobs: int = JOBS, what: str = "draw") -> None:
         self.asking = asking or ask
         self.jobs = max(1, jobs)
+        self.what = what  # what a version's job makes (``Type.make``): what a page draws, unless said
         self.changed = threading.Condition()
         self.made: OrderedDict[tuple[str, str], Made] = OrderedDict()
         self.tables: OrderedDict[tuple[str, str], Tables] = OrderedDict()
@@ -266,24 +276,17 @@ class Maker:
                     made.claimed = {str(key): str(by) for key, by in (frame.get("claimed") or {}).items()}
                 self.changed.notify_all()
 
-        request = ({"op": "drawing", "version": made.version} if made.path.suffix.lower() == ".dxf"
-                   else {"op": "pieces", "version": made.version, "structure": True, "meshes": True})
-        found = self.asking(made.path, request, told)
+        try:
+            said = _type(made.path).make(document_types.Source(made.path, made.version), self.what, self.asking, told)
+        except document_types.Refused as refused:
+            with self.changed:
+                made.state, made.failure = "failed", (refused.error, refused.hint)
+            return
         with self.changed:
-            if found is None:
-                made.state, made.failure = "failed", ("no reader could read the document",
-                                                      "open it again, or run cad inspect on its file")
-                return
-            answer, _data = found
-            done = answer.get("done")
-            if done is None:
-                made.state, made.failure = "failed", _failure(answer)
-                return
-            if done.get("stale"):
+            if said.stale:
                 made.state = "stale"
                 return
-            made.keys = frozenset(str(key) for key in done.get("keys") or [])
-            made.claimed = {str(key): str(by) for key, by in (done.get("claimed") or {}).items()}
+            made.keys, made.claimed = said.keys, said.claimed
             made.state = "done"
 
     def _tables(self, tables: Tables) -> None:
@@ -303,9 +306,9 @@ class Maker:
             with self.changed:
                 failure = None
                 if found is None:
-                    failure = ("no reader could read the document", "open it again, or run cad inspect on its file")
+                    failure = NO_READER
                 elif found[0].get("done") is None:
-                    failure = _failure(found[0])
+                    failure = unmade(found[0])
                 if failure is not None:
                     tables.failure, tables.queued = failure, False
                     tables.wanted.clear()
@@ -316,12 +319,9 @@ class Maker:
                 self.changed.notify_all()
 
 
-def _failure(answer: dict[str, Any]) -> tuple[str, str]:
-    """What a reader's answer that is no ``done`` says, as a read refusing it says it: ``error`` and ``hint``."""
-    said = str(answer.get("failed") or "it failed")
-    if answer.get("code") == "refused":
-        return said, "fix the file, or build its model again"
-    return said.strip().splitlines()[-1] if said.strip() else said, "open it again, or run cad inspect on its file"
+def _type(path: Path) -> document_types.Type:
+    """The type of the document at ``path``, whose pieces a job makes; a ``ValueError`` for a file of none."""
+    return document_types.of(file_kind(path))
 
 
 class Asked:
@@ -344,50 +344,31 @@ class Asked:
         return self.made is not None and self.made.under_way
 
     def later(self, kind: str, ident: str) -> bool:
-        """Whether piece ``ident`` of ``kind``, which the store lacks, is being made for this version: a structure, or
-        a DXF's drawing, by the name its file's version and stem give it, a part's mesh or its element table at cad's
-        tessellation of a part the version holds. A version that cannot be read is ``Unmade``."""
-        from cad._engine.giving import drawing_id, structure_id
-        from cad._engine.mesh_format import TESSELLATION
-
+        """Whether piece ``ident`` of ``kind``, which the store lacks, is being made for this version: one its type
+        says a job makes of it (``Type.later``: a structure, or a DXF's drawing, by the name its file's version and
+        stem give it; a part's mesh or its element table at cad's tessellation, of a part the version holds), the
+        job begun where none was. A version that cannot be read is ``Unmade``."""
         if not self.fresh:
             return False
-        key = None
-        dxf = self.path.suffix.lower() == ".dxf"
-        if dxf != (kind == "drawing"):
+        try:
+            type_ = _type(self.path)
+        except ValueError:  # a file of no type: nothing is made of it
             return False
-        if kind == "drawing":
-            if ident != drawing_id(self.path, self.version):
-                return False
-        elif kind == "structure":
-            if ident != structure_id(self.path, self.version):
-                return False
-        elif kind in ("mesh", "elements"):
-            key, mark, tessellation = ident.rpartition("@")
-            if not mark or tessellation != TESSELLATION or not key or "/" in key or "~" in key:
-                return False
-        else:
+        source = document_types.Source(self.path, self.version)
+        if not type_.later(source, None, kind, ident):
             return False
-        if kind == "elements":
-            # Made at its first asking, once the version's parts are known: the job that makes what the page draws
-            # says them, and is begun here where none was.
-            if self.made is None:
-                self.made = self.maker.make(self.path, self.version)
-            made = self.made
-            if made.state == "failed":
-                assert made.failure is not None
-                raise Unmade(*made.failure)
-            if made.state == "stale" or (made.keys is not None and key not in made.keys):
-                return False
-            return self.maker.table(self.path, self.version, key)
         if self.made is None:
             self.made = self.maker.make(self.path, self.version)
         made = self.made
         if made.state == "failed":
             assert made.failure is not None
             raise Unmade(*made.failure)
-        if made.state == "stale" or (key is not None and not made.holds(key)):
+        if made.state == "stale" or not type_.later(source, made.said, kind, ident):
             return False
+        if kind == "elements":
+            # Made at its first asking, once the version's parts are known: the job that makes what the page draws
+            # says them, and was begun here where none was.
+            return self.maker.table(self.path, self.version, ident.rpartition("@")[0])
         return made.under_way or self.maker.again(made)
 
 

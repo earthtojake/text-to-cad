@@ -14,7 +14,7 @@ from typing import Any
 
 from cad.registry import DOCUMENT_TYPES
 
-from .base import BACKEND, PICTURE_SIZE, Ask, Refused, Source, Type
+from .base import BACKEND, PICTURE_SIZE, Ask, Made, Refused, Source, Type
 
 #: The option of a manufacturing check that names a file of this computer's (``Type.local_options``): a 3D type's.
 PRINTER = {"--printer": "a printer's settings file of this computer's"}
@@ -22,7 +22,34 @@ PRINTER = {"--printer": "a printer's settings file of this computer's"}
 #: The engine's verbs that are operations of the types it reads (``cad._cli.engine_verbs.VERBS``).
 VERBS = ("export", "snapshot", "inspect")
 
-__all__ = ["PRINTER", "VERBS", "EngineFile", "still", "written"]
+#: What a read says of a document no reader could be had for: ``error`` and ``hint``.
+NO_READER = ("no reader could read the document", "open it again, or run cad inspect on its file")
+
+__all__ = ["NO_READER", "PRINTER", "VERBS", "EngineFile", "job", "still", "unmade", "written"]
+
+
+def unmade(answer: dict[str, Any]) -> tuple[str, str]:
+    """What a reader's answer that is no ``done`` says, as a read refusing it says it: ``error`` and ``hint``."""
+    said = str(answer.get("failed") or "it failed")
+    if answer.get("code") == "refused":
+        return said, "fix the file, or build its model again"
+    return said.strip().splitlines()[-1] if said.strip() else said, NO_READER[1]
+
+
+def job(source: Source, request: dict[str, Any], ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
+    """``request`` asked of the file's reader, as a type's ``make`` answers it: the parts its version holds and what
+    each claimed key's mesh is kept by, or that the file was in another version by then (``stale``); ``Refused``, in
+    a read's words, where no reader could be had or the reader could not read it."""
+    found = ask(source.path, request, told)
+    if found is None:
+        raise Refused(*NO_READER)
+    done = found[0].get("done")
+    if done is None:
+        raise Refused(*unmade(found[0]))
+    if done.get("stale"):
+        return Made(None, {}, True)
+    return Made(frozenset(str(key) for key in done.get("keys") or []),
+                {str(key): str(by) for key, by in (done.get("claimed") or {}).items()})
 
 
 def still(source: Source, ask: Ask, *, transparent: bool = True) -> bytes | None:

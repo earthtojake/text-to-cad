@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import argparse
 import json
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from .base import PIECE_BYTES, Artifact
-from .engine import PRINTER, EngineFile
+from .base import PIECE_BYTES, Artifact, Ask, Made, Source
+from .engine import PRINTER, EngineFile, job
 
 __all__ = ["Kernel", "Model"]
+
+
+def _part(ident: str) -> str | None:
+    """The key of the part whose mesh, or element table, a page names ``ident`` (``<key>@<tessellation>``); None for
+    what names none at cad's tessellation. A name with a ``~`` is the reader's own for a claimed key's mesh, never
+    a page's, and one with a ``/`` a piece of another kind kept beside it, never a part's key."""
+    from cad._engine.mesh_format import TESSELLATION
+
+    key, mark, tessellation = ident.rpartition("@")
+    return key if mark and key and tessellation == TESSELLATION and "/" not in key and "~" not in key else None
 
 
 class Kernel(EngineFile):
@@ -21,6 +31,59 @@ class Kernel(EngineFile):
     def artifacts(self) -> tuple[Artifact, ...]:
         """Its structure, each part's mesh, and each part's whole element table (what a page measures in it)."""
         return (Artifact("structure", PIECE_BYTES), Artifact("mesh", PIECE_BYTES), Artifact("elements", PIECE_BYTES))
+
+    def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
+        """Its reader's ``pieces``: the structure, then every part's mesh; of ``elements``, every part's table."""
+        wanted = {"elements": True} if what == "elements" else {"structure": True, "meshes": True}
+        return job(source, {"op": "pieces", "version": source.version, **wanted}, ask, told)
+
+    def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
+        """A structure by the name its file's version and stem give it; a part's mesh or its element table at
+        cad's tessellation, of a part the version holds."""
+        from cad._engine.giving import structure_id
+
+        if kind == "structure":
+            return ident == structure_id(source.path, source.version)
+        key = _part(ident) if kind in ("mesh", "elements") else None
+        return key is not None and (made is None or made.keys is None or key in made.keys)
+
+    def kept(self, kind: str, ident: str, made: Made | None, parts: Any) -> bytes | None:
+        """A structure by what decides its bytes (``giving.kept_structure``); a part's mesh by its geometry's key,
+        or by what the job says a key a file's claims made of several geometries is kept by (``claimed``); its
+        element table by what its mesh is kept by and the rules facts are made by (``giving.kept_elements``)."""
+        from cad._engine.giving import kept_elements, kept_structure
+
+        if kind == "structure":
+            found = parts.get(kept_structure(ident))
+        else:
+            key = _part(ident)
+            if key is None:
+                return None
+            kept_by = (made.claimed if made is not None else {}).get(key, key)
+            found = parts.get(kept_elements(kept_by) if kind == "elements" else kept_by)
+        return None if found is None else found[0]
+
+    def pieces(self, source: Source, version: str, made: Made, what: str,
+               store: Any) -> Iterator[tuple[str, str, bytes | None]]:
+        """Of ``draw``, the structure, then each part's mesh, in the order a page asks for them, so that one read
+        of a pack answers one of its reads; of ``elements``, each part's table."""
+        from cad._engine.giving import mesh_id, structure_id
+        from cad._engine.mesh_format import TESSELLATION
+
+        held = made.keys or frozenset()
+        keys = sorted(held)
+        if what == "draw":
+            structure = store.get("structure", structure_id(source.path, source.version))
+            yield "structure", structure_id(source.path, version), structure
+            try:
+                listed = [str(each["key"]) for each in json.loads(structure or b"{}").get("prototypes") or []]
+            except (ValueError, TypeError, KeyError, AttributeError):
+                listed = []
+            keys = [*dict.fromkeys(key for key in listed if key in held), *(key for key in keys if key not in listed)]
+        kind = "mesh" if what == "draw" else "elements"
+        for key in keys:
+            name = mesh_id(key, TESSELLATION)
+            yield kind, name, store.get(kind, name, made.claimed)
 
     def count(self, structure: bytes | None) -> int | None:
         """How many part occurrences ``structure`` holds (its ``instances``), the bytes its reader made for a

@@ -42,7 +42,11 @@ page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `d
 kinds of piece a backend makes of it for a page (`artifacts`: a kernel document's `structure`, `mesh` and
 `elements`, a DXF's `drawing`, none of a type whose page reads its files alone; the kinds `GET /api/derived` takes
 are every type's, a read of a document of a type with none is answered what no document holds, and the hosted
-service starts a making of the types with a piece it leaves), who
+service starts a making of the types with a piece it leaves), and for the rest of a piece's life: what a job asks
+the file's reader to make them (`make`, which `cad._viewer.making`'s `Maker` runs, one a version and so many at
+once), which names are pieces of a version (`later`, which a read asks of a piece the store lacks before it begins
+or joins the job), where each is kept in the reader's store (`kept`, which `derived.Store` asks the type the kind
+of piece is of) and what a backend that packs them lists (`pieces`, the hosted service's CAD function's pack); who
 draws its picture for the home and the picture (`pictured`, `picture`: a still of a file the engine reads, the
 page's own of a KiCad file, none of a GSL model), its count of parts from its structure (`count`), and what a page
 downloads it as (`exports`, `own`, `export`: `GET /api/documents/<id>/export`); a computer's viewer and the hosted

@@ -230,23 +230,30 @@ class Type(ABC):
         return tuple(each.kind for each in self.artifacts())
 
     def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
-        """The pieces ``what`` names made of the document's version and kept, by one bounded job: what it says of
-        the version. Not called yet: ``cad._viewer.making`` asks the reader itself."""
+        """The pieces ``what`` names made of the document's version (``source.version``) and kept, by one job asked
+        of its reader (``ask``; each frame it says meanwhile given to ``told``): ``draw``, what a page draws of it;
+        ``elements``, every part's element table. What the job says of the version; ``Refused`` where the reader
+        could not read it. ``cad._viewer.making``'s ``Maker`` runs it, one a version and so many at once."""
         raise NotImplementedError(f"nothing is made of a {self.entry.id} for a page")
 
     def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
-        """Whether piece ``ident`` of ``kind``, which the store lacks, is one a job makes of this version. Not
-        called yet: ``making.Asked.later`` decides it."""
+        """Whether ``ident`` names a piece of ``kind`` a job makes of this version: by the name the type gives the
+        piece, and of a part the version holds as far as ``made`` says (None: no job has said). ``making.Asked``
+        asks it of a piece the store lacks, and begins or joins the job."""
         return False
 
-    def kept(self, kind: str, ident: str, made: Made | None) -> bytes | None:
-        """Piece ``ident`` of ``kind`` where it is kept; None for none. Not called yet: ``derived.Store`` reads
-        it."""
+    def kept(self, kind: str, ident: str, made: Made | None, parts: Any) -> bytes | None:
+        """Piece ``ident`` of ``kind`` where it is kept, in ``parts`` (the reader's own store of what it made:
+        ``cad._engine.render.kept.Parts``); None for none. ``made``: what a job said of the document the read is
+        of, where one did. ``derived.Store`` asks the type whose piece the kind is."""
         return None
 
-    def pieces(self, source: Source, version: str, made: Made, what: str) -> Iterator[tuple[str, str, bytes | None]]:
-        """Each piece of ``what`` a job made, ``(kind, the name a page asks for it by, its bytes)``, for a backend
-        that packs them. Not called yet: the hosted service's CAD function lists them."""
+    def pieces(self, source: Source, version: str, made: Made, what: str,
+               store: Any) -> Iterator[tuple[str, str, bytes | None]]:
+        """Each piece of ``what`` a job made (``make``), ``(kind, the name a page that holds ``version`` asks for it
+        by, its bytes)``, read from ``store`` (``derived.Store``) where the reader kept it by the name the file's
+        own version gives it (``source.version``): for a backend that packs them, the hosted service's CAD
+        function."""
         return iter(())
 
     def pictured(self) -> str | None:
