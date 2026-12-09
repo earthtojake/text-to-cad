@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Popover, PopoverContent, PopoverTrigger } from "@cad/ui/primitives/popover";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger
+  DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger
 } from "@cad/ui/primitives/dropdown-menu";
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { useI18n, english } from "@cad/ui/i18n";
@@ -21,7 +21,7 @@ import { VIEWPORT_INSET_PX } from "./viewportLayout.js";
  * the tools that change the model and stay changed, each only where the file offers it.
  *
  * - **A group** (`displayGroup`, `projectionGroup`, a renderer's own) is `{ id, label, value, options, onChange, data,
- *   kind, shortcut? }`: `kind` "menu", a button wearing the chosen option's glyph that opens its menu to its left, the
+ *   kind, shortcut?, menuHeading? }`: `kind` "menu", a button wearing the chosen option's glyph that opens its menu to its left, the
  *   chosen row's check at the row's right; or "cycle", a button wearing the option on screen (its glyph, or its word)
  *   whose press takes the next, its tooltip naming what is on screen (`hint`, else its label) and its key.
  * - An effect opens a popover beside the button. Its dot reflects the model even when the popover is closed.
@@ -102,6 +102,7 @@ function MenuButton({ group, disabled }) {
     </DropdownMenuTrigger>
     <DropdownMenuContent {...MENU_PLACE} aria-label={group.label} className={cn(FLOATING_SURFACE_CLASS, "w-44 data-[state=closed]:animate-none!")}
       data-view-column-menu={group.id}>
+      {group.menuHeading && <DropdownMenuLabel className="text-muted-foreground">{group.menuHeading}</DropdownMenuLabel>}
       <DropdownMenuRadioGroup value={String(group.value)} onValueChange={group.onChange}>
         {group.options.map(item => <DropdownMenuRadioItem key={item.value} value={item.value} disabled={item.disabled}
           {...{ [group.data]: item.value }}>

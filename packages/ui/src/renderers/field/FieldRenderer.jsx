@@ -131,7 +131,8 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
     shell.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, previewScene, detail]);
-  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), Icon: SlidersHorizontal, value: detail, data: "data-display-detail",
+  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), menuHeading: t("render.quality"),
+    Icon: SlidersHorizontal, value: detail, data: "data-display-detail",
     options: Object.keys(FIELD_DETAILS).map(value => ({ value, label: t(`gsl.detail.${value}`) })),
     onChange: next => { setDetail(next); shellRef.current?.scheduleStateSave(); } }], [detail, t]);
 

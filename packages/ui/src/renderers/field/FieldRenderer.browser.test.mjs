@@ -579,6 +579,7 @@ test('Detail in the column and Preview controls the march: Full, Balanced (the d
   await detail.click();
   const menu = page.getByRole('menu', { name: 'Detail' });
   assert.equal(await menu.getAttribute('data-side'), 'left');
+  assert.equal(await menu.locator('[data-slot="dropdown-menu-label"]').innerText(), 'Quality');
   const options = menu.getByRole('menuitemradio');
   assert.deepEqual(await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-detail'))), ['full', 'balanced', 'fast']);
   await options.nth(2).click();

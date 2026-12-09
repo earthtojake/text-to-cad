@@ -278,7 +278,7 @@ its setting or the current choice. A desktop tooltip opens to its left.
 - **Drawings and schematics** have just the zoom control.
 - **Settings → Appearance → Model view** holds Background, Navigation and Show grid for all files.
 - **GSL models** use shaded rendering. Their display column holds Detail, Projection and Clip, in that order.
-  Detail uses a fixed horizontal-sliders icon. Its menu labels each level and checks the current choice.
+  Detail uses a fixed horizontal-sliders icon. Its menu lists the levels under Quality and checks the current choice.
   Detail controls how much of the field each ray asks gsl's march for. Full asks for all of it; Balanced (the
   default) lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
   than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
