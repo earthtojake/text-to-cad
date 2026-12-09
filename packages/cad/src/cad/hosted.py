@@ -57,6 +57,7 @@ from cad._engine.parameters import served as parameters_served
 from cad._engine import giving
 from cad._engine.mesh_format import FACTS_VERSION, TESSELLATION, meshed_by, structured_by
 from cad._viewer import derived, exporting, making, pictures
+from cad import _documents as document_types  # what cad does of each document type: ``document_types.of(kind)``
 
 # Sharing's rules, and the command's catalogue of verbs, read as its hosted server offers them.
 from cad._share import sharing

@@ -75,6 +75,9 @@ cad/
                          #   account lacks and the document's commit, its read, its files and its delete,
                          #   the remote's API (urllib, in the command's own process), and what is kept of
                          #   each push and clone (sharing)
+  _documents/            # what cad does of each document type: the one interface (base: Type) and an
+                         #   implementation a family of types (kernel, mesh, drawing, robot, kicad, gsl),
+                         #   found by the name a type's registry entry gives (of)
   _envs/                 # the environments models run in (base, extras, integration_env, scan), and what
                          #   blocks the kernel's load on Windows (kernel_load_hint)
   _state/                # the state folder's own: the library of documents (library), the folder and its

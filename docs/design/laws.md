@@ -339,7 +339,10 @@ renumbers the list and every citation in the same change.
     type's operation under its own name (`cad.<type>.<operation>`), gone in 0.12, names the command. Its attributes
     load on first use, so `import cad` imports no kernel. A file of another type is refused by name before
     anything runs; `cad.xbf`'s file is the `.xbf` a model is saved as (law 26). A type's package is neutral
-    about producers: it imports no third-party library.
+    about producers: it imports no third-party library. What the commands' side does of a type's files beside
+    its verbs (the files a page reads of one, its picture, what it is exported as) is one implementation of that
+    side's one interface (`cad._documents`: `Type`), which the registry names (`implementation`) and
+    `cad.<type>._type` finds by that name on first use: the type's package imports none of it (law 3).
 24. **An integration is named for its tool and holds only our code for it.** *The package.*
     `cad.<integration>` holds the helpers we define that take that tool's objects and the producers it
     registers; it re-exports nothing of the tool and imports only its own extra's dependencies. cad
