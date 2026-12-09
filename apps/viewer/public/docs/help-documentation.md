@@ -1,0 +1,413 @@
+# Help Documentation (en)
+
+
+
+A user guide for COSMO AI CAD, the browser previewer for CAD, G-code, and robot-description files.
+
+
+
+## Quick Start
+
+COSMO AI CAD previews local CAD, G-code, and robot files directly in the browser. Select a file from the left file browser or the home screen shortcuts to start.
+
+### Interface Overview
+
+The workspace is composed of four main areas:
+
+- Top bar — breadcrumb navigation, help and language controls, theme settings, update check, and community links.
+- Left sidebar — searchable file and directory browser.
+- Center viewport — 3D rendering of the selected file.
+- Right panel — format-specific file sheets with metadata, parameters, and issues.
+
+A floating toolbar and drawing toolbar overlay the viewport for view navigation and annotations.
+
+![COSMO AI CAD home screen with file browser and quick entries](help-screenshots/01-home.png)
+
+### Opening and Browsing Files
+
+Use the left sidebar to browse the active directory. The search box filters files by name, id, or path. Click a file to load it into the viewport.
+
+The home screen shows quick-entry icons for recently used files. Files are grouped by icon type: assembly, DXF, G-code, robot, STEP part, STL/3MF/GLB mesh, and implicit CAD.
+
+Use the type filter at the top of the home screen to narrow the list by file kind: All, Assembly, DXF, G-code, Robot, STEP, Mesh, or Implicit.
+
+Drag the sidebar edge to resize it. On mobile the sidebar opens as a drawer.
+
+### Switching Language
+
+The top bar language toggle switches the entire interface between Chinese and English. The choice is saved locally and applied to every menu, description, and tooltip across both the workspace and the help page.
+
+## 3D Viewing
+
+COSMO AI CAD renders STEP assemblies, mesh models, robot descriptions, DXF drawings, G-code toolpaths, and implicit CAD geometry in a shared 3D viewport.
+
+### View Navigation
+
+Orbit, pan, and zoom the camera with the mouse or touch gestures. Use the zoom controls in the corner or the floating toolbar to fit the model to the view and reset zoom.
+
+The view-plane indicator shows the current camera orientation in the x/y/z axes.
+
+![STEP assembly rendered in the 3D viewport](help-screenshots/02-step-viewer.png)
+
+### Display Modes
+
+Seven display modes are available for STEP views: Solid, Rendered, X-Ray, Hidden, Lines, Flat, and Wire.
+
+- Solid — shaded surfaces.
+- Rendered — lit, material-aware rendering.
+- X-Ray — translucent surfaces.
+- Hidden — hidden-line visualization.
+- Lines — edge-only drawing.
+- Flat — flat-shaded faces.
+- Wire — wireframe mesh.
+
+### Projection
+
+Switch between Orthographic and Perspective projection from the display controls. Orthographic is preferred for measurement-style inspection; Perspective gives a natural depth feel.
+
+### Floating Toolbar
+
+A floating toolbar over the viewport gives quick access to the main actions:
+
+- Select — pick reference geometry such as faces and edges.
+- Draw — toggle annotation mode.
+- Display — switch display mode and projection.
+- Play — step the animation of a STEP assembly.
+- Pose — pick a target pose for URDF robots.
+- Orbit — enter a distraction-free preview mode; press Esc to exit.
+- Screenshot — copy the current view as an image to the clipboard.
+
+Preview mode hides the surrounding panels so you can focus on the model. Press Esc to return to the workspace.
+
+### Copying a Screenshot
+
+Use the screenshot button on the floating toolbar to copy the current viewport as an image to the clipboard. Paste it into any document or chat.
+
+## File Format Guides
+
+### STEP Assembly
+
+The STEP file sheet shows the assembly and topology tree: parts, reference geometry, and mates. Select a part to highlight it in the viewport.
+
+- Hide or isolate parts to inspect inner geometry.
+- Use collapse-all and expand-all to manage a deep tree.
+- Copy a reference to a part or load its child nodes.
+- Play part-level animations and adjust speed and time.
+
+![STEP file sheet with assembly tree and parameters](help-screenshots/03-step-sheet.png)
+
+### Robot Files (URDF / SDF / SRDF)
+
+Robot files expose joint controls with sliders. Set joint angles, copy values or angles, and reset the pose to the stored defaults.
+
+Pose groups store named positions. Solve Inverse Kinematics to move the end effector to a target pose, or plan a motion to the pose.
+
+SDF files also show simulator metadata: includes, plugins, sensors, lights, and physics. SRDF files expose MoveIt planning groups and joints.
+
+![Robot file sheet with joint controls](help-screenshots/04-robot.png)
+
+### DXF Drawing
+
+The DXF sheet toggles between 2D and 3D view modes. In 3D mode you can adjust the bend direction, bend angle, and preview thickness for flat-pattern review.
+
+![DXF drawing sheet](help-screenshots/07-dxf.png)
+
+### Implicit CAD Parameters
+
+Implicit CAD files are controlled by parameter sliders, numeric inputs, and color pickers. Adjust a parameter to see the signed-distance-field model regenerate in real time.
+
+- Copy or paste the parameter JSON to share exact settings.
+- Reset parameters to defaults at any time.
+- Play parameter animations and set speed from 0.1x to 3x.
+- Change the graphics scale from the graphics settings section.
+
+![Implicit CAD file sheet with parameter controls](help-screenshots/06-implicit.png)
+
+### G-code Toolpath
+
+The G-code sheet controls preview detail with a slider. Increase the level for a denser toolpath preview, or lower it for faster interaction on large files.
+
+![G-code toolpath preview](help-screenshots/05-gcode.png)
+
+### Mesh Models (STL / 3MF / GLB)
+
+Mesh files render directly in the viewport. Use the same navigation, display modes, and projection controls as STEP models.
+
+## Annotation and Drawing
+
+Toggle the drawing pen from the floating toolbar to annotate directly on the model.
+
+### Drawing Tools
+
+The drawing toolbar offers freehand, line, surface line, arrow, double arrow, rectangle, circle, fill, and erase tools.
+
+The toolbar also includes undo, redo, and clear-all buttons, with the matching keyboard shortcuts listed in the Keyboard Shortcuts section.
+
+Use the crosshair to pick reference points precisely before placing annotation elements.
+
+### Undo and Redo
+
+Use Ctrl/Cmd+Z to undo and Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y to redo drawing actions. Undo and redo affect the current drawing session.
+
+## Appearance and Display Settings
+
+Open the theme settings popover from the top bar to personalize the appearance of the viewport and materials.
+
+### Theme Presets
+
+Choose a built-in preset from the preset menu, or save the current settings as a custom preset. Delete, reset, or restore defaults from the same menu.
+
+![Theme settings popover](help-screenshots/08-theme.png)
+
+### Materials and Background
+
+Adjust material appearance, background color, ground grid, environment, and lighting from the appearance section.
+
+### Clip, Exploded View, and Edges
+
+Enable the clip plane to cut through the model, the exploded view to separate assemblies, and edge display to emphasize boundaries.
+
+## File Operations and Sharing
+
+### File Context Menu
+
+Right-click a file in the sidebar for operations: reveal in folder, reveal in explorer view, copy path, copy relative path, copy link, and download.
+
+Implicit CAD files can be exported to STL, 3MF, or GLB from the same context menu.
+
+### Local Files Management
+
+Use the upload button on the home screen or at the bottom of the sidebar to add STEP, STL, 3MF, GLB, G-code, DXF, URDF/SRDF/SDF or Implicit CAD files (up to 200MB each).
+
+Uploaded files are stored in a dedicated "Local Files" folder. The folder and its files can be renamed or deleted from their context menus. Built-in files are read-only.
+
+![Local Files context menu with rename and delete](help-screenshots/10-local-files.png)
+
+### Metadata and Issues
+
+The file panel lists metadata groups with copy buttons. The status section lists issues and warnings with severity badges so you can review and report problems.
+
+## AI Assistant
+
+The Bot button in the top bar opens the AI assistant drawer. Type an exact built-in command to view and edit the current CAD file. Commands must match the built-in list exactly (no fuzzy matching); typing a slash (/) in the input shows the full command table, including the current files and model parameters. Clicking a row sends that command directly; rows with a parameter placeholder fill the input for you to complete. The assistant runs a local intent parser, so commands are handled entirely in your browser.
+
+![AI assistant drawer replying to an open-file command](help-screenshots/12-ai-chat.png)
+
+## Keyboard Shortcuts
+
+## Updates and Support
+
+Triple-click the version label in the top bar to open the project Git commit history in a full-screen dialog. The newest commit is highlighted at the top of the list, with the full message shown on the left and the date and hash on the right.
+
+![Full-screen Git commit history dialog opened by triple-clicking the version label](help-screenshots/11-git-log.png)
+
+Join the community Discord or open the GitHub repository from the top bar links to report issues, ask questions, and follow development.
+
+![The help documentation page](help-screenshots/09-help.png)
+
+# 帮助文档 (zh)
+
+
+
+COSMO AI CAD 用户指南，面向 CAD、G-code 与机器人描述文件的浏览器预览器。
+
+
+
+## 快速入门
+
+COSMO AI CAD 直接在浏览器中预览本地 CAD、G-code 与机器人描述文件。从左侧文件浏览器或首页快捷入口选择一个文件即可开始。
+
+### 界面总览
+
+工作台由四个主要区域组成：
+
+- 顶部栏——面包屑导航、帮助与语言切换、主题设置、更新检查与社区链接。
+- 左侧边栏——可搜索的文件与目录浏览器。
+- 中央视口——所选文件的 3D 渲染。
+- 右侧面板——按格式区分的文件面板，展示元数据、参数与问题。
+
+悬浮工具栏与绘图工具栏覆盖在视口上，用于视图导航与标注。
+
+![COSMO AI CAD 首页，包含文件浏览器与快捷入口](help-screenshots/01-home.png)
+
+### 打开与浏览文件
+
+使用左侧边栏浏览当前目录。搜索框可按名称、ID 或路径过滤文件。点击文件即可载入视口。
+
+首页显示最近使用文件的快捷入口图标。文件按图标类型分组：装配体、DXF、G-code、机器人、STEP 零件、STL/3MF/GLB 网格与隐式 CAD。
+
+使用首页顶部的类型筛选器可按文件类型缩小列表范围：全部、装配体、DXF、G-code、机器人、STEP、网格或隐式。
+
+拖拽侧边栏边缘可调整宽度。移动端侧边栏以抽屉形式打开。
+
+### 切换语言
+
+顶部栏的语言切换按钮可在中文与英文之间切换整个界面。选择会被本地保存，并应用到工作台与帮助页的每个菜单、描述和提示。
+
+## 三维查看
+
+COSMO AI CAD 在共享的 3D 视口中渲染 STEP 装配体、网格模型、机器人描述文件、DXF 图纸、G-code 刀路与隐式 CAD 几何。
+
+### 视图导航
+
+使用鼠标或触控手势旋转、平移、缩放相机。使用角落的缩放控件或悬浮工具栏将模型适配到视图并重置缩放。
+
+视图平面指示器以 x/y/z 轴显示当前相机朝向。
+
+![3D 视口中渲染的 STEP 装配体](help-screenshots/02-step-viewer.png)
+
+### 显示模式
+
+STEP 视图提供七种显示模式：实体、渲染、X 射线、隐藏、线条、平面与线框。
+
+- 实体——着色表面。
+- 渲染——带光照、材质感知的渲染。
+- X 射线——半透明表面。
+- 隐藏——隐藏线可视化。
+- 线条——仅边线绘制。
+- 平面——平面着色面片。
+- 线框——线框网格。
+
+### 投影方式
+
+从显示控件切换正射与透视投影。正射适合测量式检查；透视带来自然的纵深观感。
+
+### 悬浮工具栏
+
+悬浮在视口上的工具栏提供主要操作的快捷入口：
+
+- 选择——拾取面、边等参考几何。
+- 绘图——切换标注模式。
+- 显示——切换显示模式与投影方式。
+- 播放——播放 STEP 装配体的动画。
+- 位姿——为 URDF 机器人拾取目标位姿。
+- 环绕——进入无干扰的预览模式，按 Esc 退出。
+- 截图——将当前视图复制为图像到剪贴板。
+
+预览模式会隐藏四周面板，让你专注于模型。按 Esc 返回工作台。
+
+### 复制截图
+
+使用悬浮工具栏上的截图按钮可将当前视口复制为图像到剪贴板，随后可粘贴到文档或聊天中。
+
+## 文件格式指南
+
+### STEP 装配体
+
+STEP 文件面板展示装配体与拓扑树：零件、参考几何与配合。选择零件即可在视口中高亮。
+
+- 隐藏或隔离零件以检查内部几何。
+- 使用全部折叠与全部展开管理深层级树。
+- 复制零件的引用或加载其子节点。
+- 播放零件级动画并调整速度与时间。
+
+![STEP 文件面板：装配树与参数](help-screenshots/03-step-sheet.png)
+
+### 机器人文件（URDF / SDF / SRDF）
+
+机器人文件通过滑杆提供关节控制。设置关节角度、复制数值或角度，并可重置到存储的默认姿态。
+
+位置组保存命名位置。可求解逆运动学将末端执行器移动到目标位姿，或规划到该位姿的运动。
+
+SDF 文件还展示仿真元数据：includes、plugins、sensors、lights 与 physics。SRDF 文件展示 MoveIt 规划组与关节。
+
+![机器人文件面板：关节控制](help-screenshots/04-robot.png)
+
+### DXF 图纸
+
+DXF 面板可在 2D 与 3D 视图模式间切换。3D 模式下可调整折弯方向、折弯角度与预览厚度，用于展开图审查。
+
+![DXF 图纸文件面板](help-screenshots/07-dxf.png)
+
+### 隐式 CAD 参数
+
+隐式 CAD 文件通过参数滑杆、数值输入与颜色选择器控制。调整参数即可看到符号距离场模型实时重新生成。
+
+- 复制或粘贴参数 JSON 以分享精确设置。
+- 随时重置参数到默认值。
+- 播放参数动画并设置 0.1x 至 3x 的速度。
+- 在图形设置区更改整体比例。
+
+![隐式 CAD 文件面板：参数控制](help-screenshots/06-implicit.png)
+
+### G-code 刀路
+
+G-code 面板通过滑杆控制预览细节等级。提高等级可获得更密集的刀路预览，大文件时可降低等级以加快交互。
+
+![G-code 刀路预览](help-screenshots/05-gcode.png)
+
+### 网格模型（STL / 3MF / GLB）
+
+网格文件直接在视口中渲染。使用与 STEP 模型相同的导航、显示模式与投影控制。
+
+## 标注与绘图
+
+从悬浮工具栏切换绘图笔，即可直接在模型上标注。
+
+### 绘图工具
+
+绘图工具栏提供手绘、直线、曲面线、箭头、双箭头、矩形、圆形、填充与擦除工具。
+
+工具栏还提供撤销、重做与清空全部按钮，对应的快捷键见“键盘快捷键”章节。
+
+放置标注元素前可使用十字准星精确拾取参考点。
+
+### 撤销与重做
+
+使用 Ctrl/Cmd+Z 撤销，Ctrl/Cmd+Shift+Z 或 Ctrl/Cmd+Y 重做绘图操作。撤销与重做作用于当前绘图会话。
+
+## 外观与显示设置
+
+从顶部栏打开主题设置弹出面板，个性化视口与材质的外观。
+
+### 主题预设
+
+从预设菜单选择内置预设，或将当前设置保存为自定义预设。同一菜单中可删除、重置或恢复默认。
+
+![主题设置弹出面板](help-screenshots/08-theme.png)
+
+### 材质与背景
+
+从外观分区调整材质外观、背景颜色、地面网格、环境与光照。
+
+### 剖切、爆炸视图与边线
+
+启用剖切平面以切开模型查看内部，启用爆炸视图分离装配体，启用边线显示强调边界。
+
+## 文件操作与分享
+
+### 文件右键菜单
+
+右键侧边栏中的文件可执行：在文件夹中显示、在资源管理器中显示、复制路径、复制相对路径、复制链接与下载。
+
+隐式 CAD 文件可在同一右键菜单中导出为 STL、3MF 或 GLB。
+
+### 本地文件管理
+
+使用首页或侧边栏底部的上传按钮可添加 STEP、STL、3MF、GLB、G-code、DXF、URDF/SRDF/SDF 或隐式 CAD 文件（单文件上限 200MB）。
+
+上传的文件保存在独立的“本地文件”文件夹中。文件夹及其文件可在各自的右键菜单中重命名或删除。内置文件为只读，不可修改。
+
+![本地文件右键菜单，包含重命名与删除](help-screenshots/10-local-files.png)
+
+### 元数据与问题状态
+
+文件面板列出带复制按钮的元数据分组。状态区列出带严重级别徽章的问题与警告，方便审查与反馈。
+
+## AI 助手
+
+顶部栏的机器人按钮可打开 AI 助手抽屉。输入精确的内置指令即可查看和编辑当前 CAD 文件。指令必须与内置指令一一对应，不支持模糊匹配；在输入框输入斜杠（/）可展开完整指令表格，其中包含当前文件和模型参数。点击某一行可直接发送该指令；带参数占位符的行点击后会填入输入框，等待补充参数。助手使用本地意图解析器，指令完全在浏览器内处理。
+
+![AI 助手抽屉回复打开文件指令](help-screenshots/12-ai-chat.png)
+
+## 键盘快捷键
+
+## 更新与支持
+
+连击顶部栏的版本号三次可打开全屏提交记录弹窗，最新提交在列表顶部高亮显示；左侧完整展示提交说明，右侧展示日期与哈希。
+
+![连击版本号打开的全屏 Git 提交记录弹窗](help-screenshots/11-git-log.png)
+
+通过顶部栏链接加入社区 Discord 或打开 GitHub 仓库，可反馈问题、提问并跟进开发。
+
+![帮助文档页面](help-screenshots/09-help.png)

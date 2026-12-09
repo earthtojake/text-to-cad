@@ -21,10 +21,13 @@ preflight fail. Do not add them.
 
 from __future__ import annotations
 
+import json
 import os
 import stat
 import threading
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 from .backend import ForbiddenAssetError, LocalAssetBackend
@@ -54,8 +57,131 @@ _LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
 
 TESS_CACHE_ROUTE_PREFIX = "/__tess_cache/"
 TESS_CACHE_BATCH_PATH = "/__tess_cache/batch"
+CHAT_ROUTE = "/__cad/chat"
+CHAT_TIMEOUT_SECONDS = 60
+DEFAULT_LLM_BASE_URL = "https://gpt.cosmoplat.com/v1"
+DEFAULT_LLM_MODEL = "cosmo-mind-nothink"
 
 _PACKAGE_DIR = str(Path(__file__).resolve().parent)
+
+
+def build_intent_prompt(*, text: str, context: dict | None = None) -> str:
+    context = context if isinstance(context, dict) else {}
+    catalog = context.get("catalog") if isinstance(context.get("catalog"), list) else []
+    parameters = context.get("parameters") if isinstance(context.get("parameters"), list) else []
+    files = "; ".join(
+        f"{entry.get('key')}={entry.get('label') or entry.get('key')}"
+        for entry in catalog
+        if isinstance(entry, dict)
+    )
+    parameter_list = "; ".join(
+        f"{entry.get('id')}={entry.get('label') or entry.get('id')}"
+        for entry in parameters
+        if isinstance(entry, dict)
+    )
+    file_name = str(context.get("fileName") or "").strip()
+    file_format = str(context.get("fileFormat") or context.get("sourceFormat") or "").strip()
+    current_context = "\n".join(
+        part
+        for part in [
+            f"Current file: {file_name}" + (f" ({file_format})" if file_format else "")
+            if file_name
+            else "No file is currently open.",
+            f"Available files: {files}" if files else "",
+            f"Available parameters: {parameter_list}" if parameter_list else "",
+        ]
+        if part
+    )
+    restrictions: list[str] = []
+    if not file_format:
+        restrictions.append(
+            'No file is open. Only "openFile", "help", and "chat" are valid intents; '
+            "never return file-editing intents (setDisplayMode, setProjection, hideAll, "
+            "showAll, hideOthers, setParam, resetParams, resetPose)."
+        )
+    else:
+        if file_format != "step":
+            restrictions.append(
+                f'Current file format is "{file_format}": "setDisplayMode", "setProjection", '
+                '"hideAll", "showAll", and "hideOthers" are only available for STEP files. '
+                'Map such requests to {"intent":"chat"} with a short explanation.'
+            )
+        if file_format != "implicit":
+            restrictions.append(
+                '"setParam" and "resetParams" are only available for Implicit CAD files. '
+                'Map such requests to {"intent":"chat"} with a short explanation.'
+            )
+        if file_format not in ("urdf", "srdf", "sdf"):
+            restrictions.append(
+                '"resetPose" is only available for robot files (URDF/SDF/SRDF). '
+                'Map such requests to {"intent":"chat"} with a short explanation.'
+            )
+    lines = [
+        "You are the command router for a CAD model viewer assistant. Map the user's "
+        "message to exactly ONE intent from the list below, filling params according to "
+        "its schema. Write the reply text in the same language as the user's message "
+        "(Simplified Chinese if the user writes Chinese, otherwise English).",
+        "",
+        "Intents and param schemas:",
+        '- "help": {}',
+        '- "openFile": {"fileKey": "<key from the file list>"}',
+        '- "setDisplayMode": {"mode": "solid"|"rendered"|"transparent"|"hidden_edges"|'
+        '"hidden_lines_removed"|"unshaded"|"wireframe"}',
+        '- "setProjection": {"projection": "orthographic"|"perspective"}',
+        '- "fitView": {}',
+        '- "resetView": {}',
+        '- "hideAll": {}',
+        '- "showAll": {}',
+        '- "hideOthers": {}',
+        '- "playAnimation": {}',
+        '- "pauseAnimation": {}',
+        '- "screenshot": {}',
+        '- "enterPreview": {}',
+        '- "exitPreview": {}',
+        '- "resetParams": {}',
+        '- "resetPose": {}',
+        '- "setParam": {"id": "<parameter id from the list>", "value": <number>}',
+        '- "setColor": {"hex": "<0xRRGGBB>", "color": "<color name>"} '
+        '(use {"hex": null} to restore the default color)',
+        '- "rotateModel": {"angleDeg": <number>}',
+        '- "playDance": {}',
+        '- "stopDance": {}',
+        '- "darkTheme": {}',
+        '- "lightTheme": {}',
+        "",
+        current_context,
+        "",
+    ]
+    if restrictions:
+        lines.extend(restrictions)
+        lines.append("")
+    lines.extend([
+        "Examples:",
+        '用户说"把模型颜色改成红色" → {"intent":"setColor","params":{"hex":"0xFF0000",'
+        '"color":"red"},"reply":"颜色已设置为红色。"}',
+        '用户说"旋转45度" → {"intent":"rotateModel","params":{"angleDeg":45},'
+        '"reply":"模型已旋转45度。"}',
+        '用户说"打开 calibration_block" → {"intent":"openFile",'
+        '"params":{"fileKey":"calibration_block.step"},"reply":"已打开 calibration_block.step。"}',
+        '用户说"你好" → {"intent":"chat","reply":"你好！我可以帮你打开、查看和操作 3D 模型。"}',
+        "",
+        'If the message matches no intent, respond with {"intent": "chat", '
+        '"reply": "<helpful answer in the user\'s language>"}.',
+        "Output ONLY a single valid JSON object. No markdown fences, no extra commentary.",
+    ])
+    return "\n".join(lines)
+
+
+def _extract_llm_json(content: str):
+    text = str(content or "").strip()
+    first = text.find("{")
+    last = text.rfind("}")
+    if first >= 0 and last > first:
+        try:
+            return json.loads(text[first : last + 1])
+        except ValueError:
+            return None
+    return None
 
 
 def hostname_only(host_header) -> str:
@@ -364,6 +490,8 @@ class CadApp:
                     self._handle_tess_batch(request, response)
                 elif pathname.startswith(TESS_CACHE_ROUTE_PREFIX):
                     self._handle_tess_post(request, response)
+                elif pathname == CHAT_ROUTE:
+                    self._handle_chat(request, response)
                 else:
                     response.send_empty(405, [("allow", "POST")])
             except ForbiddenAssetError:
@@ -382,6 +510,74 @@ class CadApp:
 
     def _handle_catalog(self, request, response):
         response.send_json(200, self.backend.read_catalog())
+
+    def _handle_chat(self, request, response):
+        """Map a natural-language command to a viewer intent via an LLM.
+
+        The viewer only reaches this route from the same-origin AI drawer, so the
+        POST guard header is already enforced upstream. The API key is read from
+        the environment and never echoed back.
+        """
+        api_key = str(os.environ.get("OPENAI_API_KEY") or "").strip()
+        if not api_key:
+            response.send_json(503, {"error": "LLM API key is not configured"})
+            return
+        base_url = str(os.environ.get("OPENAI_BASE_URL") or DEFAULT_LLM_BASE_URL).rstrip("/")
+        model = str(os.environ.get("OPENAI_MODEL") or DEFAULT_LLM_MODEL)
+        try:
+            payload = json.loads(request.body().decode("utf-8") or "{}")
+        except (ValueError, UnicodeDecodeError):
+            response.send_json(400, {"error": "Invalid JSON body"})
+            return
+        if not isinstance(payload, dict):
+            response.send_json(400, {"error": "Invalid JSON body"})
+            return
+        text = str(payload.get("text") or "").strip()
+        if not text:
+            response.send_json(400, {"error": "Missing text"})
+            return
+        system_prompt = build_intent_prompt(
+            text=text,
+            context=payload.get("context") if isinstance(payload.get("context"), dict) else {},
+        )
+        upstream_body = json.dumps({
+            "model": model,
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": text},
+            ],
+        }).encode("utf-8")
+        upstream_request = urllib.request.Request(
+            f"{base_url}/chat/completions",
+            data=upstream_body,
+            method="POST",
+            headers={
+                "content-type": "application/json",
+                "authorization": f"Bearer {api_key}",
+            },
+        )
+        try:
+            with urllib.request.urlopen(upstream_request, timeout=CHAT_TIMEOUT_SECONDS) as upstream:
+                upstream_payload = json.loads(upstream.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            response.send_json(502, {"error": f"LLM upstream {error.code}"})
+            return
+        except Exception as error:  # noqa: BLE001
+            response.send_json(502, {"error": str(error)})
+            return
+        choices = upstream_payload.get("choices") if isinstance(upstream_payload, dict) else None
+        message = (choices[0] if choices else {}).get("message") if isinstance(choices, list) else None
+        message = message if isinstance(message, dict) else {}
+        content = str(message.get("content") or "").strip()
+        if not content:
+            content = str(message.get("reasoning_content") or message.get("reasoning") or "").strip()
+        parsed = _extract_llm_json(content)
+        parsed = parsed if isinstance(parsed, dict) else {}
+        params = parsed.get("params") if isinstance(parsed.get("params"), dict) else {}
+        intent = str(parsed.get("intent") or "chat")
+        reply = str(parsed.get("reply") or "").strip() or content
+        response.send_json(200, {"intent": intent, "params": params, "reply": reply})
 
     def _entry_ref_for_status(self, file_ref, catalog=None) -> str:
         """The catalog URL for this ref, or ``""``.
