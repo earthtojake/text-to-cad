@@ -11,7 +11,7 @@ import { fileLabel } from "../../../lib/fileLabel.js";
 import { useControlUsage } from "../../../usage/controls.js";
 import { backdropScheme, relativeLuminance, usePreviewIdle } from "../tools/PreviewChrome.jsx";
 import { PreviewIcon } from "./PreviewIcon.jsx";
-import { DisplayIcon } from "./DisplaySettings.jsx";
+import { DisplayIcon } from "./DisplayColumn.jsx";
 import { NAVBAR_VIEW_PLACE } from "./NavbarViewControls.jsx";
 import PreviewSettings from "./PreviewSettings.jsx";
 import { previewCoverStep } from "./previewCover.js";
@@ -43,14 +43,13 @@ function BarControl({ label, active = undefined, disabled = false, onClick, chil
  *   (`previewCover.js`) — unless the view is `moving` (Orbit, a routine playing), which has nothing to wait for — or
  *   at most a few seconds. Then it fades from the finished picture. Leaving needs none.
  * - **The host's navbar** steps aside while Preview is up (`fileView.onPreviewChange`).
- * - **Preview's bar and panel** (`PreviewChrome`'s props): the file's name, Display (a toggle, in Display's cube,
- *   `DisplayIcon`, at its size: how the picture is looked at, in Preview as outside it; the panel Orbit and its speed,
+ * - **Preview's bar and panel** (`PreviewChrome`'s props): the file's name, Settings (a toggle, in the cube,
+ *   `DisplayIcon`, at its size: how the picture is looked at; the panel Orbit and its speed,
  *   then `render`, Render's own settings) and Exit preview, in the backdrop's ink, gone while the pointer rests
  *   (`usePreviewIdle` over `hostElement`).
  * - **Preview's view**, the frame's underlay: `View` (`PreviewView.jsx`, or a view's own around it) mounted while
  *   Preview is up, handed `view`, the scene to draw (`desired`), `viewRef` and the Orbit.
- * - **The Preview button**, a play triangle drawn to pair with Display's cube (`PreviewIcon.jsx`): the navbar's
- *   (`navbarButton`, after Display).
+ * - **The Preview button**, a play triangle (`PreviewIcon.jsx`): the navbar's (`navbarButton`, its view control).
  *
  * @param {object} options
  * @param {boolean} options.previewing  The one presentation state.
@@ -75,7 +74,7 @@ function BarControl({ label, active = undefined, disabled = false, onClick, chil
  * @param {boolean} options.mobile
  */
 export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView, hostElement, stageColor, viewportScheme, View, view, desired,
-  sceneScaleMode, viewRef, moving, orbit, onOrbitChange, orbitSpeed, onOrbitSpeedChange, render, disabled, mobile }) {
+  sceneScaleMode, viewRef, moving, orbit, onOrbitChange, orbitSpeed, onOrbitSpeedChange, render, groups = null, disabled, mobile }) {
   const { t } = useI18n();
   const controls = useControlUsage();
   // Preview's settings panel: closed as Preview opens, until its button brings it out.
@@ -173,7 +172,7 @@ export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView,
     </>,
     panel: <PreviewSettings orbit={orbit} onOrbitChange={onOrbitChange}
       speed={orbitSpeed || 1} onSpeedChange={onOrbitSpeedChange}
-      onClose={() => setPanelOpen(false)} render={render} /> };
+      onClose={() => setPanelOpen(false)} render={render} groups={groups} /> };
   // Preview: a view of its own over the editor's, mounted while it is open.
   const underlay = previewing && view ? <div className="pointer-events-auto absolute inset-0 z-[1]" data-preview-view="">
     <View view={view} desired={desired} modelKey={modelKey}
@@ -194,7 +193,7 @@ export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView,
     {/* The one indicator (`loading/LoadingStep.jsx`) on Preview's own backdrop. */}
     {covered ? <LoadingStep label={t("preview.preparing")} className="mx-4" /> : null}
   </div>;
-  // The button, a play triangle: the navbar's, after Display.
+  // The button, a play triangle: the navbar's.
   const navbarButton = <ToolbarButton label={t("preview.label")} tooltipSide="bottom" tooltip={!mobile} disabled={disabled} onClick={enter} className={NAVBAR_VIEW_PLACE.className} data-view-preview="">
     <PreviewIcon />
   </ToolbarButton>;

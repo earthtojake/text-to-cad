@@ -21,7 +21,8 @@ function engine() {
     kept: { language: { locale: null as string | null }, telemetry: { share: false, reason: 'choice', policy: 'p' }, whats_new: { seen: [] as string[], release: '0.12' },
       notices: { dismissed: [] as string[] } } as { language: { locale: string | null }; telemetry: { share: boolean; reason: string; policy: string };
       whats_new: { seen: string[]; release: string }; notices: { dismissed: string[] }; background?: { mode: string }; navigation?: { gizmo: string };
-      grid?: { show: boolean }; theme?: { mode: string | null }; share?: { on: boolean }; auto_update?: { on: boolean } | null },
+      grid?: { show: boolean }; theme?: { mode: string | null }; share?: { on: boolean }; auto_update?: { on: boolean } | null;
+      community?: { donate: boolean; discord: boolean } },
     hold: null as Promise<void> | null,
   };
   const fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
@@ -34,6 +35,7 @@ function engine() {
     if (body?.language) state.kept = { ...state.kept, language: body.language };
     if (body?.whats_new) state.kept = { ...state.kept, whats_new: { ...state.kept.whats_new, seen: [...new Set([...state.kept.whats_new.seen, ...body.whats_new.seen])] } };
     if (body?.notices) state.kept = { ...state.kept, notices: { dismissed: [...new Set([...state.kept.notices.dismissed, ...body.notices.dismissed])] } };
+    if (body?.community) state.kept = { ...state.kept, community: { donate: true, discord: true, ...state.kept.community, ...body.community } };
     for (const section of ['background', 'navigation', 'grid', 'theme', 'share', 'auto_update'] as const) if (body?.[section]) state.kept = { ...state.kept, [section]: body[section] };
     return Response.json(state.kept);
   };
@@ -118,7 +120,7 @@ it('an older value never replaces a newer one: a settings event replayed from be
   expect(shown).toEqual([true, true, true, true, true]);
 });
 
-it("Display's Background, Navigation and Show grid are the person's: their defaults until the engine keeps one, a choice shown at once and kept, rapid choices sent in the order made", async () => {
+it("Settings' Background, Navigation and Show grid are the person's: their defaults until the engine keeps one, a choice shown at once and kept, rapid choices sent in the order made", async () => {
   const engineReads = engine();
   const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER });
   const { result } = shellOver(workspace);
@@ -150,6 +152,22 @@ it("Display's Background, Navigation and Show grid are the person's: their defau
   await act(settle);
   const { background, navigation, grid } = next.result.current.viewer.display!;
   expect([background.value, navigation.value, grid.value]).toEqual(['light', 'axes', false]);
+});
+
+it("Settings' Community is the person's: Donate and Discord shown until hidden, from an engine that says nothing of it too, a choice shown at once and kept", async () => {
+  const engineReads = engine();
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER });
+  const { result } = shellOver(workspace);
+  const shown = () => { const { donate, discord } = result.current.viewer.community!; return [donate.value, discord.value]; };
+  expect(shown()).toEqual([true, true]);
+  await act(settle);
+  expect(shown()).toEqual([true, true]);
+  await act(async () => { result.current.viewer.community!.discord.onChange(false); });
+  expect(shown()).toEqual([true, false]);
+  await act(async () => { result.current.viewer.community!.donate.onChange(false); await settle(); });
+  expect([shown(), engineReads.settings().filter(([method]) => method === 'PUT').map(([, , body]) => body)])
+    .toEqual([[false, false], [{ community: { discord: false } }, { community: { donate: false } }]]);
+  expect(engineReads.state.kept.community).toEqual({ donate: false, discord: false });
 });
 
 it('a host with no description of the engine has it read once, and its file menu made by it', async () => {

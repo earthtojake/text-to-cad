@@ -13,7 +13,6 @@ import { PanelSheet, usePanelFrame } from "../../../file-viewer/panelFrame.jsx";
 import { useTouchGestures } from "../viewport/touchGestures.js";
 import ViewportContextMenu from "./ViewportContextMenu.jsx";
 import { ViewportTopRight } from "./ViewportTopRight.jsx";
-import { SETTINGS_CARD_GAP_PX, SETTINGS_CARD_LAYER_CLASS, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
 import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
 
 /**
@@ -51,20 +50,20 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  * - **One measure** of that column, onto the frame's root: `--cad-tools-bottom` (what a flat canvas's
  *   fit keeps clear of) and `--cad-top-right-left` (where the top-right column starts, clear of the
  *   strip), again whenever the column, the stage or what stands in the top-right corner changes.
- * - **The top-right**: the corner (below), and under it (`ViewportTopRight`, `--cad-corner-below`, measured) the host's
- *   notice once the view is up.
+ * - **The top-right**: the corner (below), and under it
+ *   (`ViewportTopRight`, `--cad-corner-below`, measured) the host's notice once the view is up.
  * - **Quick Edit's bar** (`quickEdit`), in the same layer, at the bottom, centred on the whole view: 560px at
  *   most, narrower only with the view (16px in from each side); a phone's the view's full
  *   width less its 8px inset a side, never capped, above its safe area (`quickEditRowStyle`). The measure writes how
  *   far its top stands off the view's bottom (`--cad-quick-edit-reserve`), which the tool stack's column stops clear
  *   of, the bar one row or two.
- * - **The navbar's view settings** (`navbar`: what a view portals into the file's navbar, `NavbarViewControls.jsx`),
- *   drawn while the chrome is, on a desktop and a phone alike (the corner is a desktop's alone), and **Display's
- *   card** (`card`: `{ open, content }`, `DisplaySettings.jsx`'s), docked under the navbar at the view's right edge,
- *   over the corner and the strip's layer (`docs/design-system.md`, "Layering").
- * - **The corner** (`corner`, the view's top-right: the cube, or a flat view's zoom), **the bottom centre** (`bottomCentre`, a
- *   playbar), the renderer's `underlay` (between the canvas and the chrome: Preview's view) and its
- *   `overlays` (over everything but the cards: Preview's cover).
+ * - **The navbar's view controls** (`navbar`: what a view portals into the file's navbar, `NavbarViewControls.jsx`:
+ *   Preview), drawn while the chrome is, on a desktop and a phone alike.
+ * - **The corner** (`corner`, the view's top-right: a flat view's zoom; a 3D view's axis balls or cube are its
+ *   viewport's, desktop only); **the display column** at mid-right (`column`, `DisplayColumn.jsx`: how the picture is
+ *   drawn, and the model's effects), on a desktop and a phone alike; **the bottom centre** (`bottomCentre`, a playbar),
+ *   the renderer's `underlay` (between the canvas and the chrome: Preview's view) and its `overlays` (over everything:
+ *   Preview's cover).
  * - **Loading** (`loading`, `ViewerLoadingOverlay`'s) over the stage, and **the alert card** (`alert`,
  *   `ViewerAlertCard`'s props) in a layer of its own over the same area, over the docked panel where they meet, and the view's menu on a secondary press over a canvas the frame is
  *   handed (`contextMenu`: `ViewportContextMenu`'s props).
@@ -80,7 +79,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  *
  * `preview`: Preview's chrome (`PreviewChrome`'s `active`, `name`, `controls`, `panel`, `panelOpen`
  * and `idle`), which wraps exactly the strip's column, the top-right and the corner. While it is
- * `active`, no tool row, status, pill, corner or card.
+ * `active`, no tool row, status, pill, corner or column.
  *
  * @param {object} props
  * @param {{ current: HTMLElement | null }} [props.rootRef]  The frame's root, where the caller keeps one.
@@ -105,7 +104,7 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
 export default function ViewFrame({ rootRef = null, surface = null, className = "", rootHandlers = null, stageColor = undefined,
   canvasBoxRef = null, busy = undefined, children, underlay = null, overlays = null, file, mobile, compact, chromeHidden, failed = undefined, previewing = false, selecting = false,
   preview = null, tools, toolRow = null, toolStack = null, status = null, panel = null, panelControl = null,
-  layout, onLayoutChange, corner = null, navbar = null, card = null, notice = null, quickEdit = null, bottomCentre = null, loading = null, alert = null,
+  layout, onLayoutChange, corner = null, column = null, navbar = null, notice = null, quickEdit = null, bottomCentre = null, loading = null, alert = null,
   contextMenu = null, onCanvasPress = null, inspect = null, viewport = null }) {
   // The viewport's theme (`look/useViewportTheme.js`): what stands on the picture — the canvas box (labels, chips,
   // the cube, the hover tip, the loading cover) and the corner's bare buttons — is scoped to its light or dark (the
@@ -169,8 +168,8 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
     width={flat.width} maxWidth={flat.maxWidth} onWidthChange={flat.changeWidth} focusSearch={flat.focusSearch} /> : null;
   // A phone's: the same panel, its tabs, search and every tab's content, the same components at the same sizes (a tree
   // row's own touch height aside), in a sheet from the left over the model (`FlatPanel`'s "page" mode), in the viewer's element.
-  // Under the navbar, with no scrim, sliding in and out from the left as the Display card does
-  // from the right: the peek's one slide (`panelPeek.js`), so a phone's two popovers move alike (`PanelSheet`).
+  // Under the navbar, with no scrim, sliding in and out from the left as the peek does: the peek's one slide
+  // (`panelPeek.js`), in `PanelSheet`.
   const sheetNode = has && mobile ? <PanelSheet sheet={frame.sheet} label={panel.label} scheme={scheme}>
     <FlatPanel mode="page" open onClose={frame.sheet.close} loading={panelLoading} label={panel.label} searchLabel={panel.searchLabel} tabs={panel.tabs ?? null}
       sections={panel.sections ?? null} tab={flat.tab} onTabChange={flat.changeTab} width={flat.width} maxWidth={flat.maxWidth}
@@ -261,7 +260,9 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
         {underlay}
         <PreviewChrome active={false} {...preview}>
           {/* The corner's buttons stand bare on the picture: in the viewport's theme, so they and their halo read on it. */}
-          {toolsHidden || previewing || mobile ? null : <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>}
+          {toolsHidden || previewing ? null : <div className={cn("contents", scheme)} data-view-corner="">{corner}</div>}
+          {/* At mid-right, the display column: bare on the picture too, on a desktop and a phone alike. */}
+          {toolsHidden || previewing || !column ? null : <div className={cn("contents", scheme)} data-view-column-scope="">{column}</div>}
           {/* What the view portals into the file's navbar (its view settings), on a desktop and a phone alike. */}
           {toolsHidden || previewing ? null : navbar}
           {/* The host's notice once the view is up. */}
@@ -302,8 +303,6 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
             style={quickEditRowStyle(mobile)}>{quickEdit}</div>}
         </ToolbarTooltipScope>
       </div>
-      {card && !toolsHidden && !previewing ? <SettingsCardDock open={card.open} className={SETTINGS_CARD_LAYER_CLASS} style={{ top: SETTINGS_CARD_GAP_PX }}
-        data-display-settings-dock="">{card.content}</SettingsCardDock> : null}
     </div>
     </InspectContext.Provider>
   );
@@ -316,9 +315,8 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
 // and the strip would wrap at half the view. No panel moves it; it stands over them.
 const INSET = `${VIEWPORT_INSET_PX}px`;
 const TOOLBAR_POSITION = Object.freeze({ top: INSET, left: INSET, right: INSET, bottom: `max(${VIEWPORT_STACK_BOTTOM}, var(--cad-quick-edit-reserve, 0px))` });
-// What stands in the top-right corner: the corner's control (the cube, or a flat view's zoom), and the host's notice
-// under it (not its column).
-const CORNER_CONTROLS = "[data-view-cube], [data-zoom-pill]";
+// The host's notice sits beneath the desktop axis balls or cube, or a flat view's zoom.
+const CORNER_CONTROLS = "[data-nav-gizmo], [data-view-cube], [data-zoom-pill]";
 const CORNER_BOXES = `[data-viewport-top-right] [data-viewport-notice], ${CORNER_CONTROLS}`;
 const MEASURED = ["--cad-tools-bottom", "--cad-top-right-left", "--cad-corner-below", "--cad-quick-edit-reserve"];
 // Quick Edit's bar: 560px at most, centred on the whole view, narrower only with the view, 16px in from each side; a

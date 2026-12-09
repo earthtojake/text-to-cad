@@ -54,7 +54,7 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   // Display and Projection.
   'display_solid', 'display_shaded', 'display_parts', 'display_xray', 'display_hidden_line', 'display_wireframe',
   'display_grid', 'projection_orthographic', 'projection_perspective',
-  // The viewport's Background (Display's), and Home, the View menu's Reset view until Display's card replaced the menu:
+  // The viewport's Background (Settings'), and Home, the View menu's Reset view until a Display card replaced the menu:
   // no view sends it now, but older releases do.
   'viewport_background_light', 'viewport_background_dark', 'viewport_background_theme', 'view_home',
   // Preview's settings.
@@ -91,7 +91,8 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   // `board_dimension`, its 2D/3D Mode, gone with the board's 3D view: no view sends it now, but older releases do.
   'quick_edit_shown', 'quick_edit_dismissed', 'board_side', 'board_dimension',
   // The navbar, its file menu (Open in new tab, a standalone document's Import its folder as a project, a shared
-  // document's Download files, Previous and Next in project, which [ and ] count too), the project's name before the document's, the logo (`home`: the way home) and the app menu. The name
+  // document's Download files, Previous and Next in project, which [ and ] count too), the project's name before the
+  // document's, the logo (`home`: the way home) and Settings' rows (Theme, Language, About's Send feedback). The name
   // menu's Models and Files (the explorer), gone since projects replaced them (`models` ... `explorer_filter`): no
   // view sends them now, but older releases do. Then the search of every document: opened, a document picked from
   // it, and one opened beside the view.
@@ -100,6 +101,9 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'file_import_folder', 'file_open_beside', 'file_download_files', 'project_crumb', 'project_previous', 'project_next',
   'search_open', 'search_pick', 'search_new_tab',
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
+  // Settings opened (the cog, or the logo where the host has no home), and the navbar's Donate and Discord: a press on
+  // one, and either of Settings' Community switches turned (on or off: the name, never the value).
+  'settings', 'donate', 'discord', 'community_donate', 'community_discord',
   // Export, by format.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',

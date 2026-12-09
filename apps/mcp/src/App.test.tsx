@@ -167,7 +167,7 @@ it("the home's first read and the engine's facts came with its launch: nothing i
 });
 
 it("what the view shows is the agent's to know, and the host's links and file actions go through the host", async () => {
-  const { bridge, server } = host({ displayMode: 'fullscreen' });
+  const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
   const replies: ((reply: unknown) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   render(<App bridge={bridge as any} server={server as any} launch={home} />);
@@ -178,6 +178,7 @@ it("what the view shows is the agent's to know, and the host's links and file ac
   await vi.waitFor(() => expect(server.sync.mock.calls.at(-1)?.[0]).toMatchObject({ model: '/work/parts/a.step', focused: true }), { timeout: 3000 });
   await act(async () => viewer.props!.host.links!.open!('https://github.com/earthtojake/text-to-cad'));
   expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'https://github.com/earthtojake/text-to-cad' });
+  expect(viewer.props!.host.links!.donate).toBe('https://ko-fi.com/earthtojake');
   // Feedback and Report Issue open a new issue on the project's tracker, the same way.
   expect(viewer.props!.host.links!.issues).toBe('https://github.com/earthtojake/text-to-cad/issues/new');
   // Settings' About names the build: a custom one's version is its release's and its id.
@@ -303,6 +304,20 @@ it("Copy link copies the engine's own page of the document with a fresh link ask
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step' })} />);
   expect(viewer.props!.host.fileActions!.perform!['copy-link']).toBeUndefined();
+});
+
+it('a host that opens no links leaves the navbar\'s links (Donate, Discord) to open a new window themselves; one that refuses a link opens one too', async () => {
+  const plain = host({ displayMode: 'fullscreen' });
+  const first = render(<App bridge={plain.bridge as any} server={plain.server as any} launch={home} />);
+  expect([viewer.props!.host.links!.open, viewer.props!.host.links!.donate]).toEqual([undefined, 'https://ko-fi.com/earthtojake']);
+  first.unmount();
+  const refusing = host({ displayMode: 'fullscreen' }, { openLinks: {} });
+  (refusing.bridge.request as any).mockImplementation(async (method: string) => { if (method === 'ui/open-link') throw new Error('refused'); return {}; });
+  const opened = vi.spyOn(window, 'open').mockImplementation(() => null);
+  render(<App bridge={refusing.bridge as any} server={refusing.server as any} launch={home} />);
+  await act(async () => viewer.props!.host.links!.open!('https://discord.gg/5FGB9DwJYU'));
+  expect(opened).toHaveBeenCalledWith('https://discord.gg/5FGB9DwJYU', '_blank', 'noopener,noreferrer');
+  opened.mockRestore();
 });
 
 it("Open in › Browser follows what the view shows: each launch's page, the agent's shows bringing theirs, and the web viewer's home for a file no launch named; a host that opens no links gets a plain link", async () => {

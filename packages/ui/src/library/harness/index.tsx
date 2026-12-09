@@ -158,7 +158,7 @@ function Home() {
     panel={keptPanel} onPanelChange={panel => { (window as unknown as { homePanel?: object }).homePanel = panel; }} />;
 }
 
-// The person's settings, as a host hands them to Settings (its cog, in the sidebar's foot); the theme on the document,
+// The person's settings, as a host hands them to Settings (the navbar's cog); the theme on the document,
 // as a page's shell puts it there (`useAppearance`), so a choice in Settings shows at once.
 function Page() {
   const [theme, setTheme] = useState<"system" | "light" | "dark">("system");

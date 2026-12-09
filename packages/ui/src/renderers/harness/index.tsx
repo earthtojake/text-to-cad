@@ -12,6 +12,7 @@ import { createBoardRenderer } from '@cad/ui/renderers/board';
 import { createSchematicRenderer } from '@cad/ui/renderers/schematic';
 import { createDxfRenderer } from '@cad/ui/renderers/dxf';
 import { createMeshRenderer } from '@cad/ui/renderers/mesh';
+import { createFieldRenderer } from '@cad/ui/renderers/field';
 import { createRobotRenderer } from '@cad/ui/renderers/robot';
 import { createXbfRenderer } from '@cad/ui/renderers/xbf';
 import { createHarnessRenderer } from '@cad/ui/renderers/shell-harness';
@@ -91,12 +92,25 @@ const preferences = tabStore.settings;
 // as the host's colour scheme (`colorScheme`: Dark on a dark host) unless `?background=light|dark` asks for one.
 const askedBackground = new URLSearchParams(location.search).get('background');
 const initialBackground = askedBackground === 'light' || askedBackground === 'dark' ? askedBackground : colorScheme;
-// The person's Background, as a host keeps it for every view (`ViewerHost.background`): both panes', changed from either
-// pane's Display or by a spec (`window.__cadViewportBackground`).
+// The person's Background, as a host keeps it for every view (`ViewerHost.background`): both panes', changed as Settings
+// would change it, by a spec (`window.__cadViewportBackground`).
 const colors = createCadPreferences({ initial: { viewportBackground: initialBackground } });
 const readBackground = () => colors.getSnapshot().viewportBackground!;
 const changeBackground = (next: NonNullable<ViewerHost['background']>['value']) => colors.update({ viewportBackground: next });
 Object.assign(window, { __cadViewportBackground: changeBackground });
+// The person's Navigation and Show grid, as a host keeps them (Settings' Model view): `?navigation=cube` opens on the
+// view cube, and a spec changes either as Settings would (`window.__cadNavigation('cube')`, `window.__cadShowGrid(true)`).
+// Show grid is the host's only where the page asks for it (`?grid=on` or `?grid=off`); else each file keeps its own.
+function personSetting<T>(initial: T) {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return { get: () => value, subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+    set(next: T) { value = next; for (const listener of listeners) listener(); } };
+}
+const navigationSetting = personSetting<'axes' | 'cube'>(new URLSearchParams(location.search).get('navigation') === 'cube' ? 'cube' : 'axes');
+const askedGrid = new URLSearchParams(location.search).get('grid');
+const gridSetting = personSetting(askedGrid !== 'off');
+Object.assign(window, { __cadNavigation: navigationSetting.set, __cadShowGrid: gridSetting.set });
 // The second pane is another viewer, and so another tab: a tab keeps the view of the one file it
 // shows (`TAB_FILE_LIMIT`), so two viewers sharing one record would drop each other's.
 const otherTabStore = createTabStore(memoryTabRecord());
@@ -137,7 +151,7 @@ function workspace(id: string, store: TabStore) {
   };
   const destination = { kind: (window as unknown as { __cadPromptDestination?: 'clipboard' }).__cadPromptDestination || 'composer' as const, available: true };
   // `?home=1`: a host with a home and the file's ⋯ (Copy path), as the web viewer is, so the navbar's left end is whole.
-  // `&links=1`: with its links too, as the web viewer has them, so the panel ends in its foot (the links and Settings).
+  // `&links=1`: with its links too, as the web viewer has them (the navbar's Donate and Discord, Settings' About).
   const homed = new URLSearchParams(location.search).get('home') === '1';
   const linked = homed && new URLSearchParams(location.search).get('links') === '1';
   const host: ViewerHost = { files: source, navigation: { openFile(path) { opened.push(path); }, ...(homed ? { home() {} } : null) },
@@ -155,7 +169,8 @@ function workspace(id: string, store: TabStore) {
   // One live binding per pane: whichever renderer the file selects binds the mounted view.
   const services = { client, preferences: store.settings, commands, live, kicadPlotter };
   // `harness` is test scaffolding for the shell's own tools; it ships nowhere.
-  const renderers = [createBoardRenderer(services), createSchematicRenderer(services), createDxfRenderer(services), createMeshRenderer(services), createRobotRenderer(services), createXbfRenderer(services), createHarnessRenderer(services)];
+  const renderers = [createBoardRenderer(services), createSchematicRenderer(services), createDxfRenderer(services), createMeshRenderer(services),
+    createFieldRenderer(services), createRobotRenderer(services), createXbfRenderer(services), createHarnessRenderer(services)];
   return { client, source, host, renderers, commands, capture, selectReference, registry, get controller() { return registry.current(); } };
 }
 const a = workspace('one', tabStore), b = workspace('two', otherTabStore);
@@ -167,15 +182,23 @@ function Pictures() {
   useModelThumbnail(a.registry, keepPictures ? file : null, 'harness', async png => { pictures.push(png); });
   return null;
 }
+// The person's settings as `ViewerHost` takes them (the Background, the Navigation, Show grid where the page asks for
+// it), read live, so a change re-renders the panes.
+function usePersonHost(host: ViewerHost): ViewerHost {
+  const background = useSyncExternalStore(colors.subscribe, readBackground, readBackground);
+  const navigation = useSyncExternalStore(navigationSetting.subscribe, navigationSetting.get);
+  const grid = useSyncExternalStore(gridSetting.subscribe, gridSetting.get);
+  return useMemo(() => ({ ...host, background: { value: background, onChange: changeBackground },
+    navigationGizmo: { value: navigation, onChange: navigationSetting.set },
+    ...(askedGrid ? { showGrid: { value: grid, onChange: gridSetting.set } } : {}) }), [host, background, navigation, grid]);
+}
 function App() {
   // Two panes, two viewers, two tabs: each viewer keeps its own record, settings and file view.
   const { state, onStateChange } = useTabViewerState(tabStore);
   const { state: otherState, onStateChange: onOtherStateChange } = useTabViewerState(otherTabStore);
+  const hostA = usePersonHost(a.host), hostB = usePersonHost(b.host);
   const [second, setSecond] = useState(false);
   const [mounted, setMounted] = useState(true);
-  const background = useSyncExternalStore(colors.subscribe, readBackground, readBackground);
-  const hostA = useMemo(() => ({ ...a.host, background: { value: background, onChange: changeBackground } }), [background]);
-  const hostB = useMemo(() => ({ ...b.host, background: { value: background, onChange: changeBackground } }), [background]);
   Object.assign(window, { cadHarness: { a, b, state, otherState, preferences, tabStore, record: tabStore.getSnapshot(), captures, pictures, promptMessages, opened, exportViews, capture: a.capture, selectReference: a.selectReference, second: setSecond, mounted: setMounted } });
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
     <Pictures />

@@ -16,8 +16,8 @@ import { useWhatsNew } from '../whats-new/useWhatsNew.js';
  * `@cad/ui/shell`: what every page with an engine behind it does the same way, whichever app it is -- ONE
  * implementation over its engine's `Workspace`, each app keeping only what is its own (the web's address, downloads
  * and clipboard; the CAD app's launch, sync and the agent's link). The person's settings (their language, their theme,
- * their usage stats answer, whether sharing is on and cad updates itself, What's new, the notices they dismissed, and
- * the Background, Navigation and Show grid, the same in every view), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
+ * their usage stats answer, whether sharing is on and cad updates itself, What's new, the notices they dismissed,
+ * the Background, Navigation and Show grid, the same in every view, and whether the navbar shows Donate and Discord), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
  * appearance (the person's theme over the system's colour scheme, on the document); and the host's ports a view's
  * engine answers (its file actions, the usage it counts, how a Quick Edit names this computer's files).
  */
@@ -118,6 +118,7 @@ function changed(settings: CadSettings, change: CadSettingsChange): CadSettings 
     telemetry: change.telemetry && settings.telemetry ? { ...settings.telemetry, share: change.telemetry.share } : settings.telemetry,
     auto_update: change.auto_update && settings.auto_update ? { on: change.auto_update.on } : settings.auto_update,
     share: change.share && settings.share ? { on: change.share.on } : settings.share,
+    community: change.community ? { ...(settings.community ?? { donate: true, discord: true }), ...change.community } : settings.community,
     whats_new: change.whats_new && settings.whats_new
       ? { ...settings.whats_new, seen: [...new Set([...settings.whats_new.seen, ...change.whats_new.seen])] } : settings.whats_new,
     notices: change.notices ? { dismissed: [...new Set([...settings.notices.dismissed, ...change.notices.dismissed])] } : settings.notices,
@@ -173,10 +174,10 @@ function useEngineSettings(workspace: Workspace, initial: CadSettings | null): S
 
 const EMPTY: readonly string[] = Object.freeze([]);
 
-/** One of the person's Display settings as the viewer takes it: the value, and its change. */
+/** One of the person's Settings rows as the viewer takes it: the value, and its change. */
 export interface DisplaySetting<Value> { value: Value; onChange(value: Value): void }
 /**
- * Display's person-wide rows, below its line: the model area's Background, the corner's Navigation and Show grid. Each
+ * Settings' Model view rows: the model area's Background, the corner's Navigation and Show grid. Each
  * is the person's for every file and every CAD view of both apps, kept by the engine (`/api/settings`), at its default
  * until the settings are read: System, the axis balls, the grid shown.
  */
@@ -184,6 +185,12 @@ export interface ViewerDisplay {
   background: DisplaySetting<ViewportBackground>;
   navigation: DisplaySetting<NavigationGizmo>;
   grid: DisplaySetting<boolean>;
+}
+
+/** Settings' Community: whether the navbar shows Donate and Discord, each the person's for every CAD view, shown by default. */
+export interface ViewerCommunity {
+  donate: DisplaySetting<boolean>;
+  discord: DisplaySetting<boolean>;
 }
 
 /** What the viewer shows of the shell (`CadViewerProps.shell`): Settings' rows and the update's button and card. */
@@ -200,8 +207,10 @@ export interface ViewerShell {
   alert?: HostAlert | null;
   /** What's new, where the view has the page to say it over. */
   whatsNew?: { entry: string | null; onDismiss(): void };
-  /** Display's person-wide rows (Background, Navigation, Show grid). Absent: System, the axis balls and each file's own grid, with no row for the last two. */
+  /** Settings' Model view rows (Background, Navigation, Show grid). Absent: System, the axis balls and each file's own grid, with no row for the last two. */
   display?: ViewerDisplay;
+  /** Whether the navbar shows its Donate and Discord buttons: Settings' Community. Absent: both shown, with no Community section. */
+  community?: ViewerCommunity;
 }
 
 export function useViewerShell({ workspace, tabStore, system, preferred, settings: handed = null, clipboard, origin = null, update: updates }: {
@@ -244,7 +253,7 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   // The notices dismissed: none where the settings cannot be read (a notice is said rather than lost).
   const dismissed = settings ? settings.notices.dismissed : unread ? EMPTY : null;
   const notices = useMemo(() => ({ dismissed, dismiss: (id: string) => write({ notices: { dismissed: [id] } }) }), [dismissed, write]);
-  // Display's person-wide rows: their defaults until the settings are read, a change shown at once and kept.
+  // Settings' Model view rows: their defaults until the settings are read, a change shown at once and kept.
   const backgroundMode = settings?.background.mode ?? 'system';
   const gizmo = settings?.navigation.gizmo ?? 'axes';
   const showGrid = settings?.grid.show ?? true;
@@ -253,6 +262,14 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
     navigation: { value: gizmo, onChange: next => write({ navigation: { gizmo: next } }) },
     grid: { value: showGrid, onChange: show => write({ grid: { show } }) },
   }), [backgroundMode, gizmo, showGrid, write]);
+  // Settings' Community: the navbar's Donate and Discord, each shown until the person hides it (and where the engine
+  // does not say).
+  const donate = settings?.community?.donate ?? true;
+  const discord = settings?.community?.discord ?? true;
+  const community = useMemo<ViewerCommunity>(() => ({
+    donate: { value: donate, onChange: shown => write({ community: { donate: shown } }) },
+    discord: { value: discord, onChange: shown => write({ community: { discord: shown } }) },
+  }), [donate, discord, write]);
 
   // cad's own update: the engine's facts the host started with (none: it is read once, here), then as the engine says
   // them (`engine` events); the host's note of an update followed through a restart is taken as the page starts.
@@ -286,8 +303,8 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const offered = updates.button !== false;
   const button = useMemo(() => (offered && updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),
     [offered, updater.shown, updater.state, updater.phase, updater.update]);
-  const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert, display,
+  const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert, display, community,
     ...(updating ? {} : { whatsNew: { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } }) }),
-  [appSettings, colorScheme, language, button, updater.alert, display, updating, whatsNew.entry, whatsNew.dismiss]);
+  [appSettings, colorScheme, language, button, updater.alert, display, community, updating, whatsNew.entry, whatsNew.dismiss]);
   return { settings, write, locale, updater, scheme, host, viewer };
 }

@@ -5,6 +5,7 @@ import { selectRenderer } from "../file-viewer/registry.js";
 import { createBoardRenderer } from "./board/index.js";
 import { createDxfRenderer } from "./dxf/index.js";
 import { createMeshRenderer } from "./mesh/index.js";
+import { createFieldRenderer } from "./field/index.js";
 import { createRobotRenderer } from "./robot/index.js";
 import { createSchematicRenderer } from "./schematic/index.js";
 import { createXbfRenderer } from "./xbf/index.js";
@@ -13,6 +14,7 @@ import { createXbfRenderer } from "./xbf/index.js";
 vi.mock("./board/BoardRenderer.jsx", () => ({ default: () => null }));
 vi.mock("./dxf/DxfRenderer.jsx", () => ({ default: () => null }));
 vi.mock("./mesh/MeshRenderer.jsx", () => ({ default: () => null }));
+vi.mock("./field/FieldRenderer.jsx", () => ({ default: () => null }));
 vi.mock("./robot/RobotRenderer.jsx", () => ({ default: () => null }));
 vi.mock("./schematic/SchematicRenderer.jsx", () => ({ default: () => null }));
 vi.mock("./xbf/XbfRenderer.jsx", () => ({ default: () => null }));
@@ -41,14 +43,14 @@ describe("viewer renderer registrations", () => {
 
   it("opens a STEP and an .xbf in the model's renderer, and nothing else in it", () => {
     const renderers = [createDxfRenderer({ client }), createBoardRenderer({ client }), createMeshRenderer({ client }),
-      createRobotRenderer({ client }), createSchematicRenderer({ client }), createXbfRenderer({ client })];
+      createFieldRenderer({ client }), createRobotRenderer({ client }), createSchematicRenderer({ client }), createXbfRenderer({ client })];
     for (const path of ["part.step", "PART.STP", "model.xbf"]) expect(selectRenderer(renderers, file(path, "cad"))?.id).toBe("xbf");
-    for (const [path, id] of [["plate.dxf", "dxf"], ["blinky.kicad_pcb", "board"], ["divider.kicad_sch", "schematic"], ["arm.glb", "mesh"], ["arm.stl", "mesh"], ["arm.3mf", "mesh"], ["bot.urdf", "robot"]]) {
+    for (const [path, id] of [["plate.dxf", "dxf"], ["blinky.kicad_pcb", "board"], ["divider.kicad_sch", "schematic"], ["arm.glb", "mesh"], ["arm.stl", "mesh"], ["arm.3mf", "mesh"], ["bot.urdf", "robot"], ["bracket.gsl", "field"], ["BRACKET.GSL", "field"]]) {
       expect(selectRenderer(renderers, file(path, "cad"))?.id).toBe(id);
     }
     // A document no computer holds (a hosted service's) is named by its id, its own file's name saying what draws it.
     const ID = "3062067c-120c-401b-91f0-eebfe04fb38d";
-    for (const [name, id] of [["box.stl", "mesh"], ["plate.xbf", "xbf"], ["plate.dxf", "dxf"]]) {
+    for (const [name, id] of [["box.stl", "mesh"], ["plate.xbf", "xbf"], ["plate.dxf", "dxf"], ["ball.gsl", "field"]]) {
       expect(selectRenderer(renderers, { ...file(name, "cad"), path: ID })?.id).toBe(id);
     }
   });
@@ -57,7 +59,7 @@ describe("viewer renderer registrations", () => {
     const asked: string[] = [];
     const client = { documents: { open: async (ref: string) => { asked.push(ref); throw new Error("not asked"); } } } as never;
     const renderers = [createDxfRenderer({ client }), createBoardRenderer({ client }), createMeshRenderer({ client }),
-      createRobotRenderer({ client }), createSchematicRenderer({ client }), createXbfRenderer({ client })];
+      createFieldRenderer({ client }), createRobotRenderer({ client }), createSchematicRenderer({ client }), createXbfRenderer({ client })];
     for (const renderer of renderers) {
       const prepared = await renderer.prepare({ file: file("part.step", "cad"), source: {} as never, signal: new AbortController().signal });
       expect(typeof prepared.Component).toBe("function");

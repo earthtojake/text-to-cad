@@ -2,8 +2,8 @@
 
 A **document type** is a file cad shows: one lowercase underscore id, the same in Python, the CLI, the
 registry, the server, the viewer and the JavaScript, with a view (`document`, `mesh`, `drawing`,
-`robot`, `plot`), a place in the viewer and, where cad draws it, a snapshot. The words and the laws are the library's
-README ([`packages/cad/README.md`](../../packages/cad/README.md), **Definitions** and laws 22 to 29);
+`robot`, `plot`, `field`), a place in the viewer and, where cad draws it, a snapshot. The words and the laws are
+[the laws](../design/laws.md) (**Definitions** and laws 22 to 29);
 how the registry, a type's object and its commands work is the design page
 [Document types and integrations](../design/document-types-and-integrations.md).
 
@@ -45,9 +45,12 @@ guide records what the types so far needed, and is no template for the next.
       what it checks (`validate`, which `cad inspect` runs of a robot description; a 3D type's `dfm` is
       the one manufacturing check every 3D type shares), answering `cad.results.CheckResult` (findings
       with a severity, a code and a location). A tool's own check of its files (KiCad's `drc` and
-      `erc`) is its integration's operation instead (`cad kicad drc`). A new operation name is a change
-      to the closed set; a new verb must be code-free, frequently needed and meaningful across types
-      (law 26).
+      `erc`) is its integration's operation instead (`cad kicad drc`). A type whose every operation is one
+      tool's work (a GSL model's, omega's `gsl`) has them as its own functions (`cad.gsl._check`: its
+      `validate`, `export` and `snapshot`), each run in the command's process where that holds the
+      integration, else in its environment (`_OWN` in `cad/_cli/document_types.py`). A new operation name
+      is a change to the closed set; a new verb must be code-free, frequently needed and meaningful across
+      types (law 26).
 - [ ] **Its command line.** Each operation's runner is made in `cad/_cli/document_types.py`
       (`OPERATIONS`): a check's options are generated from its function's signature, and one that needs
       a parser of its own gets one there. Pin the verbs' commands of the type in
@@ -63,7 +66,7 @@ guide records what the types so far needed, and is no template for the next.
       renderer unit ([Testing](testing.md#adding-a-test)). A test in a suite's folder runs with that
       suite; a kind of path no rule in `scripts/github-workflows/select_checks.py` names runs every
       job until it has one ([CI](testing.md#ci)).
-- [ ] **Docs to touch**: the library README's **Definitions** (the list of ids) and its shape of the
+- [ ] **Docs to touch**: the laws' **Definitions** (the list of ids) and their shape of the
       package, the design pages' **CLI**, the viewer service's page's **Commands**, the skill that teaches
       the type, the README and the docs site's homepage (`apps/docs/src/lib/content.ts`) if they list
       formats, and `AGENTS.md` only if a repo-level rule changed.
@@ -78,7 +81,7 @@ The rules are the shared UI's documents. Read, in this order:
   floating surface, and touch.
 - [`viewer-ux.md`](../../packages/ui/docs/viewer-ux.md), binding for the layout: what goes where and why
   (`FloatingToolBar`, `SubToolbar`, `ToolPopover`, `FlatPanel` (the view's panel), `ToolStack`, `ToolPanel`, the
-  Display card), what each file shows, and the patterns.
+  display column), what each file shows, and the patterns.
 - [`cad-renderer.md`](../../packages/ui/docs/cad-renderer.md): the renderer kit -- shell, inspector,
   viewport, tools, camera, view settings.
 - [`renderers.md`](../../packages/ui/docs/renderers.md) and
@@ -94,13 +97,15 @@ The rules are the shared UI's documents. Read, in this order:
 The steps:
 
 1. **Pick the nearest existing view kind and compose it from the kit; never write a bespoke shell.**
-   A 3D mesh view (the model renderer, `renderers/xbf`, and the `mesh` and `robot` ones), a flat drawing (`dxf`), or a flat plot
-   (`kicad_pcb`, on the kit's `FlatViewFrame` and `useFlatView`).
+   A 3D mesh view (the model renderer, `renderers/xbf`, and the `mesh` and `robot` ones), a flat drawing (`dxf`), a flat plot
+   (`kicad_pcb`, on the kit's `FlatViewFrame` and `useFlatView`), or a field marched with no mesh (`gsl`,
+   `renderers/field`, from the shader its route answers: `GET /api/documents/<id>/field`).
 2. **Support every standard tool that applies to the type**: Select (its picks are the type's refs,
-   shown as chips), Draw, Measure, Display (the navbar's shared card, with the type's rows), and its panel's tabs (a
+   shown as chips), Draw and Measure. Supply the type's display controls in the corner and its panel tabs (a
    tree, layers).
 3. **Keep parity with `cad snapshot`** where it draws the type: it draws the same view in software
-   (not a KiCad board's or schematic's, whose still is KiCad's own plot, `cad run kicad-cli pcb export png`).
+   (not a KiCad board's or schematic's, whose still is KiCad's own plot, `cad run kicad-cli pcb export png`; nor a
+   GSL model's, whose still is of its checked mesh, not the field its page marches).
 4. **Say every string in all six locales** (`scripts/test/check-ui-strings.mjs` holds it).
 5. **Respect the kit's boundaries** (`scripts/test/check-kit-boundaries.mjs`) and the design system's
    checks.
@@ -110,7 +115,7 @@ The steps:
 
 The worked example is the KiCad board view (`packages/ui/src/renderers/board/`): a flat view like a
 drawing's, on `FlatViewFrame`, with Select, Draw and Measure, its Parts, Nets and Layers tabs, the shared
-Display card with its own rows (Side, Mode, in 3D Projection, Style, Background) and Preview's shared Settings card, and
+display column (Side, 2D/3D, Style and Projection in 3D) and Preview's shared Settings card, and
 its refs as chips.
 
 ## Walkthrough: a type and its integration together (KiCad)

@@ -505,7 +505,7 @@ class PushTest(unittest.TestCase):
 
     def test_what_stays_on_this_computer_and_what_is_no_file_are_refused(self) -> None:
         _write(self.base, {"plate.py": PLATE, "arm.urdf": URDF, "board.kicad_pcb": "(kicad_pcb (version 20241229))\n",
-                           "notes.json": "{}\n"})
+                           "ball.gsl": "@scene(24)\nreturn sphere(8);\n", "notes.json": "{}\n"})
         for target, said, reason in (
                 ("parts", "is a folder: push one of its files", "wrong_type"),
                 ("notes.json", "notes.json is no CAD file: cad push takes a model (.xbf), or a STEP, STL, 3MF, GLB or "
@@ -515,7 +515,9 @@ class PushTest(unittest.TestCase):
                              "plate.py::MODEL`), then push the .xbf that writes", "wrong_type"),
                 ("plate.py::plate", "build the model (`cad build plate.py::plate`), then push", "wrong_type"),
                 ("arm.urdf", "arm.urdf is a robot description, which stays on this computer", "wrong_type"),
-                ("board.kicad_pcb", "board.kicad_pcb is a KiCad board, which stays on this computer", "wrong_type")):
+                ("board.kicad_pcb", "board.kicad_pcb is a KiCad board, which stays on this computer", "wrong_type"),
+                # A GSL model's field and mesh are omega-core's, which the remote does not run.
+                ("ball.gsl", "ball.gsl is a GSL model, which stays on this computer", "wrong_type")):
             with self.subTest(target=target):
                 done = self.cad("push", target, "--json")
                 self.assertEqual(done.returncode, 2, done.stdout + done.stderr)

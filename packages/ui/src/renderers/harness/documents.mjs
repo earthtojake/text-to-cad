@@ -6,7 +6,9 @@
 // is each document's state and which says each document's new version as the suite writes one (`changed`), and what
 // the viewer makes of a document's version (`GET /api/derived?kind=&doc=&version=&id=...`): of a stand-in `.xbf` or
 // `.dxf` (`@cad/core`'s `lib/xbf/__fixtures__/served.js`), its structure, its parts' meshes (`partOf`) and tables, and
-// its drawing, as a local viewer's reader makes them. A route under any prefix (a pane's `/one`) is answered alike.
+// its drawing, as a local viewer's reader makes them; and a GSL model's field as the engine compiles it
+// (`GET /api/documents/<id>/field`, 304 for the key a request names; `.../field/textures/<name>`), as the suite says it.
+// A route under any prefix (a pane's `/one`) is answered alike.
 import { madePieces } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { acceptEventSocket } from './eventSocket.mjs';
 
@@ -17,11 +19,14 @@ const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'o
 /**
  * @param {{ path: string, id: string, kind?: string, version?: () => string, bytes?: () => Buffer | Promise<Buffer>, size?: () => number,
  *   files?: () => { name: string, version: string, bytes: () => Buffer | Promise<Buffer>, size?: number }[], facts?: () => object,
- *   parameters?: () => object[] }[]} documents
+ *   parameters?: () => object[], field?: () => { status: number, body: object } | Promise<{ status: number, body: object }>,
+ *   texture?: (name: string) => Buffer | Promise<Buffer> }[]} documents
  *   Each document the server holds: its file's absolute path, its id, its kind (its suffix's where none), its version
  *   now, its bytes now (a promise a suite may hold back), and the rows of its parameters where a live build holds them;
  *   or, for a document of several files (a GLB's buffers beside it, a robot's descriptions and meshes), each file now
- *   (`files`: its name, its own first, its version and its bytes) and what its reader needs beside them (`facts`).
+ *   (`files`: its name, its own first, its version and its bytes) and what its reader needs beside them (`facts`); and,
+ *   for a GSL model, its field's answer now (`field`: its status and body, a 200's `key` its etag) and each texture's
+ *   bytes (`texture`).
  * @param {{ partOf?: (key: string) => Buffer | undefined }} [options]  `partOf`: a kernel document's part's mesh by its
  *   geometry key (an `.xbm` of the suite's fixtures).
  */
@@ -89,6 +94,26 @@ export function documentRoutes(documents, { partOf = () => undefined } = {}) {
         return true;
       }
       const [, , , id, tail, ...more] = rest.split('/');
+      if (rest.startsWith('/api/documents/') && tail === 'field') {
+        const document = documents.find(each => each.id === decodeURIComponent(id) && each.field);
+        if (!document) { json(response, 404, { error: `no document ${id} is here`, hint: 'open the file from where it is now' }); return true; }
+        if (more[0] === 'textures' && more.length === 2) {
+          void Promise.resolve(document.texture?.(decodeURIComponent(more[1]))).then((bytes) => {
+            if (!bytes) { json(response, 404, { error: `the field has no texture ${more[1]}`, hint: "read its names from the document's field" }); return; }
+            response.setHeader('Content-Type', 'application/octet-stream');
+            response.end(bytes);
+          });
+          return true;
+        }
+        if (more.length) return false;
+        void Promise.resolve(document.field()).then(({ status, body }) => {
+          const key = status === 200 && typeof body?.key === 'string' ? body.key : '';
+          if (key) response.setHeader('ETag', `"${key}"`);
+          if (key && request.headers['if-none-match'] === `"${key}"`) { response.statusCode = 304; response.end(); return; }
+          json(response, status, body);
+        });
+        return true;
+      }
       if (rest.startsWith('/api/documents/') && !more.length && (tail === undefined || tail === 'file')) {
         const document = documents.find(each => each.id === decodeURIComponent(id));
         if (!document) { json(response, 404, { error: `no document ${id} is here`, hint: 'open the file from where it is now' }); return true; }

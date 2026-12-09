@@ -57,10 +57,10 @@ test("a wide home has its places in a 216px sidebar on the panel's surface, full
     assert.deepEqual(await style(surface, "backgroundColor", "borderRightWidth"), [await token(page, "--sidebar"), "1px"]);
     assert.equal(await sidebar.evaluate((node) => Boolean(node.closest("aside[data-library-sidebar]"))), true);
     // The logo first, its drawn mark on the panel's 16px inset (its 16px image 14px in, the artwork 2px inside it); then
-    // its toggle, the next 28px tile edge to edge with it; and no "Home": the place's title says where the person is.
+    // its toggle, the next 28px tile 4px after it, the row's gap; and no "Home": the place's title says where the person is.
     const toggle = page.locator('[data-viewer-navbar] [data-navbar-panel="left"]');
     assert.equal((await box(page.locator("[data-viewer-navbar] [data-navbar-logo] img"))).x + 2, 16);
-    assert.deepEqual([await toggle.getAttribute("aria-expanded"), (await box(toggle)).x, (await box(toggle.locator("svg"))).x, (await box(toggle)).height], ["true", 36, 42, 28]);
+    assert.deepEqual([await toggle.getAttribute("aria-expanded"), (await box(toggle)).x, (await box(toggle.locator("svg"))).x, (await box(toggle)).height], ["true", 40, 46, 28]);
     const lead = await page.locator("[data-viewer-navbar]").evaluate((bar) => [...bar.querySelectorAll('[data-navbar-panel="left"], [data-navbar-logo], h1')]
       .map((node) => node.getAttribute("data-navbar-panel") ?? node.getAttribute("data-navbar-logo") ?? node.textContent));
     assert.deepEqual(lead, ["home", "left"]);
@@ -270,10 +270,9 @@ test("resting on the toggle peeks the collapsed sidebar as a card over the place
     assert.deepEqual(await style(page.locator(`${SIDEBAR} [data-panel-peek-card]`), "backgroundColor", "borderTopLeftRadius"), [await token(page, "--sidebar"), "10px"]);
     // Over the place, which has not moved; the toggle still says collapsed, and its hint is gone.
     assert.deepEqual([(await box(content)).x, await page.locator(TOGGLE).getAttribute("aria-expanded"), await page.getByRole("tooltip").count()], [0, "false", 0]);
-    // Its rows stand where a pinned sidebar's do, and the foot (the links, Settings) is at its bottom, inside the card.
+    // Its rows stand where a pinned sidebar's do, and nothing is pinned at its bottom: the links and Settings are the navbar's.
     assert.equal((await box(page.locator(`${SIDEBAR} [data-place="pinned"] svg`))).x, 16);
-    const cog = await box(page.locator(`${SIDEBAR} [data-app-foot]`).getByRole("button", { name: "Settings" }));
-    assert.deepEqual([cog.bottom, cog.right <= card.right], [900 - 8, true]);
+    assert.equal(await page.locator(`${SIDEBAR} [data-app-foot], ${SIDEBAR} [data-app-settings]`).count(), 0);
     // From the toggle into the card it stays; a place chosen in it is shown without pinning it.
     await page.locator(`${SIDEBAR} [data-place="pinned"]`).click();
     await page.locator('[data-library-title]:text-is("Starred")').waitFor();
@@ -320,43 +319,16 @@ test("the sidebar's grip sets its width between 200 and 480px, the place taking 
   } finally { await again.context.close(); }
 });
 
-test("the sidebar ends in the panel's foot under a full-width rule: the host's links as icon tiles at its left, Settings' cog at its right corner, which opens Settings", async () => {
+test("the sidebar ends in its places, nothing pinned under them; Settings is the navbar's cog at the row's right end, which opens Settings", async () => {
   const { context, page } = await home("", { width: 1440, height: 420 });
   try {
     const side = await box(page.locator(SIDEBAR));
-    const foot = page.locator(`${SIDEBAR} [data-app-foot]`);
-    const at = await box(foot);
-    // Pinned at the sidebar's bottom, its rule a hairline in the border's colour from edge to edge (to the sidebar's own right rule).
-    assert.deepEqual([at.x, at.right, at.bottom], [0, 216 - 1, side.bottom]);
-    assert.deepEqual(await style(foot, "borderTopWidth", "borderTopColor"), ["1px", await token(page, "--border")]);
-    // The tiles: the links in their order, then the cog; each the control's 28px, 8px under the rule and over the bottom.
-    const tiles = foot.locator("a, button");
-    assert.deepEqual(await tiles.evaluateAll((nodes) => nodes.map((node) => node.getAttribute("aria-label"))), ["GitHub", "Discord", "Send feedback", "Settings"]);
-    const boxes = await tiles.evaluateAll((nodes) => nodes.map((node) => { const { x, y, width, height, right, bottom } = node.getBoundingClientRect(); return { x, y, width, height, right, bottom }; }));
-    assert.deepEqual(boxes.map(({ width, height, y, bottom }) => [width, height, y, bottom]), boxes.map(() => [28, 28, at.y + 1 + 8, side.bottom - 8]));
-    // The first glyph and the cog's stand on the panel's two lines, 16px in; the cog at the right corner, apart.
-    const glyphs = await foot.locator("svg").evaluateAll((nodes) => nodes.map((node) => { const { x, right, width } = node.getBoundingClientRect(); return { x, right, width }; }));
-    assert.deepEqual([glyphs[0].x, glyphs.at(-1).right, glyphs.every(({ width }) => width === 14)], [16, 216 - 1 - 16, true]);
-    assert.ok(boxes[3].x - boxes[2].right > 28, "the cog stands apart, at the right");
-    // Muted at rest, the foreground under the pointer, its name in a hint over it.
-    const github = foot.getByRole("link", { name: "GitHub" });
-    assert.equal((await style(github, "color"))[0], await token(page, "--muted-foreground"));
-    await github.hover();
-    await page.waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== "running"));
-    assert.deepEqual([(await style(github, "color"))[0], await page.getByRole("tooltip").textContent()], [await token(page, "--foreground"), "GitHub"]);
-    assert.ok((await box(page.getByRole("tooltip"))).bottom <= at.y + 9, "the hint stands over its tile");
-    // A press follows the link the host's way; the page stays.
-    await github.click();
-    await foot.getByRole("link", { name: "Send feedback" }).click();
-    const opened = await page.evaluate(() => window.homeOpened);
-    assert.deepEqual([opened[0], opened[1].split("?")[0], context.pages().length], ["https://github.com/example/cad", "https://github.com/earthtojake/text-to-cad/issues/new", 1]);
-    // The places scroll over the foot; it does not move, and they end at its rule.
-    await page.locator(`${SIDEBAR} [data-panel-scroller]`).evaluate((node) => { node.scrollTop = node.scrollHeight; });
-    assert.deepEqual([(await box(foot)).y, (await box(page.locator(`${SIDEBAR} [data-slot="scroll-area"]`))).bottom], [at.y, at.y]);
+    // The places' scroller runs to the sidebar's bottom; no foot, no links in it.
+    assert.equal((await box(page.locator(`${SIDEBAR} [data-slot="scroll-area"]`))).bottom, side.bottom);
+    assert.equal(await page.locator(`${SIDEBAR} [data-app-foot], ${SIDEBAR} a[data-link]`).count(), 0);
     // The cog opens Settings: a large card centred over the page dimmed, its search to hand; the person's settings in
-    // its sections, the version in About, no links (they are the foot's).
-    // By its mark: while Settings is up, the page under it is hidden from assistive technology.
-    const cog = foot.locator("[data-app-settings]");
+    // its sections, the version and the links in About.
+    const cog = page.locator("[data-viewer-navbar] [data-navbar-settings]");
     await cog.click();
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.waitFor();
@@ -374,25 +346,18 @@ test("the sidebar ends in the panel's foot under a full-width rule: the host's l
     await still(page);
     const dark = (await style(dialog, "backgroundColor"))[0];
     assert.deepEqual([dark !== light, dark, await dialog.isVisible()], [true, await token(page, "--background"), true]);
-    // About: the version.
+    // About: the version, then Send feedback and GitHub.
     await dialog.getByRole("tab", { name: "About" }).click();
     assert.match(await dialog.locator('[data-setting="version"]').textContent(), /v0\.7\.4/);
-    assert.equal(await dialog.locator('[data-setting="github"], [data-setting="discord"], [data-setting="feedback"]').count(), 0);
+    assert.deepEqual(await dialog.locator("[data-setting]").evaluateAll((rows) => rows.map((row) => row.getAttribute("data-setting"))), ["version", "feedback", "github"]);
     // Escape closes it, the focus back on the cog.
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
     await page.waitForFunction((node) => node === document.activeElement, await cog.elementHandle());
   } finally { await context.close(); }
-  // At the sidebar's narrowest, 200px, the row still fits on one line, the cog in its corner.
-  const narrow = await home('panel={"width":200}');
-  try {
-    const foot = narrow.page.locator(`${SIDEBAR} [data-app-foot]`);
-    const boxes = await foot.locator("a, button").evaluateAll((nodes) => nodes.map((node) => { const { y, right } = node.getBoundingClientRect(); return { y, right }; }));
-    assert.deepEqual([new Set(boxes.map(({ y }) => y)).size, boxes.at(-1).right, await foot.evaluate((node) => node.scrollWidth <= node.clientWidth)], [1, 200 - 1 - 9, true]);
-  } finally { await narrow.context.close(); }
 });
 
-test("on a phone the sidebar is the panel's sheet under the navbar, ending in the panel's foot; a place chosen in it closes it", async () => {
+test("on a phone the sidebar is the panel's sheet under the navbar, its places to its bottom; a place chosen in it closes it", async () => {
   // A finger's phone: every press here is a tap.
   const { context, page } = await home("", { width: 390, height: 844 }, { hasTouch: true });
   try {
@@ -408,18 +373,16 @@ test("on a phone the sidebar is the panel's sheet under the navbar, ending in th
     const at = await box(sheet);
     assert.deepEqual([at.x, at.y, at.width, at.bottom], [0, navbar.bottom, 320, 844]);
     assert.deepEqual([(await style(page.locator('[data-slot="sheet-overlay"]'), "backgroundColor"))[0], await page.locator(TOGGLE).getAttribute("aria-expanded")], ["rgba(0, 0, 0, 0)", "true"]);
-    // The same places at a finger's size, and the foot at its bottom under its rule: the links and the cog, each a
-    // finger's 36px.
+    // The same places at a finger's size, nothing pinned under them; Settings is the navbar's cog, a finger's 36px.
     assert.equal((await box(sheet.locator('[data-place="pinned"]'))).height, 36);
-    const foot = sheet.locator("[data-app-foot]");
-    assert.deepEqual([(await box(foot)).x, (await box(foot)).right, (await box(foot)).bottom, (await style(foot, "borderTopWidth"))[0]], [0, 320 - 1, 844, "1px"]);
-    assert.deepEqual(await foot.locator("a, button").evaluateAll((nodes) => nodes.map((node) => [node.getAttribute("aria-label"), node.getBoundingClientRect().height])),
-      [["GitHub", 36], ["Discord", 36], ["Send feedback", 36], ["Settings", 36]]);
-    const row = foot.getByRole("button", { name: "Settings" });
-    assert.deepEqual([(await box(row)).height, (await box(row)).bottom], [36, 844 - 8]);
+    assert.equal(await sheet.locator("[data-app-foot], [data-app-settings]").count(), 0);
+    const row = page.locator("[data-viewer-navbar] [data-navbar-settings]");
+    assert.deepEqual([(await box(row)).height, (await box(row)).y < navbar.bottom], [36, true]);
+    // The cog is a navbar control other than the toggle: its tap puts the sheet away and is the cog's, Settings opening.
     await row.tap();
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.waitFor();
+    await sheet.waitFor({ state: "detached" });
     await still(page);
     // A phone's Settings is the whole window, its sections a row under its search; the keyboard is not raised.
     const whole = await box(dialog);
@@ -427,8 +390,10 @@ test("on a phone the sidebar is the panel's sheet under the navbar, ending in th
     assert.equal(await dialog.getByRole("tablist").getAttribute("aria-orientation"), "horizontal");
     await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "detached" });
-    assert.equal(await sheet.count(), 1, "Escape closed Settings, not the sheet under it");
+    assert.deepEqual([await sheet.count(), await page.locator(TOGGLE).getAttribute("aria-expanded")], [0, "false"], "Escape closed Settings; the sheet stays put away");
     // A place chosen is shown, and the sheet gives the page back; the toggle shuts it too, and nothing was kept.
+    await page.locator(TOGGLE).tap();
+    await sheet.waitFor();
     await sheet.locator('[data-place="project:gearbox"]').tap();
     await sheet.waitFor({ state: "detached" });
     assert.equal(await page.locator("[data-library-title]").textContent(), "gearbox");

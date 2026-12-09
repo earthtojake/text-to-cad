@@ -6,19 +6,19 @@ import { TreeRowHeading } from "@cad/ui/primitives/tree-row";
 import { parseFileSheetNumberInput } from "../kit/inspector/FileSheet.js";
 import { SliderField } from "../kit/inspector/SliderField.jsx";
 import { CircuitBoard, Cpu, Route, SquareDashed } from "lucide-react";
-import { displayGroup } from "../kit/shell/DisplaySettings.jsx";
+import { displayGroup } from "../kit/shell/DisplayColumn.jsx";
 import { PanelSelectRow, PanelSwitchRow } from "../kit/inspector/panelRows.jsx";
 import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
 
 /**
- * How a board is drawn (`docs/viewer-ux.md`, "The Display card"), by how often it is changed (the rule: on the screen what is
+ * How a board is drawn (`docs/viewer-ux.md`, "The display column"), by how often it is changed (the rule: on the screen what is
  * changed often, in the panel or behind a menu what is changed now and then):
  *
- * - **Display's card** (`boardViewGroups`, `kit/shell/DisplaySettings.jsx`), opened by the navbar's Display
- *   button: **Side** (KiCad's View ▸ Flip Board View), the side the board is seen from, top or bottom: from the
- *   bottom the board is mirrored, its back layers on top; then **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s
- *   layer sets, KiCad's layer presets: Board, Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes
- *   have left the mode's set: choosing a mode goes back to it), and the Background.
+ * - **The display column** (`boardViewGroups`, `kit/shell/DisplayColumn.jsx`), at mid-right: **Side**
+ *   (KiCad's View ▸ Flip Board View), the side the board is seen from, top or bottom: from the bottom the board is
+ *   mirrored, its back layers on top; then **Style**, the presets (the modes, `plot2d/boardDisplay.js`'s layer sets,
+ *   KiCad's layer presets: Board, Copper, Assembly, Placement, and **Custom** while the Layers tab's eyes have left the
+ *   mode's set: choosing a mode goes back to it).
  * - **Layer display**, in the panel's Layers tab (`LayersSection.jsx`), under its layers, as KiCad's
  *   Appearance panel has them, KiCad's Layer
  *   Display Options: **Others**, every layer but the active one (a press on its row chooses it) **Shown**,
@@ -66,7 +66,7 @@ function Opacity({ id, label, name, value, onChange }) {
 
 /**
  * The board's **Style**: its presets (KiCad's layer presets, `plot2d/boardDisplay.js`'s modes) as a
- * 3D view's Style lists its modes (`kit/shell/DisplaySettings.jsx`), the one on screen ticked, and
+ * 3D view's Style lists its modes (`kit/shell/DisplayColumn.jsx`), the one on screen ticked, and
  * Custom, a state rather than a choice, while the Layers tab's eyes have left the preset's set
  * (choosing a preset goes back to it).
  * @param {{ display: ReturnType<typeof readBoardDisplay>, sheet: object | null, onChange(display: object): void, t?: Function }} options
@@ -104,21 +104,21 @@ export function BoardLayerDisplaySettings({ display, sheet, onChange }) {
 /** The key that turns the board over, Flip's (EasyEDA's Shift+F: F is Zoom to fit, `kit/tools/toolShortcuts.js`). */
 export const BOARD_FLIP_SHORTCUT = "⇧F";
 /**
- * The board's view settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`), the camera's section
- * first: **Side** (Top, Bottom; ⇧F); then the picture's: **Style**, its presets (`boardPresetMode`). The Background is
- * the person's, Settings'. A side chosen is counted as the key counts it (`board_side`).
- * `defaults`: `{ side, style }`, what a board opened for the first time gets (Reset's).
+ * The board's view settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), in its order: **Side**
+ * (Top, Bottom; ⇧F), a press turning the board over; then **Style**, its presets (`boardPresetMode`), a menu. The
+ * Background is the person's, Settings'. A side chosen is counted as the key counts it (`board_side`).
  * @param {{ display: ReturnType<typeof readBoardDisplay>, sheet?: object | null, onChange(display: object): void,
- *   defaults?: object | null, t?: Function, used?: ((control: string) => void) | null }} options
+ *   t?: Function, used?: ((control: string) => void) | null }} options
  */
-export function boardViewGroups({ display, sheet = null, onChange, defaults = null, t = english, used = null }) {
+export function boardViewGroups({ display, sheet = null, onChange, t = english, used = null }) {
   const side = display.side === "bottom" ? "bottom" : "top";
-  const sideGroup = { id: "side", label: t("board.text.side"), value: side, data: "data-board-side-option", reset: defaults?.side,
-    options: [{ value: "top", label: t("board.text.top"), Icon: BoardTopSideIcon }, { value: "bottom", label: t("board.text.bottom"), Icon: BoardBottomSideIcon }],
+  const sideGroup = { id: "side", kind: "cycle", label: t("board.text.side"), value: side, data: "data-board-side-option", shortcut: BOARD_FLIP_SHORTCUT,
+    options: [{ value: "top", label: t("board.text.top"), hint: t("board.text.top_side"), Icon: BoardTopSideIcon },
+      { value: "bottom", label: t("board.text.bottom"), hint: t("board.text.bottom_side"), Icon: BoardBottomSideIcon }],
     onChange: next => {
       if (next === side) return;
       used?.("board_side");
       onChange({ ...display, side: next });
     } };
-  return [sideGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t, defaults?.style)].filter(Boolean);
+  return [sideGroup, displayGroup(boardPresetMode({ display, sheet, onChange, t }), t)].filter(Boolean);
 }

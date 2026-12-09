@@ -37,6 +37,9 @@ MODEL_KINDS = {"step": "step", "glb": "glb", "stl": "stl", "3mf": "threemf", "dx
 #: function that does it: what ``cad <integration> <operation>`` is made from and runs.
 _OF_INTEGRATIONS = {("kicad", "drc"): ("cad.kicad._check", "check"), ("kicad", "erc"): ("cad.kicad._schematic", "check"),
                     ("mujoco", "check"): ("cad.mujoco._check", "check")}
+#: A type's export and snapshot that are its own code's, not the engine's verbs: a GSL model's, its checked mesh
+#: (``cad.gsl._check``, the omega integration's).
+_OF_TYPES = {("gsl", "export"): ("cad.gsl._check", "export"), ("gsl", "snapshot"): ("cad.gsl._check", "snapshot")}
 
 _MADE: dict[tuple[str, str], Callable[..., Any]] = {}
 
@@ -88,8 +91,8 @@ def _make(owner: str, name: str) -> Callable[..., Any]:
 
     from cad.registry import DOCUMENT_TYPES
 
-    if (owner, name) in _OF_INTEGRATIONS:
-        module, attribute = _OF_INTEGRATIONS[(owner, name)]
+    if (owner, name) in _OF_INTEGRATIONS or (owner, name) in _OF_TYPES:
+        module, attribute = {**_OF_INTEGRATIONS, **_OF_TYPES}[(owner, name)]
         return getattr(importlib.import_module(module), attribute)
     if owner not in DOCUMENT_TYPES:
         raise AttributeError(f"no document type or integration {owner!r} has an operation {name!r}")

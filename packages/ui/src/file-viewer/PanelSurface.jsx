@@ -11,8 +11,7 @@ import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, P
 // surface the navbar is (`globals.css`), its hairline on its right side; and the home's sidebar
 // (`library/LibrarySidebar.jsx`), the chrome's colour, the navbar's, its 1px rule on its right side. Its type scope
 // (`data-panel-surface`: every step of the type scale is the panel's 12/16 inside it, `styles/globals.css`, and a
-// phone's page its finger sizes), the head's row, ONE scroller for its body, what is pinned under it (`foot`: the
-// panel's foot, `PanelFoot.jsx`), and the
+// phone's page its finger sizes), the head's row, ONE scroller for its body, and the
 // grip on its right edge. Here, with the file viewer's other panel modules, so the view's frame and the home both use it.
 //
 // Its lines: ONE horizontal line, `--panel-inset` (16px, `styles/globals.css`), where everything read in it starts
@@ -82,15 +81,14 @@ export function usePanelWidth({ width, minWidth, maxWidth, onWidthChange }) {
 
 /**
  * The panel itself: `<aside>` on the panel surface, its head (`head`, the row's contents, pinned, the one block; its rule
- * under it unless `headRule` is false; `null`, no pinned row), ONE scroller round `children`, its foot (`foot`: what stays
- * at its bottom while the body scrolls: `PanelFoot.jsx`, the host's links and Settings; none, nothing), and its grip (none on a phone's page
+ * under it unless `headRule` is false; `null`, no pinned row), ONE scroller round `children`, and its grip (none on a phone's page
  * or a peek). `mode`: `docked`, the view's panel over the picture's left edge on the frosted surface; `push`, the home's
  * sidebar beside the place on screen, on the chrome's colour; `page`, a phone's sheet's whole, over the sheet's frost.
  * @param {{ mode: "docked" | "push" | "page", label: string, open: boolean, hidden?: boolean,
  *   width: number, grip: ReturnType<typeof usePanelWidth>["grip"] | null, gripLabel: string, head: import("react").ReactNode, headRule?: boolean,
  *   headRef?: import("react").Ref<HTMLDivElement>, headProps?: object, headInsets?: { start: number | string, end: number | string },
  *   scrollerRef?: import("react").Ref<HTMLElement>, scrollerProps?: object, onKeyDown?: (event: KeyboardEvent) => void,
- *   children?: import("react").ReactNode, foot?: import("react").ReactNode, peek?: boolean, asideRef?: import("react").Ref<HTMLElement> }} props
+ *   children?: import("react").ReactNode, peek?: boolean, asideRef?: import("react").Ref<HTMLElement> }} props
  *   `headInsets`: how far the head's first and last boxes hang out past the inset (their own padding: a tab's pill's,
  *   an icon button's), so what they hold stands on it. `peek`: a collapsed panel shown over the view, at its docked
  *   place and width, taking no room (`data-panel-peek`): a card inside that box (`PANEL_PEEK_GAP_PX`), its content where
@@ -98,7 +96,7 @@ export function usePanelWidth({ width, minWidth, maxWidth, onWidthChange }) {
  *   stand-in); `peekLeaving`, that peek sliding out (`data-panel-peek-leaving`), and `onPeekExited` once it is out. Other props (`data-*`, handlers) go on the `<aside>`.
  */
 export function PanelSurface({ mode, label, open, hidden = false, width, grip, gripLabel, head, headRule = true, headRef, headProps = {},
-  headInsets = NO_HEAD_INSETS, scrollerRef, scrollerProps = {}, onKeyDown, peek = false, peekLeaving = false, peekEntered = false, onPeekExited, asideRef, children, foot = null, ...props }) {
+  headInsets = NO_HEAD_INSETS, scrollerRef, scrollerProps = {}, onKeyDown, peek = false, peekLeaving = false, peekEntered = false, onPeekExited, asideRef, children, ...props }) {
   const page = mode === "page";
   const peeking = !page && peek;
   // With its rule (tabs), the head is its row and 8px either side, the rule under; with none (a lone tab's title, and
@@ -126,8 +124,8 @@ export function PanelSurface({ mode, label, open, hidden = false, width, grip, g
     {peeking ? <>
       <div aria-hidden="true" className={PANEL_PEEK_CARD_CLASS} style={PANEL_PEEK_CARD_STYLE}
         data-panel-peek-card="" />
-      <div className="relative flex min-h-0 flex-1 flex-col" style={PANEL_PEEK_CONTENT_STYLE}>{headNode}{scroll}{foot}</div>
-    </> : <>{headNode}{scroll}{foot}</>}
+      <div className="relative flex min-h-0 flex-1 flex-col" style={PANEL_PEEK_CONTENT_STYLE}>{headNode}{scroll}</div>
+    </> : <>{headNode}{scroll}</>}
     {/* No grip on a phone's page, nor on a peek: a peek is passing, so its width is not the person's to set there. */}
     {page || peeking || !grip ? null : <div role="separator" aria-orientation="vertical" aria-label={gripLabel} tabIndex={0}
       aria-valuenow={grip["aria-valuenow"]} aria-valuemin={grip["aria-valuemin"]} aria-valuemax={grip["aria-valuemax"]}

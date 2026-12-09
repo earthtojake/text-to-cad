@@ -92,7 +92,8 @@ class TheTableIsTheSource(unittest.TestCase):
         # An integration has operations of its own on its tool's own files: a MuJoCo model's, which is no document type
         # and which mujoco checks; a KiCad board's and schematic's, document types whose own checks are KiCad's, by its
         # name (drc, erc). A name is a type's or an integration's, and an operation lives in one place: a type has
-        # none an integration has.
+        # none an integration has. A GSL model is a type, shown as a field, whose operations are its own, and omega is
+        # the tool behind them, with none of its own.
         self.assertEqual({"kicad": (("drc", "erc"), (".kicad_pcb", ".kicad_sch")),
                           "mujoco": (("check",), (".xml", ".mjcf"))},
                          {name: (found.operation_names, found.files)

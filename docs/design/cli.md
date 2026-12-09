@@ -63,6 +63,11 @@ cad snapshot --job PACKET|JSON|- [SRC] [--out DIR] [the same flags, each over ev
                                              that names no path in DIR as <input's stem>-<label>.png
 cad snapshot BOARD|SCHEMATIC ...             refused in one line naming KiCad's own plot of it: cad run
                                              kicad-cli pcb export png ... (sch export png for a schematic)
+cad snapshot MODEL.gsl OUT.png [--define NAME=NUMBER]... [--depth N] [the flags above]
+                                             a GSL model's checked mesh (the one cad export writes) drawn
+                                             as a GLB's still, named for the model; a mesh that does not
+                                             pass is drawn nowhere, its findings said as cad inspect says
+                                             them
 cad inspect FILE [REF] [--query Q] [--json]  a model's .xbf, a .step or a .glb: what the document holds,
                                              then its build closure; with REF (**References**): an
                                              element's facts and what made it, or a part's or an
@@ -89,6 +94,17 @@ cad inspect ROBOT.urdf|ROBOT.srdf [--strict] [--json] [the type's own options]
 cad inspect BOARD|SCHEMATIC ...              refused in one line naming what reads it: KiCad's own
                                              summary of a board, cad run kicad-cli pcb export stats ...,
                                              and KiPy inside the file's edit
+cad inspect MODEL.gsl [--mesh STL] [--define NAME=NUMBER]... [--depth N] [--strict] [--verbose] [--json]
+                                             a GSL model meshed by omega's gsl over its @scene box at the
+                                             values and depth given, and the mesh checked against the
+                                             field: closed, manifold, outward, inside the box, its volume
+                                             within the bracket gsl proves; kept by what made it; --mesh
+                                             an STL of the model judged instead; in cad[omega]'s
+                                             environment (made first) where this one holds no omega-core
+cad export MODEL.gsl OUT.glb|.stl|.3mf [--define NAME=NUMBER]... [--depth N] [--strict] [--verbose] [--json]
+                                             that checked mesh written once it passes, a node a body; an
+                                             STL or a 3MF the engine's conversion of the GLB; another
+                                             suffix refused, nothing meshed
 cad dfm SRC [--process cnc] [--axes 3|4|5] [--turning] [--tools D,D] [--stock XxYxZ]
 cad dfm SRC [--process sheet] [--thickness T] [--k-factor K] [--bend-radius R] [--kerf W]
                 [--sheet-size XxY]
@@ -204,13 +220,13 @@ cad push FILE... [--name NAME] [--share] [--no-source] [--yes] [--json]
                                              its project, of the bytes it records, less what the project's
                                              ignore rules skip, each listed before upload) unless
                                              --no-source; a STEP, STL, 3MF, GLB or DXF; a script, a robot
-                                             description and a KiCad file are refused; only the bytes the
-                                             account lacks travel; it prints the document's link; --share
-                                             makes it readable by anyone with that link, as each later push
-                                             leaves it, the first share on a computer (and a push to a
-                                             document shared already) refused without --yes, the person's
-                                             yes; needs a sign-in, failing signin_required naming cad login
-                                             without one (Sharing)
+                                             description, a KiCad file and a GSL model are refused; only
+                                             the bytes the account lacks travel; it prints the document's
+                                             link; --share makes it readable by anyone with that link, as
+                                             each later push leaves it, the first share on a computer (and
+                                             a push to a document shared already) refused without --yes,
+                                             the person's yes; needs a sign-in, failing signin_required
+                                             naming cad login without one (Sharing)
 cad clone LINK [FOLDER] [--json]             the files and source of a document on the remote, the account's
                                              own or one shared by its link (LINK a link, never a bare id),
                                              downloaded by this process into FOLDER (./<its file's name, less
@@ -290,7 +306,8 @@ and that viewer's pages hear every place again at once; where none answers, or o
 the command does it itself and starts none, and a viewer's pages hear it at their watcher's next look.
 
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
-`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export` and bare `cad server` are
+`cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad gsl validate` (0.11.24's,
+as its `export` and `snapshot`) and bare `cad server` are
 each answered in one line with the spelling the command has now, exit 2 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
 (`cad.registry.INSTEAD`); `cad orcaslicer` with what to do instead, OrcaSlicer's own command line. One table

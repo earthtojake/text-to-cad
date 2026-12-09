@@ -29,15 +29,13 @@ import { cn } from "../lib/utils.js";
  * @property {boolean} [loading]  The projects are being read for the first time.
  * @property {string | null} [note]  What stands where the projects would be: none yet, or they could not be read.
  * @property {((place: Place) => string | null) | null} [hrefOf]  A place's own address, where the host gives it one.
- * @property {boolean} [footed]  The panel's foot stands under the list, and keeps clear of a host's composer itself.
  */
 
 /**
- * The list's own box, the panel's body: on the panel's inset, 8px under the navbar and 8px over what follows it (the
- * panel's foot; with none, clear of a host's composer floating over the bottom), its groups 16px apart.
- * @param {boolean} footed
+ * The list's own box, the panel's body: on the panel's inset, 8px under the navbar and 8px clear of a host's composer
+ * floating over the bottom, its groups 16px apart.
  */
-export const placesClass = footed => cn("flex flex-col gap-4 px-(--panel-inset) pt-2", footed ? "pb-2" : "pb-[calc(var(--cad-host-bottom-inset,0px)+8px)]");
+export const PLACES_CLASS = "flex flex-col gap-4 px-(--panel-inset) pt-2 pb-[calc(var(--cad-host-bottom-inset,0px)+8px)]";
 
 const LIST_CLASS = "m-0 list-none p-0";
 
@@ -80,7 +78,7 @@ export function PlaceLink({ href = null, label, Icon, active = false, missing = 
  *
  * @param {PlacesProps} props
  */
-export function PlacesList({ lead, projects, current, onVisit, onAddProject = null, loading = false, note = null, hrefOf = null, footed = false }) {
+export function PlacesList({ lead, projects, current, onVisit, onAddProject = null, loading = false, note = null, hrefOf = null }) {
   const { t } = useI18n();
   const walk = event => {
     const rows = [...event.currentTarget.querySelectorAll("[data-place]")];
@@ -93,7 +91,7 @@ export function PlacesList({ lead, projects, current, onVisit, onAddProject = nu
     <PlaceLink href={hrefOf?.(entry.place) ?? null} label={entry.label} Icon={entry.Icon} active={entry.key === current} missing={entry.missing}
       onPress={() => onVisit(entry.place)} data-place={entry.key} />
   </li>;
-  return <nav className={placesClass(footed)} aria-label={t("home.placesAria")} onKeyDown={walk} data-library-places="">
+  return <nav className={PLACES_CLASS} aria-label={t("home.placesAria")} onKeyDown={walk} data-library-places="">
     <ul className={LIST_CLASS}>{lead.map(row)}</ul>
     {projects ? <div>
       {/* The "+" by Projects: a small icon button, hanging 6px (its own padding) past the inset so its glyph ends on it. */}

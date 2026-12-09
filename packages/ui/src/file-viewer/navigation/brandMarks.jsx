@@ -1,4 +1,4 @@
-/** The GitHub and Discord marks, as Settings' About and the panel's foot draw them: one colour, the text's. */
+/** The Discord and GitHub marks, as the navbar draws them: one colour, the text's (white on the navbar's Discord button). */
 
 export function GitHubMark(props) {
   return (

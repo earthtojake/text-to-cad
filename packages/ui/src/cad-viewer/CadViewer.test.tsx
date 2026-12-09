@@ -61,7 +61,7 @@ test('the viewer shows the document its history is at, by its id, opened by one 
     live={createLiveRegistry()} onShown={next => shown.push(next)} />;
   const { rerender } = render(view());
   // One renderer per file family, every one reading the tab's settings; a STEP opens as an .xbf does.
-  expect(props().renderers.map(renderer => renderer.id)).toEqual(['dxf', 'board', 'schematic', 'mesh', 'robot', 'xbf']);
+  expect(props().renderers.map(renderer => renderer.id)).toEqual(['dxf', 'board', 'schematic', 'mesh', 'field', 'robot', 'xbf']);
   // The document by its id, named as nothing yet: never by its id.
   expect([props().file, props().name, props().filePath]).toEqual([A, '', null]);
   await opened();
@@ -195,19 +195,21 @@ test("the person's settings and the host's links go to the file viewer for Setti
   expect(home.queryByRole('link')).toBeNull();
 });
 
-test("Display's person-wide rows go to the file viewer as the host's: the shell's, unless the host hands its own; with neither, none", () => {
+test("Settings' Model view rows and its Community go to the file viewer as the host's: the shell's, unless the host hands its own; with neither, none", () => {
   const display = { background: { value: 'dark' as const, onChange: vi.fn() }, navigation: { value: 'cube' as const, onChange: vi.fn() },
     grid: { value: false, onChange: vi.fn() } };
+  const community = { donate: { value: false, onChange: vi.fn() }, discord: { value: true, onChange: vi.fn() } };
   const view = (host: object, shell: object = {}) => <CadViewer client={cadClient() as never} workspace={fakeWorkspace()}
     history={createMemoryHistory({ document: '', place: RECENTS })} host={ports(host)} tabStore={createTabStore(memoryTabRecord())}
     live={createLiveRegistry()} shell={shell} />;
-  const { rerender } = render(view({}, { display }));
-  expect([props().host.background, props().host.navigationGizmo, props().host.showGrid]).toEqual([display.background, display.navigation, display.grid]);
+  const { rerender } = render(view({}, { display, community }));
+  expect([props().host.background, props().host.navigationGizmo, props().host.showGrid, props().host.community])
+    .toEqual([display.background, display.navigation, display.grid, community]);
   const own = { value: 'axes', onChange() {} };
-  rerender(view({ navigationGizmo: own }, { display }));
-  expect([props().host.background, props().host.navigationGizmo]).toEqual([display.background, own]);
+  rerender(view({ navigationGizmo: own, community: null }, { display, community }));
+  expect([props().host.background, props().host.navigationGizmo, props().host.community]).toEqual([display.background, own, null]);
   rerender(view({}));
-  expect([props().host.background, props().host.navigationGizmo, props().host.showGrid]).toEqual([null, null, null]);
+  expect([props().host.background, props().host.navigationGizmo, props().host.showGrid, props().host.community]).toEqual([null, null, null, null]);
 });
 
 test("the home's sidebar is kept in the tab's settings: the person's choice and its width, handed back to the home each time and after a reload", () => {

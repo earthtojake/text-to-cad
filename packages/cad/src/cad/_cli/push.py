@@ -66,7 +66,7 @@ DESCRIPTION = (
 KINDS = {**sharing.KIND_WORDS, "3mf": "a 3MF"}
 # What stays on this computer, by its type's id, in a line's words.
 LOCAL = {"urdf": "a robot description", "srdf": "a robot description", "mjcf": "a robot description",
-         "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic"}
+         "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic", "gsl": "a GSL model"}
 
 
 def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
@@ -136,7 +136,7 @@ def _target(target: str) -> tuple[str, str]:
     the file it shows (``engine_verbs.linked``), else a path read from this folder. A document's link is refused: it
     is in the account already, and a push takes a file of this computer's. Refused by the failure contract, as
     ``cad viewer`` refuses a FILE, where it is no file the remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
-    file of no document type, a robot description and a KiCad file (``LOCAL``)."""
+    file of no document type, a robot description, a KiCad file and a GSL model (``LOCAL``)."""
     from cad._engine.ids import canonical
     from cad.registry import type_of
     from cad._cli.errors import Failure

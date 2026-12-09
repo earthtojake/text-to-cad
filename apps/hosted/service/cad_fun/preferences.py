@@ -3,7 +3,8 @@
 
 They are the ``settings`` map of the account's item (the accounts table), one section a setting, as the local
 settings file keeps them (``cad/_state/settings.py``), and read and checked by the local modules' own rules: the
-``background``, ``grid``, ``language``, ``navigation`` and ``theme`` each by its module's choices and ``check``; the
+``background``, ``community``, ``grid``, ``language``, ``navigation`` and ``theme`` each by its module's choices and
+``check``; the
 releases whose What's new was seen (``whats_new``) and the notices dismissed (``notices``) added to what is kept,
 never taken from it. What only a computer does answers as the local service answers where it cannot: ``telemetry``
 null (no usage stats are kept) and ``auto_update`` null (a deployment is what changes the service), a change of
@@ -19,8 +20,8 @@ from __future__ import annotations
 import json
 from typing import Any, Callable
 
-from cad.hosted import (ApiError, background, dismissed_notices, grid, language, navigation, notices, seen_releases,
-                        theme, whats_new)
+from cad.hosted import (ApiError, background, community, dismissed_notices, grid, language, navigation, notices,
+                        seen_releases, theme, whats_new)
 
 from .auth.basics import said_length
 from .storage import Store, error_code, item, plain
@@ -29,9 +30,10 @@ __all__ = ["BODY_LIMIT", "SECTIONS", "Preferences"]
 
 # The local service's ceiling of a settings change, and the sections it takes.
 BODY_LIMIT = 4096
-SECTIONS = ("background", "grid", "language", "navigation", "theme", "telemetry", "auto_update", "share", "whats_new",
-            "notices")
-_SHAPE = ("a settings change is {\"background\"?: {\"mode\"}, \"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
+SECTIONS = ("background", "community", "grid", "language", "navigation", "theme", "telemetry", "auto_update", "share",
+            "whats_new", "notices")
+_SHAPE = ("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, "
+          "\"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
           "\"navigation\"?: {\"gizmo\"}, \"theme\"?: {\"mode\"}, \"telemetry\"?: {\"share\"}, \"auto_update\"?: "
           "{\"on\"}, \"share\"?: {\"on\"}, \"whats_new\"?: {\"seen\"}, \"notices\"?: {\"dismissed\"}}")
 # How many times a change is made again where another one of the account's settings came between its read and write.
@@ -115,9 +117,9 @@ class Preferences:
         if payload.get("share") is not None:
             raise ApiError(409, "this service shares each document by its own switch",
                            "share a document with POST /api/documents/<id>/share {\"shared\": true}")
-        for name, check in (("background", background.check), ("language", language.check),
-                            ("navigation", navigation.check), ("grid", grid.check), ("whats_new", whats_new.check),
-                            ("notices", notices.check)):
+        for name, check in (("background", background.check), ("community", community.check),
+                            ("language", language.check), ("navigation", navigation.check), ("grid", grid.check),
+                            ("whats_new", whats_new.check), ("notices", notices.check)):
             if name in payload:
                 check(payload[name])
         if payload.get("telemetry") is not None:
@@ -133,6 +135,8 @@ class Preferences:
             for name in ("background", "navigation", "grid"):
                 if name in payload:
                     kept[name] = dict(payload[name])
+            if "community" in payload:
+                kept["community"] = {**section_of(kept, "community"), **payload["community"]}
             if "language" in payload:
                 kept["language"] = {"locale": payload["language"]["locale"]}
             if "whats_new" in payload:
@@ -146,6 +150,12 @@ class Preferences:
 
         self._change(account, changed)
         return self.read(account)
+
+
+def section_of(kept: dict[str, Any], name: str) -> dict[str, Any]:
+    """The section ``name`` of an account's settings as kept, or an empty one where it holds none."""
+    found = kept.get(name)
+    return dict(found) if isinstance(found, dict) else {}
 
 
 def answer(kept: dict[str, Any], release: str | None) -> dict[str, Any]:
@@ -162,6 +172,7 @@ def answer(kept: dict[str, Any], release: str | None) -> dict[str, Any]:
     chosen = section("theme").get("mode")
     seen = section("whats_new").get("seen")
     return {"background": {"mode": mode if mode in background.MODES else "system"},
+            "community": {button: section("community").get(button) is not False for button in community.BUTTONS},
             "grid": {"show": section("grid").get("show") is not False},
             "language": {"locale": locale if locale in language.LOCALES else None},
             "navigation": {"gizmo": gizmo if gizmo in navigation.GIZMOS else navigation.GIZMOS[0]},

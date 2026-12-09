@@ -7,7 +7,7 @@ loading and error pages.
 It imports no concrete renderer. Applications compose registrations from the
 separate `@cad/ui/renderers/*` entry points and their own
 `defineFileRenderer` definitions ([renderers](renderers.md)). A CAD host composes
-`CadViewer` (`@cad/ui/cad-viewer`), which is this component with the six
+`CadViewer` (`@cad/ui/cad-viewer`), which is this component with the seven
 CAD renderers, the home and the standard error pages ([viewer host](viewer-host.md)).
 
 ```tsx
@@ -55,10 +55,8 @@ file is shown, and again only on `reload`: a renderer follows its file's changes
 itself (every CAD renderer loads the next revision behind what is on screen). A CAD
 file's controls are its own, over the viewport: its tool strip and the tool in hand's
 sub-toolbar, with its panel docked beside it
-([the panel](viewer-ux.md#the-panel)); the view's
-controls (Display, whose card holds a 3D view's Projection, and Preview) stand at the navbar's right end, portalled
-into its view slot, and in Preview its own bar holds
-Preview's, the navbar hidden.
+([the panel](viewer-ux.md#the-panel)). The renderer draws the file's [display column](viewer-ux.md#the-display-column)
+in the viewport. A 3D view or a board portals Preview into the navbar. Preview draws its own bar.
 
 Below 600px of its own width FileViewer is mobile (`useViewerMobile`). The width is a
 breakpoint boolean, never a pixel value, so a resize within one layout does not
@@ -82,21 +80,18 @@ cleanup, while it still belongs to the same source.
 
 The navbar is drawn over every file from the moment one is asked for, and over the
 host's home — there the logo, the home's sidebar's toggle, Back and Forward where the
-host keeps the view's history, and the host's actions, where they stand over
-a file — never for a `compact` view (a
+host keeps the view's history, the home's own controls (its search and Import, which it portals into the row's
+right slot, `navbarSlots.js`), and the right end's controls as they stand over a file, less the view's — never for a `compact` view (a
 small inline view), and not while a renderer says its
 Preview is up (`RendererViewProps.onPreviewChange`): the viewer's Preview draws its own
 bar in its place and gives it back as it closes. Over a file, left to right:
 
-- the text-to-cad "C" logo (the same 16px mark over the home). Where the host has a home (`navigation.home`) it is
-  the way home (Recents), named Home with a hint saying so: a real link where the host gives the home an address
-  (`navigation.hrefOf({ home: { view: "recents" } })`: a plain click goes home in this view, a modified or middle
-  click is the browser's), a button otherwise; it opens no menu. Where the host has no home it is named Settings and
-  opens Settings (`navigation/SettingsDialog.jsx`): the person's settings, and in its About the version, Send
-  feedback, GitHub and Discord. FileViewer builds it from `host.links`, `appSettings`, `colorScheme`, `language`,
-  the host's `background`, `navigationGizmo` and `showGrid`, and `environment.platform`; where the host has a home it hands it down instead
-  (`navbarSlots.js`'s `AppMenuContext`) to the panel's foot (`PanelFoot.jsx`), the row at the bottom of the sidebar on
-  the home and over a document: the links as icons, and Settings, a cog whose menu holds the settings;
+- the text-to-cad "C" logo (the same 16px mark over the home; a host's own `mark`, a hosted service's, is drawn in
+  its place). Where the host has a home (`navigation.home`) it is Home, its hint "Home", and it opens no menu: a real
+  link where the host gives the home an address (`navigation.hrefOf({ home: { view: "recents" } })`: a plain click
+  goes home in this view, ⌘ or Ctrl, Shift and a middle click are the browser's, a new tab), a button otherwise. Over
+  the home it goes back to Recents. A host with no home has the logo open Settings instead
+  (`navigation/SettingsDialog.jsx`, as the cog does), its hint "Settings"; with no Settings either, there is no logo;
 - the panel's toggle, after the logo, where the page has a panel (`panelToggles.js`, said by the panel's frame,
   `panelFrame.jsx`: a file's view's, and over the home its sidebar's): the strip's
   28px tile, the same neutral button open or shut, which shows and hides the panel (`⌘\` or `Ctrl+\`), a mouse
@@ -111,7 +106,7 @@ bar in its place and gives it back as it closes. Over a file, left to right:
   or middle click, or the link's menu, the browser's new tab. It truncates as the row narrows, down to 80px; under
   that, and on a phone, it is a control-sized folder tile named by the project: the file's name keeps its width,
   up to 65% of the row;
-- the open file's name, alone: no glyph, no chevron, and no menu of its own;
+- the open file's name, alone: plain text, no glyph, no chevron, and no menu of its own;
 - the ⋯ file menu, from the document itself outwards: Copy path, Copy link; Open in new tab
   (`navigation.openBeside`, `{ document }` the document on screen; "Open in browser" where its `kind`
   is `browser`, and left out where Open in's Browser is there already); Open in, a submenu of Browser
@@ -127,14 +122,19 @@ bar in its place and gives it back as it closes. Over a file, left to right:
   where there is nothing. The menu and its submenus are shadcn's own width.
 
 The logo, Back and Forward, the project's name and the ⋯ are one kind of control: transparent
-at rest, the same accent background while the pointer is on it and while its menu is open, a
-pointer cursor, and no tooltip (the logo has one where it is the way home, "Home"; the project's folder tile has
-one: its name).
+at rest, the same accent background while the pointer is on it and while its menu is open, and a
+pointer cursor. Only the logo has a tooltip ("Home", or "Settings" where there is no home), and the project's
+folder tile (its name).
 
-At the right, only what a host or a file adds: a renderer's actions; the view's own controls, Display (the plain
-cube, whose card holds how the picture is drawn, a 3D view's Projection among it) and a 3D view's or a board's Preview,
-which the view portals into the navbar's view slot (`navbarSlots.js`); and last, outermost, the host's own
-(`navbarActions`, which no host fills now). Back and Forward are a desktop row's alone: a phone's has no room
+At the right, left to right, only what a host or a file adds: a renderer's actions; Donate and Discord
+(`navigation/CommunityButtons.jsx`), on desktop layouts, each where the host links to it (`links.donate`,
+`links.discord`) and the person has not hidden it in Settings' Community (`community`); the account, where the host's
+pages are a service's that people sign in to (`AccountMenu.jsx`); the Settings cog (`navigation/SettingsButton.jsx`,
+⌘, or Ctrl+,), which opens the person's settings (their About holds Send feedback and GitHub, where the host links to
+them); a 3D view's or a board's Preview, which the view portals into the navbar's view slot (`navbarSlots.js`); the
+host's own (`navbarActions`: `CadViewer`'s mark that the view is not live); and last, outermost, the host's update
+button (`update`). How the picture is drawn is the view's display column's, at the right edge of the view, never the
+navbar's. Back and Forward are a desktop row's alone: a phone's has no room
 for them. Preview's settings and Exit preview are Preview's bar's.
 
 The view's panel is the document's own: no project list leads it. `[` and `]` move to the previous and next file of
@@ -152,13 +152,11 @@ and the navbar's own search remain.
 
 The panel's frame is one for a file and the home (`panelFrame.jsx`: pinned or collapsed by the person's choice, else
 by the page's width; the peek; a phone's sheet; the toggle), on one surface (`PanelSurface.jsx`: the chrome's colour,
-the grip, the peek's card, a foot pinned under its scroller). A view's frame mounts it for the file's panel
-(`renderers/kit/shell/ViewFrame.jsx`) and the home for its sidebar (`library/LibrarySidebar.jsx`); FileViewer hands
-both the page's one peek (`PanelPeekContext`) and draws whichever toggle is said. Both end in the one foot
-(`PanelFoot.jsx`), where the host has a home; FileViewer's stand-in for a loading file's panel draws it too, so it is
-there from the first frame.
+the grip, the peek's card, one scroller for its body, with nothing pinned under it). A view's frame mounts it for the
+file's panel (`renderers/kit/shell/ViewFrame.jsx`) and the home for its sidebar (`library/LibrarySidebar.jsx`);
+FileViewer hands both the page's one peek (`PanelPeekContext`) and draws whichever toggle is said.
 
 The browser harness beside FileViewer exercises injected renderers, source and file
-changes, navigation actions, the project's name and the file menu, the mobile breakpoint,
+changes, navigation actions, the navbar, the project's name and the file menu, the mobile breakpoint,
 and resource disposal. Run it with the package test command after building the shared
 packages. Chromium must be available for the browser tests.

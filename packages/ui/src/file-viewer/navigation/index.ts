@@ -17,7 +17,6 @@ export const fuzzyMatch = runtime.fuzzyMatch as typeof Contract.fuzzyMatch;
 export const ViewerNavbar = runtime.ViewerNavbar as typeof Contract.ViewerNavbar;
 export const SettingsDialog = runtime.SettingsDialog as typeof Contract.SettingsDialog;
 export const FileIcon = runtime.FileIcon as typeof Contract.FileIcon;
-export const FolderIcon = runtime.FolderIcon as typeof Contract.FolderIcon;
 export const GitHubMark = runtime.GitHubMark as typeof Contract.GitHubMark;
 export const DiscordMark = runtime.DiscordMark as typeof Contract.DiscordMark;
 export { TEXT_TO_CAD_LINKS, releaseNotesUrl, releaseVersion, viewerLinks } from "./links.js";

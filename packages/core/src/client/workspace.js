@@ -100,6 +100,12 @@ const THEMES = Object.freeze(['system', 'light', 'dark']);
 const switchOf = value => (typeof record(value)?.on === 'boolean' ? { on: value.on } : null);
 
 /**
+ * Whether the navbar shows its Donate and Discord buttons (Settings' Community), each shown unless it is said off; null
+ * where the engine says nothing of them (an earlier release's: both shown).
+ */
+const communityOf = value => (record(value) ? { donate: value.donate !== false, discord: value.discord !== false } : null);
+
+/**
  * The person's settings, as `GET /api/settings` and the `settings` event say them. The theme a mode none chosen, and
  * null where the engine keeps no theme; an on/off setting not said, null. Display's three (Background, Navigation,
  * Show grid) an engine that keeps none of them (an earlier release's) answers as their defaults: System, the axis balls,
@@ -117,6 +123,7 @@ function settingsOf(value) {
     telemetry: record(said.telemetry),
     auto_update: switchOf(said.auto_update),
     share: switchOf(said.share),
+    community: communityOf(said.community),
     whats_new: whatsNew ? { seen: Array.isArray(whatsNew.seen) ? whatsNew.seen.filter(seen => typeof seen === 'string') : [],
       release: textOrNull(whatsNew.release) } : null,
     notices: { dismissed: Array.isArray(record(said.notices)?.dismissed) ? said.notices.dismissed.filter(id => typeof id === 'string') : [] },

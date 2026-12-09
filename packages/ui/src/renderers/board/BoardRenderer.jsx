@@ -11,8 +11,7 @@ import { drawAnnotationMarks } from "@cad/core/lib/drawing2d/marks.js";
 import { planCamera } from "@cad/core/lib/drawing2d/planView.js";
 import { screenToModel } from "@cad/core/lib/drawing2d/index.js";
 import {
-  BOARD_DISPLAY_DEFAULTS, boardDisplayAirwires, boardDrawView, boardMirrorX, boardPalette, boardPlanProjection, marksInPlan, nextBoardOthers, planToSheet,
-  selectBoardMode
+  boardDisplayAirwires, boardDrawView, boardMirrorX, boardPalette, boardPlanProjection, marksInPlan, nextBoardOthers, planToSheet
 } from "@cad/core/lib/plot2d/index.js";
 import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
@@ -84,17 +83,17 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * (`kit/shell/FlatPanel.jsx`) is a search over three tabs, the Parts (in their schematic blocks), the
  * Nets and the Layers (each layer's eye, a row's press for the active layer), and under them the
  * picked part's or net's pads (`BoardSection.jsx`'s detail); its view
- * settings are Display's card's (`BoardDisplay.jsx`'s `boardViewGroups`): Side (top or bottom; ⇧F), then Style (the
- * preset) and Background, and its Reset; the corner holds the zoom pill alone; the Layers tab has the
+ * settings are the display column's (`BoardDisplay.jsx`'s `boardViewGroups`), at mid-right: Side (top or bottom; ⇧F),
+ * then Style (the preset); the corner holds the zoom pill; the Layers tab has the
  * layers, the other layers, the pours and the opacities: one contract, the board's Display. A payload without its
  * index (an older server's) is the picture alone: no tools, no Parts or Nets, no Quick Edit. Everything it draws is
  * read from the board's project files: it asks a backend for nothing else.
  *
  * **Preview**, as every 3D file's (`kit/shell/useFlatPreview.jsx`, the frame's `usePreviewFrame.jsx`): its button
- * after Display, and while it is up the whole page Preview's — the board as it is made, lit, in a view of its own
+ * the navbar's, and while it is up the whole page Preview's — the board as it is made, lit, in a view of its own
  * (`BoardPreviewView.jsx`, a lazy chunk), under Preview's bar, with its settings (Orbit, Render's lighting, background
  * and floor; no Part colours: a board's colours are its picture's). It is an addition: the working view
- * stays mounted under it exactly as it was (its window, its Display, the tool in hand, what is picked,
+ * stays mounted under it exactly as it was (its window, its display, the tool in hand, what is picked,
  * isolated, measured and drawn), and comes back as Preview closes. Preview's settings and Orbit's speed are the
  * file's (`preview`, `playback` of its view).
  */
@@ -104,9 +103,6 @@ const SAVE_DELAY_MS = 180;
 const BOARD_SURFACE = Object.freeze({ "data-board-surface": "" });
 // The file's slices: the board's Display and what is isolated, kept across rebuilds.
 const SLICES = Object.freeze({ board: "1", isolated: "1" });
-// What a board opened for the first time gets of what Display's card sets, its Reset's: the side and the preset of a
-// Display with no record. Never the Background: the person's.
-const BOARD_VIEW_DEFAULTS = Object.freeze({ side: BOARD_DISPLAY_DEFAULTS.side, style: BOARD_DISPLAY_DEFAULTS.mode });
 
 const BOARD_LIVE = Object.freeze({ commands: Object.freeze(["select", "clearSelection"]), declined: Object.freeze({}) });
 const NO_SELECTION = Object.freeze({ hovered: [], selected: [] });
@@ -146,7 +142,7 @@ function BoardSurface({ view, data }) {
     [load, workspace.modelKey, file, t, words]);
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
-  const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
+  const viewport = useViewportTheme(workspace.services.preferences);
   const colorScheme = viewport.scheme;
   // How thick the board is (its file's stack-up; KiCad's default where it names none): Preview's slab.
   const thickness = plot?.board?.thickness > 0 ? plot.board.thickness : BOARD_THICKNESS_MM;
@@ -617,17 +613,13 @@ function BoardSurface({ view, data }) {
   const zoom = { ...boardView.zoom, zoomToSelection: () => frameSelectors(selectionRef.current.selected),
     selectionAvailable: selection.selected.length > 0 };
   handover.zoomKeys.current = zoom;
-  // The board's settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`): Side, then Style. Its Reset
-  // puts them back to what a board opened for the first time gets (`BOARD_VIEW_DEFAULTS`); the Background is Settings'.
-  const viewGroups = layered ? boardViewGroups({ t, used: controls.used, display, sheet, onChange: setDisplay,
-    defaults: BOARD_VIEW_DEFAULTS }) : null;
-  const resetView = () => {
-    setDisplay(current => ({ ...selectBoardMode(current, BOARD_VIEW_DEFAULTS.style), side: BOARD_VIEW_DEFAULTS.side }));
-  };
+  // The board's settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), at mid-right: Side, then
+  // Style. The Background is Settings'.
+  const viewGroups = layered ? boardViewGroups({ t, used: controls.used, display, sheet, onChange: setDisplay }) : null;
   return (
     <FlatViewFrame surface={BOARD_SURFACE} viewport={viewport} containerRef={containerRef} busy={loading || load.updating}
       file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={loading} loadingLabel={t("board.text.reading_board")}
-      loadingProgress={load.progress} updating={load.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups} onResetDisplay={resetView}
+      loadingProgress={load.progress} updating={load.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
       shown={shown} onReload={view.reload} canvasRef={canvasRef} contextMenuItems={contextMenuItems}

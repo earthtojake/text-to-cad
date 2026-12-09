@@ -18,10 +18,9 @@ import { mayTakeKeyboard } from "./takeKeyboard.js";
 import { FilePanelContext, filePanelOf, withFilePanel } from "./filePanel.js";
 import { PANEL_HEAD_ROW, PANEL_ROW_VARIABLES, PANEL_SURFACE_PX, PanelFrameContext, PanelTogglesContext, clampPanelWidth, panelShortcut, sidebarLayout } from "./panelToggles.js";
 import { TreeRowsLoading } from "../primitives/tree-row.jsx";
-import { AppMenuContext, NavbarSlotsContext, NavbarViewSlotContext } from "./navbarSlots.js";
+import { NavbarSlotsContext, NavbarViewSlotContext } from "./navbarSlots.js";
 import { ViewerAlertSlotContext } from "./alertSlot.js";
 import type { PanelToggles } from "./panelToggles.js";
-import { PanelFoot } from "./PanelFoot.jsx";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PanelPeekContext, panelPeekMotionClass, usePanelPeek } from "./panelPeek.js";
 
 class RenderBoundary extends Component<{ children: ReactNode; title: string; onError?: (error: Error) => void }, { error: Error | null }> {
@@ -79,7 +78,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const frameSaid = useCallback(() => { framed.current = key; }, [key]);
   // Home's controls' places in the navbar (`navbarSlots.js`), once the navbar has drawn them.
   const [homeRight, setHomeRight] = useState<HTMLElement | null>(null);
-  // The navbar's view slot, where the view on screen puts its view settings (`navbarSlots.js`).
+  // The navbar's view slot, where the view on screen puts its view controls (Preview: `navbarSlots.js`).
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
   const [navActions, setNavActions] = useState<{ key: string; actions: readonly FileNavigationAction[] } | null>(null);
   const onNavigationActionsChange = useCallback((actions: readonly FileNavigationAction[]) => { if (currentKey.current === key) setNavActions({ key, actions }); }, [key]);
@@ -156,8 +155,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // width the view will draw (the kept one within its bounds, `clampPanelWidth`; `data-panel-loading`), drawn as the
   // view's own panel is while its file loads: the head's one block (a bar where a lone title's name will be: the tabs are
   // not known yet) over its rule, and the placeholder rows (`TreeRowsLoading`) where the first rows will stand, on the
-  // same lines (`panelToggles.js`'s metrics), and the panel's foot at its bottom (`PanelFoot.jsx`), so nothing moves as
-  // the view takes over. A file that will not open has neither.
+  // same lines (`panelToggles.js`'s metrics), so nothing moves as the view takes over. A file that will not open has neither.
   const bodyBox = useRef<HTMLDivElement | null>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
   const pending = Boolean(path) && (loaded.status === "loading" || (loaded.status === "ready" && saidToggles?.key !== key));
@@ -240,8 +238,6 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
         <span className="block h-2 w-12 rounded-full bg-muted-foreground/20 motion-safe:animate-pulse" data-panel-loading-title="" />
       </div>
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-(--panel-inset)" style={{ paddingTop: PANEL_SURFACE_PX }}><TreeRowsLoading label={t("spinner.loading")} /></div>
-      {/* The panel's foot, where the view's panel will have it (the host's links and Settings, where it has a home). */}
-      <PanelFoot />
     </>;
     // Over the loading view where the panel will stand, as the panel stands over the picture (`PanelSurface.jsx`).
     body = pendingOpen ? <div className="relative h-full min-h-0" data-viewport-scheme={pendingScheme}>
@@ -331,20 +327,20 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       },
     } : null;
   }, [path, onDisk, perform, appsOf, openApp, host.fileActions?.platform, fileMenuItems, onError, project, onImportFolder, openBeside, neighbours, usage, t, onSearch, appearance.platform]);
-  // Settings: the host's links and the person's settings. Where the host has a home they are the panel's foot's
-  // (`PanelFoot.jsx`, fed through `AppMenuContext`: the bottom of the sidebar, on the home and over a document), and
-  // the navbar's logo is the way home, a link where the host gives the home an address; where it has none (a view
-  // that shows one file alone), the logo opens Settings and there is no foot, so nothing is offered twice.
-  // Settings' Appearance holds the person's Background, Navigation and Show grid too, where the host keeps them.
+  // Settings: the host's links and the person's settings, which the navbar's cog opens over every file and the home (and
+  // the logo, where the host has no home: a view that shows one file alone). Its Appearance holds the person's
+  // Background, Navigation and Show grid, where the host keeps them; the file's own controls are its view's display
+  // column. The navbar also offers the host's community links (Donate, Discord: `community` hides either), the
+  // account signed in, where there is one, and a way home.
   const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid
     ? { background: host.background ?? null, navigation: host.navigationGizmo ?? null, grid: host.showGrid ?? null } : null),
   [host.background, host.navigationGizmo, host.showGrid]);
+  const community = host.community ?? null;
   const menu = useMemo(() => host.links || appSettings?.length || colorScheme || language || display || host.account
-    ? { links: host.links, appSettings, colorScheme, language, display, platform: appearance.platform, account: host.account ?? null } : null,
-    [host.links, appSettings, colorScheme, language, display, appearance.platform, host.account]);
+    ? { links: host.links, appSettings, colorScheme, language, display, community, platform: appearance.platform, account: host.account ?? null } : null,
+    [host.links, appSettings, colorScheme, language, display, community, appearance.platform, host.account]);
   const goHome = host.navigation.home;
   const homeHref = useMemo(() => (goHome ? host.navigation.hrefOf?.({ home: { view: "recents" } }) ?? null : null), [goHome, host.navigation.hrefOf]);
-  const homeMenu = goHome ? menu : null;
   // ⌘K (Ctrl+K) opens the search, where the host has one, from anywhere on the page but Preview.
   useSearchKey(onSearch, { platform: appearance.platform, enabled: previewing !== key });
   // The navbar is drawn over every file and over the host's home — there the logo (the way to Recents), the sidebar's
@@ -359,7 +355,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // centred over what is under the navbar, as a view's card is over the view: one card at a time, so it waits while a
   // file's own card is up or the file would not open (its page says why).
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
-  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><AppMenuContext.Provider value={homeMenu}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
+  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
       ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} mark={host.mark} history={history} file={navigationPath ?? path} name={shown?.file.name || arrivingName || name} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
@@ -370,5 +366,5 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}
       {overlay}
     </div>
-  </div></PanelPeekContext.Provider></AppMenuContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></I18nProvider>;
+  </div></PanelPeekContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></I18nProvider>;
 }

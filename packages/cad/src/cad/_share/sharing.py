@@ -16,8 +16,8 @@ What is here is the command's half of the remote's routes for a document, the AP
   (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
   segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
   once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
-  (``File.read``). The remote keeps the six documents' kinds (``KINDS``); a robot description and a KiCad
-  file stay on this computer;
+  (``File.read``). The remote keeps the six documents' kinds (``KINDS``); a robot description, a KiCad
+  file and a GSL model stay on this computer;
 - **its source** (``source_files``): of a model's ``.xbf``, exactly what made it -- each file its build record names
   (its script, its modules, the files its build read, its dependency files) inside the model's project
   (``source_root``: found from the ``.xbf`` and its script alone; never the home folder, a disk's root or a mount
@@ -162,10 +162,14 @@ ASSETS: dict[str, frozenset[str]] = {
     "kicad_pcb": frozenset({".kicad_pcb", ".kicad_pro", ".kicad_dru", "fp-lib-table", "sym-lib-table", ".kicad_mod",
                             ".kicad_sym", ".lib", ".dcm", ".step", ".stp", ".wrl", ".wrz", ".igs", ".iges"}),
     "kicad_sch": frozenset({".kicad_sch", ".kicad_pro", "sym-lib-table", ".kicad_sym", ".lib", ".dcm"}),
+    # A GSL model's: the model, its packages' models, and the assets it imports (a mesh, a STEP body, a solved warp).
+    # None leaves this computer yet: the remote keeps no GSL model (``KINDS``).
+    "gsl": frozenset({".gsl", ".stl", ".step", ".stp", ".hodge", ".json"}),
 }
 # Each kind in a line's words: what a share of it is of.
 KIND_WORDS = {"xbf": "a model", "step": "a STEP", "stl": "an STL", "glb": "a GLB", "threemf": "a 3MF", "dxf": "a DXF",
-              "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic"}
+              "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic",
+              "gsl": "a GSL model"}
 # How many files are uploaded at a time, and how many a clone reads at a time.
 UPLOADS = 4
 # The most files a document holds, its source with them, and how many one ``POST /api/uploads`` asks after (the
@@ -208,7 +212,8 @@ TIMEOUT_SECONDS = 120.0
 ANSWER_BYTES = 1024 * 1024
 
 # The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: a robot
-# description and a KiCad file stay on this computer.
+# description, a KiCad file and a GSL model stay on this computer (a GSL model's field and mesh are made by omega-core,
+# which the remote does not run: ``docs/design/hosted.md``, Not built yet).
 KINDS = {"xbf": (".xbf",), "step": (".step", ".stp"), "stl": (".stl",), "threemf": (".3mf",), "glb": (".glb",),
          "dxf": (".dxf",)}
 _HEX = re.compile(r"[0-9a-f]{64}")

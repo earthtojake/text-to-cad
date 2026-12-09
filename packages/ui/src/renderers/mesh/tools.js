@@ -3,8 +3,8 @@ import { createToolModes } from "../kit/tools/toolModes.js";
 // A mesh file's tools. Select picks its parts -- what Quick Edit names: a GLB's nodes (`model.glb#n12`, the file's
 // `nodes[12]`), a 3MF's objects (`model.3mf#o2.1`, its build's second item, that item's first component), an STL's
 // bodies (`model.stl#b2`, `stlBodies.js`) -- then Draw (over the `pencil` and `shapes` modes); a GLB and a 3MF have
-// Measure too (approximate: glTF's metres, the unit a 3MF declares), and an STL, in no unit, none. Explode (a GLB of
-// several rigid nodes that draw) and Clip are tools of the strip as Draw is, each its row under the strip
+// Measure too (approximate: glTF's metres, the unit a 3MF declares), and an STL, in no unit, none. Clip, and Explode
+// where a GLB has several rigid nodes that draw, open popovers in the display column
 // (`kit/tools/model-effects/ModelTools.jsx`). A GLB's clips play in the panel's Animation tab (`AnimationSection.jsx`),
 // and in Preview on its playbar.
 export const MESH_TOOL = Object.freeze({ SELECT: "select", PENCIL: "pencil", SHAPES: "shapes", MEASURE: "measure" });

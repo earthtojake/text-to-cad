@@ -29,6 +29,6 @@ export function readSchematicFilter(raw) {
 /** What a host command a schematic cannot carry out is told. */
 export const SCHEMATIC_NO_CAMERA = "A schematic's sheet is drawn flat and head on: it has no camera to pose. "
   + "Zoom and pan it in the view, or call resetCamera to fit the sheet again.";
-export const SCHEMATIC_NO_DISPLAY = "A schematic is drawn as KiCad draws it, on its Background, light or dark, its one Display "
-  + "setting, which is the person's, set in the view's Display card: it has no surfaces, lighting or render mode. "
+export const SCHEMATIC_NO_DISPLAY = "A schematic is drawn as KiCad draws it, on its Background, light or dark, its one display "
+  + "setting, which is the person's, set in the viewer's Settings: it has no surfaces, lighting or render mode. "
   + "Select a sheet's reference (#sheet:/Power/) to show that sheet.";

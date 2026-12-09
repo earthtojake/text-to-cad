@@ -37,7 +37,11 @@ kernel process, and with no reader here when this environment holds the kernel, 
 which does. A KiCad file's ``export``, and KiCad's own checks of
 one (``cad kicad drc``, ``cad kicad erc``: the kicad integration's, ``cad._cli.integrations``, run by the
 runners here), are the kicad integration's, run the same way: here when this process runs KiCad itself
-(``CAD_KICAD_CLI``, or kicode installed here), else in the environment of ``cad[kicad]``.
+(``CAD_KICAD_CLI``, or kicode installed here), else in the environment of ``cad[kicad]``. A GSL model's
+(``cad inspect part.gsl``, ``cad export part.gsl part.stl``, ``cad snapshot part.gsl part.png``) are the omega
+integration's, its one checked mesh (``cad.gsl._check``): run here when this environment holds omega-core, else in
+the environment of ``cad[omega]``; an STL or a 3MF is converted from the GLB meshed there, and a still drawn from
+it, here, by the engine's own verbs.
 
 A source that is not there is refused by name before anything runs (``no such file: part.stl``: ``not_found``), a
 check of the operation's parser (``_typed``), so it is the command line's failure with ``--json`` and without
@@ -842,6 +846,125 @@ def _schematic_parser(prog: str, operation: str) -> argparse.ArgumentParser:
     return parser
 
 
+# --- a GSL model's operations: its checked mesh, the omega integration's -----------------------------------
+
+
+def _here(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
+    """``parser`` with its source said as a file of this computer's, or a link to a page of its viewer: a GSL model
+    is never on the remote (``cad._share.sharing.KINDS``), so no document's link is one."""
+    return linked_source(parser)
+
+
+def _gsl_parser(operation: str, prog: str) -> argparse.ArgumentParser:
+    """``cad inspect part.gsl``'s and ``cad export part.gsl OUT``'s parser: its function's signature
+    (``cad.gsl._check``)."""
+    from cad._cli.from_function import generated_parser
+
+    return _here(generated_parser(("gsl", operation), prog=prog))
+
+
+def _omega(operation: str) -> Callable[[list[str], str], int]:
+    """A GSL model's ``validate`` (``cad inspect part.gsl``) or ``export`` (``cad export part.gsl OUT``): its options
+    its function's signature, its file refused here first (``_typed``), and each file an option names
+    (``--mesh``) refused when it is not there (``_present``); run by ``_omega_result``."""
+
+    def run(argv: list[str], prog: str) -> int:
+        from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, emit
+
+        target = ("gsl", operation)
+        parser = _present(_typed(_gsl_parser(operation, prog), "gsl", operation, _first_parameter(target)))
+        parsed = parser.parse_args(argv)
+        positional, keywords = _call_arguments(_verb(target), parsed,
+                                               explicit_keywords=_explicit_option_dests(parser, argv))
+        return emit(lambda: _omega_result(operation, positional, keywords, prog), prog=prog,
+                    as_json=bool(getattr(parsed, JSON_FLAG_DEST)), verbose=bool(getattr(parsed, "verbose", False)))
+
+    return run
+
+
+def _omega_result(operation: str, positional: list[Any], keywords: dict[str, Any], prog: str) -> Any:
+    """A GSL model's ``operation`` (``validate``, ``export``) called with ``(*positional, **keywords)``: here where this
+    environment holds omega-core, else in ``cad[omega]``'s environment, made on first need (an export to an STL or a
+    3MF meshed there as a GLB and converted here, by the engine's mesh export: ``cad.gsl._check.converted``)."""
+    import tempfile
+
+    from cad._envs import integration_env
+    from cad.results import CheckFinding, CheckResult
+
+    if integration_env.carries("omega"):
+        from cad._internal.verbs import operation as function_of
+
+        return function_of("gsl", operation)(*positional, **keywords)
+
+    def said(line: str) -> None:
+        print(f"{prog}: {line}", file=sys.stderr, flush=True)
+
+    sent = {name: _named(value) if isinstance(value, Path) else value for name, value in keywords.items()}
+
+    def asked(arguments: list[Any]) -> CheckResult:
+        found = integration_env.call(integration_env.environment("omega", said), "gsl", operation,
+                                     [_named(value) for value in arguments], sent)
+        return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
+                           findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
+                           summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
+
+    out = Path(positional[1]) if operation == "export" and len(positional) > 1 else None
+    if out is None or out.suffix.lower() not in (".stl", ".3mf"):
+        return asked(positional)
+    from cad.gsl._check import converted
+
+    with tempfile.TemporaryDirectory(prefix="cad-gsl-") as folder:
+        return converted(asked([positional[0], Path(folder) / f"{Path(positional[0]).stem}.glb"]), out)
+
+
+def _gsl_snapshot_parser(prog: str) -> argparse.ArgumentParser:
+    """``cad snapshot part.gsl OUT.png``'s parser: the engine's snapshot's, of a GLB's still, with the values and the
+    depth its mesh is made at."""
+    from cad._cli.engine_verbs import _OWN_PAGE, parser_for
+
+    parser = parser_for("snapshot", prog, document_type="gsl")
+    source = next(action for action in parser._actions if action.dest == "document")  # noqa: SLF001
+    source.help = "the .gsl file, its checked mesh drawn" + _OWN_PAGE + "; with --job, drawn in place of every job's input"
+    parser.add_argument("--define", action="append", default=[], metavar="NAME=NUMBER",
+                        help="a value for one of the model's top-level names, as name=number (r=6.5); repeat it for "
+                             "several")
+    parser.add_argument("--depth", type=int, metavar="N",
+                        help="the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about "
+                             "four times as long")
+    return parser
+
+
+def _raised(error: BaseException) -> Any:
+    raise error
+
+
+def _gsl_snapshot(argv: list[str], prog: str) -> int:
+    """``cad snapshot part.gsl OUT.png``: the model's checked mesh (its export's, as a GLB named for the model, in a
+    folder of its own) drawn by the engine's verb as a GLB's still is; a mesh that does not pass is drawn nowhere, its
+    findings said as ``cad inspect`` says them."""
+    import tempfile
+
+    from cad._cli.engine_verbs import VERBS, answered
+    from cad._cli.from_function import emit
+
+    args = _typed(_gsl_snapshot_parser(prog), "gsl", "snapshot", "document").parse_args(argv)
+    keywords = {"define": tuple(args.define), "depth": args.depth}
+    del args.define, args.depth
+    if args.document is None:
+        return _failed(bool(args.json), prog, "a GSL model's still is of its own mesh: name the .gsl to draw (with "
+                                              "--job, it is drawn in place of every job's input)", "invalid_argument")
+    model = Path(args.document).expanduser().resolve()
+    with tempfile.TemporaryDirectory(prefix="cad-gsl-") as folder:
+        try:
+            result = _omega_result("export", [model, Path(folder) / f"{model.stem}.glb"], keywords, prog)
+        except Exception as error:  # noqa: BLE001 - said as the command says any failure (``emit``)
+            return emit(lambda: _raised(error), prog=prog, as_json=bool(args.json), verbose=False)
+        if not result.ok:
+            return emit(lambda: result, prog=prog, as_json=bool(args.json), verbose=False)
+        args.document = str(Path(folder) / f"{model.stem}.glb")
+        return answered(VERBS["snapshot"][2], args, prog)
+
+
 #: The KiCad files' exports, as ``cad export`` runs them.
 kicad_export = {"kicad_pcb": _kicad_export("kicad_pcb"), "kicad_sch": _kicad_export("kicad_sch")}
 
@@ -849,6 +972,9 @@ kicad_export = {"kicad_pcb": _kicad_export("kicad_pcb"), "kicad_sch": _kicad_exp
 _OWN: dict[tuple[str, str], Callable[[list[str], str], int]] = {
     ("kicad_pcb", "export"): kicad_export["kicad_pcb"],
     ("kicad_sch", "export"): kicad_export["kicad_sch"],
+    ("gsl", "validate"): _omega("validate"),
+    ("gsl", "export"): _omega("export"),
+    ("gsl", "snapshot"): _gsl_snapshot,
 }
 
 
@@ -887,6 +1013,8 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
         return linked_source(_board_parser(prog, operation))
     if document_type == "kicad_sch":
         return linked_source(_schematic_parser(prog, operation))
+    if document_type == "gsl":
+        return _gsl_snapshot_parser(prog) if operation == "snapshot" else _gsl_parser(operation, prog)
     if operation in _ENGINE_SOURCES:
         from cad._cli.engine_verbs import parser_for
 

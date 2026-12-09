@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Search, X } from "lucide-react";
 
-import { Dialog, DialogClose as DialogCloseButton, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@cad/ui/primitives/dialog";
+import { Dialog, DialogClose as DialogCloseButton, DialogContent, DialogDescription, DialogTitle } from "@cad/ui/primitives/dialog";
 import { useI18n } from "@cad/ui/i18n";
 import { cn } from "@cad/ui/utils";
 import { Button } from "../../primitives/button.jsx";
@@ -13,7 +13,7 @@ import { ValueDropdown } from "../../primitives/value-dropdown.jsx";
 
 import { useViewerMobile } from "../responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
-import { useFollow, useOutwardLinks } from "./NavbarLinks.jsx";
+import { useFollow } from "./NavbarLinks.jsx";
 import { searchSettings, settingsSections } from "./settingsSections.js";
 
 // The card: 85% of the window each way, at most 60rem by 44rem, centred over the page dimmed (the dialog's own
@@ -27,37 +27,32 @@ const SECTION_CLASS = "flex min-h-[calc(var(--cad-control)+4px)] w-full shrink-0
   + "hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-ring/45 aria-selected:bg-accent [&_svg]:size-glyph-sm [&_svg]:shrink-0 [&_svg]:text-muted-foreground";
 
 /**
- * Settings: the person's own settings, the same in every file and every view, as one large dialog
- * (`docs/viewer-ux.md`, "Settings"). `trigger` opens it (the cog in the panel's foot, or the navbar's logo where the host
- * has no home) and has the focus back when it closes. Its header is the title and its X; at its left a search, then
- * the sections (`settingsSections.js`), a hairline between their groups, the one shown on a soft fill; at its right
- * the section's name and its rows, each a label, one muted sentence and one control. A change is made, and kept, as
- * it is made: there is no OK, Apply or Cancel. The search narrows every section's rows by their words to those that
- * hold it, each under its section's name; Enter in it takes the first row's control, and Escape there empties it
- * before it closes the dialog. The sections' list is one Tab stop, its keys ↑ and ↓ (← and → on a phone's row), Home
- * and End, a section shown as it is reached.
+ * Settings: the person's own settings, as one large dialog (`docs/viewer-ux.md`, "Settings"), opened by the navbar's
+ * cog (`SettingsButton.jsx`), which hands it `open` and `onOpenChange` and gets the focus back (`returnFocus`) as it
+ * closes. Its header is the title and its X; at its left a search, then the sections (`settingsSections.js`), a hairline
+ * between their groups, the one shown on a soft fill; at its right the section's name and its rows, each a label, one
+ * muted sentence and one control. A change is made, and kept, as it is made: there is no OK, Apply or Cancel. The
+ * search narrows every section's rows by their words to those that hold it, each under its section's name; Enter in it
+ * takes the first row's control, and Escape there empties it before it closes the dialog. The sections' list is one
+ * Tab stop, its keys ↑ and ↓ (← and → on a phone's row), Home and End, a section shown as it is reached.
  *
- * @param {{ trigger: import("react").ReactElement, outward?: boolean, links?: import("../../host/types.js").ViewerLinks,
- *   appSettings?: readonly import("../types.js").AppSetting[], colorScheme?: import("../types.js").ColorSchemeSetting,
- *   language?: import("../types.js").LanguageSetting, display?: object | null, platform?: string }} props
- *   `outward`: the links out (Send feedback, GitHub, Discord) are About's rows too, where nothing beside the trigger
- *   draws them (a host with no home).
+ * @param {{ open: boolean, onOpenChange(open: boolean): void, returnFocus?: import("react").RefObject<HTMLElement | null>,
+ *   links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[],
+ *   colorScheme?: import("../types.js").ColorSchemeSetting, language?: import("../types.js").LanguageSetting,
+ *   display?: object | null, community?: import("../../host/types.js").ViewerHost["community"] }} props
  */
-export function SettingsDialog({ trigger, outward = false, ...menu }) {
-  const [open, setOpen] = useState(false);
-  return <Dialog open={open} onOpenChange={setOpen}>
-    <DialogTrigger asChild>{trigger}</DialogTrigger>
-    {open ? <SettingsCard menu={menu} outward={outward} /> : null}
+export function SettingsDialog({ open, onOpenChange, returnFocus = null, ...menu }) {
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    {open ? <SettingsCard menu={menu} returnFocus={returnFocus} /> : null}
   </Dialog>;
 }
 
-function SettingsCard({ menu, outward }) {
+function SettingsCard({ menu, returnFocus }) {
   const { t } = useI18n();
   const mobile = useViewerMobile();
   const usage = useControlUsage();
-  const out = useOutwardLinks(menu.links, menu.platform);
   const follow = useFollow(menu.links);
-  const groups = useMemo(() => settingsSections(menu, { t, outward, out, follow, used: name => usage.used(name) }), [menu, t, outward, out, follow, usage]);
+  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name) }), [menu, t, follow, usage]);
   const sections = groups.flat();
   const [chosen, setChosen] = useState(sections[0]?.id ?? null);
   const [query, setQuery] = useState("");
@@ -95,6 +90,8 @@ function SettingsCard({ menu, outward }) {
       event.preventDefault();
       if (mobile) paneRef.current?.closest("[role=dialog]")?.focus(); else searchRef.current?.focus();
     }}
+    // It gives the focus back to what opened it (the cog), as a menu does.
+    onCloseAutoFocus={event => { if (!returnFocus?.current) return; event.preventDefault(); returnFocus.current.focus({ preventScroll: true }); }}
     onEscapeKeyDown={event => { if (searching && document.activeElement === searchRef.current) { event.preventDefault(); setQuery(""); } }}>
     <div className="flex h-[calc(var(--cad-control)+20px)] shrink-0 items-center justify-between gap-2 border-b border-border pr-2.5 pl-4">
       <DialogTitle className="text-heading font-semibold">{t("menu.settings")}</DialogTitle>
@@ -138,7 +135,7 @@ function SettingsCard({ menu, outward }) {
   </DialogContent>;
 }
 
-/** The header's X: the small icon button, closing the dialog as Escape does. */
+/** The header's X: the icon button, closing the dialog as Escape does. */
 function DialogClose({ label }) {
   return <DialogCloseButton aria-label={label} className="grid size-control place-items-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45" data-settings-close="">
     <X className="size-glyph" aria-hidden="true" />

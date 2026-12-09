@@ -7,7 +7,8 @@
 // Its files' bytes go through the page's one memory of them (`fileCache.js`), by the document's id, the file's name
 // and its version, with the host's store behind it where it gives one. It changes, and says so, through the host's
 // events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions and the
-// engine going away and coming back. Nothing here parses an address: every one is made here, from an id or a path.
+// engine going away and coming back. A GSL model's field is the engine's too: compiled by gsl, read by its own route
+// (`field`). Nothing here parses an address: every one is made here, from an id or a path.
 
 import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
@@ -28,12 +29,22 @@ function filesOf(listed) {
 /** A document that is not there (its file gone, an id nothing names). */
 export const DOCUMENT_MISSING = 'cad-file-missing';
 
+// The longest a field still compiling is waited on before it is asked again, whatever the engine says.
+const FIELD_RETRY_MAX_MS = 5000;
+
 // A guarded JSON change: the engine refuses a POST without its header (no cross-site form can send one).
 const JSON_POST = Object.freeze({ 'content-type': 'application/json', 'x-cad-viewer': '1' });
 // The longest the engine may stay silent on a document's read, as on every read the page makes.
 export const READ_TIMEOUT_MS = 10_000;
 
 const record = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
+// A wait that ends with `signal` too.
+const pause = (ms, signal) => new Promise((resolve, reject) => {
+  if (signal?.aborted) { reject(signal.reason); return; }
+  const stop = () => { clearTimeout(timer); reject(signal.reason); };
+  const timer = setTimeout(() => { signal?.removeEventListener('abort', stop); resolve(); }, ms);
+  signal?.addEventListener('abort', stop, { once: true });
+});
 const text = value => (typeof value === 'string' ? value : '');
 
 /** This page's token, which keeps its previews apart from another page's (the engine holds each page's own). */
@@ -72,8 +83,9 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
   const at = path => viewerOriginUrl(origin, path);
   const page = pageToken();
 
-  async function json(path, { signal, method = 'GET', body, operation = 'engine-document' } = {}) {
-    return requestViewerJson(at(path), { method, signal, cache: 'no-store', ...(body === undefined ? {} : { headers: JSON_POST, body: JSON.stringify(body) }) },
+  async function json(path, { signal, method = 'GET', body, headers, operation = 'engine-document' } = {}) {
+    return requestViewerJson(at(path), { method, signal, cache: 'no-store',
+      ...(body === undefined ? (headers ? { headers } : {}) : { headers: JSON_POST, body: JSON.stringify(body) }) },
       operation, { timeoutMs: method === 'GET' ? READ_TIMEOUT_MS : 0, fetch: fetchImpl });
   }
 
@@ -152,6 +164,53 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     };
   }
 
+  /**
+   * A GSL model's field (`GET /api/documents/<id>/field`): what the page marches it with, the shader library gsl writes
+   * of the model, compiled by the engine off the request and kept by the model's bytes. Bytes it has not compiled yet
+   * it answers 202 `{ state: 'compiling', retryMs }` until it has, and the field is asked again after `retryMs`.
+   * `etag`: the key of the field the page holds (a payload's `key`), which the engine answers 304 for while the model
+   * compiles to it: `{ unchanged: true }`. A model gsl does not compile is refused in gsl's words (400 `{ error, hint }`),
+   * a gsl that cannot run on this computer as such (503, `code` `gsl_unavailable`); a document gone is missing.
+   */
+  function fieldOf(id) {
+    const route = `${DOCUMENTS}/${encodeURIComponent(id)}/field`;
+    return Object.freeze({
+      async payload({ signal, etag = '' } = {}) {
+        for (;;) {
+          let answer;
+          try {
+            answer = await json(route, { signal, operation: 'compiling', headers: etag ? { 'if-none-match': `"${etag}"` } : undefined });
+          } catch (error) {
+            const failure = error?.failure;
+            if (failure?.status === 304) return { unchanged: true };
+            if (failure?.status === 404) throw missingDocument(failure.detail, '', error);
+            throw error;
+          }
+          if (answer?.state !== 'compiling') return answer;
+          await pause(Math.min(Math.max(Number(answer.retryMs) || 0, 0), FIELD_RETRY_MAX_MS), signal);
+        }
+      },
+      /** One texture the field names (`GET .../field/textures/<name>`), as its raw texels. */
+      async texture(name, { signal } = {}) {
+        const url = at(`${route}/textures/${encodeURIComponent(name)}`);
+        let response;
+        try {
+          response = await fetchImpl(url, { signal, cache: 'no-store' });
+        } catch (cause) {
+          if (signal?.aborted || cause?.name === 'AbortError') throw cause;
+          throw new ViewerRequestError({ operation: 'compiling', url, method: 'GET', kind: 'network', detail: String(cause?.message || cause) }, cause);
+        }
+        // A texture the field no longer names: the model changed since its field was read, and is read again.
+        if (response.status === 404) throw movedDocument(name);
+        if (!response.ok) {
+          throw new ViewerRequestError({ operation: 'compiling', url, method: 'GET', kind: 'http', status: response.status,
+            detail: `The field's texture ${name} could not be read (HTTP ${response.status}).` });
+        }
+        return response.arrayBuffer();
+      },
+    });
+  }
+
   /** The model at other values of its parameters, built for this page alone: a document of its own id, or none. */
   async function preview(id, values, { signal } = {}) {
     const named = record(values) ? Object.entries(values) : null;
@@ -208,6 +267,8 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
+      // A GSL model's field is compiled by gsl on the computer that holds the model: a local engine's alone.
+      ...(kind === 'gsl' && local && !isPreview ? { field: fieldOf(id) } : {}),
       // A local viewer's pieces are of this document's version: it makes what it lacks of it (`derived.of`), a
       // preview's as any other's.
       ...(derived && (kind === 'xbf' || kind === 'step' || kind === 'dxf') ? { derived: derived.of ? derived.of(id, files[0].version) : derived } : {}),

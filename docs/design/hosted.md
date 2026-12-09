@@ -1541,3 +1541,13 @@ command itself (`tests/python/packages/cad/share/test_remote_work.py`, over `rem
   owner's (the functions' code is proven in Node and by CloudFront's own test of a function, the rest on fakes).
 - An index of the documents that name each byte, which a sweep of an account of very many documents would need (each
   run reads all of an account's documents).
+- A GSL model (`.gsl`): the service keeps none. `cad push` refuses one in one line ("stays on this computer",
+  `wrong_type`), the service has no `gsl` kind, and no image or stack of its installs omega-core (`cad[omega]`), so
+  its mesh is shared as a file of its own (`cad export part.gsl part.glb`). To keep one: omega-core in the `read`
+  function's image (its Linux wheel, about 44 MB); the field a computer's viewer answers at `GET
+  /api/documents/<id>/field` and `.../field/textures/<name>` (`cad._viewer.fields`) made as a derived piece at a
+  commit (**What a page draws**), keyed as that viewer keys it and read by the same route; the files a model imports
+  (an `importMesh`'s mesh, an `importWarp`'s solved field, a package folder's `.gsl`) pushed as part of its closure,
+  found as the model's own key finds them (`cad.omega._mesh.made_of`), as a KiCad board's project files are; and
+  `cad inspect`, `cad export` and `cad snapshot` of one, its checked mesh's, as tasks (**Tasks**: the verbs' kinds,
+  each run in the `read` function where omega-core then is).

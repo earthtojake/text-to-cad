@@ -34,6 +34,7 @@ TYPES = {
     "srdf": ("inspect", "snapshot"),
     "kicad_pcb": ("export",),
     "kicad_sch": ("export",),
+    "gsl": ("export", "inspect", "snapshot"),
 }
 COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "list", "delete", "server", "mcp", "build", "run",
             "requirement", "doctor", "cache", "setup", "telemetry", "update", "plugin", "status", "stop", "login",
@@ -199,12 +200,12 @@ class TheCommandTable(unittest.TestCase):
                                           **state})
         code, _, err = _run(["inspect", "robot.txt"])
         self.assertEqual((code, err), (2, "cad inspect: robot.txt is not a file cad inspect takes: it takes a file "
-                                          "(.xbf, .step, .stp, .glb, .dxf, .urdf or .srdf) or a link\n"))
+                                          "(.xbf, .step, .stp, .glb, .dxf, .urdf, .srdf or .gsl) or a link\n"))
         # An .xml is no document type: a MuJoCo model's file, which its integration's command takes.
         code, _, err = _run(["inspect", "robot.xml"])
         self.assertEqual((code, err), (2, "cad inspect: robot.xml is not a file cad inspect takes: it takes a file "
-                                          "(.xbf, .step, .stp, .glb, .dxf, .urdf or .srdf) or a link (cad mujoco check takes "
-                                          ".xml and .mjcf)\n"))
+                                          "(.xbf, .step, .stp, .glb, .dxf, .urdf, .srdf or .gsl) or a link (cad mujoco "
+                                          "check takes .xml and .mjcf)\n"))
 
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
         """A folder or a file named with a '#' (project#1) is the file whole, as ``cad._engine.addresses.parts``
@@ -262,7 +263,7 @@ class TheCommandTable(unittest.TestCase):
         self.assertEqual(("step", "solve", None), resolve("fea", ["arm.STP"]))
         code, _, err = _run(["inspect", "arm"])
         self.assertEqual((code, err), (2, "cad inspect: arm is not a file cad inspect takes: it takes a file (.xbf, "
-                                          ".step, .stp, .glb, .dxf, .urdf or .srdf) or a link\n"))
+                                          ".step, .stp, .glb, .dxf, .urdf, .srdf or .gsl) or a link\n"))
         code, _, err = _run(["mujoco", "check", "arm.xbf"])
         self.assertEqual((code, err), (2, "cad mujoco check: arm.xbf is a xbf, not a file cad mujoco check takes (.xml "
                                           "or .mjcf): cad dfm takes it\n"))
@@ -516,6 +517,102 @@ class MujocoCheck(unittest.TestCase):
         self.assertEqual([("/env/mujoco/python", "mujoco", "check", [str(self.model.resolve())], {"strict": True})], calls)
 
 
+
+
+class GslModels(unittest.TestCase):
+    """A GSL model (``.gsl``) through the verbs: ``cad inspect`` meshes it and checks the mesh against its field,
+    ``cad export`` writes that mesh, ``cad snapshot`` draws it, each the omega integration's gsl, run here or in the
+    environment of ``cad[omega]`` (``cad._cli.document_types``). What they find is the omega suites'
+    (``test_omega.py``, ``test_omega_mesh.py``); here, what each takes, where it runs, and the spellings before the
+    verbs, which answer in one line."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.model = Path(folder.name) / "ball.gsl"
+        self.model.write_text("@scene(24)\n@range(2.0, 10.0)\nr = 8.0;\nreturn sphere(r);\n", encoding="utf-8")
+
+    def test_each_verb_s_usage_and_options_are_a_gsl_model_s(self) -> None:
+        for verb, usage, options in (
+                ("inspect", "cad inspect MODEL.gsl [--mesh STL] [--define NAME=NUMBER]... [--depth N] [--strict] [--json]",
+                 ("--mesh", "--define", "--depth", "--strict")),
+                ("export", "cad export MODEL.gsl OUT.glb|.stl|.3mf [--define NAME=NUMBER]... [--depth N] [--strict] "
+                           "[--json]", ("--define", "--depth", "--strict")),
+                ("snapshot", "cad snapshot MODEL.gsl OUT.png [--define NAME=NUMBER]... [--depth N] [options]",
+                 ("--define", "--depth", "--display", "--camera"))):
+            with self.subTest(verb=verb):
+                code, said, _ = _run([verb, "--help"])
+                self.assertEqual(code, 0)
+                self.assertIn(usage, " ".join(said.split()))
+                code, said, _ = _run([verb, str(self.model), "--help"])
+                self.assertEqual(code, 0)
+                for option in options:
+                    self.assertIn(option, said)
+        self.assertNotIn("--mesh", _run(["inspect", "part.stl", "--help"])[1])
+
+    def test_without_omega_here_inspect_runs_in_its_environment(self) -> None:
+        from unittest import mock
+
+        from cad._envs import integration_env
+
+        calls: list[tuple] = []
+
+        def call(python, name, operation, args, kwargs):
+            calls.append((python, name, operation, args, kwargs))
+            return {"ok": True, "path": args[0], "summary": f"OK {args[0]}: 4 triangles", "findings": [],
+                    "measurements": {"triangles": 4}}
+
+        with mock.patch.object(integration_env, "carries", lambda name: False), \
+                mock.patch.object(integration_env, "environment", lambda name, told: f"/env/{name}/python"), \
+                mock.patch.object(integration_env, "call", call):
+            code, said, _ = _run(["inspect", str(self.model), "--define", "r=6", "--depth", "6", "--json"])
+        self.assertEqual(code, 0, said)
+        self.assertEqual(json.loads(said)["measurements"], {"triangles": 4})
+        [(python, name, operation, args, kwargs)] = calls
+        self.assertEqual((python, name, operation, args), ("/env/omega/python", "gsl", "validate",
+                                                           [str(self.model.resolve())]))
+        self.assertEqual((list(kwargs["define"]), kwargs["depth"]), (["r=6"], 6))
+
+    def test_an_export_names_the_formats_it_writes_and_meshes_nothing_for_another(self) -> None:
+        from unittest import mock
+
+        from cad._envs import integration_env
+        from cad.omega import _mesh
+
+        out = self.model.with_suffix(".obj")
+        with mock.patch.object(integration_env, "carries", lambda name: True), \
+                mock.patch.object(_mesh, "mesh", side_effect=AssertionError("meshed")):
+            code, said, _ = _run(["export", str(self.model), str(out), "--json"])
+        self.assertEqual(code, 1, said)
+        self.assertIn(".glb, .stl, .3mf", json.dumps(json.loads(said)))
+        self.assertFalse(out.exists())
+
+    def test_the_spellings_before_the_verbs_answer_in_one_line_and_run_nothing(self) -> None:
+        for argv, now in ((["gsl", "validate", "ball.gsl"], "'cad gsl validate' is 'cad inspect FILE' now; "
+                                                             "'cad inspect --help' says its options"),
+                          (["gsl", "export", "ball.gsl", "ball.stl"], "'cad gsl export' is 'cad export SRC DST' now; "
+                                                                     "'cad export --help' says its options"),
+                          (["gsl", "snapshot", "ball.gsl", "ball.png"], "'cad gsl snapshot' is 'cad snapshot FILE "
+                                                                       "OUT.png' now; 'cad snapshot --help' says its "
+                                                                       "options")):
+            with self.subTest(argv=argv):
+                self.assertEqual(_run(argv), (2, "", f"cad: {now}\n"))
+                code, out, err = _run([*argv, "--json"])
+                self.assertEqual((code, json.loads(out), err), (2, {"ok": False, "error": now, "reason": "usage"}, ""))
+
+    def test_the_library_answers_the_former_names_in_one_line_and_imports_no_omega_core(self) -> None:
+        import subprocess
+        import sys
+
+        script = ("import sys, cad, cad.gsl\n"
+                  "try:\n    cad.gsl.validate\nexcept ImportError as error:\n    print(error)\n"
+                  "print(sorted(name for name in ('omega_core', 'cad.omega._mesh') if name in sys.modules))\n")
+        done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        said, loaded = done.stdout.strip().splitlines()
+        self.assertIn("cad.gsl.validate", said)
+        self.assertNotIn("\n", said)
+        self.assertEqual(loaded, "[]")
 
 
 class KicadChecks(unittest.TestCase):

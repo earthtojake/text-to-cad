@@ -56,6 +56,8 @@ export default {
   "board.text.side": "Yüz",
   "board.text.top": "Üst",
   "board.text.bottom": "Alt",
+  "board.text.top_side": "Üst yüz",
+  "board.text.bottom_side": "Alt yüz",
   "board.text.view_from_bottom": "Alttan görünüm",
   "board.text.number": "Numara",
   "board.text.pin": "Pim",
@@ -243,7 +245,7 @@ export default {
 
   // The navbar over every file.
   "navbar.viewer": "Görüntüleyici",
-  "navbar.menu": "Menü",
+  "navbar.home": "Ana sayfa",
   "navbar.back": "Geri",
   "navbar.forward": "İleri",
   "navbar.fileActions": "Dosya işlemleri",
@@ -263,7 +265,7 @@ export default {
   "file.kicadSchematicTooNew": "{app} bu şemayı açamıyor: şema daha yeni bir KiCad ile kaydedilmiş.",
   "file.defaultApp": "Varsayılan uygulama",
 
-  // Settings, from the panel's cog or the navbar's logo.
+  // Settings' rows (`file-viewer/navigation/settingsSections.js`).
   "menu.theme": "Tema",
   "menu.language": "Dil",
   "menu.languageAutomatic": "Otomatik ({language})",
@@ -287,15 +289,21 @@ export default {
   "settings.version": "Sürüm",
   "settings.releaseNotes": "Sürüm notları",
   "settings.open": "Aç",
-  "settings.feedbackInfo": "Bir sorunu bildirin ya da bir değişiklik önerin.",
-  "settings.githubInfo": "Kaynak kodu ve sorun kayıtları.",
-  "settings.discordInfo": "text-to-cad kullanan diğer kişilerle konuşun.",
+  "settings.feedbackInfo": "Bir sorunu bildirin ya da bir şey isteyin; GitHub'da yeni bir konu olarak.",
+  "settings.githubInfo": "text-to-cad'in kaynak kodu, konuları ve sürümleri.",
   "settings.close": "Ayarları kapat",
   "settings.sections": "Bölümler",
   "settings.search": "Ayarlarda ara",
   "settings.results": "Arama sonuçları",
   "settings.noResults": "“{query}” ile eşleşen ayar yok.",
   "settings.description": "Ayarlarınız her dosyada ve görünümde aynıdır. Bir değişiklik, yaptığınız anda kaydedilir.",
+
+  "settings.community": "Topluluk",
+  "settings.showDonate": "Bağış düğmesini göster",
+  "settings.showDonateInfo": "Geniş görünümlerin gezinme çubuğunda text-to-cad'i Ko-fi'de desteklemek için bir düğme.",
+  "settings.showDiscord": "Discord düğmesini göster",
+  "settings.showDiscordInfo": "Geniş görünümlerin gezinme çubuğunda text-to-cad Discord'una katılmak için bir düğme.",
+  "community.donate": "Bağış yap",
 
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetri",
@@ -387,6 +395,7 @@ export default {
   "home.parentFoldersAria": "Üst klasörler",
   "home.emptyTitle": "Henüz burada bir şey yok",
   "home.emptyBody": "Bir dosya ya da klasör içe aktarın ya da ajanınızdan bir model oluşturmasını isteyin.",
+  // The home: the library of models opened before.
   "home.searchAria": "Modellerde arama",
   "home.searchPlaceholder": "Ara",
   "home.layout": "Düzen",
@@ -430,8 +439,8 @@ export default {
   "whatsNew.0.11.boards.body": "KiCad ile baskı devre kartı tasarlayın: “Dokuz tuşlu bir macropad PCB tasarla.”",
   "whatsNew.0.11.blender.title": "Blender desteği.",
   "whatsNew.0.11.blender.body": "Modellerinizin görsellerini ve videolarını oluşturun: “Bu parçanın bir tabla videosunu oluştur.”",
-  "whatsNew.0.11.mujoco.title": "MuJoCo desteği.",
-  "whatsNew.0.11.mujoco.body": "CAD'inizden kurulu bir robotu simüle edin: “Bu robot kolunu MuJoCo için dışa aktar.”",
+  "whatsNew.0.11.gsl.title": "GSL modelleri.",
+  "whatsNew.0.11.gsl.body": "GSL modelini açıp boyutlarını kaydırıcılarla ayarlayabilirsiniz. “Gövde kalınlığı ayarlanabilen bir vazoyu GSL ile tasarla.”",
 
   // The alert card over the viewport.
   "alert.undisplayable": "Model görüntülenemedi",
@@ -473,13 +482,24 @@ export default {
   "progress.snapshot.write": "Resim yazılıyor",
   "progress.inspect-measure.measure": "Parçalar ölçülüyor",
 
-  // Display: its tile and menu, the modes (`DisplayModeOptions.js`, by value) and the Grid switch.
-  "display.label": "Görünüm",
+  // How the picture is drawn: the display column's Style menu, the modes (`DisplayModeOptions.js`, by value), and Settings' rows.
   "display.showGrid": "Izgarayı göster",
   "animation.tab": "Animasyon",
   "animation.motionTab": "Hareket",
+  "gsl.detail": "Ayrıntı",
+  "gsl.detail.full": "Tam",
+  "gsl.detail.balanced": "Dengeli",
+  "gsl.detail.fast": "Hızlı",
+  "gsl.device.title": "Bu cihaz bu GSL modelini çizemiyor",
+  "gsl.device.summary": "Çizilemiyor",
+  "gsl.device.lost": "Grafik birimi, modelin gölgelendiricisini çalıştırırken WebGL bağlamını yitirdi.",
+  "gsl.device.unavailable": "Grafik biriminde, modelin gölgelendiricisini çalıştıracak çalışır bir WebGL bağlamı yok.",
+  "gsl.device.shader": "Grafik birimi modelin gölgelendiricisini derleyemedi.",
+  "gsl.device.unsupported": "Grafik biriminin sınırları, modelin gölgelendiricisinin gerektirdiğinin altında.",
+  "gsl.device.recovery": "Modelin kendisinde sorun yok: bir masaüstü tarayıcıda açın ya da `cad snapshot FILE.gsl OUT.png` veya `cad export FILE.gsl OUT.glb` kullanın.",
   "animation.clip": "Animasyon",
   "animation.sequence": "Sıra",
+  "animation.time": "Zaman",
   "animation.reset": "Sıfırla",
   "display.navigation": "Gezinme",
   "display.navigation.axes": "Eksen topları",
@@ -487,7 +507,6 @@ export default {
   "display.background.light": "Açık",
   "display.background.dark": "Koyu",
   "display.style": "Biçem",
-  "display.close": "Görünüm ayarlarını kapat",
   "settings.reset": "Sıfırla",
   "mode.solid": "Katı",
   "mode.shaded": "Gölgeli",
@@ -496,7 +515,7 @@ export default {
   "mode.hidden-line": "Gizli çizgi",
   "mode.wireframe": "Tel kafes",
 
-  // Projection, a menu of its own beside Display.
+  // Projection, the display column's toggle.
   "projection.label": "İzdüşüm",
   "projection.orthographic": "Ortografik",
   "projection.perspective": "Perspektif",

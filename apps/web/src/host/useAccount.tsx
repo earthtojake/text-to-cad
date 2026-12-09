@@ -10,7 +10,7 @@ import type { WebClipboard } from './clipboard';
 
 /**
  * What the page shows of the account it is signed in to, on a service whose documents are one's
- * (`capabilities.account`; nothing on a computer's): the account in the panel's foot (`account`: null until it is
+ * (`capabilities.account`; nothing on a computer's): the account in the navbar (`account`: null until it is
  * read, and for a visitor, signed in to no one), and the home as the account's (`library`): its empty home the guide
  * to connecting an agent, and a document's own items where its row says it is an account's (it carries `shared`):
  * its share made and its link copied, its link copied, its share stopped, and the document deleted, each change asked

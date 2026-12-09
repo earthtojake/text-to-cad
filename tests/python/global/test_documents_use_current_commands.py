@@ -55,7 +55,8 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     # ...and the module 0.11 ran a command as, which answers with that table's line: its test.
     "tests/python/packages/cad/compat/test_forwarders.py": frozenset({"cad xbf export", "cad step snapshot"}),
     "tests/python/packages/cad/cli/test_cli_commands.py": frozenset({"cad orcaslicer", "cad kicad_pcb snapshot",
-                                                                         "cad kicad_sch inspect"}),
+                                                                         "cad kicad_sch inspect", "cad gsl validate",
+                                                                         "cad gsl export", "cad gsl snapshot"}),
     "tests/python/packages/cad/viewer/test_engine_port.py": frozenset({"cad server"}),
     "tests/python/packages/cad/viewer/test_viewer_service.py": frozenset({"cad server"}),
     "packages/cad/src/cad/_cli/server.py": frozenset({"cad server"}),
@@ -69,7 +70,8 @@ ALLOWED: dict[str, frozenset[str] | None] = {
         {"cad xbf export", "cad <type> <operation>", "cad model <operation>", "cad orcaslicer"}),
     "docs/design/cli.md": frozenset(
         {"cad xbf export", "cad model ...", "cad step solve", "cad urdf validate", "cad kicad_pcb drc",
-         "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad orcaslicer"}),
+         "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad orcaslicer",
+         "cad gsl validate"}),
     "docs/design/document-types-and-integrations.md": frozenset({"cad <type> <operation>", "cad model ..."}),
     # This test's own examples.
     "tests/python/global/test_documents_use_current_commands.py": None,

@@ -173,7 +173,7 @@ export interface AppSetting {
   onCheckedChange: (checked: boolean) => void;
 }
 /**
- * The person's colour scheme: System, Light or Dark, Settings' Theme. The host keeps
+ * The person's colour scheme: System, Light or Dark, Settings' Theme (the navbar's cog, over every file). The host keeps
  * it and resolves System (the web against the OS, the CAD app against its host's theme).
  */
 export interface ColorSchemeSetting {
@@ -274,13 +274,13 @@ export interface FileViewerProps {
   renderers: readonly RendererRegistration[];
   state: FileViewerState;
   onStateChange: (next: FileViewerState) => void;
-  /** The person's colour scheme, Appearance's Theme in Settings (Settings' cog, in the sidebar's foot; the navbar's logo where the host has no home). */
+  /** The person's colour scheme: Settings' Theme, opened by the navbar's cog over every file. */
   colorScheme?: ColorSchemeSetting;
-  /** The person's language, Settings' Language (Automatic, or one they chose). */
+  /** The person's language: Settings' Language, by the navbar's cog over every file (Automatic, or one they chose). */
   language?: LanguageSetting;
   /**
-   * The person's on/off settings, rows of Settings, which the cog in the sidebar's foot opens (`PanelFoot.jsx`, where
-   * the host's links, `host.links`, are icons), or, where the host has no home, the navbar's logo.
+   * The person's on/off settings: rows of Settings' Privacy or Updates, each by its `section` (the navbar's cog, over
+   * every file), a switch each.
    */
   appSettings?: readonly AppSetting[];
   /** The view's own history, where the host keeps one: Back and Forward after the navbar's logo, over a file and on the home. */
@@ -319,8 +319,8 @@ export interface FileViewerProps {
   presentation?: {
     /**
      * The host's home, shown with no file: a page of its own under the navbar, which has there the logo, its sidebar's
-     * toggle (which the home says, `panelToggles.js`), Back and Forward and the host's actions. The host's links
-     * and Settings are the panel's foot's (`PanelFoot.jsx`), which the home's sidebar ends in.
+     * toggle (which the home says, `panelToggles.js`), Back and Forward, Donate, Discord, the account and Settings, and the
+     * host's actions, as over a file.
      */
     home?: ReactNode;
     loading?: ReactNode;

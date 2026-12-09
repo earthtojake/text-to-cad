@@ -66,7 +66,7 @@ test('the starting view is the app\'s frame before the server answers', async ()
     assert.deepEqual(page.fetched, []);
   } finally { await page.unmount(); }
   // The home's address: the home's navbar with its logo first, the link home it will be, then its sidebar's toggle; the
-  // sidebar's stand-in (the panel's surface, placeholder rows where its places will be, Settings at its foot), and
+  // sidebar's stand-in (the panel's surface, placeholder rows where its places will be; Settings is the navbar's cog), and
   // the indicator on the page's background beside it.
   const home = await starting('http://cad.local/');
   try {
@@ -75,7 +75,8 @@ test('the starting view is the app\'s frame before the server answers', async ()
     assert.deepEqual([lead[0].tagName, lead[0].getAttribute('href'), lead[0].classList.contains('cad-navbar-logo')], ['A', '/', true]);
     const sidebar = home.document.querySelector('[data-starting-home] aside[data-library-sidebar]');
     assert.deepEqual([sidebar.hidden, sidebar.style.width, Boolean(sidebar.querySelector('[data-tree-rows-loading]')), sidebar.querySelectorAll('[data-place]').length,
-      Boolean(sidebar.querySelector('[data-app-foot] [data-app-settings]'))], [false, '216px', true, 0, true]);
+      sidebar.querySelector('[data-app-foot], [data-app-settings]'), Boolean(home.document.querySelector('[data-starting-view] header[data-viewer-navbar] [data-navbar-settings]'))],
+    [false, '216px', true, 0, null, true]);
     assert.ok(home.document.querySelector('[data-starting-home] [data-loading-step]'));
     assert.equal(home.document.querySelector('aside[data-panel-loading]'), null);
     assert.deepEqual(home.fetched, []);

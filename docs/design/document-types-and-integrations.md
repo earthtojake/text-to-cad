@@ -238,6 +238,26 @@ in the environment of `cad[mujoco]` at the installation's release, made once by 
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
 
+**A GSL model.** A `.gsl` is a document type (`gsl`, its view `field`) though it is text an agent writes, and its
+operations are the `omega` integration's: omega-core's `gsl` (`cad.omega`: its `Probe`, `gsl` 0.2.0 or the one
+`CAD_GSL` names; `cad run gsl ...` runs it as it is, `cad.omega._command`). `cad inspect`, `cad export` and `cad
+snapshot` of one run its `validate`, `export` and `snapshot` (`cad.gsl._check`, found by `verbs.operation`): the
+model meshed by gsl's `eval` over its `@scene` box at the values and depth given (`--define NAME=NUMBER`, `--depth
+N`), the mesh judged against the field (`cad.omega._check`: closed, manifold, outward, inside the box, its volume
+within the bracket omega's evaluator proves) and kept by the model's bytes, the files it imports, the values, the
+depth and the `gsl` (`cad.omega._mesh`, under `<cache>/omega/`), so the export and the still of a model that passed
+mesh nothing again. An export writes the GLB gsl made (a node a body, named for its return) or the engine's
+conversion of it to an STL or a 3MF (`cad._engine.api.export`); a still is the engine's snapshot of that GLB, named
+for the model; `inspect --mesh STL` judges a mesh given instead. The command runs them in its own process where that
+holds omega-core (`integration_env.carries("omega")`), else in the environment of `cad[omega]` at the installation's
+release, made once by the command (the omega-core wheel, about 44 MB, macOS and Linux alone), whose runner meshes
+and judges; an STL or a 3MF is converted, and a still drawn, back in the command's process
+(`cad._cli.document_types`). `cad.gsl` gives none of them a public name: 0.11.24's `cad.gsl.validate`, `export` and
+`snapshot` raise `ImportError` in one line naming the command, and neither `import cad` nor `import cad.gsl` imports
+omega-core. The viewer draws a model from its field (`GET /api/documents/<id>/field`, **Wire format**), the shader
+library gsl writes of it in a process of its own (`cad._viewer.fields`); the hosted service keeps none (**Hosted**,
+Not built yet).
+
 **A part's convex hulls.** `cad.mujoco.decompose(spec, part, max_hulls=16, threshold=None)` replaces a part's
 collision in a MuJoCo function's spec with the convex hulls CoACD cuts its mesh into, the `coacd` integration's
 (`cad.coacd._decomposer`), while its visual stays the part whole. It hands the mesh, with its options, to `hulls.py`,

@@ -156,6 +156,29 @@ export interface CadDocument {
    * this document's version (`makes`). A kernel document or a drawing whose backend has none is not read in the page.
    */
   readonly derived?: CadDerivedStore;
+  /** A GSL model's field, compiled by its engine (`GET /api/documents/<id>/field`): a local engine's alone. */
+  readonly field?: CadDocumentField;
+}
+/**
+ * What a page marches a GSL model with, as its engine answers it: the shader library gsl writes of the model (`code`,
+ * its `entry` points), the uniform block its time and sliders sit in (`uniformBlock`, `blockBytes`, `uniforms`,
+ * `sliders`: each value's byte), the textures it reads (`textures`, each by its route), the bodies it returns, the
+ * region it marches and its bounds. `key` is the field's, by the model's bytes (its `etag`). The shape is
+ * `lib/render/fieldScene.js`'s to read.
+ */
+export interface CadFieldPayload {
+  schema: number;
+  key: string;
+  sliders?: { name: string; value: number; min: number; max: number; integer?: boolean; [key: string]: unknown }[];
+  textures?: { name: string; [key: string]: unknown }[];
+  [key: string]: unknown;
+}
+/** A GSL model's field (`CadDocument.field`): its payload, asked again while it compiles, and each texture it names. */
+export interface CadDocumentField {
+  /** The field; with `etag` (the key of the one held), `{ unchanged: true }` while the model compiles to that one. */
+  payload(options?: CadRequestOptions & { etag?: string }): Promise<CadFieldPayload | { unchanged: true }>;
+  /** One texture the field names, as its raw texels. */
+  texture(name: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
 }
 /**
  * A server's pieces of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, a part's whole element
@@ -361,6 +384,8 @@ export interface CadSettings {
   auto_update: { on: boolean } | null;
   /** Whether sharing (`cad push --share`) is on: null where the engine does not say (an earlier engine's). */
   share: { on: boolean } | null;
+  /** Whether the navbar shows its Donate and Discord buttons (Settings' Community), each shown unless said off: null where the engine does not say (an earlier engine's: both shown). */
+  community: { donate: boolean; discord: boolean } | null;
   whats_new: CadWhatsNew | null;
   notices: { dismissed: string[] };
 }
@@ -374,6 +399,7 @@ export interface CadSettingsChange {
   telemetry?: { share: boolean };
   auto_update?: { on: boolean };
   share?: { on: boolean };
+  community?: { donate?: boolean; discord?: boolean };
   whats_new?: { seen: readonly string[] };
   notices?: { dismissed: readonly string[] };
 }

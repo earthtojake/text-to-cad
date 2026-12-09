@@ -8,7 +8,7 @@
  * - The home is the account's, at `/home` (`HOME_PATH`: the service's own front page is at `/`).
  * - A read the service answers 401 (a session that ended, a document no longer shared) sends the browser to sign in,
  *   and back to the address it was at (`signinOnRefusal`): what decides it is the answer, not the page.
- * - The account the browser is signed in to (`GET /v1/account`), as the panel's foot shows it, with its own page
+ * - The account the browser is signed in to (`GET /v1/account`), as the navbar shows it, with its own page
  *   (`/account`) and Sign out (`POST /signout`).
  * - A document's share, from its home's row (`POST /api/documents/<id>/share`), and its deletion
  *   (`DELETE /api/documents/<id>`), each answered by the event socket as any change is.
@@ -90,7 +90,7 @@ async function refusal(response, what) {
 }
 
 /**
- * The account the browser is signed in to (`GET /v1/account`), as the panel's foot shows it (`AccountPort` but its
+ * The account the browser is signed in to (`GET /v1/account`), as the navbar shows it (`AccountPort` but its
  * Sign out): its name and email, its own page, and what it used against its limits where the service says them. Null
  * for a browser signed in to no one (a visitor of a shared document).
  * @param {{ fetch?: typeof globalThis.fetch, signal?: AbortSignal }} [options]

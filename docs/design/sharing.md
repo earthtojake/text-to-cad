@@ -27,8 +27,8 @@ FILE is turned into the file's canonical path (`ids.canonical`) before anything 
 the command runs in. A document's link is no file of this computer's and is refused, naming `cad clone` (**A link is
 on the remote**). A model's script is
 refused in one line naming the `cad build SCRIPT.py::MODEL` that writes its `.xbf` (`wrong_type`, exit 2); so are a
-folder, a file of no kind the remote keeps, and a robot description or a KiCad file, which stay on this computer
-(`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an STL, a 3MF, a GLB and a DXF (`sharing.KINDS`).
+folder, a file of no kind the remote keeps, and a robot description, a KiCad file or a GSL model, which stay on this
+computer (`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an STL, a 3MF, a GLB and a DXF (`sharing.KINDS`).
 
 Its name in the account is its path under its project (the folder its source is judged in for a model, **A model's
 source**; the files' root for any other file, **A share's files**) after the project folder's own name
@@ -101,6 +101,13 @@ left out, `changed`), in one line naming those files and the `cad build` of its 
 **A robot description** and **a KiCad board or schematic** stay on this computer: `cad push` refuses each in one line
 (`wrong_type`), and the remote keeps none. A read that lists one, which a clone may be given by whoever answers for a
 remote, is judged by the rules that follow (**Cloning**).
+
+**A GSL model** (`.gsl`) stays on this computer too: `cad push` refuses it in one line (`wrong_type`), and the remote
+has no `gsl` kind. Its field and its checked mesh are omega-core's `gsl`, which the remote does not run; its mesh is
+shared as a file of its own (`cad export part.gsl part.glb`, then `cad push part.glb`). Sharing one would need what
+[hosted.md](hosted.md)'s **Not built yet** lists: omega-core in the read function's image, the field made as a derived
+piece at a commit, and the files the model imports pushed as part of its closure, each named by the model's own key
+(`cad.omega._mesh.made_of`) as a KiCad board's are by its project.
 
 **A robot description** (a URDF, an SRDF): the file, its mesh files (each `<mesh filename>` of its visuals and
 collisions, resolved as the viewer resolves one -- a path, `package://` -- of a mesh format the viewer knows), and an

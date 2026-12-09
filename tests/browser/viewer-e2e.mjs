@@ -44,20 +44,21 @@ const root = path.resolve(args.dir || ".");
 // documents the cad engine serves -- a STEP and an engine document (.xbf) -- read through
 // the viewer and drawn by one renderer.
 const fixtures = [
-  // `tools` is the file's own tool strip; unavailable tools are hidden. A `threeD` view has the navbar's Display
-  // button, Projection in its card, and Preview beside it (a drawing has neither); `sections` are the view's panel's tabs it must
-  // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
-  { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
+  // `tools` is the file's own tool strip, the interaction tools; unavailable tools are hidden. A `threeD` view also has
+  // Style, Projection and Clip in the display column, and Preview in the navbar (a drawing has neither); `sections`
+  // are the view's panel's tabs it must have (what there is to read of the file, whatever the tool: a mesh's bodies, a
+  // drawing's layers).
+  { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw"], sections: ["Model"], threeD: true },
   // A STEP: drawn from what its reader makes of it (`kernelReadGate`), as an engine document is.
-  { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
+  { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure"], sections: ["Model"], threeD: true },
   // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does. Drawn from what
   // the viewer makes of it, as a kernel document is (`drawn`).
   { format: "dxf", file: "smoke.dxf", parts: false, drawn: true, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
-  { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
+  { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Links"], threeD: true },
   // A cad engine document: its .xbf drawn from what its reader makes of it, and picked,
   // measured and laid out as a STEP's is, with a STEP's pick menus on Select's and Measure's chevrons.
   { format: "xbf", file: "smoke.xbf", parts: true, kernel: true,
-    tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything", "Clip"], sections: ["Model"], threeD: true },
+    tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything"], sections: ["Model"], threeD: true },
 ];
 // Small enough that software WebGL and the PNG encode stay cheap on CI, large enough for the
 // layout to be the desktop one.
@@ -371,18 +372,18 @@ async function formatGate() {
         sections.map((section) => section.getAttribute("aria-label")));
       for (const label of fixture.sections) if (!tabs.includes(label)) failures.push(`${fixture.format}: missing the ${label} tab (panel: ${tabs.join(", ")})`);
       if (!fixture.sections.length && tabs.length) failures.push(`${fixture.format}: a panel on a file with nothing to read (${tabs.join(", ")})`);
-      // How the view is drawn is the navbar's, never the tool strip's: a Display button on every file that has settings
-      // of its own (its card holds Projection on a 3D view; a drawing or a schematic has none), and Preview beside it on
-      // a 3D view alone.
-      if (await page.locator("[data-cad-toolbar] :is([data-display-settings], [data-view-preview])").count()) failures.push(`${fixture.format}: view controls on the tool strip`);
-      const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-      const displays = await display.count();
-      if (displays !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${displays} Display buttons in the navbar (one on a 3D view, none on a drawing)`);
-      else if (fixture.threeD && await display.getAttribute("data-view-projection") === null) failures.push(`${fixture.format}: Display's card has no Projection`);
+      // How the view is drawn is the display column's, never the tool strip's: Style, Projection and Clip on a 3D view,
+      // nothing on a drawing; Preview in the navbar on a 3D view alone.
+      const column = page.locator("[data-view-column]");
+      const items = await column.locator("[data-view-column-item]").evaluateAll(buttons => buttons.map(button => button.dataset.viewColumnItem));
+      if (fixture.threeD ? items.slice(0, 3).join() !== "display,projection,clip" : items.length !== 0) {
+        failures.push(`${fixture.format}: unexpected display column (${items.join(", ")})`);
+      }
+      if (strip.includes("Clip") || strip.includes("Explode")) failures.push(`${fixture.format}: display effects on the tool strip`);
       const preview = await page.locator("[data-viewer-navbar] button[data-view-preview]").count();
       if (preview !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${preview} Preview buttons in the navbar`);
-      // The logo is the way home, a link to it, on every file; the links and Settings are the panel's foot's.
-      const logos = await page.locator("[data-viewer-navbar]").getByRole("link", { name: "Home", exact: true }).count();
+      // The logo is the way home, a link to it, on every file; Settings is the navbar's cog.
+      const logos = await page.locator('[data-viewer-navbar] a[data-navbar-logo="home"]').count();
       if (logos !== 1) failures.push(`${fixture.format}: ${logos} logos linking home (one on every file)`);
       const menu = await canvasMenuItems(page, canvas);
       // Every view has the menu, its framing always (`kit/shell/viewMenu.js`); a file of parts, its tree's entries too.
@@ -1059,9 +1060,9 @@ async function promptGate() {
   }
 }
 
-// Settings, opened from its cog in the panel's foot: the dialog, once it is up.
+// Settings, opened from the navbar's cog: the dialog, once it is up.
 async function openSettings(page) {
-  await page.locator("[data-app-settings]:visible").first().click();
+  await page.locator("[data-viewer-navbar] [data-navbar-settings]:visible").first().click();
   const dialog = page.getByRole("dialog", { name: "Settings" });
   await dialog.waitFor({ timeout: 10_000 });
   return dialog;
@@ -1069,7 +1070,7 @@ async function openSettings(page) {
 
 // --- navigation: the axis balls, and the person's choice of the view cube ------
 // A new person's 3D view has the axis balls in its top-right corner. A ball looks down its axis, the same ball again
-// from the other side, and the yellow centre ball, Home, brings back the opening view; Display's
+// from the other side, and the yellow centre ball, Home, brings back the opening view; Settings'
 // Navigation puts the view cube there instead, kept in the person's settings for every view after it.
 async function navigationGate() {
   const base = args.url.replace(/\/$/, "");
@@ -1120,13 +1121,8 @@ async function navigationGate() {
     await page.locator("[data-gizmo-home-hit]").click();
     await lookingFrom(opening, "Home");
 
-    // Settings' Navigation and Show grid, the person's (Appearance, opened from the panel's foot): the view cube and the
-    // grid, for this view and the next. Display's card holds the file's own alone.
-    const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-    await display.click();
-    const rows = await page.locator("[data-display-settings-card] [data-settings-row]").evaluateAll(found => found.map(row => row.getAttribute("data-settings-row")));
-    if (rows.join() !== "projection,display") failures.push(`navigation: Display's rows are ${rows.join(", ")}`);
-    await display.click();
+    // Settings' Navigation and Show grid, the person's (its Appearance, opened from the navbar's cog): the view cube
+    // and the grid, for this view and the next.
     const settingsDialog = await openSettings(page);
     const grid = settingsDialog.getByRole("switch", { name: "Show grid", exact: true });
     if (await grid.getAttribute("aria-checked") !== "true") failures.push("navigation: a new person's view does not show the grid");

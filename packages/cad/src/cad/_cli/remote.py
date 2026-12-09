@@ -67,8 +67,15 @@ VERBS = ("inspect", "snapshot", "export", "dfm")
 _HERE = {"snapshot": ("--out",), "export": ("--as",)}
 # The options the remote takes none of, since only a computer's own run does, and why. With ``_HERE``, these are the
 # ones the tools' catalogue offers locally alone; every other option is the remote's argument of its name.
+# A GSL model's own options are none of the remote's: the account keeps no GSL model (``sharing.KINDS``).
+_GSL = {"--define": "a GSL model's values, and a GSL model stays on this computer",
+        "--depth": "a GSL model's mesh, and a GSL model stays on this computer"}
 _LOCAL = {"inspect": {"--packages": "folders of this computer's", "--urdf": "a file of this computer's",
-                      "--strict": "a robot description's and a drawing's own check"},
+                      "--strict": "a robot description's and a drawing's own check",
+                      "--mesh": "a GSL model's STL of this computer's", **_GSL},
+          "snapshot": dict(_GSL),
+          "export": {"--strict": "a GSL model's own check, and a GSL model stays on this computer",
+                     "--verbose": "a GSL model's own check, and a GSL model stays on this computer", **_GSL},
           "dfm": {"--printer": "a printer's settings file of this computer's"}}
 # The options of a snapshot whose value is JSON or a file of it, read here: a path is this computer's.
 _JSON_FILES = ("job", "annotation", "measurements")

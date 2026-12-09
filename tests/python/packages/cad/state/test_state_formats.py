@@ -21,7 +21,7 @@ add_sources()
 
 from cad._engine.ids import derived_id, file_id  # noqa: E402
 from cad._telemetry import recorder as analytics
-from cad._state import background, grid, language, navigation, remote, theme
+from cad._state import background, community, grid, language, navigation, remote, theme
 from cad._update import notices
 from cad._share import sharing
 from cad._viewer import whats_new
@@ -186,6 +186,7 @@ class SettingsFormatTest(_Folders):
         background.change({"mode": "dark"})
         navigation.change({"gizmo": "cube"})
         grid.change({"show": False})
+        community.change({"discord": False})
         theme.change({"mode": "dark"})
         whats_new.change({"seen": ["0.11"]}, release="0.11")
         notices.dismiss({"dismissed": ["abc-1"]})
@@ -208,6 +209,7 @@ class SettingsFormatTest(_Folders):
         self.assertEqual(background.read(), {"mode": "dark"})
         self.assertEqual(navigation.read(), {"gizmo": "cube"})
         self.assertEqual(grid.read(), {"show": False})
+        self.assertEqual(community.read(), {"donate": True, "discord": False})
         self.assertEqual(theme.read(), {"mode": "dark"})
         self.assertEqual(whats_new.read(release="0.12")["seen"], ["0.11"])
         self.assertEqual(notices.dismissed(), {"dismissed": ["abc-1"]})

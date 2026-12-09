@@ -62,6 +62,10 @@
   /* A warning: `--warning` its icon, edge and tint (amber), `--warning-foreground` its words. */
   --warning: oklch(0.769 0.188 70.08);
   --warning-foreground: oklch(0.473 0.137 46.201);
+  /* The navbar's Discord icon until the person has opened it once (`file-viewer/navigation/CommunityButtons.jsx`):
+   * Discord's own blurple under its white glyph, in both themes. The one exception to "the brand only for state": it
+   * is another service's mark, not the chrome's (`docs/design-system.md`, "The palette"). */
+  --discord: #5865f2;
 }
 
 .dark {

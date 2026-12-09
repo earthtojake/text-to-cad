@@ -695,6 +695,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "scripts/release/distributions.sh": jobs_on("packaging"),
             # The fea skill's own suite needs the kernel.
             "skills/fea/SKILL.md": jobs_on("skills"),
+            # The implicits skill's GSL is compiled by the omega extra's gsl, installed in the skills job.
+            "skills/implicits/SKILL.md": jobs_on("skills"),
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
@@ -706,11 +708,16 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         # A fixture its own suite holds current runs that suite's jobs alone: the robot renderer's are the page's.
         robot = route("packages/ui/src/renderers/robot/__fixtures__/anything.json")
         self.assertEqual(robot["packages_tests"], route("packages/ui/src/renderers/robot/RobotRenderer.jsx")["packages_tests"])
+        # A fixture one language writes and another asserts is current runs that one test beside its own jobs.
+        field = route("packages/ui/src/renderers/field/__fixtures__/ball.gsl")
+        self.assertEqual(field["packages_tests"], f"{PACKAGES}/cad/viewer/test_field_fixtures.py")
         # The site's copies of the references run the tests that hold each to its generator.
         for copy, test in (("cli-reference", "cad/cli/test_cli_reference.py"),
                            ("library-reference", "cad/test_library_reference.py")):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")
+        implicits = route("skills/implicits/SKILL.md")
+        self.assertEqual(implicits["skills_policy"], "tests/python/global/test_omega_reference.py")
         # The floor is the release tier's alone: no change to the packages selects it.
         self.assertFalse((jobs_on("floor") & packages) - {"libcad-build"})
 

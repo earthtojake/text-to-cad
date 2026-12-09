@@ -172,6 +172,8 @@ test('the web host hands the viewer its documents, its workspace and the browser
       [{ quickEdit: true }, { controls: [{ control: 'display_xray', count: 1, seconds: 0 }] }, { touched: true }]);
     // Settings: Telemetry, the person's setting on the engine; nothing asks for it.
     assert.deepEqual(viewer().shell.appSettings.map(setting => [setting.label, setting.checked]), [['Telemetry', false]]);
+    // Settings' Community: the navbar's Donate and Discord, shown where the engine says nothing of them.
+    assert.deepEqual([viewer().shell.community.donate.value, viewer().shell.community.discord.value], [true, true]);
     assert.equal(viewer().notice, undefined);
     await act(() => viewer().shell.appSettings[0].onCheckedChange(false));
     assert.deepEqual(calls.filter(([url]) => url === '/api/settings').at(-1), ['/api/settings', 'PUT', { telemetry: { share: false } }, '1']);

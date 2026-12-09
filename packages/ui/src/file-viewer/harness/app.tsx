@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { unavailablePromptContext } from "@cad/core/prompt";
 import { FileViewer, defineFileRenderer } from "../index.js";
 import { UpdateButton, updateAlert } from "../../update/index.js";
+import { viewerLinks } from "../navigation/links.js";
 import { hostAlertSlot } from "../../cad-viewer/hostAlert.js";
 import { english } from "../../i18n/index.js";
 import { ModelLibrary } from "../../library/index.js";
@@ -20,8 +21,8 @@ const FOLDER = "/work";
 
 /**
  * A disk of text files by absolute path, the same paths in every source and each source's own
- * words in them, so a write that lands in the wrong source shows. The source states, lists and
- * searches; the renderer reads a file's text as it prepares it (`read`).
+ * words in them, so a write that lands in the wrong source shows. The source states a file; the
+ * renderer reads a file's text as it prepares it (`read`).
  */
 function memorySource(id: string) {
   const files = new Map<string, string>(["notes", "next", "slow", "an-enclosure-with-a-long-name"].map(name => [`${FOLDER}/${name}.txt`, `${id} ${name}`]));
@@ -91,8 +92,11 @@ export function App() {
   // (the spinner), as `useUpdate` does; and an update that failed, as the viewer's alert (`CadViewer`'s `alert`), on
   // screen or put away.
   const [update, setUpdate] = useState<"none" | "behind" | "working" | "restarting" | "failed" | "put away">("none");
+  // The host's links and the person's community choices (`harness.community(true)`): the navbar's Donate, Discord and
+  // Settings, as an app hands them.
+  const [community, setCommunity] = useState(false);
   Object.assign(window, { harness: { a, b, events, opened, rendererCallbacks, renders, cleanupWrites, state, open: setFile,
-    setRoot: (id: string) => { setRoot(id === "root-b" ? b : a); }, second: setSecond, picture: setPicture, project: showProject, update: setUpdate } });
+    setRoot: (id: string) => { setRoot(id === "root-b" ? b : a); }, second: setSecond, picture: setPicture, project: showProject, update: setUpdate, community: setCommunity } });
   const updateButton = update === "none" ? null : <UpdateButton
     state={{ version: "0.9.0", latest: "0.9.1", state: update === "failed" || update === "put away" ? "failed" : "idle" }}
     phase={update === "restarting" ? { phase: "restarting" } : update === "working" ? { phase: "working", done: 0, total: 3 } : { phase: "idle" }}
@@ -102,7 +106,8 @@ export function App() {
     onDismiss: () => { events.push("dismiss"); setUpdate("put away"); }, onReopen: () => { events.push("reopen"); setUpdate("failed"); },
     onRetry: () => events.push("update") }) : null;
   // A host is made once for its source, as an app makes it (FileViewer's props are compared by identity).
-  const primaryHost = useMemo(() => host(root, (path) => { opened.push(path); setFile(path); }), [root]);
+  const primaryHost = useMemo(() => ({ ...host(root, (path) => { opened.push(path); setFile(path); }),
+    ...(community ? { links: viewerLinks({ version: "0.9.0" }), community: { donate: { value: true, onChange() {} }, discord: { value: true, onChange() {} } } } : null) }), [root, community]);
   return <div style={{ width: "1000px", height: "650px" }}>
     <section data-testid="primary" style={{ height: "400px", display: "flex", flexDirection: "column" }}>
       {/* A host that shows one file at a time: a pick moves this view to the file. */}

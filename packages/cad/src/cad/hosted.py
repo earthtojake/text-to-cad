@@ -63,7 +63,7 @@ from cad._share import sharing
 from cad._mcp import catalog
 
 # The settings a page keeps, and the release notes and notices it has been shown.
-from cad._state import background, grid, language, navigation, theme
+from cad._state import background, community, grid, language, navigation, theme
 from cad._update import notices
 from cad._update.notices import _ids as dismissed_notices
 from cad._viewer import whats_new
@@ -73,7 +73,7 @@ __all__ = [
     "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_ACTIONS", "HOME_BODY_LIMIT", "HOME_LIMIT",
     "PAGE_PREFIX", "PARAMETER_STATUS", "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "TESSELLATION", "VERSION_HEADER",
     "ApiError", "Captured", "Query", "Request", "Response",
-    "background", "catalog", "content_type_for_path", "derived", "dismissed_notices", "document_page", "exporting",
+    "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page", "exporting",
     "file_kind", "files_version", "giving", "grid", "holds_words", "is_id", "language", "making", "meshed_by",
     "navigation", "notices", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
     "picture_png", "pictures", "place_revision", "request_pathname", "request_query", "seen_releases", "send_json",

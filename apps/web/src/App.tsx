@@ -63,7 +63,7 @@ export default function App({ client, workspace, history, tabStore, settings = n
   const { locale, updater } = shell;
   // The engine under the page, as its socket says it: gone, refused, back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
-  // On a service whose documents are an account's: the account in the panel's foot, the home as the account's.
+  // On a service whose documents are an account's: the account in the navbar, beside Settings, the home as the account's.
   const accounts = workspace.server.capabilities.account;
   const { account, library } = useAccount(workspace, browserClipboard);
   // There, the socket refused is a visitor's (signed in to no one, on a shared document's page): it is closed for good,

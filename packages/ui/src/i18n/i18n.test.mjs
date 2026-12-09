@@ -38,6 +38,9 @@ test("Traditional Chinese is Taiwan's own words, not Simplified Chinese converte
   assert.equal(zhCN["home.importFolderButton"], "导入文件夹");
   assert.equal(zhTW["search.otherProjects"], "其他專案");
   assert.equal(zhCN["search.otherProjects"], "其他项目");
+  assert.equal(zhTW["alert.op.readingFolder"], "讀取資料夾");
+  assert.equal(zhTW["settings.search"], "搜尋設定");
+  assert.equal(zhCN["settings.search"], "搜索设置");
 });
 
 test("normalizeLocale takes the exact locale, else the case-folded one, else nothing", () => {

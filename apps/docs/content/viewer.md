@@ -19,7 +19,9 @@ With no file it opens the home in your browser. With a file it opens that file's
 
 ## What it shows
 
-Each kind of file gets its own tools, on a strip at the top of the view. How you look at the file is the **Display** card, opened by the cube at the right end of the navbar, left of **Preview**: it slides in at the right of the view and stays open while you work (for a 3D view: projection, style, background and show grid; for a board: side, style and background), with a Reset that puts the file's own settings back. The top right of the view keeps only the camera: a 3D view's view cube, or a flat view's zoom, one "100%" menu.
+Use the top strip to **Select**, **Draw** or **Measure**, depending on the file. For a 3D model, look below the axis balls or view cube at the upper right. **Style** opens the available looks, **Projection** switches between orthographic and perspective, and **Clip** opens a slider for cutting through the model. **Explode** appears when the model has parts you can separate.
+
+On a board, the controls below the zoom percentage let you flip the **Side**, switch between **2D** and **3D**, and choose a board **Style**. In 3D you can also switch projection. On a phone, tap the navigation gizmo to orient a model or the zoom percentage to frame a board. You can also drag the model to orbit or pinch to zoom. To change the background, navigation gizmo or grid across files, open **Settings → Appearance → Model view**.
 
 - **Models, STEP and xbf**: select faces, edges and parts, measure, explode an assembly, clip it, and read its structure in the view's panel. Selection and measurement are exact because the page reads the B-rep (the solid's exact surfaces) from the file.
 - **Meshes (GLB, STL, 3MF)**: orbit and clip, and hide or isolate parts from the panel or the view's menu; an STL lists its bodies, Body 1 to Body N. A GLB or 3MF can also be measured, but only approximately, on triangles.
@@ -47,9 +49,11 @@ The bare address is the home: your projects, each with its models and files, the
 
 A project is a folder you opened as one: **Import › Folder…** on the home, **Import its folder as a project…** in a file's **⋯** menu, or `cad viewer <folder>`. Nothing is written to the folder, and **Remove from CAD** in a project's menu forgets it without touching your files. A document in a project shows the project's name before its own, which leads back to the project on the home, and the project's models and files in the **Project** tab beside the model, one click from each other.
 
+The **text-to-cad logo** at the navbar's left goes home from any file; on the home it goes back to Recents. Cmd-click or Ctrl-click it, or middle-click it, to open the home in a new tab. The **cog** at the navbar's right opens **Settings**: Appearance, Language, Privacy, Community (show or hide the navbar's **Donate** and **Discord** buttons), Updates and About, where **Send feedback** and **GitHub** are.
+
 ## Exporting from the viewer
 
-Export is in the **⋯** menu beside the file's name. It lists the formats that page can write. A model, STEP or xbf offers STEP, STL, 3MF, GLB and xbf. A GLB, STL or 3MF page converts to the other two mesh formats. A board, a schematic, a drawing and a robot have no Export there: `cad export` writes theirs.
+The file's name in the navbar is plain text. Open the **⋯** beside it and choose **Export**. It lists the formats that page can write. A model, STEP or xbf offers STEP, STL, 3MF, GLB and xbf. A GLB, STL or 3MF page converts to the other two mesh formats. A board, a schematic, a drawing and a robot have no Export there: `cad export` writes theirs.
 
 The file arrives as an ordinary browser download, so where it goes is your browser's setting. The viewer writes the model as its code built it; a posed or partial file is a different model. [Exports](repo:skills/cad/references/exports.md) covers the command-line route.
 

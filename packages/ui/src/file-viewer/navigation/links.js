@@ -1,6 +1,6 @@
 /**
- * What Settings and the panel's foot link to, in every app: the running version (its release notes), the
- * source, the community and a new issue. `@cad/ui/links` — pure, with no imports, so a
+ * What Settings and the navbar link to, in every app: the running version (its release notes), the
+ * source, the community, where to donate and a new issue. `@cad/ui/links` — pure, with no imports, so a
  * host's own build configuration and its unit tests read the same defaults the navbar draws.
  *
  * A host supplies the version it runs, and the id of its build where that is not the release's
@@ -13,6 +13,7 @@
 export const TEXT_TO_CAD_LINKS = Object.freeze({
   github: "https://github.com/earthtojake/text-to-cad",
   discord: "https://discord.gg/5FGB9DwJYU",
+  donate: "https://ko-fi.com/earthtojake",
   issues: "https://github.com/earthtojake/text-to-cad/issues/new"
 });
 
@@ -82,6 +83,18 @@ export function issueUrl(issues, { title = "", labels = [], body = "", about = {
   return address(text).length <= max ? address(text) : base;
 }
 
+/**
+ * Send feedback's address (Settings' About): a new issue on the host's tracker (`links.issues`) titled "Feedback: ",
+ * blank for the person to finish but for where it came from — the version and the platform. It carries no label: what
+ * a person says there may be a bug, a request or a question, and the project has no label for all of them. "" where
+ * the host has no tracker.
+ * @param {{ issues?: string, version?: string }} links
+ * @param {string} [platform] The host's `environment.platform`.
+ */
+export function feedbackUrl(links, platform) {
+  return issueUrl(links.issues, { title: "Feedback: ", body: "**What happened, or what would you like?**\n\n", about: { CAD: links.version, Platform: platform } });
+}
+
 /** The first `length` characters of `text`, marked as cut — never between a surrogate pair's halves. */
 function cut(text, length) {
   const code = text.charCodeAt(length - 1);
@@ -99,16 +112,17 @@ function cut(text, length) {
  * @param {string} [options.build] The id of a custom build of it; "" (the release's own build) for none.
  * @param {string} [options.github]
  * @param {string} [options.discord]
+ * @param {string} [options.donate] Where a person donates to the project (the navbar's Donate); "" offers none.
  * @param {string} [options.issues] Where a new issue is opened; "" offers none.
  * @param {string} [options.release] This version's release notes; by default its tag on `github`.
  * @param {(url: string) => Promise<void>} [options.open]
  */
 export function viewerLinks({ version, build = "", github = TEXT_TO_CAD_LINKS.github, discord = TEXT_TO_CAD_LINKS.discord,
-  issues = TEXT_TO_CAD_LINKS.issues, release, open } = {}) {
+  donate = TEXT_TO_CAD_LINKS.donate, issues = TEXT_TO_CAD_LINKS.issues, release, open } = {}) {
   const bare = releaseVersion(version);
   const custom = String(build ?? "").trim();
   return {
-    version: bare && custom ? `${bare}-dev.${custom}` : bare, github, discord, issues,
+    version: bare && custom ? `${bare}-dev.${custom}` : bare, github, discord, donate, issues,
     release: release || releaseNotesUrl(github, bare),
     ...(open ? { open } : {})
   };

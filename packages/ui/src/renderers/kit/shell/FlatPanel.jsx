@@ -9,7 +9,6 @@ import { cn } from "@cad/ui/utils";
 import { ChangedDot } from "../tools/ChangedDot.jsx";
 import { ToolStackContext } from "../tools/ToolStack.jsx";
 import { FilePanelContext, hasLegacyFilePanel, legacyFilePanel, legacyFilePanelTab, readFilePanel, withoutLegacyFilePanel } from "../../../file-viewer/filePanel.js";
-import { PanelFoot } from "../../../file-viewer/PanelFoot.jsx";
 import { PanelSurface, usePanelWidth } from "../../../file-viewer/PanelSurface.jsx";
 import { DEFAULT_PANEL_WIDTH, MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, clampPanelWidth } from "./sidebars.js";
 import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
@@ -47,10 +46,9 @@ import { PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
  *
  * Every tab stays mounted, shown or not, so a tree keeps its expansion; each keeps its own scroll.
  *
- * Under its one scroller, pinned at its bottom edge in every form (docked, peeking, a phone's page), the panel's foot
- * (`file-viewer/PanelFoot.jsx`: the host's links and Settings under a full-width rule), where the host has a home: the
- * same foot the home's sidebar ends in. A tab's own sticky actions row (`PanelActions`) stays in the scroller, directly
- * over it.
+ * It ends in its one scroller in every form (docked, peeking, a phone's page): nothing is pinned under it (Settings
+ * and the host's links are the navbar's). A tab's own sticky actions row (`PanelActions`) stays in the scroller, at its
+ * bottom edge.
  *
  * Its tabs are handed in (`tabs`, a board's and a schematic's), or are the sections drawn in it
  * (`sections`: a 3D view's `ToolPanel`s — its Model tree or Links, Position and the rest — each a tab by its
@@ -520,7 +518,7 @@ export default function FlatPanel({ mode, open, onClose, label, searchLabel, tab
     asideRef={surfaceRef} {...surfaceProps}
     width={drawnWidth} grip={page ? null : grip} gripLabel={t("flatPanel.resize")} onKeyDown={onPanelKeyDown} data-flat-panel={mode} headRule={!single}
     headRef={head} headInsets={HEAD_INSETS} headProps={{ "data-flat-panel-head": "", "data-searching": searchOpen ? "" : undefined }} scrollerRef={scroller}
-    scrollerProps={{ "data-flat-panel-scroller": "" }} foot={<PanelFoot />}
+    scrollerProps={{ "data-flat-panel-scroller": "" }}
     head={<>
     {/* The head, one row as Figma's Layers panel's, the same on a phone: the tabs (or one tab's title) across its
         width, scrolling sideways where they do not fit, and the search's icon at its right end; its rule 8px under it, a lone

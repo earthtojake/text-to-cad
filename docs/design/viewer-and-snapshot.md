@@ -298,6 +298,12 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
   Measure's dimensions over it. Every other flag is refused by name; what it holds and does not draw
   (the drawing's `skipped`: an image's picture, paper space, a 3D solid) is named in a warning,
   `not drawn: ...`, and a file the core does not read as a DXF is refused in its one line.
+- **A GSL model** (`.gsl`) is its checked mesh, never its field: the GLB `cad export` writes of it (gsl's mesh at the
+  `--define` values and the `--depth` given, judged against the field, kept by what made it: **Document types and
+  integrations**), named for the model in a folder of its own and drawn as a GLB is, with a GLB's flags
+  (`_cli/document_types.py`'s `_gsl_snapshot`). The field is what the viewer's page marches (`GET
+  /api/documents/<id>/field`, **Wire format**), a shader no still draws. A model whose mesh does not pass is drawn
+  nowhere, its findings said as `cad inspect` says them (exit 1).
 
 `SRC` may be a link too: one of this computer's viewer is drawn from the file its page shows, by that file's reader,
 and nothing is built; a document's link (`https://cad.fun/p/<id>`) is drawn on the remote, and the picture written

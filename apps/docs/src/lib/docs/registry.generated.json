@@ -41,7 +41,8 @@
     "mesh",
     "drawing",
     "robot",
-    "plot"
+    "plot",
+    "field"
   ],
   "documentTypes": [
     {
@@ -637,6 +638,50 @@
         ]
       },
       "producers": []
+    },
+    {
+      "id": "gsl",
+      "title": "GSL",
+      "summary": "an implicit (signed-distance) model in GSL, omega-core's language: a field, drawn as it is and meshed on request",
+      "extensions": [
+        ".gsl"
+      ],
+      "mime": "text/plain; charset=utf-8",
+      "view": "field",
+      "content": [
+        "field",
+        "bodies",
+        "sliders"
+      ],
+      "operations": [
+        {
+          "name": "validate",
+          "summary": "mesh it with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
+          "integration": "omega",
+          "engine": false,
+          "files": []
+        },
+        {
+          "name": "export",
+          "summary": "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate checks, written only once it has passed, and kept, so the same model and values are meshed once",
+          "integration": "omega",
+          "engine": false,
+          "files": []
+        },
+        {
+          "name": "snapshot",
+          "summary": "draw its checked mesh, as a GLB's still is drawn, into a PNG",
+          "integration": "omega",
+          "engine": false,
+          "files": []
+        }
+      ],
+      "decorator": false,
+      "held": false,
+      "reader": false,
+      "readerIntegration": null,
+      "edit": null,
+      "producers": []
     }
   ],
   "aliases": {
@@ -853,6 +898,38 @@
         "name": "ccx",
         "minimum": "2.20",
         "override": "CAD_CCX"
+      }
+    },
+    {
+      "name": "omega",
+      "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it is, and what the cad command does to a GSL model (`cad inspect`, `cad export`, `cad snapshot`) runs it",
+      "extra": "omega",
+      "process": "separate",
+      "operations": [],
+      "files": [],
+      "modules": [
+        "omega_core"
+      ],
+      "distributions": [
+        "omega-core"
+      ],
+      "commands": [
+        "gsl"
+      ],
+      "holds": "omega's gsl compiler and mesher",
+      "downloadMb": 44,
+      "alongside": [],
+      "python": null,
+      "platforms": [
+        "macOS arm64",
+        "macOS x86-64",
+        "Linux x86-64",
+        "Linux arm64"
+      ],
+      "program": {
+        "name": "gsl",
+        "minimum": "0.2.0",
+        "override": "CAD_GSL"
       }
     },
     {

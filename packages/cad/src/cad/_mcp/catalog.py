@@ -77,10 +77,14 @@ _POSITIONALS = {"document": "source", "source": "source", "target": "source", "f
 # The positionals a tool requires that its command defaults: ``cad clone``'s FOLDER is ``./<name>`` in a shell's own
 # folder, and a call has none.
 _REQUIRED = frozenset({("clone", "dst")})
-# The options a tool offers locally alone: each names a path of the computer that runs it, or a KiCad file's kind.
-_LOCAL_ONLY = {"inspect": frozenset({"--packages", "--urdf", "--strict"}), "snapshot": frozenset({"--out"}),
-               "export": frozenset({"--as"}), "dfm": frozenset({"--printer"}), "build": frozenset(),
-               "list": frozenset(), "delete": frozenset(), "push": frozenset(), "clone": frozenset()}
+# The options a tool offers locally alone: each names a path of the computer that runs it, or a KiCad file's kind; and
+# a GSL model's own (its values, its mesh's depth, an STL of it, and an export's check), which stays on the computer
+# (``cad._share.sharing.KINDS``: the account keeps none). The remote takes none of them (``cad._cli.remote``).
+_GSL = frozenset({"--define", "--depth"})
+_LOCAL_ONLY = {"inspect": frozenset({"--packages", "--urdf", "--strict", "--mesh", *_GSL}),
+               "snapshot": frozenset({"--out", *_GSL}), "export": frozenset({"--as", "--strict", "--verbose", *_GSL}),
+               "dfm": frozenset({"--printer"}), "build": frozenset(), "list": frozenset(), "delete": frozenset(),
+               "push": frozenset(), "clone": frozenset()}
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
 _LOCAL_SCRIPT = "The script by its absolute path, then ::MODEL (/work/bracket.py::bracket)."

@@ -5,6 +5,9 @@
   "background": {
     "mode": "dark"
   },
+  "community": {
+    "discord": false
+  },
   "grid": {
     "show": false
   },

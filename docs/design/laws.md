@@ -10,7 +10,7 @@ These words mean one thing each, in the code, the commands and every document.
 
 - **Document type**: what is in a file. Always called "document type". Each has one lowercase underscore
   id, the same in Python, the CLI, the registry, the viewer service, the viewer and the JavaScript: `xbf`, `step`,
-  `glb`, `stl`, `threemf`, `dxf`, `urdf`, `srdf`, `kicad_pcb`, `kicad_sch`. 3MF's id is `threemf`
+  `glb`, `stl`, `threemf`, `dxf`, `urdf`, `srdf`, `kicad_pcb`, `kicad_sch`, `gsl`. 3MF's id is `threemf`
   because an id must be a valid Python name. The registry (`cad.registry`) maps file extensions to ids (`.step`
   and `.stp` are `step`). `xbf` is a model built from code, and its document is its `.xbf` (`.xbf` is `xbf`),
   which every run writes (law 10) and whose id is the model's, addressed by the file's path or the handle its
@@ -18,10 +18,12 @@ These words mean one thing each, in the code, the commands and every document.
   document, is an alias of `xbf` wherever a type is looked up, deprecated and listed nowhere (law 14). A
   document type is a file cad shows: each has a view. A file cad writes or checks and never
   shows is none, whatever cad does with it: an MJCF, MuJoCo's own model file, is an export's destination and
-  the mujoco integration's to check, and MuJoCo Studio shows it.
+  the mujoco integration's to check, and MuJoCo Studio shows it. A GSL model (`.gsl`), omega's, is a document type
+  though it is text an agent writes: cad shows it as the field it is (its view is `field`, the page marching it with
+  no mesh), and the omega integration's `gsl` is the tool behind its operations.
 - **Document**: one instance of a document type, either a file read on its own or one built from code.
 - **Integration**: our support for one third-party tool, named for the tool's own project (`build123d`,
-  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`), never for a capability. It is
+  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`, `omega`), never for a capability. It is
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration's operations are its tool's own checks of its files -- KiCad's `drc` of a board and
@@ -37,9 +39,9 @@ These words mean one thing each, in the code, the commands and every document.
   producer and no operation.
 - **Operation**: one of a closed set: what a document type does for a verb of the `cad` command. The verbs are
   `export`, `inspect`, `snapshot`, `dfm` and `fea` (`cad export`), each running the operation its source's type
-  has for it (`cad.registry.VERBS`): `inspect` is a robot description's or a DXF's `validate` too, and with
-  `--interference` or `--ranges` a B-rep's interference check or a mechanism's joint stops; `fea` is a B-rep's
-  `solve`. Each type implements those that make sense for it. A tool's own check of its files is its
+  has for it (`cad.registry.VERBS`): `inspect` is a robot description's, a DXF's or a GSL model's `validate` too,
+  and with `--interference` or `--ranges` a B-rep's interference check or a mechanism's joint stops; `fea` is a
+  B-rep's `solve`. Each type implements those that make sense for it. A tool's own check of its files is its
   integration's operation, not a type's (`drc`, `erc`, `check`). **The library is for writing models, and the
   command is the one home of every operation on a file**: the library has no function for one, and a program
   that wants an operation's result runs the command and reads its `--json`. What a program holds and no file
@@ -61,7 +63,11 @@ the viewer does, and with `--share` readable by anyone with the document's link,
 into a folder, nothing run; `cad list --remote`: the account's documents, listed as this computer's are; `cad delete
 LINK`: one of them deleted, asked first); CAD beside an agent's chat (`cad mcp`: the CAD app's tools and page, served over MCP on
 stdio by a process of its own, which reads documents as the viewer does); the URDF and SRDF checks; a MuJoCo model's
-check (`cad mujoco check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
+check (`cad mujoco check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a GSL
+model's mesh checked against its field (`cad inspect FILE.gsl`: omega's `gsl` meshes it, and the mesh is held closed,
+manifold, outward, inside its `@scene` box and to the volume omega's evaluator proves), written as a GLB, an STL or a
+3MF once it passes (`cad export FILE.gsl OUT`: with values for the model's names, kept by what made it) and drawn
+(`cad snapshot FILE.gsl OUT.png`); a 3D
 document's manufacturing check (`cad dfm FILE --process cnc|sheet|molding|printing`:
 exact geometry measured by the build123d integration, a mesh by trimesh, judged against general, cited rules); a
 B-rep document's interference check (`cad inspect FILE --interference`: every
@@ -443,6 +449,10 @@ src/cad/
                          #   integration's, and the names it had until 0.12 (read, inside, inspect,
                          #   snapshot), each answering in one line with what does it now (REMOVED)
   kicad_sch/             # a saved KiCad schematic: the same (read, inspect, snapshot)
+  gsl/                   # a GSL model, shown as its field: what `cad inspect`, `cad export` and `cad
+                         #   snapshot` run of one (_check: the omega integration's mesh, checked, written
+                         #   or drawn), and the names it had until 0.12 (validate, export, snapshot),
+                         #   each answering in one line with what does it now
   kicad/                 # the kicad integration, kicode: its kicad-cli found and run (_program,
                          #   on _internal/programs), `cad run kicad-cli` (_command), an edit of
                          #   a board or a schematic through its headless api-server and KiPy
@@ -458,6 +468,11 @@ src/cad/
                          #   (overhangs, walls, trapped volumes, support), orientations (ranked) -- each
                          #   taking a trimesh.Trimesh and answering its report as data (_printing), the
                          #   mesh read and cleaned (_mesh), and the check every mesh type runs (_check)
+  omega/                 # the omega integration, omega-core's gsl: found and run (_program; `cad run
+                         #   gsl`, _command), a model meshed on request into a GLB, judged against its
+                         #   field and kept by what made it (_mesh, _check), and the shader library a
+                         #   viewer's page marches the field with (_shader), written in a process of its
+                         #   own (_viewer/fields.py)
   mujoco/                # the mujoco integration, MuJoCo's headless core and Studio (mujoco-core, mujoco-studio): a
                          #   document as a mujoco.MjSpec (_spec), a part's collision chosen on it
                          #   (_parts), the spec saved as a folder that travels (_save), and `cad mujoco

@@ -139,8 +139,8 @@ test("a menu stands 6px from its trigger, padded 6px, from the primitives alone"
 // The logo stands on the page's gutter (`docs/viewer-ux.md`, "The navbar"): the row's first control on every page, the navbar's 8px,
 // the logo centred in its 28px tile (6px) and the 2px its artwork sits in put its drawn mark 16px in, over the home and a page,
 // with a panel's toggle after it or none. The Home itself is full width:
-// its sidebar the viewer's panel (its surface, its 216px default width) with its content on the panel's 16px inset and
-// Settings pinned at its foot, and the place on screen padded by that same inset on every side, at every width (no
+// its sidebar the viewer's panel (its surface, its 216px default width) with its content on the panel's 16px inset (Settings
+// is the navbar's cog, as over a document), and the place on screen padded by that same inset on every side, at every width (no
 // narrow home's gutters), its cards' columns 200px at least (the panel's narrowest).
 test("the navbar's logo's drawn mark stands 16px in, and the Home is the panel's sidebar beside the place on its own gutters", () => {
   const css = readFileSync(join(root, "styles/globals.css"), "utf8");
@@ -150,10 +150,9 @@ test("the navbar's logo's drawn mark stands 16px in, and the Home is the panel's
   assert.match(sidebar, /<PanelSurface mode="push"/);
   assert.match(sidebar, /width: clampPanelWidth\(record\.width\)/);
   assert.equal(DEFAULT_PANEL_WIDTH, 216);
-  // It ends in the panel's foot, the one a document's panel ends in: its rule the panel's full width, its tiles on the inset.
-  assert.match(sidebar, /const foot = <PanelFoot \/>;/);
-  assert.match(readFileSync(join(root, "file-viewer/PanelFoot.jsx"), "utf8"), /border-t border-border" style=\{FOOT_STYLE\} data-app-foot=""/);
-  assert.match(readFileSync(join(root, "library/LibraryPlaces.jsx"), "utf8"), /"flex flex-col gap-4 px-\(--panel-inset\) pt-2"/);
+  // Nothing pinned at its foot, as a document's panel has none: its places on the inset, clear of a host's bottom inset.
+  assert.doesNotMatch(sidebar, /PanelFoot|data-app-foot/);
+  assert.match(readFileSync(join(root, "library/LibraryPlaces.jsx"), "utf8"), /PLACES_CLASS = "flex flex-col gap-4 px-\(--panel-inset\) pt-2 pb-\[calc\(var\(--cad-host-bottom-inset,0px\)\+8px\)\]"/);
   const page = readFileSync(join(root, "library/ModelLibrary.tsx"), "utf8");
   const place = page.match(/<main className="([^"]*)"/)[1];
   assert.match(place, /(?:^| )p-\(--panel-inset\)(?: |$)/);
@@ -164,7 +163,7 @@ test("the navbar's logo's drawn mark stands 16px in, and the Home is the panel's
   // The row the control and 12px (40px), the tool strip's height, its icon buttons the strip's tile (the control, 28px):
   // THE scale's (a phone's from the same tokens).
   const row = readFileSync(join(root, "lib/navbarRow.js"), "utf8");
-  assert.match(row, /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-2 border-b px-2"/);
+  assert.match(row, /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-1 border-b px-2"/);
   assert.match(row, /NAVBAR_CONTROL_CLASS = "size-control /);
   assert.match(navbar, /cn\(NAVBAR_ROW_CLASS, "relative border-border /);
   assert.match(navbar, /"cad-navbar-logo w-control justify-start px-\[calc\(\(var\(--cad-control\)-16px\)\/2\)\]"/);

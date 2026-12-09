@@ -4,7 +4,7 @@ The Viewer and native snapshots share the sparse display contract. Core's
 `common/viewSettings.js` validates it and resolves the mode, or Preview's Render,
 into renderer groups.
 `common/sceneSettings.js` translates those groups into the scene recipe. The binding
-controls are in [viewer-ux.md](viewer-ux.md#the-display-card) (the Display card) and
+controls are in [viewer-ux.md](viewer-ux.md#the-display-column) (the display column) and
 [design-system.md](design-system.md#components) (its rows and dropdowns).
 
 A file's display is a mode and the Grid switch. A mode is a look at its own defaults, with
@@ -203,29 +203,20 @@ unchanged after a runtime replacement does not.
 
 ## Where the controls live
 
-Display is a card opened by the navbar's Display button, left of Preview (`kit/shell/DisplaySettings.jsx`), present
-for every 3D file: its Projection, a hairline, then its Style the offered modes (`DisplayModeOptions.js`), the Background
-and the Grid switch. On a phone it is the same card. Preview, a view of its own over the editor's,
-draws the model in Render whatever the file's mode (the store's `renderScene()`, as
-`kit/viewport/previewViewScene.js` draws it), and the tools view never does. Preview's own
-settings are its settings panel (`kit/shell/PreviewSettings.jsx`: Orbit, then
-`PreviewRenderSettings.jsx`), its edits the file's Preview settings. A file's model tree, Params and Joints are
-tabs of the view's panel (see
-[viewer-ux.md](./viewer-ux.md#the-panels-tabs)); nothing in them is
-a display setting.
+For 3D files the display column at mid-right holds Style, Projection, then the model's effects (Clip, Explode) where
+supported. Style lists the modes offered by the renderer (`DisplayModeOptions.js`). The file's view stores the chosen
+mode and projection. A GSL model is always shaded: its column holds Detail, Projection and Clip. Settings → Appearance
+holds the shared Background, Navigation and Show grid preferences.
 
-Display and Preview, the view's controls in the navbar, are offered by a 3D
-view, as its renderer declares to the shell (`useRendererShell`'s `previewable`); a board, a flat view shown in 3D,
-has Preview too, outside the shell, and every view has Display's card:
+On a board, the same column holds Side and Style, its layer presets (`BoardDisplay.jsx`). The Layers tab controls
+individual layers, Others, Pours and opacity. Drawings and schematics have no column: their one view setting is the
+Background, Settings'.
 
-| Renderer | Files | Display and Preview |
-| --- | --- | --- |
-| `xbf` | `.xbf`, STEP, STP | Yes |
-| `glb` | GLB | Yes |
-| `mesh` | STL, 3MF | Yes |
-| `robot` | URDF, SRDF | Yes |
-| `dxf` | DXF | Display, its card the Background alone; no Preview: a 2D drawing, on a surface of its own, without the shell |
-| `board` | KiCad board | Preview, outside the shell (`kit/shell/useFlatPreview.jsx`: the board in 3D as it is made, lit, with Render's settings less Part colours); Display, the same card with the board's rows (`BoardDisplay.jsx`: Side, then Style, its layer presets, and the Background), drawn flat in the viewport's Background; its layers, Others, Pours and the zones' and tracks' opacities are its Layers tab's |
+Preview opens from the navbar for 3D files, GSL models and boards. It renders the model with the file's Preview
+settings, using `kit/viewport/previewViewScene.js` in a 3D view and `kit/shell/useFlatPreview.jsx` on a board (the
+board in 3D as it is made, lit). Preview's settings panel contains Orbit and the Render settings. A board omits Part
+colours. A file's model tree, Params and Joints are tabs of the view's panel (see
+[viewer-ux.md](./viewer-ux.md#the-panels-tabs)); nothing in them is a display setting.
 
 A view without Preview has no Preview control, not a disabled one, and a
 request for Preview leaves its normal view as it is.

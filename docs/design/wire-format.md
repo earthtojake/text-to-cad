@@ -41,11 +41,12 @@ bytes, and one event socket per page for everything that changes (`_viewer/docum
 | `GET /api/documents/<id>/export?format=<format>&version=<version>` | the document written as `format`, the bytes `cad export` writes, of the `version` of its own file the page shows (**Exports**, [exports.md](exports.md)): of an `.xbf` or a STEP `step`, `stl`, `threemf`, `glb` and `xbf` (an `.xbf`'s and a STEP's own the file itself), of a mesh file the other two mesh kinds; asked with the `x-cad-viewer` header alone (else a 403), as a change is. Sent as a file is (`x-cad-version` the version it is of, a `Range` through the CAD app's tunnel), named to be saved (`content-disposition`). 400 for a format the kind is not written as, 409 (`code` `moved`, `version` the one it is in now) for a file in another version, 422 for a file its reader will not write, each `{"error", "hint"}` |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, written where the viewer keeps it while it holds it, read, sent and exported by the routes above and drawn from `/api/derived` as any document is, its version that file's, no picture, no `local`, never in a socket's changes |
 | `GET /api/events`, upgraded to a WebSocket | the page's event socket (below); a name it cannot watch -- a document that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none -- is refused alone, in its answer's `refused`, and the rest stand; 426 (`upgrade: websocket`) for a request that asks no upgrade, 426 for a WebSocket version other than 13 (`sec-websocket-version: 13`), 400 for a handshake the RFC does not allow and for an address naming anything but the `token` every route takes, 403 for a browser's page of another origin |
+| `GET /api/documents/<id>/field`, `GET /api/documents/<id>/field/textures/<name>` | a GSL model's field, what its page marches it with, and a texture it reads (**A GSL model's field**, below); a 404 of any other document |
 | `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]` | what pages draw of kernel documents and DXFs, read from the disk cache, what it lacks of a document the read names made by that document's reader (**What a page draws**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this viewer service is and what it does for who asks (**The home**) |
-| `GET\|PUT /api/settings` | `{"background": {"mode"}, "grid": {"show"}, "language": {"locale"}, "navigation": {"gizmo"}, "theme": {"mode"}, "telemetry": {"share", "reason", "policy"}, "auto_update": {"on"}, "share": {"on"}, "whats_new": {"seen", "release"}, "notices": {"dismissed"}}` (`telemetry` null where the viewer service keeps none, `saved` beside it after a change; `theme` the views' theme, `"system"`, `"light"` or `"dark"`, null until chosen; `auto_update` whether cad updates itself, null where it cannot, and for the CAD app; `share` whether sharing is on; `whats_new` the releases whose What's new the person has seen; `notices` the project's notices the person dismissed, by their slugs; `background` the model area's Background, `"system"` (the default: the app's theme), `"light"` or `"dark"`; `navigation` the control a 3D view's corner draws, `"axes"` (the default) or `"cube"`; `grid` whether its 3D views show the floor grid, on by default), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored; `seen` and `dismissed` added to what is kept, never taken from), and answers the whole (a change with any part refused changes none of it), and every page's event socket says it (a `settings` event) |
+| `GET\|PUT /api/settings` | `{"background": {"mode"}, "grid": {"show"}, "language": {"locale"}, "navigation": {"gizmo"}, "theme": {"mode"}, "telemetry": {"share", "reason", "policy"}, "auto_update": {"on"}, "share": {"on"}, "whats_new": {"seen", "release"}, "notices": {"dismissed"}, "community": {"donate", "discord"}}` (`telemetry` null where the viewer service keeps none, `saved` beside it after a change; `theme` the views' theme, `"system"`, `"light"` or `"dark"`, null until chosen; `auto_update` whether cad updates itself, null where it cannot, and for the CAD app; `share` whether sharing is on; `whats_new` the releases whose What's new the person has seen; `notices` the project's notices the person dismissed, by their slugs; `background` the model area's Background, `"system"` (the default: the app's theme), `"light"` or `"dark"`; `navigation` the control a 3D view's corner draws, `"axes"` (the default) or `"cube"`; `grid` whether its 3D views show the floor grid, on by default; `community` whether the views' navbar shows its Donate and its Discord button, each shown until Settings hides it), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored; `seen` and `dismissed` added to what is kept, never taken from), and answers the whole (a change with any part refused changes none of it), and every page's event socket says it (a `settings` event) |
 | `GET /api/look/environment` | the Radiance image of the regular modes' look (below) |
 | `POST /api/local/reveal`, `/clipboard`, `/pick`, `/activity`; `GET /api/local/link`, `/open-in`; `POST /api/local/open`, `/update` | what a local viewer service does on this computer (**This computer's routes**, below) |
 
@@ -57,7 +58,8 @@ the document's own first, each named by its path from the document's folder, `/`
 it is outside it): the file itself of a model's `.xbf`, a STEP, a DXF, an STL or a 3MF; of a GLB, the file and the
 buffers and images it names in its folder or below (`.bin`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ktx2`, names not
 hidden), each by its real path too (a link that leads out of the folder names nothing), never one a URI spells with a
-`\`, a `:` or a NUL, and none where its JSON is not glTF's shape (the GLB alone); a KiCad board's or schematic's
+`\`, a `:` or a NUL, and none where its JSON is not glTF's shape (the GLB alone); of a GSL model, the model and the
+files its field is made of (**A GSL model's field**); a KiCad board's or schematic's
 project (**A KiCad document's project**); a robot's files (**A robot's files**). A file's `version` is its state from
 one `stat` -- its inode, size, modification time and change time
 (`<ino>-<size>-<mtime_ns>-<ctime_ns>`, hexadecimal, `ids.stamp`), an opaque string to a page, the same `x-cad-version`
@@ -466,6 +468,30 @@ GLB's JSON. `GET /api/documents/<id>/file?name=<name>` sends one of them by
 that name, a description as data and never a page (`nosniff`, a sandbox), and a name the listing does not hold is a 404;
 the document's version is theirs together, so a page resolves the robot again when a mesh file or its URDF changes,
 reading only the files that moved.
+
+**A GSL model's field.** A `.gsl`'s page draws it from its field, never a mesh: `GET /api/documents/<id>/field` is the
+shader library omega's `gsl` writes of the model (`gsl eval`'s `shader`: GLSL ES 3.00 code with its entry points, the
+uniform block and its sliders, the textures it reads, the bodies it returns, its region and the box that frames it),
+`{"schema": 1, "key", "target", "code", "entry", ...}` (`cad._viewer.fields`). It is kept on disk (`<cache>/omega/fields/<key>`)
+by its `key`, the digest of the model's bytes, of each file it imports (or that it is missing) and of the `gsl` that
+wrote it, never of its path: a model saved as other bytes is the next answer's new key, and the same bytes, under
+any path and in any viewer, are answered from what was kept. It answers 200 with `etag: "<key>"`, and 304 to an
+`If-None-Match` of that tag; 202 `{"state": "compiling", "retryMs"}` while gsl writes it (in a process of its own,
+two at once, a model saved meanwhile written as it is when its turn comes), which the page asks again after
+`retryMs`; 400 `{"error", "hint"}` for a model gsl refuses, in gsl's words, kept until the model changes, its hint
+naming `cad run gsl compile -t ast --no-meta -o - FILE`, or where gsl could not write the shader of a model it
+compiles, `cad inspect FILE` and `cad snapshot FILE OUT.png`, which still work; and 503 `{"error", "code":
+"gsl_unavailable", "hint"}` where gsl cannot run on this computer (no omega-core wheel, or its environment could not be
+made), said for a minute before it is looked for again, nothing kept. `.../field/textures/<name>` sends the raw texels
+of a texture the kept field names (`application/octet-stream`); any other name is a 404. The viewer service's
+process imports no omega-core and no kernel: the field is written by `cad.omega._shader` in `cad[omega]`'s Python
+(`cad._envs.integration_env`), a process the route starts and stops with what it started past its time. A route
+of a local viewer's alone: the hosted service keeps no GSL model ([hosted.md](hosted.md), **Not built yet**).
+The model's read lists, after its own file, each file beside it that its field is made of, by the model's text
+(`cad.omega._mesh.reads`, as the key reads them): a mesh, a STEP body or a warp it imports and each `.gsl` of a
+package folder it imports, in its folder or below, by its real path too, never by a hidden name; the package folder
+itself and a file it names that is not there are looked at, not listed. So a change to any of them is a `document`
+event at a new version on the page's event socket, after which the page asks for the field again: it never polls.
 
 `GET /api/look/environment` is the environment of the look the regular display modes are drawn in (**The
 viewer and the snapshot**), the Radiance image `render/studio.hdr`, at the address the look's record names. The look

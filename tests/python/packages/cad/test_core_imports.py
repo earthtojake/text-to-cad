@@ -55,7 +55,7 @@ MODEL_ENTRY_POINTS = ("cadgen", "cad", "cad._engine", "cad._engine.api", "cad._e
                       "cad._engine.render.service", "cad._engine.snapshot", "cad.build123d", "cad.registry",
                       "cad.step", "cad.xbf",
                       "cad.build123d._geometry", "cad.eng_drawing", "cad.urdf",
-                      "cad.srdf")
+                      "cad.srdf", "cad.gsl", "cad.omega")
 
 
 def module_name(source: Path, path: Path) -> str:
@@ -156,6 +156,17 @@ class SidesTest(unittest.TestCase):
                 f"print(json.dumps(sorted(name for name in sys.modules if name.partition('.')[0] in {KERNEL!r})))\n")
         self.assertEqual(loaded(code), [])
 
+    def test_the_server_imports_no_integration_s_tool(self) -> None:
+        # A GSL model's field is compiled by gsl in a process of its own (``cad._viewer.fields``), and its mesh in
+        # cad[omega]'s environment where this one holds no omega-core: the server never imports the wheel.
+        server = sorted(name for name in side((*SERVER_PACKAGES, STATE_PACKAGE, APP_PACKAGE))
+                        if not name.endswith("__main__"))
+        code = ("import importlib, json, sys\n"
+                f"for name in {server!r}:\n"
+                "    importlib.import_module(name)\n"
+                "print(json.dumps(sorted(name for name in sys.modules if name.partition('.')[0] == 'omega_core')))\n")
+        self.assertEqual(loaded(code), [])
+
     def test_the_cad_app_s_process_imports_the_library_and_the_server_and_no_kernel(self) -> None:
         allowed = ("cad", *SERVER_PACKAGES)
         offenders = []
@@ -183,6 +194,7 @@ EXTRA_MODULES = {"build123d": {"build123d", "OCP", "bd_materials", "threejs_mate
                  "netgen": {"netgen"},
                  "calculix": {"cad_ccx"},
                  "trimesh": {"trimesh", "rtree", "scipy", "networkx", "shapely"},
+                 "omega": {"omega_core"},
                  "blender": {"bpy", "mathutils"}}  # mathutils is Blender's own, in bpy's wheel
 # A platform an integration is built for (``cad.registry.PLATFORMS``' words), as its extra's marker says it.
 MARKED = {"macOS arm64": "(sys_platform == 'darwin' and platform_machine == 'arm64')",

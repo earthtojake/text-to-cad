@@ -33,9 +33,6 @@ import LayersSection from "./LayersSection.jsx";
 import { DXF_DECLINED_LIVE_COMMANDS, DXF_NO_CAMERA, DXF_NO_DISPLAY, DXF_TOOL, DXF_TOOL_MODES } from "./tools.js";
 import { useI18n } from "@cad/ui/i18n";
 
-// A drawing's and a schematic's Display: none, its one view setting, the Background, being the person's.
-const NO_VIEW_GROUPS = Object.freeze([]);
-
 /**
  * A `.dxf` is drawn as a drawing: on a canvas, head on, in the pens it declares. No 3D, no fold
  * preview, no thickness or material, no Display setting but the Background and no Preview — a DXF is a finished 2D
@@ -88,9 +85,8 @@ function DxfSurface({ view, data }) {
   const { onStateChange } = view;
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
-  const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
-  // No Display: its one view setting, the Background, is the person's (Settings' Appearance).
-  const viewGroups = NO_VIEW_GROUPS;
+  const viewport = useViewportTheme(workspace.services.preferences);
+  // Its one view setting, the viewport's Background, is the person's: Settings'. It has no display column.
   const colorScheme = viewport.scheme;
 
   // ---- the view this file was left at ---------------------------------------
@@ -424,7 +420,7 @@ function DxfSurface({ view, data }) {
     <FlatViewFrame surface={DRAWING_SURFACE} viewport={viewport} containerRef={containerRef} busy={loading || payload.updating}
       file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={loading} loadingLabel={t("drawing.reading")}
       loadingProgress={payload.progress}
-      updating={payload.updating} updateStatus={{ pending: true, label: t("drawing.updating") }} tools={strip} toolRow={row} viewGroups={viewGroups}
+      updating={payload.updating} updateStatus={{ pending: true, label: t("drawing.updating") }} tools={strip} toolRow={row}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={handover.quickEdit} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
       shown={shown} onReload={view.reload} canvasRef={canvasRef} contextMenuItems={contextMenuItems} zoom={zoom} inspect={inspect}>

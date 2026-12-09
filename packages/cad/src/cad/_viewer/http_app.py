@@ -269,7 +269,20 @@ PREVIEW_MARK = "~preview-"
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 # What a document's routes under /api are, said with a 404 among them.
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                  "GET .../export?format=&version=, POST .../preview")
+                  "GET .../export?format=&version=, POST .../preview, and a GSL model's GET .../field and "
+                  "GET .../field/textures/<name>")
+
+
+def _field_hint(status: int, error: str) -> str:
+    """What to do about a field the page cannot have (``fields.FieldAnswers``). gsl compiled the model but could not
+    write its GPU shader (its own WGSL to GLSL step) is gsl's fault, not the model's: the commands on its mesh still
+    work."""
+    if status != 400:
+        return _FUNNEL_HINTS.get(status, _ROUTES_HINT)
+    if "WGSL to GLSL" in error:
+        return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
+                "model. `cad inspect FILE` and `cad snapshot FILE OUT.png` still work; report it to omega-core")
+    return "fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` names the line"
 # How long an event socket with nothing to say waits before it pings its page (``_event_socket``): well inside the
 # minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
@@ -518,6 +531,9 @@ class CadApp:
         # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
         self.draws_pictures = False
         self._pictures = None
+        # A GSL model's field, written by omega's gsl off the request and kept by its bytes (``fields.py``), once a
+        # page asks for one.
+        self._fields = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -876,19 +892,21 @@ class CadApp:
         chosen), the model area's Background (``background``,
         ``cad/_state/background.py``), the control a 3D view's corner turns the camera with
         (``navigation``, ``cad/_state/navigation.py``), whether its 3D views show the grid (``grid``,
-        ``cad/_state/grid.py``), whether usage stats are shared (``telemetry``: null
+        ``cad/_state/grid.py``), whether the navbar shows its Donate and Discord buttons (``community``,
+        ``cad/_state/community.py``), whether usage stats are shared (``telemetry``: null
         where this viewer service keeps none), whether cad updates itself (``auto_update``: ``{"on"}``, null where it cannot
         -- no global install, the check turned off for this process -- and always for the CAD app, whose release
         follows the agent app's plugin), whether sharing is on (``share``: ``{"on"}``, ``cad/_share/sharing.py``), the
         releases whose What's new they have seen, with the one
         this installation runs (``whats_new``, ``cad/_viewer/whats_new.py``), and the project's notices they
         dismissed (``notices``, ``cad/_update/notices.py``)."""
-        from cad._state import background, grid, language, navigation, theme
+        from cad._state import background, community, grid, language, navigation, theme
         from cad._update import notices
         from cad._share import sharing
         from cad._viewer import whats_new
 
-        return {"background": background.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
+        return {"background": background.read(), "community": community.read(), "grid": grid.read(),
+                "language": language.read(), "navigation": navigation.read(),
                 "theme": theme.read(), "telemetry": self._consent(share) if self.analytics is not None else None,
                 "auto_update": self._auto_update(), "share": {"on": sharing.settings()["on"]}, "whats_new": whats_new.read(),
                 "notices": notices.dismissed()}
@@ -906,7 +924,8 @@ class CadApp:
         return {"on": auto_update.switches()["on"]}
 
     def _change_settings(self, request) -> dict:
-        """``PUT /api/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"grid": {"show"}}``,
+        """``PUT /api/settings`` with part of the settings -- ``{"background": {"mode"}}``,
+        ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,
         ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"theme": {"mode"}}``, ``{"telemetry": {"share"}}``,
         ``{"auto_update": {"on"}}``, ``{"share": {"on"}}``, ``{"whats_new": {"seen"}}``,
         ``{"notices": {"dismissed"}}`` or several -- answered with the settings as they now are. It takes what ``GET``
@@ -915,16 +934,17 @@ class CadApp:
         (a cad that does not update itself) changes nothing, and What's new's ``seen`` and the
         notices' ``dismissed`` are added to what is kept, never taken from it, so a page that puts back what it read, one
         value changed, changes that value."""
-        from cad._state import background, grid, language, navigation, theme
+        from cad._state import background, community, grid, language, navigation, theme
         from cad._update import notices
         from cad._share import sharing
         from cad._viewer import whats_new
 
         self._limit(request, 4096)
         payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or not set(payload) <= {"background", "grid", "language", "navigation", "theme", "telemetry",
-                                                             "auto_update", "share", "whats_new", "notices"}:
-            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
+        if type(payload) is not dict or not set(payload) <= {"background", "community", "grid", "language", "navigation", "theme",
+                                                             "telemetry", "auto_update", "share", "whats_new", "notices"}:
+            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, "
+                             "\"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, "
                              "\"navigation\"?: {\"gizmo\"}, \"theme\"?: {\"mode\"}, \"telemetry\"?: {\"share\"}, "
                              "\"auto_update\"?: {\"on\"}, \"share\"?: {\"on\"}, \"whats_new\"?: {\"seen\"}, "
                              "\"notices\"?: {\"dismissed\"}}")
@@ -943,9 +963,9 @@ class CadApp:
         if "auto_update" in switches and self._auto_update() is None:
             raise ApiError(409, "this cad does not update itself", "it is updated the way it was installed")
         # Every part checked before any is written: a change refused changes nothing.
-        for name, check in (("background", background.check), ("language", language.check),
-                            ("navigation", navigation.check), ("grid", grid.check), ("whats_new", whats_new.check),
-                            ("notices", notices.check)):
+        for name, check in (("background", background.check), ("community", community.check),
+                            ("language", language.check), ("navigation", navigation.check), ("grid", grid.check),
+                            ("whats_new", whats_new.check), ("notices", notices.check)):
             if name in payload:
                 check(payload[name])
         share = None
@@ -967,6 +987,8 @@ class CadApp:
             sharing.change({"set": "on" if switches["share"] else "off"})
         if "background" in payload:
             background.change(payload["background"])
+        if "community" in payload:
+            community.change(payload["community"])
         if "language" in payload:
             language.change(payload["language"])
         if "navigation" in payload:
@@ -1017,6 +1039,10 @@ class CadApp:
                 return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
             if tail == ["preview"]:
                 return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
+            if tail == ["field"]:
+                return self._methods(request, {"GET": lambda: self._field(request, response, ident)})
+            if len(tail) == 3 and tail[:2] == ["field", "textures"]:
+                return self._methods(request, {"GET": lambda: self._field_texture(request, response, ident, tail[2])})
         raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
@@ -1130,6 +1156,53 @@ class CadApp:
             if refused is None:
                 raise
             raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
+
+    @property
+    def fields(self):
+        """The field route's work and its answers (``fields.FieldAnswers``), made on first use."""
+        if self._fields is None:
+            from .fields import FieldAnswers
+
+            self._fields = FieldAnswers(on_crash=lambda error: self._crashed(error, bugs_only=True))
+        return self._fields
+
+    @fields.setter
+    def fields(self, answers) -> None:
+        self._fields = answers
+
+    def _gsl_path(self, request, ident) -> str:
+        """The file of GSL model ``ident``; a 404 for a document of another kind, which has no field."""
+        path, kind = self._document_path(ident)
+        if kind != "gsl":
+            raise ApiError(404, f"no route {request.path}", f"a {kind} has no field: a GSL model's is its own")
+        return path
+
+    def _field(self, request, response, ident) -> None:
+        """``GET /api/documents/<id>/field``: what the page marches a GSL model with, the shader library omega's gsl
+        writes of it (``fields.py`` owns the rules): made off the request and kept by the model's bytes, its 200
+        named by ``etag: "<key>"``, 202 ``{"state": "compiling", "retryMs"}`` while it is made, 304 for the key a
+        request names (``If-None-Match``). A model gsl does not compile is a 400 in gsl's words; a gsl that cannot run
+        on this computer a 503, ``gsl_unavailable``, with its own hint."""
+        status, body, key = self.fields.response(self._gsl_path(request, ident),
+                                                 if_none_match=request.header("if-none-match"))
+        tag = (("etag", f'"{key}"'),) if key else ()
+        if status == 304:
+            response.send_empty(304, tag)
+            return
+        if status == 200:
+            response.send_bytes(200, body, "application/json; charset=utf-8", (), etag=f'"{key}"')
+            return
+        if status >= 400 and "hint" not in body:
+            body = {**body, "hint": _field_hint(status, str(body.get("error", "")))}
+        send_json(response, status, body)
+
+    def _field_texture(self, request, response, ident, name) -> None:
+        """``GET /api/documents/<id>/field/textures/<name>``: one texture the model's field reads, as raw texels in the
+        format its field names: a file the field's payload names, and no other."""
+        found = self.fields.texture(self._gsl_path(request, ident), name)
+        if found is None:
+            raise ApiError(404, f"the field has no texture {name!r}", "read its names from the document's field")
+        response.stream_file(found, os.stat(found), "application/octet-stream", RAW_FILE_HEADERS)
 
     def _preview_document(self, request, response, ident) -> None:
         """``POST /api/documents/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``: the model at

@@ -1,18 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readFilePanel } from "../file-viewer/filePanel.js";
-import { PanelFoot } from "../file-viewer/PanelFoot.jsx";
 import { PanelSheet, usePanelFrame } from "../file-viewer/panelFrame.jsx";
 import { PanelSurface, usePanelWidth } from "../file-viewer/PanelSurface.jsx";
 import { MAX_PANEL_WIDTH, MIN_PANEL_WIDTH, clampPanelWidth } from "../file-viewer/panelToggles.js";
 import { useViewerMobile } from "../file-viewer/responsive.js";
 import { TreeRowsLoading } from "../primitives/tree-row.jsx";
 import { useI18n } from "../i18n/index.js";
-import { useAppMenu } from "../file-viewer/navbarSlots.js";
-import { PlacesList, placesClass } from "./LibraryPlaces.jsx";
+import { PLACES_CLASS, PlacesList } from "./LibraryPlaces.jsx";
 
-// The home's sidebar (`ModelLibrary.tsx`): its places, over the panel's foot (`file-viewer/PanelFoot.jsx`: the host's
-// links and Settings, the same foot a document's panel ends in). It is the viewer's panel over another
-// page: the same frame (`file-viewer/panelFrame.jsx`), the same surface, grip and peek card
+// The home's sidebar (`ModelLibrary.tsx`): its places. It is the viewer's panel over another page: the same frame (`file-viewer/panelFrame.jsx`), the same surface, grip and peek card
 // (`file-viewer/PanelSurface.jsx`), the same toggle in the navbar and the same key, so a person who knows a document's
 // panel knows this one. Only what it holds is the home's.
 
@@ -41,7 +37,6 @@ const isPanelKey = event => (event.code === "Backslash" || event.key === "\\") &
  * What is kept is the person's choice and their width (`SidebarRecord`): the home starts from what the host kept
  * (`panel`, read as it mounts) and hands each change back whole (`onPanelChange`: the tab's settings); without a host
  * that keeps it, it lasts as long as the home is mounted. A peek, the phone's sheet and what the width does are never kept.
- * It ends in the panel's foot (`PanelFoot`: the host's links and Settings), as a document's panel does.
  *
  * `places` null is the home before anything of it is known (a page's frame drawn before its app takes over): the same
  * sidebar, open or shut and as wide as it will be, placeholder rows where its places will stand.
@@ -96,12 +91,9 @@ export function LibraryFrame({ places, panel = null, onPanelChange = null, child
   const closeSheet = frame.sheet.close;
   const onVisit = places?.onVisit;
   const visit = useCallback(place => { closeSheet(); onVisit?.(place); }, [closeSheet, onVisit]);
-  // The panel's foot is there wherever the file viewer hands Settings and the links (`PanelFoot`).
-  const footed = Boolean(useAppMenu());
-  const list = onPlace => (places ? <PlacesList {...places} onVisit={onPlace} footed={footed} />
-    : <div className={placesClass(footed)} aria-busy="true" data-library-places=""><TreeRowsLoading label={t("home.loadingProjects")} /></div>);
+  const list = onPlace => (places ? <PlacesList {...places} onVisit={onPlace} />
+    : <div className={PLACES_CLASS} aria-busy="true" data-library-places=""><TreeRowsLoading label={t("home.loadingProjects")} /></div>);
   const label = t("home.sidebar");
-  const foot = <PanelFoot />;
   const peeking = mode === "closed" && peek.shown;
   return <div ref={setElement} className="relative flex min-h-0 min-w-0 flex-1" data-library-frame="" data-sidebar={mobile ? undefined : mode} data-sidebar-peek={peek.peeking ? "" : undefined}
     onPointerDownCapture={event => {
@@ -111,12 +103,12 @@ export function LibraryFrame({ places, panel = null, onPanelChange = null, child
       if (peek.peeking && target instanceof Node && event.currentTarget.contains(target) && !peek.panelRef.current?.contains(target)) closePeek(false);
     }}>
     {mobile ? <PanelSheet sheet={frame.sheet} label={label}>
-      <PanelSurface mode="page" label={label} open width={drawnWidth} grip={null} gripLabel="" head={null} foot={foot} data-library-sidebar="page">
+      <PanelSurface mode="page" label={label} open width={drawnWidth} grip={null} gripLabel="" head={null} data-library-sidebar="page">
         {list(visit)}
       </PanelSurface>
     </PanelSheet> : <PanelSurface mode="push" label={label} open={mode !== "closed" || peek.shown} peek={peeking} peekLeaving={peek.leaving} peekEntered={peek.entered}
       onPeekExited={peek.exited} asideRef={peek.panelRef} {...peek.panelHandlers} width={drawnWidth} grip={grip} gripLabel={t("flatPanel.resize")}
-      head={null} foot={foot} data-library-sidebar="docked">
+      head={null} data-library-sidebar="docked">
       {list(onVisit)}
     </PanelSurface>}
     {children}

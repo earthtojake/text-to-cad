@@ -38,18 +38,18 @@ async function launchedStep(launch: Launch, documents: CadDocuments): Promise<Vi
 /**
  * One view: the shared viewer over this host — the model a launch names, or with none, the home — under the navbar: its
  * logo (the way home: a button, as a page in an app's frame has no address), the panel's toggle, Back and Forward,
- * the file's name and menus (its ⋯: Copy path, and Open in › Browser and the file manager), and at the right the
- * host's Full size. The links (GitHub, Discord, Send feedback) and Settings (Language, Telemetry, Theme) are the foot of
- * the sidebar, on the home and over a document. A view shows what is opened in place, and adds what it shows to the
+ * the file's name and menus (its ⋯: Copy path, and Open in › Browser and the file manager), and at the right Donate,
+ * Discord and the Settings cog (Language, Telemetry, Theme; Send feedback and GitHub in its About), on the home and
+ * over a document. A view shows what is opened in place, and adds what it shows to the
  * home's Recents. A page in an app's frame has no address of its own: its history is the view's own, in memory
  * (`createMemoryHistory`), a step each document and each place on the home the person went to, the agent's shows
  * among them; and a document's Open in browser is its page in the web viewer. Everything differs by data -- what a
  * Quick Edit can do in the chat, whether the view has a home -- never by where the view is.
  *
  * Codex's file handler (`surface: file`, `alone`) shows its file alone, under the same navbar: the host's own file
- * tree is its navigation, so it has no home, no explorer and no Back or Forward, and no Open in › Browser; its navbar
- * holds the logo, which opens Settings there (a view with no home has no foot in its panel), the panel's toggle,
- * the file's name, its ⋯ and Full size where the host offers it.
+ * tree is its navigation, so it has no home and no Back or Forward, and no Open in › Browser; its navbar
+ * holds the logo, which opens Settings there, the panel's toggle, the file's name, its ⋯, Donate, Discord and the
+ * Settings cog.
  */
 export default function ModelView({ launch, sequence, alone = false, bridge, client, workspace, shellHost, shell, tabStore, live, links, colorScheme, locale,
   platform, reporter, chat, openInBrowser }: {

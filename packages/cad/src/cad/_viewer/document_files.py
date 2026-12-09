@@ -6,6 +6,9 @@ A page draws a document from its files alone (``GET /api/documents/<id>``'s ``fi
 
 * ``document``, ``drawing``, ``mesh``: the document's own file -- an ``.xbf``, a STEP, a DXF, an STL, a 3MF, a GLB --
   and, of a GLB, the buffers and images it names beside it (``glb_beside``);
+* ``field``: a GSL model's own file and the files beside it its field is made of (``gsl_reads``): each mesh, STEP
+  body and warp it imports and each ``.gsl`` of a package folder it imports, so a change to any of them moves its
+  version; the package folder itself, and a file it names that is not there, are looked at, not listed;
 * ``plot``: a KiCad board's or schematic's project (``kicad_project``);
 * ``robot``: a robot description's files (``robot_files``), with what its page needs to find each file the
   description names (``facts``: ``urdf``, ``packages``, ``references``, ``unsent``).
@@ -15,7 +18,7 @@ size and its version: its state (``state.stamp``, from one ``stat``), an opaque 
 its bytes. A document's version is a digest of its files' names and versions (``together``), so it moves when any of
 them does. ``looked`` is every path a listing depends on -- its files, and the paths it looked for that are not there
 -- which the engine's watcher stats to know when to list a document again (``watcher.py``). Nothing is read of a file
-to list it but a KiCad schematic's sheet names, a robot's descriptions and a GLB's JSON.
+to list it but a KiCad schematic's sheet names, a robot's descriptions, a GLB's JSON and a GSL model's text.
 """
 from __future__ import annotations
 
@@ -31,14 +34,16 @@ from urllib.parse import unquote, urlparse
 from cad.registry import DOCUMENT_TYPES
 from cad._state.folder import stamp
 
-__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "folder_time", "glb_beside", "listing", "look",
-           "size_of", "state", "together"]
+__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "folder_time", "glb_beside", "gsl_reads", "listing",
+           "look", "size_of", "state", "together"]
 
 # How each kind's document is viewed (``cad.registry``'s ``view``), by the kind the API names it by (``wire``).
 VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
 # The files a GLB names beside it that a page reads with it: its buffers and its images.
 BESIDE = frozenset({".bin", ".png", ".jpg", ".jpeg", ".webp", ".ktx2"})
 _GLB_JSON_LIMIT = 64 << 20
+# The most of a GSL model's text read for the files it names: a model is a few kilobytes of text.
+_GSL_TEXT_LIMIT = 16 << 20
 
 
 class Listing(NamedTuple):
@@ -127,8 +132,8 @@ def listing(path: str, kind: str) -> Listing:
         raise FileNotFoundError(f"No file at {path}")
     files = {os.path.basename(path): (path, own)}
     looked = [path]
+    folder = os.path.dirname(path)
     if kind == "glb":
-        folder = os.path.dirname(path)
         for beside in glb_beside(path):
             name = os.path.relpath(beside, folder).replace(os.sep, "/")
             if os.path.splitext(beside)[1].lower() not in BESIDE or any(part.startswith(".") for part in name.split("/")):
@@ -137,6 +142,12 @@ def listing(path: str, kind: str) -> Listing:
             version = file_stamp(beside)
             if version is not None:
                 files.setdefault(name, (beside, version))
+    elif kind == "gsl":
+        for beside in gsl_reads(path):
+            looked.append(beside)
+            version = file_stamp(beside)
+            if version is not None:
+                files.setdefault(os.path.relpath(beside, folder).replace(os.sep, "/"), (beside, version))
     own, *beside = ((name, where, version) for name, (where, version) in files.items())
     return Listing((own, *sorted(beside)), {}, tuple(dict.fromkeys(looked)))
 
@@ -174,6 +185,36 @@ def glb_beside(path: str) -> list[str]:
                 or not relative.parts:
             continue
         beside = os.path.normpath(os.path.join(folder, *relative.parts))
+        if _inside(os.path.realpath(beside), real):
+            found.append(beside)
+    return found
+
+
+def gsl_reads(path: str) -> list[str]:
+    """The paths beside GSL model ``path`` that its field is made of, by its text (``cad.omega._mesh.reads``, as the
+    field's key reads them): each asset it imports and each package folder it imports with that folder's ``.gsl``
+    files, each where it is, a name that is not there too. Only in the model's own folder or below it, its real path
+    too, never through a ``..`` nor by a hidden name; none of a model that does not read. No omega-core: the text alone.
+    """
+    from pathlib import Path
+
+    from cad.omega._mesh import reads
+
+    try:
+        with open(path, "rb") as handle:
+            text = handle.read(_GSL_TEXT_LIMIT).decode("utf-8", errors="replace")
+    except (OSError, ValueError):
+        return []
+    folder = os.path.dirname(path)
+    real = os.path.realpath(folder)
+    found = []
+    for named in reads(Path(path), text):
+        relative = os.path.relpath(named, folder).replace(os.sep, "/")
+        parts = relative.split("/")
+        if any(part in ("", "..") or part.startswith(".") or ":" in part or "\\" in part or "\0" in part
+               for part in parts):
+            continue
+        beside = os.path.normpath(os.path.join(folder, *parts))
         if _inside(os.path.realpath(beside), real):
             found.append(beside)
     return found

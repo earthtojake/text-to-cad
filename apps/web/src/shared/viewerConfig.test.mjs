@@ -4,8 +4,10 @@ import { TEXT_TO_CAD_LINKS } from "@cad/ui/links";
 
 import {
   DEFAULT_VIEWER_DISCORD_URL,
+  DEFAULT_VIEWER_DONATE_URL,
   DEFAULT_VIEWER_GITHUB_URL,
   normalizeViewerDiscordUrl,
+  normalizeViewerDonateUrl,
   normalizeViewerGithubUrl,
   viewerGithubIssueUrl,
   viewerGithubReleaseUrl,
@@ -47,6 +49,12 @@ test("normalizeViewerDiscordUrl accepts configured invite URLs", () => {
     normalizeViewerDiscordUrl("https://example.com/community"),
     "https://example.com/community"
   );
+});
+
+test("normalizeViewerDonateUrl defaults to the project's Ko-fi and accepts a configured one", () => {
+  assert.equal(normalizeViewerDonateUrl(""), DEFAULT_VIEWER_DONATE_URL);
+  assert.equal(DEFAULT_VIEWER_DONATE_URL, TEXT_TO_CAD_LINKS.donate);
+  assert.equal(normalizeViewerDonateUrl("ko-fi.com/example"), "https://ko-fi.com/example");
 });
 
 test("viewerGithubRepositoryUrl trims GitHub branch paths to the repository", () => {

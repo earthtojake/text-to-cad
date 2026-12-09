@@ -8,17 +8,19 @@ program holds and the document types. ``export`` writes a shape a program holds,
 returns, to a file, its format by its suffix (``as_`` naming the kind where the suffix cannot); ``save`` saves a
 shape as a model's ``.xbf``. The document types are one object each (``cad.registry``):
 ``xbf`` (the engine's own document, saved as its ``.xbf``, which a model built from code writes and the engine
-holds in its memory), ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``urdf``, ``srdf``, ``kicad_pcb`` and
-``kicad_sch``. A type is its decorator where it has one (``@xbf``, ``@step("arm.step")``), its edit where its
+holds in its memory), ``step``, ``glb``, ``stl``, ``threemf``, ``dxf``, ``urdf``, ``srdf``, ``kicad_pcb``,
+``kicad_sch`` and ``gsl`` (a GSL model: an implicit field, which omega-core's gsl checks and meshes). A type is its
+decorator where it has one (``@xbf``, ``@step("arm.step")``), its edit where its
 files are changed in place (``with kicad_pcb.edit("board.kicad_pcb") as board:``) and its reader where it has
 one (``step.read``, ``xbf.read``). Our helpers that take build123d's objects are
 the build123d integration's, ``cad.build123d`` (``memo``, ``paint``, the AP242 mechanism, a GLB's
 ``animation``, measurements); those that take trimesh's are the trimesh integration's,
 ``cad.trimesh`` (a mesh's 3D printing measurements: ``printing``, ``orientations``); those that call
 MuJoCo are the mujoco integration's, ``cad.mujoco`` (a document as a ``mujoco.MjSpec``, a part's collision chosen on
-it and the spec saved: ``spec``, ``fit``, ``save``); and those that take Blender's are the blender integration's,
-``cad.blender`` (``load``: a GLB in Blender's scene, for a render). Process control (``cad server``) is the ``cad``
-command's too. Every
+it and the spec saved: ``spec``, ``fit``, ``save``); those that take Blender's are the blender integration's,
+``cad.blender`` (``load``: a GLB in Blender's scene, for a render); and the code that runs omega-core's gsl for the
+``gsl`` type's commands is the omega integration's, ``cad.omega``, which has no names of its own. Process control
+(``cad server``) is the ``cad`` command's too. Every
 name loads on first use: ``import cad`` imports no CAD kernel, and ``import build123d`` binds a module the kernel
 loads into on its first attribute (``_internal/lazy_kernel.py``). The earlier spellings (``cad.read_step``,
 ``cad.ap242``, ``cad.model``, ...) are aliases of what they name now, each saying so once (``_compat/aliases.py``);
@@ -66,10 +68,10 @@ del _install_font_guard
 
 # The document types (``cad.registry``), each a subpackage that is a ``DocumentType``. ``cad.model``, the earlier
 # spelling of ``cad.xbf``, is an alias of it (``_internal/aliases.py``).
-_TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch")
+_TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch", "gsl")
 
 # The integrations' namespaces (``cad.registry.INTEGRATIONS``): our helpers that take each tool's objects.
-_INTEGRATIONS = ("build123d", "kicad", "trimesh", "mujoco", "coacd", "netgen", "calculix", "blender")
+_INTEGRATIONS = ("build123d", "kicad", "trimesh", "mujoco", "coacd", "netgen", "calculix", "blender", "omega")
 
 # The verbs on what a program holds (``_internal/verbs.py``): a shape or a model's handle written to a file, a shape
 # saved as a model.
@@ -128,7 +130,7 @@ def __dir__() -> list[str]:
 if _TYPE_CHECKING:
     # Mirrors the lazy __getattr__ above so type checkers and editors see the root without importing
     # OCP. Every name here must have a branch there.
-    from cad import dxf, glb, kicad_pcb, kicad_sch, srdf, step, stl, threemf, urdf, xbf
+    from cad import dxf, glb, gsl, kicad_pcb, kicad_sch, srdf, step, stl, threemf, urdf, xbf
     from cad._internal.verbs import export, save
 
 

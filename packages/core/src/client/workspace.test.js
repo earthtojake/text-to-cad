@@ -160,6 +160,12 @@ test('the settings are read and written as asked, the notices dismissed among th
     [[null, null, null], ['dark', { on: false }, { on: true }], [null, null, null]]);
   assert.equal(changes[0].settings.theme, null);
   assert.deepEqual(changes.at(-1).settings.theme, { mode: null });
+  // The navbar's Donate and Discord buttons (Settings' Community): null where the engine does not say (both shown),
+  // else each shown unless it is said off.
+  events.say('settings', { community: { discord: false } });
+  events.say('settings', { community: { donate: 'no', discord: true } });
+  assert.deepEqual([changes[0], ...changes.slice(-2)].map(change => change.settings.community),
+    [null, { donate: true, discord: false }, { donate: true, discord: true }]);
   assert.deepEqual(asked.map(([method, path, body, guard]) => [method, path, body, guard]), [['GET', '/api/settings', null, null],
     ['PUT', '/api/settings', { language: { locale: 'fr' } }, '1'], ['PUT', '/api/settings', { notices: { dismissed: ['b'] } }, '1'],
     ['GET', '/api/settings', null, null]], 'each read asked is asked: nothing is kept here to answer from');

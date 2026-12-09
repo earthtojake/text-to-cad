@@ -5,8 +5,8 @@ import { App } from './harness/app.js';
 
 // Which file generation owns what: two sources, two instances and opens superseded, over the
 // harness's in-memory renderer (`harness/app.tsx`, the page the browser spec drives). None of it
-// is layout or drawing, so it runs here; the explorer's layout and the renderer's re-renders on a
-// resize are `FileViewer.browser.test.mjs`'s.
+// is layout or drawing, so it runs here; the renderer's re-renders on a resize are
+// `FileViewer.browser.test.mjs`'s.
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 

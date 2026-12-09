@@ -14,7 +14,7 @@ the shared CAD interface.
 
 **Owns:** URL selection (`/p/<id>`, and the home's places: `src/client/workbench/fileParam.js`), browser history, every
 target's address and Open in new tab (`src/host/newTab.js`), document title/appearance, browser
-persistence, the file menu's reveal route, and the links Settings and the panel's foot show.
+persistence, the file menu's reveal route, and the links Settings and the navbar show.
 `src/App.tsx` composes an explicit `ViewerHost` and hands it to the shared
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
 family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
@@ -186,7 +186,7 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
 - A read of the home or of a document the service answers 401 sends the browser to sign in, and back to where it was
   (`signinOnRefusal`): the answer decides, not the page. The service itself sends a browser signed in to no one from
   `/home` to sign in, and answers `/p/<id>` of a document it may not see with one "nothing is here" page.
-- The panel's foot has the account beside Settings (`GET /v1/account`): its page, `/account`, and Sign out (`POST
+- The navbar has the account just before the Settings cog (`GET /v1/account`): its page, `/account`, and Sign out (`POST
   /signout`, then the sign-in page). The navbar wears the service's mark, and the tab its icon.
 - A row of the home that says it is an account's (it carries `shared`) has its own items: Share and copy link (the copy
   begun in the press, filled in with the link the share answers), Copy share link, Stop sharing and Delete, each
@@ -208,6 +208,8 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
   deployed with no function that draws, is answered 501: the page says plainly that the model is not drawn here yet
   (`derived-not-offered`), nothing failed and nothing to report. An export still being written is answered 503 with
   `Retry-After`, and asked again. A mesh file (STL, 3MF, GLB) is drawn from its own bytes, as anywhere.
+  A GSL model is not drawn here: its field is compiled by gsl on the computer that holds the model (`CadDocument.field`,
+  a local engine's alone), so a service's document has none, and its view says so in its place.
 
 ## Behaviours worth knowing before concluding something is broken
 
@@ -241,10 +243,11 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
   holds it to the navbar's own). While the page asks the server what it is (`main.tsx`), it draws the app's own frame
   as the app's first frame does (`StartingView.tsx`): the real file viewer, inert and asking nothing, its file a
   source whose every question never answers — the navbar with the logo (the link home), the panel's toggle, the name's
-  empty place and the ⋯; for a document's URL the panel's stand-in (the file's kept choice in this tab's record) and the
+  empty place and the ⋯, and at its right end Donate, Discord and the Settings cog; for a document's URL the panel's
+  stand-in (the file's kept choice in this tab's record) and the
   loading indicator under the navbar on the viewport's Background; for the home's, the home's navbar (the logo, its
   sidebar's toggle) over the home's own frame: its sidebar's stand-in, open or shut and as wide as this tab's record
-  keeps it, with placeholder rows and the panel's foot (the links, Settings), beside the page's background and the indicator. Its words are labels and the loading line the page has always shown in the browser's
+  keeps it, with placeholder rows, beside the page's background and the indicator. Its words are labels and the loading line the page has always shown in the browser's
   language: the person's own comes with the server's description, so nothing else is said before it.
 - **Vite's transform cache can outlive HMR and hard reloads.** If a source
   edit does not show up, restart the dev server and delete
@@ -262,7 +265,7 @@ inspected first. A held model's page, named by its id, has no file on disk of it
 no Copy path and no file manager. Open in also lists the apps the server finds
 on this computer for the document's files (`GET /api/local/open-in`, as the menu opens): the
 source's, each export's as "App (file name)", then Default app; a choice is `POST /api/local/open`. The navbar's right end holds no export control: a dismissed
-alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
+alert's icon, when there is one, then Preview for a 3D view or a board. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
 XBF is its own bytes; a STEP's is written as `cad export FILE.step OUT.xbf` writes it, naming the viewer's release
@@ -300,7 +303,7 @@ package: the root workspace builds UI's ESM, declarations, CSS and worker assets
 the app, with no source alias or JSX loader. Web supplies its CAD service and workspace (`src/host/cadClient.js`),
 its history (the browser's own: the `/p/<id>` path and the home's places in the query, `src/host/history.ts`), browser
 persistence, the document title and appearance, the viewer's links
-(`ViewerHost.links`: its version, its build's GitHub and Discord, `src/host/viewerLinks.js`) and
+(`ViewerHost.links`: its version, its build's GitHub, Discord and Donate, `src/host/viewerLinks.js`) and
 the tab's colour scheme (`colorScheme`); the navbar, the search, the tool strip, the view's
 panel and Preview are the shared package's. Native file operations are host capabilities: the
 web offers Copy path and Reveal in the file manager of the machine the server runs on, and has
@@ -357,22 +360,23 @@ project has the project's name before its own in the navbar, which goes to the p
 home; `[` and `]` step to its previous and next document, and ⌘K searches every project's.
 Every file's tools are on a strip at the top centre (each format's are
 [the viewer's tools](../../packages/ui/docs/viewer-ux.md#tools)).
-How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection and Style over
-the person's Background, Navigation and Show grid; a board's Side and Style over the Background; each with Reset at its
-bottom right for the file's own; a drawing's or a schematic's the Background alone), then a 3D file's or a board's
-Preview; the top-right corner holds the camera's own control alone, the axis balls or the view cube (the person's
-Navigation) or a flat view's "100%" zoom; the one panel, at the
+How the file is drawn is the display column, centred on the view's right edge: a 3D model's Style, Projection, then
+Clip and, where parts can separate, Explode; a GSL model's Detail, Projection and Clip; a board's Side and Style. A
+desktop's top-right corner holds the camera's own control alone, the axis balls or the view cube (the person's
+Navigation), or a flat view's "100%" zoom; a phone navigates a 3D view by gestures. Preview, for a 3D file, a GSL model
+or a board, is in the navbar. The person's Background, Navigation and Show grid are Settings' (Appearance, Model
+view), for every file. The one panel, at the
 left, is the file's structure and, as tabs after it, its Params, Joints and Animation; what is selected is read
 in Quick Edit's chip list; and Quick Edit is a bar at the
 bottom, centred on the window as the strip is, the bottom row its alone. DXF is a
-2D canvas with pan, zoom, snapshot and Quick Edit, its strip Select, Draw and Measure (no view controls on it), its
-Display card the Background alone, and its Layers tab in the view's panel from the first frame.
+2D canvas with pan, zoom, snapshot and Quick Edit, its strip Select, Draw and Measure (no view controls on it), no
+display column, and its Layers tab in the view's panel from the first frame.
 
 A project is a folder a person opened as one (Import's Folder on the home, a standalone
 document's Import its folder as a project, or `cad viewer <folder>`); its page on the home lists its
 folder's files, the CAD files and the rest together, the document just left ringed. Below 600px of
 FileViewer width (a phone) the chrome is touch-sized (the phone's scale) and the panel is a sheet under the navbar.
-Preview is the navbar's button right of Display: it takes the whole page,
+Preview is the play button in the navbar. It takes the whole page,
 hiding the navbar, the tool strip and Quick Edit, opens still (Orbit, in its settings, is
 off at every entry), draws the model in Render — the one place it is drawn — and draws its
 own bar in the navbar's place, transparent over the view's top edge (the picture runs under it): the file's name at
@@ -453,9 +457,9 @@ the navbar's toggle, after the logo, shows and hides it (⌘\ or Ctrl+\ too), pi
 a mouse resting on the toggle peeks it, its grip sets its width (216px at first, 200 to 480), and on a phone it is a
 sheet. Until the person opens or closes it, the home's width decides. Their choice and their width are kept with this
 tab's settings (`settings.library.panel` in the tab's record, in sessionStorage), so a reload brings them back and a
-new tab starts without them. It ends in the panel's foot, the row a document's panel ends in too: under a rule,
-GitHub, Discord and Send feedback as icons, and at the right **Settings**, a cog that opens the person's settings in
-a dialog (Appearance, Language, Privacy, Updates, About).
+new tab starts without them. It ends in its scroller, nothing pinned under it: Donate, Discord and **Settings**, the
+cog that opens the person's settings in a dialog (Appearance, Language, Privacy, Community, Updates, About, the last
+with Send feedback and GitHub), are the navbar's, at its right end.
 
 A sidebar at the left lists the places, with no counts: Recents (every document opened lately, across projects; a
 document in no project is found there and by the search), Starred (`?view=pinned`: the starred rows, its own read), and
@@ -494,8 +498,8 @@ at a tile's or a row's end); a starred one keeps its star, filled. The ⋯ menu 
 for its files), Copy path, Copy link and Reveal, then Star or Unstar (`POST /api/home`'s `star` and `unstar`);
 nothing on the home deletes or forgets a file. From a file, the navbar's C logo leads back to it: a link to `/` (Recents), so a
 plain click goes home in this tab and ⌘ or Ctrl and a click opens the home in a new one. The home has the same
-navbar and the same C logo (one 16px mark on every page), which there goes to Recents; the links and Settings are
-the foot of the sidebar, on the home and over a file.
+navbar and the same C logo (one 16px mark on every page), which there goes to Recents; Donate, Discord and Settings
+are at the navbar's right end, on the home and over a file.
 
 #### Addresses, and a new tab
 
@@ -599,18 +603,22 @@ and the web stay consistent without host-specific copies of those controls.
 
 The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
-left the logo (the C mark, on the home and over a file alike), which is the link home, then, for a document in a
-project, the project's name and a slash (to that project's page on the home), then the open file's name (no glyph),
-with its ⋯ (Export, over a file that writes formats; Search documents, ⌘K; Import its folder as a project, for a document in no project). The foot of the sidebar, on the home and over a file, holds GitHub, Discord and Send feedback (a new issue titled "Feedback: ") as icons, and Settings, a cog that opens the
-person's settings in a dialog of sections (Appearance: Theme, Background, Navigation, Show grid; Language — Automatic
-or a named language; Privacy: Telemetry, Share by link; Updates: Automatic updates, where cad updates itself; About:
-the version and its release notes), as in the CAD app.
-Its first control is the logo, the way home in one place on every page, then the panel's toggle, over a file and over the home; at its right end the view portals its own Display (the
-plain cube) and a 3D file's or a board's Preview;
+left the logo (the C mark, on the home and over a file alike), Home, a link to `/` (Recents), then the panel's toggle,
+over a file and over the home; then, for a document in a project, the project's name and a slash (to that project's
+page on the home), then the open file's name (plain text, no glyph), with its ⋯ (Export, over a file that writes
+formats; Search documents, ⌘K; Import its folder as a project, for a document in no project). At its right, on
+desktop layouts, Donate and Discord, each where the build links to it and the person has not hidden it; then, at every
+width, the Settings cog (⌘, or Ctrl+,), which opens the person's settings in a dialog of sections (Appearance: Theme,
+Background, Navigation, Show grid; Language — Automatic or a named language; Privacy: Telemetry, Share by link;
+Community: Show Donate button, Show Discord button; Updates: Automatic updates, where cad updates itself; About: the
+version and its release notes, Send feedback, a new issue titled "Feedback: ", and GitHub), as in the CAD app.
+The logo leads, the way home in one place on every page; after the cog the view portals a 3D file's or a board's
+Preview;
 in Preview the navbar gives way to Preview's own bar. This host
 supplies the links (`src/host/viewerLinks.js`): its version (with its build's id,
 `v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub (where new
-issues open) and Discord its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`);
+issues open), Discord and Donate its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`,
+`VIEWER_DONATE_URL`);
 links open in a new tab. Outermost at the navbar's right end, over a file and on the home, is the update button
 (`@cad/ui/update`) while a global install of cad is behind a newer release of its own major (`GET /api/server`'s
 `update`, read with the engine's description in `main.tsx`, so it draws with the page, then as the engine says it

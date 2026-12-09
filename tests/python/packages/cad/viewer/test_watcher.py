@@ -180,6 +180,18 @@ class ASocket(unittest.TestCase):
 </robot>
 """)
         self.sibling_moves(urdf, mesh)
+
+    def test_a_file_a_gsl_model_reads_saved_again_is_its_models_document_event(self) -> None:
+        # The files its field is made of (``cad.omega._mesh.reads``): a mesh it imports, a package's ``.gsl``.
+        (self.fixture.base / "scan.stl").write_bytes(b"solid scan\nendsolid scan\n")
+        (self.fixture.base / "lib").mkdir()
+        shapes = self.fixture.base / "lib" / "shapes.gsl"
+        shapes.write_text("export knob = sphere(1.0);\n", encoding="utf-8")
+        model = self.fixture.base / "ball.gsl"
+        model.write_text('@scene(24)\nimport s "lib";\nimportMesh 0 "scan.stl";\nimportMesh 1 "gone.stl";\n'
+                         'return sphere(8.0);\n', encoding="utf-8")
+        self.sibling_moves(model, self.fixture.base / "scan.stl")
+        self.sibling_moves(model, shapes)
     def test_a_settings_change_is_a_settings_event_on_every_socket(self) -> None:
         events = self.fixture.events()
         self.addCleanup(events.close)
@@ -189,6 +201,11 @@ class ASocket(unittest.TestCase):
         _name, said = events.until(lambda name, data: name == "settings")
         self.assertEqual((said, said["language"]["locale"]), (after, "ja"))
         self.assertNotEqual(said, before)
+        # Settings' Community: a change of one button is merged into what is kept, and said whole.
+        status, after = self.fixture.request("PUT", "/api/settings", {"community": {"donate": False}})
+        self.assertEqual((status, after["community"]), (200, {"donate": False, "discord": True}))
+        _name, said = events.until(lambda name, data: name == "settings" and not data["community"]["donate"])
+        self.assertEqual(said, after)
 
     def test_a_notice_dismissed_through_the_settings_is_said_on_every_other_socket(self) -> None:
         pages = [self.fixture.events(), self.fixture.events()]

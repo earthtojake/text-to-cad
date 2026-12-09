@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -11,10 +11,10 @@ import { ControlUsageProvider } from '../../../dist/usage/controls.js';
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-// Everything a host can hand Settings: the theme, the person's view settings, the language, a switch of each section,
-// and the links.
+// Everything a host can hand Settings: the theme, the person's view settings, the language, a switch of each section, the
+// navbar's two buttons, and the links.
 function everything() {
-  const calls = { theme: vi.fn(), background: vi.fn(), navigation: vi.fn(), grid: vi.fn(), language: vi.fn(), telemetry: vi.fn(), sharing: vi.fn(), updates: vi.fn(), opened: [] as string[] };
+  const calls = { theme: vi.fn(), background: vi.fn(), navigation: vi.fn(), grid: vi.fn(), language: vi.fn(), telemetry: vi.fn(), sharing: vi.fn(), updates: vi.fn(), donate: vi.fn(), discord: vi.fn(), opened: [] as string[] };
   const menu = {
     colorScheme: { preference: 'system', onPreferenceChange: calls.theme },
     display: { background: { value: 'system', onChange: calls.background }, navigation: { value: 'axes', onChange: calls.navigation }, grid: { value: true, onChange: calls.grid } },
@@ -24,6 +24,7 @@ function everything() {
       { id: 'sharing', section: 'privacy', label: 'Share by link', info: 'Lets your agent upload a model.', checked: true, onCheckedChange: calls.sharing },
       { id: 'autoUpdate', section: 'updates', label: 'Automatic updates', info: 'Install each new release.', checked: false, onCheckedChange: calls.updates },
     ],
+    community: { donate: { value: true, onChange: calls.donate }, discord: { value: false, onChange: calls.discord } },
     links: viewerLinks({ version: '0.7.15', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x',
       open: async (url: string) => { calls.opened.push(url); } }),
     platform: 'darwin',
@@ -31,10 +32,15 @@ function everything() {
   return { menu, calls };
 }
 
-function settings(menu: object, { outward = false, mobile = false, report = (_: unknown) => {} } = {}) {
-  render(<ControlUsageProvider report={report}><ViewerMobileContext.Provider value={mobile}>
-    <SettingsDialog {...menu} outward={outward} trigger={<button type="button">Open settings</button>} />
-  </ViewerMobileContext.Provider></ControlUsageProvider>);
+// The dialog as the navbar's cog holds it: open while asked, the focus back on what opened it as it closes.
+function Opener({ menu }: { menu: object }) {
+  const [open, setOpen] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  return <><button ref={button} type="button" onClick={() => setOpen(true)}>Open settings</button>
+    <SettingsDialog {...menu} open={open} onOpenChange={setOpen} returnFocus={button} /></>;
+}
+function settings(menu: object, { mobile = false, report = (_: unknown) => {} } = {}) {
+  render(<ControlUsageProvider report={report}><ViewerMobileContext.Provider value={mobile}><Opener menu={menu} /></ViewerMobileContext.Provider></ControlUsageProvider>);
   return screen.getByRole('button', { name: 'Open settings' });
 }
 const dialog = () => screen.getByRole('dialog', { name: 'Settings' });
@@ -46,10 +52,10 @@ it('lists its sections in their groups, each with its glyph, the first shown; Ap
   const user = userEvent.setup({ skipHover: true });
   await user.click(settings(everything().menu));
   expect(tabs().map(tab => [tab.textContent, tab.getAttribute('aria-selected'), tab.querySelectorAll('svg').length]))
-    .toEqual([['Appearance', 'true', 1], ['Language', 'false', 1], ['Privacy', 'false', 1], ['Updates', 'false', 1], ['About', 'false', 1]]);
+    .toEqual([['Appearance', 'true', 1], ['Language', 'false', 1], ['Privacy', 'false', 1], ['Community', 'false', 1], ['Updates', 'false', 1], ['About', 'false', 1]]);
   // Three groups in the list, a hairline before each but the first.
   const list = within(dialog()).getByRole('tablist', { name: 'Sections' });
-  expect([...list.children].map(group => group.querySelectorAll('[role="tab"]').length)).toEqual([2, 2, 1]);
+  expect([...list.children].map(group => group.querySelectorAll('[role="tab"]').length)).toEqual([2, 2, 2]);
   // The pane: the section's name, its sub-headings and its rows, each a label, a muted sentence and one control.
   const pane = within(dialog()).getByRole('tabpanel', { name: 'Appearance' });
   expect([pane.querySelector('h2')!.textContent, [...pane.querySelectorAll('h3')].map(heading => heading.textContent), rowsShown()])
@@ -66,12 +72,11 @@ it('lists its sections in their groups, each with its glyph, the first shown; Ap
   expect([tabs().map(tab => tab.textContent), dialog().querySelectorAll('h3').length, rowsShown()]).toEqual([['Appearance'], 0, ['theme']]);
 });
 
-it('writes each setting through its own control, at once, the dialog staying open; the changes counted as the menu counted them', async () => {
+it('writes each setting through its own control, at once, the dialog staying open; the changes counted', async () => {
   const user = userEvent.setup({ skipHover: true });
   const reports: { control: string; count: number }[][] = [];
   const { menu, calls } = everything();
-  const view = { report: (counts: unknown) => reports.push(counts as { control: string; count: number }[]) };
-  await user.click(settings(menu, view));
+  await user.click(settings(menu, { report: (counts: unknown) => reports.push(counts as { control: string; count: number }[]) }));
   // Appearance: Theme and Background as System, Light and Dark glyphs, each named; Navigation in words; Show grid a switch.
   const segments = (id: string) => within(row(id)).getAllByRole('button').map(button => [button.getAttribute('aria-label') ?? button.textContent, button.getAttribute('aria-pressed')]);
   expect([segments('theme'), segments('navigation')]).toEqual([[['System', 'true'], ['Light', 'false'], ['Dark', 'false']], [['Axis balls', 'true'], ['View cube', 'false']]]);
@@ -82,31 +87,48 @@ it('writes each setting through its own control, at once, the dialog staying ope
   const grid = within(row('grid')).getByRole('switch', { name: 'Show grid' });
   expect(grid.getAttribute('aria-describedby') && document.getElementById(grid.getAttribute('aria-describedby')!)!.textContent).toBe('The floor grid under 3D models.');
   await user.click(grid);
-  // Language: Automatic naming what it infers, then each language in its own name; a choice, then Automatic again.
+  // Language: Automatic naming what it infers, then each language in its own name.
   await user.click(within(dialog()).getByRole('tab', { name: 'Language' }));
-  const dropdown = within(row('language')).getByRole('button', { name: 'Language: Automatic (English)' });
-  await user.click(dropdown);
+  await user.click(within(row('language')).getByRole('button', { name: 'Language: Automatic (English)' }));
   expect(screen.getAllByRole('menuitemradio').map(option => [option.textContent, option.getAttribute('lang')]))
     .toEqual([['Automatic (English)', null], ['English', 'en'], ['简体中文', 'zh-CN'], ['繁體中文', 'zh-TW'], ['日本語', 'ja'], ['한국어', 'ko'], ['Türkçe', 'tr']]);
   await user.click(screen.getByRole('menuitemradio', { name: '日本語' }));
-  // Privacy, then Updates: the host's switches, each in its section.
+  // Privacy: the host's switches in it, each its meaning the row's sentence.
   await user.click(within(dialog()).getByRole('tab', { name: 'Privacy' }));
-  expect(rowsShown()).toEqual(['analytics', 'sharing']);
+  expect([rowsShown(), row('analytics').textContent]).toEqual([['analytics', 'sharing'], 'TelemetryAnonymous counts of what is used.']);
   await user.click(within(dialog()).getByRole('switch', { name: 'Telemetry' }));
   await user.click(within(dialog()).getByRole('switch', { name: 'Share by link' }));
+  // Community: the navbar's two buttons, each a switch as it stands (Discord hidden here).
+  await user.click(within(dialog()).getByRole('tab', { name: 'Community' }));
+  const donate = within(dialog()).getByRole('switch', { name: 'Show Donate button' });
+  const discord = within(dialog()).getByRole('switch', { name: 'Show Discord button' });
+  expect([rowsShown(), donate.getAttribute('aria-checked'), discord.getAttribute('aria-checked')]).toEqual([['community-donate', 'community-discord'], 'true', 'false']);
+  await user.click(donate);
+  await user.click(discord);
+  // Updates: the host's switch in it.
   await user.click(within(dialog()).getByRole('tab', { name: 'Updates' }));
+  expect(rowsShown()).toEqual(['autoUpdate']);
   await user.click(within(dialog()).getByRole('switch', { name: 'Automatic updates' }));
-  // About: the version and its release notes, followed the host's way; the links out are the foot's here, not About's.
+  // About: the version and its release notes, Send feedback (a new issue naming the version and the platform) and
+  // GitHub, each a link followed the host's way.
   await user.click(within(dialog()).getByRole('tab', { name: 'About' }));
-  expect([rowsShown(), row('version').textContent]).toEqual([['version'], 'Versionv0.7.15Release notes']);
+  expect([rowsShown(), row('version').textContent, row('feedback').textContent, row('github').textContent]).toEqual([['version', 'feedback', 'github'],
+    'Versionv0.7.15Release notes', 'Send feedbackReport a problem or ask for something, as a new issue on GitHub.Open', "GitHubtext-to-cad's source code, issues and releases.Open"]);
   expect(fireEvent.click(within(row('version')).getByRole('link', { name: 'Release notes' }))).toBe(false);
-  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15']));
+  const feedback = within(row('feedback')).getByRole('link', { name: 'Open' });
+  const asked = new URL(feedback.getAttribute('href')!);
+  expect([asked.origin + asked.pathname, asked.searchParams.get('title'), asked.searchParams.get('body')]).toEqual(['https://github.com/earthtojake/text-to-cad/issues/new',
+    'Feedback: ', '**What happened, or what would you like?**\n\n\n\n**Environment**\n\n- CAD: 0.7.15\n- Platform: darwin']);
+  fireEvent.click(feedback);
+  fireEvent.click(within(row('github')).getByRole('link', { name: 'Open' }));
+  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15', feedback.getAttribute('href'),
+    'https://github.com/earthtojake/text-to-cad']));
   expect([calls.theme.mock.calls, calls.background.mock.calls, calls.navigation.mock.calls, calls.grid.mock.calls, calls.language.mock.calls,
-    calls.telemetry.mock.calls, calls.sharing.mock.calls, calls.updates.mock.calls, screen.queryByRole('dialog') !== null])
-    .toEqual([[['dark']], [['light']], [['cube']], [[false]], [['ja']], [[false]], [[false]], [[true]], true]);
+    calls.telemetry.mock.calls, calls.sharing.mock.calls, calls.donate.mock.calls, calls.discord.mock.calls, calls.updates.mock.calls, screen.queryByRole('dialog') !== null])
+    .toEqual([[['dark']], [['light']], [['cube']], [[false]], [['ja']], [[false]], [[false]], [[false]], [[true]], [[true]], true]);
   cleanup();
   expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count])))
-    .toEqual({ theme_dark: 1, viewport_background_light: 1, display_grid: 1, language: 1 });
+    .toEqual({ theme_dark: 1, viewport_background_light: 1, display_grid: 1, language: 1, community_donate: 1, community_discord: 1, feedback: 1 });
   // A language chosen: Automatic gives the choice back to the context.
   const chosen = vi.fn();
   await user.click(settings({ language: { locale: 'ja', inferred: 'en', choice: 'ja', onChoiceChange: chosen } }));
@@ -115,19 +137,17 @@ it('writes each setting through its own control, at once, the dialog staying ope
   expect(chosen.mock.calls).toEqual([[null]]);
 });
 
-it("where nothing beside it draws them, About holds the links out: Send feedback, GitHub and Discord, each followed the host's way", async () => {
+it('has a Community switch only for a button the host links to and keeps a choice of', async () => {
   const user = userEvent.setup({ skipHover: true });
-  const { menu, calls } = everything();
-  await user.click(settings(menu, { outward: true }));
-  await user.click(within(dialog()).getByRole('tab', { name: 'About' }));
-  expect(rowsShown()).toEqual(['version', 'feedback', 'github', 'discord']);
-  expect([...dialog().querySelectorAll('[data-setting] a')].map(link => [link.textContent, link.getAttribute('target'), link.getAttribute('href')!.replace(/\?.*/, '')])).toEqual([
-    ['Release notes', '_blank', 'https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15'],
-    ['Open', '_blank', 'https://github.com/earthtojake/text-to-cad/issues/new'],
-    ['Open', '_blank', 'https://github.com/earthtojake/text-to-cad'],
-    ['Open', '_blank', 'https://discord.gg/x']]);
-  fireEvent.click(within(row('github')).getByRole('link'));
-  await waitFor(() => expect(calls.opened).toEqual(['https://github.com/earthtojake/text-to-cad']));
+  const { menu } = everything();
+  // A host with no donate link: Discord's switch alone.
+  await user.click(settings({ ...menu, links: { ...menu.links, donate: '' } }));
+  await user.click(within(dialog()).getByRole('tab', { name: 'Community' }));
+  expect(rowsShown()).toEqual(['community-discord']);
+  cleanup();
+  // A host that keeps no choice of them: no Community section.
+  await user.click(settings({ ...menu, community: null }));
+  expect(tabs().map(tab => tab.textContent)).toEqual(['Appearance', 'Language', 'Privacy', 'Updates', 'About']);
 });
 
 it('its search narrows every section to the rows whose label or description holds the words, under their sections; Enter takes the first, Escape empties it before it closes', async () => {
@@ -141,13 +161,17 @@ it('its search narrows every section to the rows whose label or description hold
   await user.type(search, 'GRID');
   expect([rowsShown(), [...dialog().querySelectorAll('[data-settings-body] h2')].map(heading => heading.textContent),
     tabs().map(tab => tab.getAttribute('aria-selected')), within(dialog()).getByRole('region', { name: 'Search results' }) !== null])
-    .toEqual([['grid'], ['Appearance'], ['false', 'false', 'false', 'false', 'false'], true]);
+    .toEqual([['grid'], ['Appearance'], ['false', 'false', 'false', 'false', 'false', 'false'], true]);
   // By a description's words, across sections.
+  await user.clear(search);
+  await user.type(search, 'navbar');
+  expect([rowsShown(), [...dialog().querySelectorAll('[data-settings-body]')].map(body => body.getAttribute('data-settings-body'))])
+    .toEqual([['community-donate', 'community-discord'], ['community']]);
   await user.clear(search);
   await user.type(search, 'upload');
   expect(rowsShown()).toEqual(['sharing']);
   await user.clear(search);
-  await user.type(search, 'release');
+  await user.type(search, 'install');
   expect([rowsShown(), [...dialog().querySelectorAll('[data-settings-body]')].map(body => body.getAttribute('data-settings-body'))]).toEqual([['autoUpdate'], ['updates']]);
   // Nothing found says so.
   await user.clear(search);
@@ -174,11 +198,11 @@ it('its list of sections is one Tab stop, ↓ and ↑ (wrapping), Home and End e
   const selected = () => tabs().find(tab => tab.getAttribute('aria-selected') === 'true')!.textContent;
   // Tab from the search: the section in the list, the only one that takes the focus.
   await user.tab();
-  expect([document.activeElement!.textContent, tabs().map(tab => tab.tabIndex)]).toEqual(['Appearance', [0, -1, -1, -1, -1]]);
+  expect([document.activeElement!.textContent, tabs().map(tab => tab.tabIndex)]).toEqual(['Appearance', [0, -1, -1, -1, -1, -1]]);
   await user.keyboard('{ArrowDown}');
   expect([selected(), document.activeElement!.textContent, rowsShown()]).toEqual(['Language', 'Language', ['language']]);
   await user.keyboard('{ArrowDown}{ArrowDown}');
-  expect([selected(), rowsShown()]).toEqual(['Updates', ['autoUpdate']]);
+  expect([selected(), rowsShown()]).toEqual(['Community', ['community-donate', 'community-discord']]);
   await user.keyboard('{End}');
   expect(selected()).toBe('About');
   await user.keyboard('{ArrowDown}');
@@ -194,7 +218,7 @@ it('its list of sections is one Tab stop, ↓ and ↑ (wrapping), Home and End e
   }
 });
 
-it("on a phone it is the whole window, its sections a row, ← and → its keys; the keyboard is not raised as it opens", async () => {
+it('on a phone it is the whole window, its sections a row, ← and → its keys; the keyboard is not raised as it opens', async () => {
   const user = userEvent.setup({ skipHover: true });
   await user.click(settings(everything().menu, { mobile: true }));
   const list = within(dialog()).getByRole('tablist');

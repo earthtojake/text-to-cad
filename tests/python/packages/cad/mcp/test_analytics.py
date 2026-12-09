@@ -117,7 +117,7 @@ class _Tmp(unittest.TestCase):
         return self.http(server, "POST", "/api/home", {"action": "opened", "id": read["id"]})[0]
 
     def consent(self, server: Server, share: bool | None = None) -> dict:
-        """The app menu's Share anonymous usage data toggle: read, or the person's answer."""
+        """Settings' Telemetry switch: read, or the person's answer."""
         if share is None:
             return self.http(server, "GET", "/api/settings")[1]["telemetry"]
         return self.http(server, "PUT", "/api/settings", {"telemetry": {"share": share}})[1]["telemetry"]
@@ -277,7 +277,7 @@ class OneAnswerTest(_Tmp):
         server, sent = self.serve()
         self.consent(server, True)
         self.assertTrue(status(path=self.path)["sharing"])
-        self.consent(server, False)  # the app menu's toggle changes it whenever
+        self.consent(server, False)  # Settings' switch changes it whenever
         self.assertFalse(status(path=self.path)["sharing"])
 
     def test_the_environment_turns_it_on_too(self) -> None:
@@ -315,7 +315,7 @@ class ServerCountsTest(_Tmp):
             {"name": "tool", "tool": "cad_open", "calls": 1, "errors": 0},
             {"name": "view", "calls": 1},
         ])
-        # Schema 11: the app its client names, a field of the batch; no channel.
+        # The app its client names, a field of the batch; no channel.
         self.assertEqual((payload["schema"], payload["process"], payload["app"], payload["presentation"],
                           payload["client"]["name"], "channel" in payload),
                          (14, "app", "codex", "tabs", "codex-mcp-client", False))

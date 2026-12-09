@@ -9,7 +9,9 @@ The file is one JSON object with a section per feature, each owned by the module
 chosen, ``cad/_state/theme.py``; ``background``: the model area's Background, ``{"mode": "light"|"dark"|"system"}``,
 ``cad/_state/background.py``; ``navigation``: the control a 3D view's corner turns the camera with,
 ``{"gizmo": "axes"|"cube"}``, ``cad/_state/navigation.py``; ``grid``: whether its 3D views show the floor grid,
-``{"show": true|false}``, ``cad/_state/grid.py``; ``whats_new``: the releases whose What's new dialog the person has seen,
+``{"show": true|false}``, ``cad/_state/grid.py``; ``community``: whether the CAD views' navbar shows its Donate and
+Discord buttons, ``{"donate": true|false, "discord": true|false}``, ``cad/_state/community.py``; ``whats_new``: the
+releases whose What's new dialog the person has seen,
 ``{"seen": ["0.11"]}``, ``cad/_viewer/whats_new.py``; ``notices``: the project's notices the person dismissed in a
 CAD view, ``{"dismissed": ["<id>", ...]}``, ``cad/_update/notices.py``; ``auto_update``: whether cad updates itself,
 ``{"on": true|false}``, on where it is absent unless the ``updates`` section 0.10.0 to 0.11.11 kept holds

@@ -17,7 +17,7 @@
  *   text      the type scale: 11/16, 12/16 and 13/20, the heading 15/20; the view's panel's one size 12/16
  *   control   a control's height: a tile, a tab, a text button, a dropdown, a field (28)
  *   icon-button  a small icon button (a card's close, the playbar's, a row's action's hit area) (24)
- *   row       a row: a tree row in the panel, a menu's item (28); row-sm a list's row, the explorer's (24)
+ *   row       a row: a tree row in the panel, a menu's item (28); row-sm a list's row (24)
  *   chip      a Quick Edit chip's height (20)
  *   hit       the least hit area a small mark takes (a chevron, a chip's x, a row's action: `.cad-hit`), none (0)
  *   glyph     a control's icon (16), and the small one (14)

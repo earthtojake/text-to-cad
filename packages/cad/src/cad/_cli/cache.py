@@ -5,7 +5,8 @@ else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad ru
 and set of integrations, ``cad._envs.base``), the engine's bytecode, hulls, MJCF assets, integrations'
 homes, kept interference measurements, the software stills' light, each part's mesh the stills and a viewer's pages
 read back by its geometry key with each document's structure and each part's element table a page reads (``OWN``: ``parts/``), a
-viewer's parameter previews while its pages hold them (``previews/``), and what the engine derived of each document (``documents/<id>/``: the file's note
+viewer's parameter previews while its pages hold them (``previews/``), GSL models' checked meshes and the fields a
+viewer's pages march (``omega/``), and what the engine derived of each document (``documents/<id>/``: the file's note
 and picture, a KiCad board's kept exports, the exports a page downloaded, kept checks).
 The library and the settings in the state folder stay, and anything else in the folder, which may be another
 program's.
@@ -68,7 +69,7 @@ HULL_BYTES = 2**30
 #: or a page next needs it.
 PARTS_BYTES = 2**30
 # What cad keeps in its cache folder, each made again on demand (the module): ``documents/`` is its documents', and stays.
-OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference", "stills", "parts", "previews")
+OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference", "stills", "parts", "previews", "omega")
 #: What ``prune`` removes, by kind, as its ``--json`` document names each: the environments made for another release,
 #: the release folders of 0.11.11 and earlier, a document's folder whose file is gone, one whose note names no file
 #: unwritten for ``UNUSED_DAYS``, the hulls past ``HULL_BYTES``, the parts' meshes of another reader and past

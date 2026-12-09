@@ -355,7 +355,7 @@ class LauncherTest(unittest.TestCase):
 
     @unittest.skipIf(os.name == 'nt', 'Windows never deletes the folder a process runs in')
     def test_a_launch_from_a_folder_deleted_under_it_opens_home_and_reads_no_relative_file(self):
-        # A shell left in a folder removed under it: the page's explorer starts at home, and a relative FILE is
+        # A shell left in a folder removed under it: a relative FILE is
         # one that is not there, said in the contract's one document -- never a traceback.
         gone = self.root / 'gone'
         gone.mkdir()

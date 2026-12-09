@@ -54,28 +54,27 @@ export function fuzzyMatch(
 ): { score: number; indices: number[] } | null;
 
 /**
- * The one navbar, over a file and over a host's home (with no file). Left: the panel's toggle, over a file with a panel
- * and over the home, whose sidebar is the same panel; the logo, the way home where the host has a home (`onHome`: a
- * link where the home has an address, `homeHref`) and Settings' button (`SettingsDialog`, `menu`) where it has none;
- * Back and Forward where the host keeps the view's history (`history`), the project the document is in
+ * The one navbar, over a file and over a host's home (with no file). Left: the logo, first on every page (Home where
+ * the host has a home, `onHome`: a link where it has an address, `homeHref`; else the door to Settings); the panel's
+ * toggle, over a file with a panel and over the home, whose sidebar is the same panel; Back and Forward where the host keeps the view's history (`history`), the project the document is in
  * (`project`: its name, muted, then a slash, which goes to the home at it: a link where it has an address; a folder tile
  * in a narrow row and on a phone), the open file's name, with no glyph, and its ⋯ (Copy path, Copy link, Open in new tab,
  * Open in, the host's own items: the viewer's Export, then Search documents, Previous and Next in project and, for a
- * document in no project, Import its folder as a project). Right: `trailing` (the
- * file's actions), then `actions`, then `update`, outermost. Back and Forward are a desktop row's alone: a phone's has
- * no room for them.
+ * document in no project, Import its folder as a project). Right: `trailing` (the file's actions), Donate and Discord
+ * (where `menu.links` has them and `menu.community` does not hide them; a desktop's row alone), the account (where
+ * `menu.account` has one), Settings (the cog, where there is a `menu`), the view's slot (Preview), then `actions`, then
+ * `update`, outermost. Back and Forward are a desktop row's alone: a phone's has no room for them.
  */
 export const ViewerNavbar: ComponentType<{
-  /** The host's home, where it has one: the logo goes to it (Recents), with a hint saying so, and opens no menu. */
+  /** The host's home, where it has one: the logo goes to it (Recents), with a hint saying so (none on a phone), and opens no menu. */
   onHome?: () => void;
   /** The home's own address, where the host gives it one: the logo is then a real link (a modified click is the browser's). */
   homeHref?: string | null;
   /**
-   * Settings (the host's links and the person's settings), which the logo opens where the host has no home. A
-   * host with a home keeps it in the panel's foot (`../PanelFoot.jsx`), at the bottom of the sidebar.
+   * The host's links (Settings' About, Donate and Discord), the person's settings (the Settings dialog's, which the cog
+   * opens, and the logo where the host has no home) and the account signed in, where there is one (its tile).
    */
-  menu?: { links?: import("../../host/types.js").ViewerLinks; appSettings?: readonly import("../types.js").AppSetting[]; colorScheme?: import("../types.js").ColorSchemeSetting; language?: import("../types.js").LanguageSetting;
-    display?: { background?: ViewerHost["background"]; navigation?: ViewerHost["navigationGizmo"]; grid?: ViewerHost["showGrid"] } | null; platform?: string } | null;
+  menu?: SettingsContent | null;
   /** The host's own mark for the logo (`ViewerHost.mark`: a picture's address, drawn at 16px), in the C's place. */
   mark?: string | null;
   /** The view's own history, where the host keeps one: Back and Forward, each disabled where there is nowhere to go. */
@@ -123,22 +122,36 @@ export const ViewerNavbar: ComponentType<{
 }>;
 
 /**
- * Settings: the person's own settings, the same in every file and view, in one large dialog (`settingsSections.js`:
- * Appearance, Language, Privacy, Updates, About), each change kept as it is made. `trigger` is the button that opens it
- * and has the focus back as it closes: the cog in the panel's foot (`../PanelFoot.jsx`), or the navbar's logo where the
- * host has no home, where `outward` puts the links out (Send feedback, GitHub, Discord) among About's rows.
+ * What the navbar hands Settings, Donate, Discord and the account: the host's links (Settings' About: the version,
+ * Send feedback, GitHub; the navbar's Donate and Discord), the person's settings — the tab's theme, the language, the
+ * host's switches (Privacy's Telemetry and Sharing, Updates' Automatic updates), the person's Background, Navigation and
+ * Show grid (`display`), whether the navbar shows Donate and Discord (`community`) — the account signed in, where the
+ * host has one, and the platform Send feedback names.
  */
-export const SettingsDialog: ComponentType<{
-  trigger: import("react").ReactElement;
-  /** Whether About lists the links out (Send feedback, GitHub, Discord); false where they are drawn beside its trigger. */
-  outward?: boolean;
+export interface SettingsContent {
   links?: import("../../host/types.js").ViewerLinks;
   appSettings?: readonly import("../types.js").AppSetting[];
   colorScheme?: import("../types.js").ColorSchemeSetting;
   language?: import("../types.js").LanguageSetting;
   /** The person's Background, Navigation and Show grid, as the host keeps them (`ViewerHost`'s): Appearance's rows. */
   display?: { background?: ViewerHost["background"]; navigation?: ViewerHost["navigationGizmo"]; grid?: ViewerHost["showGrid"] } | null;
+  /** Whether the navbar shows Donate and Discord (`ViewerHost`'s): Community's rows. */
+  community?: ViewerHost["community"];
+  /** The account signed in, where the host has one: its tile in the navbar, beside the cog. */
+  account?: ViewerHost["account"];
   platform?: string;
+}
+
+/**
+ * Settings: the person's own settings, the same in every file and view, in one large dialog (`settingsSections.js`:
+ * Appearance, Language, Privacy, Community, Updates, About), each change kept as it is made. The navbar's cog opens it
+ * (and its logo, where the host has no home), handing it `open` and `onOpenChange`, and has the focus back as it closes
+ * (`returnFocus`).
+ */
+export const SettingsDialog: ComponentType<SettingsContent & {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  returnFocus?: import("react").RefObject<HTMLElement | null> | null;
 }>;
 
 /**
@@ -146,6 +159,5 @@ export const SettingsDialog: ComponentType<{
  * per-format glyphs; everything else is one lucide table.
  */
 export const FileIcon: ComponentType<{ path: string; className?: string; strokeWidth?: number }>;
-export const FolderIcon: ComponentType<{ open: boolean; className?: string }>;
 export const GitHubMark: ComponentType<{ className?: string }>;
 export const DiscordMark: ComponentType<{ className?: string }>;

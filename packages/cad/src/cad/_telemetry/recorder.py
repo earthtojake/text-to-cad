@@ -128,7 +128,7 @@ It is sent by default once the person has been told, and never after their no. S
    to the settings, and not inherited by the processes it starts for others (``for_others``): a detached
    viewer and the telemetry sender go by the settings.
 2. The person's choice, kept as the ``telemetry`` section of their settings (``cad/_state/settings.py``:
-   ``settings.json`` in the state folder) and shared by every process: either app's menu,
+   ``settings.json`` in the state folder) and shared by every process: either app's Settings,
    or ``cad telemetry on|off``. A yes sends all of
    the above; a no, nothing.
 3. Otherwise the default: all of the above, from the moment the person has been told -- one line,
@@ -210,6 +210,7 @@ OWN = frozenset({"cad", "cadgen", "cad_server"})
 
 PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
 # 14: each ``cad`` command that ran, by its words and the options its parser matched, and whether it failed (``command``);
+# and a GSL model, a field the page draws, as a format of its own (``gsl``);
 # 13: why an update did not install a newer cad (``update``'s ``cause``), and the updates that never said how they
 # ended (``lost``) or could not begin (``blocked``);
 # 12: each run of the plugin's install in the agent apps, which cad runs itself (``install``), and each app where one
@@ -264,7 +265,7 @@ SCHEMA = 14
 # cad's commands ran and whether each failed, and which of its own options each was given, by the name cad gave the
 # option -- the use ``feature``, ``build`` and ``snapshot`` count already, told apart by command and option, words of
 # cad's own as a control's are, never a value, a path, a file's name or anything else of the command line, under the
-# same ids.
+# same ids; nor its one more format (``gsl``).
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.
@@ -503,8 +504,8 @@ FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "d
 # receiver's ``CONTROLS``): the strip's tools and Preview, each a mode that stays on (Explode and Clip, popovers
 # from their tiles, a use each time one opens), their modes and settings,
 # Display's and Preview's settings, the routines and Position, the sidebar's sections and trees, a part's menu,
-# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its name menu's Models and Files) and app menu's
-# items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
+# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its logo, Back and Forward, its file menu, its Donate,
+# Discord and Settings), Settings' items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
 # mode's name) only where it is one.
 CONTROLS = frozenset({
     # Draw is Pencil and Shapes as one tool ("draw"); "pencil" and "shapes" are older releases'.
@@ -548,6 +549,7 @@ CONTROLS = frozenset({
     "file_import_folder", "file_open_beside", "file_download_files", "project_crumb", "project_previous", "project_next",
     "search_open", "search_pick", "search_new_tab",
     "theme_system", "theme_light", "theme_dark", "language", "feedback",
+    "settings", "donate", "discord", "community_donate", "community_discord",
     "export_step", "export_stl", "export_threemf", "export_glb", "export_dxf", "export_xbf", "export_original",
     "export_gerbers", "export_drill", "export_pos", "export_bom", "export_odb", "export_ipc", "export_pdf",
     "home_search", "home_kind_all", "home_kind_models", "home_kind_drawings", "home_kind_boards", "home_kind_schematics",
@@ -1016,7 +1018,7 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
 
 def choose(share: bool, *, by: str, path: Path | None = None,
            forget: Callable[[str], bool] | None = None) -> dict[str, Any]:
-    """Keep the person's choice (``_choose``): the app menu's switch, ``cad telemetry off``. Given ``forget`` (a
+    """Keep the person's choice (``_choose``): Settings' Telemetry switch, ``cad telemetry off``. Given ``forget`` (a
     person at a terminal waits for it), the deletion a no owes is asked for there and then."""
     return _choose(share, by=by, path=path, forget=forget)
 

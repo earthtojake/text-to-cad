@@ -261,6 +261,13 @@ export const ALL_VIEW_FEATURES = Object.freeze({ modes: VIEW_MODE_VALUES, settin
 /** @type {ViewFeatures} */
 export const EDGELESS_VIEW_FEATURES = Object.freeze({ modes: Object.freeze(["solid"]), settings: Object.freeze([]) });
 
+/**
+ * A field, an implicit model the page marches: drawn one way, its surfaces shaded with no edges, so no
+ * Style to choose (it resolves as Solid, with no `edges` to draw), and cut by Clip, its cut capped by
+ * the field itself. @type {ViewFeatures}
+ */
+export const FIELD_VIEW_FEATURES = Object.freeze({ modes: Object.freeze([]), settings: Object.freeze(["clip"]) });
+
 /** A STEP part file: one part, so no Parts and no Explode. @type {ViewFeatures} */
 export const STEP_PART_VIEW_FEATURES = Object.freeze({
   modes: Object.freeze(VIEW_MODE_VALUES.filter(mode => mode !== "parts")),
@@ -278,7 +285,8 @@ export const XBF_PART_VIEW_FEATURES = STEP_PART_VIEW_FEATURES;
  * Explode when it has one; any other 3D file (STL, 3MF, GLB, a robot) has no CAD edges, so Solid,
  * and Parts where it has several parts, objects or links (`parts`); Clip cuts whatever it draws
  * (`lib/viewer/sceneClip.js`), and a GLB of several parts explodes (`explodeParts`,
- * `sceneExplode.js`). A drawing (DXF) no more than an edgeless view: nothing in it to cut.
+ * `sceneExplode.js`). A drawing (DXF) no more than an edgeless view: nothing in it to cut. A field
+ * (GSL) has one look, so no Style, and Clip, its cut capped by its own march.
  * @param {string} kind  The file's render kind (`xbf` for a model's document and a STEP; `model`, its earlier word, too), without a dot.
  * @param {{ parts?: number, explodeParts?: number }} [scene]
  * @returns {ViewFeatures}
@@ -286,6 +294,8 @@ export const XBF_PART_VIEW_FEATURES = STEP_PART_VIEW_FEATURES;
 export function viewFeaturesForKind(kind, { parts = 0, explodeParts = 0 } = {}) {
   const normalized = String(kind || "").trim().toLowerCase();
   if (normalized === "dxf") return EDGELESS_VIEW_FEATURES;
+  // A field is drawn by marching it: one look, and Clip, which the march caps where it cuts the solid.
+  if (normalized === "gsl") return FIELD_VIEW_FEATURES;
   // A model's document, the engine's: an assembly everything, a part no Parts or Explode.
   if (documentKind(normalized) === "xbf") return parts > 1 ? XBF_VIEW_FEATURES : XBF_PART_VIEW_FEATURES;
   return {

@@ -43,7 +43,7 @@ CHECKS: dict[tuple[str, str], bool] = {("urdf", "validate"): False, ("srdf", "va
 # The file each verb's command lines below name, by type: the verb's runner is its type's.
 FILE = {"xbf": "part.xbf", "step": "part.step", "stl": "part.stl", "glb": "part.glb", "threemf": "part.3mf",
         "dxf": "part.dxf", "urdf": "robot.urdf", "srdf": "robot.srdf", "kicad_pcb": "board.kicad_pcb",
-        "kicad_sch": "sheet.kicad_sch"}
+        "kicad_sch": "sheet.kicad_sch", "gsl": "part.gsl"}
 
 # Commands whose parser is GENERATED from the function it calls, named by its owner (a document type or an
 # integration) and its operation, as the library's one lookup finds it (``cad._internal.verbs.operation``). No
@@ -59,6 +59,10 @@ MIRRORS: dict[str, tuple[str, str]] = {
     "kicad drc": ("kicad", "drc"),
     "kicad erc": ("kicad", "erc"),
     "inspect srdf": ("srdf", "validate"),
+    # A GSL model's check of its mesh against its field, and its mesh written on request: the omega integration's
+    # gsl, run here or in cad[omega]'s environment (``cad._cli.document_types``).
+    "inspect gsl": ("gsl", "validate"),
+    "export gsl": ("gsl", "export"),
     # A DXF's drawing checks, the ones an export runs on the DXF it writes.
     "inspect dxf": ("dxf", "validate"),
     # A 3D type's manufacturing check, and a DXF's as a sheet's cut file: one signature for every type.
@@ -98,6 +102,8 @@ ADAPTERS: dict[str, frozenset[str]] = {
        for document_type in ("stl", "glb", "threemf")},
     **{f"snapshot {document_type}": SNAPSHOT
        for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf")},
+    # A GSL model's still: the engine's snapshot of its checked mesh, with the values and depth it is meshed at.
+    "snapshot gsl": SNAPSHOT | {"define", "depth"},
     # A B-rep type's interference check: its poses and fits repeat, and a sweep takes a name and two values: lists
     # and a table no signature derives; its flag picked it.
     **{f"inspect {document_type} --interference": frozenset({"document", "interference", "pose", "sweep", "step", "fit",
@@ -265,13 +271,13 @@ class Manifest(unittest.TestCase):
     def test_a_file_whose_type_lacks_the_verb_is_refused_naming_the_types_that_have_it(self):
         for argv, line in (
                 (("export", "robot.urdf", "robot.step"),
-                 "robot.urdf is a urdf, which has no export: cad export takes xbf, step, stl, glb, threemf, kicad_pcb "
-                 "and kicad_sch files"),
+                 "robot.urdf is a urdf, which has no export: cad export takes xbf, step, stl, glb, threemf, kicad_pcb, "
+                 "kicad_sch and gsl files"),
                 (("dfm", "robot.urdf"), "robot.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, "
                                         "threemf and dxf files"),
                 (("fea", "part.stl"), "part.stl is an stl, which has no fea: cad fea takes xbf and step files"),
                 (("inspect", "part.stl"), "part.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, "
-                                          "dxf, urdf and srdf files"),
+                                          "dxf, urdf, srdf and gsl files"),
                 (("inspect", "part.glb", "--ranges"), "part.glb is a glb, which has no inspect --ranges: cad inspect "
                                                       "--ranges takes xbf and step files"),
                 (("dfm", "board.kicad_pcb"), "board.kicad_pcb is a kicad_pcb: cad dfm checks that a part can be made; "

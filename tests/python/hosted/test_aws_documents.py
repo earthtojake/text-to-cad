@@ -179,6 +179,7 @@ class CommitTest(unittest.TestCase):
                      {"name": "a.stl", "kind": "stl", "files": [entry("a.stl", MESH)], "source": [entry("a.py", SCRIPT)]},
                      {**model, "name": "../arm.xbf"}, {**model, "name": "/arm.xbf"}, {**model, "shared": "yes"},
                      {"name": "-arm.xbf", "kind": "xbf", "files": [entry("-arm.xbf", XBF)]},  # read as an option
+                     {"name": "ball.gsl", "kind": "gsl", "files": [entry("ball.gsl", SCRIPT)]},  # a GSL model stays home
                      {**model, "source": [entry("-rf.py", SCRIPT)]},
                      {**model, "facts": []}, {**model, "parameters": {}}, {**model, "more": 1}, {"name": "arm.xbf"}):
             with self.subTest(body=body):
@@ -436,7 +437,8 @@ class SettingsTest(unittest.TestCase):
 
     def test_the_settings_are_the_local_wire_kept_per_account(self) -> None:
         self.assertEqual(self.get(), {
-            "background": {"mode": "system"}, "grid": {"show": True}, "language": {"locale": None},
+            "background": {"mode": "system"}, "community": {"donate": True, "discord": True}, "grid": {"show": True},
+            "language": {"locale": None},
             "navigation": {"gizmo": "axes"}, "theme": {"mode": None}, "telemetry": None, "auto_update": None,
             "share": None, "whats_new": {"seen": ["0.0"], "release": "0.0"}, "notices": {"dismissed": []}})
         answered = self.put({"background": {"mode": "dark"}, "grid": {"show": False}, "language": {"locale": "ja"},
@@ -448,6 +450,14 @@ class SettingsTest(unittest.TestCase):
         self.assertEqual((now["background"], now["grid"], now["language"], now["navigation"], now["theme"]),
                          ({"mode": "dark"}, {"show": False}, {"locale": "ja"}, {"gizmo": "cube"}, {"mode": "light"}))
         self.assertEqual((now["whats_new"]["seen"], now["notices"]["dismissed"]), (["0.0", "0.9"], ["a-1"]))
+        # Settings' Community: one button hidden, the other kept as it was.
+        self.assertEqual(payload(self.put({"community": {"discord": False}}))["community"],
+                         {"donate": True, "discord": False})
+        self.assertEqual(payload(self.put({"community": {"donate": False}}))["community"],
+                         {"donate": False, "discord": False})
+        self.assertEqual(payload(self.put({"community": {"donate": True, "discord": True}}))["community"],
+                         {"donate": True, "discord": True})
+        now = self.get()
         # What a read answered, put back with one value changed, changes that value; seen and dismissed are added to.
         back = payload(self.put({**{key: now[key] for key in ("background", "grid", "theme", "whats_new", "notices")},
                                  "language": {"locale": None}, "telemetry": None, "auto_update": None, "share": None,
@@ -463,7 +473,8 @@ class SettingsTest(unittest.TestCase):
                              ({"share": {"on": True}}, 409), ({"background": {"mode": "pink"}}, 400),
                              ({"grid": {"show": False}, "language": {"locale": "xx"}}, 400),
                              ({"theme": {"mode": "pink"}}, 400), ({"whats_new": {"seen": ["x"]}}, 400),
-                             ({"notices": {"dismissed": ["Bad Id"]}}, 400), ({"colour": {}}, 400), ([], 400)):
+                             ({"notices": {"dismissed": ["Bad Id"]}}, 400), ({"community": {"donate": "no"}}, 400),
+                             ({"community": {}}, 400), ({"colour": {}}, 400), ([], 400)):
             with self.subTest(body=body):
                 self.assertEqual(self.put(body)["statusCode"], status)
         self.assertEqual(self.get(), before)  # a change refused changes nothing

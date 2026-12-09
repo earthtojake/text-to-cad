@@ -13,6 +13,9 @@ import logo from "../../assets/logo-c.svg";
 import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../lib/navbarRow.js";
 import { useViewerMobile } from "../responsive.js";
 
+import { AccountMenu } from "../AccountMenu.jsx";
+import { CommunityButtons } from "./CommunityButtons.jsx";
+import { SettingsButton } from "./SettingsButton.jsx";
 import { SettingsDialog } from "./SettingsDialog.jsx";
 import { OpenInItems, WhyDisabled, useOpenInApps } from "./OpenInItems.jsx";
 import { openInMenu } from "./entry-menu.js";
@@ -25,17 +28,14 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
 
 /**
  * The row above a file and above the host's home, in every host: the same row whatever is open, so a
- * person finds each control in the same place. Over the home it has only the logo, the panel's toggle,
- * Back and Forward, the home's own controls, the host's actions and its update button. Preview hides it, drawing its
- * own bar in its place, and a compact view (a small inline view) has none.
+ * person finds each control in the same place. Over the home it has the logo, the sidebar's toggle, Back and Forward,
+ * the home's own controls, Donate, Discord, the account and Settings, the host's actions and its update button.
+ * Preview hides it, drawing its own bar in its place, and a compact view (a small inline view) has none.
  *
  * Left, in this order: the text-to-cad logo (the C mark, over the home and over a document alike), always first, so the
- * way home stands in one place on every page: where the host has a home (`onHome`) a link to it (Recents; a real link
- * where the host gives it an address, `homeHref`), a button otherwise, with a hint saying so; where it has none (a view
- * that shows one file alone), the button that opens Settings (`SettingsDialog`: the person's settings, feedback and
- * links, which a host with a home keeps in the panel's foot, `../PanelFoot.jsx`, at the bottom of the sidebar on the
- * home and over a document); the panel's toggle, over a file with a panel and over the home, whose sidebar is the same
- * panel (below); Back and Forward,
+ * way home stands in one place on every page (`Logo`: Home where the host has a home, a real link where the host gives
+ * it an address, `homeHref`; where it has none, a view that shows one file alone, the door to Settings); the panel's
+ * toggle, over a file with a panel and over the home, whose sidebar is the same panel (below); Back and Forward,
  * where the host keeps the view's own history (`history`), on a desktop's row alone (a phone's has
  * no room for them); where the document is in a project, the project's name and a slash, muted, which goes to the
  * home at that project (`project`: Figma's location before a file's name; a folder tile in a narrow row and on a
@@ -50,12 +50,16 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * naming its key. It comes second because it is there only where the page has a panel: first, it would move the logo
  * on every page that has none.
  *
- * Right, only what a host or a file adds, in this order: the file's own actions (the viewer's
- * one: a dismissed alert's icon, which brings its card back); the view's own controls, Display (the plain cube) then,
- * where the view has it, Preview, which the view on screen portals into the row's view slot (`../navbarSlots.js`);
- * the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the host's update button
- * while its install is behind or an update is underway or failed (`update`, the blue `UpdateButton` from `@cad/ui/update`).
- * The colour scheme is Settings'.
+ * Right, left to right: the file's own actions, where it has one (the viewer's one: a dismissed alert's icon, which
+ * brings its card back); the project's Donate and Discord (`CommunityButtons`, each where the host links to it and the
+ * person has not hidden it in Settings: Donate a button in the brand's fill, the update button's; Discord an icon, in
+ * Discord's colour); the account, where the host's pages are a service's that people sign in to (`../AccountMenu.jsx`:
+ * its tile and its menu); Settings (`SettingsButton`: the cog, the one way into the person's settings); the view's own
+ * controls, Preview where the view has it, which the view on screen portals into the row's view slot
+ * (`../navbarSlots.js`); the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the
+ * host's update button while its install is behind or an update is underway or failed (`update`, the blue
+ * `UpdateButton` from `@cad/ui/update`). Over the home the same, without the view's controls. How the picture is drawn
+ * is the view's display column's, at the right edge of the view, never the navbar's.
  *
  * Nothing here is drawn for its own sake: a control appears only where it does something.
  */
@@ -63,7 +67,7 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
 /**
  * The left of the row: the logo, the file's name and its ⋯, one kind of control — transparent until
  * the pointer is on it or its menu is open, then the same accent. The name and the ⋯ have no tooltip: each
- * says what it is. They sit edge to edge, spaced by their own padding alone, on a desktop and a phone alike: the logo,
+ * says what it is. They sit 4px apart, on a desktop and a phone alike: the logo,
  * Back, Forward and the ⋯ in the control's tiles (the tool strip's: 28px, a phone's 36px), the name's text a control's
  * padding less 4px in from its edges (4px, a phone's 6px). Their fill is `hover:` (only where the pointer hovers) or an open
  * menu's, their ring `focus-visible:`, so a tap leaves neither.
@@ -74,28 +78,36 @@ const LOGO_CLASS = cn(NAV_ITEM_CLASS, "cad-navbar-logo w-control justify-start p
 
 /**
  * The text-to-cad logo: the "C" mark, 16px, the same over the home and over a document (one mark, no wordmark and
- * nothing that moves between the two), in one control that never changes place.
+ * nothing that moves between the two), the row's first control on every page. It opens no menu.
  *
- * Where the host has a home (`onHome`) it is the way home, from every page: a real link where the host gives the home
- * an address (`href`: a plain click goes home in this view, and ⌘ or Ctrl and a click, a middle click or the link's
- * own menu are the browser's), a button otherwise, named "Home" and saying so in a hint. Over the home it goes to
- * Recents. It opens no menu there: the links and Settings are the panel's foot's (`../PanelFoot.jsx`).
+ * Where the host has a home (`onHome`) it is Home, from every page, its hint "Home": a real link where the host gives
+ * the home an address (`href`: a plain click goes home in this view, and ⌘ or Ctrl and a click, a middle click or the
+ * link's own menu are the browser's: the home in a new tab), a button otherwise (the CAD app's). Over the home it goes
+ * to Recents. Where the host has no home (a view that shows one file alone) it opens Settings (`menu`:
+ * `SettingsDialog`, as the cog does), its hint "Settings"; with neither, there is no logo. Its hint is below it, as
+ * the row's others are, and none on a phone.
  *
  * The host may hand a mark of its own (`src`: a hosted service's), drawn in the same 16px in the C's place.
- *
- * Where the host has no home (a view that shows one file alone) there is no foot, so the logo
- * opens Settings itself (`menu`: `SettingsDialog`, whose About holds the links out too), with no hint: a dialog's
- * button says what it is by opening.
  */
 function Logo({ onHome = null, href = null, menu = null, src = null }) {
   const { t } = useI18n();
+  const mobile = useViewerMobile();
+  const usage = useControlUsage();
+  const [settings, setSettings] = useState(false);
+  const button = useRef(null);
   const mark = <img src={src || logo} alt="" className="cad-navbar-mark" draggable={false} />;
-  if (!onHome) return <SettingsDialog {...menu} outward trigger={<button type="button" aria-label={t("menu.settings")} className={LOGO_CLASS}
-    data-navbar-logo="settings" data-navbar-settings="" data-logo="mark">{mark}</button>} />;
-  const label = t("home.title");
+  if (!onHome) {
+    const label = t("menu.settings");
+    return <>
+      <TooltipHint content={mobile ? null : label}><button ref={button} type="button" aria-label={label} aria-haspopup="dialog" aria-expanded={settings}
+        onClick={() => { usage.used("settings"); setSettings(true); }} className={cn(LOGO_CLASS, "aria-expanded:bg-accent")} data-navbar-logo="settings" data-logo="mark">{mark}</button></TooltipHint>
+      <SettingsDialog {...menu} open={settings} onOpenChange={setSettings} returnFocus={button} />
+    </>;
+  }
+  const label = t("navbar.home");
   const Element = href ? "a" : "button";
   const own = href ? { href } : { type: "button" };
-  return <TooltipHint content={label}><Element {...own} aria-label={label} className={LOGO_CLASS} data-navbar-logo="home" data-logo="mark"
+  return <TooltipHint content={mobile ? null : label}><Element {...own} aria-label={label} className={LOGO_CLASS} data-navbar-logo="home" data-logo="mark"
     onClick={event => {
       // A modified or a middle click on the link is the browser's: the home in a new tab or window.
       if (href && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) return;
@@ -114,7 +126,7 @@ const HISTORY_CLASS = cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-fo
 function HistoryButtons({ viewHistory }) {
   const { t } = useI18n();
   const usage = useControlUsage();
-  return <span className="flex shrink-0 items-center" data-navbar-history="">
+  return <span className={NAVBAR_CONTROLS_CLASS} data-navbar-history="">
     <button type="button" aria-label={t("navbar.back")} disabled={!viewHistory.canGoBack} onClick={() => { usage.used("navbar_back"); viewHistory.back(); }} className={HISTORY_CLASS}>
       <ArrowLeft className="size-3.5" aria-hidden="true" />
     </button>
@@ -312,9 +324,10 @@ function PanelToggleButton({ toggle }) {
  * @param {(() => void) | undefined} [props.onHome] The host's home, where it has one: the logo goes to it (Recents).
  * @param {string | null} [props.homeHref] The home's own address, where the host gives it one: the logo is then a real link.
  * @param {{ links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[], colorScheme?: import("../types.js").ColorSchemeSetting,
- *   language?: import("../types.js").LanguageSetting, display?: object | null, platform?: string } | null} [props.menu]
- *   Settings, where the host has no home (`onHome` absent): the logo opens it. A host with a home keeps it in
- *   the panel's foot (`../PanelFoot.jsx`), and the navbar draws none.
+ *   language?: import("../types.js").LanguageSetting, display?: object | null, community?: import("../../host/types.js").ViewerHost["community"],
+ *   platform?: string, account?: import("../../host/types.js").AccountPort | null } | null} [props.menu]
+ *   Settings': the host's links and the person's settings, which the cog opens (and the logo, where the host has no
+ *   home). Its links and `community` are the Donate and Discord buttons' too, and its `account` the account's tile.
  * @param {string | null} [props.mark] The host's own mark for the logo (`ViewerHost.mark`), in the C's place.
  * @param {import("../types.js").ViewerHistory | null} [props.history] The view's own history, where the host keeps one: Back and Forward after the logo.
  * @param {string | null} [props.file] The open file, by its absolute path (a document with no file of its own: its id).
@@ -350,15 +363,15 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mar
   const header = useRef(null), lead = useRef(null), trail = useRef(null);
   const homing = Boolean(homeSlots && !file);
   // The row's controls at THE scale (`globals.css`), one rule on a desktop and a phone: the logo, the toggle, the name
-  // and its ⋯, edge to edge, each the control tall, every icon centred in its tile.
-  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
+  // and its ⋯, 4px apart, each the control tall, every icon centred in its tile.
+  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center gap-1 overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
     {/* The logo first, on every page, so the way home never moves; then the panel's toggle where the page has a panel
-        (a file's, the home's sidebar), edge to edge with it as the row's other controls are. */}
+        (a file's, the home's sidebar). */}
     {onHome || menu ? <Logo onHome={onHome} href={homeHref} menu={menu} src={mark} /> : null}
     {panels?.left ? <span className="flex shrink-0 items-center"><PanelToggleButton toggle={panels.left} /></span> : null}
     {/* A phone's row has no room for them: Back and Forward are a desktop's alone. */}
     {history && !mobile ? <HistoryButtons viewHistory={history} /> : null}
-    {file ? <span className="flex min-w-0 items-center">
+    {file ? <span className="flex min-w-0 items-center gap-1">
       {project ? <ProjectCrumb project={project} /> : null}
       <FileName path={file} name={name} after={Boolean(project)} />
       {fileMenu ? <FileMenu {...fileMenu} /> : null}
@@ -375,14 +388,17 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mar
       {leadNav}
       {/* Over the home: the search and Import at the row's right. No "Home" after the logo and the toggle: the place's
           title says where the person is, and the logo is the way home. */}
-      {homing ? <div className="flex min-w-0 flex-1 items-center justify-end gap-2" data-navbar-home="">
-        <div ref={homeSlots.right} className="flex shrink-0 items-center gap-2" data-navbar-home-right="" />
+      {homing ? <div className="flex min-w-0 flex-1 items-center justify-end gap-1" data-navbar-home="">
+        <div ref={homeSlots.right} className={NAVBAR_CONTROLS_CLASS} data-navbar-home-right="" />
       </div> : null}
       <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
         {trailing}
-        {/* The view's settings, the view's own (Display, then Preview where the view has it), portalled
-            in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
-        {file && viewSlot ? <div ref={viewSlot} className="flex shrink-0 items-center gap-0.5 empty:hidden" data-navbar-view="" /> : null}
+        <CommunityButtons links={menu?.links} community={menu?.community} />
+        {menu?.account ? <AccountMenu account={menu.account} /> : null}
+        {menu ? <SettingsButton menu={menu} /> : null}
+        {/* The view's own controls (Preview, where the view has it), portalled in by the view on screen
+            (`../navbarSlots.js`); before the host's actions. */}
+        {file && viewSlot ? <div ref={viewSlot} className={cn(NAVBAR_CONTROLS_CLASS, "empty:hidden")} data-navbar-view="" /> : null}
         {actions}
         {update}
       </div>

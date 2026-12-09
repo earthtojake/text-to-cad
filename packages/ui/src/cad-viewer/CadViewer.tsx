@@ -98,12 +98,12 @@ export interface CadViewerProps {
   onShown?(shown: ViewerShown): void;
   /**
    * What the host's shell shows (`@cad/ui/shell`'s `useViewerShell().viewer`): Settings' Theme, Language and
-   * on/off rows (Settings' cog, in the sidebar's foot on the home and over a document; the logo's menu in a view with
-   * no home); the update button, the navbar's last control; a failed update or a notice in the viewer's alert card,
+   * on/off rows (the navbar's cog, on the home and over a document; the logo too in a view with no home); the update button, the navbar's last control; a failed update or a notice in the viewer's alert card,
    * the one every error is said in (over every file, after the file's own card, which wins, and over the home); and
    * What's new, once something is on screen -- the home, or a file's view, never its loading page. A host leaves out
-   * What's new where a dialog has no room, or while a notice of its own covers the view. And Display's person-wide rows
-   * (`display`: the Background, the corner's Navigation, Show grid), the same in every file.
+   * What's new where a dialog has no room, or while a notice of its own covers the view. And Settings' Model view rows
+   * (`display`: the Background, the corner's Navigation, Show grid), the same in every file, and its Community
+   * (`community`: whether the navbar shows Donate and Discord).
    */
   shell?: ViewerShell;
   /** The host's notice: a file's viewport, top-right, once the file is on screen; never the home. */
@@ -143,7 +143,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   const [failed, setFailed] = useState<Error | null>(null);
   const reported = handed ?? setFailed;
   const onError = useCallback((error: Error) => { if (!sayUnreachable(error)) reported(error); }, [reported]);
-  const { colorScheme, language, appSettings, update, alert = null, whatsNew, display } = shell;
+  const { colorScheme, language, appSettings, update, alert = null, whatsNew, display, community: shellCommunity } = shell;
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -234,13 +234,15 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     ? { document: target.document, place: RECENTS_PLACE } : { document: '', place: target.home }) : null), [stepHref]);
   const openBeside = host.navigation?.openBeside;
   const links = useMemo(() => ({ ...(hrefOf ? { hrefOf } : {}), ...(openBeside ? { openBeside } : {}) }), [hrefOf, openBeside]);
-  // Display's person-wide rows (the Background, the corner's Navigation, Show grid): the shell's, kept by the engine for
+  // Settings' Model view rows (the Background, the corner's Navigation, Show grid): the shell's, kept by the engine for
   // every file and every CAD view, unless the host hands its own.
   const background = host.background !== undefined ? host.background : display?.background ?? null;
   const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : display?.navigation ?? null;
   const showGrid = host.showGrid !== undefined ? host.showGrid : display?.grid ?? null;
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background, navigationGizmo, showGrid, files: source,
-    navigation: homed ? { openFile, home, ...links } : {} }), [host, background, navigationGizmo, showGrid, source, openFile, home, homed, links]);
+  // Settings' Community, the navbar's Donate and Discord: the shell's too, unless the host hands its own.
+  const community = host.community !== undefined ? host.community : shellCommunity ?? null;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background, navigationGizmo, showGrid, community, files: source,
+    navigation: homed ? { openFile, home, ...links } : {} }), [host, background, navigationGizmo, showGrid, community, source, openFile, home, homed, links]);
 
   // The project the document on screen is in (its read's, the nearest project above its file), and the folder of it the
   // file is in: the project's name before the document's, which shows that folder on the home with the document just

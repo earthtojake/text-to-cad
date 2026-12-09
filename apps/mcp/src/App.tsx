@@ -206,10 +206,12 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const updating = updater.phase.phase !== 'idle';
   // What's new is not said over the notice that the engine is gone.
   const viewerShell = useMemo(() => (lost ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [lost, shell.viewer]);
-  // The navbar's links: the same as every app's (Discord, GitHub and a new issue), followed through the
-  // host (a frame cannot open one itself).
-  const links = useMemo(() => viewerLinks({ version, build: BUILD, open: url => bridge.request('ui/open-link', { url }).then(() => {}) }),
-    [bridge]);
+  // The navbar's links: the same as every app's (Discord, Donate, GitHub and a new issue), followed through the
+  // host where it says it opens links (`ui/open-link`; a refusal opens a new window instead), else as ordinary links
+  // that open a new window themselves.
+  const links = useMemo(() => viewerLinks({ version, build: BUILD, open: declaresOpenLinks(bridge.hostCapabilities)
+    ? url => bridge.request('ui/open-link', { url }).then(() => {}, () => { window.open(url, '_blank', 'noopener,noreferrer'); })
+    : undefined }), [bridge]);
   // The document's page in the browser, the file menu's Open in › Browser, where a launch carried a
   // page; never in the file handler, which shows its file alone.
   const browsable = !alone && pages.size > 0;

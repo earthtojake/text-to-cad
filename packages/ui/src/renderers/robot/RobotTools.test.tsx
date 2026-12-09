@@ -131,6 +131,9 @@ async function openRobot({ phone = false } = {}) {
       await act(async () => { for (const watcher of [...watchers]) watcher({ event: 'document', data: { id, version: `v${served.version}` } }); });
     },
     tool: (name: string) => within(tools()).getByRole('button', { name }),
+    // The display column at the corner (`DisplayColumn.jsx`): its buttons top to bottom, by name, and one by its id.
+    column: () => [...pane.querySelectorAll('[data-view-column] [data-view-column-item]')].map(button => button.getAttribute('aria-label')!.split(':')[0]),
+    columnItem: (id: string) => pane.querySelector<HTMLElement>(`[data-view-column] [data-view-column-item="${id}"]`)!,
     // The strip's tools (its buttons pressed or not, before the view's controls), and what Select's chevron says it picks.
     toolNames: () => within(tools()).getAllByRole('button').filter(button => button.hasAttribute('aria-pressed'))
       .map(button => `${button.getAttribute('aria-label')}:${button.getAttribute('aria-pressed')}`),
@@ -180,7 +183,7 @@ async function openRobot({ phone = false } = {}) {
     jointField: (name: string) => within(pane).getByLabelText(`${name} value in deg`) as HTMLInputElement,
     // Joints: the panel's tab after Links (its ToolPanel drawn as one).
     position: () => within(pane.querySelector('[data-flat-panel] [data-flat-panel-section="position"]') as HTMLElement),
-    open: (name: string) => fireEvent.click(robot.tool(name)),
+    open: (name: string) => fireEvent.click(name === 'Clip' ? robot.columnItem('clip') : robot.tool(name)),
     type(name: string, value: string) {
       // On Position's tab, as a person reaches the joints.
       const tab = pane.querySelector<HTMLElement>('[data-flat-panel-tab="position"]');
@@ -207,11 +210,10 @@ async function openRobot({ phone = false } = {}) {
   return robot;
 }
 
-// The strip with Select in hand: a robot's four tools (`robot/tools.js`).
-// The tools that can be in hand, Clip among them (a model effect, as Draw is a tool).
-const SELECT_IN_HAND = ['Select:true', 'Draw:false', 'Measure:false', 'Clip:false'];
+// The strip with Select in hand: a robot's three tools (`robot/tools.js`); Clip, a model effect, is the display column's.
+const SELECT_IN_HAND = ['Select:true', 'Draw:false', 'Measure:false'];
 
-it('robot Select opens in hand, before Draw, Measure and Clip: it picks links and drags the knobs, and its filter picks either alone', async () => {
+it('robot Select opens in hand, before Draw and Measure: it picks links and drags the knobs, and its filter picks either alone', async () => {
   const robot = await openRobot();
   expect([robot.toolNames(), robot.filter()]).toEqual([SELECT_IN_HAND, 'Filter: everything']);
   expect([robot.sidebar(), robot.tabs(), robot.stack()]).toEqual([['Links', 'Joint controls'], ['Links', 'Joints'], []]);
@@ -238,15 +240,12 @@ it('robot Select opens in hand, before Draw, Measure and Clip: it picks links an
   robot.client.dispose();
 });
 
-it('a robot\'s Display leaves Select the tool, and a pose set by hand stays when Select\'s filter puts the knobs away', async () => {
+it('a robot\'s display column leaves Select the tool, and a pose set by hand stays when Select\'s filter puts the knobs away', async () => {
   const robot = await openRobot();
   const user = userEvent.setup();
-  // Display is no tool: its card's rows (here Show grid), opened by the navbar's button, leave Select the tool, with its knobs.
-  await user.click(within(robot.pane.querySelector<HTMLElement>('[data-navbar-view-controls]')!).getByRole('button', { name: 'Display' }));
-  const card = document.querySelector<HTMLElement>('[data-display-settings-card]')!;
-  await user.click(within(card).getByRole('switch', { name: 'Show grid' }));
-  expect([within(card).getByRole('switch', { name: 'Show grid' }).getAttribute('aria-checked'), robot.toolNames(), robot.knobs()]).toEqual(['true', SELECT_IN_HAND, 1]);
-  await user.click(within(card).getByRole('button', { name: 'Close display settings' }));
+  // The column's Projection is no tool: a press switches it and leaves Select the tool, with its knobs.
+  await user.click(robot.columnItem('projection'));
+  expect([robot.columnItem('projection').getAttribute('data-view-projection'), robot.toolNames(), robot.knobs()]).toEqual(['perspective', SELECT_IN_HAND, 1]);
 
   // A pose off its default stays in the section when the filter puts the knobs away; its Pose row
   // says the joints were set by hand.
@@ -261,14 +260,15 @@ it('a robot\'s Display leaves Select the tool, and a pose set by hand stays when
   robot.client.dispose();
 });
 
-it("a robot is a 3D view: Display and Preview the navbar's, the corner the cube alone, the strip ending at Clip, no rule", async () => {
+it("a robot is a 3D view: Preview the navbar's, the corner the camera's control alone, the display column under it Style, Projection then Clip, the strip ending at Measure, no rule", async () => {
   const robot = await openRobot();
   const strip = within(robot.pane).getByRole('group', { name: 'Interaction tools' });
-  // One row, no rule: the tools, Clip last.
-  expect([strip.querySelectorAll('[data-strip-rule]').length, [...strip.querySelectorAll('button')].at(-1)?.getAttribute('aria-label')]).toEqual([0, 'Clip']);
-  // The view's settings are the navbar's, Display then Preview; the corner holds nothing beside the cube.
-  expect([...robot.pane.querySelectorAll('[data-viewer-navbar] [data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Display', 'Preview']);
+  // One row, no rule: the tools, Measure last.
+  expect([strip.querySelectorAll('[data-strip-rule]').length, [...strip.querySelectorAll('button')].at(-1)?.getAttribute('aria-label')]).toEqual([0, 'Measure']);
+  // The navbar holds Preview alone; the corner nothing beside the camera's control; the column the view's settings and Clip.
+  expect([...robot.pane.querySelectorAll('[data-viewer-navbar] [data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Preview']);
   expect(robot.pane.querySelector('[data-view-corner]')!.childElementCount).toBe(0);
+  expect(robot.column()).toEqual(['Style', 'Orthographic', 'Clip']);
   robot.client.dispose();
 });
 
@@ -306,14 +306,15 @@ it('robot Links and Joints are the panel\'s two tabs, whatever Select picks: Lin
   robot.client.dispose();
 });
 
-it('on a phone a robot\'s panel is a sheet behind the navbar\'s toggle, closed at the start: no pill, the strip, Display and Preview', async () => {
+it('on a phone a robot\'s panel is a sheet behind the navbar\'s toggle, closed at the start: no pill, the strip, Preview, and the display column', async () => {
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
     { x: 0, y: 0, left: 0, top: 0, right: 390, bottom: 844, width: 390, height: 844, toJSON: noop } as DOMRect);
   const robot = await openRobot({ phone: true });
   expect(robot.pane.querySelector('[data-viewer-layout]')!.getAttribute('data-viewer-layout')).toBe('mobile');
   expect(within(robot.pane).getByRole('group', { name: 'Interaction tools' })).toBeTruthy();
   expect([within(robot.pane).getByRole('button', { name: 'Show panel' }).getAttribute('aria-expanded'), robot.pane.querySelector('[data-flat-panel]')]).toEqual(['false', null]);
-  expect([...robot.pane.querySelectorAll('[data-viewer-navbar] [data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Display', 'Preview']);
+  expect([...robot.pane.querySelectorAll('[data-viewer-navbar] [data-navbar-view-controls] button')].map(button => button.getAttribute('aria-label'))).toEqual(['Preview']);
+  expect(robot.column()).toEqual(['Style', 'Orthographic', 'Clip']);
   robot.client.dispose();
 });
 
@@ -367,7 +368,7 @@ it('one motion at a time on a robot: Clip turned on puts the joints back, and a 
   robot.type('shoulder', '25');
   await waitFor(() => expect(robot.jointField('shoulder').value).toBe('25'));
   robot.open('Clip');
-  // Its row is a popover from its tile, out of the pane.
+  // Its row stands left of its button in the display column.
   const clip = () => screen.getByRole('slider', { name: 'Clip amount' });
   const cut = () => clip().getAttribute('aria-valuenow');
   fireEvent.keyDown(clip(), { key: 'End' });

@@ -102,6 +102,7 @@ NOTHING = select()
 HEAVY_POLICY = {
     "test_cli_stream_contract.py",          # the server's commands, run
     "test_viewer_renders_emitted_dxf.py",   # a DXF the library emits, through the kernel
+    "test_omega_reference.py",              # the implicits skill's GSL, through the omega extra's gsl
 }
 # Skill suites that need nothing installed: they read their skill's files.
 LIGHT_SKILL_TESTS = (
@@ -243,6 +244,8 @@ RULES: tuple[Rule, ...] = (
     Rule(("docs/install.md", "docs/migrations/**"), select(flags=["docs"])),
     Rule(("skills/**",), NOTHING),  # prose and scripts the light contracts and light suites read
     Rule(("skills/fea/**",), select(skills=[f"{SKILL_SUITES}/fea"])),
+    # The implicits skill's pages teach GSL: the installed gsl compiles every block of them.
+    Rule(("skills/implicits/**",), policy("test_omega_reference.py")),
     # The installer rehearsals (install-linux.yml, install-windows.yml, which test.yml calls): the
     # workflows and the installers. The server's commands they run are rehearsed with every
     # release, a full run.
@@ -275,10 +278,13 @@ RULES: tuple[Rule, ...] = (
          select(flags=["docs"])),
 
     # A fixture another suite asserts is current: the board's and the schematic's are the KiCad reader's goldens,
-    # which core's job checks (scripts/generated/kicad-goldens.mjs, as is that script). (The robot renderer's are
-    # the page's resolver's, which the UI suite holds current itself.)
+    # which core's job checks (scripts/generated/kicad-goldens.mjs, as is that script); the field renderer's are the
+    # shaders gsl writes, which one package test holds current. (The robot renderer's are the page's resolver's,
+    # which the UI suite holds current itself.)
     Rule(("packages/ui/src/renderers/board/__fixtures__/**", "packages/ui/src/renderers/schematic/__fixtures__/**",
           "scripts/generated/kicad-goldens.mjs"), select(flags=["core_js"])),
+    Rule(("packages/ui/src/renderers/field/__fixtures__/**",),
+         select(packages=[f"{PACKAGES_SUITE}/cad/viewer/test_field_fixtures.py"])),
 
     # Tests. A suite with a job of its own (a tool installed, the floor's Python) is that job's
     # alone; a package, policy or skill test file runs itself, and anything else in its suite

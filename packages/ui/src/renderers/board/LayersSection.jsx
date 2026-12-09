@@ -46,7 +46,7 @@ function LayerEye({ id, hidden, onToggle }) {
  * as Custom. Under the
  * layers, **Layer display** (the other layers, the pours, the opacities), as
  * KiCad's Appearance panel has them (`BoardDisplay.jsx`): how the board is drawn, changed now and then, so
- * the panel's; the preset (Style) and the side (Side), changed often, are the Display card's.
+ * the panel's; the preset (Style) and the side (Side), changed often, are the display column's.
  *
  * @param {{ sheet: { layers: { id: string, kind: string, side: string, items: unknown[] }[] },
  *   display: ReturnType<typeof import("@cad/core/lib/plot2d/index.js").readBoardDisplay>,
@@ -99,7 +99,7 @@ export default function LayersSection({ sheet, display, onDisplayChange, colorSc
         {group.layers.map(row)}
       </ul>)}
     </div>
-    {/* ONE hairline, as the Joints tab and the Display card draw theirs (the rows' line, 12px of air over and under it),
+    {/* ONE hairline, as the Joints tab and Preview's Settings card draw theirs (the rows' line, 12px of air over and under it),
         then the settings on the panel's lines. */}
     <div className="mt-3 border-t border-border pt-3" data-board-layer-rule="" />
     <div data-board-display-settings="layer-display">

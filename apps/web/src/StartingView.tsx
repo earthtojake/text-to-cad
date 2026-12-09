@@ -27,11 +27,11 @@ const FILE_ACTIONS = { perform: { 'copy-link': NOTHING } };
  * refuses the page's token: its link was replaced, `LinkReplaced`). Asking, it is the app's
  * own frame as the app's first frame draws it — the real file viewer (`FileViewer`), in its opening phase: the navbar
  * at its height with its border, the logo first (the link home it will be), the panel's toggle where it will be, the name's
- * place empty and the ⋯ beside it; for a document's page the panel's stand-in, open where the file's kept choice and the page's
+ * place empty and the ⋯ beside it, and at its right end Donate, Discord and the Settings cog where the app has them; for a document's page the panel's stand-in, open where the file's kept choice and the page's
  * width say, and the loading indicator centred under the navbar on the person's viewport Background (System, the
  * app's theme, until their settings are read) — so nothing appears or moves as the app takes over. The home's address gets the home's navbar (the logo and the sidebar's toggle where
  * the home's are) over the home's own frame (`LibraryFrame`): its sidebar open or shut and as wide as the tab's kept
- * choice and the page's width say, placeholder rows where its places will be and the panel's foot (the links, Settings), beside the page's
+ * choice and the page's width say, placeholder rows where its places will be, beside the page's
  * background with the one indicator. It is inert (nothing in it can be pressed yet) and asks nothing: what it
  * reads is the URL, this build's links, this tab's store and, once the engine answers, the person's Background. No
  * word it shows depends on the person's language, which comes with the server's description: its words are aria labels and the loading line the page showed before it.

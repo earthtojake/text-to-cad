@@ -59,6 +59,8 @@ export default {
   "board.text.side": "Side",
   "board.text.top": "Top",
   "board.text.bottom": "Bottom",
+  "board.text.top_side": "Top side",
+  "board.text.bottom_side": "Bottom side",
   "board.text.view_from_bottom": "View from bottom",
   "board.text.number": "Number",
   "board.text.pin": "Pin",
@@ -247,7 +249,7 @@ export default {
 
   // The navbar over every file.
   "navbar.viewer": "Viewer",
-  "navbar.menu": "Menu",
+  "navbar.home": "Home",
   "navbar.back": "Back",
   "navbar.forward": "Forward",
   "navbar.fileActions": "File actions",
@@ -267,14 +269,14 @@ export default {
   "file.kicadSchematicTooNew": "{app} can't open this schematic: it was saved by a newer KiCad.",
   "file.defaultApp": "Default app",
 
-  // Settings' rows that name the menu they once stood in, and the panel's foot's links.
+  // Settings' rows (`file-viewer/navigation/settingsSections.js`).
   "menu.theme": "Theme",
   "menu.language": "Language",
   "menu.languageAutomatic": "Automatic ({language})",
   "menu.feedback": "Send feedback",
   "menu.settings": "Settings",
 
-  // Settings, the dialog of the person's own settings (`file-viewer/navigation/SettingsDialog.jsx`).
+  // Settings, the dialog of the person's own settings the navbar's cog opens (`file-viewer/navigation/SettingsDialog.jsx`).
   "settings.appearance": "Appearance",
   "settings.privacy": "Privacy",
   "settings.updates": "Updates",
@@ -293,15 +295,22 @@ export default {
   "settings.version": "Version",
   "settings.releaseNotes": "Release notes",
   "settings.open": "Open",
-  "settings.feedbackInfo": "Report a problem or suggest a change.",
-  "settings.githubInfo": "The source code and its issues.",
-  "settings.discordInfo": "Talk with others who use text-to-cad.",
+  "settings.feedbackInfo": "Report a problem or ask for something, as a new issue on GitHub.",
+  "settings.githubInfo": "text-to-cad's source code, issues and releases.",
   "settings.close": "Close settings",
   "settings.sections": "Sections",
   "settings.search": "Search settings",
   "settings.results": "Search results",
   "settings.noResults": "No settings match “{query}”.",
   "settings.description": "Your settings, the same in every file and view. A change is kept as you make it.",
+
+  // Settings' Community, and the navbar's Donate and Discord buttons (`file-viewer/navigation/CommunityButtons.jsx`).
+  "settings.community": "Community",
+  "settings.showDonate": "Show Donate button",
+  "settings.showDonateInfo": "A button in the navbar of wider views to support text-to-cad on Ko-fi.",
+  "settings.showDiscord": "Show Discord button",
+  "settings.showDiscordInfo": "A button in the navbar of wider views to join the text-to-cad Discord.",
+  "community.donate": "Donate",
 
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetry",
@@ -393,6 +402,7 @@ export default {
   "home.parentFoldersAria": "Parent folders",
   "home.emptyTitle": "Nothing here yet",
   "home.emptyBody": "Import a file or a folder, or ask your agent to build a model.",
+  // The home: the library of models opened before.
   "home.searchAria": "Search models",
   "home.searchPlaceholder": "Search",
   "home.layout": "Layout",
@@ -436,8 +446,8 @@ export default {
   "whatsNew.0.11.boards.body": "Design circuit boards with KiCad: “Design a 9-key macropad PCB.”",
   "whatsNew.0.11.blender.title": "Blender.",
   "whatsNew.0.11.blender.body": "Render images and videos of your models: “Render a turntable video of this part.”",
-  "whatsNew.0.11.mujoco.title": "MuJoCo.",
-  "whatsNew.0.11.mujoco.body": "Simulate a robot built from your CAD: “Export this robot arm for MuJoCo.”",
+  "whatsNew.0.11.gsl.title": "GSL models.",
+  "whatsNew.0.11.gsl.body": "Open a GSL model and adjust its dimensions with sliders: “Make a GSL vase with adjustable wall thickness.”",
 
   // The alert card over the viewport.
   "alert.undisplayable": "Couldn’t display the model",
@@ -479,13 +489,24 @@ export default {
   "progress.snapshot.write": "Writing the picture",
   "progress.inspect-measure.measure": "Measuring parts",
 
-  // Display: its tile and menu, the modes (`DisplayModeOptions.js`, by value) and the Grid switch.
-  "display.label": "Display",
+  // How the picture is drawn: the display column's Style menu, the modes (`DisplayModeOptions.js`, by value), and Settings' rows.
   "display.showGrid": "Show grid",
   "animation.tab": "Animation",
   "animation.motionTab": "Motion",
+  "gsl.detail": "Detail",
+  "gsl.detail.full": "Full",
+  "gsl.detail.balanced": "Balanced",
+  "gsl.detail.fast": "Fast",
+  "gsl.device.title": "This device can’t draw this GSL model",
+  "gsl.device.summary": "Can’t draw model",
+  "gsl.device.lost": "Its graphics lost the WebGL context while running the model’s shader.",
+  "gsl.device.unavailable": "Its graphics have no working WebGL context to run the model’s shader in.",
+  "gsl.device.shader": "Its graphics couldn’t compile the model’s shader.",
+  "gsl.device.unsupported": "Its graphics allow less than the model’s shader needs.",
+  "gsl.device.recovery": "The model itself is fine: open it in a desktop browser, or use `cad snapshot FILE.gsl OUT.png` or `cad export FILE.gsl OUT.glb`.",
   "animation.clip": "Animation",
   "animation.sequence": "Sequence",
+  "animation.time": "Time",
   "animation.reset": "Reset",
   "display.navigation": "Navigation",
   "display.navigation.axes": "Axis balls",
@@ -493,7 +514,6 @@ export default {
   "display.background.light": "Light",
   "display.background.dark": "Dark",
   "display.style": "Style",
-  "display.close": "Close display settings",
   "settings.reset": "Reset",
   "mode.solid": "Solid",
   "mode.shaded": "Shaded",
@@ -502,7 +522,7 @@ export default {
   "mode.hidden-line": "Hidden line",
   "mode.wireframe": "Wireframe",
 
-  // Projection, a menu of its own beside Display.
+  // Projection, the display column's toggle.
   "projection.label": "Projection",
   "projection.orthographic": "Orthographic",
   "projection.perspective": "Perspective",

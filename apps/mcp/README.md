@@ -54,9 +54,10 @@ so its capability would have to ride elsewhere.
   where the file is in one, then the file name; the ⋯, the file menu: Copy path, then Open in › Finder (File Explorer, File manager), a model's Copy
   path and Finder acting on its script (Finder disabled, with its reason, where the script was moved or deleted), then the apps the server finds on this computer for the document's files, through the tunnel as
   Reveal goes (the source's, each export's as "App (file name)", then Default app) — no Export, as this host has no
-  downloads; then, at the right, a put-away alert's icon, the view's Display and Preview (no update
-  button, cad behind or not); Back and Forward are dropped on a phone-width view. Then the tool strip, the view's
-  panel, the axis balls or the view cube (the person's Navigation), and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
+  downloads; then, at the right, a put-away alert's icon, Donate and Discord (on desktop layouts), the Settings cog
+  and the view's Preview (no update button, cad behind or not); Back and Forward are dropped on a phone-width view.
+  Then the tool strip, the view's panel, the axis balls or the view cube (the person's Navigation), the display column
+  at mid-right (how the picture is drawn), and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
   navbar's place. *Open with CAD* shows its file alone, under the same navbar. A tab's name and icon in Codex's tab strip are the page's own `<title>` and icon
   (`shell.html`: **CAD**, and the blue mark as a 32px PNG data URL), which the Codex app (26.1111.21308,
   read from its bundle 2026-11-15) prefers to the tool's title and icon; it takes an icon only as a PNG, JPEG, WebP or GIF
@@ -218,16 +219,15 @@ list CAD twice in the Code tab.
   the host restored after another release was installed) says so: the page
   reads only its own protocol's.
 - **Every view but a file handler's has a home**: the projects and the library (the documents opened or built
-  before, in any view or the web viewer). The navbar's logo goes to it (Recents), from a file and over the home.
+  before, in any view or the web viewer). The navbar's logo, Home, goes to it (Recents), from a file and over the home.
   The sidebar (`cad_home`) and a tab with nothing to show open on it; a
   model opened from it is shown in place. The home has the same navbar (the logo, its sidebar's toggle, Back
-  and Forward; no file, so no ⋯). It shows one place at a time, from its
-  sidebar (Recents, Starred, each project), which is the viewer's panel over the home: pinned it pushes
+  and Forward, the home's search and Import, Donate, Discord and Settings; no file, so no ⋯). It shows one place at a
+  time, from its sidebar (Recents, Starred, each project), which is the viewer's panel over the home: pinned it pushes
   the place, in a narrow tab it is collapsed until its toggle (or ⌘\) opens it or a mouse resting there
-  peeks it, at a phone's width it is a sheet, and the person's choice and width are kept in the tab's own store. It
-  ends in the panel's foot, as a file's panel does: GitHub, Discord and Send feedback as icons, and **Settings**, a
-  cog whose menu holds Language, Telemetry, Theme and the version,
-  as the
+  peeks it, at a phone's width it is a sheet, and the person's choice and width are kept in the tab's own store. The
+  navbar's **Settings** cog opens the person's settings (among them Appearance, Language, Privacy with Telemetry, and
+  About with the version, Send feedback and GitHub), as the
   web viewer's does ([the home](../../packages/ui/docs/viewer-ux.md#the-home)). A page in an app's frame has no
   address of its own, so nothing on it is a link (every card and row is a button); where a launch carried a page (the
   hosted service's; `cad mcp`'s carry none), a document's ⋯ has **Open in browser**, that page
@@ -258,9 +258,9 @@ list CAD twice in the Code tab.
   and no project (the host's own file tree is its navigation), no Back or Forward,
   and a renderer's link to another file (a robot's mesh) is plain text. It is drawn
   under the same 40px navbar as every other view, so the panel's toggle is there: first the
-  logo, which opens Settings there, the links in its About (a view with no home has no foot in its panel), then the
-  panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
-  info, the file's facts), then at the right the view's Display and Preview; no update button.
+  logo, which with no home opens Settings, then the panel's toggle, the file's name and its ⋯ (no Open in › Browser; File
+  info, the file's facts), then at the right Donate and Discord on desktop layouts, the Settings cog and the view's
+  Preview where it has one; no update button.
   Preview's bar hides the
   navbar as it does everywhere. Its launch carries no page (`browser`). The agent shows
   nothing in it: `cad_show` refuses its view, and
@@ -555,8 +555,9 @@ every view, the file handler's too (above). The file menu's
 `openBrowserPage` implements) is offered only where a launch carried a page (`browser`), the hosted service's: it
 opens that page through `ui/open-link` where the host offers it, else as a plain link. `cad mcp`'s launches carry
 none, so its views have no Browser item; the home, which has no file, has no file menu. In a tab, Codex's composer floats over the page, and the
-home's list scrolls clear of it (`--cad-host-bottom-inset`). The view's corner (the cube, or a
-flat view's zoom) stands at the top-right in every host and presentation, the bottom row
+home's list scrolls clear of it (`--cad-host-bottom-inset`). The desktop model's orientation control (the axis balls
+or the cube) and a flat view's zoom stand at the top-right in every host and presentation; on a phone 3D navigation
+is by gestures alone. The display column sits at mid-right, the bottom row
 Quick Edit's: the composer and the sidebar's chat button float at the bottom, clear of it.
 
 ## Transport

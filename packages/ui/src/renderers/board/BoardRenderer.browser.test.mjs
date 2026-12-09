@@ -108,6 +108,46 @@ test('a board opens fitted on its own background, its track in KiCad’s red, an
   assert.deepEqual(errors, []);
 });
 
+test('a board\'s zoom stands at the top-right and its Side and Style at the right midpoint, the navbar holding Preview alone', async (t) => {
+  const page = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
+  t.after(() => page.close());
+  page.setDefaultTimeout(20000);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.addInitScript(() => { window.Worker = undefined; window.__cadPromptDestination = 'clipboard'; });
+  await page.goto(`http://127.0.0.1:${server.address().port}/?file=blinky.kicad_pcb`);
+  const pane = page.getByTestId('one');
+  await frame(pane);
+  const controls = await pane.evaluate(element => [...element.querySelectorAll('[data-view-column] [data-view-column-item]'), ...element.querySelectorAll('[data-zoom-pill]')]
+    .map(control => { const { x, y, width, height } = control.getBoundingClientRect(); return { x, y, width, height }; }));
+  const pill = controls.at(-1);
+  const stage = await pane.locator('[data-cad-canvas]').first().boundingBox();
+  const strip = await pane.getByRole('group', { name: 'Interaction tools' }).boundingBox();
+  assert.deepEqual(await pane.locator('[data-view-column] [data-view-column-item]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-view-column-item'))),
+    ['side', 'display'], 'Side, then Style');
+  assert.deepEqual([pill.height, stage.x + stage.width - pill.x - pill.width, Math.round(pill.y + pill.height / 2 - (strip.y + strip.height / 2))],
+    [28, 8, 0], `the zoom: one control 28px tall, 8px in from the right, on the strip's middle line: ${JSON.stringify({ pill, strip })}`);
+  assert.deepEqual(await pane.locator('[data-zoom-pill] button').evaluateAll(buttons => buttons.map(button => button.textContent)), ['100%'], 'no − or +');
+  assert.deepEqual(controls.slice(0, 2).map(button => [button.height, Math.round(stage.x + stage.width - button.x - button.width)]), [[28, 8], [28, 8]], 'the column on the zoom\'s right edge');
+  assert.equal((controls[0].y + controls[1].y + controls[1].height) / 2, stage.y + stage.height / 2, 'the column centred down the view');
+  assert.equal(controls[1].y - controls[0].y, 30, 'the buttons are 2px apart');
+  assert.deepEqual(await pane.locator('[data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['Preview'], 'the navbar\'s Preview alone');
+  // The percentage opens the zoom's menu to its left, the zoom's commands alone.
+  await pane.locator('[data-zoom-pill] [data-zoom-control]').click();
+  const zoomMenu = page.getByRole('menu', { name: 'Zoom' });
+  assert.equal(await zoomMenu.getAttribute('data-side'), 'left', 'the zoom\'s menu to its left');
+  assert.deepEqual(await zoomMenu.getByRole('menuitem').evaluateAll(items => items.map(item => item.firstChild.textContent)),
+    ['Zoom in', 'Zoom out', 'Zoom to 100%', 'Zoom to fit', 'Zoom to selection'], 'the zoom\'s commands alone');
+  await page.keyboard.press('Escape');
+  await zoomMenu.waitFor({ state: 'detached' });
+  // Side, pressed, turns the board over and says so.
+  const side = pane.locator('[data-view-column] [data-view-column-item="side"]');
+  assert.equal(await side.getAttribute('data-view-side'), 'top');
+  await side.click();
+  await page.waitForFunction(() => document.querySelector('[data-view-column] [data-view-column-item="side"]')?.getAttribute('data-view-side') === 'bottom');
+  assert.deepEqual(errors, []);
+});
+
 test('Preview draws the board lit in a view of its own: its cover lifts on the studio\'s picture of the board, Orbit turns it, and leaving gives the 2D view back as it was', async (t) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });
   t.after(() => page.close());
@@ -118,8 +158,8 @@ test('Preview draws the board lit in a view of its own: its cover lifts on the s
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=blinky.kicad_pcb`);
   const pane = page.getByTestId('one');
   const flat = await frame(pane);
-  // Preview is the navbar's, right of View; a press covers the view, and the cover lifts on Preview's own view.
-  await pane.locator('[data-navbar-view-controls] [data-display-settings] + [data-view-preview]').click();
+  // Preview is the navbar's, the view's one control there; a press covers the view, and the cover lifts on Preview's own view.
+  await pane.locator('[data-navbar-view-controls] [data-view-preview]').click();
   await pane.locator('[data-preview-cover]').waitFor();
   await page.waitForFunction(() => document.querySelector('[data-preview-view] canvas') && !document.querySelector('[data-preview-cover]'));
   // Render's studio, in perspective, round the slab, its floor under the board's back.

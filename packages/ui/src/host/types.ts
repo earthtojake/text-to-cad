@@ -24,8 +24,8 @@ export interface PromptSubject {
   resource?: ResourceRef;
 }
 /**
- * What Settings and the panel's foot link to — the running version (its release notes), the source and the
- * community — and how a link is followed. Build it with
+ * What Settings and the navbar link to — the running version (its release notes), the source, the
+ * community and where to donate — and how a link is followed. Build it with
  * `viewerLinks` (`@cad/ui/links`), which fills in the defaults.
  */
 export interface ViewerLinks {
@@ -36,10 +36,14 @@ export interface ViewerLinks {
   version: string;
   /** The release notes of the release it is, or a custom build was built on. */
   release: string;
+  /** The project's source: Settings' About's GitHub. */
   github: string;
+  /** The community's chat: the navbar's Discord icon (Settings' Community shows or hides it). Empty: neither is offered. */
   discord: string;
+  /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
+  donate?: string;
   /**
-   * Where a person opens a new issue (GitHub's `issues/new`): Send feedback (over
+   * Where a person opens a new issue (GitHub's `issues/new`): Settings' About's Send feedback (over
    * every file and on the home) and an alert's Report Issue fill one in for them to finish, through GitHub's `title`, `labels`
    * and `body` parameters: a title begun ("Feedback: ", "Issue: ") and, for Report Issue, the
    * `bug` label. Empty: none of them is offered.
@@ -58,7 +62,7 @@ export interface ViewerLinks {
 export interface AccountUsage { id: 'time' | 'storage'; used: number; limit: number }
 /**
  * The account the page is signed in to, where the host's pages are a service's that people sign in to: who it is, what
- * it used of its plan, the page where it is managed, and signing out. The panel's foot shows it beside Settings, on the
+ * it used of its plan, the page where it is managed, and signing out. The navbar shows it beside Settings, on the
  * home and over a document; a host with no account (an engine's page, a share opened by anyone) has none.
  */
 export interface AccountPort {
@@ -87,7 +91,7 @@ export type NavigationTarget = { document: string } | { home: HomeLocation };
 export interface ViewerHost {
   /**
    * The person's Background, the model area's, the same in every file and every CAD view: System (the default: the
-   * app's theme, `environment.colorScheme`), Light or Dark, and Display's Background row that changes it. Kept by the
+   * app's theme, `environment.colorScheme`), Light or Dark, and Settings' Background row that changes it. Kept by the
    * host (`CadViewer`: the shell's settings, `ViewerShell.display`). Absent: System, as the renderers' own preferences
    * say otherwise only in a host of tests.
    */
@@ -100,11 +104,13 @@ export interface ViewerHost {
   /** What a prompt names the document on screen by. Absent: as the view names it. */
   promptSubject?: PromptSubject;
   /**
-   * Show a file, by its absolute path, in this view: a pick in the explorer, a renderer's link.
+   * Show a file, by its absolute path, in this view: a renderer's link, a card of the home's.
    * `home` shows the host's home in this view: its recent models, what it shows with no file. A
-   * host with a home offers it, and the navbar's logo is the way to it from a file. A view that
-   * shows one file alone (a host's file handler, whose own file tree is its navigation) offers
-   * neither: it has no explorer, and a renderer's link to another file is plain text there.
+   * host with a home offers it, and the navbar's logo, Home, is the way to it from a file (over the
+   * home, to Recents); `homeHref`, where the home has an address of its own (the web page's `/`),
+   * makes the logo a real link, so a new tab is the browser's. A view that shows one file alone (a
+   * host's file handler, whose own file tree is its navigation) offers neither: its logo opens
+   * Settings, and a renderer's link to another file is plain text there.
    */
   navigation: {
     openFile?(path: string): void;
@@ -128,23 +134,32 @@ export interface ViewerHost {
   };
   /**
    * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
-   * default) or the view cube (`cube`), and Display's Navigation row that changes it. Kept for every CAD view by the host
+   * default) or the view cube (`cube`), and Settings' Navigation row that changes it. Kept for every CAD view by the host
    * (`CadViewer`: the shell's settings, `ViewerShell.display`). Absent: the axis balls, and no row.
    */
   navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
   /**
-   * Whether the person's 3D views show the floor grid (on by default), and Display's Show grid that changes it: kept for
+   * Whether the person's 3D views show the floor grid (on by default), and Settings' Show grid that changes it: kept for
    * every CAD view by the host as `navigationGizmo` is. Absent: each file keeps its own.
    */
   showGrid?: { value: boolean; onChange(value: boolean): void } | null;
-  /** The navbar's links: the version, Discord, GitHub and new issues. A host with none gets none. */
+  /**
+   * Whether the navbar shows its Donate and Discord buttons (each shown by default), which Settings' Community hides or
+   * shows. Kept for every CAD view by the host as `showGrid` is (`CadViewer`: the shell's settings, `ViewerShell.community`). Absent: both
+   * shown, where `links` has their address, with no Community section.
+   */
+  community?: {
+    donate: { value: boolean; onChange(value: boolean): void } | null;
+    discord: { value: boolean; onChange(value: boolean): void } | null;
+  } | null;
+  /** The links Settings' About and the navbar show: the version, Discord, Donate, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**
    * The navbar's logo, where the host's pages wear a mark of their own (a hosted service's): the address of a picture
    * drawn at 16px square in the logo's place, doing all the logo does. Absent: the text-to-cad "C".
    */
   mark?: string;
-  /** The account the page is signed in to, in the panel's foot beside Settings, where the host has one (`AccountPort`). */
+  /** The account the page is signed in to, in the navbar beside Settings, where the host has one (`AccountPort`). */
   account?: AccountPort | null;
   /**
    * Where a person reports a document to the people who run the host, where they take reports (a hosted service's
