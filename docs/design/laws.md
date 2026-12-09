@@ -148,7 +148,9 @@ renumbers the list and every citation in the same change.
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
    folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file is
    forgotten when a person says so (`cad delete PATH`: its entry of the library, the ids its builds said, its folder
-   of the cache), and forgetting deletes, moves and writes no file of theirs. The code stays the only source of truth: a document is what its last run made,
+   of the cache), and forgetting deletes, moves and writes no file of theirs; a document deleted when a person says so
+   (`DELETE /api/documents/<id>`) is its file removed from the disk, of the files the home lists alone, and what
+   these keep of it forgotten with it; no folder is ever deleted. The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the viewer service's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the commands' side or the CAD app's, so a model runs where
@@ -308,8 +310,9 @@ renumbers the list and every citation in the same change.
     what runs (`cad status`) and stopping it (`cad stop`) are commands only too. What the viewer's home lists is
     read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers; `cad list
     --remote` prints the account's home on the remote, the same read's answer, the same way), and what it
-    keeps of a file is forgotten by the command alone (`cad delete PATH`), which deletes nothing; a document of the
-    account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
+    keeps of a file is forgotten by the command alone (`cad delete PATH`), which deletes nothing, or with the file
+    itself where the viewer service deletes a document a person said to (`DELETE /api/documents/<id>`, law 2); a
+    document of the account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
     its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and

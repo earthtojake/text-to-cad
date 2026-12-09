@@ -1,5 +1,6 @@
-"""A WebSocket (RFC 6455) on the standard library: the opening handshake a route answers, and the frames of the
-connection it took over from the HTTP handler. The event socket's carrier (``GET /api/events``, ``http_app``).
+"""A WebSocket (RFC 6455) on the standard library: the answer to the opening handshake the API's route admitted
+(``cad._service.wire.handshake_refusal``), and the frames of the connection it took over from the HTTP handler. The
+event socket's carrier (``GET /api/events``, ``http_app``).
 
 What is spoken and no more: version 13, no subprotocol and no extension (a browser's offer of compression is not
 taken, so no frame is compressed), text messages each way, a client's binary message refused, ping and pong, and the
@@ -16,18 +17,16 @@ stops reading ends its own connection and nothing else; once a frame has begun, 
 from __future__ import annotations
 
 import base64
-import binascii
 import hashlib
 import selectors
 import socket
 import struct
 import time
 
-__all__ = ["Closed", "MAX_MESSAGE_BYTES", "WebSocket", "accept_key", "asks_upgrade", "handshake_refusal"]
+__all__ = ["Closed", "MAX_MESSAGE_BYTES", "WebSocket", "accept_key"]
 
 # The RFC's own constant, joined to a client's key to make the answer's ``Sec-WebSocket-Accept``.
 _GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
-VERSION = "13"
 # The most a client's message may hold, its fragments together: far more than a watch of thousands of documents.
 MAX_MESSAGE_BYTES = 1024 * 1024
 # How long the rest of a frame may take once its first byte came.
@@ -48,32 +47,6 @@ class Closed(Exception):
     def __init__(self, code: int, reason: str = "") -> None:
         super().__init__(f"{code} {reason}".strip())
         self.code, self.reason = code, reason
-
-
-def _tokens(value: str) -> set[str]:
-    return {token.strip().lower() for token in (value or "").split(",") if token.strip()}
-
-
-def asks_upgrade(request) -> bool:
-    """Whether ``request`` asks to become a WebSocket (``Upgrade: websocket``, ``Connection: upgrade``)."""
-    return "websocket" in _tokens(request.header("upgrade")) and "upgrade" in _tokens(request.header("connection"))
-
-
-def handshake_refusal(request) -> tuple[int, str, list[tuple[str, str]]] | None:
-    """Why an upgrade ``request`` cannot be answered as the RFC's opening handshake, as ``(status, error, headers)``:
-    a method other than GET, a version other than 13 (426, naming the one spoken), a key that is not 16 bytes in
-    base64; None for one that can."""
-    if request.raw_method != "GET":
-        return 400, f"a WebSocket opens with GET, not {request.raw_method}", []
-    if request.header("sec-websocket-version").strip() != VERSION:
-        return 426, f"this viewer speaks WebSocket version {VERSION}", [("sec-websocket-version", VERSION)]
-    try:
-        key = base64.b64decode(request.header("sec-websocket-key").strip(), validate=True)
-    except (binascii.Error, ValueError):
-        key = b""
-    if len(key) != 16:
-        return 400, "Sec-WebSocket-Key is not 16 bytes in base64", []
-    return None
 
 
 def accept_key(key: str) -> str:

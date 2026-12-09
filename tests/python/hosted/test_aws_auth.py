@@ -73,6 +73,7 @@ class WhoTest(unittest.TestCase):
                                       headers={"x-cad-viewer": "1", "origin": "https://elsewhere.example"})
         self.assertEqual(elsewhere["statusCode"], 401)
         here = self.service.call("POST", f"/api/documents/{ident}/preview", cookies=[session],
+                                 body=b'{"values": {}, "page": "p"}',
                                  headers={"x-cad-viewer": "1", "origin": ORIGIN})
         self.assertEqual(here["statusCode"], 409)  # through to the route: no live worker
 

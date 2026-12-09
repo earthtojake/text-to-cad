@@ -178,6 +178,7 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 |---|---|
 | `GET /api/documents?path=`, `GET /api/documents/<id>`, `GET /api/documents/<id>/file?name=` | A document's read, by its file's path or its id, and its files' bytes at their version (`x-cad-version`). |
 | `POST /api/documents/<id>/preview` | A model at other values of its parameters, for this page. |
+| `DELETE /api/documents/<id>` | The document deleted: its file removed from the disk, and what cad keeps of it forgotten. Only a file the home lists; never a folder (a project is un-listed by `DELETE /api/projects/<id>`). |
 | `GET /api/documents/<id>/export?format=&version=` | The document as `cad export` writes it in `format`, of the file's version the page shows, made by its reader and kept; asked with `x-cad-viewer`. |
 | `GET /api/derived?kind=&id=...&doc=&version=` | What the page draws of a kernel document and a DXF, made by the document's reader where the store lacks it. |
 | `GET /api/documents/<id>/thumbnail?v=` | Its picture, of the file as it now is, or a 404 (`v` the row's `picture`, which keeps an older one out of a cache). |

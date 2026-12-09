@@ -1,5 +1,5 @@
 """The event socket (``GET /api/events`` upgraded to a WebSocket: ``cad._viewer.websocket``, ``http_app``'s
-``_event_socket``), on real sockets against a live server of this test's own: spoken by a client written here from
+``_EventSocket``), on real sockets against a live server of this test's own: spoken by a client written here from
 RFC 6455 (``tests/python/support/event_socket.py``) and by the ``websockets`` library's, which another project wrote
 to the RFC. The handshake and its gates, the frames each way and the ones refused, the batches it answers (what a
 watch names now, each change, what changed since a cursor), and how it ends: the page closing it, the viewer

@@ -32,7 +32,6 @@ import os
 import re
 import secrets
 import stat
-import sys
 import time
 from pathlib import Path
 
@@ -40,15 +39,15 @@ from cad._engine.ids import canonical, is_id
 from cad._service import app as service
 from cad._service import wire
 from cad._service.backend import Held
-from cad._service.wire import PARAMETER_STATUS, RAW_FILE_HEADERS, ApiError, send_json
+from cad._service.wire import RAW_FILE_HEADERS, ApiError, send_json
 
 from .backend import absolute_path
-from .content_types import content_type_for_path, content_type_for_static_asset, extension_of
+from .content_types import content_type_for_static_asset, extension_of
 from .encoding import UriError, strict_decode_uri_component
-from .scanner import VIEWER_EXTENSIONS, is_document_file, node_basename, to_posix_path
+from .scanner import VIEWER_EXTENSIONS, node_basename, to_posix_path
 
+from . import local
 from .kinds import XBF, file_kind
-from .local import Pieces
 from .pages import PAGE_PREFIX, document_page
 from .projects import Projects, Refused, locate, public
 from cad._state.folder import stamp
@@ -243,75 +242,39 @@ def _working_folder() -> str:
         return os.path.expanduser("~")
 
 
-# What to do, said with an error of each status the routes' funnel answers.
-# The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
-API_ROUTES = ("/api/documents", "/api/derived", "/api/events", "/api/home", "/api/projects", "/api/server",
-              "/api/settings", "/api/local", "/api/look/environment")
-_ROUTES_HINT = f"the viewer's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
-_FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
-                 500: "this is a bug in cad's viewer: report it with the error"}
-PREVIEW_MARK = "~preview-"
-# A preview's own part of its id (``parameters.Previewing``'s token).
-_PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
-# What a document's routes under /api are, said with a 404 among them.
-_DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                  "GET .../export?format=&version=, POST .../preview, and a GSL model's GET .../field and "
-                  "GET .../field/textures/<name>")
-
+PREVIEW_MARK = local.PREVIEW_MARK
 
 def _field_hint(status: int, error: str) -> str:
     """What to do about a field the page cannot have (``fields.FieldAnswers``). gsl compiled the model but could not
     write its GPU shader (its own WGSL to GLSL step) is gsl's fault, not the model's: the commands on its mesh still
     work."""
     if status != 400:
-        return _FUNNEL_HINTS.get(status, _ROUTES_HINT)
+        return local.HINTS.get(status, service.ROUTES_HINT)
     if "WGSL to GLSL" in error:
         return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
                 "model. `cad inspect FILE` and `cad snapshot FILE OUT.png` still work; report it to omega-core")
     return "fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` names the line"
-# How long an event socket with nothing to say waits before it pings its page (``_event_socket``): well inside the
+# How long an event socket with nothing to say waits before it pings its page (``_EventSocket``): well inside the
 # minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
 # How long an event socket waits for a change before it looks whether its page said something.
 _SOCKET_LOOK = 0.25
-# What a page may say on its event socket (``CadApp._event_socket``), and what it may watch.
-_SOCKET_SAYS = 'a message is {"watch": {"documents": [<id>], "places": [<place>]}, "cursor": <string or null>} or {"keepalive": true}'
-
-
-def _same_origin(request) -> bool:
-    """Whether an event socket's handshake comes from this viewer's own page: no ``Origin`` (no browser's page: a
-    program, held to the credential alone), or one whose host and port are the request's own ``Host``, or the
-    ``X-Forwarded-Host`` a reverse proxy in front of the viewer says it was asked as. A page cannot set either header
-    on a WebSocket's handshake."""
-    from urllib.parse import urlsplit
-
-    origin = request.header("origin").strip()
-    if not origin:
-        return True
-
-    def authority(scheme: str, netloc: str) -> tuple[str, int] | None:
-        try:
-            parts = urlsplit(f"{scheme}://{netloc.strip()}")
-            port = parts.port or {"http": 80, "https": 443}.get(scheme)
-        except ValueError:
-            return None
-        return (parts.hostname or "", port) if parts.hostname else None
-
-    try:
-        said = urlsplit(origin)
-    except ValueError:
-        return False
-    if said.scheme not in ("http", "https") or said.path or said.query:
-        return False
-    page = authority(said.scheme, said.netloc)
-    asked = [request.header("host"), request.header("x-forwarded-host").split(",")[0]]
-    return page is not None and any(authority(said.scheme, host) == page for host in asked if host.strip())
 
 
 class _EventSocket:
-    """One page's event socket (``CadApp._event_socket``) over its connection (``websocket.WebSocket``), served on its
+    """One page's event socket (``local.Events.socket``) over its connection (``websocket.WebSocket``), served on its
     handler's thread until it ends: what the page watches, as one subscription of the watcher (``watcher.py``),
-    replaced whole when the page says another, and the batches it is answered."""
+    replaced whole when the page says another, and the batches it is answered.
+
+    Its messages are JSON text. The page says what it watches and where it is, ``{"watch": {"documents": [<id>],
+    "places": [<place>]}, "cursor": <the last answer's, or null>}``, as it connects and again, whole, whenever that
+    changes; it is answered as ``events_since`` answers a caller without a socket (``wire.batch``): what each thing
+    it names is now (the viewer service's facts first, then each document, each place, the settings), or what
+    changed of them since the cursor where it is one this viewer gave for them; then a batch of the same shape as
+    each change comes. ``{"keepalive": true}``, which a page sends now and then so a proxy does not take the
+    connection for idle, is answered with an empty batch. A message it cannot read is answered with its refusal
+    (``{"kind": "watch", "error"}``) and changes nothing. A ping goes out after ``HEARTBEAT_SECONDS`` with nothing
+    said."""
 
     def __init__(self, app: "CadApp", socket) -> None:
         self.app, self.socket = app, socket
@@ -345,8 +308,7 @@ class _EventSocket:
                     return
                 if self.subscription is not None:
                     events, self.seq = self.subscription.since(self.seq)
-                    if events and not self.send({"events": [{"event": name, "data": data} for name, data in events],
-                                                 "cursor": self.cursor()}):
+                    if events and not self.send(wire.batch(_said(events), self.cursor())):
                         return
                 if time.monotonic() - self.said >= HEARTBEAT_SECONDS:
                     if not self.socket.ping():
@@ -359,36 +321,31 @@ class _EventSocket:
                 self.subscription.__exit__(None, None, None)
 
     def answer(self, message: str) -> dict:
-        """The batch a page's ``message`` is answered with: a watch's, a keepalive's empty one, or a refusal."""
-        try:
-            said = json.loads(message)
-        except ValueError:
-            said = None
-        if isinstance(said, dict) and set(said) == {"keepalive"}:
-            return {"events": [], "cursor": self.cursor()}
-        watch = said.get("watch") if isinstance(said, dict) and set(said) <= {"watch", "cursor"} else None
-        names = None
-        if isinstance(watch, dict) and set(watch) <= {"documents", "places"}:
-            names = [watch.get(key, []) for key in ("documents", "places")]
-            if not all(isinstance(listed, list) and all(isinstance(item, str) for item in listed) for listed in names):
-                names = None
-        cursor = said.get("cursor") if isinstance(said, dict) else None
-        if names is None or not (cursor is None or isinstance(cursor, str)):
-            return {"events": [], "cursor": self.cursor(), "refused": [{"kind": "watch", "error": _SOCKET_SAYS}]}
-        refused: list = []
-        documents, places, fixed = self.app._subjects(*names, [], refused)
-        subscription = self.app.watcher.subscribe(self.app, documents, places, page=self.app.page)
+        """The batch a page's ``message`` is answered with: a watch's, a keepalive's empty one, or a refusal
+        (``wire.socket_said``)."""
+        said = wire.socket_said(message)
+        if said is None:
+            return wire.unread(self.cursor())
+        if said.keepalive:
+            return wire.batch([], self.cursor())
+        names = wire.Names.of(said.documents, said.places)
+        documents, fixed = self.app._subjects(names)
+        subscription = self.app.watcher.subscribe(self.app, documents, names.places, page=self.app.page)
         subscription.__enter__()  # the one it replaces is let go of after, so nothing it shares stops being watched
         before, self.subscription = self.subscription, subscription
         if before is not None:
             before.__exit__(None, None, None)
-        events, self.seq, full = subscription.read(cursor)
+        events, self.seq, full = subscription.read(said.cursor)
         if full:
             events[1:1] = fixed
-        batch: dict = {"events": [{"event": name, "data": data} for name, data in events], "cursor": self.cursor()}
-        if refused:
-            batch["refused"] = refused
-        return batch
+        return wire.batch(_said(events), self.cursor(), names.refused)
+
+
+def _said(events) -> list[dict]:
+    """The watcher's events as a batch says them."""
+    return [{"event": name, "data": data} for name, data in events]
+
+
 # This start of the viewer service: a page that sees another one (``GET /api/server``'s ``instance``, the ``engine`` event's) is
 # served by a viewer service that restarted since it loaded. One per process, the viewer service's.
 INSTANCE = secrets.token_hex(8)
@@ -474,9 +431,12 @@ class CadApp:
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
-        # What pages draw of this computer's documents, and a document written as another format: the API's
-        # handlers of both are answered from it (``local.Pieces``).
-        self.pieces = Pieces(self._shown)
+        # The API (``cad._service.app``), answered over this computer's backend (``local.Backend``): its route
+        # table and its handlers, each asking this router for what a computer's service keeps. Its pieces: what
+        # pages draw of this computer's documents, and a document written as another format (``local.Pieces``).
+        self.backend = local.Backend(self)
+        self.pieces = self.backend.pieces
+        self.service = service.Service(self.backend)
         # Whether the home's pictures of the documents pages show are drawn here (``pictures.Pictures``, made once
         # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
         self.draws_pictures = False
@@ -686,7 +646,7 @@ class CadApp:
         (``serve.Server.touch``)."""
         self.server.touch()
         try:
-            self._dispatch(request, response)
+            self.service.handle(request, response)
         except ConnectionError:
             raise  # the page left mid-request (a Response's own writes never raise it): no crash of ours
         except Exception as error:
@@ -700,26 +660,11 @@ class CadApp:
         if self.analytics is not None:
             self.analytics.crashed(error, "route", bugs_only=bugs_only)
 
-    def _dispatch(self, request, response) -> None:
+    def _page_routes(self, request, response) -> None:
+        """An address outside the API (``local.Pages``): the CAD app's module (``/app``), else the client's build and
+        the page (``_serve_dist``)."""
         method = request.method
         pathname = request.path
-        if self._rejected_by_host_check(request, response):
-            return
-        # Gated before dispatch, not per route, so a route that changes something added later is
-        # covered by construction.
-        refusal = wire.unguarded(request)
-        if refusal is not None:
-            return refusal.send(response)
-        if pathname == "/api" or pathname.startswith("/api/"):
-            try:
-                self._api(request, response)
-            except ApiError as refusal:
-                refusal.send(response)
-            except Exception as error:  # noqa: BLE001
-                self._crashed(error, bugs_only=True)  # a bad request is the caller's; a mistake in our code is a crash
-                status = 400 if isinstance(error, (ValueError, TypeError)) else 404 if isinstance(error, FileNotFoundError) else 500
-                send_json(response, status, {"error": str(error) or type(error).__name__, "hint": _FUNNEL_HINTS[status]})
-            return
         if pathname == "/app":
             if method != "GET":
                 return ApiError.method(method, pathname, ("GET",)).send(response)
@@ -739,57 +684,9 @@ class CadApp:
             self._serve_dist(request, response)
             return
         # A page answers GET alone: anything else at a page's path is no route, never the SPA.
-        send_json(response, 404, {"error": f"no route {method} {pathname}", "hint": _ROUTES_HINT})
+        send_json(response, 404, {"error": f"no route {method} {pathname}", "hint": service.ROUTES_HINT})
 
-    # --- the API: /api -------------------------------------------------------------------------
-
-    def _api(self, request, response) -> None:
-        """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
-        refuses: a document's read, its files, its preview and the event socket (``_document_routes``,
-        ``_events``), the home's read of a place and its changes (``home_read``, ``_change_home``, the projects opened
-        and forgotten), who the viewer service is (``server_read``), the person's settings, this computer's
-        actions (``_local``) and the look's environment image; and the hand-over to an earlier release's open page
-        (``HANDOVER_ROUTE``), the one route outside these."""
-        pathname = request.path
-        if pathname == HANDOVER_ROUTE:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.handover())})
-        if not pathname.startswith("/api/"):
-            raise ApiError(404, f"no route {pathname}", _ROUTES_HINT)
-        parts = pathname[len("/api/"):].split("/")
-        head, rest = parts[0], parts[1:]
-        if head == "documents":
-            return self._document_routes(request, response, rest)
-        if head == "derived" and not rest:
-            return self._methods(request, {"GET": lambda: self._derived_get(request, response)})
-        if head == "events" and not rest:
-            return self._methods(request, {"GET": lambda: self._events(request, response)})
-        if head == "home" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.home_read(request.query.get("place"),
-                                                                                                 request.query.get("q") or "")),
-                                           "POST": lambda: send_json(response, 200, self._change_home(request))})
-        if head == "server" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.server_read())})
-        if head == "projects":
-            # Opened and forgotten here; read by the home's read of each place (``GET /api/home``).
-            if not rest:
-                return self._methods(request, {"POST": lambda: self._open_project(request, response)})
-            if len(rest) == 1:
-                return self._methods(request, {"DELETE": lambda: self._remove_project(response, rest[0])})
-        if head == "settings" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
-                                           "PUT": lambda: send_json(response, 200, self._change_settings(request))})
-        if head == "local":
-            return self._local(request, response, rest)
-        if head == "look" and rest == ["environment"]:
-            return self._methods(request, {"GET": lambda: self._look_environment(response)})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
-
-    def _methods(self, request, routes: dict) -> None:
-        """The route's answer to the request's method, or a 405 naming the methods it takes."""
-        answer = routes.get(request.method)
-        if answer is None:
-            raise ApiError.method(request.method, request.path, tuple(routes))
-        return answer()
+    # --- who the viewer service is ---------------------------------------------------------------
 
     def handover(self) -> dict:
         """``GET /api/v1/server`` (``HANDOVER_ROUTE``): what a page of an earlier release, open while cad updated and
@@ -801,30 +698,20 @@ class CadApp:
         return {"release": _release(), "instance": INSTANCE, "identityToken": self.identity_token}
 
     def server_read(self) -> dict:
-        """``GET /api/server``: who this viewer service is -- the facts its event socket says (``engine_facts``:
-        ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
-        (``platform``: darwin, win32 or linux) -- and what it does here for whoever asks (``capabilities``)."""
-        return {**self.engine_facts(), "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
-                "capabilities": self.capabilities()}
+        """``GET /api/server``: who this viewer service is and what it does here for whoever asks, as the API
+        answers it (``Service.server``) over this computer's backend: the facts its event socket says
+        (``engine_facts``), the system its file manager is (``platform``: darwin, win32 or linux) and its
+        ``capabilities``."""
+        return self.service.server()
 
     def capabilities(self) -> dict:
-        """What this viewer service does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
-        takes a file or a folder at once (``pickAny``, a Mac's), a file manager Reveal opens (``reveal``), the page's
-        link (``link``: ``GET /api/local/link``) and usage counted (``activity``: ``POST /api/local/activity``); and
-        what a computer's service is, against a hosted one (``docs/wire-format.md``): its documents are no signed-in
-        account's (``account`` false), it keeps projects (``projects``) and opens a document's files in this computer's
-        apps (``openIn``: ``/api/local/open-in``)."""
-        return wire.capabilities(pick=self.pick, pickAny=self.pick_any, reveal=self.reveal,
-                                 link=self.issue_link is not None, activity=self.analytics is not None,
-                                 projects=True, openIn=True)
-
-    def _look_environment(self, response) -> None:
-        """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in
-        (``cad._engine.render.look``), at the address the look's record names. A page of the viewer holds its own copy;
-        the parity page, which draws the engine's documents headless, reads it here."""
-        from cad._engine.render.look import LOOK
-
-        response.send_bytes(200, LOOK.environment_path.read_bytes(), "image/vnd.radiance", RAW_FILE_HEADERS)
+        """What this viewer service does for the caller asking, as data (``Service.capabilities``): a chooser for the
+        home's Import (``pick``), one that takes a file or a folder at once (``pickAny``, a Mac's), a file manager
+        Reveal opens (``reveal``), the page's link (``link``: ``GET /api/local/link``) and usage counted (``activity``:
+        ``POST /api/local/activity``); and what a computer's service is, against a hosted one
+        (``docs/wire-format.md``): its documents are no signed-in account's (``account`` false), it keeps projects
+        (``projects``) and opens a document's files in this computer's apps (``openIn``: ``/api/local/open-in``)."""
+        return self.service.capabilities()
 
     def settings(self, share=None) -> dict:
         """``GET /api/settings``: the person's settings every CAD view reads -- the language they
@@ -863,55 +750,6 @@ class CadApp:
             return None
         return {"on": auto_update.switches()["on"]}
 
-    def _change_settings(self, request) -> dict:
-        """``PUT /api/settings`` with part of the settings -- ``{"background": {"mode"}}``,
-        ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,
-        ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"theme": {"mode"}}``, ``{"telemetry": {"share"}}``,
-        ``{"auto_update": {"on"}}``, ``{"share": {"on"}}``, ``{"whats_new": {"seen"}}``,
-        ``{"notices": {"dismissed"}}`` or several -- answered with the settings as they now are. It takes what ``GET``
-        answers: the telemetry's read-only ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along
-        and are ignored, a null telemetry (a viewer service that keeps none), theme or theme mode (none chosen) or ``auto_update``
-        (a cad that does not update itself) changes nothing, and What's new's ``seen`` and the
-        notices' ``dismissed`` are added to what is kept, never taken from it, so a page that puts back what it read, one
-        value changed, changes that value."""
-        from cad._state import background, community, grid, language, navigation, theme
-        from cad._update import notices
-        from cad._share import sharing
-        from cad._viewer import whats_new
-
-        # Every part checked before any is written: a change refused changes nothing.
-        change = wire.settings_change(wire.body(request, wire.SETTINGS_BODY_LIMIT))
-        payload, switches, share = change.sections, change.switches, change.telemetry
-        if "auto_update" in switches and self._auto_update() is None:
-            raise wire.absent_setting("auto_update")
-        if share is not None and self.analytics is None:
-            raise wire.absent_setting("telemetry")
-        if change.mode is not None:
-            theme.change({"mode": change.mode})
-        if "auto_update" in switches:
-            from cad._update import auto as auto_update
-
-            auto_update.change(switches["auto_update"])
-        if "share" in switches:
-            sharing.change({"set": "on" if switches["share"] else "off"})
-        if "background" in payload:
-            background.change(payload["background"])
-        if "community" in payload:
-            community.change(payload["community"])
-        if "language" in payload:
-            language.change(payload["language"])
-        if "navigation" in payload:
-            navigation.change(payload["navigation"])
-        if "grid" in payload:
-            grid.change(payload["grid"])
-        if "whats_new" in payload:
-            whats_new.change(payload["whats_new"])
-        if "notices" in payload:
-            notices.dismiss(payload["notices"])
-        answer = self.settings(share)
-        self.watcher.refresh()  # every page's socket says the settings as they are now
-        return answer
-
     # --- documents ------------------------------------------------------------
 
     def _named(self, ident) -> str | None:
@@ -922,31 +760,6 @@ class CadApp:
         return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or LIVE.named(ident)
 
     # --- a document: /api/documents ----------------------------------------------------
-
-    def _document_routes(self, request, response, rest) -> None:
-        """``/api/documents``: a document's read (``read_document``), one of its files' bytes (``file``), its
-        picture, an export of it and a preview of it at other values of its parameters. A preview
-        (``<id>~preview-<token>``) is a document of its own id, read, sent and exported by the same routes."""
-        if not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200,
-                                                                    self.read_document(path=request.query.get("path")))})
-        ident, tail = rest[0], rest[1:]
-        if not tail:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.read_document(ident))})
-        if tail == ["file"]:
-            return self._methods(request, {"GET": lambda: self._document_file(request, response, ident)})
-        if tail == ["export"]:
-            return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
-        if PREVIEW_MARK not in ident:
-            if tail == ["thumbnail"]:
-                return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
-            if tail == ["preview"]:
-                return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
-            if tail == ["field"]:
-                return self._methods(request, {"GET": lambda: self._field(request, response, ident)})
-            if len(tail) == 3 and tail[:2] == ["field", "textures"]:
-                return self._methods(request, {"GET": lambda: self._field_texture(request, response, ident, tail[2])})
-        raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
         """The file and kind of document ``ident`` while its file is there; 404 for an id that names nothing, with the
@@ -980,33 +793,13 @@ class CadApp:
         ``parameters`` where a live worker holds the model (what a preview builds at, each with whether a preview may
         set it), and what this computer knows of it (``local``: its ``path`` and the
         ``project`` it is in)."""
-        from .document_files import entries
-
-        given = None
         if path is not None or ident is None:
             if not isinstance(path, str) or not path:
                 raise ValueError("a document is read by its id, or ?path= its file's absolute path")
-            given = absolute_path(path)
-            if file_kind(given) is None or not is_document_file(given):
-                raise ApiError(400, f"CAD opens {_CAD_EXTENSIONS} files; {node_basename(given)} is not one.",
-                               "name a CAD file by its absolute path")
-            if not os.path.isfile(given):
-                raise ApiError(404, f"no CAD file at {to_posix_path(given)}", "name a file that exists, by its absolute path")
-            ident = self.remember(given)
-        elif PREVIEW_MARK in str(ident):
-            return self._preview_read(ident)
-        target, kind = self._document_path(ident)
-        found = self._listing(ident, target, kind)
-        answer = {"id": ident, "kind": kind, "name": node_basename(target), "version": found.version,
-                  "files": entries(found)}
-        if found.facts:
-            answer["facts"] = found.facts
-        live = self._live_model(ident)
-        if live is not None and live["parameters"] is not None:
-            answer["parameters"] = live["parameters"]
-        answer["local"] = {"path": to_posix_path(target),
-                           "project": self._project_of(self._reached(given, ident), canonical(target))}
-        return answer
+            held = self.backend.computer.by_path(path)
+            return wire.read_of(held, self.backend.documents.listing(held, given=path))
+        held = self._held(ident)
+        return wire.read_of(held, self.backend.documents.listing(held))
 
     def _live_model(self, ident) -> dict | None:
         """What the live worker that holds model document ``ident`` recorded of its parameters (``engine.live``, the
@@ -1024,41 +817,7 @@ class CadApp:
         """A preview's read (``<id>~preview-<token>``): a document of its own id, one file -- its document's as the
         worker that built it serialised it, written where the viewer keeps it while it is held and named as its
         document's file (``live.Previews``) -- that no picture and no listing names; 404 once it is let go."""
-        from .document_files import entries
-
-        path, kind = self._document_path(ident)
-        found = self._listing(ident, path, kind)
-        return {"id": ident, "kind": kind, "name": node_basename(path), "version": found.version,
-                "files": entries(found)}
-
-    def _document_file(self, request, response, ident) -> None:
-        """``GET /api/documents/<id>/file?name=<name>``: one file of the document by the name its read lists, its
-        version in ``x-cad-version`` (``wire.VERSION_HEADER``), a range answered as every file is (``Response``), its
-        ``etag`` naming the bytes themselves (``response.file_etag``). A name the listing does not hold now is a 404:
-        the path opened is the listing's own. A file this account may not read is a 403 (``code`` ``unreadable``)."""
-        from .document_files import file_of
-
-        name = request.query.get("name")
-        if not name:
-            raise ValueError("a document's file is named by the name its read lists: ?name=<name>")
-        path, kind = self._document_path(ident)
-        where = file_of(self._listing(ident, path, kind), name)
-        try:
-            found = os.stat(where) if where is not None else None
-        except OSError:
-            found = None
-        if found is None or not stat.S_ISREG(found.st_mode):
-            raise ApiError(404, f"{name} is no file of document {ident} now", "read the files its read lists")
-        if os.path.normcase(os.path.abspath(where)) == os.path.normcase(os.path.abspath(path)):
-            self._shown(ident, path, kind, stamp(found))  # a page reads the document's own file: it shows it
-        try:
-            response.stream_file(where, found, content_type_for_path(where), RAW_FILE_HEADERS, version_of=stamp)
-        except PermissionError as error:
-            # A file another program holds, or this account may not read: the person's to free, said with what to do.
-            refused = _unreadable(where, error)
-            if refused is None:
-                raise
-            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
+        return self.read_document(ident)
 
     @property
     def fields(self):
@@ -1107,34 +866,6 @@ class CadApp:
             raise ApiError(404, f"the field has no texture {name!r}", "read its names from the document's field")
         response.stream_file(found, os.stat(found), "application/octet-stream", RAW_FILE_HEADERS)
 
-    def _preview_document(self, request, response, ident) -> None:
-        """``POST /api/documents/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``: the model at
-        those values, built in the live worker that holds its build and held for that page alone (the engine's
-        ``parameters.Previewing``), never written anywhere. Answered ``{"preview": <its read> + {"values", "basis",
-        "seconds", "memo"}}`` -- ``basis`` the version of the document it was built from --, ``{"preview": null}``
-        for values that are the document's, or ``{"superseded": true}`` for a request a newer one replaced. Refused as
-        the engine refuses it, each with its ``code`` (``PARAMETER_STATUS``)."""
-        path, kind = self._document_path(ident)
-        if kind != XBF:
-            raise ApiError(404, f"no route {request.path}", f"a {kind} has no parameters to preview")
-        wire.limit(request, 65536)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or set(payload) != {"values", "page"} or type(payload["values"]) is not dict:
-            raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')
-
-        def answer():
-            built = self.preview_parameters(ident, payload["values"], payload["page"])
-            if built.get("superseded"):
-                return {"superseded": True}
-            made = built.get("preview")
-            if made is None:
-                return {"preview": None}
-            return {"preview": {**self._preview_read(made["id"]), "values": made.get("values"),
-                                "basis": self._listing(ident, path, kind).version, "seconds": made.get("seconds"),
-                                "memo": made.get("memo")}}
-
-        self._parameter_answer(response, answer)
-
     def _held(self, ident) -> Held:
         """Document ``ident`` as this computer holds it (``backend.Held``), its file's path its handle; the 404 of
         ``_document_path`` for an id that names nothing."""
@@ -1144,32 +875,6 @@ class CadApp:
         except OSError:
             version = None
         return Held(ident, kind, node_basename(path), version, handle=path)
-
-    def _export(self, request, response, ident) -> None:
-        """``GET /api/documents/<id>/export?format=<format>&version=<version>``, with the ``x-cad-viewer`` header: the
-        API's handler of it (``service.export``), over this computer's pieces: the document's file written as
-        ``format`` (its type's ``exports``: of an ``.xbf`` or a STEP ``step``, ``stl``, ``threemf``, ``glb`` and
-        ``xbf``; of a mesh file the other two mesh kinds), of the ``version`` of its file the page holds
-        (``x-cad-version`` says it), sent as any file is (a range at a time where the page asks so). Made by the
-        document's reader and kept (``exporting``; a preview's, of the file it is written to, kept beside it and
-        gone with it); the viewer's own process reads no document. A file this computer may not read is its 403
-        (``code`` ``unreadable``)."""
-        try:
-            service.export(self.pieces, request, response, ident, find=self._held)
-        except PermissionError as error:
-            path, _kind = self._document_path(ident)
-            refused = _unreadable(path, error)
-            if refused is None:
-                raise
-            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
-
-    # --- what a page draws of a kernel document: /api/derived -------------------------------
-
-    def _derived_get(self, request, response) -> None:
-        """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: the API's handler of it
-        (``service.read_pieces``), over this computer's pieces: the store its reader keeps (``derived.Store``), what
-        that lacks of a document the read names made by the document's reader (``making``)."""
-        service.read_pieces(self.pieces, request, response, find=self._held)
 
     def _shown(self, ident, path, kind, version=None, structure=None) -> None:
         """A page shows document ``ident`` (its file at ``path``, of ``kind``) at ``version`` (its file's now, by
@@ -1193,80 +898,15 @@ class CadApp:
             self._pictures = pictures.Pictures(self.notes, self.watcher.refresh_home)
         self._pictures.want(ident, path, kind, version)
 
-    # --- the event socket: /api/events ---------------------------------------------------
+    # --- the events: what a socket and a caller without one are answered -----------------
 
-    def _events(self, request, response) -> None:
-        """``GET /api/events``: one page's events, over the WebSocket the request upgrades to (``_event_socket``).
-        Asked without an upgrade it is a 426 that says so (``Upgrade: websocket``): the viewer holds no event stream
-        of another kind."""
-        from . import websocket
-
-        if not websocket.asks_upgrade(request):
-            raise ApiError(426, "the viewer's events are a WebSocket: GET /api/events, upgraded",
-                           "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the viewer must pass "
-                           "the upgrade on", [("upgrade", "websocket"), ("connection", "Upgrade")])
-        return self._event_socket(request, response)
-
-    def _event_socket(self, request, response) -> None:
-        """``GET /api/events``, upgraded to a WebSocket (``websocket.py``): one page's event socket. Its messages are
-        JSON text. The page says what it watches and where it is, ``{"watch": {"documents": [<id>], "places":
-        [<place>]}, "cursor": <the last answer's, or null>}``, as it connects and again, whole, whenever that changes;
-        it is answered as ``events_since`` answers a caller without a socket (``{"events": [{"event", "data"}],
-        "cursor"}``, and ``refused`` beside them where a name is none): what each thing it names is now (the
-        viewer service's facts first, then each document, each place, the settings), or what changed of them since
-        the cursor where it is one this viewer gave for them; then a batch of the same shape as each change comes.
-        ``{"keepalive": true}``, which a page sends now and then so a proxy does not take the connection for idle, is
-        answered with an empty batch. A message it cannot read is answered with its refusal (``{"kind": "watch",
-        "error"}``) and changes nothing. A ping goes out after ``HEARTBEAT_SECONDS`` with nothing said. What it
-        names is watched while it is open (law 18), and a browser page's socket counts as a page in view (the
-        watcher's ``pages``). It ends -- closed with a status that says why -- when the page closes it, the viewer
-        service stops (1001) or the page token it was admitted under is replaced (1008: ``Response.stands``).
-
-        The handshake is held to every route's gates (the router's Host check; the credential, before it), and, as
-        no browser holds a WebSocket to the same-origin policy, to one of its own: a browser's ``Origin`` must be this
-        viewer's own (``_same_origin``). No address names anything but the ``token`` every route takes: what is
-        watched is in the messages."""
-        from . import websocket
-
-        unknown = sorted({name for name, _value in request.query if name != "token"})
-        if unknown:
-            raise ApiError(400, f"the event socket names what it watches in its messages, not in {', '.join(unknown)}",
-                           'send {"watch": {"documents": [...], "places": [...]}, "cursor": null} once it opens')
-        if not _same_origin(request):
-            raise ApiError(403, f"a page of {request.header('origin')} may not open this viewer's event socket",
-                           "open it from the viewer's own page")
-        refusal = websocket.handshake_refusal(request)
-        if refusal is not None:
-            status, error, headers = refusal
-            raise ApiError(status, error, "open it as a WebSocket of version 13 (RFC 6455)", headers)
-        if not response.streams:
-            raise ApiError(400, "an event socket needs a connection of its own", "read the documents' routes instead")
-        socket = response.upgrade(request.header("sec-websocket-key"))
-        if socket is None:
-            return
-        _EventSocket(self, socket).serve()
-
-    def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list]:
-        """What a socket or a caller without one names (``_event_socket``, ``events_since``): each document by id, with its
-        file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
-        (``home.parse_place``); and a preview's ``document`` event each, what it is now (a preview never changes). A
-        name that is none of these -- an id that is no document id, a place that is none, any export job (an earlier
-        release's page's: the viewer runs none) -- is a ``ValueError``, or, given ``refused``, is left out and
-        said there, ``{"kind": "document" | "place" | "export", "name", "error"}``, and the rest stand."""
-        from .home import parse_place
-
-        def refuse(kind: str, name: Any, error: str) -> None:
-            if refused is None:
-                raise ValueError(error)
-            refused.append({"kind": kind, "name": name, "error": error})
-
+    def _subjects(self, names: wire.Names) -> tuple[list, list]:
+        """What a socket or a caller without one names (``wire.Names``), as the watcher watches it: each document
+        by id, with its file and kind where it names one now (``(id, path, kind)``); and a preview's ``document``
+        event each, what it is now (a preview never changes)."""
         documents, fixed = [], []
-        for ident in dict.fromkeys(idents):
-            base, mark, token = str(ident).partition("~")
-            if not is_id(base) or (mark and not _PREVIEW_TOKEN.fullmatch(token)):
-                refuse("document", ident, f"{ident!r} is not a document id, nor a preview's (<id>~preview-<token>)")
-                continue
-            if mark:
+        for ident in names.documents:
+            if "~" in ident:
                 try:
                     read = self._preview_read(ident)
                     fixed.append(("document", {"id": ident, "version": read["version"], "files": read["files"]}))
@@ -1276,35 +916,22 @@ class CadApp:
             # The file it names, or the one it named while that is gone: looked for until it is back.
             path = self._file_of(ident) or self._named(ident)
             documents.append((ident, path, file_kind(path) if path is not None else None))
-        checked = []
-        for place in dict.fromkeys(places):
-            try:
-                parse_place(place)
-            except ValueError as error:
-                refuse("place", place, str(error))
-                continue
-            checked.append(place)
-        for job in dict.fromkeys(exports):  # an export is a read of its route (``_export``): the viewer runs no export job
-            refuse("export", job, f"{job!r} is no export job of this viewer's")
-        return documents, checked, fixed
+        return documents, fixed
 
     def events_since(self, idents, places, exports, cursor: str | None) -> dict:
         """The events a caller that holds no socket reads (the CAD app's sync): what the documents ``idents``, the
         ``places`` of the home are now (``cursor`` None: a socket's first events), else what changed of them since
-        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next, opaque (one of another
-        engine, or given for other documents or places, reads as none). A name that is none of these, and every export
-        job ``exports`` names (an earlier page's: the viewer runs none), is left out, the rest answered, and said in
-        ``refused`` (``_subjects``). What they name
-        stays watched a while after each read (``watcher.LEASE``)."""
-        refused: list = []
-        documents, places, fixed = self._subjects(idents, places, exports, refused)
-        events, after = self.watcher.since(self, documents, places, cursor)
+        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}`` (``wire.batch``), the cursor to give next,
+        opaque (one of another engine, or given for other documents or places, reads as none). A name that is none
+        of these, and every export job ``exports`` names (an earlier page's: the viewer runs none), is left out,
+        the rest answered, and said in ``refused`` (``wire.Names.of``). What they name stays watched a while after
+        each read (``watcher.LEASE``)."""
+        names = wire.Names.of(idents, places, exports)
+        documents, fixed = self._subjects(names)
+        events, after = self.watcher.since(self, documents, names.places, cursor)
         if cursor is None:
             events[1:1] = fixed
-        answer = {"events": [{"event": name, "data": data} for name, data in events], "cursor": after}
-        if refused:
-            answer["refused"] = refused
-        return answer
+        return wire.batch(_said(events), after, names.refused)
 
     @property
     def watcher(self):
@@ -1369,58 +996,6 @@ class CadApp:
             if os.path.normcase(reached) != os.path.normcase(self.file_of(row["id"]) or reached):
                 self._reached_by[row["id"]] = reached
 
-    def _change_home(self, request) -> dict:
-        """``POST /api/home``: a change to what the home shows, of a document by its id (``wire.HOME_ACTIONS``), answered
-        ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
-        entry, made where it had none, and counted, and its picture asked for: ``_shown``), and ``picture`` (``png``,
-        with the ``version`` of the file it was drawn at: its state token, its bytes' ``x-cad-version``; kept only while
-        the file is that version) of a kind the page's own reader draws (its type's ``pictured``), a 400 of any other,
-        whose picture the viewer draws itself. A file that is gone is unstarred all the same. Every page's socket says
-        each place as it is now, at once."""
-        from cad._state.folder import file_version
-        from cad._documents import PAGE, of
-        from cad._state.library import reaching
-
-        from .home import picture_png, present, row_of
-
-        payload = wire.body(request, wire.HOME_BODY_LIMIT)
-        action, ident = wire.home_change(payload)
-        either = action == "unstar"  # what a file that is gone takes all the same
-        path = self._file_of(ident) or (self._named(ident) if either else None)
-        if path is None or (not either and present(path) is None):
-            named = path or self._named(ident)
-            raise ApiError(404, f"no document {ident} is here", "open the file from where it is now",
-                           **({"path": to_posix_path(named)} if named else {}))
-        if action == "star":
-            self.library.pin(path, True)
-        elif action == "unstar":
-            self.library.pin(path, False)
-        elif action == "picture":
-            kind = file_kind(path)
-            if kind is None or of(kind).pictured() != PAGE:
-                raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
-                               "send the picture of a board or a schematic alone: the page's own reader draws those")
-            version = payload.get("version")
-            if not isinstance(version, str) or not version:
-                raise ValueError("a picture takes the version of the file it was drawn at: its x-cad-version")
-            png = picture_png(payload.get("png"))
-            if version.strip('"') == file_version(path):  # a picture of other bytes than the file's now is none of it
-                self.notes.picture(path, png, version.strip('"'))
-        else:
-            self.library.opened(path, reached=self._reached_by.get(ident))
-            self._shown(ident, path, file_kind(path))
-            if self.analytics is not None:
-                from cad._viewer.live import LIVE
-
-                if LIVE.holds(ident):  # a model a live worker holds
-                    self.analytics.opened_document(ident)
-                else:
-                    self.analytics.opened(path)
-        self.watcher.refresh_home()  # every page's socket says its place as it is now
-        entry = self.library.read()["files"].get(ident) or {}
-        reached = reaching(entry.get("reached"), path) or self._reached_by.get(ident)
-        return {"row": row_of(self, ident, path, entry=entry, reached=reached)[0]}
-
     # --- a model's preview -----------------------------------------------------------------
 
     def _preview_file(self, ident) -> str:
@@ -1443,29 +1018,6 @@ class CadApp:
             raise ApiError(404, "no viewer service serves this page: nothing builds a preview",
                            "open the document in the CAD Viewer: `cad viewer <file>`")
         return self.server.preview_parameters(ident, values, page)
-
-    def _parameter_answer(self, response, asked) -> None:
-        """The answer of a preview (``asked``), or its refusal as the routes answer one:
-        ``{"error", "hint"}`` with its ``code`` (``PARAMETER_STATUS`` says each one's status), the parameter's
-        ``reason`` for ``not_writable``, and a failed build's whole words (``detail``); a document the engine
-        does not hold is a 404."""
-        from cad._engine.parameters import ParameterRefused
-
-        try:
-            answer = asked()
-        except ParameterRefused as refused:
-            extra = {"code": refused.code}
-            if refused.code == "not_writable":
-                extra["reason"] = refused.reason
-            if isinstance(getattr(refused, "detail", None), str):
-                extra["detail"] = refused.detail
-            raise ApiError(PARAMETER_STATUS.get(str(refused.code), 409), str(refused),
-                           refused.hint or "run the model's script again", **extra) from None
-        except ValueError as error:
-            if type(error).__name__ != "NotHeld":  # the engine's, for a document it does not hold
-                raise
-            raise ApiError(404, str(error), "run the model's script again") from None
-        send_json(response, 200, answer)
 
     # --- projects: /api/projects ------------------------------------------------
 
@@ -1499,27 +1051,6 @@ class CadApp:
         send_json(response, 200, {"projects": listed_projects(self.library, self.projects)})
 
     # --- local: this computer's -------------------------------------------------
-
-    def _local(self, request, response, rest) -> None:
-        """``/api/local``: what a local viewer service does on this computer -- Reveal, Open in, the clipboard, Import's
-        chooser, the page's link, the page's activity, cad's update (the update button)."""
-        if rest == ["reveal"]:
-            return self._methods(request, {"POST": lambda: self._reveal(request, response)})
-        if rest == ["open-in"]:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.open_in(request.query.get("id")))})
-        if rest == ["open"]:
-            return self._methods(request, {"POST": lambda: self._open_with(request, response)})
-        if rest == ["clipboard"]:
-            return self._methods(request, {"POST": lambda: self._clipboard(request, response)})
-        if rest == ["pick"]:
-            return self._methods(request, {"POST": lambda: self._handle_pick(request, response)})
-        if rest == ["link"] and self.issue_link is not None:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.issue_link())})
-        if rest == ["activity"] and self.analytics is not None:
-            return self._methods(request, {"POST": lambda: self._activity(request, response)})
-        if rest == ["update"]:
-            return self._methods(request, {"POST": lambda: send_json(response, *self._update(request))})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _reveal(self, request, response) -> None:
         import subprocess
@@ -1688,17 +1219,6 @@ class CadApp:
 
             self._picker = FilePicker()
         return self._picker
-
-    def _thumbnail(self, response, ident):
-        """``GET /api/documents/<id>/thumbnail``: the picture the cache keeps of the document's file as it is
-        now (``library.Notes.png``), the one picture in either theme."""
-        from cad._state.folder import file_version
-
-        path = self._file_of(ident) if is_id(ident) else None
-        png = self.notes.png(ident, file_version(path)) if path is not None else None
-        if png is None:
-            raise ApiError(404, f"no picture of {ident}", "a document's picture is drawn when a page shows it")
-        response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
 
     def _handle_pick(self, request, response):
         """Import's chooser: the desktop's own, held open for as long as the person takes (one at a time:

@@ -451,6 +451,9 @@ class RefusedTest(_Remote):
     def test_an_hours_seconds_spent_say_when_the_hour_ends_and_are_not_waited_out(self) -> None:
         from cad_fun.tasks import HOUR_SECONDS
 
+        budget = mock.patch.dict(HOUR_SECONDS, {"build": 1200, "read": 1800})  # a deployment that gives an hour one
+        budget.start()
+        self.addCleanup(budget.stop)
         script = self.script()
         service = self.remote.service
         now = service.clock()

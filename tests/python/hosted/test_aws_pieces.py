@@ -348,6 +348,9 @@ class VisitorTest(Drawn):
         self.assertEqual(len(self.service.making), 3)
 
     def test_a_visitor_starts_nothing_where_its_owner_could_not_and_leaves_no_row(self) -> None:
+        budget = mock.patch.dict(HOUR_SECONDS, {"build": 1200, "read": 1800})  # a deployment that gives an hour one
+        budget.start()
+        self.addCleanup(budget.stop)
         clock, hour = self.service.clock, f"spent:read:{int(self.service.clock() // 3600)}"
         document = self.shared()
         named = self.structure(document)
@@ -528,6 +531,9 @@ class LimitsTest(Drawn):
         self.assertEqual(self.rows("run:pieces"), [])
 
     def test_makings_run_on_the_accounts_reads_of_the_hour(self) -> None:
+        budget = mock.patch.dict(HOUR_SECONDS, {"build": 1200, "read": 1800})  # a deployment that gives an hour one
+        budget.start()
+        self.addCleanup(budget.stop)
         clock = self.service.clock
         document = self.commit("bracket.step", MODEL)
         self.assertEqual([sent["seconds"] for _f, _a, sent in self.service.making], [SECONDS["read"]] * 3)
@@ -975,7 +981,7 @@ class PictureTest(Drawn):
         none = self.thumbnail(document)
         self.assertEqual((none["statusCode"], payload(none)),
                          (404, {"error": f"no picture of {document['id']}",
-                                "hint": "a document's picture is drawn when it is committed, or when a page shows it"}))
+                                "hint": "a document's picture is drawn when a page shows it"}))
         # What its page draws is kept: its structure says how many part occurrences it holds (two of each of the
         # stand-in's two parts), and the home is told, by a change of the document in the places that list it.
         self.service.run(self.scratch, self.python, making=True)

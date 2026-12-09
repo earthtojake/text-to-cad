@@ -38,10 +38,11 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 target read as the local server reads it (`_viewer/url_norm.py`), the API's wire, which the local service answers
 by too (`_service/wire.py`: the refusal, `ApiError` and `send_json`, the gate a change carries, `x-cad-viewer`, a
 body's ceiling, a change to the home and a change of the settings as each is checked, the keys of what a service says
-it does, a raw file's headers, the ways bytes are answered), the API's handlers that are written once
-(`_service/app.py`: what a page draws, `/api/derived`, and a document's export, each answered over the service's own
-pieces, `cad_fun/pieces.py`'s `Pieces`, which implements `_service/backend.py`'s Protocol as the local service's
-`_viewer/local.py` does), the page's `<base>` (`_viewer/http_app.py`), a document's version
+it does, a raw file's headers, the ways bytes are answered), the API's service (`_service/app.py`'s `Service`: the
+one route table, its refusals, and the handlers written once -- who the service is, the settings, the home, a
+document's read, files, picture, preview, deletion and export, what a page draws -- each answered over the service's own backend, `cad_fun/backend.py`, which
+implements `_service/backend.py`'s Protocols as the local service's `_viewer/local.py` does), the page's `<base>`
+(`_viewer/http_app.py`), a document's version
 (`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
 place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
 document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker
@@ -95,8 +96,8 @@ state, as a local cursor of another watcher does.
 
 **The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through an API Gateway HTTP
 API, which CloudFront forwards `/api/*` and `/p/*` to. It reads the HTTP API's request (payload 2.0) as the local
-service's `Request`, answers it through `HostedApp.handle` (`cad_fun/app.py`, the local route table's style: a family
-a path, a method table each) into a `Captured` handler, and gives back its status, headers, cookies and body. An HTTP
+service's `Request`, answers it through `HostedApp.handle` (`cad_fun/app.py`: the API's `Service` over this
+service's backend, the route table the local service answers by) into a `Captured` handler, and gives back its status, headers, cookies and body. An HTTP
 API passes an answer's headers on as the function gave them (a function's own URL renames `WWW-Authenticate`, which
 a client's sign-in discovery reads), and waits for one at most 30 seconds, as CloudFront waits for an origin at most
 60: the function's timeout is 29 seconds, and **every long piece of work is asynchronous**. A build or a long read is
@@ -115,17 +116,19 @@ rest for the next read. No route holds a request open on work. Routes:
 | `DELETE /api/documents/<id>` | the document gone (**The account's documents**) |
 | `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
-| `GET .../thumbnail`, `POST .../preview` | the picture the service drew of its file as it is now, the local answer (`image/png`, `no-store`; 404 where none is kept of this version: **What a page draws**); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
+| `GET .../thumbnail`, `POST .../preview` | the picture the service drew of its file as it is now, the local answer (`image/png`, `no-store`; 404 where none is kept of this version: **What a page draws**); a preview checked as the API checks one (a body of another shape a 400) and then refused as a model no live worker holds is (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET .../export?format=&version=` | the document written as another file, asked and refused as locally (`x-cad-viewer`, else 403; 400 a format its kind is not written as; 409 `moved` a version it is no longer in; 422 a document that cannot be written), its bytes by a `307` to a link, as a file's are; 503 with `Retry-After` while it is still being written (**What a page draws**, below) |
 | `GET /api/derived?kind=&id=...&doc=&version=` | what a page draws of a document, the local read and its answer byte for byte (the pieces in the order asked, each after its length, or `none`, or `later`), of a document the asker reads; an answer carries 4 MiB at most, and a first piece larger than that is a `307` to a link that reads the same answer (**What a page draws**, below) |
 | `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/`, the site's homepage, any session cookie it sent cleared (so a dead session ends there, and is not sent back by the edge) |
 | `GET /p/<id>` | the viewer's page, where the asker owns the document or it is shared (and its account not suspended); any other id, one `404` page, the same whether a document of it exists, which to a browser signed in to no one carries the link to sign in and come back (`/signin?next=/p/<id>`) |
 | `GET`, `POST /report` | the report form, anyone's (**Moderation**, below) |
-| `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
+| `GET /api/events` | asked of this function, which upgrades nothing: the API's 426, to someone it knows (401 first), and a handshake held to the API's gates and then refused 400 (a function's answer is no connection of its own). The event socket is the WebSocket API's (**The event socket**) |
 | `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (**Tasks**, below) |
 
-`/api/projects`, `/api/local/...` and `/api/look/environment`
-answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
+A route of what a deployment has none of (`/api/projects`, `/api/local/...`, a GSL model's field, and `/api/tasks`
+where the stack has no CAD functions) is refused as the API refuses any route of a feature its backend lacks: 501,
+`code` `absent`, naming `GET /api/server`'s capabilities; `/api/look/environment` is the package's own image,
+anyone's to read; another path is the API's 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the pages
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
 a suspended account, and for a credential without the scope the request needs (`cad:read` to read, `cad:build` to
@@ -241,7 +244,7 @@ here: an API Gateway WebSocket API does, and calls a function for each thing tha
 | `cad_fun/event_socket.py`, the events function | the WebSocket API's three routes. `$connect`: the handshake, held to the gates below, and a row of the connections table for one admitted. `$default`: a message, answered as the route's response; a watch is kept in the connection's row. `$disconnect`: the row deleted |
 | `cad_fun/publisher.py`, the publisher function | called by the feed table's stream with each change written (an account's in order, read as soon as it is written). It reads the account's connections (the index `account`), and says to each one that named the change's document or a place it moved a batch of what the changes it was given touched: each subject once, as it is now, with the cursor of the last change for what that connection names. A connection API Gateway says is gone has its row deleted. An account with no socket open costs one read of the index |
 
-*The handshake* passes every route's gates and the socket's own, in the local order: who is asking, the route
+*The handshake* passes every route's gates and the socket's own (`wire.event_handshake`, the check a computer's socket is held to), in the API's order: who is asking, the route
 table's own gate (`HostedApp._asker`, over `who.Credentials`: an `Authorization` bearer, a personal token or an access
 token for the API; or, since a browser cannot set a header on a WebSocket, the same token as `?token=`, as the local
 socket takes its own; or the page's session, whose cookie a browser sends with a WebSocket's handshake to the page's
@@ -259,7 +262,8 @@ refused. A refused handshake is answered with the gate's status and its
 becomes a connection. What API Gateway answers before the function is asked is its own: 426 with
 `Sec-WebSocket-Version: 13` and no body for a version other than 13, and a `Sec-WebSocket-Key` that is not 16 bytes is
 taken as it is (the local service answers 400). `GET /api/events` with no handshake goes to the API function, which
-answers the local 426.
+answers the API's 426. A message is read, what it names checked and its batch shaped by the functions a computer's
+socket uses (`wire.socket_said`, `wire.Names.of` with this service's limit of documents, `wire.batch`).
 
 *The events* are the local ones: `engine`, the service's facts as `GET /api/server` says them (a deployment's, so it
 changes with the code alone); `document`, `{"id", "version", "files", "facts"?}`, the read's, or `{"id", "gone":
@@ -374,8 +378,11 @@ next version, and 200, nothing written, for the version it holds (a commit sent 
 past a ceiling; 400 for anything else, saying what. A commit is the storage's transaction (**A commit**, above): the
 document's change in the account's feed, which a page watching it, or its home, hears.
 
-*The account's budget* (`storage.py`'s `ACCOUNT_BYTES`, the stack's `AccountBytes`, 5 GiB by default): what an
-account's documents hold together, each document's current version (its files and source) counted, not deduplicated
+*The account's budget* (`storage.py`'s `ACCOUNT_BYTES`, the stack's `AccountBytes`): **none by default** (the
+parameter's 0, the store's `None`): nothing below is checked or refused, no day's links are counted, and what an
+account holds is counted on its item all the same. The parameter and the checks stay for a deployment that sets one
+(`--account-bytes <n>`), and the rest of this paragraph, and every budget of bytes this document names, is of such a
+deployment. The budget is of what an account's documents hold together, each document's current version (its files and source) counted, not deduplicated
 across documents, so never less than the bucket holds of them. It is counted on the account's item (`stored`), set in
 the commit's own transaction and given back by a document's delete (the sweep frees the bytes themselves within its
 grace). A commit that would take the account past it is refused 413, as is an upload whose new bytes would (an MCP
@@ -433,8 +440,8 @@ push is seen by a visitor when the page is loaded again.
 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving `recents`
 and `starred`); `opened`, a page shows the document: its picture is started where none is kept or being drawn (**What
 a page draws**), and when it was opened is kept nowhere (a row's `opened` is null, and the home orders by when a
-document changed); `picture` (`png`, `version`) checked as the local service checks it and refused (400) in the local
-service's words for every document here: a picture is the page's to send only of a kind its own reader draws (a board,
+document changed); `picture` (`png`, `version`) checked by the API's one handler (the body's shape, then the document, then what its type
+says) and refused (400) in its one sentence for every document here: a picture is the page's to send only of a kind its own reader draws (a board,
 a schematic), none of which the service keeps, so every document's picture is the service's own. A document that is
 not the account's is the local 404 ("no document <id> is here").
 
@@ -681,9 +688,9 @@ so one caller at a few requests a second took that route (sign-in, the report fo
 | A read of an app's client metadata document | 10 a minute by address, before it is made; one that failed is not read again for a minute | each is a fetch the service makes on the caller's word (**What it fetches**) |
 | A report | 5 an hour by address | a person reports a few things; never the day's total, which would let one caller silence everyone |
 | The operator's notices | one a document a day, 50 a day | a mailbox a person reads |
-| An account's documents | 5 GiB (the stack's `AccountBytes`), and one budget's upload links a day | *The account's budget* (**The account's documents**) |
-| What is made of an account's documents (their pieces, exports and pictures) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, a picture of 1 MiB, and of an account 5 GiB (`AccountBytes` again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
-| An account's time on the CAD functions | 1,200 seconds of builds and 1,800 of reads in an hour of the clock, and six makings of what a page draws at once (what two commits start) | the instances are everyone's: *An hour's seconds* (**Tasks**) |
+| An account's documents | none by default; where the stack's `AccountBytes` sets one, that many bytes, and one budget's upload links a day | *The account's budget* (**The account's documents**) |
+| What is made of an account's documents (their pieces, exports and pictures) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, a picture of 1 MiB, and of an account nothing by default (where `AccountBytes` sets a budget, that again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
+| An account's time on the CAD functions | no budget of the hour by default (`tasks.HOUR_SECONDS`, which a deploy may give one); six makings of what a page draws at once (what two commits start), which stays: it is what one account holds of the `read` function's instances at once, not a quota | the instances are everyone's: *An hour's seconds* (**Tasks**) |
 
 Over a counter's limit the answer is 429 with `Retry-After` (its window's length, in seconds), `code` `rate_limited`
 where it is JSON. The HTTP API's own throttle answers 429 `{"message":"Too Many Requests"}` with no `Retry-After`:
@@ -698,8 +705,9 @@ requests $0.18 and its bytes out (the function's answers are a few KB; at 50 KB 
 and its time at most $2.40 (50 reserved instances of 1 GiB on arm64 busy the whole hour, as fetches held to their
 5 seconds could keep them; about $0.25 at a tenth of a second each), DynamoDB about $0.45 (three writes and five
 reads a request, on demand), CloudWatch's logs a few cents: about **$1.90 an hour typically, $4 at worst**, under
-$100 a day. The accounts' bytes are each account's budget at most (about $0.12 a month a full one, $0.37 with two
-days' uploads never committed). That is a bill, not an outage, but anyone at the stage's rate stops the API for
+$100 a day. The accounts' bytes have no ceiling by default ($0.023 a GB-month of S3, whatever an account commits);
+where a budget is set they are each account's budget at most (about $0.12 a month a full one of 5 GiB, $0.37 with
+two days' uploads never committed). That is a bill, not an outage, but anyone at the stage's rate stops the API for
 everyone: honest callers share the same 50 a second, and only a rule by address at the edge closes that, which is a
 firewall's standing cost (WAF's rate rule, about $6 a month a stage and $0.60 a million requests); the owner decides
 on the firewall. The event socket's
@@ -1114,9 +1122,12 @@ Across accounts, each function's reserved concurrency is the ceiling (the stack'
 its task reads `not_started`. A build has 900 seconds and 10,240 MB, a read 300 seconds and 4,096 MB, each 2 GB of
 scratch; a build commits a document of 300 MiB at most; a read answers 32 files and 500 MB at most.
 
-*An hour's seconds.* The instances are everyone's, so what one account's tasks hold of them has an end: 1,200
-seconds of the `build` function and 1,800 of the `read` function in an hour of the clock (`tasks.HOUR_SECONDS`;
-constants, changed by a deploy). A task that ends is counted for the seconds from its start to the service's
+*An hour's seconds.* **No budget by default**: `tasks.HOUR_SECONDS` gives neither function one (`None`), so every
+task is given its function's whole time and none is refused for the hour; what an account's tasks ran is counted
+all the same (`spent:<function>:<hour>`). The code path stays, and what follows is of a deployment whose
+`HOUR_SECONDS` gives a function seconds (constants, changed by a deploy; 1,200 of the `build` function and 1,800 of
+the `read` function are the numbers measured for below). The instances are everyone's, so what one account's tasks
+hold of them then has an end: so many seconds of each function in an hour of the clock. A task that ends is counted for the seconds from its start to the service's
 reading of its end, by the service's own clock and no more than it was given (the function's own timings are the
 account's word, and count nothing; a task no function took counts nothing); a task started is given its function's
 time, or what the account has left of the hour where that is less, and its function kills what runs past it
@@ -1381,7 +1392,7 @@ read from `deploy/templates/`).
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
 pushed, deployed and warmed too; `--sweep-grace <seconds>` the stack's `SweepGraceSeconds`, a day unless a trial
-shortens it; `--account-bytes <n>` the stack's `AccountBytes`, kept as it was where not given; `warm`, the warm-up
+shortens it; `--account-bytes <n>` the stack's `AccountBytes` (0, a new stack's default, is no budget), kept as it was where not given; `warm`, the warm-up
 alone; and `delete` for any stage but production: its bucket and repository
 emptied, the stack deleted, and the origin secret the first deploy made, `/cad-fun/<stage>/origin-secret`, with it;
 the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `site`, the static site
@@ -1546,8 +1557,9 @@ command itself (`tests/python/packages/cad/share/test_remote_work.py`, over `rem
 
 ## Not built yet
 
-- The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; an account's budget of bytes
-  (*The account's budget*, **The account's documents**) is said by the 413 that refuses a request past it alone.
+- The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; an account's budget of bytes,
+  where a deployment sets one (*The account's budget*, **The account's documents**), is said by the 413 that refuses
+  a request past it alone.
 - Signing a client in by `private_key_jwt` (not offered: the metadata does not name it), remembering an app's consent
   (each authorization asks again), and the city and country of a device flow's address on its page.
 - Of the tasks' client on a computer: a wait for the account's limit (a 429 is said, with what runs, and the

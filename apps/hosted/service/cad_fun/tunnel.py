@@ -35,15 +35,14 @@ whose base64 is 5.6 MB: under the 6 MB a function answers): one longer is not se
 from __future__ import annotations
 
 import base64
-import copy
 import gzip
 import hashlib
 import re
 from typing import Any
 
-from cad.hosted import Captured, Request, Response, content_type_for_path, request_pathname, request_query
+from cad.hosted import Captured, Request, Response, request_pathname, request_query
 
-from .storage import SITE, Store, blob_key
+from .storage import SITE, Store
 
 __all__ = [
     "GZIP_JSON_MIN_BYTES",
@@ -144,6 +143,19 @@ class _As:
         return self.asker
 
 
+class _Inline:
+    """Bytes of the bucket answered themselves to the CAD app's page, which reaches no link (``backend.Bytes``, as
+    the API's handlers send them): the object at ``key``, a range at a time where the page's ``request`` asks so
+    (``Tunnel._bytes``)."""
+
+    def __init__(self, tunnel: "Tunnel", request: Any, key: str, content_type: str, version: str | None) -> None:
+        self.tunnel, self.request = tunnel, request
+        self.key, self.content_type, self.version = key, content_type, version
+
+    def send(self, response: Any, headers: Any = ()) -> None:
+        self.tunnel._bytes(response, self.key, self.content_type, self.request, self.version)
+
+
 class Tunnel:
     """``cad_http`` over the route table ``app`` and its store (the module)."""
 
@@ -175,14 +187,10 @@ class Tunnel:
         if path == _APP_ROUTE:
             self._bytes(response, SITE + APP, "text/javascript; charset=utf-8", request, None)
         else:
-            app = copy.copy(self.app)
-            app.who = _As(asker)
-            app.limits = None  # counted once, as the MCP call it rides in
-            app.inline = lambda answer, account, listed: self._bytes(
-                answer, blob_key(account, listed["version"]), content_type_for_path(listed["name"]), request,
-                listed["version"])
-            app.inline_at = lambda answer, key, content_type, version: self._bytes(answer, key, content_type,
-                                                                                   request, version)
+            # Counted once, as the MCP call it rides in: no limits here.
+            app = self.app.over(
+                who=_As(asker), limits=None,
+                inline=lambda key, content_type, version: _Inline(self, request, key, content_type, version))
             app.handle(request, response)
         if not response.written:
             response.send_json(500, {"ok": False, "error": "the route wrote no response"})

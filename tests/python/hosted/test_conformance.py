@@ -19,12 +19,13 @@ Four parts:
 
 from __future__ import annotations
 
+import base64
 import contextlib
 import io
 import json
 import re
 import struct
-import threading
+import uuid
 import unittest
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -33,10 +34,13 @@ from unittest import mock
 from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 
 from cad._service import backend, wire
+from cad._service.app import FEATURES
 from cad._viewer import derived, local, making
-from cad_fun import pieces
+from cad_fun import events as hosted_events
+from cad_fun import pieces, tunnel
 from cad_fun.app import OWNER_ONLY, VISITOR
 
+PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + b"\0" * 16).decode()
 STEP = b"ISO-10303-21;\nHEADER;\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n"
 GLB = b"glTF-and-more"
 LATER, NONE = derived.LATER, None
@@ -131,12 +135,46 @@ class SameTest(Both):
                           (403, {"error": f"missing x-cad-viewer header (cross-site {method} blocked)",
                                  "hint": "send 'x-cad-viewer: 1'"}))
 
-    def test_no_route_is_a_404_of_the_one_shape(self) -> None:
-        def ask(service):
-            status, body = said(service.call("GET", "/api/nothing"))
-            return status, set(body), body["error"]
+    def test_no_route_is_the_one_404_that_names_the_apis_routes(self) -> None:
+        hint = ("the API's routes are under /api/derived, /api/documents, /api/events, /api/home, /api/local, "
+                "/api/look/environment, /api/projects, /api/server, /api/settings, /api/tasks and /api/uploads")
+        for path in ("/api/nothing", "/api", "/api/", "/api/local/nothing", "/api/tasks/a/b", "/api/server/more"):
+            with self.subTest(path=path):
+                self.same(lambda service: said(service.call("GET", path)),
+                          (404, {"error": f"no route {path}", "hint": hint}))
+        self.assertEqual(set(FEATURES), {*_FEATURE_ROUTES, "previews"})  # a preview's route refuses by its own code
+        self.same(lambda service: said(service.call("GET", f"/api/documents/{self.step[service.name].id}/nothing")),
+                  (404, {"error": "no route /api/documents/<id>/nothing",
+                         "hint": "a document's routes are GET and DELETE /api/documents/<id>, GET .../file, GET "
+                                 ".../thumbnail, GET .../export, POST .../preview, POST .../share, GET .../field, GET "
+                                 ".../field/textures/<name>; GET /api/server says what this service does"}))
 
-        self.same(ask, (404, {"error", "hint"}, "no route /api/nothing"))
+    def test_a_route_of_a_feature_the_service_lacks_is_the_one_refusal(self) -> None:
+        for service, lacked in ((self.local, ("account", "tasks")), (self.hosted, ("computer", "projects"))):
+            for feature in lacked:
+                method, path = _FEATURE_ROUTES[feature]
+                with self.subTest(service=service.name, feature=feature):
+                    status, body = said(service.call(method, path, body=b"{}"))
+                    self.assertEqual((status, body["error"], body["code"]),
+                                     (501, f"{path} is not offered by this service", "absent"))
+                    self.assertEqual(body["hint"], f"it is of {FEATURES[feature]}, which this service has none of: "
+                                                   "GET /api/server's capabilities say what it does")
+        # A method no route of the address takes is a 405 of the routes the service has, and the one refusal where
+        # it has none of them.
+        self.assertEqual(said(self.local.call("GET", "/api/projects"))[0], 405)
+        self.assertEqual(said(self.hosted.call("GET", "/api/projects"))[1]["code"], "absent")
+
+    def test_a_document_is_read_by_its_id_and_the_looks_environment_by_anyone(self) -> None:
+        self.same(lambda service: said(service.call("GET", "/api/documents")),
+                  (400, {"error": "a document is read by its id (GET /api/documents/<id>), or a computer's file by "
+                                  "?path= its absolute path",
+                         "hint": "fix the request as the error says"}))
+
+        def environment(service):
+            answered = service.call("GET", "/api/look/environment")
+            return answered.status, answered.headers["content-type"], len(answered.body) > 1000
+
+        self.same(environment, (200, "image/vnd.radiance", True))
 
     def test_a_request_that_is_wrong_is_a_400_in_the_same_words(self) -> None:
         ident = lambda service: self.step[service.name].id  # noqa: E731
@@ -248,8 +286,20 @@ class SameTest(Both):
 
         self.same(listed, ((["bracket.step"], None, False), (["bracket.step"], None, False),
                            (["bracket.step"], "brack", True), ([], "nothing", True)))
-        # A page pictures a board or a schematic alone: any other kind's picture is refused.
-        self.same(lambda service: change(service, "picture", png="x", version="1"),
+        # A page's picture: the body's shape first, then the document, then what its type says. A page pictures a
+        # board or a schematic alone: any other kind's picture is refused.
+        wrong = "fix the request as the error says"
+        for more, error in (({"png": PNG}, "a picture takes the version of the file it was drawn at: its x-cad-version"),
+                            ({"png": PNG, "version": ""},
+                             "a picture takes the version of the file it was drawn at: its x-cad-version"),
+                            ({"png": "x", "version": "1"}, "the picture is not base64"),
+                            ({"png": "eA==", "version": "1"}, "a picture is a PNG of at most 512 KiB")):
+            with self.subTest(more=more):
+                self.same(lambda service: change(service, "picture", **more), (400, {"error": error, "hint": wrong}))
+        self.same(lambda service: said(service.call("POST", "/api/home", body=json.dumps(
+            {"action": "picture", "id": NO_DOCUMENT, "png": PNG, "version": "1"}).encode()))[1]["error"],
+            "no document <id> is here")
+        self.same(lambda service: change(service, "picture", png=PNG, version="1"),
                   (400, {"error": "the viewer draws the picture of a step itself, when a page shows it",
                          "hint": "send the picture of a board or a schematic alone: the page's own reader draws "
                                  "those"}))
@@ -337,12 +387,55 @@ class SameTest(Both):
                   (404, {"error": "other.step is no file of document <id> now",
                          "hint": "read the files its read lists"}))
 
-    def test_a_document_with_no_picture_says_so(self) -> None:
-        def ask(service):
-            status, body = said(service.call("GET", f"/api/documents/{self.step[service.name].id}/thumbnail"))
-            return status, set(body), body["error"]
+    def test_a_document_with_no_picture_says_so_and_one_that_is_none_is_no_document(self) -> None:
+        self.same(lambda service: said(service.call("GET", f"/api/documents/{self.step[service.name].id}/thumbnail")),
+                  (404, {"error": "no picture of <id>", "hint": "a document's picture is drawn when a page shows it"}))
+        self.same(lambda service: _error(service.call("GET", f"/api/documents/{NO_DOCUMENT}/thumbnail")),
+                  (404, "no document <id> is here"))
 
-        self.same(ask, (404, {"error", "hint"}, "no picture of <id>"))
+    def test_a_preview_is_checked_in_one_order_and_refused_in_one_sentence(self) -> None:
+        xbf = {service.name: service.document("arm.xbf", b"an xbf no worker holds") for service in self.services}
+
+        def preview(service, document, body: bytes) -> tuple[int, Any]:
+            return said(service.call("POST", f"/api/documents/{document[service.name].id}/preview", body=body))
+
+        asked = b'{"values": {}, "page": "p"}'
+        # The body's shape first, whatever the document is.
+        for body in (b'{"values": 1}', b"{}", b'{"values": {}, "page": "p", "more": 1}'):
+            for document in (xbf, self.step):
+                self.same(lambda service: preview(service, document, body),
+                          (400, {"error": 'a preview is {"values": {name: number, ...}, "page": token}',
+                                 "hint": "fix the request as the error says"}))
+        # Then the document.
+        self.same(lambda service: _error(service.call("POST", f"/api/documents/{NO_DOCUMENT}/preview", body=asked)),
+                  (404, "no document <id> is here"))
+        # Then what the backend does: a document no live worker holds is a 409 by its code on both, whatever
+        # its kind.
+        for document in (xbf, self.step):
+            self.same(lambda service: preview(service, document, asked),
+                      (409, {"error": "<id> has no live worker that recorded where its parameters are in the code",
+                             "hint": "this service builds no previews: change the values in the model's script and "
+                                     "build it again", "code": "no_worker"}))
+
+    def test_a_document_deleted_is_gone(self) -> None:
+        made = {service.name: service.document("old.step", STEP) for service in self.services}
+        # A computer deletes a file its home lists, and no other: one it was only named is not its to delete.
+        status, refused = said(self.local.call("DELETE", f"/api/documents/{made['local'].id}"))
+        self.assertEqual((status, refused["code"]), (403, "not_listed"))
+        self.assertTrue((self.local.folder / "files" / "old.step").exists())
+        for service in self.services:  # a page opened it: the home lists it
+            opened = json.dumps({"action": "opened", "id": made[service.name].id}).encode()
+            self.assertEqual(service.call("POST", "/api/home", body=opened).status, 200)
+        self.same(lambda service: said(service.call("DELETE", f"/api/documents/{made[service.name].id}")),
+                  (200, {"id": "<id>", "gone": True}))
+        self.same(lambda service: service.call("GET", f"/api/documents/{made[service.name].id}").status, 404)
+        self.same(lambda service: _error(service.call("DELETE", f"/api/documents/{made[service.name].id}")),
+                  (404, "no document <id> is here"))
+        self.same(lambda service: said(service.call("DELETE", f"/api/documents/{self.step[service.name].id}",
+                                                    guard=False))[0], 403)
+        # On a computer the document is its file: the file is removed from the disk.
+        self.assertFalse((self.local.folder / "files" / "old.step").exists())
+        self.assertTrue((self.local.folder / "files" / "bracket.step").exists())
 
     def test_an_export_is_asked_and_refused_alike(self) -> None:
         def export(service, guard: bool = True, **query: str) -> Answer:
@@ -435,6 +528,59 @@ class SameTest(Both):
             return answered.status, set(answered.json()), answered.headers["upgrade"], answered.headers["connection"]
 
         self.same(ask, (426, {"error", "hint"}, "websocket", "Upgrade"))
+        self.same(lambda service: said(service.call("GET", "/api/events"))[1],
+                  {"error": "the events are a WebSocket: GET /api/events, upgraded",
+                   "hint": "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the service must "
+                           "pass the upgrade on"})
+
+    def test_an_event_sockets_handshake_is_held_to_one_set_of_gates_in_one_order(self) -> None:
+        upgrade = {"upgrade": "websocket", "connection": "Upgrade"}
+        whole = {**upgrade, "sec-websocket-version": "13", "sec-websocket-key": base64.b64encode(b"k" * 16).decode()}
+
+        def ask(headers: dict[str, str], query=()):
+            return lambda service: said(service.call("GET", "/api/events", query=query, headers=headers))
+
+        # The address names nothing, whatever else the handshake is.
+        self.same(ask(upgrade, (("doc", "x"), ("home", "1"))),
+                  (400, {"error": "the event socket names what it watches in its messages, not in doc, home",
+                         "hint": 'send {"watch": {"documents": [...], "places": [...]}, "cursor": null} once it '
+                                 "opens"}))
+        # A browser's page of another origin opens none.
+        self.same(ask({**whole, "origin": "https://elsewhere.example"}),
+                  (403, {"error": "a page of https://elsewhere.example may not open this service's event socket",
+                         "hint": "open it from the service's own page"}))
+        # Then the RFC's handshake: the version spoken, a key.
+        for headers, status, error in (
+                (upgrade, 426, "this service speaks WebSocket version 13"),
+                ({**upgrade, "sec-websocket-version": "13"}, 400, "Sec-WebSocket-Key is not 16 bytes in base64")):
+            self.same(ask(headers), (status, {"error": error,
+                                              "hint": "open it as a WebSocket of version 13 (RFC 6455)"}))
+        # A handshake that is whole, on an answer that is one body (each service as this test calls it): no
+        # connection to hand over. A computer's listener and the remote's WebSocket address upgrade it.
+        self.same(ask(whole), (400, {"error": "an event socket needs a connection of its own",
+                                     "hint": "read the documents' routes instead"}))
+
+    def test_what_a_socket_is_told_is_read_and_checked_by_one_shape(self) -> None:
+        self.assertEqual(wire.socket_said('{"keepalive": true}'), wire.Said(keepalive=True))
+        self.assertEqual(wire.socket_said('{"watch": {"documents": ["a"]}, "cursor": "c"}'),
+                         wire.Said(False, ("a",), (), "c"))
+        for unread in ("no json", "[]", '{"watch": {"documents": "a"}}', '{"watch": {}, "more": 1}',
+                       '{"watch": {"documents": [1]}}', '{"watch": {}, "cursor": 1}', None, b"bytes"):
+            self.assertIsNone(wire.socket_said(unread), unread)
+        self.assertEqual(wire.unread("c"), {"events": [], "cursor": "c",
+                                            "refused": [{"kind": "watch", "error": wire.SOCKET_SAYS}]})
+        # Both sockets name what they watch through the one check; the remote's reads a bounded number.
+        ident = str(uuid.uuid4())
+        named = wire.Names.of([ident, "nope", f"{ident}~preview-{'0' * 16}", ident], ["recents", "nowhere"], ["job"])
+        self.assertEqual((named.documents, named.places), ((ident, f"{ident}~preview-{'0' * 16}"), ("recents",)))
+        self.assertEqual([(each["kind"], each["name"]) for each in named.refused],
+                         [("document", "nope"), ("place", "nowhere"), ("export", "job")])
+        self.assertEqual(named.refused[2]["error"], "'job' is no export job of this service's")
+        self.assertEqual(hosted_events.Names.of([ident, "nope"], ["recents"], ["job"]).refused,
+                         named.refused[:1] + named.refused[2:])
+        self.assertTrue(issubclass(hosted_events.Names, wire.Names))
+        self.assertEqual(wire.Names.of([str(uuid.uuid4()) for _ in range(3)], [], most=2).refused[0]["error"][:38],
+                         "one reader names at most 2 documents: ")
 
 
 @dataclass(frozen=True)
@@ -485,11 +631,11 @@ def _failure(case, service) -> tuple[int, Any]:
         return said(service.call("GET", "/api/settings"))
 
 
-_LOCAL_ROUTES = ("the viewer's routes are /api/documents, /api/derived, /api/events, /api/home, /api/projects, "
-                 "/api/server, /api/settings, /api/local and /api/look/environment")
-_HOSTED_ROUTES = ("the hosted service's routes are /api/derived, /api/documents, /api/events, /api/home, /api/server, "
-                  "/api/settings and /api/uploads")
-_NOT_OFFERED = "GET /api/server's capabilities say what this service offers"
+#: A route of each feature a backend may have (``service.FEATURES``).
+_FEATURE_ROUTES = {"computer": ("POST", "/api/local/reveal"), "open_in": ("GET", "/api/local/open-in"),
+                   "projects": ("POST", "/api/projects"), "fields": ("GET", f"/api/documents/{NO_DOCUMENT}/field"),
+                   "update": ("POST", "/api/local/update"), "usage": ("POST", "/api/local/activity"),
+                   "account": ("POST", "/api/uploads"), "tasks": ("POST", "/api/tasks")}
 
 DIFFERENCES: tuple[Difference, ...] = (
     # --- who the service is, and what it does here ---
@@ -504,24 +650,6 @@ DIFFERENCES: tuple[Difference, ...] = (
                hosted={"account": True, "projects": False, "openIn": False},
                why="what each deployment has: its feature interfaces (an account's documents; projects, Open in)"),
     # --- the route table ---
-    Difference("no route: the hint names the service's own families",
-               lambda case, service: _hint(service.call("GET", "/api/nothing")),
-               local=(404, _LOCAL_ROUTES), hosted=(404, _HOSTED_ROUTES),
-               why="two route tables, each listing its own"),
-    Difference("no route: /api itself",
-               lambda case, service: _error(service.call("GET", "/api")),
-               local=(404, "no route /api"), hosted=(404, "no route GET /api"),
-               why="two route tables: hosted takes /api for a page's path"),
-    Difference("no route: under a document",
-               lambda case, service: _hint(service.call("GET", f"/api/documents/{_step(case, service).id}/nothing")),
-               local=(404, "a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                           "GET .../export?format=&version=, POST .../preview, and a GSL model's GET .../field and "
-                           "GET .../field/textures/<name>"),
-               hosted=(404, "a document's routes are GET and DELETE /api/documents/<id>, GET .../file?name=, POST "
-                            ".../share, GET .../thumbnail, GET .../export?format=&version=, POST .../preview; POST "
-                            "/api/documents commits one"),
-               why="two route tables: an account's documents are committed, shared and deleted; a GSL model's field "
-                   "is a computer's alone"),
     Difference("a failure of the service's own",
                _failure,
                local=(500, {"error": "boom at /a/secret/place",
@@ -533,19 +661,14 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: service.call("GET", "/api/v1/server").status,
                local=200, hosted=404,
                why="a computer's alone today: three facts both services have"),
-    Difference("a family the service lacks: projects",
-               lambda case, service: service.call("GET", "/api/projects").status,
-               local=405, hosted=501,
-               why="projects are a computer's (its POST and DELETE); hosted says the family is absent"),
-    Difference("a family the service lacks: this computer's actions",
-               lambda case, service: _error(service.call("POST", "/api/local/reveal", body=b"{}")),
-               local=(400, "Reveal requires a path"),
-               hosted=(501, "/api/local is not offered by the hosted service"),
-               why="a computer's actions; hosted says the family is absent"),
-    Difference("a family the service lacks: the look's environment",
-               lambda case, service: service.call("GET", "/api/look/environment").status,
-               local=200, hosted=501,
-               why="a file of the package, which a deployment could serve too"),
+    Difference("the features a backend has none of",
+               lambda case, service: sorted(feature for feature, (method, path) in _FEATURE_ROUTES.items()
+                                            if said(service.call(method, path, body=b"{}" if method == "POST" else None)
+                                                    )[1].get("code") == "absent"),
+               local=["account", "tasks", "usage"],
+               hosted=["computer", "fields", "open_in", "projects", "update", "usage"],
+               why="what each backend is: a computer's own actions, apps, projects, fields and update; an account's "
+                   "documents and tasks. A route of one a backend lacks is the one refusal (``service.absent``)"),
     # --- the home ---
     Difference("home: what a row holds beside the common keys",
                lambda case, service: sorted(set(_row(case, service)) - ROW_KEYS),
@@ -559,28 +682,14 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: _row(case, service)["opened"] is None,
                local=False, hosted=True,
                why="hosted keeps no time a document was opened"),
-    Difference("home: a picture sent with no version, of a kind no page pictures",
-               lambda case, service: _error(service.call("POST", "/api/home", body=json.dumps(
-                   {"action": "picture", "id": _step(case, service).id, "png": "x"}).encode())),
-               local=(400, "the viewer draws the picture of a step itself, when a page shows it"),
-               hosted=(400, "picture takes the version of the file it was read at: its x-cad-version"),
-               why="the same checks in another order, written twice (and the version's refusal in other words)"),
-    Difference("home: a change of a document that is none",
-               lambda case, service: said(service.call("POST", "/api/home", body=json.dumps(
-                   {"action": "star", "id": NO_DOCUMENT}).encode())),
-               local=(404, {"error": "no document <id> is here", "hint": "open the file from where it is now"}),
-               hosted=(404, {"error": "no document <id> is here",
-                             "hint": "check its link, or sign in as the account that holds it"}),
-               why="where a document that is not here may be: a file moved; another account's"),
     # --- the settings ---
     Difference("settings: the share switch",
-               lambda case, service: service.call("GET", "/api/settings").json()["share"],
-               local={"on": True}, hosted=None,
-               why="a computer's switch is whether it pushes at all; hosted shares each document by its own"),
-    Difference("settings: a change of the share switch",
-               lambda case, service: service.call("PUT", "/api/settings", body=b'{"share": {"on": true}}').status,
-               local=200, hosted=409,
-               why="the same switch: a section a deployment has not is refused"),
+               lambda case, service: (service.call("GET", "/api/settings").json()["share"],
+                                      said(service.call("PUT", "/api/settings", body=b'{"share": {"on": true}}'))[0]),
+               local=({"on": True}, 200), hosted=(None, 409),
+               why="a setting only a backend that shares to a remote has: whether it shares at all. The hosted "
+                   "backend has no such section: it reads null, and a change is refused as of any section a "
+                   "backend has none of (``wire.absent_setting``)"),
     # --- a document ---
     Difference("document: what a read holds beside the common keys",
                lambda case, service: sorted(set(_step(case, service).read) - READ_KEYS),
@@ -590,16 +699,14 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: len(_step(case, service).version) == 64,
                local=False, hosted=True,
                why="a file's stamp on a computer; its bytes' SHA-256 on a remote. A page compares, never parses"),
-    Difference("document: one that is none",
-               lambda case, service: _hint(service.call("GET", f"/api/documents/{NO_DOCUMENT}")),
-               local=(404, "open the file from where it is now, or run the model's script again"),
-               hosted=(404, "check its link, or sign in as the account that holds it"),
-               why="where a document that is not here may be: a file moved; another account's"),
-    Difference("document: read by a path",
-               lambda case, service: _error(service.call("GET", "/api/documents")),
-               local=(400, "a document is read by its id, or ?path= its file's absolute path"),
-               hosted=(400, "the hosted service reads a document by its id, GET /api/documents/<id>: it has no paths"),
-               why="a computer's files have paths"),
+    Difference("document: what to do about one that is none",
+               lambda case, service: (_hint(service.call("GET", f"/api/documents/{NO_DOCUMENT}")),
+                                      _hint(service.call("POST", "/api/home", body=json.dumps(
+                                          {"action": "star", "id": NO_DOCUMENT}).encode()))),
+               local=((404, "open the file from where it is now, or run the model's script again"),) * 2,
+               hosted=((404, "check its link, or sign in as the account that holds it"),) * 2,
+               why="each backend's advice, the hint of its one refusal of a document that is none: on a computer "
+                   "a file moved or a model not built; on a remote a link mistyped or another account's"),
     Difference("document: how a file's bytes are answered",
                lambda case, service: service.call("GET", f"/api/documents/{_step(case, service).id}/file",
                                                   query={"name": "bracket.step"}).status,
@@ -611,42 +718,6 @@ DIFFERENCES: tuple[Difference, ...] = (
                    query={"format": "step", "version": _step(case, service).version}).status,
                local=200, hosted=307,
                why="a computer streams a file; a function answers a link to its bytes"),
-    Difference("document: no picture",
-               lambda case, service: _hint(service.call("GET", f"/api/documents/{_step(case, service).id}/thumbnail")),
-               local=(404, "a document's picture is drawn when a page shows it"),
-               hosted=(404, "a document's picture is drawn when it is committed, or when a page shows it"),
-               why="when each service draws one"),
-    Difference("document: the picture of one that is none",
-               lambda case, service: _error(service.call("GET", f"/api/documents/{NO_DOCUMENT}/thumbnail")),
-               local=(404, "no picture of <id>"), hosted=(404, "no document <id> is here"),
-               why="a computer's looks for the picture alone; hosted finds the document first, to know who may read it"),
-    Difference("document: a preview of one that has no parameters",
-               lambda case, service: _error(service.call(
-                   "POST", f"/api/documents/{_step(case, service).id}/preview", body=b'{"values": {}, "page": "p"}')),
-               local=(404, "no route /api/documents/<id>/preview"),
-               hosted=(409, "<id> has no live worker that recorded where its parameters are in the code"),
-               why="hosted builds no previews and refuses every one alike; a computer's asks the kind first"),
-    Difference("document: a preview that is no preview",
-               lambda case, service: service.call(
-                   "POST", f"/api/documents/{case.xbf(service).id}/preview", body=b'{"values": 1}').status,
-               local=400, hosted=409,
-               why="hosted refuses before it reads the body"),
-    # --- the event socket ---
-    Difference("events: a plain read",
-               lambda case, service: said(service.call("GET", "/api/events"))[1],
-               local={"error": "the viewer's events are a WebSocket: GET /api/events, upgraded",
-                      "hint": "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the viewer must "
-                              "pass the upgrade on"},
-               hosted={"error": "the service's events are a WebSocket: GET /api/events, upgraded",
-                       "hint": "open it as a WebSocket of version 13 (RFC 6455)"},
-               why="the same refusal, written twice"),
-    Difference("events: the upgrade itself",
-               lambda case, service: _error(service.call("GET", "/api/events", headers={
-                   "upgrade": "websocket", "connection": "Upgrade"})),
-               local=(426, "this viewer speaks WebSocket version 13"),
-               hosted=(426, "the service's events are a WebSocket: GET /api/events, upgraded"),
-               why="a computer's listener upgrades the request; a function upgrades nothing, and the socket is "
-                   "another address's"),
 )
 
 
@@ -710,7 +781,7 @@ OWN = (
 CHANGES = (
     Route("POST", "/api/home", 200, body=b'{"action": "star", "id": "<id>"}'),
     Route("POST", "/api/documents/<id>/share", 200, body=b'{"shared": true}'),
-    Route("POST", "/api/documents/<id>/preview", 409, body=b"{}"),
+    Route("POST", "/api/documents/<id>/preview", 409, body=b'{"values": {}, "page": "p"}'),
     Route("PUT", "/api/settings", 200, body=b"{}", of=False),
     Route("POST", "/api/uploads", 400, body=b"{}", of=False),
     Route("POST", "/api/documents", 400, body=b"{}", of=False),
@@ -850,7 +921,7 @@ class IdentityTest(unittest.TestCase):
                 self.assertEqual(self.ask(route, document, "other").status, 404)
 
 
-def lacking(implementation: type, protocol: type) -> list[str]:
+def lacking(implementation: Any, protocol: type) -> list[str]:
     """The functions and values ``protocol`` names that ``implementation`` has not."""
     named = {name for name in (*vars(protocol), *vars(protocol).get("__annotations__", {})) if not name.startswith("_")}
     return sorted(name for name in named if not hasattr(implementation, name))
@@ -862,11 +933,43 @@ class BackendsTest(unittest.TestCase):
                 (backend.Pieces, (local.Pieces, pieces.Pieces)),
                 (backend.PieceStore, (derived.Store, pieces._View, pieces._Nothing)),
                 (backend.PieceMaker, (making.Maker, pieces._View)),
-                (backend.Bytes, (wire.Stream, wire.Blob, wire.Link, pieces._Inline))):
+                (backend.Bytes, (wire.Stream, wire.Blob, wire.Link, local._Opened, tunnel._Inline))):
             self.assertTrue([name for name in vars(protocol) if not name.startswith("_")], protocol.__name__)
             for implementation in implementations:
                 with self.subTest(protocol=protocol.__name__, implementation=implementation.__qualname__):
                     self.assertEqual(lacking(implementation, protocol), [])
+
+    def test_each_backend_has_every_part_and_each_part_every_function_its_routes_call(self) -> None:
+        parts = {"who": backend.Who, "server": backend.Server, "documents": backend.Documents,
+                 "pieces": backend.Pieces, "home": backend.Home, "settings": backend.Settings,
+                 "events": backend.Events, "pages": backend.Pages, "computer": backend.Computer,
+                 "open_in": backend.OpenIn, "projects": backend.Projects, "previews": backend.Previews,
+                 "fields": backend.Fields,
+                 "update": backend.Update, "usage": backend.Usage, "account": backend.Account,
+                 "tasks": backend.Tasks}
+        self.assertEqual(set(parts), set(backend.Backend.__annotations__))
+        self.assertEqual({name for name in parts if name not in FEATURES},
+                         {"who", "server", "documents", "pieces", "home", "settings", "events", "pages"})
+        has = {}
+        for service in (Local(self), Hosted(self)):
+            held = service.app.backend if service.name == "local" else service.service.app.backend
+            self.assertEqual(lacking(held, backend.Backend), [], service.name)
+            for name, protocol in parts.items():
+                part = getattr(held, name)
+                if name not in FEATURES:
+                    self.assertIsNotNone(part, f"{service.name}: every backend has {name}")
+                if part is not None:
+                    with self.subTest(service=service.name, part=name):
+                        self.assertEqual(lacking(part, protocol), [])
+            has[service.name] = sorted(name for name in FEATURES if getattr(held, name) is not None)
+        # (No viewer service serves the test's router, so nothing builds a preview there either.)
+        self.assertEqual(has, {"local": ["computer", "fields", "open_in", "projects", "update"],
+                               "hosted": ["account", "tasks"]})
+        # Every route is of a part a backend may have, and names a function of it.
+        from cad._service.app import ROUTES
+
+        for route in ROUTES:
+            self.assertIn(route.feature, (None, *FEATURES), route)
 
 
 if __name__ == "__main__":

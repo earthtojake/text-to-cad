@@ -55,6 +55,12 @@ is. The viewer that runs does it for the command (``answer``: ``{"op": "forget"}
 asks of the library, and says every place again at once; with none, the command does it, and a viewer started later
 reads the library as it then is.
 
+**Deleting** (``delete``, ``DELETE /api/documents/<id>``). A document deleted on a computer is its file deleted: the
+file removed from the disk, and what cad keeps of it forgotten with it, as above (its entry, the ids its builds said,
+the cache's folder of it: its count and picture, its kept exports). Only a file the home lists is deleted so -- one
+the library knows, or one a project's folder holds -- and only the document's own file: no other file its read
+lists, and never a folder. A project is never deleted: removing one un-lists it, and nothing in its folder changes.
+
 Paths go out with ``/`` separators on every platform.
 """
 from __future__ import annotations
@@ -74,8 +80,9 @@ from .document_files import state
 from .kinds import file_kind
 from .projects import below, public
 
-__all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "holds_words", "listed_projects", "parse_place",
-           "picture_png", "place_of", "place_revision", "present", "read", "row", "row_of"]
+__all__ = ["LIMIT", "PLACES", "NotListed", "Read", "State", "answer", "answered", "asked", "delete", "forget",
+           "holds_words", "listed_projects", "parse_place", "picture_png", "place_of", "place_revision", "present",
+           "read", "row", "row_of"]
 
 # The most rows Recents and Starred list.
 LIMIT = 200
@@ -245,16 +252,33 @@ def _activity(listed: dict[str, Any]) -> float:
     return max(listed["opened"] or 0, listed["updated"] or 0)
 
 
+def asked(place: str, words: str = "") -> tuple[str, str | None, list[str], str]:
+    """What a read of the home asks (``GET /api/home?place=&q=``), checked, on whatever service: the place's kind,
+    its project and the folder below its root (``parse_place``), and the search's words as one line. ``ValueError``
+    for a place that is none, or a search of the projects."""
+    what, project, parts = parse_place(place)
+    words = " ".join(str(words or "").split())
+    if words and what == "projects":
+        raise ValueError("a search is of a place's documents: recents, starred or a project's folder")
+    return what, project, parts, words
+
+
+def answered(place: str, words: str, rows: list, recent: list, projects: list, truncated: bool) -> dict[str, Any]:
+    """A place's read as ``GET /api/home`` answers it, on whatever service: what it lists, the search it was
+    (``q``, null for none) and its ``revision`` (null for a search's)."""
+    answer = {"place": place, "q": words or None, "rows": rows, "recent": recent, "projects": projects,
+              "truncated": truncated}
+    answer["revision"] = None if words else place_revision(answer)
+    return answer
+
+
 def read(app, place: str, words: str = "") -> Read:
     """What the home's read of ``place`` answers now (the module), from ``app``'s library, notes and projects; with
     ``words``, a search of its documents. ``ValueError`` for a place that is none, or a search of the projects."""
     from cad._viewer.live import know_built
 
-    what, project, parts = parse_place(place)
+    what, project, parts, words = asked(place, words)
     know_built(app.library, app.notes)  # what the runs since built, listed as any file the library knows
-    words = " ".join(str(words or "").split())
-    if words and what == "projects":
-        raise ValueError("a search is of a place's documents: recents, starred or a project's folder")
     records = app.projects.list()
     projects = listed_projects(app.library, app.projects)
     missing = {listed["id"]: listed["missing"] for listed in projects}
@@ -292,10 +316,7 @@ def read(app, place: str, words: str = "") -> Read:
             if not parts and not words:
                 recent, below_top, more = _recent(app, record, records)
                 looked, truncated = looked + below_top, truncated or more
-    answer = {"place": place, "q": words or None, "rows": rows, "recent": recent, "projects": projects,
-              "truncated": truncated}
-    answer["revision"] = None if words else place_revision(answer)
-    return Read(answer, "", tuple(fixed), roots, tuple(looked))
+    return Read(answered(place, words, rows, recent, projects, truncated), "", tuple(fixed), roots, tuple(looked))
 
 
 def _recent(app, record: dict[str, Any], records: list[dict[str, Any]]):
@@ -378,6 +399,30 @@ def forget(app, path: str | os.PathLike) -> dict[str, Any] | None:
     cached = app.notes.forget(ident)
     return {"forgot": "file", "row": listed, "cache": cached,
             **{key: entry[key] for key in ("remote", "origin") if isinstance(entry.get(key), dict)}}
+
+
+class NotListed(Exception):
+    """A file the home lists nowhere (``delete``): none of its to delete."""
+
+
+def delete(app, ident: str, path: str, reached: str | None = None) -> None:
+    """The file of id ``ident`` at ``path`` deleted (the module's **Deleting**): removed from the disk, then
+    forgotten as ``forget`` forgets one. Only a file the home lists: one the library has an entry of, or one a
+    project's folder holds (by the path it was ``reached`` by, else by where it is); ``NotListed`` for any other,
+    and for a folder. ``OSError`` where the file cannot be removed, nothing forgotten; one gone already is
+    forgotten all the same."""
+    from cad._engine import record
+
+    entry = app.library.read()["files"].get(ident)
+    if os.path.isdir(path) or (entry is None and app.projects.holding(reached, path) is None):
+        raise NotListed(path)
+    try:
+        os.remove(path)
+    except FileNotFoundError:
+        pass
+    record.ids_forget(ident)
+    app.library.forget(entry["path"] if entry is not None else path)
+    app.notes.forget(ident)
 
 
 def answer(request: dict[str, Any], watcher: Any = None) -> dict[str, Any]:

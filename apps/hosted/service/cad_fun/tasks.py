@@ -74,7 +74,9 @@ its owner's page), they run on the ``read`` function's seconds of the hour as an
 kept under the account (``pieces.settled``), not committed as documents.
 
 **An hour's seconds.** A CAD function's instances are everyone's (the stack reserves so many of each), so what one
-account's tasks hold of them is counted and has an end: ``HOUR_SECONDS`` of each function in an hour of the clock.
+account's tasks hold of them is counted, and has an end where ``HOUR_SECONDS`` gives its function one: so many
+seconds in an hour of the clock. It gives none by default (no budget: every task is given its function's whole time,
+and none is refused for the hour); what follows is of a function it gives one.
 A task that ends is counted for the seconds from when it was started to when the service read its end, by the
 service's own clock and no more than it was given (a task no function took counts nothing); a task started is given
 its function's time, or what the account has left of the hour where that is less (its invocation carries it,
@@ -158,8 +160,9 @@ ACCOUNT_TASKS = 6
 ACCOUNT_BUILDS = 2
 ACCOUNT_MAKINGS = 6
 #: How many seconds of each CAD function one account's tasks have in an hour of the clock (**An hour's seconds**),
-#: by the function's name; and the least a task is started for: with less left, it is refused.
-HOUR_SECONDS = {"build": 1200, "read": 1800}
+#: by the function's name: None, no budget, which is the default of both; and the least a task is started for
+#: where its function has one: with less left, it is refused.
+HOUR_SECONDS: dict[str, int | None] = {"build": None, "read": None}
 LEAST_SECONDS = 10
 #: The longest module's code, in characters, and a verb's arguments, in bytes of JSON.
 MAX_CODE = 1_000_000
@@ -188,7 +191,6 @@ SETTLE_SECONDS = 120
 #: What a task's file is sent as where it is no document's (a document's file by ``content_type_for_path``).
 _TYPES = {"png": "image/png", "json": "application/json", "txt": "text/plain; charset=utf-8"}
 _MODEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_HINT = "a task's routes are POST /api/tasks, GET /api/tasks/<id> and DELETE /api/tasks/<id>"
 
 
 def temporary_key(account: str, task: str, name: str) -> str:
@@ -361,19 +363,23 @@ class Tasks:
 
     def _granted(self, account: str, function: str, running: list[dict[str, Any]], now: float) -> int:
         """How many seconds a task of ``function`` started now may run: its function's time, or what the account has
-        left of the hour's where that is less. Refused (429, ``retry-after`` the hour's end) with too little left."""
+        left of the hour's where that is less. Refused (429, ``retry-after`` the hour's end) with too little left.
+        A function with no budget of the hour (``HOUR_SECONDS``) gives its whole time, and nothing is read."""
+        budget = HOUR_SECONDS[function]
+        if budget is None:
+            return SECONDS[function]
         held = self.table.get(**self._spent(account, function, now)) or {}
         spent = float(held.get("seconds") or 0) + sum(
             min(max(now - float(each.get("created") or now), 0.0), float(each.get("grant") or SECONDS[function]))
             for each in running if FUNCTIONS.get(each["kind"]) == function)
-        left = HOUR_SECONDS[function] - spent
+        left = budget - spent
         if left < LEAST_SECONDS:
             ends = max(1, math.ceil(3600 - now % 3600))
             what = "builds" if function == "build" else "reads"
-            raise ApiError(429, f"this account's {what} have run {HOUR_SECONDS[function]} seconds this hour, which "
+            raise ApiError(429, f"this account's {what} have run {budget} seconds this hour, which "
                            f"is what an account's {what} have in one",
                            f"the hour ends in {ends} seconds: send it again then; cad on a computer has no such "
-                           "limit", [("retry-after", str(ends))], seconds=HOUR_SECONDS[function])
+                           "limit", [("retry-after", str(ends))], seconds=budget)
         return int(min(SECONDS[function], left))
 
     # --- what a CAD function left -------------------------------------------------------------------------------
@@ -984,18 +990,9 @@ def _body(request: Any) -> dict[str, Any] | None:
     return body if isinstance(body, dict) else None
 
 
-def answer(app: Any, request: Any, response: Any, rest: list[str]) -> None:
-    """``/api/tasks`` and ``/api/tasks/<id>`` (the module): the route table's one line for them."""
+def start(app: Any, request: Any, response: Any) -> None:
+    """``POST /api/tasks`` (the module)."""
     tasks = of(app)
-    if not rest:
-        return app._methods(request, {"POST": lambda: _post(app, tasks, request, response)})
-    if len(rest) == 1:
-        return app._methods(request, {"GET": lambda: _get(app, tasks, request, response, rest[0]),
-                                      "DELETE": lambda: _delete(app, tasks, request, response, rest[0])})
-    raise ApiError(404, f"no route {request.path}", _HINT)
-
-
-def _post(app: Any, tasks: Tasks, request: Any, response: Any) -> None:
     body = _body(request)
     kind = body.get("kind") if body is not None else None
     writes = kind == BUILD or (body is not None and body.get("dst") is not None)
@@ -1034,7 +1031,9 @@ def _owned(tasks: Tasks, account: str, ident: str) -> dict[str, Any]:
     return found
 
 
-def _get(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> None:
+def read(app: Any, request: Any, response: Any, ident: str) -> None:
+    """``GET /api/tasks/<id>`` (the module)."""
+    tasks = of(app)
     asker = app._asker(request, "cad:read")
     seconds = _wait(request)
     task = _owned(tasks, asker.account, ident)
@@ -1043,7 +1042,9 @@ def _get(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> Non
     send_json(response, 200, tasks.shown(task, origin_of(request)))
 
 
-def _delete(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> None:
+def cancel(app: Any, request: Any, response: Any, ident: str) -> None:
+    """``DELETE /api/tasks/<id>`` (the module)."""
+    tasks = of(app)
     asker = app._asker(request, "cad:read")
     task = _owned(tasks, asker.account, ident)
     if task["scope"] != "cad:read":

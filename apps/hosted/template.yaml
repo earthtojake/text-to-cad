@@ -100,11 +100,11 @@ Parameters:
     Description: The burst above ThrottleRate the HTTP API takes at once.
   AccountBytes:
     Type: Number
-    Default: 5368709120
-    MinValue: 1
+    Default: 0
+    MinValue: 0
     Description: >-
-      What an account's documents may hold together, in bytes (5 GiB): a commit or an upload past it is refused 413
-      (cad_fun/storage.py).
+      What an account's documents may hold together, in bytes; 0, the default, is no ceiling. With one, a commit or
+      an upload past it is refused 413 (cad_fun/storage.py).
   ApiConcurrency:
     Type: Number
     Default: 50

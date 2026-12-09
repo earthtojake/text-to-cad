@@ -663,7 +663,24 @@ class LifeTest(unittest.TestCase):
                                     sk=f"spent:{function}:{int(self.service.clock() // 3600)}")
         return int(held["seconds"]) if held else 0
 
+    def test_an_hour_has_no_budget_unless_a_deployment_gives_it_one(self) -> None:
+        self.assertEqual(HOUR_SECONDS, {"build": None, "read": None})
+        clock = self.service.clock
+        self.service.store.committed = None
+        # Whatever the account's tasks ran this hour, the next is given its function's whole time, and none is
+        # refused for the hour: what ran is counted all the same, for a budget a deployment gives later.
+        for name in ("robots/arm.py", "robots/leg.py", "robots/hand.py"):
+            ident = self.service.started(self.token, {**BUILD, "name": name})
+            self.assertEqual(self.service.invoked.pop()[2]["seconds"], SECONDS["build"])
+            clock.now += 800
+            self.service.built(self.alice, ident, name.replace(".py", ".xbf"))
+        self.assertAlmostEqual(self._spent("build"), 2400, delta=6)
+        self.assertEqual(self.service.post(self.token, {**BUILD, "name": "robots/foot.py"})["statusCode"], 202)
+
     def test_an_accounts_tasks_have_so_many_seconds_of_each_function_in_an_hour(self) -> None:
+        budget = mock.patch.dict(HOUR_SECONDS, {"build": 1200, "read": 1800})  # a deployment that gives an hour one
+        budget.start()
+        self.addCleanup(budget.stop)
         build, read = HOUR_SECONDS["build"], HOUR_SECONDS["read"]
         document = self.service.document(self.alice, {"bracket.xbf": XBF}, location="parts/bracket.xbf")
         inspect = {"kind": "inspect", "source": document["id"]}

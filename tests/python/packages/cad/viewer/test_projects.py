@@ -249,6 +249,36 @@ class ProjectRoutesTest(unittest.TestCase):
         self.assertEqual(self.request("PUT", f"/api/projects/{derived_id(self.work)}", {})[0], 405)
         self.assertEqual(self.request("DELETE", f"/api/projects/{derived_id(self.work)}")[0], 404)
 
+    def test_a_document_deleted_is_its_file_deleted_and_a_project_is_only_un_listed(self) -> None:
+        ident = self.project(self.work)
+        tag = self.work / "STL" / "tag.stl"
+        listed = self.rows(f"project/{ident}/STL")["tag.stl"]["id"]
+        # A change like any other: a page of another site deletes nothing.
+        self.assertEqual(self.request("DELETE", f"/api/documents/{listed}", guard=False)[0], 403)
+        self.assertTrue(tag.exists())
+        # A file a project's folder holds is one the home lists: deleted from the disk, and its folder stays.
+        self.assertEqual(self.request("DELETE", f"/api/documents/{listed}"), (200, {"id": listed, "gone": True}))
+        self.assertEqual((tag.exists(), tag.parent.is_dir()), (False, True))
+        self.assertEqual(self.rows(f"project/{ident}/STL"), {})
+        self.assertEqual(self.request("GET", f"/api/documents/{listed}")[0], 404)
+        self.assertEqual(self.request("DELETE", f"/api/documents/{listed}")[0], 404)
+        # A file read by its path alone is none the home lists: not deleted from here.
+        loose = self.read(path=self.loose)["id"]
+        status, refused = self.request("DELETE", f"/api/documents/{loose}")
+        self.assertEqual((status, refused["code"], self.loose.exists()), (403, "not_listed", True))
+        # Opened, the library knows it: deleted, with what cad kept of it.
+        self.assertEqual(self.request("POST", "/api/home", {"action": "opened", "id": loose})[0], 200)
+        self.assertIn("loose.stl", self.rows("recents"))
+        self.assertEqual(self.request("DELETE", f"/api/documents/{loose}")[0], 200)
+        self.assertFalse(self.loose.exists())
+        self.assertNotIn("loose.stl", self.rows("recents"))
+        self.assertNotIn(loose, self.app.library.read()["files"])
+        # A project is no document, and removing it un-lists it: nothing in its folder changes.
+        (self.work / "STL" / "kept.stl").write_bytes(STL)
+        self.assertEqual(self.request("DELETE", f"/api/documents/{ident}")[0], 404)
+        self.assertEqual(self.request("DELETE", f"/api/projects/{ident}")[0], 200)
+        self.assertTrue((self.work / "STL" / "kept.stl").exists())
+
     def test_a_file_reached_through_a_linked_folder_inside_a_project_is_that_projects(self) -> None:
         shared = self.tmp / "shared"
         shared.mkdir()

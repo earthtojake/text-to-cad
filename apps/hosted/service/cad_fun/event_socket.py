@@ -15,7 +15,7 @@ API Gateway holds the connection and calls this module's function once for each 
 * ``$connect``, the handshake, held to every route's gates and the socket's own (``admit``): who is asking, as every
   route asks it (``HostedApp._asker``: 401 for no one, 403 for a suspended account or a credential without
   ``cad:read``), an address that names nothing but the ``token`` every route takes (400), and a browser's ``Origin``,
-  which must be the service's own (403, ``same_origin``: no browser holds a WebSocket to the same-origin policy). A
+  which must be the service's own (403, ``wire.same_origin``: no browser holds a WebSocket to the same-origin policy). A
   refused handshake never becomes a connection. An admitted one is kept in the connections table: whose it is, the address it asked,
   and until when (``LIFE``).
 * ``$default``, a message: the connection's row is read (it says the account: a message carries no credential), and
@@ -28,7 +28,7 @@ API Gateway holds the connection and calls this module's function once for each 
 on a WebSocket's handshake, so the token is also read from the address, ``?token=<token>``, as the local socket reads
 its own; and a page of the service's own sends its session's cookie, which a browser sends with a WebSocket's
 handshake to the page's own origin (``_bearer``). A cookie admits only a handshake whose ``Origin`` is the service's
-(``same_origin``, which every handshake that names an ``Origin`` is held to). The handshake renews no session: the
+(``wire.same_origin``, which every handshake that names an ``Origin`` is held to). The handshake renews no session: the
 page's other requests do.
 
 **What CloudFront adds.** A handshake through CloudFront carries the host the viewer asked for
@@ -59,63 +59,23 @@ import time
 import traceback
 from collections import deque
 from typing import Any, Callable
-from urllib.parse import urlsplit
 
-from cad.hosted import ApiError, Captured, Query, Request, Response
+from cad.hosted import ApiError, Captured, Query, Request, Response, wire
 
 from . import events
 from .auth.basics import origin_of
 from .storage import error_code, item, plain
 from .who import Asker
 
-__all__ = ["Connections", "EventSocket", "LIFE", "MESSAGE_BYTES", "admit", "handler", "messages", "not_upgraded",
-           "same_origin"]
+__all__ = ["Connections", "EventSocket", "LIFE", "MESSAGE_BYTES", "admit", "handler", "messages"]
 
 # How long a connection's row is kept: API Gateway ends every connection after 2 hours, and a row whose
 # ``$disconnect`` never came goes a little after (the table's TTL, and no reader takes one past its time).
 LIFE = 2 * 3600 + 600
 # The most one message this service sends holds, in bytes: under API Gateway's 128 KiB, with room to spare.
 MESSAGE_BYTES = 120_000
-# What a page may say on its event socket: the local service's words for a message it cannot read.
-SOCKET_SAYS = 'a message is {"watch": {"documents": [<id>], "places": [<place>]}, "cursor": <string or null>} or {"keepalive": true}'
-_UPGRADE_HINT = "open it as a WebSocket of version 13 (RFC 6455)"
 # What a handshake's headers may carry that the socket never reads (the module's **What CloudFront adds**).
 _UNREAD = ("x-viewer-address", "x-cad-origin-secret")
-
-
-def same_origin(request: Any) -> bool:
-    """Whether a handshake comes from this service's own page, by the local socket's rule: no ``Origin`` (no
-    browser's page: a program, held to the credential alone), or one whose host and port are the request's own
-    ``Host``, or the first ``X-Forwarded-Host`` (CloudFront's function says the host a viewer asked there). A page can
-    set neither header on a WebSocket's handshake."""
-    origin = request.header("origin").strip()
-    if not origin:
-        return True
-
-    def authority(scheme: str, netloc: str) -> tuple[str, int | None] | None:
-        try:
-            parts = urlsplit(f"{scheme}://{netloc.strip()}")
-            port = parts.port or {"http": 80, "https": 443}.get(scheme)
-        except ValueError:
-            return None
-        return (parts.hostname or "", port) if parts.hostname else None
-
-    try:
-        said = urlsplit(origin)
-    except ValueError:
-        return False
-    if said.scheme not in ("http", "https") or said.path or said.query:
-        return False
-    page = authority(said.scheme, said.netloc)
-    asked = [request.header("host"), request.header("x-forwarded-host").split(",")[0]]
-    return page is not None and any(authority(said.scheme, host) == page for host in asked if host.strip())
-
-
-def not_upgraded(asker: Asker) -> None:
-    """``GET /api/events`` asked of the API function, which upgrades nothing: the local 426 (to someone the
-    service knows: ``asker``)."""
-    raise ApiError(426, "the service's events are a WebSocket: GET /api/events, upgraded", _UPGRADE_HINT,
-                   [("upgrade", "websocket"), ("connection", "Upgrade")])
 
 
 def _bearer(request: Request) -> Request:
@@ -132,16 +92,11 @@ def _bearer(request: Request) -> Request:
 
 def admit(app: Any, request: Request) -> Asker:
     """Who a handshake comes from, where every gate admits it (the module's ``$connect``); else the gate's refusal
-    (``ApiError``), in the local order: the credential (the route table's own gate, ``HostedApp._asker``: 401, or 403
-    for a suspended account or a credential without ``cad:read``), the address, the origin."""
+    (``ApiError``), in the API's order: the credential (the route table's own gate, ``HostedApp._asker``: 401, or 403
+    for a suspended account or a credential without ``cad:read``), then the socket's own gates, the address and the
+    origin (``wire.event_handshake``)."""
     asker = app._asker(_bearer(request))
-    unknown = sorted({name for name, _value in request.query if name != "token"})
-    if unknown:
-        raise ApiError(400, f"the event socket names what it watches in its messages, not in {', '.join(unknown)}",
-                       'send {"watch": {"documents": [...], "places": [...]}, "cursor": null} once it opens')
-    if not same_origin(request):
-        raise ApiError(403, f"a page of {request.header('origin')} may not open this service's event socket",
-                       "open it from the service's own page")
+    wire.event_handshake(request)
     return asker
 
 
@@ -351,29 +306,19 @@ class EventSocket:
 
     def answer(self, held: dict[str, Any], message: Any) -> dict[str, Any]:
         """The batch a page's ``message`` is answered with: a watch's, a keepalive's empty one, or a refusal, read as
-        the local socket reads it."""
-        try:
-            said = json.loads(message) if isinstance(message, str) else None
-        except ValueError:
-            said = None
-        if isinstance(said, dict) and set(said) == {"keepalive"}:
-            return {"events": [], "cursor": held.get("cursor")}
-        watch = said.get("watch") if isinstance(said, dict) and set(said) <= {"watch", "cursor"} else None
-        named = None
-        if isinstance(watch, dict) and set(watch) <= {"documents", "places"}:
-            named = [watch.get(key, []) for key in ("documents", "places")]
-            if not all(isinstance(listed, list) and all(isinstance(each, str) for each in listed) for listed in named):
-                named = None
-        cursor = said.get("cursor") if isinstance(said, dict) else None
-        if named is None or not (cursor is None or isinstance(cursor, str)):
-            return {"events": [], "cursor": held.get("cursor"), "refused": [{"kind": "watch", "error": SOCKET_SAYS}]}
-        names = events.Names.of(*named)
+        the API reads it (``wire.socket_said``)."""
+        said = wire.socket_said(message)
+        if said is None:
+            return wire.unread(held.get("cursor"))
+        if said.keepalive:
+            return wire.batch([], held.get("cursor"))
+        names = events.Names.of(said.documents, said.places)
         account = held["account"]
         # The feed's number first, then the watch kept, then the state: a change after the number is said again by
         # the answer or, committed after the state was read, finds the watch and is said by the publisher.
         feed = self.app.store.feed(account)
         self.connections.watch(held, names, events.cursor_of(self.app.facts.instance, feed, names.named))
-        return events.since(self.app, account, held["origin"], names, cursor, feed=feed)
+        return events.since(self.app, account, held["origin"], names, said.cursor, feed=feed)
 
 
 def socket_of_environment(environ=os.environ) -> EventSocket:

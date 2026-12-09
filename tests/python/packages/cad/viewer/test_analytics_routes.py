@@ -19,6 +19,7 @@ from urllib.parse import quote
 import cad
 from cad._telemetry.recorder import PRIVACY_URL, Recorder
 from cad._viewer import handler as handler_module
+from cad._viewer import local
 from tests.python.support.router import router
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad/_update/editable.py``).
@@ -188,7 +189,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
                          {"crash": {**crash, "where": "tool"}}):  # a page speaks only for a page
             self.assertEqual(self.request("POST", "/api/local/activity", activity)[0], 204)
         # A route that breaks for no reason its caller gave is the server's crash; a bad request is not.
-        with mock.patch.object(type(self.app), "read_document", side_effect=KeyError("secret")):
+        with mock.patch.object(local.Computer, "by_path", side_effect=KeyError("secret")):
             self.assertEqual(self.request("GET", "/api/documents?path=/x.stl")[0], 500)
         self.assertEqual(self.request("GET", "/api/documents?path=relative.stl")[0], 400)
         self.assertTrue(self.app.analytics.flush())
@@ -205,7 +206,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
         for path, fails_at, writes in (("/api/server", 1, 1), ("/api/server", 2, 1),
                                        ("/api/documents?path=/x.stl", 1, 1)):
             with self.subTest(path=path, fails_at=fails_at), \
-                    mock.patch.object(type(self.app), "read_document", side_effect=KeyError("secret")):
+                    mock.patch.object(local.Computer, "by_path", side_effect=KeyError("secret")):
                 client = _ClientThatLeft(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n".encode(), fails_at)
                 handler_class(client, ("127.0.0.1", 50000), None)  # the server's own path: raises nothing
                 # The answer stopped where the page left: the broken route's 400 is not tried after it.
@@ -255,7 +256,9 @@ class ViewerAnalyticsTest(unittest.TestCase):
         port = self.serve(router())
         self.assertEqual(self.request("GET", "/api/settings", port=port)[1]["telemetry"], None)
         self.assertEqual(self.request("PUT", "/api/settings", {"telemetry": {"share": True}}, port=port)[0], 409)
-        self.assertEqual(self.request("POST", "/api/local/activity", {"touched": True}, port=port)[0], 404)
+        # Usage is a feature a service with no recorder has none of: its route is the API's refusal of one.
+        status, refused = self.request("POST", "/api/local/activity", {"touched": True}, port=port)
+        self.assertEqual((status, refused["code"]), (501, "absent"))
 
 
 if __name__ == "__main__":

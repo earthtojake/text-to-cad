@@ -4,7 +4,7 @@ a computer's viewer answers them (``cad/_viewer/http_app.py``, ``docs/design/wir
 draws**), from pieces the ``read`` function makes and the bucket keeps.
 
 **The same code as a computer's.** The first two routes are the API's own handlers (``cad._service.app``'s
-``read_pieces`` and ``export``, which a computer's viewer answers by too), over this service's pieces (``Pieces``,
+``read_pieces`` and ``export``, which a computer's viewer is answered by too), over this service's pieces (``Pieces``,
 which implements ``cad._service.backend``'s Protocol as a computer's does). An answer's bytes are
 ``cad._viewer.derived.answered``'s, and whether a piece the
 store lacks is being made, is none or cannot be made is ``cad._viewer.making.Asked``'s: the two are given this
@@ -116,8 +116,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from cad import __version__
-from cad.hosted import (FACTS_VERSION, RAW_FILE_HEADERS, ApiError, Held, Stale, derived, document_types, exporting,
-                        file_kind, making, meshed_by, pictures, service, structured_by, wire)
+from cad.hosted import (FACTS_VERSION, ApiError, Held, Stale, derived, document_types, exporting,
+                        file_kind, making, meshed_by, pictures, structured_by, wire)
 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
@@ -499,27 +499,6 @@ def _told(tasks: Any, account: str, ident: Any) -> None:
         traceback.print_exc(file=sys.stderr)
 
 
-def picture(app: Any, request: Any, response: Any, ident: str) -> None:
-    """``GET /api/documents/<id>/thumbnail``: a computer's answer (``http_app._thumbnail``), the picture kept of the
-    document's file as it is now, to whoever reads the document (its owner; anyone, where it is shared); 404 where
-    its record says none of this version, or the bucket holds none. A read starts nothing."""
-    record, _owner = app._readable(request, ident)
-    own = record["files"][0]
-    png = None
-    if said(record)["picture"] is not None:
-        try:
-            key = folder(record["account"], own["version"], own["name"], PICTURE) + PICTURE
-            held = app.store.s3.get_object(Bucket=app.store.bucket, Key=key)
-            png = held["Body"].read() if int(held.get("ContentLength") or 0) <= PICTURE_BYTES else None
-        except Exception as error:  # noqa: BLE001 -- only S3's word for an object that is not there is taken
-            if error_code(error) not in ("404", "NoSuchKey", "NotFound"):
-                raise
-    if png is None:
-        raise ApiError(404, f"no picture of {ident}", "a document's picture is drawn when it is committed, or when "
-                       "a page shows it")
-    response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
-
-
 def committed(tasks: Any, record: dict[str, Any]) -> None:
     """A commit's making (the module): the pieces of the document's new version started, and what its last commit
     started for another version asked to stop. Whatever fails here is logged and no more: the commit stands, and the
@@ -865,17 +844,6 @@ def _tasks(app: Any, what: str) -> Any:
     return app.tasks
 
 
-class _Inline:
-    """Bytes of the bucket answered themselves, to the CAD app's page, which reaches no link (``tunnel.py``: its
-    ``at`` writes them, a range at a time where the page asks so)."""
-
-    def __init__(self, at: Any, key: str, content_type: str, version: str) -> None:
-        self.at, self.key, self.content_type, self.version = at, key, content_type, version
-
-    def send(self, response: Any, headers: Any = ()) -> None:
-        self.at(response, self.key, self.content_type, self.version)
-
-
 class Pieces:
     """What pages draw of this service's documents, and a document written as another format: what the API's
     handlers of both are answered from here (``cad._service.backend``'s ``Pieces``), over ``app``. A document's
@@ -900,6 +868,22 @@ class Pieces:
 
     def shown(self, held: Held, structure: bytes | None) -> None:
         shown(self.app.tasks, held.handle, held.owner)  # its picture, and what its row of the home says
+
+    def picture(self, held: Held) -> bytes | None:
+        """The picture the ``read`` function drew of the document's file as it is now; None where its record says
+        none of this version, or the bucket holds none. A read starts nothing."""
+        app, record = self.app, held.handle
+        own = record["files"][0]
+        if said(record)["picture"] is None:
+            return None
+        try:
+            key = folder(record["account"], own["version"], own["name"], PICTURE) + PICTURE
+            kept = app.store.s3.get_object(Bucket=app.store.bucket, Key=key)
+            return kept["Body"].read() if int(kept.get("ContentLength") or 0) <= PICTURE_BYTES else None
+        except Exception as error:  # noqa: BLE001 -- only S3's word for an object that is not there is taken
+            if error_code(error) not in ("404", "NoSuchKey", "NotFound"):
+                raise
+        return None
 
     def export(self, held: Held, format: str, version: str, saved: str) -> Any:  # noqa: A002 - the route's word
         """The bytes by a link to them: a document's own file where the format is its own, else the file the
@@ -934,29 +918,9 @@ class Pieces:
                 raise ApiError(503, f"{name} is still being written as {format}", "ask again in a moment",
                                [("retry-after", "2")])
             key = value
-        if app.inline_at is not None:
-            return _Inline(app.inline_at, key, exporting.TYPES[format], own["version"])
+        if app.inline is not None:
+            return app.inline(key, exporting.TYPES[format], own["version"])
         link = app.store.s3.generate_presigned_url("get_object", Params={
             "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format],
             "ResponseContentDisposition": exporting.disposition(saved)}, ExpiresIn=LINK_SECONDS)
         return wire.Link(link, own["version"])
-
-
-def _held(app: Any, request: Any, ident: str) -> Held:
-    """Document ``ident`` as whoever asks may read it (``app._readable``: its refusals), its record its handle."""
-    record, owner = app._readable(request, ident)
-    own = record["files"][0]
-    return Held(ident, file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
-
-
-def read(app: Any, request: Any, response: Any) -> None:
-    """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: the API's handler of it
-    (``service.read_pieces``), over the pieces this service keeps of the document (the module)."""
-    service.read_pieces(Pieces(app), request, response, find=lambda ident: _held(app, request, ident),
-                        admit=lambda: app._asker(request))
-
-
-def export(app: Any, request: Any, response: Any, ident: str) -> None:
-    """``GET /api/documents/<id>/export?format=<format>&version=<version>``: the API's handler of it
-    (``service.export``), over this service's pieces (``Pieces.export``)."""
-    service.export(Pieces(app), request, response, ident, find=lambda ident: _held(app, request, ident))

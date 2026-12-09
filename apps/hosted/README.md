@@ -126,7 +126,7 @@ scripts/deploy/hosted_aws.py deploy --stage staging --image   # the same, the im
 scripts/deploy/hosted_aws.py deploy --stage trial --sweep-grace 120   # a trial's sweep: unnamed bytes go at 2 minutes
 scripts/deploy/hosted_aws.py deploy --stage staging --reports-to ops@example.com   # where new reports are mailed (kept)
 scripts/deploy/hosted_aws.py deploy --stage trial --api-concurrency 0   # an account too small to reserve the API's 50
-scripts/deploy/hosted_aws.py deploy --stage trial --account-bytes 1048576   # each account's budget of bytes (5 GiB; kept)
+scripts/deploy/hosted_aws.py deploy --stage trial --account-bytes 1048576   # each account's budget of bytes (none by default; kept)
 scripts/deploy/hosted_aws.py certificate --stage staging --domain <host>  # its certificate (us-east-1), and its record
 scripts/deploy/hosted_aws.py mail --stage staging --domain <host>         # its SES identity, and its three records
 scripts/deploy/hosted_aws.py deploy --stage staging --domain <host>       # the stage on its own host (kept)
