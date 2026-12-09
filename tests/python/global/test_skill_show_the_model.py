@@ -46,7 +46,7 @@ class ShowTheModelTest(unittest.TestCase):
                       "--share`\n   (a model's `.xbf`), and give them the view link it prints", text)
         self.assertIn("share it\n   again after each change", text)
         self.assertIn("run it again with `--yes` once they have", text)
-        self.assertIn("A board, a schematic or a robot\n   description is not shared from `cad`", text)
+        self.assertIn("A board, a schematic, a robot\n   description or a GSL model is not shared from `cad`", text)
         self.assertIn("The page follows every run", text)
         self.assertRegex(text, r"`cad viewer")
         # Of the app's tools, only `cad_show` is named, and outside the section only beside `cad viewer` or as a
