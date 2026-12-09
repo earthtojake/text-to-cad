@@ -1,8 +1,5 @@
-# api.texttocad.dev's local state: Wrangler's, and any local secrets file it reads (its PostHog keys), are never
-# committed; an example file that names the variables, with no values, is.
-.wrangler
-.dev.vars
-.dev.vars.*
+# api.texttocad.dev's local state: any local secrets file (its PostHog keys) is never committed; an example file that
+# names the variables, with no values, is.
 .env
 .env.*
 !.env.example
