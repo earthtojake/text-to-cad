@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { MousePointer2 } from "lucide-react";
-import { scenePartCount, viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
+import { scenePartCount } from "@cad/core/common/viewSettings.js";
 import { buildMeshScene } from "@cad/core/lib/render/meshScene.js";
 import { loadStlBodies } from "@cad/core/lib/render/stlMeshWorkerClient.js";
 import { useExportView } from "../../export/context.js";
@@ -26,6 +26,7 @@ import { useDeclinedSelectReference, useDocumentResource, useViewServices } from
 import { GLB_DECLINED_LIVE_COMMANDS, MEASURED_TOOL_MODES, MESH_DECLINED_LIVE_COMMANDS, MESH_TOOL, STL_TOOL_MODES } from "./tools.js";
 import { useGlbAnimation } from "./useGlbAnimation.js";
 import { MESH_OPENING, heldMesh, meshReader, rememberMesh, releaseMesh } from "./meshReader.js";
+import { meshView } from "./view.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -143,7 +144,7 @@ function MeshSurface({ view, data }) {
   visibilityRef.current = visibility;
   // Parts where the file has several objects, bodies or meshes to colour; Explode where it has several rigid nodes that
   // draw (`glbScene.js`).
-  const features = useMemo(() => viewFeaturesForKind(kind, { parts: scenePartCount(scene), explodeParts: scene?.explodeParts || 0 }), [kind, scene]);
+  const features = useMemo(() => meshView.features({ parts: scenePartCount(scene), explodeParts: scene?.explodeParts || 0 }), [scene]);
   const live = useMemo(() => ({
     declined: glb ? GLB_DECLINED_LIVE_COMMANDS : MESH_DECLINED_LIVE_COMMANDS,
     commands: { clearSelection: () => selectionRef.current.clear() },

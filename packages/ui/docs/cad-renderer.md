@@ -42,8 +42,10 @@ the reverse.
 lists, `features: { modes, settings }` (`ViewFeatures` in
 `@cad/core/common/viewSettings.js`): the modes it lists and the settings
 its menus offer (`VIEW_SETTING_IDS`). A setting left out does not affect the
-scene, and saved settings are never rewritten. `viewFeaturesForKind(kind, { parts })`
-is the one rule of which list a file gets: `ALL_VIEW_FEATURES` for an engine document (an `.xbf`, a
+scene, and saved settings are never rewritten. Which list a file gets is its view's own to say
+(`features`, in `renderers/<view>/view.js`: one of `documentViewFeatures`, `meshViewFeatures`,
+`flatViewFeatures` and `fieldViewFeatures`, which a snapshot reads by the view the registry gives the file's
+type, `viewFeaturesOf`): `ALL_VIEW_FEATURES` for an engine document (an `.xbf`, a
 STEP) of several parts (`XBF_VIEW_FEATURES`), and without Parts or Explode for one of one part
 (`XBF_PART_VIEW_FEATURES`); for any other 3D file Solid, with Parts where it draws several
 parts (`scenePartCount`), and Clip, and Explode too for a GLB of several rigid nodes that draw; and `EDGELESS_VIEW_FEATURES` (no Edges, Clip or Explode)
@@ -585,7 +587,7 @@ nodes, a 3MF's objects, an STL's bodies), never a second renderer.
   uncoloured parts) takes the viewer's surface colour in Inspect. For all three, Flat is unlit, Single colour and Color
   by part override source colours (and a GLB's maps; the palette is dealt in the order it always was, `paletteIndex`, a
   GLB's per mesh), opacity applies to every object.
-- **Display**: `viewFeaturesForKind(kind, { parts, explodeParts })`: Solid and Clip, Parts for a file of several
+- **Display**: its view's `features` (`meshViewFeatures({ parts, explodeParts })`): Solid and Clip, Parts for a file of several
   objects, bodies or meshes, and Explode for a GLB of two or more rigid nodes that draw (`explodeParts`); Preview draws
   Render.
 - **Tools** (`mesh/tools.js`): **Select** (in hand as the file opens), **Draw**, **Measure** where the file has a unit
@@ -697,7 +699,7 @@ Nothing below the loader asks which format it was.
   it too, because it draws the robot with this same scene.
   Materials are double-sided, so a mirrored `<mesh scale>` cannot turn a link
   inside out. "Color by part" deals the palette in the order parts always took it.
-- **Display**: `viewFeaturesForKind` (Solid and Clip, and Parts where it has several link
+- **Display**: its view's `features` (`meshViewFeatures`: Solid and Clip, and Parts where it has several link
   meshes; Preview drawing Render). A robot is posed, never exploded.
 - **Tools** (`robot/tools.js`): **Select**, its menu the chevron after it
   (`kit/tools/select/SelectFilterMenu.jsx`), its one row Filter: All, **Links**, then **Position** (the

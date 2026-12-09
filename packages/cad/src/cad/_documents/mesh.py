@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import os
 import struct
+from collections.abc import Mapping
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlparse
 
 from .base import Listing, inside, own_file
-from .engine import EngineFile
+from .engine import PRINTER, EngineFile
 
-__all__ = ["BESIDE", "Glb", "MeshFile", "glb_beside"]
+__all__ = ["BESIDE", "Glb", "MeshFile", "Stl", "glb_beside"]
 
 # The files a GLB names beside it that a page reads with it: its buffers and its images.
 BESIDE = frozenset({".bin", ".png", ".jpg", ".jpeg", ".webp", ".ktx2"})
@@ -29,9 +30,29 @@ class MeshFile(EngineFile):
     def exports(self) -> tuple[str, ...]:
         return tuple(kind for kind in _MESHES if kind != self.entry.id)
 
+    def local_options(self, verb: str) -> Mapping[str, str]:
+        return PRINTER if verb == "dfm" else {}
+
+    def apps(self) -> tuple[str, ...]:
+        """The slicers, and FreeCAD."""
+        return ("bambu", "orca", "prusa", "freecad")
+
+
+class Stl(MeshFile):
+    """An STL."""
+
+    def apps(self) -> tuple[str, ...]:
+        """Blender too, which imports an STL (``cad._viewer.open_in.BLENDER_SCRIPT``) and no 3MF without an
+        add-on."""
+        return (*super().apps(), "blender")
+
 
 class Glb(MeshFile):
     """A GLB: its file, and the buffers and images it names beside it."""
+
+    def apps(self) -> tuple[str, ...]:
+        """Blender, which imports a GLB (``cad._viewer.open_in.BLENDER_SCRIPT``); no slicer takes one."""
+        return ("blender",)
 
     def files(self, path: str) -> Listing:
         """The GLB and each file it names beside it (``glb_beside``) that is a buffer or an image (``BESIDE``) with no

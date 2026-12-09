@@ -16,10 +16,8 @@ from cad_fun import pieces
 
 def read_made(type_id: str) -> tuple[tuple[str, ...], bool]:
     """What is made of a document of ``type_id`` at its commit, and whether its parts are counted."""
-    from cad.hosted import file_kind
-
     name = f"part{DOCUMENT_TYPES[type_id].suffix}"
-    return pieces._made_of({"files": [{"name": name, "size": 1}]}), file_kind(name) in pieces.COUNTED
+    return pieces._made_of({"files": [{"name": name, "size": 1}]}), "structure" in pieces._pieces(name)
 
 
 class TheServiceMakesWhatTheTableSays(unittest.TestCase):

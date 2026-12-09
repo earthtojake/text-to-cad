@@ -82,15 +82,10 @@ def _refuse(reason: str, error: str, hint: str) -> NoReturn:
 
 def _job(path: Path, stamp: str, what: str) -> Any:
     """The viewer's job of the file's version (``making.Maker``), asked of a process that reads the file once: of
-    ``elements``, every part's table in place of what a page draws."""
+    ``elements``, every part's table in place of what a page draws (its type's ``make``)."""
     from cad.hosted import making
 
-    def asking(asked: Path, request: dict[str, Any], told: Any) -> Any:
-        if what == "elements":
-            request = {"op": "pieces", "version": request["version"], "elements": True}
-        return making.once(asked, request, told)
-
-    maker_ = making.Maker(asking=asking, jobs=1)
+    maker_ = making.Maker(asking=making.once, jobs=1, what=what)
     job = maker_.make(path, stamp)
     while job.under_way:
         maker_.wait(time.monotonic() + 0.5)
@@ -99,26 +94,11 @@ def _job(path: Path, stamp: str, what: str) -> Any:
 
 def _pieces(path: Path, stamp: str, version: str, what: str, job: Any) -> Any:
     """Each piece of ``what`` the job made, ``(kind, the name a page of the service asks for it by, its bytes)``, read
-    where the reader kept it by the name a computer's page asks for it by."""
-    from cad.hosted import TESSELLATION, derived, giving
+    where the reader kept it by the name a computer's page asks for it by: its type's to list (``pieces``)."""
+    from cad.hosted import derived, document_types, file_kind
 
-    store = derived.Store()
-    if path.suffix.lower() == ".dxf":
-        yield "drawing", giving.drawing_id(path, version), store.get("drawing", giving.drawing_id(path, stamp))
-        return
-    keys = sorted(job.keys or ())
-    if what == "draw":
-        structure = store.get("structure", giving.structure_id(path, stamp))
-        yield "structure", giving.structure_id(path, version), structure
-        try:  # the parts in the order a page asks for them, so that one read of the pack answers one of its reads
-            listed = [str(each["key"]) for each in json.loads(structure or b"{}").get("prototypes") or []]
-        except (ValueError, TypeError, KeyError, AttributeError):
-            listed = []
-        keys = [*dict.fromkeys(key for key in listed if key in job.keys), *(key for key in keys if key not in listed)]
-    kind = "mesh" if what == "draw" else "elements"
-    for key in keys:
-        name = giving.mesh_id(key, TESSELLATION)
-        yield kind, name, store.get(kind, name, job.claimed)
+    return document_types.of(file_kind(path)).pieces(document_types.Source(path, stamp), version, job.said, what,
+                                                     derived.Store())
 
 
 def _made(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
@@ -198,11 +178,15 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python -P pieces.py FILE REQUEST (a CAD function's own, run for a task)", file=sys.stderr)
         return 2
+    from cad.hosted import document_types, file_kind
+
     path, asked = Path(argv[0]).resolve(), json.loads(argv[1])
     what = asked.get("what")
     if what not in WHATS or not isinstance(asked.get("version"), str):
         _refuse("error", "a request says what to make, and the version of the file it is of", "ask again")
-    ours = pictured() if what == "picture" else maker(path.suffix.lower() == ".dxf")
+    kind = file_kind(path.name)
+    drawing = kind is not None and "drawing" in document_types.of(kind).pieces_made()
+    ours = pictured() if what == "picture" else maker(drawing)
     if asked.get("maker") != ours:
         _refuse("other_build", f"this function's build makes {ours}, and the service asked for {asked.get('maker')}",
                 "deploy the service's functions and its API from one commit")

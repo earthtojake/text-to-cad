@@ -160,9 +160,15 @@ def read_exports(type_id: str) -> tuple[tuple[str, ...], str | None]:
 
 
 def read_remote(type_id: str) -> tuple[bool, str, tuple[str, ...]]:
+    from cad import registry
+    from cad._documents import of
     from cad._share import sharing
 
-    return type_id in sharing.KINDS, sharing.KIND_WORDS[type_id], tuple(sorted(sharing.ASSETS[type_id]))
+    kept = registry.keeps("hosted", type_id)
+    # Every list of what the remote keeps says what the one table says.
+    assert (type_id in sharing.KINDS) is kept, type_id
+    assert registry.keeps("local", type_id), type_id
+    return kept, DOCUMENT_TYPES[type_id].noun, tuple(sorted(of(type_id).assets()))
 
 
 def read_operations(type_id: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
@@ -171,13 +177,21 @@ def read_operations(type_id: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     entry = DOCUMENT_TYPES[type_id]
     ran = tuple(name for owner, name in document_types.OPERATIONS if owner == type_id)
     assert sorted(ran) == sorted(entry.operation_names), (type_id, ran)
-    return entry.operation_names, tuple(name for name in entry.operation_names if (type_id, name) in document_types._OWN)
+    # Its own code's: a runner that is neither the engine's verb nor a check every type's function is run by.
+    own = ("kicad_runner", "omega_runner", "run_gsl_snapshot")
+    return entry.operation_names, tuple(name for name in entry.operation_names
+                                        if document_types.OPERATIONS[(type_id, name)].__qualname__.startswith(own))
 
 
 def read_apps(type_id: str) -> tuple[str, ...]:
     from cad._viewer import open_in
 
-    return tuple(open_in.KINDS.get(DOCUMENT_TYPES[type_id].wire, ()))
+    from cad._documents import of
+
+    every = {app: f"/apps/{app}" for app in open_in.APPS}
+    offered = tuple(app["id"] for app in open_in.apps_for(DOCUMENT_TYPES[type_id].wire, every))
+    assert offered == of(type_id).apps(), (type_id, offered)
+    return offered
 
 
 class TheTableHoldsEveryType(unittest.TestCase):
@@ -276,10 +290,13 @@ class WhatABackendDerives(unittest.TestCase):
         return tuple(made)
 
     def test_the_pieces_made_of_each_type(self) -> None:
+        from cad._documents import of
+
         for type_id, row in TABLE.items():
             with self.subTest(type=type_id):
                 path = written(self.served.base / type_id, type_id)
                 self.assertEqual(self.read_artifacts(path), row.artifacts)
+                self.assertEqual(of(type_id).pieces_made(), row.artifacts)
 
 
 if __name__ == "__main__":

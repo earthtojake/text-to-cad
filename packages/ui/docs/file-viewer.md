@@ -42,9 +42,13 @@ unmount.
 
 Use `defineFileRenderer<T>` to keep the prepared payload paired with its lazy
 component. A definition supplies `id`, numeric `priority`, `matches`, `prepare`,
-and `load`, and optionally `fallback`. Larger priorities win. This package's renderers match a file by its path's
-suffix or its name's: a document no computer holds (a hosted service's) has no path but its id, and its own file's
-name says what draws it.
+and `load`, and optionally `fallback`. Larger priorities win. This package's renderers are each a document
+type's view (`DocumentTypeView`): in place of `matches` a view names the document types it draws by their ids
+(`types`), and its registration takes a file of one by that type's extensions, the registry's
+(`@cad/core/lib/documentTypes.generated.js`), at its path or its name: a document no computer holds (a hosted
+service's) has no path but its id, and its own file's name says what draws it. A view also says what it offers
+of a scene (`features`), its icon in a list of files (`icon`) and whether its page draws the document's picture
+for the home (`picture`): [the page's half of a document type](render-types.md).
 Duplicate IDs and equal-priority matches
 produce explicit errors. At most one registration may declare `fallback: true`;
 it runs only when no ordinary registration matches. Registration construction

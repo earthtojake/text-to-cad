@@ -508,13 +508,15 @@ class PushTest(unittest.TestCase):
                            "ball.gsl": "@scene(24)\nreturn sphere(8);\n", "notes.json": "{}\n"})
         for target, said, reason in (
                 ("parts", "is a folder: push one of its files", "wrong_type"),
-                ("notes.json", "notes.json is no CAD file: cad push takes a model (.xbf), or a STEP, STL, 3MF, GLB or "
-                               "DXF file", "wrong_type"),
+                ("notes.json", "notes.json is no CAD file: cad push takes a model (.xbf), a STEP (.step, .stp), an STL "
+                               "(.stl), a 3MF (.3mf), a GLB (.glb) or a DXF (.dxf)", "wrong_type"),
                 ("nothere.stl", "no such file: nothere.stl", "not_found"),
                 ("plate.py", "plate.py is a model's script, not a CAD file: build the model (`cad build "
                              "plate.py::MODEL`), then push the .xbf that writes", "wrong_type"),
                 ("plate.py::plate", "build the model (`cad build plate.py::plate`), then push", "wrong_type"),
-                ("arm.urdf", "arm.urdf is a robot description, which stays on this computer", "wrong_type"),
+                ("arm.urdf", "arm.urdf is a URDF, which stays on this computer: the remote keeps a model (.xbf), a "
+                             "STEP (.step, .stp), an STL (.stl), a 3MF (.3mf), a GLB (.glb) and a DXF (.dxf)",
+                 "wrong_type"),
                 ("board.kicad_pcb", "board.kicad_pcb is a KiCad board, which stays on this computer", "wrong_type"),
                 # A GSL model's field and mesh are omega-core's, which the remote does not run.
                 ("ball.gsl", "ball.gsl is a GSL model, which stays on this computer", "wrong_type")):
@@ -1141,16 +1143,19 @@ class SourcesTest(unittest.TestCase):
     def test_what_a_share_holds_is_one_closed_list_by_kind_and_never_code(self) -> None:
         from cad.registry import DOCUMENT_TYPES
         from cad.urdf._source import KNOWN_MESH_SUFFIXES
+        from cad._documents import of
+        from cad._documents.robot import MESHES
         from cad._share import sharing
 
-        # Every document type has its list, and no list is of a type there is none of (law 15).
-        self.assertEqual(set(sharing.ASSETS), {entry.id for entry in DOCUMENT_TYPES.values()})
+        # Every document type has its list, its type's own (law 15), and a file of no type has none.
+        assets = {entry.id: of(entry.id).assets() for entry in DOCUMENT_TYPES.values()}
         for entry in DOCUMENT_TYPES.values():
-            self.assertTrue(set(entry.extensions) <= sharing.ASSETS[entry.id], entry.id)  # the file itself goes
-        self.assertEqual(sharing._MESHES, KNOWN_MESH_SUFFIXES)  # a robot's meshes, as cad.urdf knows them
+            self.assertTrue(set(entry.extensions) <= assets[entry.id], entry.id)  # the file itself goes
+        self.assertFalse(sharing.asset("pdf", "plate.pdf"))
+        self.assertEqual(MESHES, KNOWN_MESH_SUFFIXES)  # a robot's meshes, as cad.urdf knows them
         code = (".py", ".pyw", ".pyi", ".pyc", ".ipynb", ".sh", ".js", ".mjs", ".ts", ".rb", ".pl", ".lua", ".bat",
                 ".ps1", ".scad", ".fcmacro", "")
-        for kind, allowed in sharing.ASSETS.items():
+        for kind, allowed in assets.items():
             for suffix in code:
                 self.assertNotIn(suffix, allowed, kind)
                 self.assertFalse(sharing.asset(kind, f"lib/tool{suffix}"), (kind, suffix))

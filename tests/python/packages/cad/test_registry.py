@@ -72,6 +72,21 @@ class TheTableIsTheSource(unittest.TestCase):
         self.assertEqual(registry.help_text("model"), registry.help_text("xbf"))
         self.assertEqual({"model": "xbf"}, registry.as_data()["aliases"])
 
+    def test_which_backend_keeps_which_type_is_one_table(self) -> None:
+        self.assertEqual(registry.BACKENDS, ("local", "hosted"))
+        self.assertEqual(dict(registry.KEPT), {"local": tuple(registry.DOCUMENT_TYPES),
+                                               "hosted": ("xbf", "step", "stl", "threemf", "glb", "dxf")})
+        for entry in registry.DOCUMENT_TYPES.values():
+            self.assertTrue(registry.keeps("local", entry.id))
+            self.assertEqual(registry.keeps("hosted", entry.id), entry.id in registry.KEPT["hosted"])
+        self.assertTrue(registry.keeps("hosted", "model"))  # an alias is the type it names
+        self.assertFalse(registry.keeps("hosted", "pdf"))
+        with self.assertRaisesRegex(ValueError, "is no backend"):
+            registry.keeps("cloud", "step")
+        # The page and the documentation read it as data.
+        kept = {backend: list(ids) for backend, ids in registry.KEPT.items()}
+        self.assertEqual((registry.as_data()["kept"], registry.as_docs()["kept"]), (kept, kept))
+
     def test_every_integration_is_well_formed(self) -> None:
         for integration in registry.INTEGRATIONS.values():
             with self.subTest(integration=integration.name):

@@ -12,7 +12,7 @@ import * as THREE from "three";
 
 import { headlessSceneDress } from "../../common/headlessScene.js";
 import { resolveViewSceneSettings } from "../../common/sceneSettings.js";
-import { viewFeaturesForKind } from "../../common/viewSettings.js";
+import { documentViewFeatures } from "../../common/viewSettings.js";
 import { recordingRenderer } from "../viewer/__tests__/recordingRenderer.js";
 import { isKitScene } from "../viewer/sceneContract.js";
 import { SCENE_COLORS } from "../viewportTheme.js";
@@ -500,7 +500,7 @@ test("X-ray draws an engine document in linear light, through its rig's half-flo
   for (const mode of ["solid", "shaded", "parts", "xray", "hidden-line", "wireframe"]) {
     // Each mode's look as a stage resolves it (`headlessSceneDress`, the viewport's resolver's twin),
     // the rig the scene asks for in it put up and the scene drawn by it.
-    const { look } = headlessSceneDress(resolveViewSceneSettings({ display: { mode }, features: viewFeaturesForKind("xbf", { parts: 3 }) }));
+    const { look } = headlessSceneDress(resolveViewSceneSettings({ display: { mode }, features: documentViewFeatures({ parts: 3 }) }));
     scene.setSurfaceLook(look);
     const { renderer, draws } = recordingRenderer();
     const stage = { scene: new THREE.Scene(), renderer };

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EyeOff, Focus } from "lucide-react";
-import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { sceneFramingBounds } from "@cad/core/lib/viewer/sceneContract.js";
 import { boundsInUnits } from "@cad/core/lib/viewer/sceneUnits.js";
 import { XBF_PICK_PIXELS, parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
@@ -48,6 +47,7 @@ import { readXbfView, xbfViewSignatures, xbfViewSlices } from "./xbfViewSlices.j
 import { NO_EXPANSION, openAllRows, openRows, personsExpansion, personsRows, shutOpenedBy, shutRows, toggleRow } from "./xbfExpansion.js";
 import { openingProgress, publishXbfLoad, releaseXbf, xbfReader } from "./xbfReader.js";
 import { useXbfMotion } from "./useXbfMotion.js";
+import { xbfView } from "./view.js";
 import { useControlUsage } from "../../usage/controls.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -147,7 +147,7 @@ function XbfSurface({ view, data }) {
     modelComplete: Boolean(scene) && !loaded.busy });
   // An assembly's view is a STEP assembly's: the Model tree, Parts in the filter, Explode.
   const assembly = (scene?.partCount || 0) > 1;
-  const features = useMemo(() => viewFeaturesForKind("xbf", { parts: scene?.partCount || 0 }), [scene]);
+  const features = useMemo(() => xbfView.features({ parts: scene?.partCount || 0 }), [scene]);
 
   const shellRef = useRef(null);
   const usage = useControlUsage();

@@ -8,13 +8,48 @@ no process here reads a document.
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Callable
 from typing import Any
 
 from cad.registry import DOCUMENT_TYPES
 
-from .base import BACKEND, PICTURE_SIZE, Ask, Refused, Source, Type
+from .base import BACKEND, PICTURE_SIZE, Ask, Made, Refused, Source, Type
 
-__all__ = ["EngineFile", "still", "written"]
+#: The option of a manufacturing check that names a file of this computer's (``Type.local_options``): a 3D type's.
+PRINTER = {"--printer": "a printer's settings file of this computer's"}
+
+#: The engine's verbs that are operations of the types it reads (``cad._cli.engine_verbs.VERBS``).
+VERBS = ("export", "snapshot", "inspect")
+
+#: What a read says of a document no reader could be had for: ``error`` and ``hint``.
+NO_READER = ("no reader could read the document", "open it again, or run cad inspect on its file")
+
+__all__ = ["NO_READER", "PRINTER", "VERBS", "EngineFile", "job", "still", "unmade", "written"]
+
+
+def unmade(answer: dict[str, Any]) -> tuple[str, str]:
+    """What a reader's answer that is no ``done`` says, as a read refusing it says it: ``error`` and ``hint``."""
+    said = str(answer.get("failed") or "it failed")
+    if answer.get("code") == "refused":
+        return said, "fix the file, or build its model again"
+    return said.strip().splitlines()[-1] if said.strip() else said, NO_READER[1]
+
+
+def job(source: Source, request: dict[str, Any], ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
+    """``request`` asked of the file's reader, as a type's ``make`` answers it: the parts its version holds and what
+    each claimed key's mesh is kept by, or that the file was in another version by then (``stale``); ``Refused``, in
+    a read's words, where no reader could be had or the reader could not read it."""
+    found = ask(source.path, request, told)
+    if found is None:
+        raise Refused(*NO_READER)
+    done = found[0].get("done")
+    if done is None:
+        raise Refused(*unmade(found[0]))
+    if done.get("stale"):
+        return Made(None, {}, True)
+    return Made(frozenset(str(key) for key in done.get("keys") or []),
+                {str(key): str(by) for key, by in (done.get("claimed") or {}).items()})
 
 
 def still(source: Source, ask: Ask, *, transparent: bool = True) -> bytes | None:
@@ -70,3 +105,32 @@ class EngineFile(Type):
             known = ", ".join(each for each in self.exports() if not self.own(each)) or "nothing"
             raise ValueError(f"a {self.entry.wire} is written as {known}, not {format or 'nothing'}")
         return written(source, format, ask)
+
+    def operation(self, name: str) -> Callable[..., Any]:
+        """The engine's own verb of that name, which takes any file its reader reads; a manufacturing check
+        (``dfm``), the one made for the type (``cad._internal.manufacturing``)."""
+        if name in VERBS:
+            from cad._engine import api
+
+            return getattr(api, name)
+        if name == "dfm":
+            from cad._internal.manufacturing import dfm_for
+
+            return dfm_for(self.entry.id)
+        return super().operation(name)
+
+    def runner(self, name: str) -> Callable[[list[str], str], int]:
+        from cad._cli import document_types as commands
+
+        if name in VERBS:
+            return commands.engine_runner(name, self.entry.id)
+        if name == "dfm":
+            return commands.dfm_runner(self.entry.id)
+        return super().runner(name)
+
+    def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
+        if name in VERBS:
+            from cad._cli.engine_verbs import parser_for
+
+            return parser_for(name, prog, document_type=self.entry.id)
+        return super().parser(name, prog)

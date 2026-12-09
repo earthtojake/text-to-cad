@@ -1,13 +1,28 @@
 import { createElement } from "react";
-import type { FileMetadata, FileRendererDefinition, PreparedDocument, RendererRegistration } from "./types.js";
+import { documentTypeIdOfName } from "@cad/core/lib/fileFormats.js";
+import type { DocumentTypeId, DocumentTypeView, FileMetadata, FileRendererDefinition, PreparedDocument, RendererRegistration } from "./types.js";
 
-/** Preserve the pairing between one renderer's loader and its prepared payload. */
-export function defineFileRenderer<T>(definition: FileRendererDefinition<T>): RendererRegistration {
+/**
+ * Whether `file` is of one of `types`: its path's extension or its name's is one of theirs, the registry's
+ * (a document no computer holds is named by its id, its own file's name saying what it is).
+ */
+export function fileIsOf(types: readonly DocumentTypeId[], file: Pick<FileMetadata, "path" | "name">): boolean {
+  return [file.path, file.name].some((name) => types.includes(documentTypeIdOfName(name)));
+}
+
+/**
+ * Preserve the pairing between one renderer's loader and its prepared payload. A document type's view
+ * (`DocumentTypeView`) names its types, and its registration takes the files of them; any other renderer says
+ * what it takes itself (`matches`).
+ */
+export function defineFileRenderer<T>(definition: FileRendererDefinition<T> | DocumentTypeView<T>): RendererRegistration {
+  const view = "types" in definition ? definition : null;
   return {
     id: definition.id,
     priority: definition.priority,
-    matches: definition.matches,
-    fallback: definition.fallback,
+    matches: view ? (file) => fileIsOf(view.types, file) : (definition as FileRendererDefinition<T>).matches,
+    fallback: view ? undefined : (definition as FileRendererDefinition<T>).fallback,
+    ...(view ? { types: view.types, features: view.features, icon: view.icon, icons: view.icons, picture: view.picture } : {}),
     async prepare(context) {
       context.signal.throwIfAborted();
       let prepared: PreparedDocument<T> | undefined;

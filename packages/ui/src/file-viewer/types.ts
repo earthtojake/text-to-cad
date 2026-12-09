@@ -223,14 +223,48 @@ export interface FileRendererDefinition<T> {
   prepare: (context: PrepareContext) => Promise<PreparedDocument<T>>;
   load: () => Promise<{ default: ComponentType<FileRendererProps<T>> }>;
 }
+/** A document type's id, as the registry names it (`@cad/core/lib/documentTypes.generated.js`: `xbf`, `threemf`, ...). */
+export type DocumentTypeId = string;
+/** What a view offers of the Display modes and settings (`@cad/core/common/viewSettings.js`): opt-in lists. */
+export interface ViewFeatures {
+  modes: readonly string[];
+  settings: readonly string[];
+}
+/** What a list of files draws for a file of a type (`file-viewer/navigation/entryIconKind.js`). */
+export type EntryIconKind = 'step' | 'stl-mesh' | '3mf-mesh' | 'glb-mesh' | 'dxf' | 'kicad_pcb' | 'robot' | 'field';
+/**
+ * What a view says of the document types it draws, with nothing loaded: the page's half of a type, which names the
+ * types by their ids and never asks what a file is. A renderer's own (`renderers/<view>/view.js`), read by its
+ * registration, which carries them: a viewer reads its lists' icons from its registrations.
+ */
+export interface DocumentTypeFacts {
+  id: string;
+  /** The document types it draws, by their ids: a file is its own by its type's extensions, the registry's. */
+  types: readonly DocumentTypeId[];
+  priority: number;
+  /** What its view offers of a scene it draws (its parts, the parts that move apart). */
+  features: (scene?: { parts?: number; explodeParts?: number }) => ViewFeatures;
+  /** A file of its types in a list of files. */
+  icon: EntryIconKind;
+  /** A type of its own whose icon is another than `icon`. */
+  icons?: Readonly<Record<DocumentTypeId, EntryIconKind>>;
+  /** `page`: its page draws the document's picture for the home itself (a board's, a schematic's). */
+  picture?: 'page';
+}
+/** The page's half of a document type: what it says of its types (`DocumentTypeFacts`), and how it shows a file of one. */
+export interface DocumentTypeView<T> extends DocumentTypeFacts {
+  prepare: (context: PrepareContext) => Promise<PreparedDocument<T>>;
+  load: () => Promise<{ default: ComponentType<FileRendererProps<T>> }>;
+}
 /** The typed payload is closed over by defineFileRenderer, never erased to `any`. */
 export interface PreparedRenderer {
   Component: ComponentType<RendererViewProps>;
   dispose?: () => void;
 }
-export interface RendererRegistration {
+export interface RendererRegistration extends Partial<Omit<DocumentTypeFacts, 'id' | 'priority'>> {
   id: string;
   priority: number;
+  /** Whether the file is this renderer's: of a view's `types`, by the registry's extensions (`defineFileRenderer`). */
   matches: (file: FileMetadata) => boolean;
   fallback?: boolean;
   prepare: (context: PrepareContext) => Promise<PreparedRenderer>;

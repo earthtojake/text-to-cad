@@ -31,10 +31,17 @@ guide records what the types so far needed, and is no template for the next.
       one interface of what cad does of a type's files, whose every method has the answer of a type that
       is one file nothing is made of: write only what the type does otherwise (the files a page reads
       beside its own, `files`; who draws its picture, `pictured` and `picture`; what a page downloads it
-      as, `exports`), in an existing family's class where it behaves as that family does, else
+      as, `exports`; what a share of it holds beside its own file, `assets` and `closure`; the function,
+      the runner and the parser of an operation that is not its family's, `operation`, `runner` and
+      `parser`, and a verb's form that is its own, `usage`; this computer's apps that open its file,
+      `apps`), in an existing
+      family's class where it behaves as that family does, else
       in a module of its own, imported by the package's `__init__`.
       `tests/python/packages/cad/test_document_type_table.py` holds a row of what every type does: add
       the type's.
+- [ ] **Which backend keeps it**: a computer's own viewer keeps every type; add the type's id to the
+      `hosted` row of `cad.registry.KEPT` only once the hosted service draws it. Every list of what a
+      remote takes, and every refusal of what it does not, is read from that row.
 - [ ] **Regenerate what is made from the code**: `scripts/generated/regenerate.py` writes the JavaScript
       table of the types (`packages/core/src/lib/documentTypes.generated.js`) and the documentation site's
       copy of the registry and its references again (`--check` names what is stale).
@@ -57,17 +64,20 @@ guide records what the types so far needed, and is no template for the next.
       `erc`) is its integration's operation instead (`cad kicad drc`). A type whose every operation is one
       tool's work (a GSL model's, omega's `gsl`) has them as its own functions (`cad.gsl._check`: its
       `validate`, `export` and `snapshot`), each run in the command's process where that holds the
-      integration, else in its environment (`_OWN` in `cad/_cli/document_types.py`). A new operation name
+      integration, else in its environment (the type's `operation` and `runner` name them). A new operation name
       is a change to the closed set; a new verb must be code-free, frequently needed and meaningful across
       types (law 26).
-- [ ] **Its command line.** Each operation's runner is made in `cad/_cli/document_types.py`
-      (`OPERATIONS`): a check's options are generated from its function's signature, and one that needs
-      a parser of its own gets one there. Pin the verbs' commands of the type in
+- [ ] **Its command line.** Each kind of runner is made in `cad/_cli/document_types.py`, and the type's
+      `runner` and `parser` say which is each operation's (`OPERATIONS` reads them): a check's options
+      are generated from its function's signature, the default, and one that needs a parser of its own
+      gets one there, named by the type. Pin the verbs' commands of the type in
       `tests/python/packages/cad/cli/test_cli_commands.py`.
 - [ ] **The viewer.** A renderer for its view in `packages/ui/src/renderers/` (or an existing one's
       registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/renderers.ts`) and
-      designed as [Designing its viewer](#designing-its-viewer) says; its icon
-      (`packages/core/src/lib/renderCapabilities.js` reads the view).
+      designed as [Designing its viewer](#designing-its-viewer) says. The page's half of the type is its
+      view's facts (`renderers/<view>/view.js`, which its registration carries): the type's id in the
+      view's `types`, which takes its files by the registry's extensions, what its view offers
+      (`features`) and its icon in a list of files (`icon`).
 - [ ] **The receiver.** A new kind crosses the analytics wire: add it to `apps/api/src/events.mjs`
       in a new schema version; `tests/python/global/test_telemetry_vocabulary_sync.py` holds the two
       together.

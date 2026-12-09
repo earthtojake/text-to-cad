@@ -32,6 +32,11 @@ the handle the model's call returns (``@xbf`` declares a model, and every model 
 ``.xbf``). ``model``, the earlier id of that document, is an alias of ``xbf`` wherever a type is looked up by id
 (``ALIASES``: ``DOCUMENT_TYPES["model"]`` is ``DOCUMENT_TYPES["xbf"]``), and is listed nowhere.
 
+A **backend** is what keeps documents and answers a page for them (``BACKENDS``): ``local``, a computer's own viewer
+service, and ``hosted``, the service an account's documents are pushed to. Which types each keeps is one table
+(``KEPT``), read by one function (``keeps``): every list of what a remote takes and every line that refuses what it
+does not is made from it, and no type's entry says it.
+
 Kernel-free, the standard library alone: the server imports this module, and so does every page's
 build through the generated JavaScript. A producer's matcher reads a value's type names and modules,
 never importing the library the value comes from.
@@ -47,12 +52,12 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-__all__ = ["ALIASES", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INSTEAD", "INTEGRATIONS", "INTEGRATION_OPERATIONS",
-           "MODES", "OPERATIONS", "PLATFORMS", "PROCESS_KINDS", "VERBS", "VIEWS", "DocumentTypeEntry",
-           "Edit", "Integration", "Operation", "Probe", "Producer", "by_extension", "help_text", "integration_help",
-           "integrations_of",
-           "interference_check", "manufacturing_check", "no_longer", "operation_for", "platform_of", "producer_for",
-           "producers_for", "removed", "resolve", "type_of", "types_for"]
+__all__ = ["ALIASES", "BACKENDS", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INSTEAD", "INTEGRATIONS",
+           "INTEGRATION_OPERATIONS", "KEPT", "MODES", "OPERATIONS", "PLATFORMS", "PROCESS_KINDS", "VERBS", "VIEWS",
+           "DocumentTypeEntry", "Edit", "Integration", "Operation", "Probe", "Producer", "by_extension", "help_text",
+           "integration_help", "integrations_of",
+           "interference_check", "keeps", "manufacturing_check", "no_longer", "operation_for", "platform_of",
+           "producer_for", "producers_for", "removed", "resolve", "type_of", "types_for"]
 
 #: The operations, a closed set: what a document type does for a verb (``VERBS``) -- ``export``, ``snapshot`` and
 #: ``inspect`` each its verb's, and the others named for what they do -- each a type implements where it makes
@@ -349,10 +354,6 @@ _DOCUMENT_CONTENT = (*_STEP_CONTENT, "mechanism", "configuration sequences")
 
 # The implementations of the commands' side's one interface (``cad._documents.Type``), one a family of types that
 # behave alike, each by its name.
-_KERNEL_FILE = "cad._documents.kernel:Kernel"
-_MESH_FILE = "cad._documents.mesh:MeshFile"
-_ROBOT = "cad._documents.robot:Robot"
-_KICAD = "cad._documents.kicad:Kicad"
 
 _TYPES = (
     DocumentTypeEntry(
@@ -362,16 +363,17 @@ _TYPES = (
         (".xbf",), "application/octet-stream", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True,
         # ``xbf.read``: the reader of the .xbf a model is saved as.
-        reader=True, reader_integration=_KERNEL, held=True, implementation=_KERNEL_FILE, noun="a model"),
+        reader=True, reader_integration=_KERNEL, held=True, implementation="cad._documents.kernel:Model",
+        noun="a model"),
     DocumentTypeEntry(
         "step", "STEP", "an ISO 10303 (AP242) exchange file of exact geometry", (".step", ".stp"),
         "application/step", "document", _STEP_CONTENT,
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True, reader=True,
-        reader_integration=_KERNEL, implementation=_KERNEL_FILE, noun="a STEP"),
+        reader_integration=_KERNEL, implementation="cad._documents.kernel:Kernel", noun="a STEP"),
     DocumentTypeEntry(
         "stl", "STL", "a binary STL of one triangle mesh", (".stl",), "model/stl", "mesh", ("triangles",),
         (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL,
-        implementation=_MESH_FILE, noun="an STL"),
+        implementation="cad._documents.mesh:Stl", noun="an STL"),
     DocumentTypeEntry(
         "glb", "GLB", "a binary glTF scene of triangle meshes", (".glb",), "model/gltf-binary", "mesh",
         ("triangles", "assembly", "names", "colours", "materials", "animations"),
@@ -380,7 +382,8 @@ _TYPES = (
     DocumentTypeEntry(
         "threemf", "3MF", "a 3D Manufacturing Format package of triangle meshes", (".3mf",), "model/3mf", "mesh",
         ("triangles", "assembly", "names", "colours", "materials"),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf", implementation=_MESH_FILE, noun="a 3MF"),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf",
+        implementation="cad._documents.mesh:MeshFile", noun="a 3MF"),
     DocumentTypeEntry(
         "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
         ("2D geometry", "layers"),
@@ -391,13 +394,13 @@ _TYPES = (
         "urdf", "URDF", "a robot description (ROS's Unified Robot Description Format)", (".urdf",),
         "application/xml; charset=utf-8", "robot", ("links", "joints", "inertials", "mesh references"),
         (Operation("validate", "check it for conformance: structure, joints, inertials, mesh references"), _SNAPSHOT),
-        implementation=_ROBOT, noun="a URDF"),
+        implementation="cad._documents.robot:Urdf", noun="a URDF"),
     DocumentTypeEntry(
         "srdf", "SRDF", "a MoveIt semantic robot description, read against its URDF", (".srdf",),
         "application/xml; charset=utf-8", "robot",
         ("planning groups", "end effectors", "group states", "disabled collision pairs", "virtual joints"),
         (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT),
-        implementation=_ROBOT, noun="an SRDF"),
+        implementation="cad._documents.robot:Srdf", noun="an SRDF"),
     DocumentTypeEntry(
         "kicad_pcb", "KiCad PCB", "a KiCad printed circuit board, read with the .kicad_pro beside it", (".kicad_pcb",),
         "text/plain; charset=utf-8", "plot",
@@ -407,7 +410,7 @@ _TYPES = (
                              ".zip, --as naming which", "kicad"),),
         edit=Edit("kicad", "board", "the open board, through KiCad's IPC API (kicode's KiPy)",
                   ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules")),
-        implementation=_KICAD, noun="a KiCad board"),
+        implementation="cad._documents.kicad:Board", noun="a KiCad board"),
     DocumentTypeEntry(
         "kicad_sch", "KiCad schematic", "a KiCad schematic, read with every sheet of its project's hierarchy",
         (".kicad_sch",), "text/plain; charset=utf-8", "plot",
@@ -417,7 +420,7 @@ _TYPES = (
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",
                   ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets")),
-        implementation=_KICAD, noun="a KiCad schematic"),
+        implementation="cad._documents.kicad:Schematic", noun="a KiCad schematic"),
     # An implicit model: a field, negative inside, which the page draws by marching it and which is meshed only
     # when a file of triangles is wanted. Authored as text, compiled, queried and meshed by the omega integration's
     # gsl (``cad.omega``).
@@ -468,6 +471,30 @@ class _Types(Mapping):
 
 #: Every document type, by id, in the table's order (an alias looked up as its type: ``ALIASES``).
 DOCUMENT_TYPES: Mapping[str, DocumentTypeEntry] = _Types(_TYPES)
+
+#: The backends: what keeps documents and answers a page for them. ``local`` is a computer's own viewer service,
+#: ``hosted`` the service an account's documents are pushed to.
+BACKENDS = ("local", "hosted")
+
+#: The document types each backend keeps, by their ids: the one place that says it. A computer's own keeps a file of
+#: every type; the hosted service keeps the six a page draws from the file alone and its reader, and a robot
+#: description, a KiCad file and a GSL model stay on the computer. Every list of what a remote takes, and every line
+#: that refuses what it does not, is read from this (``keeps``).
+KEPT: Mapping[str, tuple[str, ...]] = MappingProxyType({
+    "local": tuple(entry.id for entry in _TYPES),
+    "hosted": ("xbf", "step", "stl", "threemf", "glb", "dxf"),
+})
+if set(KEPT) != set(BACKENDS) or any(kept not in DOCUMENT_TYPES for row in KEPT.values() for kept in row):
+    raise RuntimeError("KEPT names each backend, and document types alone")
+
+
+def keeps(backend: str, document_type: str) -> bool:
+    """Whether ``backend`` (``BACKENDS``) keeps documents of ``document_type`` (its id, or an alias of it): ``KEPT``,
+    read. A ``ValueError`` for what is no backend; False for what is no type."""
+    if backend not in KEPT:
+        raise ValueError(f"{backend!r} is no backend: one of {', '.join(BACKENDS)}")
+    return resolve(document_type) in KEPT[backend]
+
 
 #: Every integration, by name.
 INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
@@ -777,6 +804,7 @@ def as_data() -> dict[str, Any]:
             for entry in _TYPES
         ],
         "aliases": dict(ALIASES),
+        "kept": {backend: list(kept) for backend, kept in KEPT.items()},
     }
 
 
@@ -808,6 +836,7 @@ def as_docs() -> dict[str, Any]:
             for entry in _TYPES
         ],
         "aliases": dict(ALIASES),
+        "kept": {backend: list(kept) for backend, kept in KEPT.items()},
         "integrations": [
             {"name": entry.name, "summary": entry.summary, "extra": entry.extra, "process": entry.process,
              "operations": operations(entry), "files": list(entry.files), "modules": list(entry.modules),

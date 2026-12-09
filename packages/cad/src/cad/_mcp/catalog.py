@@ -49,6 +49,9 @@ import json
 import sys
 from typing import Any
 
+from cad._documents import Table, local_options
+from cad.registry import DOCUMENT_TYPES, KEPT
+
 __all__ = ["HOSTED_FORMATS", "IMAGES", "LOCAL_ONLY", "Refused", "SERVERS", "VERBS", "as_json", "catalog",
            "command_line", "listed", "tool"]
 
@@ -61,8 +64,8 @@ VERBS = ("build", "inspect", "snapshot", "export", "dfm", "list", "delete", "pus
 #: list`` reads the home of the computer's viewer and ``cad delete`` forgets a file or a project of it, and ``cad
 #: push`` and ``cad clone`` move a document between the computer and the account.
 LOCAL_ONLY = frozenset({"build", "list", "delete", "push", "clone"})
-#: The kinds a hosted export writes: the document kinds an account keeps, of ``--as``'s.
-HOSTED_FORMATS = ("step", "glb", "stl", "3mf", "dxf", "xbf")
+#: The kinds a hosted export writes: the document kinds an account keeps (``cad.registry.KEPT``), of ``--as``'s.
+HOSTED_FORMATS = tuple(DOCUMENT_TYPES[kept].wire for kept in KEPT["hosted"])
 #: The pictures a tool's result carries as image content beside its JSON (see the module): ``cad_snapshot``'s, each a
 #: PNG, at most 8 of them and each at most 3 MiB.
 IMAGES = {"mimeType": "image/png", "maxCount": 8, "maxBytes": 3 * 2**20}
@@ -77,14 +80,13 @@ _POSITIONALS = {"document": "source", "source": "source", "target": "source", "f
 # The positionals a tool requires that its command defaults: ``cad clone``'s FOLDER is ``./<name>`` in a shell's own
 # folder, and a call has none.
 _REQUIRED = frozenset({("clone", "dst")})
-# The options a tool offers locally alone: each names a path of the computer that runs it, or a KiCad file's kind; and
-# a GSL model's own (its values, its mesh's depth, an STL of it, and an export's check), which stays on the computer
-# (``cad._share.sharing.KINDS``: the account keeps none). The remote takes none of them (``cad._cli.remote``).
-_GSL = frozenset({"--define", "--depth"})
-_LOCAL_ONLY = {"inspect": frozenset({"--packages", "--urdf", "--strict", "--mesh", *_GSL}),
-               "snapshot": frozenset({"--out", *_GSL}), "export": frozenset({"--as", "--strict", "--verbose", *_GSL}),
-               "dfm": frozenset({"--printer"}), "build": frozenset(), "list": frozenset(), "delete": frozenset(),
-               "push": frozenset(), "clone": frozenset()}
+# The options a tool offers locally alone: where a verb writes on the computer that runs it, or a KiCad file's kind
+# (``_HERE``); and each option the hosted server takes none of, read from the document types
+# (``cad._documents.local_options``): one that names a path of the computer's or a check only a run there makes, and
+# one that only types the account keeps none of take (a GSL model's own, ``cad.registry.KEPT``). The remote takes none
+# of them (``cad._cli.remote``). Made when a verb's row is first read, never by importing this module.
+_HERE = {"snapshot": frozenset({"--out"}), "export": frozenset({"--as"})}
+_LOCAL_ONLY = Table(VERBS, lambda verb: frozenset({*_HERE.get(verb, ()), *local_options(verb, "hosted")}))
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
 _LOCAL_SCRIPT = "The script by its absolute path, then ::MODEL (/work/bracket.py::bracket)."

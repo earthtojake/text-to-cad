@@ -26,7 +26,7 @@ import {
   Table
 } from "lucide-react";
 import { createElement } from "react";
-import { RENDER_FORMAT, fileExtensionFromPath, renderFormatFromPath } from "@cad/core/lib/fileFormats.js";
+import { documentTypeId, fileExtensionFromPath } from "@cad/core/lib/fileFormats.js";
 
 import EntryIcon from "./EntryIcon.jsx";
 
@@ -132,9 +132,8 @@ export function fileIconFor(filePath) {
  *   line for a dense list.
  */
 export function FileIcon({ path, className, strokeWidth = 1.75 }) {
-  // A model's file (`.xbf`) is the engine's, never opened by its extension's renderer, but it
-  // is a CAD file all the same: a solid in a file, as a STEP is.
-  const renderFormat = renderFormatFromPath(path) || (fileExtensionFromPath(path) === ".xbf" ? RENDER_FORMAT.XBF : "");
+  // The document type the file's extension names (a model's `.xbf` among them: a solid in a file, as a STEP is).
+  const renderFormat = documentTypeId(fileExtensionFromPath(path));
   if (renderFormat) {
     // A file the viewer renders: its own per-format glyph, from the one
     // table every surface that lists files already reads.

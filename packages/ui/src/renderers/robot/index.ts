@@ -3,6 +3,7 @@ import { defineFileRenderer } from '../../file-viewer/registry.js';
 import type { FileRendererProps } from '../../file-viewer/types.js';
 import type { LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
 import { createCadPreferences, prepareWorkspaceEntry } from '../workspace/index.js';
+import { robotView } from './view.js';
 import type { CadPreferenceSource, PreparedWorkspaceEntry, ViewerCommandSource, WorkspaceClientOption } from '../workspace/index.js';
 
 export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
@@ -29,16 +30,13 @@ export interface PreparedRobotDocument extends PreparedWorkspaceEntry {
   services: Omit<RobotRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** The robot descriptions: links joined by joints. An SRDF is shown on the URDF it is about. */
-export const ROBOT_FILE = /\.(?:urdf|srdf)$/i;
 
 /** A `.urdf` or `.srdf` is shown as its kinematic tree. Registers without loading three.js, a viewport or a backend connection. */
 export function createRobotRenderer({ client, ...options }: RobotRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedRobotDocument>({
-    id: 'robot',
-    priority: 100,
-    matches: (file) => ROBOT_FILE.test(file.path) || ROBOT_FILE.test(file.name),
+    // The types it draws, its priority, its features and its icon: the view's own facts (`view.js`).
+    ...robotView,
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MousePointer2, SlidersHorizontal } from "lucide-react";
-import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { FIELD_DETAIL_DEFAULT, FIELD_DETAILS } from "@cad/core/lib/render/fieldScene.js";
 import { useI18n } from "@cad/ui/i18n";
 import { useViewerHost } from "../../host/context.js";
@@ -28,11 +27,12 @@ import { FieldDeviceWatch, fieldDeviceAlert, webGlContextUnavailable } from "./F
 import { useFieldClock } from "./useFieldClock.js";
 import { useFieldParameters } from "./useFieldParameters.js";
 import { useFieldScene } from "./useFieldScene.js";
+import { fieldView } from "./view.js";
 
 const SELECT_ICON = <MousePointer2 className="size-3" strokeWidth={2} aria-hidden="true" />;
 const NO_REFERENCES = Object.freeze([]);
-// A field is always shaded; its march supports Clip (`viewFeaturesForKind`).
-const FEATURES = viewFeaturesForKind("gsl");
+// A field is always shaded; its march supports Clip: its view's own features (`view.js`).
+const FEATURES = fieldView.features();
 // What a kept Detail is written against: its words (`FIELD_DETAILS`).
 const DETAIL_SIGNATURE = "full,balanced,fast";
 

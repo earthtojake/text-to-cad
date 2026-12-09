@@ -3,6 +3,7 @@ import { defineFileRenderer } from '../../file-viewer/registry.js';
 import type { FileRendererProps } from '../../file-viewer/types.js';
 import type { LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
 import { createCadPreferences, prepareWorkspaceEntry } from '../workspace/index.js';
+import { dxfView } from './view.js';
 import type { CadPreferenceSource, PreparedWorkspaceEntry, ViewerCommandSource, WorkspaceClientOption } from '../workspace/index.js';
 
 export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
@@ -27,8 +28,6 @@ export interface PreparedDxfDocument extends PreparedWorkspaceEntry {
   services: Omit<DxfRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** The 2D drawing format. A DXF is never artifact-managed: the page draws the file as it is. */
-export const DXF_FILE = /\.dxf$/i;
 
 /**
  * A `.dxf` is a 2D render: its backend flattens the file's bytes into its drawing
@@ -48,9 +47,8 @@ export const DXF_FILE = /\.dxf$/i;
 export function createDxfRenderer({ client, ...options }: DxfRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedDxfDocument>({
-    id: 'dxf',
-    priority: 100,
-    matches: (file) => DXF_FILE.test(file.path) || DXF_FILE.test(file.name),
+    // The types it draws, its priority, its features and its icon: the view's own facts (`view.js`).
+    ...dxfView,
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

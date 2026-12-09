@@ -1,7 +1,6 @@
 import { DEFAULT_PART_COLOR_SETTINGS, normalizeExplodedViewSettings, validateDisplaySettings } from "./displaySettings.js";
 import { DEFAULT_STEP_CLIP_SETTINGS, normalizeStepClipSettings } from "../lib/viewer/clipPlane.js";
 import { AXIS_COLORS, GRID_COLORS } from "../lib/viewportTheme.js";
-import { documentKind } from "../lib/fileFormats.js";
 
 /** @typedef {"solid" | "shaded" | "parts" | "xray" | "hidden-line" | "wireframe"} ViewMode */
 /** @typedef {ViewMode | "render"} ViewLook */
@@ -279,29 +278,64 @@ export const XBF_VIEW_FEATURES = ALL_VIEW_FEATURES;
 /** A cadgen engine document of one part: what a STEP part file offers (no Parts, no Explode). @type {ViewFeatures} */
 export const XBF_PART_VIEW_FEATURES = STEP_PART_VIEW_FEATURES;
 
+// What each view offers, for the viewer and a snapshot alike: a function of the scene it draws, which each
+// renderer names as its own (`packages/ui/src/renderers/<view>/view.ts`: its `features`) and a snapshot reads by the
+// view the registry gives a file's type (`viewFeaturesOf`). No rule here asks what a file is.
+
 /**
- * What a file of `kind` offers, for the viewer and a snapshot alike: an engine document (`xbf`: an
- * `.xbf`, or a STEP, which opens as one) everything when it has several parts and no Parts or
- * Explode when it has one; any other 3D file (STL, 3MF, GLB, a robot) has no CAD edges, so Solid,
- * and Parts where it has several parts, objects or links (`parts`); Clip cuts whatever it draws
- * (`lib/viewer/sceneClip.js`), and a GLB of several parts explodes (`explodeParts`,
- * `sceneExplode.js`). A drawing (DXF) no more than an edgeless view: nothing in it to cut. A field
- * (GSL) has one look, so no Style, and Clip, its cut capped by its own march.
- * @param {string} kind  The file's render kind (`xbf` for a model's document and a STEP; `model`, its earlier word, too), without a dot.
+ * An engine document (an `.xbf`, and a STEP, which opens as one): everything when it has several parts, and no
+ * Parts or Explode when it has one.
+ * @param {{ parts?: number }} [scene]
+ * @returns {ViewFeatures}
+ */
+export function documentViewFeatures({ parts = 0 } = {}) {
+  return parts > 1 ? XBF_VIEW_FEATURES : XBF_PART_VIEW_FEATURES;
+}
+
+/**
+ * Any other 3D file (an STL, a 3MF, a GLB, a robot): no CAD edges, so Solid, and Parts where it has several parts,
+ * objects or links (`parts`); Clip cuts whatever it draws (`lib/viewer/sceneClip.js`), and a scene whose parts move
+ * apart explodes (`explodeParts`, which a GLB of several parts says: `sceneExplode.js`).
  * @param {{ parts?: number, explodeParts?: number }} [scene]
  * @returns {ViewFeatures}
  */
-export function viewFeaturesForKind(kind, { parts = 0, explodeParts = 0 } = {}) {
-  const normalized = String(kind || "").trim().toLowerCase();
-  if (normalized === "dxf") return EDGELESS_VIEW_FEATURES;
-  // A field is drawn by marching it: one look, and Clip, which the march caps where it cuts the solid.
-  if (normalized === "gsl") return FIELD_VIEW_FEATURES;
-  // A model's document, the engine's: an assembly everything, a part no Parts or Explode.
-  if (documentKind(normalized) === "xbf") return parts > 1 ? XBF_VIEW_FEATURES : XBF_PART_VIEW_FEATURES;
+export function meshViewFeatures({ parts = 0, explodeParts = 0 } = {}) {
   return {
     modes: parts > 1 ? ["solid", "parts"] : ["solid"],
-    settings: normalized === "glb" && explodeParts > 1 ? ["clip", "exploded"] : ["clip"]
+    settings: explodeParts > 1 ? ["clip", "exploded"] : ["clip"]
   };
+}
+
+/** A flat view (a drawing, a board, a schematic): no more than an edgeless view, with nothing in it to cut. @returns {ViewFeatures} */
+export function flatViewFeatures() {
+  return EDGELESS_VIEW_FEATURES;
+}
+
+/** A field, drawn by marching it: one look, so no Style, and Clip, which the march caps where it cuts the solid. @returns {ViewFeatures} */
+export function fieldViewFeatures() {
+  return FIELD_VIEW_FEATURES;
+}
+
+const FEATURES_OF_VIEW = Object.freeze({
+  document: documentViewFeatures,
+  mesh: meshViewFeatures,
+  robot: meshViewFeatures,
+  drawing: flatViewFeatures,
+  plot: flatViewFeatures,
+  field: fieldViewFeatures
+});
+
+/**
+ * What a file whose type the registry gives `view` offers (`cad.registry`: `document`, `mesh`, `drawing`, `robot`,
+ * `plot`, `field`; `lib/fileFormats.js`'s `documentTypeView` reads a kind's): what a snapshot job reads its
+ * features by. A file of no type is a 3D file with nothing to explode.
+ * @param {string} view
+ * @param {{ parts?: number, explodeParts?: number }} [scene]
+ * @returns {ViewFeatures}
+ */
+export function viewFeaturesOf(view, scene = {}) {
+  const features = FEATURES_OF_VIEW[view];
+  return features ? features(scene) : meshViewFeatures({ parts: scene.parts });
 }
 
 /**

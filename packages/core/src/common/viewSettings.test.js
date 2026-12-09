@@ -6,10 +6,12 @@ import { resolveCadEdgeSettings } from "./cadInk.js";
 import { resolveViewSceneSettings } from "./sceneSettings.js";
 import { renderJobContext } from "./renderMeshScene.js";
 import { DEFAULT_PART_COLOR_SETTINGS } from "./displaySettings.js";
+import { documentTypeView } from "../lib/fileFormats.js";
 import {
-  ALL_VIEW_FEATURES, EDGELESS_VIEW_FEATURES, RENDER_FLOOR_PLACEMENT, STEP_PART_VIEW_FEATURES, VIEW_MODE_VALUES, normalizePreviewSettings,
+  ALL_VIEW_FEATURES, EDGELESS_VIEW_FEATURES, RENDER_FLOOR_PLACEMENT, STEP_PART_VIEW_FEATURES, VIEW_MODE_VALUES, documentViewFeatures,
+  fieldViewFeatures, flatViewFeatures, meshViewFeatures, normalizePreviewSettings,
   normalizeViewSettings, previewSettingsChanged, readPreviewSettings, readViewSettings, resolveViewSettings, scenePartCount,
-  viewFeaturesForKind, viewGridDefaults
+  viewFeaturesOf, viewGridDefaults
 } from "./viewSettings.js";
 
 const PREVIEW = { preview: true };
@@ -183,25 +185,35 @@ test("a file that is not a CAD model has no edges, explode or section, and shows
 });
 
 test("what each kind of file offers: an engine document every mode, any other 3D file Solid, and Parts where it has several parts", () => {
-  assert.equal(viewFeaturesForKind("xbf", { parts: 2 }), ALL_VIEW_FEATURES);
-  assert.equal(viewFeaturesForKind("xbf", { parts: 1 }), STEP_PART_VIEW_FEATURES, "a part file has no Parts and no Explode");
-  // `model`, the kind an earlier server said for a model it held, is the xbf's.
-  assert.equal(viewFeaturesForKind("model", { parts: 2 }), ALL_VIEW_FEATURES);
+  assert.equal(documentViewFeatures({ parts: 2 }), ALL_VIEW_FEATURES);
+  assert.equal(documentViewFeatures({ parts: 1 }), STEP_PART_VIEW_FEATURES, "a part file has no Parts and no Explode");
   assert.deepEqual(STEP_PART_VIEW_FEATURES, { modes: ["solid", "shaded", "xray", "hidden-line", "wireframe"], settings: ["edges", "clip"] });
-  assert.deepEqual(viewFeaturesForKind("stl", { parts: 1 }), { modes: ["solid"], settings: ["clip"] });
-  assert.deepEqual(viewFeaturesForKind("3mf", { parts: 3 }), { modes: ["solid", "parts"], settings: ["clip"] });
-  assert.deepEqual(viewFeaturesForKind("urdf", { parts: 4 }), { modes: ["solid", "parts"], settings: ["clip"] });
-  assert.deepEqual(viewFeaturesForKind("glb", { parts: 5, explodeParts: 2 }), { modes: ["solid", "parts"], settings: ["clip", "exploded"] });
-  assert.deepEqual(viewFeaturesForKind("glb", { parts: 5, explodeParts: 1 }).settings, ["clip"]);
-  assert.equal(viewFeaturesForKind("dxf"), EDGELESS_VIEW_FEATURES);
+  assert.deepEqual(meshViewFeatures({ parts: 1 }), { modes: ["solid"], settings: ["clip"] });
+  assert.deepEqual(meshViewFeatures({ parts: 3 }), { modes: ["solid", "parts"], settings: ["clip"] });
+  assert.deepEqual(meshViewFeatures({ parts: 5, explodeParts: 2 }), { modes: ["solid", "parts"], settings: ["clip", "exploded"] });
+  assert.deepEqual(meshViewFeatures({ parts: 5, explodeParts: 1 }).settings, ["clip"]);
+  assert.equal(flatViewFeatures(), EDGELESS_VIEW_FEATURES);
+  // A snapshot reads the same rules by the view the registry gives a file's type: every type's kind names one.
+  const viewed = (kind, scene) => viewFeaturesOf(documentTypeView(kind), scene);
+  assert.equal(viewed("xbf", { parts: 2 }), ALL_VIEW_FEATURES);
+  assert.equal(viewed("step", { parts: 1 }), STEP_PART_VIEW_FEATURES);
+  // `model`, the kind an earlier server said for a model it held, is the xbf's.
+  assert.equal(viewed("model", { parts: 2 }), ALL_VIEW_FEATURES);
+  assert.deepEqual(viewed("stl", { parts: 1 }), { modes: ["solid"], settings: ["clip"] });
+  assert.deepEqual(viewed("3mf", { parts: 3 }), { modes: ["solid", "parts"], settings: ["clip"] });
+  assert.deepEqual(viewed("urdf", { parts: 4 }), { modes: ["solid", "parts"], settings: ["clip"] });
+  assert.deepEqual(viewed("glb", { parts: 5, explodeParts: 2 }), { modes: ["solid", "parts"], settings: ["clip", "exploded"] });
+  for (const kind of ["dxf", "kicad_pcb", "kicad_sch"]) assert.equal(viewed(kind), EDGELESS_VIEW_FEATURES, kind);
+  // A file of no type is a 3D file with nothing to explode.
+  assert.deepEqual(viewed("", { parts: 2, explodeParts: 2 }), { modes: ["solid", "parts"], settings: ["clip"] });
   assert.deepEqual([scenePartCount({ meshCount: 3 }), scenePartCount({ partCount: 2 }), scenePartCount(null)], [3, 2, 0]);
   // A mesh's Parts colours its parts, with no edges to draw.
-  const parts = resolveViewSettings({ mode: "parts" }, { features: viewFeaturesForKind("3mf", { parts: 3 }) });
+  const parts = resolveViewSettings({ mode: "parts" }, { features: meshViewFeatures({ parts: 3 }) });
   assert.deepEqual([parts.mode, parts.surfaces.colorMode, parts.edges.enabled], ["parts", "by-part", false]);
-  assert.equal(resolveViewSettings({ mode: "parts" }, { features: viewFeaturesForKind("stl", { parts: 1 }) }).mode, "solid");
+  assert.equal(resolveViewSettings({ mode: "parts" }, { features: meshViewFeatures({ parts: 1 }) }).mode, "solid");
   // A field: one look, no Style to choose, whatever its bodies; a mode saved in another file's view is Solid, with no edges.
-  assert.deepEqual(viewFeaturesForKind("gsl", { parts: 2 }), { modes: [], settings: ["clip"] });
-  const field = resolveViewSettings({ mode: "xray" }, { features: viewFeaturesForKind("gsl") });
+  assert.deepEqual([fieldViewFeatures({ parts: 2 }), viewed("gsl")], [{ modes: [], settings: ["clip"] }, { modes: [], settings: ["clip"] }]);
+  const field = resolveViewSettings({ mode: "xray" }, { features: fieldViewFeatures() });
   assert.deepEqual([field.mode, field.edges.enabled, field.surfaces.opacity], ["solid", false, 1]);
 });
 

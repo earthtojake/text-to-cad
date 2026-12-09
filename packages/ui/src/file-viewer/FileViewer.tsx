@@ -4,6 +4,7 @@ import type { ErrorInfo, ReactNode, RefObject } from "react";
 import { Button } from "../primitives/button.jsx";
 import LoadingStep from "../loading/LoadingStep.jsx";
 import { EmptyState, ViewerNavbar } from "./navigation/index.js";
+import { TypeIconsContext, typeIconsOf } from "./navigation/typeIcons.js";
 import type { EntryAction } from "./navigation/index.js";
 import { ProjectKeysContext, projectNeighbours } from "./projectKeys.js";
 import { useControlUsage } from "../usage/controls.js";
@@ -43,6 +44,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const onOpenFile = host.navigation.openFile;
   const appearance = host.environment;
   const { loaded, key, path, reload } = useFileDocument(file, source, renderers);
+  // What a list of files under this viewer draws for a file of each type: its views' own icons.
+  const typeIcons = useMemo(() => typeIconsOf(renderers), [renderers]);
   const currentKey = useRef(key);
   currentKey.current = key;
   // The host's home is on screen: no file, and a home to show.
@@ -355,7 +358,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // centred over what is under the navbar, as a view's card is over the view: one card at a time, so it waits while a
   // file's own card is up or the file would not open (its page says why).
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
-  return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
+  return <I18nProvider locale={locale}><TypeIconsContext.Provider value={typeIcons}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
       ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} mark={host.mark} history={history} file={navigationPath ?? path} name={shown?.file.name || arrivingName || name} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
@@ -366,5 +369,5 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}
       {overlay}
     </div>
-  </div></PanelPeekContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></I18nProvider>;
+  </div></PanelPeekContext.Provider></NavbarViewSlotContext.Provider></NavbarSlotsContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></ViewerMobileContext.Provider></TypeIconsContext.Provider></I18nProvider>;
 }

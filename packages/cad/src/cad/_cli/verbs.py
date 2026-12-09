@@ -11,11 +11,12 @@ computer's viewer is the file it shows (``engine_verbs.linked``); a document's l
 on the remote, where ``inspect``, ``snapshot``, ``export`` and ``dfm`` then run (``cad._cli.remote``), each
 answering here as it does of a file, and ``cad fea``, which solves on this computer, refuses one. A file whose type
 lacks the verb is refused in one line naming the types that have it, before anything runs (``wrong_type``, exit 2); each type's
-options are its own, and its runner (``cad._cli.document_types.OPERATIONS``) parses them with the verb's name
-as its program's.
+options are its own, and its runner (its type's to say, ``cad._documents.Type.runner``) parses them with the verb's
+name as its program's.
 
-``cad <verb> --help`` says every type's options (``build_parser``, the reference's too); ``cad <verb> FILE --help``
-the file's type's alone, an ``inspect`` of a B-rep with each mode's options (``_type_help``).
+``cad <verb> --help`` says every type's options (``build_parser``, the reference's too) under the verb's forms and
+each type's own (``USAGES``); ``cad <verb> FILE --help`` the file's type's alone, an ``inspect`` of a B-rep with each
+mode's options (``_type_help``).
 """
 
 from __future__ import annotations
@@ -24,8 +25,10 @@ import argparse
 import copy
 import os
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from pathlib import Path
+
+from cad._documents import Table
 
 __all__ = ["SUMMARIES", "USAGES", "VERBS", "build_parser", "dispatch", "resolve"]
 
@@ -45,24 +48,29 @@ SUMMARIES = {
     "fea": "a linear static stress study of a part or a bonded assembly: its setup, or with --study and --out the solve",
 }
 
-#: Each verb's forms, a line each, as its usage says them.
-USAGES = {
-    "export": ("cad export SRC DST [--as KIND] [--tolerance MM] [--angle DEG] [--zero STATE] [--json]",
-               "cad export MODEL.gsl OUT.glb|.stl|.3mf [--define NAME=NUMBER]... [--depth N] [--strict] [--json]"),
-    "inspect": ("cad inspect FILE [REF] [--query Q] [--json]",
-                "cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]",
-                "cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]",
-                "cad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]",
-                "cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]",
-                "cad inspect PLATE.dxf [--strict] [--json]",
-                "cad inspect MODEL.gsl [--mesh STL] [--define NAME=NUMBER]... [--depth N] [--strict] [--json]"),
-    "snapshot": ("cad snapshot SRC OUT.png [options]", "cad snapshot --job PACKET [SRC] [--out DIR] [options]",
-                 "cad snapshot MODEL.gsl OUT.png [--define NAME=NUMBER]... [--depth N] [options]"),
+# Each verb's own forms, which every type that has the verb takes.
+_FORMS = {
+    "export": ("cad export SRC DST [--as KIND] [--tolerance MM] [--angle DEG] [--zero STATE] [--json]",),
+    "inspect": ("cad inspect FILE [REF] [--query Q] [--json]",),
+    "snapshot": ("cad snapshot SRC OUT.png [options]", "cad snapshot --job PACKET [SRC] [--out DIR] [options]"),
     "dfm": ("cad dfm FILE [--process cnc|sheet|molding|printing] [the process's options] [--material M] [--strict] "
             "[--json]",),
     "fea": ("cad fea FILE [--occurrence PART] [--json]",
             "cad fea FILE --study STUDY --out DIR [--deck] [--verbose] [--json]"),
 }
+
+
+def _forms(verb: str) -> tuple[str, ...]:
+    from cad._documents import of
+    from cad.registry import DOCUMENT_TYPES
+
+    return tuple(dict.fromkeys((*_FORMS[verb], *(form for entry in DOCUMENT_TYPES.values()
+                                                  for form in of(entry.id).usage(verb)))))
+
+
+#: Each verb's forms, a line each, as its usage says them: its own, then each type's own in the table's order
+#: (``cad._documents.Type.usage``), read when first asked.
+USAGES: Mapping[str, tuple[str, ...]] = Table(VERBS, _forms)
 
 # The modes of ``cad inspect`` and their flags (``cad.registry.MODES``).
 _MODES = {"--interference": "interference", "--ranges": "ranges"}
@@ -102,15 +110,13 @@ def _source_said(verb: str) -> str:
 def _export_said(action: argparse.Action) -> argparse.Action:
     """``cad export``'s DST and ``--as`` as its help says them with no file named (``build_parser``): every type's
     destinations and kinds, not a model's alone (the first type's); else the action as it is."""
-    from cad._internal.verbs import MODEL_KINDS
-    from cad.kicad._export import EXPORTS as BOARD
-    from cad.kicad._schematic import EXPORTS as SCHEMATIC
-
     if action.dest not in ("destinations", "as_"):
         return action
     action = copy.copy(action)
     if action.dest == "as_":
-        action.choices = tuple(dict.fromkeys((*MODEL_KINDS, *BOARD, *SCHEMATIC)))
+        named = (taken for parser in _parsers("export") for taken in parser._actions)  # noqa: SLF001 - no public view
+        action.choices = tuple(dict.fromkeys(kind for taken in named if taken.dest == "as_"
+                                             for kind in taken.choices or ()))
         action.help = ("the kind written, where DST cannot say it: a board's gerbers, drill, odb or pdf into a folder "
                        "or a .zip, its pos or bom into a .csv; given where DST says it, the two must agree")
     else:
@@ -213,7 +219,7 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     from cad.registry import operation_for, removed
     from cad._cli.errors import Failure
     from cad._cli.engine_verbs import linked
-
+    from cad._documents import of
     from cad._internal.verbs import article
 
     mode = _mode(verb, argv)
@@ -223,10 +229,9 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     document_type = _type_of(verb, str(linked(source, command=f"cad {verb}")))
     operation = operation_for(verb, document_type, mode)
     if operation is None:
-        if verb == "dfm" and document_type in ("kicad_pcb", "kicad_sch"):
-            check = "drc" if document_type == "kicad_pcb" else "erc"
-            raise Failure(f"{source} is {article(document_type)}: cad dfm checks that a part can be made; KiCad's own "
-                          f"check of it is cad kicad {check}", "wrong_type")
+        other = of(document_type).lacks(verb)
+        if other is not None:  # another command does its like for the type, which says so
+            raise Failure(f"{source} is {article(document_type)}: {other}", "wrong_type")
         gone = None if mode else removed(verb, document_type, source, f"cad {verb}")
         if gone is not None:  # a verb that drew or read a KiCad file until 0.12: what does it now (``INSTEAD``)
             raise Failure(gone, "wrong_type")
@@ -239,15 +244,15 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
 # --- each type's runner and parser for a verb -----------------------------------------------------------------
 
 def _runner(verb: str, document_type: str, operation: str) -> Callable[[list[str], str], int]:
-    from cad._cli.document_types import OPERATIONS
+    from cad._documents import of
 
-    return OPERATIONS[(document_type, operation)]
+    return of(document_type).runner(operation)
 
 
 def _type_parser(verb: str, document_type: str, operation: str, prog: str) -> argparse.ArgumentParser:
-    from cad._cli.document_types import build_parser as type_parser
+    from cad._documents import of
 
-    return type_parser(document_type, operation, prog)
+    return of(document_type).parser(operation, prog)
 
 
 def _type_help(verb: str, document_type: str, operation: str, prog: str) -> argparse.ArgumentParser | None:

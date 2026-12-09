@@ -105,7 +105,7 @@ has no fill and all edges, both lighter on a dark backdrop. With `preview: true`
 resolves Render whatever the mode: perspective, no edges, no grid and the photographic
 studio, from `previewSettings`. The modes use the shared camera, orthographic by default.
 The grid is the same measuring grid in every mode (`viewGridDefaults`). The view's
-capabilities are explicit injected lists (`viewFeaturesForKind`): an engine document (a STEP,
+capabilities are explicit injected lists (`viewFeaturesOf`, by the view the registry gives the file's type): an engine document (a STEP,
 an `.xbf`) every mode (one part: no Parts, no Explode), a drawing Solid alone, any other 3D
 file Solid, and Parts where it has several parts (`scenePartCount`); a saved mode
 a view does not offer resolves as Solid without rewriting storage. Surface opacity
@@ -513,9 +513,10 @@ snapshot-owned output policy: display, camera, quality, scene scale, outputs, th
 the view offers, and warnings. Studio scene quality is Preview's final when the job asks
 for `preview`; `quality` is the scene preset's render scale and shadow and environment
 sizes, and the job's `output.renderScale` overrides the first. A family scene passes
-`{ bounds, partCount, explodeParts }` for `meshData`; its job's kind resolves the view
-features (`viewFeaturesForKind`): an engine document has edges and every mode, any other
-family none, Parts only with several parts, and Explode only for a GLB of several.
+`{ bounds, partCount, explodeParts }` for `meshData`; the view the registry gives its job's kind resolves
+the view features (`viewFeaturesOf`, the rules the viewer's renderers name as their own): an engine document
+has edges and every mode, any other family none, Parts only with several parts, and Explode only for a scene
+whose parts move apart (a GLB of several).
 
 Snapshot `renderModel(THREE, model, { job, context })` holds a family scene wrapped by
 `headlessSceneModel` and returns a headless viewport:

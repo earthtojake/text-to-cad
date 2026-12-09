@@ -28,7 +28,9 @@ the command runs in. A document's link is no file of this computer's and is refu
 on the remote**). A model's script is
 refused in one line naming the `cad build SCRIPT.py::MODEL` that writes its `.xbf` (`wrong_type`, exit 2); so are a
 folder, a file of no kind the remote keeps, and a robot description, a KiCad file or a GSL model, which stay on this
-computer (`wrong_type`). The remote keeps a model's `.xbf`, a STEP, an STL, a 3MF, a GLB and a DXF (`sharing.KINDS`).
+computer (`wrong_type`), each called by its type's noun (`a URDF`, `a KiCad board`). The remote keeps a model's
+`.xbf`, a STEP, an STL, a 3MF, a GLB and a DXF: the hosted backend's row of the registry's one table of which backend
+keeps which type (`cad.registry.KEPT`, `keeps`), which every list and every refusal here is read from.
 
 Its name in the account is its path under its project (the folder its source is judged in for a model, **A model's
 source**; the files' root for any other file, **A share's files**) after the project folder's own name
@@ -79,9 +81,9 @@ before anything is uploaded (**A model's source**).
 
 ## A share's files
 
-What a push holds among its files, and so a shared document, is one closed list by document kind
-(`sharing.ASSETS`): the file itself and the assets its own viewing reads, each by its suffix (a KiCad library table
-by its name). A file of any
+What a push holds among its files, and so a shared document, is one closed list by document kind, its type's own
+(`cad._documents`: `Type.assets`, judged by `Type.asset`; gathered by `Type.closure`): the file itself and the
+assets its own viewing reads, each by its suffix (a KiCad library table by its name). A file of any
 other kind is left out of its files, and said (`Left out, not a design file of it`), whatever names it -- a project's
 folder, a reference inside a file -- and the command refuses a push whose files would hold one before anything is
 sent (`sharing.forbidden`). The only code a push holds is a model's source (**A model's source**), which its page

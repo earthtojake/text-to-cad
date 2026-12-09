@@ -7,7 +7,8 @@ model's document. What is done to a file -- its export, ``inspect``, ``snapshot`
 command's alone (``cad export SRC DST``, ``cad inspect FILE``, ...), and a file given to ``cad.export`` is refused in
 one line that names it.
 
-``operation(owner, name)`` is the function that does an operation of a document type (``("step", "dfm")``) or of an
+``operation(owner, name)`` is the function that does an operation of a document type (``("step", "dfm")``: the
+type's own to say, ``cad._documents.Type.operation``) or of an
 integration on its tool's own files (``("kicad", "drc")``): what the command's parser of it is made from
 (``cad._cli.from_function``) and what the command runs, here or in the integration's environment
 (``cad._internal.operation``). The library gives these no public name.
@@ -37,9 +38,6 @@ MODEL_KINDS = {"step": "step", "glb": "glb", "stl": "stl", "3mf": "threemf", "dx
 #: function that does it: what ``cad <integration> <operation>`` is made from and runs.
 _OF_INTEGRATIONS = {("kicad", "drc"): ("cad.kicad._check", "check"), ("kicad", "erc"): ("cad.kicad._schematic", "check"),
                     ("mujoco", "check"): ("cad.mujoco._check", "check")}
-#: A type's export and snapshot that are its own code's, not the engine's verbs: a GSL model's, its checked mesh
-#: (``cad.gsl._check``, the omega integration's).
-_OF_TYPES = {("gsl", "export"): ("cad.gsl._check", "export"), ("gsl", "snapshot"): ("cad.gsl._check", "snapshot")}
 
 _MADE: dict[tuple[str, str], Callable[..., Any]] = {}
 
@@ -87,82 +85,23 @@ def operation(owner: str, name: str) -> Callable[..., Any]:
 
 
 def _make(owner: str, name: str) -> Callable[..., Any]:
-    import importlib
-
     from cad.registry import DOCUMENT_TYPES
 
-    if (owner, name) in _OF_INTEGRATIONS or (owner, name) in _OF_TYPES:
-        module, attribute = {**_OF_INTEGRATIONS, **_OF_TYPES}[(owner, name)]
+    if (owner, name) in _OF_INTEGRATIONS:
+        import importlib
+
+        module, attribute = _OF_INTEGRATIONS[(owner, name)]
         return getattr(importlib.import_module(module), attribute)
     if owner not in DOCUMENT_TYPES:
         raise AttributeError(f"no document type or integration {owner!r} has an operation {name!r}")
     entry = DOCUMENT_TYPES[owner]
     if name not in entry.operation_names:
         raise AttributeError(f"{entry.id} has no operation {name!r}")
-    if entry.id in ("kicad_pcb", "kicad_sch") and name == "export":
-        return _kicad(entry.id, name)
-    if name in ("export", "snapshot", "inspect"):  # the engine's own verbs, which take any file
-        from cad._engine import api
+    # The type's own to say (its ``operation``), found by name as the registry names it: the commands' side's
+    # code, of which the library imports none.
+    from pkgutil import resolve_name
 
-        return getattr(api, name)
-    if name == "dfm":
-        from cad._internal.manufacturing import dfm_for
-
-        return dfm_for(entry.id)
-    if name == "interference":
-        from cad._internal.interference import interference_for
-
-        return interference_for(entry.id)
-    if name == "solve":
-        from cad._internal.fea.operation import solve_for
-
-        return solve_for(entry.id)
-    if name == "ranges":
-        from cad._internal.ranges import ranges_for
-
-        return ranges_for(entry.id)
-    if name == "validate":
-        return importlib.import_module(f"cad.{entry.id}._check").validate
-    raise AttributeError(f"{entry.id} has no operation {name!r}")  # pragma: no cover - the closed set
-
-
-def _kicad(document_type: str, name: str) -> Callable[..., Any]:
-    """A KiCad file's export (``name``, the one operation of a KiCad type's own): KiCad's outputs of it, into a
-    folder."""
-    from cad.results import ExportResult
-
-    board = document_type == "kicad_pcb"
-    noun = "board" if board else "schematic"
-
-    if board:  # an ODB++ uncompressed too, its tree (``compressed``): a board's alone
-        def export(path: Path | str, to: str, out: Path | str, *, compressed: bool = True) -> ExportResult:
-            from cad.kicad._export import export as run
-
-            source = Path(path).expanduser()
-            said: list[str] = []
-            written = run(source, str(to), Path(out).expanduser(), warn=said.append, compressed=compressed)
-            return ExportResult(path=source.resolve(), to=str(to), written=tuple(written), warnings=tuple(said))
-    else:
-        def export(path: Path | str, to: str, out: Path | str) -> ExportResult:  # type: ignore[misc]
-            from cad.kicad._schematic import export as run
-
-            source = Path(path).expanduser()
-            written = run(source, str(to), Path(out).expanduser())
-            return ExportResult(path=source.resolve(), to=str(to), written=tuple(written))
-
-    export.__doc__ = (f"KiCad's ``to`` export of the saved {noun} into the folder ``out``, as KiCad names its "
-                      "files: what ``cad export`` writes from, then puts where its destination says "
-                      "(``cad.kicad._destination``). ``to`` is one of "
-                      + ("``gerbers``, ``drill``, ``pos``, ``bom``, ``step``, ``glb``, ``odb``, ``ipc2581``, "
-                         "``pdf`` and ``dxf`` (``cad.kicad._export``'s table says what each writes; ``compressed`` "
-                         "false, an ODB++ as its uncompressed tree)" if board else
-                         "``pdf`` (every sheet), ``svg`` (one a sheet), ``netlist`` (the one a board imports) and "
-                         "``bom``")
-                      + ". The result says the files written and any warning. ``RuntimeError`` in KiCad's words "
-                        "when it fails.")
-    done: Callable[..., Any] = export
-    done.__module__ = f"cad.{document_type}"
-    return done
+    return resolve_name("cad._documents:of")(entry.id).operation(name)
 
 
 # --- the verbs ------------------------------------------------------------------------------------------------
