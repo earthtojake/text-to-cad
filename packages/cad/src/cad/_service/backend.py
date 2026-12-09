@@ -7,14 +7,15 @@ is a Protocol here -- the functions a handler calls, with what each takes and an
 implements them; no handler asks which backend it is over.
 
 A backend (``Backend``) is its core parts, which every one has -- who asks (``Who``), who the service is
-(``Server``), its documents (``Documents``, each found as a ``Held``), the pieces a page draws one from and a
-document written as another format (``Pieces``, with the store and the maker one read of them is answered by,
-``PieceStore`` and ``PieceMaker``), the home, the settings (``Settings``), the events and the pages -- and its
-features, each a member that is None where a backend has none of it: a computer's own actions (``Computer``), its
-apps (``OpenIn``), projects (``Projects``), a model's field (``Fields``), cad's update (``Update``), usage counted
-(``Usage``), an account's documents (``Account``) and CAD work as tasks (``Tasks``). A route of a feature a backend
-lacks is refused in one place (``app.absent``). The bytes a backend answers are a ``Bytes``: ``wire.Stream``,
-``wire.Blob`` and ``wire.Link``, or a backend's own.
+(``Server``), its documents (``Documents``, each found as a ``Held`` and listed as a ``Listed``), the pieces a page
+draws one from, its picture and the document written as another format (``Pieces``, with the store and the maker one
+read of them is answered by, ``PieceStore`` and ``PieceMaker``), the home (``Home``), the settings (``Settings``),
+the events and the pages -- and its features, each a member that is None where a backend has none of it: a
+computer's own actions (``Computer``), its apps (``OpenIn``), projects (``Projects``), a model built at other values
+of its parameters (``Previews``), a model's field (``Fields``), cad's update (``Update``), usage counted (``Usage``),
+an account's documents (``Account``) and CAD work as tasks (``Tasks``). A route of a feature a backend lacks is
+refused in one place (``app.absent``). The bytes a backend answers are a ``Bytes``: ``wire.Stream``, ``wire.Blob``
+and ``wire.Link``, or a backend's own.
 
 Where a route's handler is written once, the Protocol says the functions it calls. Where a family is one
 backend's alone so far, or its handler is not shared yet, its part answers its own routes: each such function takes
@@ -25,12 +26,12 @@ The standard library alone: a backend imports this, and it imports nothing of on
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Protocol
 
-__all__ = ["Account", "Backend", "Bytes", "Computer", "Documents", "Events", "Fields", "Held", "Home", "OpenIn", "Pages",
-           "PieceMaker", "PieceStore", "Pieces", "Projects", "Server", "Settings", "Stale", "Tasks", "Update", "Usage",
+__all__ = ["Account", "Backend", "Bytes", "Computer", "Documents", "Events", "Fields", "Held", "Home", "Listed", "OpenIn",
+           "Pages", "PieceMaker", "PieceStore", "Pieces", "Previews", "Projects", "Server", "Settings", "Stale", "Tasks", "Update", "Usage",
            "Who"]
 
 
@@ -47,6 +48,20 @@ class Held:
     version: str | None
     owner: bool = True
     handle: Any = None
+
+
+@dataclass(frozen=True)
+class Listed:
+    """What a backend lists of a document for its read (``wire.read_of``): its ``version`` (its files' together),
+    its ``files`` (``{"name", "size", "version"}`` each, its own first), its type's ``facts`` where it has any, the
+    ``parameters`` it records (None: none), and what this backend knows of it beside, as the read's own keys
+    (``more``: a computer's ``local``; an account's ``source``, and what its owner alone reads)."""
+
+    version: str
+    files: list
+    facts: dict | None = None
+    parameters: list | None = None
+    more: dict = field(default_factory=dict)
 
 
 class Bytes(Protocol):
@@ -114,6 +129,10 @@ class Pieces(Protocol):
         """A page shows ``held`` at the version it is in: what follows from that here (its picture drawn, its
         parts counted from ``structure``, its structure's bytes where the read was of one)."""
 
+    def picture(self, held: Held) -> bytes | None:
+        """The picture kept of ``held``'s file as it is now, a PNG; None where none is kept yet. A read starts
+        nothing: a picture is drawn once a page shows the document (``shown``)."""
+
     def export(self, held: Held, format: str, version: str, saved: str) -> Bytes:  # noqa: A002 - the route's word
         """``held`` at ``version`` written as ``format``, a format its kind is exported as: the bytes ``cad export``
         writes. ``saved``: the name they are saved as, for an answer that must say it itself (a link).
@@ -168,27 +187,38 @@ class Documents(Protocol):
         """Document ``ident`` as whoever sent ``request`` may read it; an ``ApiError`` where no one the backend
         knows asks (401) or they may not, and the backend's 404 for one that is none or not theirs to read."""
 
-    def read(self, request, response, ident: str) -> None:
-        """``GET /api/documents/<id>``."""
+    def mine(self, asker: Any, ident: str, gone: bool = False) -> Held:
+        """Document ``ident``, ``asker``'s own, to change: the backend's 404 for one that is none or not theirs.
+        ``gone``: one the backend still lists though its file is gone is found all the same."""
 
-    def file(self, request, response, ident: str) -> None:
-        """``GET /api/documents/<id>/file?name=<name>``."""
+    def listing(self, held: Held, request) -> Listed:
+        """What ``held``'s read says of it now (``Listed``), to whoever sent ``request``; the backend's 404 once it
+        is gone."""
 
-    def thumbnail(self, request, response, ident: str) -> None:
-        """``GET /api/documents/<id>/thumbnail``."""
+    def open(self, held: Held, name: str) -> Bytes | None:
+        """The bytes of the file ``held``'s read lists as ``name``; None where it lists none of that name now."""
 
-    def preview(self, request, response, ident: str) -> None:
-        """``POST /api/documents/<id>/preview``."""
+    def delete(self, asker: Any, held: Held) -> None:
+        """``held`` deleted, with what the backend keeps of it: a computer's file removed from its disk, an
+        account's document gone with its link. An ``ApiError`` for one this backend will not delete."""
 
 
 class Home(Protocol):
-    """The home: the documents a backend lists, a place at a time."""
+    """The home: the documents a backend lists, a place at a time, and what a person says of one there."""
 
-    def read(self, request, response) -> None:
-        """``GET /api/home?place=<place>[&q=<words>]``."""
+    def read(self, asker: Any, request, place: str, words: str) -> dict:
+        """The read of ``place`` (``GET /api/home``'s answer), ``words`` a search of its documents; the 404 of a
+        place that names nothing now."""
 
-    def change(self, request, response) -> None:
-        """``POST /api/home``."""
+    def star(self, asker: Any, held: Held, on: bool, request) -> dict:
+        """``held`` starred or not; its row as it is now."""
+
+    def opened(self, asker: Any, held: Held, request) -> dict:
+        """A page opened ``held``: what follows from that here (counted, its picture asked for); its row now."""
+
+    def picture(self, asker: Any, held: Held, png: bytes, version: str, request) -> dict:
+        """A page's own picture of ``held``, drawn of its file at ``version``, kept while the file is that
+        version; its row now."""
 
 
 class Settings(Protocol):
@@ -226,8 +256,9 @@ class Computer(Protocol):
     def offers(self) -> dict[str, bool]:
         """Which of these this computer has: ``pick``, ``pickAny``, ``reveal``, ``link``."""
 
-    def by_path(self, request, response) -> None:
-        """``GET /api/documents?path=<path>``."""
+    def by_path(self, path: str) -> Held:
+        """The document the file at ``path`` is, known by its id from now on (``GET /api/documents?path=``); an
+        ``ApiError`` for a path that names no CAD file."""
 
     def reveal(self, request, response) -> None:
         """``POST /api/local/reveal``."""
@@ -260,6 +291,15 @@ class Projects(Protocol):
 
     def remove(self, request, response, ident: str) -> None:
         """``DELETE /api/projects/<id>``."""
+
+
+class Previews(Protocol):
+    """A model built at other values of its parameters, for one page."""
+
+    def preview(self, held: Held, values: dict, page: str) -> dict:
+        """``held`` at ``values``, built for ``page`` alone: ``{"preview": <its read and what it was built
+        at>}``, ``{"preview": null}`` for values that are the document's, or ``{"superseded": true}``; an
+        ``ApiError`` with its ``code`` where it is refused (``wire.PARAMETER_STATUS``)."""
 
 
 class Fields(Protocol):
@@ -295,9 +335,6 @@ class Account(Protocol):
     def commit(self, request, response) -> None:
         """``POST /api/documents``."""
 
-    def delete(self, request, response, ident: str) -> None:
-        """``DELETE /api/documents/<id>``."""
-
     def share(self, request, response, ident: str) -> None:
         """``POST /api/documents/<id>/share``."""
 
@@ -329,6 +366,7 @@ class Backend(Protocol):
     computer: Computer | None
     open_in: OpenIn | None
     projects: Projects | None
+    previews: Previews | None
     fields: Fields | None
     update: Update | None
     usage: Usage | None

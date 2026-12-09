@@ -35,20 +35,23 @@ from cad._viewer.content_types import content_type_for_path
 # The API's wire, said once for every service of it (``wire``): the refusal, what a change carries, a body read under
 # its ceiling, a change to the home and a change of the settings checked, what a service says it does.
 from cad._service import wire
-from cad._service.wire import (CHANGING_METHODS, HOME_ACTIONS, PARAMETER_STATUS, POST_GUARD_HEADER, RAW_FILE_HEADERS,
-                               VERSION_HEADER, ApiError, send_json)
+from cad._service.wire import (CHANGING_METHODS, POST_GUARD_HEADER, RAW_FILE_HEADERS, VERSION_HEADER, ApiError,
+                               send_json)
 
 # The API's handlers, each written once (``service``), and what a backend of them implements and answers
-# (``cad._service.backend``): a document as it is held, and a store's word that what it read from moved.
+# (``cad._service.backend``): a document as it is held and as its read lists it, and a store's word that what it read
+# from moved.
 from cad._service import app as service
-from cad._service.backend import Held, Stale
+from cad._service.backend import Held, Listed, Stale
 
 # The page's ``<base>``.
 from cad._viewer.http_app import with_page_base
 
-# The home: its places, the most rows a place lists, a place's revision, a search's match, a row's picture.
+# The home: its places, the most rows a place lists, what a read of one asks and answers, a search's match.
 from cad._viewer.home import LIMIT as HOME_LIMIT
-from cad._viewer.home import holds_words, parse_place, picture_png, place_revision
+from cad._viewer.home import answered as place_answered
+from cad._viewer.home import asked as place_asked
+from cad._viewer.home import holds_words, parse_place
 
 # A document: its id's shape, a file's state, its kind, its version (its files together), its page's address.
 from cad._engine.ids import is_id, stamp
@@ -79,13 +82,13 @@ from cad._viewer import whats_new
 from cad._viewer.whats_new import seen_releases
 
 __all__ = [
-    "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_ACTIONS", "HOME_LIMIT",
-    "PAGE_PREFIX", "PARAMETER_STATUS", "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "TESSELLATION", "VERSION_HEADER",
-    "ApiError", "Captured", "Held", "Query", "Request", "Response", "Stale",
+    "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_LIMIT",
+    "PAGE_PREFIX", "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "TESSELLATION", "VERSION_HEADER",
+    "ApiError", "Captured", "Held", "Listed", "Query", "Request", "Response", "Stale",
     "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page",
     "document_types", "exporting",
     "file_kind", "files_version", "giving", "holds_words", "is_id", "language", "making", "meshed_by",
     "navigation", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
-    "picture_png", "pictures", "place_revision", "request_pathname", "request_query", "seen_releases", "send_json",
+    "pictures", "place_answered", "place_asked", "request_pathname", "request_query", "seen_releases", "send_json",
     "service", "sharing", "stamp", "structured_by", "theme", "whats_new", "wire", "with_page_base",
 ]

@@ -23,8 +23,8 @@ from typing import Any, Callable, Iterable
 
 __all__ = ["CAPABILITIES", "CHANGING_METHODS", "HOME_ACTIONS", "HOME_BODY_LIMIT", "PARAMETER_STATUS",
            "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "SETTINGS_BODY_LIMIT", "SETTINGS_SECTIONS", "VERSION_HEADER",
-           "ApiError", "Blob", "Link", "SettingsChange", "Stream", "absent_setting", "body", "capabilities",
-           "home_change", "limit", "send_json", "settings_change", "unguarded"]
+           "ApiError", "Blob", "HomeChange", "Link", "SettingsChange", "Stream", "absent_setting", "body",
+           "capabilities", "home_change", "limit", "read_of", "send_json", "settings_change", "unguarded"]
 
 # The header every request that changes something carries: a page of another site cannot set it without a preflight,
 # which fails (no ``Access-Control-*`` is ever answered).
@@ -186,9 +186,23 @@ def capabilities(**has: bool) -> dict[str, bool]:
     return {name: bool(has.get(name, False)) for name in CAPABILITIES}
 
 
-def home_change(payload: Any) -> tuple[str, str]:
-    """A change to what the home shows (``POST /api/home``'s body), checked as far as its shape goes: its action
-    (``HOME_ACTIONS``) and the id of the document it is of, with nothing beside what the action takes."""
+@dataclass(frozen=True)
+class HomeChange:
+    """A change to what the home shows that passed its checks (``home_change``): its ``action``, the ``id`` of the
+    document it is of and, of a ``picture``, its ``png`` (the bytes) and the ``version`` of the file it was drawn
+    at."""
+
+    action: str
+    id: str
+    png: bytes | None = None
+    version: str | None = None
+
+
+def home_change(payload: Any) -> HomeChange:
+    """A change to what the home shows (``POST /api/home``'s body), checked as far as its shape goes, before any
+    document is looked for: its action (``HOME_ACTIONS``) and the id of the document it is of, with nothing beside
+    what the action takes; and of a picture, the version of the file it was drawn at and the picture itself (a
+    small PNG, base64)."""
     from cad._engine.ids import is_id
 
     if type(payload) is not dict or payload.get("action") not in HOME_ACTIONS:
@@ -199,7 +213,29 @@ def home_change(payload: Any) -> tuple[str, str]:
         raise ValueError(f"{action} takes {', '.join(takes[1:])}")
     if not is_id(ident):
         raise ValueError(f"{ident!r} is not a document id")
-    return action, ident
+    if action != "picture":
+        return HomeChange(action, ident)
+    from cad._viewer.home import picture_png
+
+    version = payload.get("version")
+    if not isinstance(version, str) or not version:
+        raise ValueError("a picture takes the version of the file it was drawn at: its x-cad-version")
+    return HomeChange(action, ident, picture_png(payload.get("png")), version.strip('"'))
+
+
+def read_of(held: Any, listed: Any) -> dict[str, Any]:
+    """A document's read (``GET /api/documents/<id>``), the one answer for every type and every service: its ``id``,
+    ``kind`` and ``name`` (its file's: ``backend.Held``), and what its backend lists of it (``backend.Listed``): its
+    ``version`` (its files' together) and ``files`` (``{"name", "size", "version"}`` each, its own first), its
+    type's ``facts`` where it has any, its ``parameters`` where it records any, and what the backend knows of it
+    beside (a computer's ``local``; an account's ``source``, and what its owner alone reads)."""
+    answer = {"id": held.id, "kind": held.kind, "name": held.name, "version": listed.version, "files": listed.files}
+    if listed.facts:
+        answer["facts"] = listed.facts
+    if listed.parameters is not None:
+        answer["parameters"] = listed.parameters
+    answer.update(listed.more)
+    return answer
 
 
 @dataclass(frozen=True)

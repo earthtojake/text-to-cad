@@ -9,9 +9,9 @@ code, imported, and only what the backend is differs. What the routes answer her
   false but ``account``, as no computer of the asker's is here;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows, each with its
   picture's token and its count of parts where the service has drawn it (``pieces.said``); ``POST /api/home``: a
-  change to what it shows (``star``, ``unstar``; ``opened``, a page shows the document: its picture started where
-  none is, ``pieces.shown``; ``picture``, a page's own picture, which no kind this service keeps has), answered
-  ``{"row"}``, as the local service answers it;
+  change to what it shows, checked and answered ``{"row"}`` by the API's one handler (``star``, ``unstar``;
+  ``opened``, a page shows the document: its picture started where none is, ``pieces.shown``; ``picture``, a
+  page's own picture, which no kind this service keeps has);
 * ``GET`` and ``PUT /api/settings``: the account's settings, the local wire (``preferences.py``);
 * ``POST /api/uploads``: links to PUT the bytes of files the account does not hold yet (``documents.py``);
 * ``POST /api/documents``: a commit, the next version of the account's document of a name, or a new one
@@ -21,9 +21,9 @@ code, imported, and only what the backend is differs. What the routes answer her
 * ``GET /api/documents/<id>/file?name=``: its file, answered by a short-lived link to the bytes (``307``): a
   function's answer is at most about 6 MB, and its bytes are named by their digest, so the link names the version;
 * ``POST /api/documents/<id>/share`` ``{"shared"}``: whether anyone with its link reads it;
-* ``GET /api/documents/<id>/thumbnail``: the picture the ``read`` function drew of its file as it is now, a
-  computer's answer (``pieces.picture``); ``POST .../preview``: refused as the local service refuses a model no live
-  worker holds (409, ``code`` ``no_worker``): the hosted service builds no previews;
+* ``GET /api/documents/<id>/thumbnail``: the picture the ``read`` function drew of its file as it is now
+  (``pieces.Pieces.picture``); ``POST .../preview``: checked as the API checks one, then refused as a model no
+  live worker holds is (409, ``code`` ``no_worker``): this backend builds no previews;
 * ``GET /api/documents/<id>/export?format=&version=``: the document written as another file, a computer's answer
   (the ``x-cad-viewer`` header, else 403), its bytes by a link (``pieces.py``);
 * ``GET /api/derived?kind=&id=&doc=&version=``: the pieces a page draws the document from, a computer's answer,
@@ -59,11 +59,11 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass
+from pathlib import PurePosixPath
 from typing import Any
 
-from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_LIMIT, PAGE_PREFIX, PARAMETER_STATUS, VERSION_HEADER,
-                        ApiError, content_type_for_path, document_page, document_types, file_kind, holds_words, is_id,
-                        parameters_served, parse_place, picture_png, place_revision, send_json, service, wire,
+from cad.hosted import (CHANGING_METHODS, HOME_LIMIT, PAGE_PREFIX, ApiError, Held, Listed, document_page, file_kind,
+                        holds_words, is_id, parameters_served, place_answered, place_asked, send_json, service, wire,
                         with_page_base)
 
 from . import documents, page, pieces, tasks
@@ -73,7 +73,7 @@ from .limits import Limits
 from .mcp import McpServer
 from .moderation import Withheld
 from .preferences import Preferences
-from .storage import LINK_SECONDS, Conflict, Missing, OverBudget, Store, TooLarge
+from .storage import Conflict, Missing, OverBudget, Store, TooLarge
 from .views import Views
 from .who import Asker, Who
 
@@ -115,12 +115,10 @@ class HostedApp:
         if work is not None and limits is not None:
             work.holds = limits.wait
         self.preferences = Preferences(store, lambda: self.facts.release)
-        # Where a document's file is answered with its bytes, not a link: the CAD app's page's reads (``tunnel.py``),
-        # ``inline(response, account, listed)``.
+        # Where an object of the bucket a route answers by a link (a document's file, an export) is answered with
+        # its bytes instead: the CAD app's page's reads (``tunnel.py``), ``inline(key, content_type, version)``, the
+        # bytes to send (``backend.Bytes``).
         self.inline: Any = None
-        # The same of any object of the bucket a route answers by a link (an export):
-        # ``inline_at(response, key, content_type, version)``.
-        self.inline_at: Any = None
         # The MCP server at /mcp (``mcp.py``), where there is a views table: sign-in hands it its callers.
         self.mcp = McpServer(self, views, secret=auth.origin_secret if auth is not None else None) \
             if views is not None else None
@@ -219,10 +217,7 @@ class HostedApp:
         are no projects, so ``projects`` lists none and a project's place names nothing (404)."""
         if not place:
             raise ValueError("the home is read a place at a time: ?place=recents, starred, projects or project/<id>[/<path>]")
-        what, project, _parts = parse_place(place)
-        words = " ".join(str(q or "").split())
-        if words and what == "projects":
-            raise ValueError("a search is of a place's documents: recents, starred or a project's folder")
+        what, project, _parts, words = place_asked(place, q)
         if what == "project":
             raise ApiError(404, f"no project {project}", "GET /api/home?place=projects lists the projects")
         rows: list[dict[str, Any]] = []
@@ -236,41 +231,7 @@ class HostedApp:
                                                                             listed["location"] or ""):
                     rows.append(listed)
             rows.sort(key=lambda listed: (what == "recents" and not listed["starred"], -listed["updated"]))
-        answer = {"place": place, "q": words or None, "rows": rows, "recent": [], "projects": [],
-                  "truncated": truncated}
-        answer["revision"] = None if words else place_revision(answer)
-        return answer
-
-    # --- a document --------------------------------------------------------------------------------------------
-
-    def home_change(self, request) -> dict[str, Any]:
-        """``POST /api/home``: a change to what the home shows, of a document by its id, the local wire
-        (``HOME_ACTIONS``), answered ``{"row"}``: ``star`` and ``unstar`` kept (a change in the account's feed, which
-        the home's places hear); ``opened``, a page shows the document: its picture started where none is kept or
-        being drawn, and its row brought up to what is kept (``pieces.shown``; when it was opened is kept nowhere);
-        and ``picture`` (``png``, of a kind the page's own reader draws: a 400 of any other, as the local service
-        answers), which no document here takes: the service keeps no kind a page pictures (a board, a schematic), so
-        every one's picture is the service's own."""
-        asker = self._asker(request)
-        payload = wire.body(request, wire.HOME_BODY_LIMIT)
-        action, ident = wire.home_change(payload)
-        record = self._mine(asker, ident)
-        if "version" in HOME_ACTIONS[action]:
-            version = payload.get("version")
-            if not isinstance(version, str) or not version:
-                raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
-        if action == "picture":
-            kind = file_kind(record["name"])
-            if kind is None or document_types.of(kind).pictured() != document_types.PAGE:
-                raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
-                               "send the picture of a board or a schematic alone: the page's own reader draws those")
-            picture_png(payload.get("png"))
-        elif action == "opened":
-            if self.tasks is not None:
-                record = pieces.shown(self.tasks, record, True)
-        elif bool(record.get("starred")) != (action == "star"):
-            record = self._changed(asker, ident, {"starred": action == "star"}, ["recents", "starred"])
-        return {"row": row(record, origin_of(request))}
+        return place_answered(place, words, rows, [], [], truncated)
 
     # --- a document --------------------------------------------------------------------------------------------
 
@@ -284,10 +245,6 @@ class HostedApp:
         if record is None or record.get("account") != asker.account:
             raise self._absent(ident)
         return record
-
-    def _owned(self, request, ident: str) -> dict[str, Any]:
-        """The asker's document ``ident``; 404 for one that is not there or is another account's."""
-        return self._mine(self._asker(request), ident)
 
     def _readable(self, request, ident: str) -> tuple[dict[str, Any], bool]:
         """The document ``ident`` as the request reads it, and whether it is its owner's (the module's **A shared
@@ -322,10 +279,6 @@ class HostedApp:
         except LookupError:
             raise self._absent(ident) from None
 
-    def _read(self, request, ident: str) -> dict[str, Any]:
-        record, owner = self._readable(request, ident)
-        return owned_read(record, origin_of(request)) if owner else read(record)
-
     def _commit(self, request, response) -> None:
         """``POST /api/documents``: a commit (``documents.py``); 201 with the read of a new document, 200 of the next
         version of one; 409 for bytes the account does not hold (``code`` ``missing``, ``missing`` their digests) and
@@ -350,16 +303,6 @@ class HostedApp:
         send_json(response, 201 if record["created"] == record["updated"] else 200,
                   owned_read(record, origin_of(request)))
 
-    def _delete(self, request, ident: str) -> dict[str, Any]:
-        """``DELETE /api/documents/<id>``: the document gone, and with it its name and its link (a ``gone`` change in
-        the account's feed, which a page watching it hears); answered as the event says it, ``{"id", "gone": true}``."""
-        asker = self._asker(request)
-        try:
-            self.store.delete(asker.account, ident if is_id(ident) else "")
-        except LookupError:
-            raise self._absent(ident) from None
-        return {"id": ident, "gone": True}
-
     def _share(self, request, ident: str) -> dict[str, Any]:
         """``POST /api/documents/<id>/share`` ``{"shared": true|false}``: whether anyone with its link reads it, its
         owner's alone to say; answered with its read."""
@@ -375,30 +318,6 @@ class HostedApp:
             except Withheld as withheld:
                 raise _withheld(withheld) from None
         return owned_read(record, origin_of(request))
-
-    def _file(self, request, response, ident: str) -> None:
-        """``GET /api/documents/<id>/file?name=<name>``: a ``307`` to a link that reads its bytes for a few minutes,
-        ``x-cad-version`` the file's version (the digest the link names, so the bytes it reads are that version); one
-        of its files or of its source."""
-        name = request.query.get("name")
-        if not name:
-            raise ValueError("a document's file is named by the name its read lists: ?name=<name>")
-        record, _owner = self._readable(request, ident)
-        listed = next((each for each in [*record["files"], *(record.get("source") or ())] if each["name"] == name), None)
-        if listed is None:
-            raise ApiError(404, f"{name} is no file of document {ident} now", "read the files its read lists")
-        if self.inline is not None:  # the CAD app's page, through cad_http: the bytes themselves (tunnel.py)
-            return self.inline(response, record["account"], listed)
-        link = self.store.link(record["account"], listed["version"], content_type_for_path(name), LINK_SECONDS)
-        response.send_empty(307, [("location", link), ("cache-control", "no-store"), (VERSION_HEADER, listed["version"])])
-
-    def _preview(self, request, ident: str) -> None:
-        """``POST /api/documents/<id>/preview``: refused as the local service refuses a model no live worker holds."""
-        self._owned(request, ident)
-        raise ApiError(PARAMETER_STATUS["no_worker"],
-                       f"{ident} has no live worker that recorded where its parameters are in the code",
-                       "the hosted service builds no previews: change the values in the model's script and send it again",
-                       code="no_worker")
 
     # --- the page ----------------------------------------------------------------------------------------------
 
@@ -445,32 +364,42 @@ def _entries(listed: Any) -> list[dict[str, Any]]:
     return [{"name": each["name"], "size": each["size"], "version": each["version"]} for each in listed or ()]
 
 
-def read(record: dict[str, Any]) -> dict[str, Any]:
-    """A document's read, the local shape: ``id``, ``kind``, ``name``, ``version``, ``files`` (what its page draws:
-    its own first, then its assets), its ``facts`` where it has any, and the ``parameters`` it records as the local
-    service answers a model no live worker holds (none writable, ``reason`` ``no_worker``); no ``local``. A model sent
-    with its source has ``source`` beside them (the same shape: what a clone writes, never a page's to fetch). What a
-    visitor of a shared document reads."""
-    answer = {"id": record["id"], "kind": record["kind"], "name": record["name"], "version": record["version"],
-              "files": _entries(record["files"])}
+def held(record: dict[str, Any], owner: bool = True) -> Held:
+    """``record`` as the API's handlers hold a document (``Held``): its own file's kind and name, the version that
+    file is in, whether whoever asks owns it, and the record its handle."""
+    own = record["files"][0]
+    return Held(record["id"], file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
+
+
+def listed(record: dict[str, Any], origin: str | None = None) -> Listed:
+    """What a read says of ``record`` (``Listed``): its ``version`` and ``files`` (what its page draws: its own
+    first, then its assets), its ``facts`` where it has any, the ``parameters`` it records as the local service
+    answers a model no live worker holds (none writable, ``reason`` ``no_worker``), and, of a model sent with its
+    source, ``source`` beside them (the same shape: what a clone writes, never a page's to fetch); no ``local``.
+    With ``origin``, what its owner alone reads too (``OWNER_ONLY``): the account's name of it (``location``, null
+    for one it names none), whether it is ``shared``, its ``link``, ``<origin>/p/<id>``, and where an operator took
+    it down, why and when (``takenDown``: ``{"reason", "at"}``)."""
+    more: dict[str, Any] = {}
     if record.get("source"):
-        answer["source"] = _entries(record["source"])
-    if record.get("facts"):
-        answer["facts"] = record["facts"]
-    if isinstance(record.get("parameters"), list):
-        answer["parameters"] = parameters_served(record["parameters"], live=None)
-    return answer
+        more["source"] = _entries(record["source"])
+    if origin is not None:
+        more.update({"location": record.get("location"), "shared": bool(record.get("shared")),
+                     "link": origin + document_page(record["id"])})
+        if record.get("taken_down"):
+            more["takenDown"] = record["taken_down"]
+    parameters = parameters_served(record["parameters"], live=None) if isinstance(record.get("parameters"), list) \
+        else None
+    return Listed(record["version"], _entries(record["files"]), record.get("facts") or None, parameters, more)
+
+
+def read(record: dict[str, Any]) -> dict[str, Any]:
+    """A document's read as a visitor of a shared document reads it (``wire.read_of``, of ``listed``)."""
+    return wire.read_of(held(record, False), listed(record))
 
 
 def owned_read(record: dict[str, Any], origin: str) -> dict[str, Any]:
-    """The read its owner reads (``OWNER_ONLY`` beside ``read``): the account's name of it (``location``, null for one
-    it names none), whether it is ``shared``, its ``link``, ``<origin>/p/<id>``, and where an operator took it down,
-    why and when (``takenDown``: ``{"reason", "at"}``)."""
-    answer = {**read(record), "location": record.get("location"), "shared": bool(record.get("shared")),
-              "link": origin + document_page(record["id"])}
-    if record.get("taken_down"):
-        answer["takenDown"] = record["taken_down"]
-    return answer
+    """The read its owner reads (``OWNER_ONLY`` beside ``read``)."""
+    return wire.read_of(held(record), listed(record, origin))
 
 
 def row(record: dict[str, Any], origin: str) -> dict[str, Any]:

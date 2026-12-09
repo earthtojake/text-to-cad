@@ -246,7 +246,8 @@ class XbfStoreTest(store_fixtures.StoreCase):
         status, gone = answer("POST", "/api/home", {"action": "opened", "id": ident})
         self.assert_was(gone.pop("path"), self.xbf("cube"))
         self.assertEqual((status, gone), (404, {"error": f"no document {ident} is here",
-                                                "hint": "open the file from where it is now"}))
+                                                "hint": "open the file from where it is now, or run the model's "
+                                                        "script again"}))
         refused = self.cli("inspect", str(self.xbf("cube")))
         self.assertEqual((refused.returncode, missing in refused.stderr), (2, True))
         self.assertIsNone(self.state_of(ident))

@@ -12,10 +12,11 @@ of, where it is of one. A route of a feature the backend has none of is refused 
 say (``Server.failed``).
 
 A handler reads the request, refuses what the API refuses of it in the API's own words, asks the backend for what
-only it knows -- who asks, the document, its pieces, its bytes -- and writes the one answer. Written once so far:
-who the service is (``Service.server``), the settings, what a page draws of a document (``read_pieces``:
-``GET /api/derived``), a document written as another format (``export``) and the look's environment. The other
-routes are answered by their part of the backend, each by its own function (``backend``).
+only it knows -- who asks, the document, its pieces, its bytes -- and writes the one answer. Written once: who the
+service is (``Service.server``), the settings, the home and a change to it, a document's read, its files, its
+picture, a preview of it, its deletion, what a page draws of it (``read_pieces``: ``GET /api/derived``), the document
+written as another format (``export``) and the look's environment. The events, and the routes of a family one
+backend alone has so far, are answered by their part of the backend, each by its own function (``backend``).
 """
 
 from __future__ import annotations
@@ -144,6 +145,7 @@ def export(pieces: Pieces, request, response, ident: str, *, find: Callable[[str
 FEATURES = {"computer": "a computer's own files, file manager, clipboard and chooser",
             "open_in": "the apps a computer opens a document's files in",
             "projects": "folders opened as projects",
+            "previews": "a model built at other values of its parameters",
             "fields": "a model's field, compiled where its file is",
             "update": "an update cad runs of itself",
             "usage": "usage counted",
@@ -304,18 +306,113 @@ class Service:
                     raise wire.absent_setting(name)
         send_json(response, 200, settings.change(asker, change))
 
+    # --- the home ---
+
+    def _home(self, request, response) -> None:
+        """``GET /api/home?place=<place>[&q=<words>]``: the read of a place of the home (``Home.read``), a place
+        at a time."""
+        asker = self.backend.who.admit(request)
+        place = request.query.get("place")
+        if not place:
+            raise ValueError("the home is read a place at a time: ?place=recents, starred, projects or "
+                             "project/<id>[/<path>]")
+        send_json(response, 200, self.backend.home.read(asker, request, place, request.query.get("q") or ""))
+
+    def _change_home(self, request, response) -> None:
+        """``POST /api/home``: a change to what the home shows, of a document by its id (``wire.HOME_ACTIONS``),
+        answered ``{"row"}``, the document's row as it is now: ``star``, ``unstar`` (of one whose file is gone
+        too), ``opened`` (a page opened it) and ``picture`` (``png``, with the ``version`` of the file it was drawn
+        at), a page's own picture of a kind the page's reader draws. Checked in one order everywhere: the body's
+        shape first (400), then the document (the backend's 404 of one that is none), then what its type says: a
+        picture of a kind the service draws itself is refused (400)."""
+        from cad._documents import PAGE, of
+
+        backend = self.backend
+        asker = backend.who.admit(request)
+        change = wire.home_change(wire.body(request, wire.HOME_BODY_LIMIT))
+        held = backend.documents.mine(asker, change.id, gone=change.action == "unstar")
+        if change.action == "picture":
+            if held.kind is None or of(held.kind).pictured() != PAGE:
+                raise ApiError(400, f"the viewer draws the picture of a {held.kind} itself, when a page shows it",
+                               "send the picture of a board or a schematic alone: the page's own reader draws those")
+            row = backend.home.picture(asker, held, change.png, change.version, request)
+        elif change.action == "opened":
+            row = backend.home.opened(asker, held, request)
+        else:
+            row = backend.home.star(asker, held, change.action == "star", request)
+        send_json(response, 200, {"row": row})
+
     # --- a document ---
 
     def _by_path(self, request, response) -> None:
         """``GET /api/documents?path=<path>``: the document a file of a computer's is, read by its path
         (``Computer.by_path``) and known by its id from then on. A document is read by its id everywhere."""
-        if not request.query.get("path"):
+        backend = self.backend
+        path = request.query.get("path")
+        if not path:
             raise ValueError("a document is read by its id (GET /api/documents/<id>), or a computer's file by ?path= "
                              "its absolute path")
-        if self.backend.computer is None:
+        if backend.computer is None:
             raise absent(request.path, "computer")
-        self.backend.computer.by_path(request, response)
+        backend.who.admit(request)
+        held = backend.computer.by_path(path)
+        send_json(response, 200, wire.read_of(held, backend.documents.listing(held, request)))
 
+    def _read(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>``: the document, as every page reads it first (``wire.read_of``, of what the
+        backend lists of it: ``Documents.listing``)."""
+        held = self.backend.documents.find(request, ident)
+        send_json(response, 200, wire.read_of(held, self.backend.documents.listing(held, request)))
+
+    def _delete(self, request, response, ident: str) -> None:
+        """``DELETE /api/documents/<id>``: the document deleted (``Documents.delete``: a computer's file removed
+        from its disk, an account's document gone with its link), its own alone to delete; answered as the event
+        says it, ``{"id", "gone": true}``."""
+        asker = self.backend.who.admit(request)
+        self.backend.documents.delete(asker, self.backend.documents.mine(asker, ident))
+        send_json(response, 200, {"id": ident, "gone": True})
+
+    def _file(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>/file?name=<name>``: one file of the document by the name its read lists
+        (``Documents.open``), its version in ``x-cad-version``. A name the read does not list now is a 404."""
+        name = request.query.get("name")
+        if not name:
+            raise ValueError("a document's file is named by the name its read lists: ?name=<name>")
+        found = self.backend.documents.open(self.backend.documents.find(request, ident), name)
+        if found is None:
+            raise ApiError(404, f"{name} is no file of document {ident} now", "read the files its read lists")
+        found.send(response, wire.RAW_FILE_HEADERS)
+
+    def _thumbnail(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>/thumbnail``: the picture kept of the document's file as it is now
+        (``Pieces.picture``), the one picture in either theme. The document first (the backend's 404 of one that
+        is none), then its picture: a 404 where none is kept yet."""
+        png = self.backend.pieces.picture(self.backend.documents.find(request, ident))
+        if png is None:
+            raise ApiError(404, f"no picture of {ident}", "a document's picture is drawn when a page shows it")
+        response.send_bytes(200, png, "image/png", wire.RAW_FILE_HEADERS)
+
+    def _preview(self, request, response, ident: str) -> None:
+        """``POST /api/documents/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``: the model
+        at those values, built for that page alone and never written anywhere (``Previews.preview``), refused as
+        it refuses, each with its ``code`` (``wire.PARAMETER_STATUS``). Checked in one order everywhere: the
+        body's shape first (400), then the document (its owner's alone: the backend's 404), then what the backend
+        does: one that builds no previews refuses every one as a model no live worker holds is refused (409,
+        ``no_worker``)."""
+        backend = self.backend
+        asker = backend.who.admit(request)
+        payload = wire.body(request, 65536)
+        if type(payload) is not dict or set(payload) != {"values", "page"} or type(payload["values"]) is not dict:
+            raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')
+        held = backend.documents.mine(asker, ident)
+        if backend.previews is None:
+            raise ApiError(wire.PARAMETER_STATUS["no_worker"],
+                           f"{ident} has no live worker that recorded where its parameters are in the code",
+                           "this service builds no previews: change the values in the model's script and build it "
+                           "again", code="no_worker")
+        send_json(response, 200, backend.previews.preview(held, payload["values"], payload["page"]))
+
+    # --- a document's pieces ---
 
     def _derived(self, request, response) -> None:
         backend = self.backend
@@ -333,18 +430,18 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/server", Service._handover),
     Route("GET", "/api/settings", Service._settings),
     Route("PUT", "/api/settings", Service._change_settings),
-    Route("GET", "/api/home", _its("home", "read")),
-    Route("POST", "/api/home", _its("home", "change")),
+    Route("GET", "/api/home", Service._home),
+    Route("POST", "/api/home", Service._change_home),
     Route("GET", "/api/events", _its("events", "answer")),
     Route("GET", "/api/derived", Service._derived),
     Route("GET", "/api/documents", Service._by_path),
     Route("POST", "/api/documents", _its("account", "commit"), "account"),
-    Route("GET", _DOCUMENT, _its("documents", "read")),
-    Route("DELETE", _DOCUMENT, _its("account", "delete"), "account"),
-    Route("GET", f"{_DOCUMENT}/file", _its("documents", "file")),
-    Route("GET", f"{_DOCUMENT}/thumbnail", _its("documents", "thumbnail")),
+    Route("GET", _DOCUMENT, Service._read),
+    Route("DELETE", _DOCUMENT, Service._delete),
+    Route("GET", f"{_DOCUMENT}/file", Service._file),
+    Route("GET", f"{_DOCUMENT}/thumbnail", Service._thumbnail),
     Route("GET", f"{_DOCUMENT}/export", Service._export),
-    Route("POST", f"{_DOCUMENT}/preview", _its("documents", "preview")),
+    Route("POST", f"{_DOCUMENT}/preview", Service._preview),
     Route("POST", f"{_DOCUMENT}/share", _its("account", "share"), "account"),
     Route("GET", f"{_DOCUMENT}/field", _its("fields", "read"), "fields"),
     Route("GET", f"{_DOCUMENT}/field/textures/<name>", _its("fields", "texture"), "fields"),

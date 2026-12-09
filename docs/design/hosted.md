@@ -39,8 +39,8 @@ target read as the local server reads it (`_viewer/url_norm.py`), the API's wire
 by too (`_service/wire.py`: the refusal, `ApiError` and `send_json`, the gate a change carries, `x-cad-viewer`, a
 body's ceiling, a change to the home and a change of the settings as each is checked, the keys of what a service says
 it does, a raw file's headers, the ways bytes are answered), the API's service (`_service/app.py`'s `Service`: the
-one route table, its refusals, and the handlers written once -- who the service is, the settings, what a page draws,
-`/api/derived`, a document's export -- each answered over the service's own backend, `cad_fun/backend.py`, which
+one route table, its refusals, and the handlers written once -- who the service is, the settings, the home, a
+document's read, files, picture, preview, deletion and export, what a page draws -- each answered over the service's own backend, `cad_fun/backend.py`, which
 implements `_service/backend.py`'s Protocols as the local service's `_viewer/local.py` does), the page's `<base>`
 (`_viewer/http_app.py`), a document's version
 (`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
@@ -116,7 +116,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `DELETE /api/documents/<id>` | the document gone (**The account's documents**) |
 | `POST /api/documents/<id>/share` | whether anyone with its link reads it (**The account's documents**) |
 | `GET /api/documents/<id>/file?name=` | `307` to a link that reads the file's bytes from S3 for five minutes, `x-cad-version` the file's version: a function's answer is at most about 6 MB, and a Python function's is not streamed. A file of its `files` or of its `source`. The bucket answers the page's origin (CORS, any origin: the link is the credential), and the bytes come from S3's origin, never the service's |
-| `GET .../thumbnail`, `POST .../preview` | the picture the service drew of its file as it is now, the local answer (`image/png`, `no-store`; 404 where none is kept of this version: **What a page draws**); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
+| `GET .../thumbnail`, `POST .../preview` | the picture the service drew of its file as it is now, the local answer (`image/png`, `no-store`; 404 where none is kept of this version: **What a page draws**); a preview checked as the API checks one (a body of another shape a 400) and then refused as a model no live worker holds is (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET .../export?format=&version=` | the document written as another file, asked and refused as locally (`x-cad-viewer`, else 403; 400 a format its kind is not written as; 409 `moved` a version it is no longer in; 422 a document that cannot be written), its bytes by a `307` to a link, as a file's are; 503 with `Retry-After` while it is still being written (**What a page draws**, below) |
 | `GET /api/derived?kind=&id=...&doc=&version=` | what a page draws of a document, the local read and its answer byte for byte (the pieces in the order asked, each after its length, or `none`, or `later`), of a document the asker reads; an answer carries 4 MiB at most, and a first piece larger than that is a `307` to a link that reads the same answer (**What a page draws**, below) |
 | `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/signin?next=/home` |
@@ -436,8 +436,8 @@ push is seen by a visitor when the page is loaded again.
 past the local body's ceiling), answered `{"row"}`: `star` and `unstar` kept (a change in the feed moving `recents`
 and `starred`); `opened`, a page shows the document: its picture is started where none is kept or being drawn (**What
 a page draws**), and when it was opened is kept nowhere (a row's `opened` is null, and the home orders by when a
-document changed); `picture` (`png`, `version`) checked as the local service checks it and refused (400) in the local
-service's words for every document here: a picture is the page's to send only of a kind its own reader draws (a board,
+document changed); `picture` (`png`, `version`) checked by the API's one handler (the body's shape, then the document, then what its type
+says) and refused (400) in its one sentence for every document here: a picture is the page's to send only of a kind its own reader draws (a board,
 a schematic), none of which the service keeps, so every document's picture is the service's own. A document that is
 not the account's is the local 404 ("no document <id> is here").
 

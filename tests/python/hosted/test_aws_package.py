@@ -60,7 +60,7 @@ def call(method, path, query="", body="", content_type="application/x-www-form-u
 ident = record["id"]
 statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"), call("GET", f"/api/documents/{ident}"),
             call("GET", f"/api/documents/{ident}/file", "name=arm.step"), call("GET", f"/api/documents/{ident}/thumbnail"),
-            call("POST", f"/api/documents/{ident}/preview"), call("GET", "/api/events"), call("GET", f"/p/{ident}"),
+            call("POST", f"/api/documents/{ident}/preview", body='{"values": {}, "page": "p"}'), call("GET", "/api/events"), call("GET", f"/p/{ident}"),
             call("GET", "/.well-known/oauth-authorization-server"), call("GET", "/signin"),
             call("POST", "/oauth/device", body="client_id=cad-cli&scope=cad%3Aread"), call("GET", "/v1/account"),
             call("GET", "/api/settings"), call("POST", "/api/uploads", body=json.dumps({"files": [

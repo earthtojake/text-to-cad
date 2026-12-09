@@ -182,11 +182,17 @@ the code has changed since. When to run the code again is the agent's call (`cad
 nothing reruns on its own. A run whose build failed leaves the `.xbf` its previous good build wrote, and that
 file is the document until a run builds it again.
 
-**Forgetting.** cad deletes no document: a document is its file, and deleting a file is the person's own act,
-after which its id names nothing. The library keeps an entry for every file it knows, and Recents lists 200 of them at
+**Deleting.** A document is its file, and deleting a document on a computer deletes that file: the viewer service's
+`DELETE /api/documents/<id>` (`home.delete`) removes the file from the disk and forgets what cad keeps of it, as
+below, after which its id names nothing. It deletes only a file the home lists (one the library knows, or one a
+project's folder holds), only the document's own file, never another file its read lists and never a folder; a
+project is never deleted (removing one un-lists it). No command and no page asks it yet: `cad delete PATH` forgets,
+as below.
+
+**Forgetting.** Forgetting deletes no document. The library keeps an entry for every file it knows, and Recents lists 200 of them at
 most (starred first, then the latest); the entry of a file that is gone is listed `gone` until a write of the library finds it gone, and then
 goes, unless it is starred (**The library**). Nothing a page asks forgets a file that is
-there: what a person takes back there is its star (`POST /api/home`'s `unstar`), which touches no file, nor what the
+there and leaves it: what a person takes back there is its star (`POST /api/home`'s `unstar`), which touches no file, nor what the
 cache derived of its bytes (its note, its kept checks), which is the file's whether or not Recents lists it.
 A file that is there, or a starred one that is gone, is forgotten by a command, `cad delete PATH` (`home.forget`):
 the ids its builds said are taken out of `ids.jsonl` (`record.ids_forget`: no read finds it by them again until a

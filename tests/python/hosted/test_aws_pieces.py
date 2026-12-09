@@ -975,7 +975,7 @@ class PictureTest(Drawn):
         none = self.thumbnail(document)
         self.assertEqual((none["statusCode"], payload(none)),
                          (404, {"error": f"no picture of {document['id']}",
-                                "hint": "a document's picture is drawn when it is committed, or when a page shows it"}))
+                                "hint": "a document's picture is drawn when a page shows it"}))
         # What its page draws is kept: its structure says how many part occurrences it holds (two of each of the
         # stand-in's two parts), and the home is told, by a change of the document in the places that list it.
         self.service.run(self.scratch, self.python, making=True)

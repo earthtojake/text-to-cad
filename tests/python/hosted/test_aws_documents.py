@@ -341,7 +341,7 @@ class ShareTest(unittest.TestCase):
         for method, path, body in (("DELETE", f"/api/documents/{self.ident}", None),
                                    ("POST", f"/api/documents/{self.ident}/share", {"shared": False}),
                                    ("POST", "/api/home", {"action": "star", "id": self.ident}),
-                                   ("POST", f"/api/documents/{self.ident}/preview", None)):
+                                   ("POST", f"/api/documents/{self.ident}/preview", {"values": {}, "page": "p"})):
             with self.subTest(method=method, path=path):
                 self.assertEqual(self.bob.send(method, path, body, token=None)["statusCode"], 401)
                 self.assertEqual(self.bob.send(method, path, body)["statusCode"], 404)

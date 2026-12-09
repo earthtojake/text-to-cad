@@ -148,7 +148,9 @@ renumbers the list and every citation in the same change.
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
    folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file is
    forgotten when a person says so (`cad delete PATH`: its entry of the library, the ids its builds said, its folder
-   of the cache), and forgetting deletes, moves and writes no file of theirs. The code stays the only source of truth: a document is what its last run made,
+   of the cache), and forgetting deletes, moves and writes no file of theirs; a document deleted when a person says so
+   (`DELETE /api/documents/<id>`) is its file removed from the disk, of the files the home lists alone, and what
+   these keep of it forgotten with it; no folder is ever deleted. The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the viewer service's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the commands' side or the CAD app's, so a model runs where

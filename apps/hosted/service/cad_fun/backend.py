@@ -7,20 +7,21 @@ addresses answered before any route), who the service is (``Server``), its docum
 read by their owner and, where shared, by anyone), its pieces (``pieces.Pieces``), the home, the settings
 (``Settings``: an account's), the events and the pages; and the features a deployment has: an account's documents
 sent, committed and shared (``Account``) and, where it has the CAD functions, CAD work as tasks (``Tasks``). It is no
-computer of the asker's: it has none of a computer's own actions, apps, projects, fields, update or usage.
+computer of the asker's: it has none of a computer's own actions, apps, projects, fields, update or usage, and it
+builds no previews.
 """
 
 from __future__ import annotations
 
 import sys
 import traceback
-from pathlib import PurePosixPath
 from typing import Any
 
-from cad.hosted import ApiError, Held, file_kind, send_json, wire
+from cad.hosted import ApiError, Held, Listed, content_type_for_path, send_json, wire
 
 from . import documents, event_socket, pieces, tasks
 from .auth.basics import origin_of
+from .storage import LINK_SECONDS, blob_key
 
 __all__ = ["Backend"]
 
@@ -66,33 +67,79 @@ class Server(_Part):
 
 
 class Documents(_Part):
+    """An account's documents: each a record of the store, its handle. One that is none, or another account's, is
+    the app's 404 (``HostedApp._absent``)."""
+
     def find(self, request, ident: str) -> Held:
-        """Document ``ident`` as whoever asks may read it (``app._readable``: its refusals), its record its
-        handle."""
-        record, owner = self.app._readable(request, ident)
-        own = record["files"][0]
-        return Held(ident, file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
+        """Document ``ident`` as whoever asks may read it (``app._readable``: its refusals)."""
+        from .app import held
 
-    def read(self, request, response, ident: str) -> None:
-        send_json(response, 200, self.app._read(request, ident))
+        return held(*self.app._readable(request, ident))
 
-    def file(self, request, response, ident: str) -> None:
-        self.app._file(request, response, ident)
+    def mine(self, asker: Any, ident: str, gone: bool = False) -> Held:
+        from .app import held
 
-    def thumbnail(self, request, response, ident: str) -> None:
-        pieces.picture(self.app, request, response, ident)
+        return held(self.app._mine(asker, ident))
 
-    def preview(self, request, response, ident: str) -> None:
-        self.app._preview(request, ident)
+    def listing(self, found: Held, request) -> Listed:
+        from .app import listed
+
+        return listed(found.handle, origin_of(request) if found.owner else None)
+
+    def open(self, found: Held, name: str) -> Any:
+        """One of its files or of its source, by a short-lived link to the bytes (a ``307``, ``x-cad-version`` the
+        file's version: the digest the link names, so the bytes it reads are that version); the bytes themselves
+        where the app answers them so (``app.inline``)."""
+        app, record = self.app, found.handle
+        named = next((each for each in [*record["files"], *(record.get("source") or ())] if each["name"] == name),
+                     None)
+        if named is None:
+            return None
+        if app.inline is not None:
+            return app.inline(blob_key(record["account"], named["version"]), content_type_for_path(name),
+                              named["version"])
+        return wire.Link(app.store.link(record["account"], named["version"], content_type_for_path(name),
+                                        LINK_SECONDS), named["version"])
+
+    def delete(self, asker: Any, found: Held) -> None:
+        """The document gone, and with it its name and its link (a ``gone`` change in the account's feed, which a
+        page watching it hears)."""
+        try:
+            self.app.store.delete(asker.account, found.id)
+        except LookupError:
+            raise self.app._absent(found.id) from None
 
 
 class Home(_Part):
-    def read(self, request, response) -> None:
-        send_json(response, 200, self.app.home_read(self.app._asker(request), request.query.get("place"),
-                                                    request.query.get("q") or "", origin_of(request)))
+    """The account's home: its documents as rows (``app.row``). Starring is a change in the account's feed, which
+    the home's places hear; when a document was opened is kept nowhere."""
 
-    def change(self, request, response) -> None:
-        send_json(response, 200, self.app.home_change(request))
+    def read(self, asker: Any, request, place: str, words: str) -> dict[str, Any]:
+        return self.app.home_read(asker, place, words, origin_of(request))
+
+    def star(self, asker: Any, found: Held, on: bool, request) -> dict[str, Any]:
+        record = found.handle
+        if bool(record.get("starred")) != on:
+            record = self.app._changed(asker, found.id, {"starred": on}, ["recents", "starred"])
+        return self._row(record, request)
+
+    def opened(self, asker: Any, found: Held, request) -> dict[str, Any]:
+        """Its picture started where none is kept or being drawn, and its row brought up to what is kept
+        (``pieces.shown``)."""
+        record = found.handle
+        if self.app.tasks is not None:
+            record = pieces.shown(self.app.tasks, record, True)
+        return self._row(record, request)
+
+    def picture(self, asker: Any, found: Held, png: bytes, version: str, request) -> dict[str, Any]:
+        """Kept nowhere: the service draws the picture of every kind it keeps itself, so no document here is of
+        a kind a page pictures, and the API refuses a page's picture of any other before this is asked."""
+        return self._row(found.handle, request)
+
+    def _row(self, record: dict[str, Any], request) -> dict[str, Any]:
+        from .app import row
+
+        return row(record, origin_of(request))
 
 
 class Settings(_Part):
@@ -123,9 +170,6 @@ class Account(_Part):
     def commit(self, request, response) -> None:
         self.app._commit(request, response)
 
-    def delete(self, request, response, ident: str) -> None:
-        send_json(response, 200, self.app._delete(request, ident))
-
     def share(self, request, response, ident: str) -> None:
         send_json(response, 200, self.app._share(request, ident))
 
@@ -149,6 +193,7 @@ class Backend:
     computer = None
     open_in = None
     projects = None
+    previews = None  # the service builds no previews
     fields = None
     update = None
     usage = None
