@@ -50,6 +50,12 @@ cad mujoco check FILE [--strict] [--json]    a MuJoCo model's file (an MJCF: no 
                                              refuses or warns of, the model-health checks, what collides
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
+cad orcaslicer thumbnails FILE --image PNG [--size WxH/FORMAT ...] [--json]
+                                             a picture written into an OrcaSlicer G-code as the
+                                             thumbnails its printer's screen shows, at the sizes and
+                                             formats (PNG, JPG, QOI) its own thumbnails setting names
+                                             or --size gives, after the header block, in place of any
+                                             it held; always in this process
 cad orcaslicer presets KIND [--match TEXT] [--profiles DIR] [--json]
                                              DEPRECATED, with `complete` below: unlisted, and said so
                                              on stderr when run.

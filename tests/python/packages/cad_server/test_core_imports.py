@@ -166,8 +166,9 @@ EXTRA_MODULES = {"build123d": {"build123d", "OCP", "bd_materials", "threejs_mate
 MARKED = {"macOS arm64": "(sys_platform == 'darwin' and platform_machine == 'arm64')",
           "Linux x86-64": "(sys_platform == 'linux' and platform_machine == 'x86_64')",
           "Windows x86-64": " or sys_platform == 'win32')", "Windows arm64": " or sys_platform == 'win32')"}
-# The library's required dependencies, as modules, which any of its code may import.
-REQUIRED = {"numpy"}
+# The library's required dependencies, as modules, which any of its code may import: numpy and Pillow
+# (packages/cad/pyproject.toml's `dependencies`; the orcaslicer integration's thumbnails encode with Pillow).
+REQUIRED = {"numpy", "PIL"}
 # The library's packages that are neither an integration nor a document type: the engine and the internals.
 INFRASTRUCTURE = {"engine", "_internal"}
 # Its top-level modules: the registry, the shared result types, and @eng_drawing (open: a future pdf type).

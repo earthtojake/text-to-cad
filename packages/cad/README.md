@@ -74,11 +74,14 @@ These words mean one thing each, in the code, the commands and every document.
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration has an operation of its own only on a file of its tool's that is no document type:
-  `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`).
-  The `orcaslicer` integration (`cad orcaslicer presets|complete`, `cad.orcaslicer`) is deprecated: it
-  completed the presets OrcaSlicer stores, from its own folders, for its command line, and cannot from
-  OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app slices as
-  it is (law 28). It is kept, unlisted, for the 30 days law 14's first tier gives a command the skills used.
+  `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`),
+  or `thumbnails`, writing into one the pictures its printer's screen shows (`cad orcaslicer thumbnails
+  plate_1.gcode --image part.png`, `cad.orcaslicer.thumbnails`): OrcaSlicer's command line writes a G-code
+  that names its thumbnails and holds none. The `orcaslicer` integration's `presets` and `complete` are
+  deprecated: they completed the presets OrcaSlicer stores, from its own folders, for its command line, and
+  cannot from OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app
+  slices as it is (law 28). They are kept, unlisted, for the 30 days law 14's first tier gives a command the
+  skills used.
 - **Dependency**: one installable package or binary, named only in the distribution's metadata and lock
   files, never in the API, the CLI or the docs. It becomes an integration only when we write code for that
   tool: OCP is a dependency of `build123d`, not an integration.
@@ -352,7 +355,8 @@ renumbers the list and every citation in the same change.
     module of the server imports an integration's code. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
-    extra (`orcaslicer`, the standard library alone) runs in the command's own process.
+    extra (`orcaslicer`, the standard library and Pillow, cad's own dependency) runs in the command's own
+    process.
 28. **cad wraps a tool only where it adds something.** *The package.* A helper or a typed command for
     a third-party tool exists only where cad adds what the tool lacks, and says what: one result shape
     for a check (`cad kicad_pcb drc`), a safety guarantee (an edit that saves only when its block

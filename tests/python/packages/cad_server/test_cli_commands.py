@@ -306,10 +306,13 @@ class MujocoCheck(unittest.TestCase):
         code, said, _ = _run(["--help"])
         self.assertEqual(0, code)
         self.assertIn("integrations, for a tool's own files cad checks or writes and does not show (cad <integration> "
-                      "<operation> [FILE]):\n  mujoco  check  compile a MuJoCo model", said)
-        # A deprecated integration's commands still run (the 30 days a command the skills used is kept) and are
-        # no longer listed: `cad orcaslicer`, deprecated (a project saved from OrcaSlicer's app slices as it is).
-        self.assertNotIn("orcaslicer", said.split("integrations, for a tool's own files", 1)[1])
+                      "<operation> [FILE]):\n  mujoco      check       compile a MuJoCo model", said)
+        # A deprecated operation still runs (the 30 days a command the skills used is kept) and is no longer listed:
+        # `cad orcaslicer presets` and `complete` (a project saved from OrcaSlicer's app slices as it is).
+        integrations = said.split("integrations, for a tool's own files", 1)[1]
+        self.assertIn("\n  orcaslicer  thumbnails  write the thumbnails a printer's screen shows into a G-code: .gcode\n",
+                      integrations)
+        self.assertNotIn("presets", integrations)
         code, said, _ = _run(["mujoco", "--help"])
         self.assertEqual(0, code)
         self.assertIn("usage: cad mujoco <operation> FILE [options]", said)
@@ -319,7 +322,7 @@ class MujocoCheck(unittest.TestCase):
         self.assertEqual((code, err), (2, "cad: unknown command 'mjcf' (did you mean 'mujoco'?); 'cad --help' lists the "
                                           "commands\n"))
 
-    def test_a_deprecated_integration_still_runs_and_says_so_once_on_stderr(self) -> None:
+    def test_a_deprecated_operation_still_runs_and_says_so_once_on_stderr(self) -> None:
         line = "cad orcaslicer: deprecated and will be removed: "
         with tempfile.TemporaryDirectory() as folder:
             _, _, err = _run(["orcaslicer", "presets", "machine", "--profiles", folder])
@@ -442,11 +445,62 @@ class OrcaslicerCommands(unittest.TestCase):
             self.assertEqual((["Acme One 0.4 nozzle"], "User"), (process["compatible_printers"], process["from"]))
         code, said, _ = _run(["orcaslicer", "--help"])
         self.assertEqual(0, code)
-        self.assertIn("usage: cad orcaslicer <operation> [options]", said)
-        self.assertIn("operations:\n  presets   ", said)
+        self.assertIn("usage: cad orcaslicer <operation> FILE [options]", said)
+        self.assertIn("operations (on .gcode):\n  thumbnails  ", said)
+        self.assertIn("\ndeprecated, and still run: presets, complete\n", said)
         code, _, err = _run(["orcaslicer", "complete", "--process", "x", "--filament", "y"])
         self.assertEqual(2, code)
         self.assertIn("the following arguments are required: --printer", err)
+
+    def test_thumbnails_are_written_into_a_g_code_in_the_command_s_own_process(self) -> None:
+        import os
+        import subprocess
+        import sys
+        import tempfile
+        from pathlib import Path
+
+        from PIL import Image
+
+        from tests.python.support.paths import SOURCE_PATH
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            gcode = root / "plate_1.gcode"
+            gcode.write_text("; HEADER_BLOCK_START\n; HEADER_BLOCK_END\n\nG28\n; thumbnails = 96x96/PNG, 16x16/QOI\n",
+                             encoding="utf-8")
+            Image.new("RGBA", (64, 64), (40, 90, 200, 255)).save(root / "part.png")
+            (root / "home").mkdir()
+            env = {key: value for key, value in os.environ.items() if key not in ("APPDATA", "XDG_CONFIG_HOME")}
+            env.update(PYTHONPATH=SOURCE_PATH, HOME=str(root / "home"), USERPROFILE=str(root / "home"),
+                       CAD_ENGINE_DIR=str(root / "engine"), CAD_STATE_DIR=str(root / "state"),
+                       CAD_CACHE_DIR=str(root / "cache"), CAD_UPDATE_CHECK="0", CAD_API_URL="http://127.0.0.1:9")
+
+            def cad(*argv: str) -> tuple[str, str, dict]:
+                done = subprocess.run([sys.executable, "-c", _ORCASLICER, "orcaslicer", *argv],
+                                      capture_output=True, text=True, encoding="utf-8", env=env, cwd=root, timeout=60)
+                *said, last = done.stderr.strip().splitlines() or [""]
+                if not last.startswith("{"):  # the parser's refusal exits before the harness says what it loaded
+                    return done.stdout, done.stderr, {"code": done.returncode}
+                return done.stdout, "\n".join(said), json.loads(last)
+
+            out, err, ran = cad("thumbnails", "plate_1.gcode", "--image", "part.png", "--json")
+            # No engine, no kernel, and no deprecation said: the integration has no extra, and this is not deprecated.
+            self.assertEqual(({"code": 0, "loaded": [], "engine": False}, ""), (ran, err))
+            self.assertEqual({"path": str(gcode.resolve()), "sizes": ["96x96/PNG", "16x16/QOI"], "replaced": 0},
+                             json.loads(out))
+            text = gcode.read_text(encoding="utf-8")
+            self.assertIn("; thumbnail begin 96x96 ", text)
+            self.assertIn("; thumbnail_QOI begin 16x16 ", text)
+            out, _, ran = cad("thumbnails", "plate_1.gcode", "--image", "part.png", "--size", "32x32/JPG")
+            self.assertEqual((0, f"{gcode.resolve()}: 32x32/JPG (in place of 2 held before)\n"), (ran["code"], out))
+            # Another file is refused by name before anything runs, and a size it does not write as the command
+            # line's mistake.
+            _, err, ran = cad("thumbnails", "part.png", "--image", "part.png")
+            self.assertEqual(2, ran["code"])
+            self.assertIn("part.png is not a file cad orcaslicer thumbnails takes: it takes .gcode", err)
+            _, err, ran = cad("thumbnails", "plate_1.gcode", "--image", "part.png", "--size", "9x9/BTT_TFT")
+            self.assertEqual(2, ran["code"])
+            self.assertIn("'9x9/BTT_TFT' is in BTT_TFT, which is not written", err)
 
 
 if __name__ == "__main__":
