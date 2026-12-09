@@ -1,5 +1,8 @@
-# api.texttocad.dev's local state: any local secrets file (its PostHog keys) is never committed; an example file that
-# names the variables, with no values, is.
+# api.texttocad.dev's local state: any local secrets file (its PostHog keys) is never committed, the file a checkout
+# from when the API was a Worker may still hold (.dev.vars) among them; an example file that names the variables,
+# with no values, is.
+.dev.vars
+.dev.vars.*
 .env
 .env.*
 !.env.example
