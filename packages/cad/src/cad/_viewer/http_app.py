@@ -243,8 +243,6 @@ def _working_folder() -> str:
 
 
 PREVIEW_MARK = local.PREVIEW_MARK
-# A preview's own part of its id (``parameters.Previewing``'s token).
-_PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 
 def _field_hint(status: int, error: str) -> str:
     """What to do about a field the page cannot have (``fields.FieldAnswers``). gsl compiled the model but could not
@@ -256,49 +254,27 @@ def _field_hint(status: int, error: str) -> str:
         return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
                 "model. `cad inspect FILE` and `cad snapshot FILE OUT.png` still work; report it to omega-core")
     return "fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` names the line"
-# How long an event socket with nothing to say waits before it pings its page (``_event_socket``): well inside the
+# How long an event socket with nothing to say waits before it pings its page (``_EventSocket``): well inside the
 # minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
 # How long an event socket waits for a change before it looks whether its page said something.
 _SOCKET_LOOK = 0.25
-# What a page may say on its event socket (``CadApp._event_socket``), and what it may watch.
-_SOCKET_SAYS = 'a message is {"watch": {"documents": [<id>], "places": [<place>]}, "cursor": <string or null>} or {"keepalive": true}'
-
-
-def _same_origin(request) -> bool:
-    """Whether an event socket's handshake comes from this viewer's own page: no ``Origin`` (no browser's page: a
-    program, held to the credential alone), or one whose host and port are the request's own ``Host``, or the
-    ``X-Forwarded-Host`` a reverse proxy in front of the viewer says it was asked as. A page cannot set either header
-    on a WebSocket's handshake."""
-    from urllib.parse import urlsplit
-
-    origin = request.header("origin").strip()
-    if not origin:
-        return True
-
-    def authority(scheme: str, netloc: str) -> tuple[str, int] | None:
-        try:
-            parts = urlsplit(f"{scheme}://{netloc.strip()}")
-            port = parts.port or {"http": 80, "https": 443}.get(scheme)
-        except ValueError:
-            return None
-        return (parts.hostname or "", port) if parts.hostname else None
-
-    try:
-        said = urlsplit(origin)
-    except ValueError:
-        return False
-    if said.scheme not in ("http", "https") or said.path or said.query:
-        return False
-    page = authority(said.scheme, said.netloc)
-    asked = [request.header("host"), request.header("x-forwarded-host").split(",")[0]]
-    return page is not None and any(authority(said.scheme, host) == page for host in asked if host.strip())
 
 
 class _EventSocket:
-    """One page's event socket (``CadApp._event_socket``) over its connection (``websocket.WebSocket``), served on its
+    """One page's event socket (``local.Events.socket``) over its connection (``websocket.WebSocket``), served on its
     handler's thread until it ends: what the page watches, as one subscription of the watcher (``watcher.py``),
-    replaced whole when the page says another, and the batches it is answered."""
+    replaced whole when the page says another, and the batches it is answered.
+
+    Its messages are JSON text. The page says what it watches and where it is, ``{"watch": {"documents": [<id>],
+    "places": [<place>]}, "cursor": <the last answer's, or null>}``, as it connects and again, whole, whenever that
+    changes; it is answered as ``events_since`` answers a caller without a socket (``wire.batch``): what each thing
+    it names is now (the viewer service's facts first, then each document, each place, the settings), or what
+    changed of them since the cursor where it is one this viewer gave for them; then a batch of the same shape as
+    each change comes. ``{"keepalive": true}``, which a page sends now and then so a proxy does not take the
+    connection for idle, is answered with an empty batch. A message it cannot read is answered with its refusal
+    (``{"kind": "watch", "error"}``) and changes nothing. A ping goes out after ``HEARTBEAT_SECONDS`` with nothing
+    said."""
 
     def __init__(self, app: "CadApp", socket) -> None:
         self.app, self.socket = app, socket
@@ -332,8 +308,7 @@ class _EventSocket:
                     return
                 if self.subscription is not None:
                     events, self.seq = self.subscription.since(self.seq)
-                    if events and not self.send({"events": [{"event": name, "data": data} for name, data in events],
-                                                 "cursor": self.cursor()}):
+                    if events and not self.send(wire.batch(_said(events), self.cursor())):
                         return
                 if time.monotonic() - self.said >= HEARTBEAT_SECONDS:
                     if not self.socket.ping():
@@ -346,36 +321,31 @@ class _EventSocket:
                 self.subscription.__exit__(None, None, None)
 
     def answer(self, message: str) -> dict:
-        """The batch a page's ``message`` is answered with: a watch's, a keepalive's empty one, or a refusal."""
-        try:
-            said = json.loads(message)
-        except ValueError:
-            said = None
-        if isinstance(said, dict) and set(said) == {"keepalive"}:
-            return {"events": [], "cursor": self.cursor()}
-        watch = said.get("watch") if isinstance(said, dict) and set(said) <= {"watch", "cursor"} else None
-        names = None
-        if isinstance(watch, dict) and set(watch) <= {"documents", "places"}:
-            names = [watch.get(key, []) for key in ("documents", "places")]
-            if not all(isinstance(listed, list) and all(isinstance(item, str) for item in listed) for listed in names):
-                names = None
-        cursor = said.get("cursor") if isinstance(said, dict) else None
-        if names is None or not (cursor is None or isinstance(cursor, str)):
-            return {"events": [], "cursor": self.cursor(), "refused": [{"kind": "watch", "error": _SOCKET_SAYS}]}
-        refused: list = []
-        documents, places, fixed = self.app._subjects(*names, [], refused)
-        subscription = self.app.watcher.subscribe(self.app, documents, places, page=self.app.page)
+        """The batch a page's ``message`` is answered with: a watch's, a keepalive's empty one, or a refusal
+        (``wire.socket_said``)."""
+        said = wire.socket_said(message)
+        if said is None:
+            return wire.unread(self.cursor())
+        if said.keepalive:
+            return wire.batch([], self.cursor())
+        names = wire.Names.of(said.documents, said.places)
+        documents, fixed = self.app._subjects(names)
+        subscription = self.app.watcher.subscribe(self.app, documents, names.places, page=self.app.page)
         subscription.__enter__()  # the one it replaces is let go of after, so nothing it shares stops being watched
         before, self.subscription = self.subscription, subscription
         if before is not None:
             before.__exit__(None, None, None)
-        events, self.seq, full = subscription.read(cursor)
+        events, self.seq, full = subscription.read(said.cursor)
         if full:
             events[1:1] = fixed
-        batch: dict = {"events": [{"event": name, "data": data} for name, data in events], "cursor": self.cursor()}
-        if refused:
-            batch["refused"] = refused
-        return batch
+        return wire.batch(_said(events), self.cursor(), names.refused)
+
+
+def _said(events) -> list[dict]:
+    """The watcher's events as a batch says them."""
+    return [{"event": name, "data": data} for name, data in events]
+
+
 # This start of the viewer service: a page that sees another one (``GET /api/server``'s ``instance``, the ``engine`` event's) is
 # served by a viewer service that restarted since it loaded. One per process, the viewer service's.
 INSTANCE = secrets.token_hex(8)
@@ -928,80 +898,15 @@ class CadApp:
             self._pictures = pictures.Pictures(self.notes, self.watcher.refresh_home)
         self._pictures.want(ident, path, kind, version)
 
-    # --- the event socket: /api/events ---------------------------------------------------
+    # --- the events: what a socket and a caller without one are answered -----------------
 
-    def _events(self, request, response) -> None:
-        """``GET /api/events``: one page's events, over the WebSocket the request upgrades to (``_event_socket``).
-        Asked without an upgrade it is a 426 that says so (``Upgrade: websocket``): the viewer holds no event stream
-        of another kind."""
-        from . import websocket
-
-        if not websocket.asks_upgrade(request):
-            raise ApiError(426, "the viewer's events are a WebSocket: GET /api/events, upgraded",
-                           "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the viewer must pass "
-                           "the upgrade on", [("upgrade", "websocket"), ("connection", "Upgrade")])
-        return self._event_socket(request, response)
-
-    def _event_socket(self, request, response) -> None:
-        """``GET /api/events``, upgraded to a WebSocket (``websocket.py``): one page's event socket. Its messages are
-        JSON text. The page says what it watches and where it is, ``{"watch": {"documents": [<id>], "places":
-        [<place>]}, "cursor": <the last answer's, or null>}``, as it connects and again, whole, whenever that changes;
-        it is answered as ``events_since`` answers a caller without a socket (``{"events": [{"event", "data"}],
-        "cursor"}``, and ``refused`` beside them where a name is none): what each thing it names is now (the
-        viewer service's facts first, then each document, each place, the settings), or what changed of them since
-        the cursor where it is one this viewer gave for them; then a batch of the same shape as each change comes.
-        ``{"keepalive": true}``, which a page sends now and then so a proxy does not take the connection for idle, is
-        answered with an empty batch. A message it cannot read is answered with its refusal (``{"kind": "watch",
-        "error"}``) and changes nothing. A ping goes out after ``HEARTBEAT_SECONDS`` with nothing said. What it
-        names is watched while it is open (law 18), and a browser page's socket counts as a page in view (the
-        watcher's ``pages``). It ends -- closed with a status that says why -- when the page closes it, the viewer
-        service stops (1001) or the page token it was admitted under is replaced (1008: ``Response.stands``).
-
-        The handshake is held to every route's gates (the router's Host check; the credential, before it), and, as
-        no browser holds a WebSocket to the same-origin policy, to one of its own: a browser's ``Origin`` must be this
-        viewer's own (``_same_origin``). No address names anything but the ``token`` every route takes: what is
-        watched is in the messages."""
-        from . import websocket
-
-        unknown = sorted({name for name, _value in request.query if name != "token"})
-        if unknown:
-            raise ApiError(400, f"the event socket names what it watches in its messages, not in {', '.join(unknown)}",
-                           'send {"watch": {"documents": [...], "places": [...]}, "cursor": null} once it opens')
-        if not _same_origin(request):
-            raise ApiError(403, f"a page of {request.header('origin')} may not open this viewer's event socket",
-                           "open it from the viewer's own page")
-        refusal = websocket.handshake_refusal(request)
-        if refusal is not None:
-            status, error, headers = refusal
-            raise ApiError(status, error, "open it as a WebSocket of version 13 (RFC 6455)", headers)
-        if not response.streams:
-            raise ApiError(400, "an event socket needs a connection of its own", "read the documents' routes instead")
-        socket = response.upgrade(request.header("sec-websocket-key"))
-        if socket is None:
-            return
-        _EventSocket(self, socket).serve()
-
-    def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list]:
-        """What a socket or a caller without one names (``_event_socket``, ``events_since``): each document by id, with its
-        file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
-        (``home.parse_place``); and a preview's ``document`` event each, what it is now (a preview never changes). A
-        name that is none of these -- an id that is no document id, a place that is none, any export job (an earlier
-        release's page's: the viewer runs none) -- is a ``ValueError``, or, given ``refused``, is left out and
-        said there, ``{"kind": "document" | "place" | "export", "name", "error"}``, and the rest stand."""
-        from .home import parse_place
-
-        def refuse(kind: str, name: Any, error: str) -> None:
-            if refused is None:
-                raise ValueError(error)
-            refused.append({"kind": kind, "name": name, "error": error})
-
+    def _subjects(self, names: wire.Names) -> tuple[list, list]:
+        """What a socket or a caller without one names (``wire.Names``), as the watcher watches it: each document
+        by id, with its file and kind where it names one now (``(id, path, kind)``); and a preview's ``document``
+        event each, what it is now (a preview never changes)."""
         documents, fixed = [], []
-        for ident in dict.fromkeys(idents):
-            base, mark, token = str(ident).partition("~")
-            if not is_id(base) or (mark and not _PREVIEW_TOKEN.fullmatch(token)):
-                refuse("document", ident, f"{ident!r} is not a document id, nor a preview's (<id>~preview-<token>)")
-                continue
-            if mark:
+        for ident in names.documents:
+            if "~" in ident:
                 try:
                     read = self._preview_read(ident)
                     fixed.append(("document", {"id": ident, "version": read["version"], "files": read["files"]}))
@@ -1011,35 +916,22 @@ class CadApp:
             # The file it names, or the one it named while that is gone: looked for until it is back.
             path = self._file_of(ident) or self._named(ident)
             documents.append((ident, path, file_kind(path) if path is not None else None))
-        checked = []
-        for place in dict.fromkeys(places):
-            try:
-                parse_place(place)
-            except ValueError as error:
-                refuse("place", place, str(error))
-                continue
-            checked.append(place)
-        for job in dict.fromkeys(exports):  # an export is a read of its route (``_export``): the viewer runs no export job
-            refuse("export", job, f"{job!r} is no export job of this viewer's")
-        return documents, checked, fixed
+        return documents, fixed
 
     def events_since(self, idents, places, exports, cursor: str | None) -> dict:
         """The events a caller that holds no socket reads (the CAD app's sync): what the documents ``idents``, the
         ``places`` of the home are now (``cursor`` None: a socket's first events), else what changed of them since
-        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next, opaque (one of another
-        engine, or given for other documents or places, reads as none). A name that is none of these, and every export
-        job ``exports`` names (an earlier page's: the viewer runs none), is left out, the rest answered, and said in
-        ``refused`` (``_subjects``). What they name
-        stays watched a while after each read (``watcher.LEASE``)."""
-        refused: list = []
-        documents, places, fixed = self._subjects(idents, places, exports, refused)
-        events, after = self.watcher.since(self, documents, places, cursor)
+        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}`` (``wire.batch``), the cursor to give next,
+        opaque (one of another engine, or given for other documents or places, reads as none). A name that is none
+        of these, and every export job ``exports`` names (an earlier page's: the viewer runs none), is left out,
+        the rest answered, and said in ``refused`` (``wire.Names.of``). What they name stays watched a while after
+        each read (``watcher.LEASE``)."""
+        names = wire.Names.of(idents, places, exports)
+        documents, fixed = self._subjects(names)
+        events, after = self.watcher.since(self, documents, names.places, cursor)
         if cursor is None:
             events[1:1] = fixed
-        answer = {"events": [{"event": name, "data": data} for name, data in events], "cursor": after}
-        if refused:
-            answer["refused"] = refused
-        return answer
+        return wire.batch(_said(events), after, names.refused)
 
     @property
     def watcher(self):

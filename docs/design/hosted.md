@@ -122,7 +122,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/signin?next=/home` |
 | `GET /p/<id>` | the viewer's page, where the asker owns the document or it is shared (and its account not suspended); any other id, one `404` page, the same whether a document of it exists, which to a browser signed in to no one carries the link to sign in and come back (`/signin?next=/p/<id>`) |
 | `GET`, `POST /report` | the report form, anyone's (**Moderation**, below) |
-| `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
+| `GET /api/events` | asked of this function, which upgrades nothing: the API's 426, to someone it knows (401 first), and a handshake held to the API's gates and then refused 400 (a function's answer is no connection of its own). The event socket is the WebSocket API's (**The event socket**) |
 | `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (**Tasks**, below) |
 
 A route of what a deployment has none of (`/api/projects`, `/api/local/...`, a GSL model's field, and `/api/tasks`
@@ -244,7 +244,7 @@ here: an API Gateway WebSocket API does, and calls a function for each thing tha
 | `cad_fun/event_socket.py`, the events function | the WebSocket API's three routes. `$connect`: the handshake, held to the gates below, and a row of the connections table for one admitted. `$default`: a message, answered as the route's response; a watch is kept in the connection's row. `$disconnect`: the row deleted |
 | `cad_fun/publisher.py`, the publisher function | called by the feed table's stream with each change written (an account's in order, read as soon as it is written). It reads the account's connections (the index `account`), and says to each one that named the change's document or a place it moved a batch of what the changes it was given touched: each subject once, as it is now, with the cursor of the last change for what that connection names. A connection API Gateway says is gone has its row deleted. An account with no socket open costs one read of the index |
 
-*The handshake* passes every route's gates and the socket's own, in the local order: who is asking, the route
+*The handshake* passes every route's gates and the socket's own (`wire.event_handshake`, the check a computer's socket is held to), in the API's order: who is asking, the route
 table's own gate (`HostedApp._asker`, over `who.Credentials`: an `Authorization` bearer, a personal token or an access
 token for the API; or, since a browser cannot set a header on a WebSocket, the same token as `?token=`, as the local
 socket takes its own; or the page's session, whose cookie a browser sends with a WebSocket's handshake to the page's
@@ -262,7 +262,8 @@ refused. A refused handshake is answered with the gate's status and its
 becomes a connection. What API Gateway answers before the function is asked is its own: 426 with
 `Sec-WebSocket-Version: 13` and no body for a version other than 13, and a `Sec-WebSocket-Key` that is not 16 bytes is
 taken as it is (the local service answers 400). `GET /api/events` with no handshake goes to the API function, which
-answers the local 426.
+answers the API's 426. A message is read, what it names checked and its batch shaped by the functions a computer's
+socket uses (`wire.socket_said`, `wire.Names.of` with this service's limit of documents, `wire.batch`).
 
 *The events* are the local ones: `engine`, the service's facts as `GET /api/server` says them (a deployment's, so it
 changes with the code alone); `document`, `{"id", "version", "files", "facts"?}`, the read's, or `{"id", "gone":

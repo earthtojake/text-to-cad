@@ -236,8 +236,11 @@ class Settings(Protocol):
 class Events(Protocol):
     """What changes, said to the pages that watch it."""
 
-    def answer(self, request, response) -> None:
-        """``GET /api/events``."""
+    def socket(self, asker, request, response) -> None:
+        """``GET /api/events``, its handshake admitted and well formed (the API's handler): the connection upgraded
+        to a WebSocket and served to its end, each message read and each batch said by the wire's shapes
+        (``wire.socket_said``, ``wire.Names``, ``wire.batch``). ``wire.no_socket()`` where this answer has no
+        connection of its own to hand over."""
 
 
 class Pages(Protocol):

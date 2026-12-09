@@ -19,7 +19,7 @@ from typing import Any
 
 from cad.hosted import ApiError, Held, Listed, content_type_for_path, send_json, wire
 
-from . import documents, event_socket, pieces, tasks
+from . import documents, pieces, tasks
 from .auth.basics import origin_of
 from .storage import LINK_SECONDS, blob_key
 
@@ -151,9 +151,11 @@ class Settings(_Part):
 
 
 class Events(_Part):
-    def answer(self, request, response) -> None:
-        """The event socket is the WebSocket API's (``event_socket.py``): no upgrade here."""
-        event_socket.not_upgraded(self.app._asker(request))
+    def socket(self, asker, request, response) -> None:
+        """A function's answer is one body, sent once: it upgrades nothing. The event socket is the WebSocket
+        API's, its handshake held to the same gates and its messages read and answered by the same shapes
+        (``event_socket.EventSocket``)."""
+        raise wire.no_socket()
 
 
 class Pages(_Part):

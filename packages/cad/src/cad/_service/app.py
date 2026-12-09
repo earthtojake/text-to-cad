@@ -15,8 +15,9 @@ A handler reads the request, refuses what the API refuses of it in the API's own
 only it knows -- who asks, the document, its pieces, its bytes -- and writes the one answer. Written once: who the
 service is (``Service.server``), the settings, the home and a change to it, a document's read, its files, its
 picture, a preview of it, its deletion, what a page draws of it (``read_pieces``: ``GET /api/derived``), the document
-written as another format (``export``) and the look's environment. The events, and the routes of a family one
-backend alone has so far, are answered by their part of the backend, each by its own function (``backend``).
+written as another format (``export``), the look's environment and the event socket's handshake (the socket itself
+is each backend's). The routes of a family one backend alone has so far are answered by their part of the backend,
+each by its own function (``backend``).
 """
 
 from __future__ import annotations
@@ -412,6 +413,24 @@ class Service:
                            "again", code="no_worker")
         send_json(response, 200, backend.previews.preview(held, payload["values"], payload["page"]))
 
+    # --- the events ---
+
+    def _events(self, request, response) -> None:
+        """``GET /api/events``: one page's events, over the WebSocket the request upgrades to. Asked as a plain
+        read it is a 426 that says so (``Upgrade: websocket``): no service holds an event stream of another kind.
+        The handshake is held to the credential, then to the socket's own gates (``wire.event_handshake``: an
+        address that names nothing, a browser's ``Origin`` the service's own), then to the RFC's (a version other
+        than 13 a 426 that names the one spoken, a key that is none a 400); the backend then upgrades the
+        connection and serves the socket (``backend.Events.socket``)."""
+        asker = self.backend.who.admit(request)
+        if not wire.asks_upgrade(request):
+            raise wire.not_upgraded()
+        wire.event_handshake(request)
+        refusal = wire.handshake_refusal(request)
+        if refusal is not None:
+            raise refusal
+        self.backend.events.socket(asker, request, response)
+
     # --- a document's pieces ---
 
     def _derived(self, request, response) -> None:
@@ -432,7 +451,7 @@ ROUTES: tuple[Route, ...] = (
     Route("PUT", "/api/settings", Service._change_settings),
     Route("GET", "/api/home", Service._home),
     Route("POST", "/api/home", Service._change_home),
-    Route("GET", "/api/events", _its("events", "answer")),
+    Route("GET", "/api/events", Service._events),
     Route("GET", "/api/derived", Service._derived),
     Route("GET", "/api/documents", Service._by_path),
     Route("POST", "/api/documents", _its("account", "commit"), "account"),

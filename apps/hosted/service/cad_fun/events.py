@@ -18,8 +18,8 @@ caller that holds no socket reads the same events by calling it again with the c
 
 The local service's ``settings`` event has no source here (the service keeps no settings) and is never said.
 
-**What is named** (``Names.of``) is checked as the local service checks it: an id that is no document id and a
-place that is none are left out and said in ``refused``, ``{"kind": "document" | "place" | "export", "name",
+**What is named** (``Names.of``) is checked by the API's own check (``wire.Names.of``): an id that is no document id
+and a place that is none are left out and said in ``refused``, ``{"kind": "document" | "place" | "export", "name",
 "error"}``, and the rest stand; so is every export job (the service runs none), and, by ``since``, a document that is
 not there or is another account's, in the same words for both (a preview's id, which the local service watches,
 among them: the hosted service builds no previews). One limit is this service's own: a reader names at most ``MOST``
@@ -42,11 +42,9 @@ from __future__ import annotations
 
 import hashlib
 import json
-import re
-from dataclasses import dataclass
 from typing import Any, Iterable
 
-from cad.hosted import ApiError, is_id, parse_place
+from cad.hosted import ApiError, is_id, wire
 
 from .storage import item, plain
 from .who import Asker
@@ -63,8 +61,6 @@ BEHIND = 1000
 MOST = 200
 # How many documents DynamoDB reads in one call (``BatchGetItem``).
 _TOGETHER = 100
-# A preview's own part of its id, ``<id>~preview-<token>``: the local service watches one, and this one builds none.
-_PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 
 
 def _digest(value: Any) -> str:
@@ -76,40 +72,15 @@ def absent(ident: str) -> dict[str, Any]:
     return {"kind": "document", "name": ident, "error": f"no document {ident} is here"}
 
 
-@dataclass(frozen=True)
-class Names:
-    """What a reader names, checked (the module): the ``documents`` whose ids are ids (a preview's among them) and the
-    ``places`` that are places, each once in the order given, and what was ``refused``."""
-
-    documents: tuple[str, ...]
-    places: tuple[str, ...]
-    refused: tuple[dict[str, Any], ...] = ()
+class Names(wire.Names):
+    """What a reader names, checked as the API checks it (``wire.Names``), ``MOST`` documents at most; and its
+    digest, as a cursor names it (``named``)."""
 
     @classmethod
-    def of(cls, documents: Iterable[Any], places: Iterable[Any], exports: Iterable[Any] = ()) -> "Names":
-        refused: list[dict[str, Any]] = []
-        idents = []
-        for ident in dict.fromkeys(documents):
-            base, mark, token = str(ident).partition("~")
-            if not is_id(base) or (mark and not _PREVIEW_TOKEN.fullmatch(token)):
-                refused.append({"kind": "document", "name": ident,
-                                "error": f"{ident!r} is not a document id, nor a preview's (<id>~preview-<token>)"})
-            elif len(idents) == MOST:
-                refused.append({"kind": "document", "name": ident,
-                                "error": f"one reader names at most {MOST} documents: {ident} is one more"})
-            else:  # a preview's id among them: no document of this service's, which ``since`` says as it reads it
-                idents.append(ident)
-        checked = []
-        for place in dict.fromkeys(places):
-            try:
-                parse_place(place)
-            except ValueError as error:
-                refused.append({"kind": "place", "name": place, "error": str(error)})
-                continue
-            checked.append(place)
-        for job in dict.fromkeys(exports):
-            refused.append({"kind": "export", "name": job, "error": f"{job!r} is no export job of this service's"})
-        return cls(tuple(idents), tuple(checked), tuple(refused))
+    def of(cls, documents: Iterable[Any], places: Iterable[Any], exports: Iterable[Any] = (),
+           most: int | None = MOST) -> "Names":
+        # A preview's id among the documents: no document of this service's, which ``since`` says as it reads it.
+        return super().of(documents, places, exports, most)
 
     @property
     def named(self) -> str:
@@ -245,7 +216,4 @@ def since(app: Any, account: str, origin: str, names: Names, cursor: Any, *,
         events = reader.now(origin, documents, names.places)
     else:
         events = reader.changed(origin, documents, names.places, changes)
-    answer: dict[str, Any] = {"events": events, "cursor": cursor_of(app.facts.instance, feed, names.named)}
-    if refused:
-        answer["refused"] = refused
-    return answer
+    return wire.batch(events, cursor_of(app.facts.instance, feed, names.named), refused)

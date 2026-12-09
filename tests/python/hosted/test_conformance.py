@@ -25,7 +25,7 @@ import io
 import json
 import re
 import struct
-import threading
+import uuid
 import unittest
 from dataclasses import dataclass
 from typing import Any, Callable
@@ -36,6 +36,7 @@ from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 from cad._service import backend, wire
 from cad._service.app import FEATURES
 from cad._viewer import derived, local, making
+from cad_fun import events as hosted_events
 from cad_fun import pieces, tunnel
 from cad_fun.app import OWNER_ONLY, VISITOR
 
@@ -527,6 +528,59 @@ class SameTest(Both):
             return answered.status, set(answered.json()), answered.headers["upgrade"], answered.headers["connection"]
 
         self.same(ask, (426, {"error", "hint"}, "websocket", "Upgrade"))
+        self.same(lambda service: said(service.call("GET", "/api/events"))[1],
+                  {"error": "the events are a WebSocket: GET /api/events, upgraded",
+                   "hint": "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the service must "
+                           "pass the upgrade on"})
+
+    def test_an_event_sockets_handshake_is_held_to_one_set_of_gates_in_one_order(self) -> None:
+        upgrade = {"upgrade": "websocket", "connection": "Upgrade"}
+        whole = {**upgrade, "sec-websocket-version": "13", "sec-websocket-key": base64.b64encode(b"k" * 16).decode()}
+
+        def ask(headers: dict[str, str], query=()):
+            return lambda service: said(service.call("GET", "/api/events", query=query, headers=headers))
+
+        # The address names nothing, whatever else the handshake is.
+        self.same(ask(upgrade, (("doc", "x"), ("home", "1"))),
+                  (400, {"error": "the event socket names what it watches in its messages, not in doc, home",
+                         "hint": 'send {"watch": {"documents": [...], "places": [...]}, "cursor": null} once it '
+                                 "opens"}))
+        # A browser's page of another origin opens none.
+        self.same(ask({**whole, "origin": "https://elsewhere.example"}),
+                  (403, {"error": "a page of https://elsewhere.example may not open this service's event socket",
+                         "hint": "open it from the service's own page"}))
+        # Then the RFC's handshake: the version spoken, a key.
+        for headers, status, error in (
+                (upgrade, 426, "this service speaks WebSocket version 13"),
+                ({**upgrade, "sec-websocket-version": "13"}, 400, "Sec-WebSocket-Key is not 16 bytes in base64")):
+            self.same(ask(headers), (status, {"error": error,
+                                              "hint": "open it as a WebSocket of version 13 (RFC 6455)"}))
+        # A handshake that is whole, on an answer that is one body (each service as this test calls it): no
+        # connection to hand over. A computer's listener and the remote's WebSocket address upgrade it.
+        self.same(ask(whole), (400, {"error": "an event socket needs a connection of its own",
+                                     "hint": "read the documents' routes instead"}))
+
+    def test_what_a_socket_is_told_is_read_and_checked_by_one_shape(self) -> None:
+        self.assertEqual(wire.socket_said('{"keepalive": true}'), wire.Said(keepalive=True))
+        self.assertEqual(wire.socket_said('{"watch": {"documents": ["a"]}, "cursor": "c"}'),
+                         wire.Said(False, ("a",), (), "c"))
+        for unread in ("no json", "[]", '{"watch": {"documents": "a"}}', '{"watch": {}, "more": 1}',
+                       '{"watch": {"documents": [1]}}', '{"watch": {}, "cursor": 1}', None, b"bytes"):
+            self.assertIsNone(wire.socket_said(unread), unread)
+        self.assertEqual(wire.unread("c"), {"events": [], "cursor": "c",
+                                            "refused": [{"kind": "watch", "error": wire.SOCKET_SAYS}]})
+        # Both sockets name what they watch through the one check; the remote's reads a bounded number.
+        ident = str(uuid.uuid4())
+        named = wire.Names.of([ident, "nope", f"{ident}~preview-{'0' * 16}", ident], ["recents", "nowhere"], ["job"])
+        self.assertEqual((named.documents, named.places), ((ident, f"{ident}~preview-{'0' * 16}"), ("recents",)))
+        self.assertEqual([(each["kind"], each["name"]) for each in named.refused],
+                         [("document", "nope"), ("place", "nowhere"), ("export", "job")])
+        self.assertEqual(named.refused[2]["error"], "'job' is no export job of this service's")
+        self.assertEqual(hosted_events.Names.of([ident, "nope"], ["recents"], ["job"]).refused,
+                         named.refused[:1] + named.refused[2:])
+        self.assertTrue(issubclass(hosted_events.Names, wire.Names))
+        self.assertEqual(wire.Names.of([str(uuid.uuid4()) for _ in range(3)], [], most=2).refused[0]["error"][:38],
+                         "one reader names at most 2 documents: ")
 
 
 @dataclass(frozen=True)
@@ -664,22 +718,6 @@ DIFFERENCES: tuple[Difference, ...] = (
                    query={"format": "step", "version": _step(case, service).version}).status,
                local=200, hosted=307,
                why="a computer streams a file; a function answers a link to its bytes"),
-    # --- the event socket ---
-    Difference("events: a plain read",
-               lambda case, service: said(service.call("GET", "/api/events"))[1],
-               local={"error": "the viewer's events are a WebSocket: GET /api/events, upgraded",
-                      "hint": "open it as a WebSocket of version 13 (RFC 6455); a proxy in front of the viewer must "
-                              "pass the upgrade on"},
-               hosted={"error": "the service's events are a WebSocket: GET /api/events, upgraded",
-                       "hint": "open it as a WebSocket of version 13 (RFC 6455)"},
-               why="the same refusal, written twice"),
-    Difference("events: the upgrade itself",
-               lambda case, service: _error(service.call("GET", "/api/events", headers={
-                   "upgrade": "websocket", "connection": "Upgrade"})),
-               local=(426, "this viewer speaks WebSocket version 13"),
-               hosted=(426, "the service's events are a WebSocket: GET /api/events, upgraded"),
-               why="a computer's listener upgrades the request; a function upgrades nothing, and the socket is "
-                   "another address's"),
 )
 
 

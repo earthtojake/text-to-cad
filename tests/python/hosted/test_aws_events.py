@@ -18,10 +18,11 @@ from tests.python.hosted.aws_fakes import MESSAGE_BYTES, ClientError, FakeSocket
 from tests.python.hosted.aws_service import FACTS, VOUCH, Service, payload
 from tests.python.support.paths import REPO_ROOT
 
+from cad._service import wire
 from cad._viewer.home import parse_place
 from cad_fun import events
 from cad_fun.app import Facts, HostedApp
-from cad_fun.event_socket import LIFE, SOCKET_SAYS, Connections, EventSocket, messages
+from cad_fun.event_socket import LIFE, Connections, EventSocket, messages
 from cad_fun.function import _settings
 from cad_fun.publisher import Publisher
 
@@ -386,7 +387,7 @@ class WatchTest(unittest.TestCase):
                         {"keepalive": True, "cursor": None}, {"cursor": None}):
             with self.subTest(message=message):
                 self.assertEqual(service.say(connection, message),
-                                 [{"events": [], "cursor": cursor, "refused": [{"kind": "watch", "error": SOCKET_SAYS}]}])
+                                 [{"events": [], "cursor": cursor, "refused": [{"kind": "watch", "error": wire.SOCKET_SAYS}]}])
         # A binary message, which API Gateway hands over as base64: the socket speaks text alone.
         self.assertEqual(service.say(connection, "eyJrZWVwYWxpdmUiOnRydWV9", binary=True)[0]["refused"][0]["kind"], "watch")
         self.assertEqual(service.connections.get(connection), held)

@@ -316,8 +316,18 @@ class Settings(_Part):
 
 
 class Events(_Part):
-    def answer(self, request, response) -> None:
-        self.app._events(request, response)
+    def socket(self, asker, request, response) -> None:
+        """One page's event socket, on the listener's own connection (``http_app._EventSocket``): what the page
+        names is watched while it is open (law 18), and a browser page's socket counts as a page in view (the
+        watcher's ``pages``). It ends -- closed with a status that says why -- when the page closes it, the viewer
+        service stops (1001) or the page token it was admitted under is replaced (1008: ``Response.stands``)."""
+        from .http_app import _EventSocket
+
+        if not response.streams:
+            raise wire.no_socket()
+        socket = response.upgrade(request.header("sec-websocket-key"))
+        if socket is not None:
+            _EventSocket(self.app, socket).serve()
 
 
 class Pages(_Part):
