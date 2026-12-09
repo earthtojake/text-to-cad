@@ -1,10 +1,12 @@
-import { StrictMode, useSyncExternalStore } from "react";
+import { StrictMode, useEffect, useSyncExternalStore, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   createHttpTessellationCacheProvider,
   setTessellationCacheProvider,
 } from "cadgen-js/lib/surf/tessellationCache";
 import CadWorkspace from "./components/CadWorkspace";
+import HelpPage from "./components/workbench/HelpPage";
+import { I18nProvider } from "./i18n";
 import faviconUrl from "./assets/favicon.ico";
 import "./styles/globals.css";
 import { getCadManifestSnapshot, subscribeCadManifest } from "./workbench/cadManifestStore.js";
@@ -59,17 +61,36 @@ function bootstrap() {
   };
   root.render(
     <StrictMode>
-      <AppRoot />
+      <I18nProvider>
+        <AppRoot />
+      </I18nProvider>
     </StrictMode>,
   );
 }
 
 function AppRoot() {
+  const [route, setRoute] = useState(() => window.location.hash || "");
   const { manifest, revision, catalogHydrated, catalogRefreshing, catalogError } = useSyncExternalStore(
     subscribeCadManifest,
     getCadManifestSnapshot,
     getCadManifestSnapshot,
   );
+
+  useEffect(() => {
+    const onHashChange = () => setRoute(window.location.hash || "");
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+
+  if (route.startsWith("#/help")) {
+    return (
+      <HelpPage
+        onBack={() => {
+          window.location.hash = "";
+        }}
+      />
+    );
+  }
 
   return (
     <CadWorkspace

@@ -50,6 +50,9 @@ import { cn } from "@/ui/utils";
 import { copyTextToClipboard } from "@/ui/clipboard";
 import { entryIconStatus } from "@/workbench/entryIconStatus";
 import FileAccessContextMenu from "./FileAccessContextMenu";
+import LanguageToggle from "./LanguageToggle";
+import HelpButton from "./HelpButton";
+import AiAssistantButton from "./AiAssistantButton";
 import {
   fileKey,
   listSidebarItems,
@@ -990,7 +993,9 @@ export default function CadWorkspaceTopBar({
   onToggleFileSheet,
   themeEditing = false,
   onToggleThemeEditor,
-  navigationAvailable = true
+  navigationAvailable = true,
+  aiChatOpen = false,
+  onToggleAiChat
 }) {
   const viewerVersion = String(viewerPackage.version || "").trim();
   const discordUrl = normalizeViewerDiscordUrl(import.meta.env?.VIEWER_DISCORD_URL);
@@ -1139,6 +1144,9 @@ export default function CadWorkspaceTopBar({
 
       <TooltipProvider delayDuration={250}>
         <div className="flex shrink-0 items-center gap-1.5">
+          <LanguageToggle />
+          <HelpButton />
+          <AiAssistantButton aiChatOpen={aiChatOpen} onAiChatOpen={onToggleAiChat} />
           <VersionReleaseLink
             version={viewerVersion}
             releaseUrl={releaseUrl}

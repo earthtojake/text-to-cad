@@ -52,6 +52,7 @@ import {
 } from "@/workbench/artifactProgress.js";
 import FloatingToolBar from "./workbench/FloatingToolBar";
 import CadWorkspaceTopBar from "./workbench/CadWorkspaceTopBar";
+import AIChatDrawer from "./workbench/AIChatDrawer";
 import CadWorkspaceHome from "./workbench/CadWorkspaceHome";
 import { useCadAssets } from "./workbench/hooks/useCadAssets";
 import {
@@ -1182,6 +1183,7 @@ export default function CadWorkspace({
     ));
   }, []);
   const [previewMode, setPreviewMode] = useState(false);
+  const [aiChatOpen, setAiChatOpen] = useState(false);
   const [tabToolsWidth, setTabToolsWidth] = useState(readInitialFileSheetWidth);
   const [fileSheetWidthIsCustom, setFileSheetWidthIsCustom] = useState(readInitialFileSheetWidthIsCustom);
   const [drawingTool, setDrawingTool] = useState(DRAWING_TOOL.FREEHAND);
@@ -7006,6 +7008,73 @@ export default function CadWorkspace({
       : null
   ].filter(Boolean);
 
+  const aiChatActions = useMemo(() => ({
+    openFile: (key) => {
+      handleSelectEntry(key);
+    },
+    setDisplayMode: (mode) => {
+      updateDisplaySettings((current) => ({ ...current, mode }));
+    },
+    fitView: () => {
+      viewerRef.current?.zoomToFit?.({ animate: true });
+    },
+    resetView: () => {
+      viewerRef.current?.resetZoom?.();
+    },
+    hideAll: () => handleHideAllParts(),
+    showAll: () => handleShowAllHiddenParts(),
+    hideOthers: () => handleHideOtherSelectedParts(),
+    playAnimation: () => activeAnimationRuntime?.onPlayToggle?.(),
+    pauseAnimation: () => activeAnimationRuntime?.onPlayToggle?.(),
+    screenshot: () => {
+      void handleScreenshotCopy();
+    },
+    enterPreview: () => handleEnterPreviewMode(),
+    exitPreview: () => setPreviewMode(false),
+    resetPose: () => handleResetUrdfPose()
+  }), [
+    handleSelectEntry,
+    updateDisplaySettings,
+    handleHideAllParts,
+    handleShowAllHiddenParts,
+    handleHideOtherSelectedParts,
+    activeAnimationRuntime,
+    handleScreenshotCopy,
+    handleEnterPreviewMode,
+    handleResetUrdfPose
+  ]);
+
+  const aiChatContext = useMemo(() => {
+    const formatLabels = {
+      dxf: "DXF",
+      urdf: "URDF",
+      srdf: "SRDF",
+      sdf: "SDF",
+      step: "STEP",
+      implicit: "Implicit CAD",
+      gcode: "G-code",
+      mesh: "Mesh"
+    };
+    return {
+      sourceFormat: selectedEntrySourceFormat,
+      fileName: selectedEntry && typeof sidebarLabelForEntry === "function"
+        ? sidebarLabelForEntry(selectedEntry)
+        : "",
+      fileFormatLabel: formatLabels[String(selectedFileSheetKind || "").toLowerCase()] || String(selectedFileSheetKind || ""),
+      catalog: manifestEntries.map((entry) => ({
+        key: fileKey(entry),
+        label: typeof sidebarLabelForEntry === "function" ? sidebarLabelForEntry(entry) : fileKey(entry)
+      })),
+      parameters: []
+    };
+  }, [
+    selectedEntrySourceFormat,
+    selectedEntry,
+    sidebarLabelForEntry,
+    selectedFileSheetKind,
+    manifestEntries
+  ]);
+
   return (
     <SidebarProvider
       open={effectiveSidebarOpen}
@@ -7140,6 +7209,14 @@ export default function CadWorkspace({
           onToggleFileSheet={handleToggleFileSheet}
           themeEditing={themeEditing}
           onToggleThemeEditor={handleToggleThemeEditor}
+          aiChatOpen={aiChatOpen}
+          onToggleAiChat={() => setAiChatOpen((open) => !open)}
+        />
+        <AIChatDrawer
+          open={aiChatOpen}
+          onOpenChange={setAiChatOpen}
+          actions={aiChatActions}
+          context={aiChatContext}
         />
 
         <div className="pointer-events-none relative min-h-0 flex-1 overflow-hidden">
