@@ -498,8 +498,8 @@ over rows the control + 16 tall (44px), each a document's small picture and name
 those two ages with no verb; a folder's row has its glyph, "Folder" and a dash for each time, and any value not known is a dash. Every file is a card (or a tile)
 and a row of its own, a model's `.xbf` among them. The star and the ⋯ appear on hover (at a card's picture's corner,
 at a tile's or a row's end); a starred one keeps its star, filled. The ⋯ menu holds Open, Open in new tab, Open in (the apps the server lists
-for its files), Copy path, Copy link and Reveal, then Star or Unstar (`POST /api/home`'s `star` and `unstar`);
-nothing on the home deletes or forgets a file. From a file, the navbar's C logo leads back to it: a link to `/` (Recents), so a
+for its files), Copy path, Copy link and Reveal, then Star or Unstar (`POST /api/home`'s `star` and `unstar`), and
+last Delete…, which asks first by the file's real path (`DELETE /api/documents/<id>`); nothing on the home forgets a file and leaves it. From a file, the navbar's C logo leads back to it: a link to `/` (Recents), so a
 plain click goes home in this tab and ⌘ or Ctrl and a click opens the home in a new one. The home has the same
 navbar and the same C logo (one 16px mark on every page), which there goes to Recents; Donate, Discord and Settings
 are at the navbar's right end, on the home and over a file.
