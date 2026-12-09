@@ -280,9 +280,8 @@ same wire, whose `server.capabilities` say what the service offers (`account`, i
 `note` (`library`, a `LibraryOptions`: a row that says it is an account's, carrying `shared`, has Share, Copy share
 link, Stop sharing and Delete), its `welcome`, which stands for the whole home while the account has nothing (no title,
 no search and no controls over it; the service's is its Get started screen, `apps/web/src/GetStarted.tsx`, the guide
-to connecting an agent it reads from the service's static site), the account in the navbar, just before Settings (`account`), the
-service's own mark as the navbar's logo (`mark`: a picture's address, drawn at 16px in the C's place, the logo doing
-all it did), and its prompts' subject (`promptSubject`): a document's link, `<origin>/p/<id>`, so a prompt says
+to connecting an agent it reads from the service's static site), the account in the navbar, just before Settings (`account`),
+and its prompts' subject (`promptSubject`): a document's link, `<origin>/p/<id>`, so a prompt says
 `File: <origin>/p/<id>`, each reference `<origin>/p/<id>#<selectors>` (which Copy Reference and a chip copy too) and
 its snapshot packet's `input` the link, and nothing else of it differs from a computer's page's for the same views,
 selection, ink and words. A visitor of a shared document reads it with the same reads and no event socket (the

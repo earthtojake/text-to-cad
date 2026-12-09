@@ -16,6 +16,13 @@ where it cannot be, the request is answered ``503``. A stage that keeps none (a 
 except ``production`` (``STAGE``), which answers ``503`` to everything without it: a parameter deleted, or a stack made
 by hand, never runs open.
 
+**What the static site has no file for.** CloudFront asks the bucket for every path that is not the function's own,
+and where the bucket has none it asks this function instead, the path under ``/site-missing`` (the distribution's
+origin group and its ``missing`` origin, ``template.yaml``). ``site_missing`` answers it from the site's own files:
+the redirect the site names for the path (``redirects.json``, the docs site's: a page that moved, a Shop link out), the
+same address with no trailing slash or ``.html`` where it was asked with one, else the site's page for nothing
+(``404.html``), 404. No session is read and nothing is counted: it is the site's, anyone's.
+
 The caller's address is the HTTP API's (``requestContext.http.sourceIp``), given as ``x-cad-source-ip`` in place of
 any header of that name the request carried; through CloudFront it is CloudFront's, and CloudFront's function gives
 the viewer's as ``x-viewer-address`` (``auth.basics.client_address``), taken only beside the origin secret. The
@@ -46,9 +53,11 @@ import hmac
 import json
 import os
 import sys
+import time
 import traceback
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 from cad import __version__
 from cad.hosted import Captured, Request, Response, request_pathname, request_query
@@ -64,8 +73,8 @@ from .reports import Reports
 from .storage import SWEEP_GRACE, Store, tables_of_environment
 from .views import Views
 
-__all__ = ["ORIGIN_SECRET", "answer", "app_of_environment", "deletion_of", "handler", "notifier", "refused_direct",
-           "request_of", "through_cloudfront"]
+__all__ = ["ORIGIN_SECRET", "SITE_MISSING", "answer", "app_of_environment", "deletion_of", "handler", "notifier",
+           "refused_direct", "request_of", "site_missing", "through_cloudfront"]
 
 # The header CloudFront adds to every request it forwards, the stage's origin secret its value.
 ORIGIN_SECRET = "x-cad-origin-secret"
@@ -154,8 +163,52 @@ def request_of(event: dict[str, Any], origin_secret: Callable[[], str | None] | 
                    headers=headers, read_body=lambda: data)
 
 
+# The path CloudFront asks this function under for what the static site has no file for (the module).
+SITE_MISSING = "/site-missing"
+# The site's files an answer is made from, kept this long by an instance: a deploy's are read within the minute.
+_SITE_KEPT_SECONDS = 60.0
+_site_kept: dict[str, tuple[float, bytes | None]] = {}
+_SITE_HEADERS = {"x-content-type-options": "nosniff"}
+
+
+def _site_read(site_file: Callable[[str], bytes | None], name: str) -> bytes | None:
+    kept = _site_kept.get(name)
+    if kept is None or time.monotonic() - kept[0] > _SITE_KEPT_SECONDS:
+        kept = _site_kept[name] = (time.monotonic(), site_file(name))
+    return kept[1]
+
+
+def site_missing(path: str, site_file: Callable[[str], bytes | None]) -> dict[str, Any]:
+    """The answer for ``path``, one the static site has no file for (the module): its redirect, as the site lists
+    it or as an address written with a trailing slash or ``.html`` has one, else the site's page for nothing, 404.
+    A redirect is always to a path of this origin or to an address the site's own list names."""
+    def moved(status: int, location: str) -> dict[str, Any]:
+        return {"statusCode": status, "headers": {**_SITE_HEADERS, "location": location,
+                                                  "cache-control": "public, max-age=300"},
+                "body": "", "isBase64Encoded": False}
+
+    try:
+        listed = json.loads(_site_read(site_file, "redirects.json") or b"[]")
+    except ValueError:
+        listed = []
+    for each in listed if isinstance(listed, list) else []:
+        if isinstance(each, dict) and each.get("source") == path and isinstance(each.get("destination"), str):
+            return moved(each.get("status") if each.get("status") in (301, 302, 307, 308) else 307, each["destination"])
+    plain = path.rstrip("/")
+    plain = plain[:-len(".html")] if plain.endswith(".html") else plain
+    if plain != path and plain.strip("/"):
+        # One leading slash: never an address of another host (``//host``).
+        return moved(308, "/" + quote(plain.lstrip("/"), safe="/%-._~"))
+    page = _site_read(site_file, "404.html")
+    headers = {**_SITE_HEADERS, "cache-control": "public, max-age=60",
+               "content-type": "text/html; charset=utf-8" if page else "text/plain; charset=utf-8"}
+    return {"statusCode": 404, "headers": headers, "body": (page or b"Not found\n").decode("utf-8"),
+            "isBase64Encoded": False}
+
+
 def answer(app: HostedApp, event: dict[str, Any]) -> dict[str, Any]:
-    """The route table's answer to ``event``, as the function's: refused where it did not come through CloudFront."""
+    """The route table's answer to ``event``, as the function's: refused where it did not come through CloudFront;
+    what the static site has no file for answered from the site (``site_missing``)."""
     secret = app.auth.origin_secret if app.auth is not None else None
     try:
         through = through_cloudfront(event.get("headers"), secret)
@@ -164,6 +217,9 @@ def answer(app: HostedApp, event: dict[str, Any]) -> dict[str, Any]:
         return refused_direct(None)
     if not through:
         return refused_direct(app.auth.origin if app.auth is not None else "")
+    asked = event.get("rawPath") or "/"
+    if asked == SITE_MISSING or asked.startswith(SITE_MISSING + "/"):
+        return site_missing(asked[len(SITE_MISSING):] or "/", app.store.site_file)
     request = request_of(event, secret)
     captured = _Held()
     app.handle(request, Response(captured, head_only=request.is_head))

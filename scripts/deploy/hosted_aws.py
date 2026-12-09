@@ -6,16 +6,16 @@
     scripts/deploy/hosted_aws.py deploy --stage S [--image [--library FILE | --image-archive FILE]] [--package FILE]
                                         [--origin URL] [--mail-from ADDRESS]
                                         [--sweep-grace SECONDS] [--api-concurrency N] [--account-bytes N]
-                                        [--reports-to ADDRESS] [--domain HOST | --no-domain]
-    scripts/deploy/hosted_aws.py certificate --stage S --domain HOST
+                                        [--reports-to ADDRESS] [--domain HOST [--former HOST]... | --no-domain]
+    scripts/deploy/hosted_aws.py certificate --stage S --domain HOST [--former HOST]...
     scripts/deploy/hosted_aws.py mail --stage S --domain HOST
     scripts/deploy/hosted_aws.py warm --stage S
     scripts/deploy/hosted_aws.py secrets --stage S [--new-code-key]
     scripts/deploy/hosted_aws.py token --stage S --email EMAIL --out FILE [--read-only]
     scripts/deploy/hosted_aws.py session --stage S --email EMAIL --out FILE
     scripts/deploy/hosted_aws.py end --stage S --file FILE
-    scripts/deploy/hosted_aws.py site-build --origin URL --out DIR [--viewer DIR] [--app DIR]
-    scripts/deploy/hosted_aws.py site --stage S [--built DIR | [--origin URL] [--viewer DIR] [--app DIR]]
+    scripts/deploy/hosted_aws.py site-build --origin URL --out DIR [--docs DIR] [--viewer DIR] [--app DIR] [--only docs]
+    scripts/deploy/hosted_aws.py site --stage S [--built DIR | [--origin URL] [--docs DIR] [--viewer DIR] [--app DIR]]
     scripts/deploy/hosted_aws.py seed --stage S --account ACCOUNT [--document ID] FILE...
     scripts/deploy/hosted_aws.py delete --stage S
     scripts/deploy/hosted_aws.py reports --stage S [--show ID] [--most N]
@@ -44,10 +44,15 @@ address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once t
 given). ``--domain`` puts the stage on its own host (the stack's ``Domain`` and ``CertificateArn``: CloudFront's alias
 and certificate), its origin ``https://<host>`` unless ``--origin`` says another: the host's certificate must be
 issued already (``certificate``), else it refuses, saying what is missing; ``--no-domain`` takes the stage back to
-CloudFront's own address; neither, the domain is kept as it was.
+CloudFront's own address; neither, the domain is kept as it was. ``--former``, with ``--domain`` and as often as
+there are hosts, names the hosts the project's site answered at before (the stack's ``FormerDomains``: CloudFront's
+aliases beside the domain, each sending a read on to the same path of the domain, but the one-line installer, which
+it answers itself): the certificate must name them too, and a deploy that names the domain without them takes them
+off.
 
-``certificate`` finds the host's certificate in us-east-1 (where CloudFront reads them), or requests one, validated by
-DNS, and prints its status and the validation record to create at the DNS host; it creates no DNS record. ``mail``
+``certificate`` finds the host's certificate in us-east-1 (where CloudFront reads them), one that names every
+``--former`` host too, or requests one, validated by DNS, and prints its status and the validation records to create
+at the DNS host, one for each name; it creates no DNS record. ``mail``
 makes the host's SES identity in the stage's region (Easy DKIM), and prints its three DKIM records to create at the
 DNS host, whether it is verified, and whether the account may yet mail anyone (SES's sandbox); it creates no DNS
 record either. Both are run once, by the owner, on their own credentials; run again, each says where things stand. The stage's origin secret, which CloudFront sends
@@ -100,10 +105,14 @@ reads them as it first needs them: one already running keeps what it read. ``tok
 as a browser would and writes the session's cookie (``cad_session=...``) to ``--out``: a test's way in where no
 provider is set up. ``end`` ends the session or the personal token a file of ``session`` or ``token`` holds, and
 deletes the file: a test's credential lives no longer than the test. ``site`` builds the stage's static site
-(``apps/hosted/site.mjs``, with Node: the front pages naming the stage's origin, ``--origin`` else the stack's
-``Origin``; the viewer's page and its files from ``--viewer``, ``apps/web/dist``; the CAD app's page the MCP server
-mounts from ``--app``, ``apps/mcp/dist``) and puts it in the bucket's ``site/``, each file with its type and how long
-it is kept, the files a page names before the pages: nothing is deleted, so a page loaded before keeps its files.
+(``apps/hosted/site.mjs``, with Node: the project's site, which is the docs site's static export built here for the
+stage's origin, ``--origin`` else the stack's ``Origin`` (``npm run build:docs`` with ``NEXT_PUBLIC_SITE_URL``; or
+``--docs``, an export already built for it); the service's own pages; the viewer's page and its files from
+``--viewer``, ``apps/web/dist``; the CAD app's page the MCP server mounts from ``--app``, ``apps/mcp/dist``) and puts
+it in the bucket's ``site/``, each file with its type and how long it is kept, the files a page names before the
+pages: nothing is deleted, so a page loaded before keeps its files. ``site-build --only docs`` builds the project's
+site alone, which ``site --built`` then puts beside the service's pages and the viewer's as they are: how the docs
+site is deployed from a ref of its own (``.github/workflows/deploy-docs.yml``).
 ``seed`` commits files as one document of an account through the service's storage (the first
 file the document's own), a new one or, with ``--document``, the next version of the account's document of that id,
 and prints its id and link.
@@ -149,6 +158,10 @@ RUNTIME = "3.13"
 # What the function imports: everything its package carries is what these import.
 # The static site's build (Node), which writes the files and their list.
 SITE_BUILD = ROOT / "apps" / "hosted" / "site.mjs"
+# The project's site, the docs site's static export (`npm run build:docs`), and the variable that names the origin
+# it is built for.
+DOCS_EXPORT = ROOT / "apps" / "docs" / "out"
+DOCS_ORIGIN = "NEXT_PUBLIC_SITE_URL"
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
            "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper", "cad_fun.tasks",
            "cad_fun.verbs")
@@ -529,11 +542,13 @@ def _json(found: subprocess.CompletedProcess) -> dict:
     return json.loads(found.stdout) if found.stdout.strip() else {}
 
 
-def certificates(domain: str) -> list[dict]:
-    """The account's certificates of ``domain`` in us-east-1 (ACM's summaries), the issued first, then the pending."""
+def certificates(domain: str, former: tuple[str, ...] = ()) -> list[dict]:
+    """The account's certificates of ``domain`` in us-east-1 (ACM's summaries) that name every host of ``former``
+    too, the issued first, then the pending."""
     found = _json(aws("acm", "list-certificates", "--region", CERTIFICATE_REGION, "--includes", _KEY_TYPES,
                       "--output", "json"))
-    mine = [each for each in found.get("CertificateSummaryList", []) if each.get("DomainName") == domain]
+    mine = [each for each in found.get("CertificateSummaryList", []) if each.get("DomainName") == domain
+            and set(former) <= set(each.get("SubjectAlternativeNameSummaries") or ())]
     return sorted(mine, key=lambda each: (_LIVE + (each.get("Status"),)).index(each.get("Status")))
 
 
@@ -542,30 +557,41 @@ def _described_certificate(arn: str) -> dict:
                      "--output", "json")).get("Certificate", {})
 
 
-def issued_certificate(stage: str, domain: str) -> str:
-    """The ARN of ``domain``'s issued certificate; refuses, saying what is missing, where it has none."""
-    found = certificates(domain)
+def _named(domain: str, former: tuple[str, ...]) -> str:
+    """The command's words for a domain and its former hosts."""
+    return " ".join([f"--domain {domain}", *(f"--former {each}" for each in former)])
+
+
+def issued_certificate(stage: str, domain: str, former: tuple[str, ...] = (), *, tool: str = "hosted_aws.py") -> str:
+    """The ARN of ``domain``'s issued certificate, one that names every host of ``former`` too; refuses, saying what
+    is missing, where it has none (``tool``: the deploy script whose ``certificate`` requests one)."""
+    found = certificates(domain, former)
     issued = next((each for each in found if each.get("Status") == "ISSUED"), None)
     if issued is not None:
         return issued["CertificateArn"]
-    asked = f"scripts/deploy/hosted_aws.py certificate --stage {stage} --domain {domain}"
+    asked = f"scripts/deploy/{tool} certificate --stage {stage} {_named(domain, former)}"
+    names = " and ".join([domain, *former])
     pending = next((each for each in found if each.get("Status") == "PENDING_VALIDATION"), None)
     if pending is not None:
-        raise SystemExit(f"the certificate of {domain} is not issued yet: ACM waits for its validation record at the "
+        raise SystemExit(f"the certificate of {names} is not issued yet: ACM waits for its validation record at the "
                          f"DNS host ({asked} prints it and says when it is issued); deploy again once it is")
-    raise SystemExit(f"there is no certificate of {domain} in {CERTIFICATE_REGION}: {asked} requests one")
+    raise SystemExit(f"there is no certificate of {names} in {CERTIFICATE_REGION}: {asked} requests one")
 
 
-def certificate(stage: str, domain: str, *, wait: float = 60.0, sleep=time.sleep) -> dict:
-    """``domain``'s certificate (the module), requested where the account has none that is issued or pending: what
-    it is, and the records to create."""
-    found = [each for each in certificates(domain) if each.get("Status") in _LIVE]
+def certificate(stage: str, domain: str, former: tuple[str, ...] = (), *, wait: float = 60.0, sleep=time.sleep,
+                service: str = "cad-fun") -> dict:
+    """``domain``'s certificate (the module), which names every host of ``former`` too, requested where the account
+    has none that is issued or pending: what it is, and the records to create, one for each name. ``service`` is
+    the tag a requested one carries: the stack it is for."""
+    found = [each for each in certificates(domain, former) if each.get("Status") in _LIVE]
     requested = not found
     if requested:
-        token = re.sub(r"[^a-z0-9]", "", f"cadfun{stage}{domain}")[:32]
-        arn = _json(aws("acm", "request-certificate", "--region", CERTIFICATE_REGION, "--domain-name", domain,
+        names = hashlib.sha256(",".join([domain, *former]).encode()).hexdigest()
+        token = re.sub(r"[^a-z0-9]", "", f"cadfun{stage}{domain}" if not former else f"cadfun{stage}{names}")[:32]
+        also = ["--subject-alternative-names", *former] if former else []
+        arn = _json(aws("acm", "request-certificate", "--region", CERTIFICATE_REGION, "--domain-name", domain, *also,
                         "--validation-method", "DNS", "--key-algorithm", "RSA_2048", "--idempotency-token", token,
-                        "--tags", "Key=service,Value=cad-fun", f"Key=stage,Value={stage}",
+                        "--tags", f"Key=service,Value={service}", f"Key=stage,Value={stage}",
                         "--output", "json"))["CertificateArn"]
     else:
         arn = found[0]["CertificateArn"]
@@ -583,15 +609,15 @@ def certificate(stage: str, domain: str, *, wait: float = 60.0, sleep=time.sleep
                 "value": each["ResourceRecord"]["Value"].rstrip(".")}
                for each in options if each.get("ResourceRecord")]
     if status == "ISSUED":
-        then = (f"issued: deploy --stage {stage} --domain {domain}; keep the validation record, which ACM renews the "
-                "certificate by")
+        then = (f"issued: deploy --stage {stage} {_named(domain, former)}; keep the validation record, which ACM "
+                "renews the certificate by")
     elif status == "PENDING_VALIDATION":
         then = ("create each record at the DNS host, as given and DNS only (not proxied), then run this again: it "
                 "says ISSUED once ACM has seen it, usually within minutes")
     else:
         then = f"{status}: this certificate will not be issued; delete it in ACM ({CERTIFICATE_REGION}) and run this again"
-    said = {"domain": domain, "certificate": arn, "region": CERTIFICATE_REGION, "status": status,
-            "requested": requested, "records": records, "next": then}
+    said = {"domain": domain, **({"former": list(former)} if former else {}), "certificate": arn,
+            "region": CERTIFICATE_REGION, "status": status, "requested": requested, "records": records, "next": then}
     print(json.dumps(said, indent=2))
     return said
 
@@ -634,13 +660,15 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
            library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None,
            api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False,
            account_bytes: int | None = None, image_archive: Path | None = None,
-           packaged: Path | None = None) -> None:
+           packaged: Path | None = None, former: tuple[str, ...] = ()) -> None:
+    if former and not domain:
+        raise SystemExit("--former names hosts beside the stage's domain: give --domain too")
     if image_archive is not None and not with_image:
         raise SystemExit("--image-archive is the image --image deploys: give both")
     if packaged is not None and not packaged.is_file():
         raise SystemExit(f"no package at {packaged}: hosted_aws.py package writes one")
     # The domain first: a deploy that names one whose certificate is not issued stops before anything is changed.
-    certificate_arn = issued_certificate(stage, domain) if domain else None
+    certificate_arn = issued_certificate(stage, domain, former) if domain else None
     if outputs(stage) is None:
         _deploy_stack(stage)
     found = outputs(stage) or {}
@@ -657,11 +685,11 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
         key = f"deploy/function-{digest}.zip"
         print(f"the function's package: {target.stat().st_size} bytes, {digest}", flush=True)
         aws("s3api", "put-object", "--bucket", bucket, "--key", key, "--body", str(target))
-    host = None  # the domain as the stack has it
+    host = formerly = None  # the domain, and the hosts before it, as the stack has them
     if domain:
-        host, origin = domain, origin or f"https://{domain}"
+        host, formerly, origin = domain, ",".join(former), origin or f"https://{domain}"
     elif no_domain:  # back to CloudFront's own address
-        host, certificate_arn = "", ""
+        host, formerly, certificate_arn = "", "", ""
         origin = origin or found.get("DistributionAddress") or found.get("Address", "")
     origin = origin or parameter(stage, "Origin") or found.get("Address", "")
     vouch = origin_secret(stage)
@@ -669,7 +697,7 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     concurrency = str(api_concurrency) if api_concurrency is not None else None
     _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
                   SweepGraceSeconds=grace, ReportsTo=reports_to, ApiConcurrency=concurrency, Domain=host,
-                  CertificateArn=certificate_arn,
+                  FormerDomains=formerly, CertificateArn=certificate_arn,
                   AccountBytes=str(account_bytes) if account_bytes is not None else None)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
@@ -834,19 +862,29 @@ def end(stage: str, path: Path) -> None:
 SITE_ORIGIN = "ORIGIN"
 
 
-def site_build(origin: str, out: Path, viewer: Path, app: Path) -> None:
-    """The static site built for ``origin`` into ``out`` (the module), with Node and no AWS credential."""
+def site_build(origin: str, out: Path, viewer: Path, app: Path, docs: Path | None = None,
+               only: str | None = None) -> None:
+    """The static site built for ``origin`` into ``out`` (the module), with Node and no AWS credential: the docs
+    site's export built for that origin first, unless ``docs`` is one already built for it. ``only``: ``docs``, the
+    project's site alone."""
     if shutil.which("node") is None:
         raise SystemExit("Node (node) is not on PATH: the static site is built with it")
     origin = origin.rstrip("/")
-    built = subprocess.run(["node", str(SITE_BUILD), "--origin", origin, "--out", str(out), "--viewer", str(viewer),
-                            "--app", str(app)])
+    if docs is None:
+        docs = DOCS_EXPORT
+        exported = subprocess.run(["npm", "run", "build:docs"], cwd=ROOT,
+                                  env={**os.environ, DOCS_ORIGIN: origin, "NEXT_TELEMETRY_DISABLED": "1"})
+        if exported.returncode != 0:
+            raise SystemExit("the docs site was not built")
+    built = subprocess.run(["node", str(SITE_BUILD), "--origin", origin, "--out", str(out), "--docs", str(docs),
+                            "--viewer", str(viewer), "--app", str(app), *(["--only", only] if only else [])])
     if built.returncode != 0:
         raise SystemExit("the static site was not built")
     Path(out, SITE_ORIGIN).write_text(origin + "\n", encoding="utf-8")
 
 
-def site(stage: str, viewer: Path, app: Path, origin: str | None = None, built: Path | None = None) -> None:
+def site(stage: str, viewer: Path, app: Path, origin: str | None = None, built: Path | None = None,
+         docs: Path | None = None) -> None:
     """The stage's static site built and put in its bucket (the module); with ``built``, what ``site-build`` left
     there is put, and nothing is built."""
     found = outputs(stage)
@@ -855,7 +893,7 @@ def site(stage: str, viewer: Path, app: Path, origin: str | None = None, built: 
     origin = (origin or parameter(stage, "Origin") or found.get("Address", "")).rstrip("/")
     with tempfile.TemporaryDirectory(prefix="cad-fun-site-") as folder:
         if built is None:
-            site_build(origin, Path(folder), viewer, app)
+            site_build(origin, Path(folder), viewer, app, docs)
         else:
             folder = str(built)
             made_for = Path(folder, SITE_ORIGIN).read_text(encoding="utf-8").strip() \
@@ -870,13 +908,13 @@ def site(stage: str, viewer: Path, app: Path, origin: str | None = None, built: 
 
         def put(each: dict) -> None:
             aws("s3api", "put-object", "--bucket", found["Bucket"], "--key", f"site/{each['path']}",
-                "--body", str(Path(folder, each["path"])), "--content-type", each["type"],
+                "--body", str(Path(folder, each.get("file", each["path"]))), "--content-type", each["type"],
                 "--cache-control", each["cache"])
 
         for group in (files, pages):
             with ThreadPoolExecutor(max_workers=8) as pool:
                 list(pool.map(put, group))
-        size = sum(Path(folder, each["path"]).stat().st_size for each in listed)
+        size = sum(Path(folder, each.get("file", each["path"])).stat().st_size for each in listed)
     print(f"put {len(listed)} files ({size} bytes) in site/ for {origin}", flush=True)
 
 
@@ -981,8 +1019,11 @@ def main(argv: list[str] | None = None) -> int:
     rendered = commands.add_parser("site-build", help="build the static site for an origin, with no AWS credential")
     rendered.add_argument("--origin", required=True, help="the origin the pages name (https://<host>)")
     rendered.add_argument("--out", type=Path, required=True, help="where the site is written")
+    rendered.add_argument("--docs", type=Path, metavar="DIR",
+                          help="the docs site's export, built for the origin already; built here without")
     rendered.add_argument("--viewer", type=Path, default=ROOT / "apps" / "web" / "dist")
     rendered.add_argument("--app", type=Path, default=ROOT / "apps" / "mcp" / "dist")
+    rendered.add_argument("--only", choices=["docs"], help="the project's site alone: no service page, no viewer")
     for name, text in (("deploy", "package, then make or change the stage's stack"),
                        ("warm", "ask each CAD function to run once, so its image is read before an account waits"),
                        ("delete", "empty the stage's bucket and repository and delete its stack (not production)"),
@@ -1025,6 +1066,9 @@ def main(argv: list[str] | None = None) -> int:
             placed.add_argument("--no-domain", action="store_true", help="take the stage back to CloudFront's address")
         if name in ("certificate", "mail"):
             command.add_argument("--domain", required=True, type=_host, metavar="HOST", help="the stage's own host")
+        if name in ("certificate", "deploy"):
+            command.add_argument("--former", type=_host, metavar="HOST", action="append", default=[],
+                                 help="a host the site answered at before, sent on to the domain (as often as there are)")
         if name in ("reports", "actions"):
             command.add_argument("--most", type=int, default=50, help="how many, the newest first")
         if name == "reports":
@@ -1052,6 +1096,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--file", type=Path, required=True)
         if name == "site":
             command.add_argument("--origin", help="the origin the pages name; the stack's Origin by default")
+            command.add_argument("--docs", type=Path, metavar="DIR",
+                                 help="the docs site's export, built for the origin already; built here without")
             command.add_argument("--viewer", type=Path, default=ROOT / "apps" / "web" / "dist")
             command.add_argument("--app", type=Path, default=ROOT / "apps" / "mcp" / "dist")
             command.add_argument("--built", type=Path, metavar="DIR",
@@ -1067,13 +1113,14 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "image":
         image(arguments.tag, arguments.library, arguments.save)
     elif arguments.command == "site-build":
-        site_build(arguments.origin, arguments.out, arguments.viewer, arguments.app)
+        site_build(arguments.origin, arguments.out, arguments.viewer, arguments.app, arguments.docs, arguments.only)
     elif arguments.command == "deploy":
         deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
                arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency, arguments.domain,
-               arguments.no_domain, arguments.account_bytes, arguments.image_archive, arguments.package)
+               arguments.no_domain, arguments.account_bytes, arguments.image_archive, arguments.package,
+               tuple(arguments.former))
     elif arguments.command == "certificate":
-        certificate(arguments.stage, arguments.domain)
+        certificate(arguments.stage, arguments.domain, tuple(arguments.former))
     elif arguments.command == "mail":
         mail(arguments.stage, arguments.domain)
     elif arguments.command == "warm":
@@ -1089,7 +1136,7 @@ def main(argv: list[str] | None = None) -> int:
     elif arguments.command == "end":
         end(arguments.stage, arguments.file)
     elif arguments.command == "site":
-        site(arguments.stage, arguments.viewer, arguments.app, arguments.origin, arguments.built)
+        site(arguments.stage, arguments.viewer, arguments.app, arguments.origin, arguments.built, arguments.docs)
     elif arguments.command in ("reports", "actions", "takedown", "restore", "suspend", "unsuspend"):
         moderate(arguments)
     else:

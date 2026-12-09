@@ -1,55 +1,44 @@
-// The front pages as the service serves them (render.mjs): the docs site's components rendered as a deploy renders
-// them, what they say and link, their stylesheet, and the service's pages held to the docs site's colours and links.
+// The guide to connecting an agent, as the site's build makes it for the viewer's home (render.mjs) and as the site
+// draws it (apps/docs/src/cad-fun/: the homepage's tabs and /install, rendered here with React as the site's build
+// renders them), and the service's pages held to the site's colours, links and logo.
 // Run by `npm --prefix apps/hosted test`.
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { readConnectGuide } from "../../../packages/core/src/connect/index.js";
-import { DOCS, GLOBALS, GUIDE, INSTALL_GUIDE, load, loginCommand, mcpUrl, PALETTE, PALETTE_MODULE, paletteModule, renderSite,
-  systemDark, themed } from "./render.mjs";
+import { BRAND, BRAND_FILES, DOCS, GUIDE, ICON_FILES, INSTALL_GUIDE, load, loginCommand, mcpUrl, PALETTE, PALETTE_MODULE,
+  paletteModule, renderSite } from "./render.mjs";
 
-const site = await renderSite();
+const site = renderSite();
 const MCP_URL = mcpUrl();
 const LOGIN = loginCommand();
-const { CHAT_ASK, claudeConnectorLink, connectGuide } = load(GUIDE);
+const loaded = new Map();
+const { CHAT_ASK, claudeConnectorLink, connectGuide } = load(GUIDE, loaded);
 const shown = JSON.parse(site.connect);
 const { agents } = shown;
 const guide = readFileSync(INSTALL_GUIDE, "utf8");
 const apps = [...guide.slice(guide.indexOf("## Install by hand"), guide.indexOf("\n## ", guide.indexOf("## Install by hand") + 1))
   .matchAll(/^### (.+)$/gm)].map(([, name]) => name);
-const text = (html) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
+const text = (html) => html.replace(/<style>[^<]*<\/style>/g, " ").replace(/<[^>]+>/g, " ").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ");
 
-test("each page begins with its stylesheet's link and its script's, each named by its content, and carries no script of its own", () => {
-  assert.match(site.name, /^cad-fun\.[0-9a-f]{16}\.css$/);
-  assert.match(site.scriptName, /^cad-fun\.[0-9a-f]{16}\.js$/);
-  const head = `<link rel="stylesheet" href="/site/${site.name}">\n<script src="/site/${site.scriptName}" defer></script>\n`;
-  for (const page of [site.landing, site.install]) {
-    assert.ok(page.startsWith(head));
-    const body = page.slice(head.length);
-    assert.doesNotMatch(body, /<script|<style|\son[a-z]+=|javascript:/i);
-    // Every picture is the service's own file.
-    for (const [, href] of body.matchAll(/<image href="([^"]+)"/g)) assert.match(href, /^\/agents\/[a-z0-9-]+\.svg$/);
-    for (const [, href] of body.matchAll(/(?:src|srcSet)="([^"]+)"/g)) assert.match(href, /^\/brand\/cadfun-[a-z-]+\.svg$/);
-  }
-  // The script is one file that asks for no other: every module it names it carries.
-  assert.doesNotMatch(site.script, /\bimport\s*[("']/);
-  for (const [, name] of site.script.matchAll(/\brequire\("([^"]+)"\)/g)) {
-    assert.ok(site.script.includes(`${JSON.stringify(name)}(require,module,exports)`), name);
-  }
-});
+// The site's own drawing of the guide: its components, rendered to HTML as the site's build renders them.
+const docsRequire = createRequire(join(DOCS, "package.json"));
+const { createElement } = docsRequire("react");
+const { renderToStaticMarkup } = docsRequire("react-dom/server");
+const { parseInstallRoutes } = load(join(DOCS, "src", "cad-fun", "install-routes.ts"), loaded);
+const { ConnectTabs, chosenRules } = load(join(DOCS, "src", "cad-fun", "connect.tsx"), loaded);
+const { ConnectGuidePage } = load(join(DOCS, "src", "cad-fun", "install-guide.tsx"), loaded);
+const tabs = renderToStaticMarkup(createElement(ConnectTabs, { guide: shown }));
+const install = renderToStaticMarkup(createElement(ConnectGuidePage, { guide: shown, routes: parseInstallRoutes(guide) }));
 
-test("the landing page's first screen is the logo, one line and the agents as tabs, each with its one action", () => {
-  const html = site.landing;
-  assert.ok(html.includes('<h1 class="sr-only">cad.fun: design physical products with AI.</h1>'));
-  // The logo is the drawing itself, which the script moves, and the still one for a reader who prefers less motion.
-  const art = readFileSync(join(import.meta.dirname, "brand", "cadfun-word-animated.svg"), "utf8").trim();
-  assert.ok(html.includes(`<div class="h-full motion-reduce:hidden *:block *:h-full *:w-auto *:overflow-visible">${art}</div>`
-    + '<img src="/brand/cadfun-word.svg" width="763" height="180" alt="" loading="lazy" class="hidden h-full w-auto motion-reduce:block"/>'));
-  assert.match(art, /^<svg [^>]*data-depth="0\.84 -0\.84" data-built="[\d.]+" data-sway="[\d. ]+">/);
-  assert.ok(text(html).includes(" Design physical products with AI "));
+test("the site's tabs are the guide's apps, each with its one action, and work with no script", () => {
+  const html = tabs;
+  assert.doesNotMatch(html, /<script|\son[a-z]+=|javascript:/i);
+  for (const [, href] of html.matchAll(/<image href="([^"]+)"/g)) assert.match(href, /^\/agents\/[a-z0-9-]+\.svg$/);
   // The named apps are the row, the first chosen; every other is under Other. Each has its panel and its steps.
   const radios = [...html.matchAll(/<input type="radio" id="cf-agent-([a-z-]+)"([^>]*)>/g)];
   assert.deepEqual(radios.map(([, id]) => id), agents.map(({ id }) => id));
@@ -57,11 +46,15 @@ test("the landing page's first screen is the logo, one line and the agents as ta
   assert.deepEqual(radios.filter(([, , rest]) => rest.includes(' data-more=""')).map(([, id]) => id),
     agents.filter(({ tab }) => !tab).map(({ id }) => id));
   assert.deepEqual(agents.filter(({ tab }) => tab).map(({ name }) => name), ["Claude", "Claude Code", "ChatGPT", "Codex", "Cursor"]);
+  const rules = chosenRules(shown);
+  assert.ok(html.includes(`<style>${rules}</style>`));
   for (const agent of agents) {
     assert.ok(html.includes(`<div data-panel="${agent.id}"`), agent.id);
     assert.ok(html.includes(`<div popover="auto" id="cf-how-${agent.id}" role="dialog"`), agent.id);
-    // Its steps are a link that works with no script: the install guide, at the app.
+    // Its steps are a link that works with no script: the connect guide, at the app.
     assert.ok(html.includes(`<a href="/install#${agent.id}" data-popup="cf-how-${agent.id}"`), agent.id);
+    // What is chosen is shown by a rule that names the app's own button.
+    assert.ok(rules.includes(`[data-connect]:has(#cf-agent-${agent.id}:checked) [data-panel="${agent.id}"]{visibility:visible}`), agent.id);
   }
   // A chat app's action adds the MCP server; a coding agent's is a prompt to copy and send.
   assert.ok(html.includes(`<a href="${claudeConnectorLink(MCP_URL).replace(/&/g, "&amp;")}"`));
@@ -70,28 +63,37 @@ test("the landing page's first screen is the logo, one line and the agents as ta
   assert.ok(html.includes(`<span data-copy-text="" class="whitespace-pre select-all">${MCP_URL}</span>`));
 });
 
-test("under the first screen are the homepage's Features, every one, and no install guide", () => {
-  const html = site.landing;
-  const features = [...html.matchAll(/<a href="(https:\/\/www\.texttocad\.dev\/docs\/[^"]+)"[^>]*>([^<]+)<svg/g)]
-    .map(([, href, name]) => [name, href]);
-  assert.deepEqual(features, load(join(DOCS, "src", "lib", "content.ts")).features
-    .map(({ name, page }) => [name, `https://www.texttocad.dev${page}`]));
-  assert.ok(features.length >= 8);
-  assert.match(html, /<ul [^>]*data-features=""/);
-  for (const absent of ["Community", "Contributing", "Shop", "100% open source", "hero-wordmark", "<canvas", 'id="install"',
-    "WORKS WITH THESE AGENTS"]) {
-    assert.ok(!html.includes(absent), absent);
+test("any agent's action is the one-line install, as each system takes it, the first shown until another is chosen", () => {
+  const any = agents.find(({ action }) => action.kind === "run");
+  assert.deepEqual([any.id, any.name, agents.filter(({ tab }) => !tab)[0].id], ["other-agents", "Any agent", "other-agents"]);
+  assert.deepEqual(any.action.commands.map(({ system, text: command, prompt }) => [system, command, prompt]), [
+    ["macOS / Linux", "curl -fsSL https://texttocad.dev/install.sh | sh", "$"],
+    ["Windows", "irm https://www.texttocad.dev/install.ps1 | iex", ">"]]);
+  // The commands are the install guide's own first two, never a copy kept in a component.
+  for (const { text: command } of any.action.commands) assert.ok(guide.includes(`\n${command}\n`), command);
+  const panel = tabs.slice(tabs.indexOf('<div data-panel="other-agents"'), tabs.indexOf('<div data-panel="', tabs.indexOf('<div data-panel="other-agents"') + 1));
+  const systems = [...panel.matchAll(/<input type="radio" id="(cf-os-panel-other-agents-\d)"([^>]*)>/g)];
+  assert.deepEqual(systems.map(([, id, rest]) => [id, rest.includes(' checked=""')]),
+    [["cf-os-panel-other-agents-0", true], ["cf-os-panel-other-agents-1", false]]);
+  for (const [, id] of systems) {
+    assert.ok(panel.includes(`data-run-command="${id}"`), id);
+    assert.ok(chosenRules(shown).includes(`[data-run]:has(#${id}:checked) [data-run-command="${id}"]{visibility:inherit}`), id);
   }
+  assert.ok(text(panel).includes(" macOS / Linux ") && text(panel).includes(" Windows ") && text(panel).includes(" How to connect? "));
 });
 
-test("the install guide gives every app docs/install.md names its route, and the chatbots the MCP server", () => {
+test("the connect guide gives every app docs/install.md names its route, and the chatbots the MCP server", () => {
   assert.ok(apps.length >= 10, apps.join(", "));
-  const page = site.install;
+  const page = install;
   const words = text(page);
   assert.ok(page.includes('<h1 class="text-3xl font-semibold tracking-tight text-foreground">Connect your agent</h1>'));
-  for (const name of apps) assert.ok(words.includes(` ${name} `), name);
-  // A part for every app of the guide, at the address the landing page's steps link.
+  for (const name of apps.filter((name) => name !== "Other agents")) assert.ok(words.includes(` ${name} `), name);
+  assert.ok(words.includes(" Any agent "));
+  // A part for every app of the guide, at the address the homepage's steps link.
   assert.deepEqual([...page.matchAll(/<section id="([a-z-]+)"/g)].map(([, id]) => id), agents.map(({ id }) => id));
+  // Its links to the repository's install guide are the site's own page of it.
+  assert.ok(page.includes('<a href="/docs/install"'));
+  assert.doesNotMatch(page, /https:\/\/www\.texttocad\.dev\/docs/);
   // The listing where the app has one, and every command the guide gives an app to install it.
   assert.ok(page.includes('href="https://chatgpt.com/plugins/'), "the Codex plugin directory");
   for (const [, command] of guide.matchAll(/^```(?:bash|text)\n([\s\S]*?)\n```$/gm)) {
@@ -111,7 +113,7 @@ test("the guide the pages show is the one the viewer is given: the apps, each wi
   assert.equal(shown.address, MCP_URL);
   assert.deepEqual(readConnectGuide(site.connect), shown);
   for (const agent of agents) {
-    assert.ok(["open", "steps", "send"].includes(agent.action.kind), agent.id);
+    assert.ok(["open", "steps", "send", "run"].includes(agent.action.kind), agent.id);
     assert.ok(agent.steps.length >= 2 && agent.ask.text, agent.id);
   }
   // A coding agent takes the plugin and signs the computer in; a chat app adds the MCP server.
@@ -143,7 +145,7 @@ const one = (id) => made.agents.find((candidate) => candidate.id === id);
 
 test("the guide names its row's apps first, in the row's order, then the others and the chat app of no name", () => {
   assert.deepEqual(made.agents.map(({ id, tab }) => [id, tab]), [["claude", true], ["claude-code", true], ["chatgpt", true],
-    ["codex", true], ["cursor", true], ["typed", false], ["other-agents", false], ["mcp", false]]);
+    ["codex", true], ["cursor", true], ["other-agents", false], ["typed", false], ["mcp", false]]);
   assert.throws(() => connectGuide({ mcpUrl: MCP, routes: { ...routes, apps: routes.apps.slice(0, 2) } }), /names no cursor/);
   assert.deepEqual(readConnectGuide(JSON.stringify(made)), made);
 });
@@ -194,45 +196,20 @@ test("an app whose command is typed inside it shows the command, and an agent of
   assert.deepEqual(typed.steps[0].copy.map((copy) => copy.text), ["/plugins install z"]);
   assert.ok(typed.ask.text.includes("I add the plugin to Typed myself"));
   const other = one("other-agents");
-  assert.equal(other.action.to, "your agent");
-  assert.ok(other.action.text.includes(routes.everywhere.sh) && other.action.text.includes(routes.everywhere.powershell));
-  assert.ok(!other.action.text.includes("cp -R") && !other.action.text.includes("uv tool install cad"));
+  assert.equal(other.name, "Any agent");
+  assert.deepEqual(other.action, { kind: "run", commands: [
+    { system: "macOS / Linux", text: routes.everywhere.sh, label: "Copy the install command", prompt: "$" },
+    { system: "Windows", text: routes.everywhere.powershell, label: "Copy the install command for PowerShell", prompt: ">" }] });
+  // Its first prompt carries the command for an agent to run, and no other app's route.
+  assert.ok(other.ask.text.includes(routes.everywhere.sh) && other.ask.text.includes(routes.everywhere.powershell));
+  assert.ok(!other.ask.text.includes("cp -R") && !other.ask.text.includes("uv tool install cad"));
   assert.throws(() => connectGuide({ mcpUrl: MCP, routes: { ...routes, apps: [...routes.apps, { name: "None", id: "none", blocks: [] }] } }), /None no command/);
 });
 
-test("its stylesheet draws every choice the tabs offer, and the dark theme by the system's", () => {
-  for (const { id } of agents) {
-    assert.ok(site.css.includes(`:has(#cf-agent-${id}:checked)`), id);
-  }
-  // The palette's dark colours, and the docs site's own dark rules, by the system's theme; no rule waits on a class.
-  assert.match(site.css, /@media \(prefers-color-scheme:dark\)\{:root\{--background:#282b33;/);
-  assert.match(site.css, /@media \(prefers-color-scheme:dark\)\{:root\{color-scheme:dark\}\}/);
-  assert.doesNotMatch(site.css, /:is\(\.dark \*\)|(^|[}])\.dark\{/);
-});
-
-test("a change to the docs site's styles the render does not know fails it, naming what", () => {
-  const globals = readFileSync(GLOBALS, "utf8");
-  assert.throws(() => themed(globals.replace("@custom-variant dark", "@custom-variant darker"), "/x"), /custom-variant dark/);
-  assert.throws(() => themed(globals.replace('@import "tailwindcss";', ""), "/x"), /tailwindcss/);
-  assert.throws(() => themed(globals.replace("styles/palette.css\";", "styles/colours.css\";"), "/x"), /palette\.css/);
-  assert.throws(() => themed(globals.replace("\n.dark {", "\n.night {"), "/x", ""), /\.dark/);
-  assert.throws(() => systemDark("a\n.dark {\n  --x: 1;\n"), /does not end/);
-});
-
-test("the pages name the service at the origin they are rendered for: its MCP server, and the sign-in command", async () => {
-  assert.equal(MCP_URL, "https://cad.fun/mcp");
-  assert.equal(LOGIN, "cad login");
-  const origin = "https://stage.example.com";
-  const other = await renderSite({ origin });
-  assert.equal(JSON.parse(other.connect).address, `${origin}/mcp`);
-  assert.ok(other.install.includes(`cad login ${origin}`));
-  assert.ok(!other.landing.includes("https://cad.fun/mcp") && !other.connect.includes("https://cad.fun/mcp"));
-});
-
-test("the docs site and the service's pages wear the one palette, and link the same GitHub and Discord", () => {
+test("the site and the service's pages wear the one palette and the one logo, and link the same GitHub and Discord", () => {
   const palette = readFileSync(PALETTE, "utf8");
-  // The docs site keeps no colour of its own: it imports the palette, and declares none of its colours.
-  const globals = readFileSync(GLOBALS, "utf8");
+  // The site keeps no colour of its own: it imports the palette, and declares none of its colours.
+  const globals = readFileSync(join(DOCS, "src", "app", "globals.css"), "utf8");
   assert.ok(globals.includes('@import "../../../../packages/ui/src/styles/palette.css";'));
   const names = [...palette.matchAll(/^\s*(--[a-z-]+):/gm)].map(([, name]) => name);
   assert.ok(names.includes("--background") && names.includes("--brand"));
@@ -251,4 +228,27 @@ test("the docs site and the service's pages wear the one palette, and link the s
   const github = load(join(DOCS, "src", "lib", "github.ts"));
   assert.ok(shell.includes(`export const GITHUB_URL = "${github.GITHUB_REPO_URL}";`));
   assert.ok(shell.includes(`export const DISCORD_URL = "${github.normalizeDiscordUrl("")}";`));
+  // The logo and the icons the service's pages name are the site's own files, which the build copies beside them.
+  for (const name of BRAND_FILES) assert.ok(existsSync(join(BRAND, name)), name);
+  for (const name of ICON_FILES) assert.ok(existsSync(join(DOCS, "public", name)), name);
+  const basics = readFileSync(join(import.meta.dirname, "..", "service", "cad_fun", "auth", "basics.py"), "utf8");
+  const pages = ["page.ts", "logo.ts"].map((name) => readFileSync(join(import.meta.dirname, "pages", name), "utf8")).join("") + basics;
+  const named = [...pages.matchAll(/(?:src|href)="\/(brand\/[a-z-]+\.svg|favicon\.[a-z]+)"/g)].map(([, name]) => name);
+  assert.ok(named.length >= 5);
+  for (const name of named) assert.ok([...BRAND_FILES.map((file) => `brand/${file}`), ...ICON_FILES].includes(name), name);
+});
+
+test("the guide names the service at the origin it is made for: its MCP server, and the sign-in command", () => {
+  assert.equal(MCP_URL, "https://cad.fun/mcp");
+  assert.equal(LOGIN, "cad login");
+  const origin = "https://stage.example.com";
+  const other = renderSite({ origin }).connect;
+  assert.equal(JSON.parse(other).address, `${origin}/mcp`);
+  assert.ok(other.includes(`cad login ${origin}`));
+  assert.ok(!other.includes("https://cad.fun/mcp"));
+  // The site's own pages make the same guide from the same origin (its build's NEXT_PUBLIC_SITE_URL).
+  const guide = readFileSync(join(DOCS, "src", "cad-fun", "site-guide.ts"), "utf8");
+  assert.ok(guide.includes("export const MCP_URL = `${siteConfig.origin}/mcp`;"));
+  assert.ok(guide.includes('siteConfig.origin === DEFAULT_SITE_ORIGIN ? "cad login" : `cad login ${siteConfig.origin}`'));
+  assert.ok(readFileSync(join(DOCS, "src", "lib", "site.ts"), "utf8").includes('export const DEFAULT_SITE_ORIGIN = "https://cad.fun";'));
 });

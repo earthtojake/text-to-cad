@@ -3,16 +3,16 @@
  * PostHog's personal key, so it is limited per client address and per install id: a real client asks once, when
  * `cad telemetry off` (`cadgen telemetry off` before 0.9) runs, and again only while the deletion it owes has not
  * been taken. /v1/install is limited per client address alone, by a limit of its own. Beyond the limit, a refusal
- * and the time to wait: nothing is queued. A firewall rule of the zone's is the second layer (README.md).
+ * and the time to wait: nothing is queued. The HTTP API's throttling is the ceiling on everyone together (README.md).
  *
- * Two limiters answer the handler's `take` alike. The Worker's (`bindingLimiter`) counts through Cloudflare's Rate
- * Limiting binding (wrangler.jsonc: `ratelimits`), every isolate of a Cloudflare location together, over a window of
- * a minute, the longest the binding has. `rateLimiter` counts in the memory of the one process that answers, over a
- * window of any length: the handler's tests drive the limits through it.
+ * Two limiters answer the handler's `take` alike. The function's (`tableLimiter`) counts in a table of the stage's
+ * (template.yaml: `Limits`), every instance together, over a window of a minute. `rateLimiter` counts in the memory
+ * of the one process that answers, over a window of any length: the handler's tests drive the limits through it.
  *
  * A key is kept only as a salted hash, so no address is held as it is: by `rateLimiter` with the process's own salt,
- * written nowhere, for as long as its window, in a map of at most `size` keys, the oldest evicted; by
- * `bindingLimiter` with a salt the caller gives (the Worker's version), the hash all Cloudflare counts by.
+ * written nowhere, for as long as its window, in a map of at most `size` keys, the oldest evicted; by `tableLimiter`
+ * with a salt the caller gives (the deployment's name), the hash all the table holds, deleted within minutes of its
+ * window's end.
  */
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -49,33 +49,44 @@ export function rateLimiter({ limit = FORGET_LIMIT.limit, windowMs = FORGET_LIMI
   };
 }
 
-// The Worker's limits, a minute each (wrangler.jsonc): one deletion an address and an install id may ask for, and 30
-// reports of a failed install an address may send.
+// The function's limits, a minute each: one deletion an address and an install id may ask for, and 30 reports of a
+// failed install an address may send.
 export const LIMIT_PERIOD_SECONDS = 60;
+export const LIMITS = {
+  forget: { limit: 1, period: LIMIT_PERIOD_SECONDS },
+  install: { limit: 30, period: LIMIT_PERIOD_SECONDS },
+};
 
 /**
- * `take` over a Rate Limiting binding of the Worker's: one request more under `key`, counted by Cloudflare under a
- * hash of the key and `salt`. Refused, it says to wait the binding's whole `period`, the longest a count can last:
- * the binding does not say when its window ends.
- * @param {{ limit(options: { key: string }): Promise<{ success: boolean }> }} binding
- * @param {{ period: number, salt?: string }} options
+ * `take` over a counter every instance shares (aws.mjs: `tableCounter`): one request more under `key` in the minute
+ * it falls in, counted under a hash of the limit's `name`, `salt` and the key, which is kept until a minute after
+ * that minute's end. Refused, it counts nothing and says to wait the whole `period`, the longest a count can last.
+ * @param {{ count(id: string, limit: number, expires: number): Promise<boolean> }} counter `count`: one more under
+ *   `id` unless it already holds `limit` (then false); `expires`: when the count may be deleted, in seconds.
+ * @param {{ limit: number, period: number, name: string, salt?: string, now?: () => number }} options
  * @returns {{ take(key: string): Promise<{ ok: true } | { ok: false, retryAfter: number }> }}
  */
-export function bindingLimiter(binding, { period, salt = '' }) {
+export function tableLimiter(counter, { limit, period, name, salt = '', now = Date.now }) {
   return {
     async take(key) {
-      const hashed = createHash('sha256').update(`${salt}\n`).update(String(key)).digest('base64url');
-      const { success } = await binding.limit({ key: hashed });
-      return success ? { ok: true } : { ok: false, retryAfter: period };
+      const window = Math.floor(now() / 1000 / period);
+      const hashed = createHash('sha256').update(`${name}\n${salt}\n`).update(String(key)).digest('base64url');
+      const counted = await counter.count(`${hashed}.${window}`, limit, (window + 2) * period);
+      return counted ? { ok: true } : { ok: false, retryAfter: period };
     },
   };
 }
 
 /**
- * The client's address as Cloudflare gives it, `cf-connecting-ip`, which it sets on every request whatever the
- * client sent. Null when there is none. `x-forwarded-for` is never read: a client writes its first hop.
+ * The client's address as CloudFront gives it, `CloudFront-Viewer-Address` (the address and the port it asked
+ * from), which CloudFront sets on every request whatever the client sent, and which the function reads only on a
+ * request that carries the origin secret (lambda.mjs). Null when there is none. `x-forwarded-for` is never read: a
+ * client writes its first hop.
  * @param {Headers} headers
  */
 export function clientOf(headers) {
-  return headers.get('cf-connecting-ip')?.trim() || null;
+  const given = headers.get('cloudfront-viewer-address')?.trim();
+  if (!given) return null;
+  const address = given.replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1');
+  return address || null;
 }

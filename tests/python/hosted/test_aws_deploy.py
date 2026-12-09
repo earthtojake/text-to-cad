@@ -134,11 +134,15 @@ class RoleTest(unittest.TestCase):
 
     def test_a_role_is_made_or_changed_only_within_the_stages_boundary(self) -> None:
         granting = {sid: text for sid, text in self.statements.items() if any(action in text for action in GIVES)}
-        self.assertEqual(set(granting), {"TheFunctionsRoleWithinTheBoundary", "TheCadFunctionsRolesWithinTheBoundary"})
+        self.assertEqual(set(granting), {"TheFunctionsRoleWithinTheBoundary", "TheCadFunctionsRolesWithinTheBoundary",
+                                         "TheApisRoleWithinItsBoundary"})
         for sid, text in granting.items():
             with self.subTest(statement=sid):
-                self.assertIn('Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref Boundary}}', text)
-                self.assertRegex(text, r"role/cad-fun-\$\{Stage\}-\w+Role-\*")
+                # The API's stack is another, and its one role is held within a boundary of its own.
+                of, boundary = ("texttocad-api", "ApiBoundary") if sid.startswith("TheApis") else ("cad-fun", "Boundary")
+                self.assertIn(f'Condition: {{StringEquals: {{"iam:PermissionsBoundary": !Ref {boundary}}}}}', text)
+                self.assertRegex(text, rf"role/{of}-\$\{{Stage\}}-\w+Role-\*")
+                self.assertEqual(len(re.findall(r":role/", text)), len(re.findall(rf":role/{of}-", text)))
         # Nothing takes a boundary off, attaches another policy, or changes who may take a role.
         for action in ("iam:DeleteRolePermissionsBoundary", "iam:AttachRolePolicy", "iam:DetachRolePolicy",
                        "iam:UpdateAssumeRolePolicy", "iam:UpdateRole", "iam:CreateUser", "iam:*", "iam:Put*"):
@@ -156,7 +160,7 @@ class RoleTest(unittest.TestCase):
         self.assertEqual(len(of_the_boundary), 1)  # the conditions aside, it reads it and no more
         self.assertIn("Action: [iam:GetPolicy, iam:ListEntitiesForPolicy]\n", of_the_boundary[0])
         self.assertRegex(self.text, r"(?m)^      ManagedPolicyArns: \[!Ref DeployStack, !Ref DeployFunctions, "
-                                    r"!Ref DeployEdge, !Ref DeployCadFunctions\]$")
+                                    r"!Ref DeployEdge, !Ref DeployCadFunctions, !Ref DeployApi\]$")
         self.assertNotRegex(self.role, r"(?m)^      Policies:")  # a role's own policies hold 10,240 characters
 
     def test_the_template_puts_the_boundary_on_every_role_it_makes(self) -> None:

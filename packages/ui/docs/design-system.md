@@ -177,7 +177,7 @@ The documentation site (`apps/docs`) imports the same file, and the hosted servi
 
 - **The brand marks focus and state, never an action**: focus rings and a focused field's edge, a text selection, a
   selected row, the tool in hand's glyph, a search's match, the changed dot, the Home's focused card and the ring round
-  the document just left. text-to-cad's logo keeps its own blue (#249ddd); cad.fun's logo wears the brand. It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
+  the document just left. text-to-cad's logo keeps its own blue (#249ddd). It is never a button's fill or a link in the chrome, and the panel toggle stays neutral. Why:
   blue says "on" only while nothing else is blue. **The one brand fill** has two users, the update button's
   (`@cad/ui/update`) and the navbar's Donate (`CommunityButtons.jsx`): `--brand`, the selection's blue, not Tailwind's
   `blue-500`; its hover `--brand-icon` in light and the brand at 75% in dark; the update's ring and spinner
@@ -212,8 +212,7 @@ The documentation site (`apps/docs`) imports the same file, and the hosted servi
   Tints of these are `color-mix` of the token, never a new hex: `--brand-subtle` (a selected row), `--selection` (a
   text selection). The chrome's blue is the selection's, not the other way round: a selection in the lighter logo
   blue read as washed out on a model. text-to-cad's logo keeps its own #249ddd and is the only place it appears.
-  cad.fun's logo is the same drawing in the brand: C, A and D shaded round #3b8cf0, the dot and F, U and N round
-  #6aaeff, the lighter and darker steps of its faces its own (`apps/hosted/site/brand/`). A new blue
+  A new blue
   constant anywhere else is a bug (`renderers/kit/look/sceneColors.test.js` fails on the known ones);
   `@cad/core/lib/appTheme.js` writes `--canvas`, `--background`, `--foreground`, `--brand` and `--brand-text` out
   again for what cannot read a stylesheet; change both together (`styles/canvas.test.js` fails when they drift). The

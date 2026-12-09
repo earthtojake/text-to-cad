@@ -99,7 +99,6 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^apps/web/(src|scripts)/.*\.test\.[cm]?js$",              # apps/web/scripts/run-tests.mjs
             r"^apps/mcp/src/.*\.test\.tsx?$",                          # apps/mcp vitest.config.mjs
             r"^apps/api/src/[^/]*\.test\.mjs$",                         # test-api.sh (node --test)
-            r"^apps/api/test/[^/]*\.test\.mjs$",                        # test-api-worker.sh (apps/api vitest.config.mjs)
             r"^apps/hosted/(site/render|site)\.test\.mjs$",             # test-hosted.sh (apps/hosted npm test, node --test)
             r"^tests/python/hosted/test_[^/]*\.py$",                     # test-hosted.sh (the service on AWS)
             r"^scripts/test/check-(dependencies|kit-boundaries|ui-strings)\.test\.mjs$",  # test-js.sh
@@ -656,13 +655,13 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             "apps/hosted/site/pages/page.ts": jobs_on("hosted"),
             "apps/hosted/site.mjs": jobs_on("hosted"),
             # The service's front pages are the docs site's components and the palette, rendered by its build.
-            "apps/docs/src/cad-fun/landing.tsx": jobs_on("docs", "core_js", "hosted"),
+            "apps/docs/src/cad-fun/connect.tsx": jobs_on("docs", "core_js", "hosted"),
             "apps/docs/public/agents/codex.svg": jobs_on("docs", "core_js", "hosted"),
             "packages/ui/src/styles/palette.css": ui | jobs_on("docs", "hosted"),
             "tests/python/hosted/test_aws_routes.py": jobs_on("hosted"),
-            # The API's Worker is tested in workerd; its handler's tests are static's, which runs on every change.
-            "apps/api/src/worker.mjs": jobs_on("api"),
-            "apps/api/package.json": jobs_on("api"),
+            # The API's tests are static's, which runs on every change: a change to it starts no other job.
+            "apps/api/src/lambda.mjs": set(),
+            "apps/api/template.yaml": set(),
             # The verb tools' exchanges are `cad mcp`'s.
             "tests/mcp/verbs/cad_inspect.json": jobs_on("packages"),
             # The installer rehearsals: the installers, their folder and the workflows; a release.

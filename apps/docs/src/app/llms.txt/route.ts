@@ -65,8 +65,8 @@ export function GET() {
     "",
     `- [Repository](${siteConfig.repository})`,
     `- [Contributing](${onGitHub("CONTRIBUTING.md")})`,
-    `- [Privacy policy](${absoluteUrl("/privacy-policy")})`,
-    `- [Terms of service](${absoluteUrl("/terms-of-service")})`,
+    `- [Privacy notice for the text-to-cad software](${absoluteUrl("/privacy-policy")})`,
+    `- [Terms for the text-to-cad software](${absoluteUrl("/terms-of-service")})`,
     "",
   ].join("\n");
   return new Response(text, { headers: { "content-type": "text/plain; charset=utf-8" } });

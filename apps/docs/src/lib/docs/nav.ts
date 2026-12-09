@@ -25,7 +25,7 @@ export type DocPage = {
 /** A model a page shows live, under its title (`ModelEmbed`): a GLB of `public/`, a plain file. */
 export type DocModel = { src: string; label: string; caption: string; clip?: string; clipSpeed?: number };
 
-// The planetary gear the homepage's hero draws (apps/docs/README.md): the one model the site holds.
+// The planetary gear (apps/docs/README.md): the one model the site holds.
 const planetary: DocModel = {
   src: "/hero/planetary.glb",
   label: "A planetary gear set turning: a sun gear, three planets on a carrier and a ring gear.",

@@ -1,6 +1,6 @@
 /** cad.fun's Terms of Use (`GET /terms`), in the Markdown `markdown.ts` renders, filled in from `facts.ts`. */
 
-import { contactList, FACTS, type LegalFacts } from "./facts";
+import { contactList, FACTS, scope, type LegalFacts } from "./facts";
 
 export const TERMS_TITLE = "Terms of Use";
 
@@ -11,6 +11,8 @@ export function terms(facts: LegalFacts = FACTS): string {
   const email = facts.contact.email;
   const notice = facts.disputesAddress ?? (email ? `[${email}](mailto:${email})` : "the contact details in Section 10.8");
   return `
+${scope("These Terms")}
+
 The website located at ${site}, together with the services offered through it, including its API and its MCP server at
 ${mcp} (the "**Site**"), is owned and operated by ${operator} ("**Company**," "**us**," "**our**," or "**we**").
 Certain features of the Site may be subject to additional guidelines or rules posted on the Site, which are

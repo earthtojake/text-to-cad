@@ -18,6 +18,11 @@ test('a read of the home or of a document refused 401 sends the browser to sign 
   assert.deepEqual(gone, [`${ORIGIN}/signin?next=%2Fp%2Fx%3Fview%3Dpinned`]);
   status = 200;
   assert.equal((await fetch('/api/home')).status, 200);
+  // From the home, the home's own address again: the service shows a browser signed in to no one its front page.
+  const left = [];
+  status = 401;
+  await signinOnRefusal(async () => answer(status), { go: href => left.push(href), where: () => '/home?place=recents', origin: ORIGIN })('/api/home?place=recents');
+  assert.deepEqual(left, ['/home']);
   assert.equal(signinFor('/home', ORIGIN), `${ORIGIN}/signin?next=%2Fhome`);
 });
 

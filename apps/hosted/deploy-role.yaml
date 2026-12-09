@@ -1,7 +1,9 @@
-# The role GitHub Actions deploys a stage of cad-fun on AWS with (.github/workflows/deploy-hosted-aws.yml): assumed
-# through GitHub's OpenID Connect provider by the repository's runs in the GitHub environment hosted-aws-<stage> alone,
-# so no AWS key is stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds. Made
-# once a stage by hand, by someone who may make IAM roles:
+# The role GitHub Actions deploys a stage on AWS with: the hosted service and the site it serves
+# (.github/workflows/deploy-hosted-aws.yml, deploy-docs.yml) and the API (deploy-api.yml). Assumed through GitHub's
+# OpenID Connect provider by the repository's runs in the GitHub environment hosted-aws-<stage> alone, so no AWS key is
+# stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds, and the API's stack
+# texttocad-api-<stage> and what that holds (DeployApi, the last policy here: apps/api/template.yaml). Made once a
+# stage by hand, by someone who may make IAM roles:
 #
 #   aws cloudformation deploy --stack-name cad-fun-<stage>-deploy-role --template-file apps/hosted/deploy-role.yaml \
 #     --capabilities CAPABILITY_NAMED_IAM --parameter-overrides Stage=<stage> Repository=<owner>/<name> \
@@ -38,15 +40,17 @@
 # stage's: API Gateway (an API, its routes, integrations and stages), EC2 (a network, a subnet, an endpoint) and a
 # stream's mapping (lambda:FunctionArn) were refused; CloudFront says no tags, and the other stage's distribution,
 # access control and headers policy were read. So CloudFront's are named outright, once they exist: after a stage's
-# first deploy, update this stack with Edge, the ARNs of the four the stack made,
+# first deploy, update this stack with Edge, the ARNs of the four the stack made and the three the API's stack made
+# (its distribution, cache policy and origin request policy),
 #
 #   aws cloudformation describe-stack-resources --stack-name cad-fun-<stage> --output text --query \
 #     "StackResources[?starts_with(ResourceType,'AWS::CloudFront::') && ResourceType!='AWS::CloudFront::Function'].[ResourceType,PhysicalResourceId]"
 #
-# each as arn:aws:cloudfront::<account>:distribution/<id>, origin-access-control/<id> or
-# response-headers-policy/<id>, comma-separated. Until then, and for as long as Edge is empty, whoever deploys the
-# stage can change every distribution of the account: in an account that holds two stages, give Edge to both. (A
-# template change that replaces one of the four is deployed with Edge emptied, then given again.)
+# (and the same of texttocad-api-<stage>), each as arn:aws:cloudfront::<account>:distribution/<id>,
+# origin-access-control/<id>, response-headers-policy/<id>, cache-policy/<id> or origin-request-policy/<id>,
+# comma-separated. Until then, and for as long as Edge is empty, whoever deploys the stage can change every
+# distribution of the account: in an account that holds two stages, give Edge to both. (A template change that
+# replaces one of them is deployed with Edge emptied, then given again.)
 # What stays the account's whole: making such a resource, reading and listing (the registry's login, the account's
 # limits, the certificates' list, describing logs and networks, whether a network's resolver fails closed).
 
@@ -70,7 +74,8 @@ Parameters:
     Default: ""
     Description: >-
       The ARNs of the distribution, origin access control and response headers policies the stage's stack made,
-      once its first deploy has made them (the head of this file): the role then changes those alone
+      and of the distribution, cache policy and origin request policy the API's stack made, once their first
+      deploys have made them (the head of this file): the role then changes those alone
   MailFrom:
     Type: String
     Default: ""
@@ -171,7 +176,7 @@ Resources:
                 "token.actions.githubusercontent.com:sub": !Sub "repo:${Repository}:environment:hosted-aws-${Stage}"
       # What it may do is four managed policies, made here with it: a role's own policies hold 10,240 characters
       # between them, and these are more; the role may change none of them.
-      ManagedPolicyArns: [!Ref DeployStack, !Ref DeployFunctions, !Ref DeployEdge, !Ref DeployCadFunctions]
+      ManagedPolicyArns: [!Ref DeployStack, !Ref DeployFunctions, !Ref DeployEdge, !Ref DeployCadFunctions, !Ref DeployApi]
 
   # The stack itself and what holds its data: the bucket, the tables, the logs, the topic, the parameter.
   DeployStack:
@@ -429,6 +434,8 @@ Resources:
               - cloudfront:CreateDistribution
               - cloudfront:CreateOriginAccessControl
               - cloudfront:CreateResponseHeadersPolicy
+              - cloudfront:CreateCachePolicy  # the API's two: what it keeps, and what of a request reaches it
+              - cloudfront:CreateOriginRequestPolicy
               - cloudfront:TagResource
             Resource: "*"
           # What a distribution names beside its own: CloudFront's managed policies, and the stage's functions.
@@ -443,8 +450,9 @@ Resources:
               - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:cache-policy/*"
               - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:origin-request-policy/*"
               - !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:function/cad-fun-${Stage}-*"
-          # Changed, read and deleted: the four the stack made, by their ARNs, once Edge says them (the head of this
-          # file: CloudFront says no tags, so no tag holds these to the stack).
+          # Changed, read and deleted: the four the stack made and the three the API's stack made, by their ARNs,
+          # once Edge says them (the head of this file: CloudFront says no tags, so no tag holds these to the
+          # stacks). An invalidation is the API's deploy having its distribution forget the feeds it keeps.
           - Sid: CloudFront
             Effect: Allow
             Action:
@@ -460,6 +468,13 @@ Resources:
               - cloudfront:UpdateResponseHeadersPolicy
               - cloudfront:DeleteResponseHeadersPolicy
               - cloudfront:GetResponseHeadersPolicy
+              - cloudfront:CreateInvalidation
+              - cloudfront:UpdateCachePolicy
+              - cloudfront:DeleteCachePolicy
+              - cloudfront:GetCachePolicy
+              - cloudfront:UpdateOriginRequestPolicy
+              - cloudfront:DeleteOriginRequestPolicy
+              - cloudfront:GetOriginRequestPolicy
             Resource: !If [HasEdge, !Ref Edge, "*"]
 
   # The CAD functions (template.yaml's section of that name): their image's repository and its pushes, their roles,
@@ -629,6 +644,156 @@ Resources:
             Action: route53resolver:GetFirewallConfig
             Resource: "*"
 
+  # What the API's function may ever do (apps/api/template.yaml), whatever its own policy says: write its log,
+  # count in its limits table, and read its settings. Nothing of the hosted service's.
+  ApiBoundary:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub texttocad-api-${Stage}-boundary
+      Description: !Sub What a role of the stack texttocad-api-${Stage} is held within
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TheApisOwnLines
+            Effect: Allow
+            Action: [logs:CreateLogStream, logs:PutLogEvents]
+            Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/texttocad-api-${Stage}:*"
+          - Sid: TheApisCounts
+            Effect: Allow
+            Action: dynamodb:UpdateItem
+            Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/texttocad-api-${Stage}-*"
+          - Sid: TheApisSettings
+            Effect: Allow
+            Action: ssm:GetParametersByPath
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/texttocad-api/${Stage}/"
+
+  # The API's stack (apps/api/template.yaml, scripts/deploy/api_aws.py): its bucket and packages, its limits
+  # table, its function with its role and log, its HTTP API, and its origin secret. CloudFront's part of it is
+  # DeployEdge's, beside the hosted stack's. The API's other settings (PostHog's keys, a held release, a notice) are
+  # the operator's to put: this role reads none of them.
+  DeployApi:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: !Sub cad-fun-${Stage}-deploy-api
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TheApisStack
+            Effect: Allow
+            Action:
+              - cloudformation:CreateChangeSet
+              - cloudformation:DescribeChangeSet
+              - cloudformation:ExecuteChangeSet
+              - cloudformation:DeleteChangeSet
+              - cloudformation:DescribeStacks
+              - cloudformation:DescribeStackEvents
+              - cloudformation:GetTemplateSummary
+            Resource: !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/texttocad-api-${Stage}/*"
+          - Sid: TheApisBucket
+            Effect: Allow
+            Action:
+              - s3:CreateBucket
+              - s3:DeleteBucket
+              - s3:GetBucket*
+              - s3:PutBucket*
+              - s3:Get*Configuration
+              - s3:PutEncryptionConfiguration
+              - s3:PutLifecycleConfiguration
+              - s3:ListBucket
+              - s3:TagResource
+              - s3:UntagResource
+              - s3:ListTagsForResource
+            Resource: !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-bucket-*"
+          - Sid: TheApisPackages
+            Effect: Allow
+            Action: [s3:PutObject, s3:GetObject]
+            Resource: !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-bucket-*/deploy/*"
+          - Sid: TheApisLimits
+            Effect: Allow
+            Action:
+              - dynamodb:CreateTable
+              - dynamodb:UpdateTable
+              - dynamodb:DeleteTable
+              - dynamodb:DescribeTable
+              - dynamodb:UpdateTimeToLive
+              - dynamodb:DescribeTimeToLive
+              - dynamodb:DescribeContinuousBackups
+              - dynamodb:DescribeContributorInsights
+              - dynamodb:DescribeKinesisStreamingDestination
+              - dynamodb:GetResourcePolicy
+              - dynamodb:TagResource
+              - dynamodb:UntagResource
+              - dynamodb:ListTagsOfResource
+            Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/texttocad-api-${Stage}-*"
+          - Sid: TheApisLog
+            Effect: Allow
+            Action:
+              - logs:CreateLogGroup
+              - logs:DeleteLogGroup
+              - logs:PutRetentionPolicy
+              - logs:TagResource
+              - logs:UntagResource
+              - logs:ListTagsForResource
+            Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/texttocad-api-${Stage}:*"
+          - Sid: TheApisFunction
+            Effect: Allow
+            Action:
+              - lambda:CreateFunction
+              - lambda:DeleteFunction
+              - lambda:GetFunction
+              - lambda:GetFunctionConfiguration
+              - lambda:GetFunctionCodeSigningConfig
+              - lambda:GetFunctionRecursionConfig
+              - lambda:GetRuntimeManagementConfig
+              - lambda:UpdateFunctionCode
+              - lambda:UpdateFunctionConfiguration
+              - lambda:AddPermission
+              - lambda:RemovePermission
+              - lambda:GetPolicy
+              - lambda:TagResource
+              - lambda:UntagResource
+              - lambda:ListTags
+            Resource: !Sub "arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:texttocad-api-${Stage}"
+          - Sid: TheApisRole
+            Effect: Allow
+            Action:
+              - iam:DeleteRole
+              - iam:GetRole
+              - iam:GetRolePolicy
+              - iam:ListRolePolicies
+              - iam:ListAttachedRolePolicies
+              - iam:TagRole
+              - iam:UntagRole
+            Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/texttocad-api-${Stage}-ApiRole-*"
+          - Sid: TheApisRoleWithinItsBoundary
+            Effect: Allow
+            Action: [iam:CreateRole, iam:PutRolePolicy, iam:DeleteRolePolicy, iam:PutRolePermissionsBoundary]
+            Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/texttocad-api-${Stage}-ApiRole-*"
+            Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref ApiBoundary}}
+          - Sid: TheApisBoundary
+            Effect: Allow
+            Action: [iam:GetPolicy, iam:ListEntitiesForPolicy]
+            Resource: !Ref ApiBoundary
+          - Sid: PassTheApisRole
+            Effect: Allow
+            Action: iam:PassRole
+            Resource: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/texttocad-api-${Stage}-ApiRole-*"
+            Condition: {StringEquals: {"iam:PassedToService": lambda.amazonaws.com}}
+          - Sid: TheApisHttpApi  # held to the API's stack by the tag CloudFormation puts on what it makes
+            Effect: Allow
+            Action: [apigateway:GET, apigateway:POST, apigateway:PUT, apigateway:PATCH, apigateway:DELETE,
+                     apigateway:TagResource, apigateway:UntagResource]
+            Resource:
+              - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis"
+              - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/apis/*"
+              - !Sub "arn:${AWS::Partition}:apigateway:${AWS::Region}::/tags/*"
+            Condition:
+              StringEqualsIfExists: {"aws:ResourceTag/aws:cloudformation:stack-name": !Sub "texttocad-api-${Stage}"}
+          - Sid: TheApisOriginSecret  # made once a stage, read at each deploy to give CloudFront
+            Effect: Allow
+            Action: [ssm:GetParameter, ssm:PutParameter]
+            Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/texttocad-api/${Stage}/origin-secret"
+
 Outputs:
   Role:
     Description: The GitHub environment hosted-aws-<stage>'s variable AWS_DEPLOY_ROLE
@@ -636,3 +801,6 @@ Outputs:
   Boundary:
     Description: What every role of the stage's stack is held within (the stack's parameter Boundary)
     Value: !Ref Boundary
+  ApiBoundary:
+    Description: What the API's function's role is held within (the API stack's parameter Boundary)
+    Value: !Ref ApiBoundary

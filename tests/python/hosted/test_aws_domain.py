@@ -1,6 +1,7 @@
 """A stage on its own domain (apps/hosted/template.yaml, scripts/deploy/hosted_aws.py): the template's alias and
-certificate, the one canonical address CloudFront's functions hold every request to, and the deploy script's
-``certificate``, ``deploy --domain`` and ``mail`` over a stand-in for the AWS CLI. Nothing here asks AWS."""
+certificate, the one canonical address CloudFront's functions hold every request to, the hosts the site answered at
+before (which are sent on to it, but for the one-line installer), and the deploy script's ``certificate``,
+``deploy --domain`` and ``mail`` over a stand-in for the AWS CLI. Nothing here asks AWS."""
 
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ TEMPLATE = REPO_ROOT / "apps" / "hosted" / "template.yaml"
 DEPLOY_ROLE = REPO_ROOT / "apps" / "hosted" / "deploy-role.yaml"
 SCRIPT = REPO_ROOT / "scripts" / "deploy" / "hosted_aws.py"
 HOST = "cad.example"
+FORMER = ("texttocad.example", "www.texttocad.example")
 ARN = "arn:aws:acm:us-east-1:000000000000:certificate/0f0e0d0c-0000-4000-8000-000000000001"
 RECORD = {"Name": "_a1b2c3.cad.example.", "Type": "CNAME", "Value": "_d4e5f6.acm-validations.aws."}
 
@@ -72,22 +74,27 @@ class FakeAws:
     def acm_list_certificates(self, options: dict[str, list[str]]) -> dict[str, Any]:
         assert options["region"] == ["us-east-1"], options
         return {"CertificateSummaryList": [{"CertificateArn": each["arn"], "DomainName": each["domain"],
+                                            "SubjectAlternativeNameSummaries": [each["domain"], *each.get("also", ())],
                                             "Status": each["status"]} for each in self.certificates]}
 
     def acm_request_certificate(self, options: dict[str, list[str]]) -> dict[str, Any]:
         assert options["region"] == ["us-east-1"] and options["validation-method"] == ["DNS"], options
-        self.certificates.append({"arn": ARN, "domain": options["domain-name"][0], "status": "PENDING_VALIDATION",
-                                  "named": 1})
-        return {"CertificateArn": ARN}
+        arn = ARN if not self.certificates else ARN[:-1] + str(len(self.certificates) + 1)
+        self.certificates.append({"arn": arn, "domain": options["domain-name"][0], "status": "PENDING_VALIDATION",
+                                  "named": 1, "also": options.get("subject-alternative-names", [])})
+        return {"CertificateArn": arn}
 
     def acm_describe_certificate(self, options: dict[str, list[str]]) -> dict[str, Any]:
         held = self._certificate(options["certificate-arn"][0])
         held["named"] -= 1  # ACM names the record a moment after a request
-        option = {"DomainName": held["domain"], "ValidationMethod": "DNS"}
-        if held["named"] < 0:
-            option["ResourceRecord"] = RECORD
+        options = []
+        for name in (held["domain"], *held.get("also", ())):
+            option = {"DomainName": name, "ValidationMethod": "DNS"}
+            if held["named"] < 0:
+                option["ResourceRecord"] = {**RECORD, "Name": RECORD["Name"].replace(HOST, name)}
+            options.append(option)
         return {"Certificate": {"CertificateArn": held["arn"], "Status": held["status"],
-                                "DomainValidationOptions": [option]}}
+                                "DomainValidationOptions": options}}
 
     def sesv2_get_email_identity(self, options: dict[str, list[str]]) -> Any:
         held = self.identities.get(options["email-identity"][0])
@@ -136,6 +143,24 @@ class CertificateTest(unittest.TestCase):
         self.assertEqual(len([call for call in self.aws.calls if call[1] == "request-certificate"]), 1)
         # Nothing but ACM was asked: no DNS record is made here.
         self.assertEqual({call[0] for call in self.aws.calls}, {"acm"})
+
+    def test_with_the_hosts_before_it_the_certificate_names_each_and_one_that_does_not_is_not_it(self) -> None:
+        self.asked("staging", HOST)  # the domain's alone: not the one that names the former hosts
+        said = self.asked("staging", HOST, FORMER)
+        self.assertEqual((said["requested"], said["former"]), (True, list(FORMER)))
+        requested = [call for call in self.aws.calls if call[1] == "request-certificate"]
+        self.assertEqual(len(requested), 2)
+        at = requested[1].index("--subject-alternative-names")
+        self.assertEqual(requested[1][at + 1:at + 3], FORMER)
+        self.assertNotEqual(requested[0][requested[0].index("--idempotency-token") + 1],
+                            requested[1][requested[1].index("--idempotency-token") + 1])
+        # A record for each name, and asked again nothing more is requested.
+        self.assertEqual([record["name"] for record in said["records"]],
+                         [f"_a1b2c3.{name}" for name in (HOST, *FORMER)])
+        self.assertFalse(self.asked("staging", HOST, FORMER)["requested"])
+        self.aws.certificates[1]["status"] = "ISSUED"
+        self.assertIn(f"deploy --stage staging --domain {HOST} --former {FORMER[0]} --former {FORMER[1]}",
+                      self.asked("staging", HOST, FORMER)["next"])
 
     def test_one_that_failed_is_not_reused(self) -> None:
         self.aws.certificates.append({"arn": "arn:failed", "domain": HOST, "status": "FAILED", "named": 0})
@@ -201,6 +226,22 @@ class DeployTest(unittest.TestCase):
         self.assertEqual((back["Domain"], back["CertificateArn"], back["Origin"]),
                          ("", "", "https://d111.cloudfront.net"))
 
+    def test_the_hosts_before_it_are_the_stacks_with_a_certificate_that_names_them(self) -> None:
+        self.aws.certificates.append({"arn": "arn:alone", "domain": HOST, "status": "ISSUED", "named": 0})
+        with self.assertRaisesRegex(SystemExit, f"there is no certificate of {HOST} and {FORMER[0]} and {FORMER[1]} "
+                                                f"in us-east-1: .*--domain {HOST} --former {FORMER[0]} --former"):
+            self.deploy(domain=HOST, former=FORMER)
+        self.aws.certificates.append({"arn": ARN, "domain": HOST, "status": "ISSUED", "named": 0, "also": FORMER})
+        given = self.deploy(domain=HOST, former=FORMER)
+        self.assertEqual((given["Domain"], given["FormerDomains"], given["CertificateArn"]),
+                         (HOST, ",".join(FORMER), ARN))
+        # The domain named without them takes them off; not named at all, they are kept; taken back, gone.
+        self.assertEqual(self.deploy(domain=HOST)["FormerDomains"], "")
+        self.assertIsNone(self.deploy()["FormerDomains"])
+        self.assertEqual(self.deploy(no_domain=True)["FormerDomains"], "")
+        with self.assertRaisesRegex(SystemExit, "give --domain too"):
+            self.deploy(former=FORMER)
+
     def test_the_command_line_takes_one_or_the_other(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.script.main(["deploy", "--stage", "staging", "--domain", HOST, "--no-domain"])
@@ -242,10 +283,11 @@ class MailTest(unittest.TestCase):
         self.assertEqual({call[0] for call in self.aws.calls}, {"sesv2"})
 
 
-def _function_code(template: str, name: str, canonical: str) -> str:
-    """A CloudFront function's code as the template gives it, its ``${Canonical}`` the host given."""
+def _function_code(template: str, name: str, canonical: str, former: tuple[str, ...] = ()) -> str:
+    """A CloudFront function's code as the template gives it, its ``${Canonical}`` the host given and its
+    ``${Former}`` the hosts before it."""
     found = re.search(rf"\n  {name}:\n.*?FunctionCode: !Sub\n        - \|\n(.*?)\n        - Canonical:", template, re.S)
-    return textwrap.dedent(found.group(1)).replace("${Canonical}", canonical)
+    return textwrap.dedent(found.group(1)).replace("${Canonical}", canonical).replace("${Former}", ",".join(former))
 
 
 class TemplateTest(unittest.TestCase):
@@ -256,15 +298,19 @@ class TemplateTest(unittest.TestCase):
         self.assertRegex(self.template, r"HasDomain: !And \[!Not \[!Equals \[!Ref Domain, \"\"\]\], "
                                         r"!Not \[!Equals \[!Ref CertificateArn, \"\"\]\]\]")
         distribution = re.search(r"\n  Distribution:.*?\n  (?=\S)", self.template, re.S).group(0)
-        self.assertIn("Aliases: !If [HasDomain, [!Ref Domain], !Ref AWS::NoValue]", distribution)
+        self.assertIn('- !If [HasFormerDomains, !Split [",", !Sub "${Domain},${FormerDomains}"], [!Ref Domain]]',
+                      distribution)
+        self.assertIn("HasFormerDomains: !And [!Condition HasDomain, !Not [!Equals [!Ref FormerDomains, \"\"]]]",
+                      self.template)
         self.assertIn("{AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, "
                       "MinimumProtocolVersion: TLSv1.2_2021}", distribution)
         default = 'ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]'
         self.assertEqual(self.template.count(f"          {default}"), 3)
         self.assertEqual(self.template.count(f"          MCP_{default}"), 3)
         self.assertNotIn("ORIGIN: !Ref Origin", self.template)
-        # Both origins of the API carry the secret every request is checked for.
-        self.assertEqual(distribution.count("[{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]"), 2)
+        # Each origin of the API (the function's, the function's for what the site has no file for, and the event
+        # socket's) carries the secret every request is checked for.
+        self.assertEqual(distribution.count("[{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]"), 3)
         address = re.search(r"\n  Address:\n.*?\n  (?=\S)", self.template + "\n  X", re.S).group(0)
         self.assertIn('!If [HasDomain, !Sub "https://${Domain}", !Sub "https://${Distribution.DomainName}"]', address)
 
@@ -302,8 +348,9 @@ const handler = new Function(code + '\\nreturn handler;')();
 console.log(JSON.stringify(events.map((event) => handler(event))));
 """
 
-    def run_function(self, name: str, canonical: str, events: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        code = _function_code(TEMPLATE.read_text(encoding="utf-8"), name, canonical)
+    def run_function(self, name: str, canonical: str, events: list[dict[str, Any]],
+                     former: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+        code = _function_code(TEMPLATE.read_text(encoding="utf-8"), name, canonical, former)
         with tempfile.TemporaryDirectory() as folder:
             paths = [Path(folder, each) for each in ("code.js", "events.json", "run.mjs")]
             for path, text in zip(paths, (code, json.dumps(events), self.RUN)):
@@ -313,8 +360,9 @@ console.log(JSON.stringify(events.map((event) => handler(event))));
         return json.loads(ran.stdout)
 
     @staticmethod
-    def event(host: str, method: str = "GET", uri: str = "/p/x", querystring: dict | None = None) -> dict[str, Any]:
-        return {"request": {"method": method, "uri": uri, "querystring": querystring or {}, "cookies": {},
+    def event(host: str, method: str = "GET", uri: str = "/p/x", querystring: dict | None = None,
+              cookies: dict | None = None) -> dict[str, Any]:
+        return {"request": {"method": method, "uri": uri, "querystring": querystring or {}, "cookies": cookies or {},
                             "headers": {"host": {"value": host}}}, "viewer": {"ip": "203.0.113.7"}}
 
     def test_with_a_domain_cloudfronts_own_address_sends_a_read_there_and_refuses_the_rest(self) -> None:
@@ -344,6 +392,48 @@ console.log(JSON.stringify(events.map((event) => handler(event))));
                     self.assertNotIn("statusCode", answered)
         landing, = self.run_function("SiteRequest", "", [self.event(own, uri="/")])
         self.assertEqual(landing["uri"], "/landing.html")
+
+    def test_the_front_page_is_the_landing_page_or_the_home_for_a_browser_that_carries_a_session(self) -> None:
+        signed = {"cad_session": {"value": "anything"}}
+        landing, home, index, page, asset = self.run_function("SiteRequest", HOST, [
+            self.event(HOST, uri="/"), self.event(HOST, uri="/", cookies=signed),
+            self.event(HOST, uri="/index.html", cookies=signed), self.event(HOST, uri="/docs", cookies=signed),
+            self.event(HOST, uri="/landing.html", cookies=signed)])
+        self.assertEqual(landing["uri"], "/landing.html")
+        for answered in (home, index):
+            self.assertEqual((answered["statusCode"], answered["headers"]["location"]["value"],
+                              answered["headers"]["cache-control"]["value"]), (302, "/home", "no-store"))
+        # Only the front page is decided by the cookie: every other path of the site is the site's for everyone, the
+        # landing page by its own name among them, which a browser sent back from the home is never sent from again.
+        self.assertEqual((page["uri"], asset["uri"]), ("/docs", "/landing.html"))
+
+    def test_the_hosts_before_it_send_a_read_to_the_domain_and_answer_the_installer_themselves(self) -> None:
+        events = [self.event(host, uri=uri) for host in FORMER for uri in ("/install.sh", "/install.ps1", "/install.py")]
+        for answered, event in zip(self.run_function("SiteRequest", HOST, events, FORMER), events, strict=True):
+            self.assertEqual(answered["uri"], event["request"]["uri"])  # in place: no redirect
+            self.assertNotIn("statusCode", answered)
+        root, page, markdown, queried, posted = self.run_function("SiteRequest", HOST, [
+            self.event(FORMER[0], uri="/"), self.event(FORMER[1], uri="/docs/install"),
+            self.event(FORMER[1], uri="/docs/install.md"),
+            self.event(FORMER[0], uri="/privacy-policy", querystring={"a": {"value": "1"}}),
+            self.event(FORMER[0], "POST", "/install.sh.x")], FORMER)
+        self.assertEqual([each["headers"]["location"]["value"] for each in (root, page, markdown, queried)],
+                         [f"https://{HOST}/", f"https://{HOST}/docs/install", f"https://{HOST}/docs/install.md",
+                          f"https://{HOST}/privacy-policy?a=1"])
+        self.assertEqual({each["statusCode"] for each in (root, page, markdown, queried)}, {308})
+        self.assertEqual(posted["statusCode"], 403)
+        # The installer is theirs alone: CloudFront's own address, and a host that is none of the stage's, are sent on
+        # as any path is; and with no former host named none is one, whatever the request says.
+        other, unknown = self.run_function("SiteRequest", HOST, [
+            self.event("d111.cloudfront.net", uri="/install.sh"), self.event("", uri="/install.sh")], FORMER)
+        self.assertEqual((other["statusCode"], unknown["statusCode"]), (308, 308))
+        none, = self.run_function("SiteRequest", HOST, [self.event(FORMER[0], uri="/install.sh")])
+        self.assertEqual(none["headers"]["location"]["value"], f"https://{HOST}/install.sh")
+        # The domain's own installer is the domain's, as before; the API's paths at a former host are sent on too.
+        own, = self.run_function("SiteRequest", HOST, [self.event(HOST, uri="/install.sh")], FORMER)
+        self.assertEqual(own["uri"], "/install.sh")
+        api, = self.run_function("ForwardedHost", HOST, [self.event(FORMER[0], uri="/api/server")])
+        self.assertEqual(api["headers"]["location"]["value"], f"https://{HOST}/api/server")
 
 
 if __name__ == "__main__":

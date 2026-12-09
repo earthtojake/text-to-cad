@@ -48,12 +48,28 @@ html.dark:has(.light) {
   from { opacity: 0; }
 }
 
-/* The hero's backdrop, the turning gear (`HeroGear`), its centre on the backdrop's bottom-right
-   corner: faded out over its last 4rem, so the gear sinks behind the agents under it rather than
-   stopping at a line. */
-.hero-backdrop {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 4rem), transparent);
+/* The hero's wordmark (`HeroLogo`), once it has built itself in (4.92s, the SVG's own clock): it floats and turns a
+   little, for as long as it is shown, and leans toward the pointer over it. Still for a reader who prefers less
+   motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .hero-logo { perspective: 900px; }
+  .hero-logo-lean { transition: transform 240ms ease-out; transform-style: preserve-3d; }
+  .hero-logo-float { animation: hero-logo-float 9s ease-in-out 5.2s infinite; will-change: transform; }
+}
+@keyframes hero-logo-float {
+  0%, 100% { transform: translateY(0) rotateX(0deg) rotateY(0deg); }
+  25% { transform: translateY(-3px) rotateX(4deg) rotateY(-5deg); }
+  50% { transform: translateY(0) rotateX(0deg) rotateY(0deg); }
+  75% { transform: translateY(3px) rotateX(-3deg) rotateY(5deg); }
+}
+
+/* The connect block as the header's Get started arrives at it (`/#connect`): ringed once, then as it was. */
+@media (prefers-reduced-motion: no-preference) {
+  #connect:target { animation: connect-arrive 1.6s ease-out 0.2s; }
+}
+@keyframes connect-arrive {
+  0%, 60% { box-shadow: 0 0 0 0.75rem color-mix(in oklab, var(--ring) 14%, transparent); background: color-mix(in oklab, var(--ring) 14%, transparent); }
+  to { box-shadow: 0 0 0 0.75rem transparent; background: transparent; }
 }
 
 @theme inline {
