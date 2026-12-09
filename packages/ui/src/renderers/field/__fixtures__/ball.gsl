@@ -1,0 +1,5 @@
+// A ball about the origin whose radius is a slider.
+@scene(40)
+@range(2.0, 15.0)
+r = 8.0;
+return length(p) - r;

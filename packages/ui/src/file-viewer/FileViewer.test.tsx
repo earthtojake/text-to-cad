@@ -177,7 +177,8 @@ it('draws the view\'s panel toggle first in the navbar, before the logo: the sam
     .map(node => node.getAttribute('data-navbar-panel') ?? (node.hasAttribute('data-navbar-menu') ? 'logo' : null) ?? node.getAttribute('aria-label') ?? (node.hasAttribute('data-file-name') ? 'name' : '?'));
   expect(order).toEqual(['left', 'logo', 'name', 'File actions', 'Full size']);
   const look = () => [toggle().getAttribute('aria-label'), toggle().getAttribute('aria-expanded'), toggle().getAttribute('aria-pressed'), toggle().getAttribute('data-variant')];
-  expect(look()).toEqual(['Show panel', 'false', null, 'ghost']);
+  // The view's own toggle, shut: until the view says it, the page's stand-in is drawn, open at a width not yet measured.
+  await waitFor(() => expect(look()).toEqual(['Show panel', 'false', null, 'ghost']));
   // Its icon: the sidebar's own (a rounded rectangle and a short line), not lucide's panel.
   expect([Boolean(toggle().querySelector('svg[data-sidebar-icon] rect[rx="3"]')), toggle().querySelector('.lucide-panel-left'),
     toggle().className.includes('size-control'), toggle().getAttribute('aria-keyshortcuts')]).toEqual([true, null, true, '⌘\\']);

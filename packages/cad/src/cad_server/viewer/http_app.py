@@ -274,6 +274,17 @@ class ApiError(Exception):
         send_json(response, self.status, {"error": self.error, "hint": self.hint, **self.extra}, self.headers)
 
 
+
+def _field_hint(status: int, error: str) -> str:
+    """What to do about a field the page cannot have. gsl compiled the model but could not write its GPU
+    shader (its own WGSL to GLSL step) is gsl's fault, not the model's: the mesh commands still work."""
+    if status != 400:
+        return _FUNNEL_HINTS.get(status, _ROUTES_HINT)
+    if "WGSL to GLSL" in error:
+        return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
+                "model. `cad gsl validate FILE` and `cad gsl snapshot FILE OUT.png` still work; report it to omega-core")
+    return "fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` names the line"
+
 class CadApp:
     """``handle(request, response)`` writes exactly one response.
 
@@ -1518,7 +1529,8 @@ class CadApp:
         """``GET /api/v1/documents/gsl/<id>/field``: what the page marches a GSL model with, the shader library
         omega's gsl writes of it: ``fields.py`` owns the rules. It is made off the request and kept by the
         model's bytes, answered 202 while it is made, 304 for the key a request names (``If-None-Match``),
-        compressed where the browser takes it. A model gsl does not compile is a 400 in gsl's words."""
+        compressed where the browser takes it. A model gsl does not compile is a 400 in gsl's words; a gsl that
+        cannot run on this computer a 503, ``gsl_unavailable``, with its own hint."""
         from .compressed import Coded, send
 
         status, body, key = self.fields.response(path or "", if_none_match=request.header("if-none-match"))
@@ -1530,8 +1542,7 @@ class CadApp:
             send(request, response, status, body, "application/json; charset=utf-8", tag)
             return
         if status >= 400 and "hint" not in body:
-            body = {**body, "hint": ("fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` "
-                                     "names the line" if status == 400 else _FUNNEL_HINTS.get(status, _ROUTES_HINT))}
+            body = {**body, "hint": _field_hint(status, str(body.get("error", "")))}
         response.send_json(status, body)
 
     def _handle_field_texture(self, response, path, name):

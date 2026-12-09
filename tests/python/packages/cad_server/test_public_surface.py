@@ -43,10 +43,7 @@ MIRRORS: dict[str, tuple[str, str]] = {
     # A GSL model's check of its mesh against its field, and its mesh on request: the omega integration's gsl,
     # run here or in cad[omega]'s environment (``cad_server.cli.document_types``).
     "gsl validate": ("cad.gsl", "validate"),
-    "gsl mesh": ("cad.gsl", "mesh"),
-    # Exact parts held to a GSL concept's field, the omega integration's too: fitted around it, and baked from it.
-    "gsl fit": ("cad.gsl", "fit"),
-    "gsl bake": ("cad.gsl", "bake"),
+    "gsl export": ("cad.gsl", "export"),
     # The orcaslicer integration's presets, found by name in OrcaSlicer's own folders, listed and written complete:
     # standard library alone, so always run here.
     "orcaslicer presets": ("cad.orcaslicer", "presets"),
@@ -98,6 +95,8 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # and a table no signature derives.
     **{f"{document_type} interference": frozenset({"document", "pose", "sweep", "step", "fit", "min_volume"})
        for document_type in ("model", "xbf", "step")},
+    # A GSL model's still: the engine's snapshot of its checked mesh, with the values and depth it is meshed at.
+    "gsl snapshot": SNAPSHOT | {"define", "depth"},
     # A KiCad board's still: the engine's snapshot with the box of the board to frame.
     "kicad_pcb snapshot": SNAPSHOT | {"window"},
     # A KiCad board's exports, kicad-cli's, from a fixed list into a folder; and its summary, the library's.

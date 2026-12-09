@@ -46,7 +46,7 @@ EXPORTS = {"model": [*_SOLID, "xbf"], "step": [*_SOLID, "xbf"], "xbf": [*_SOLID,
            "kicad_pcb": ["gerbers", "drill", "pos", "bom", "step", "glb", "odb", "ipc2581", "pdf", "dxf"]}
 # A KiCad schematic's are KiCad's too (``cad kicad_sch export --to``, ``exports.SCHEMATIC``).
 EXPORTS["kicad_sch"] = ["pdf", "svg", "netlist", "bom"]
-# A GSL model is a field: a mesh of it is made by its own operation (``cad gsl mesh``), with values for its names.
+# A GSL model is a field: a mesh of it is written by its own operation (``cad gsl export``), with values for its names.
 EXPORTS["gsl"] = []
 
 

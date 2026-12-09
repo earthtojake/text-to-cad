@@ -16,7 +16,7 @@ from pathlib import Path
 from cad._internal import programs
 from cad.registry import INTEGRATIONS
 
-__all__ = ["EXTRA", "GSL", "OmegaMissingError", "find_gsl", "installed"]
+__all__ = ["EXTRA", "GSL", "OmegaMissingError", "find_gsl"]
 
 _PROBE = INTEGRATIONS["omega"].probe
 assert _PROBE is not None
@@ -25,14 +25,6 @@ EXTRA = "cad[omega]"
 
 class OmegaMissingError(programs.ProgramMissing):
     """No ``gsl`` cad can run."""
-
-
-def installed() -> bool:
-    """Whether this process can run ``gsl`` itself: ``CAD_GSL`` names one, or omega-core is installed here."""
-    import importlib.util
-    import os
-
-    return bool(os.environ.get(_PROBE.override, "").strip()) or importlib.util.find_spec("omega_core") is not None
 
 
 def _carried() -> list[Path]:
@@ -47,7 +39,7 @@ def _carried() -> list[Path]:
         return []
 
 
-#: ``gsl`` as the helper finds it, asked ``gsl --version`` (``gsl 0.1.1``). ``search_path`` is off: the program is
+#: ``gsl`` as the helper finds it, asked ``gsl --version`` (``gsl 0.2.0``). ``search_path`` is off: the program is
 #: the extra's, never one on PATH.
 GSL = programs.Program.from_probe(_PROBE, names=("gsl",), installed=_carried, version_args=("--version",),
                                   title=f"omega-core {_PROBE.minimum}", search_path=False)

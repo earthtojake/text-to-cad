@@ -934,6 +934,80 @@ test('every view draws through the one GPU device: a view that goes leaves it an
   assert.deepEqual(errors, []);
 });
 
+// WebKit can lose a context again as it restores it (its GPU process short of memory, or restarting), and three's own
+// restore listener throws on it, uncaught: it reads the context's precision, which a lost context answers null. That is
+// no restoration: the view stays lost, nothing throws, and it draws again once the context is restored for good.
+test('a context lost again as it is restored throws nothing, and the view draws once it is restored for good', async (t) => {
+  const origin = await serve(t, (url, root, response) => {
+    if (url.pathname.endsWith('/api/v1/documents')) {
+      response.setHeader('Content-Type', 'application/json');
+      response.end(JSON.stringify({ documents: [{ entry: { kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }, revision: root }] }));
+      return true;
+    }
+    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
+    return false;
+  });
+  const { page, errors } = await newPage(t);
+  await page.addInitScript(() => {
+    window.Worker = undefined;
+    const contexts = [];
+    window.cadContexts = contexts;
+    for (const Canvas of [HTMLCanvasElement, OffscreenCanvas]) {
+      const getContext = Canvas.prototype.getContext;
+      Canvas.prototype.getContext = function (type, ...rest) {
+        const context = getContext.call(this, type, ...rest);
+        if (context && /webgl/.test(type) && !contexts.includes(context)) contexts.push(context);
+        return context;
+      };
+    }
+    // Once asked (`cadLoseOnRestore`), the context is lost again as it is restored: by a listener ahead of every
+    // other on its canvas, three's included.
+    const { addEventListener } = EventTarget.prototype;
+    const hooked = new WeakSet();
+    EventTarget.prototype.addEventListener = function (type, ...rest) {
+      if (type === 'webglcontextrestored' && !hooked.has(this)) {
+        hooked.add(this);
+        addEventListener.call(this, type, () => {
+          if (!window.cadLoseOnRestore) return;
+          window.cadLoseOnRestore = false;
+          window.cadLoseExtension.loseContext();
+        });
+      }
+      return addEventListener.call(this, type, ...rest);
+    };
+  });
+  await page.goto(`${origin}/`);
+  const lost = page.getByTestId('one').getByText('WebGL context was lost. Restoring the viewer...');
+  const shown = () => page.waitForFunction(() => window.cadHarness?.a?.controller?.readState().loading === false
+    && !!document.querySelector('[data-testid="one"] [aria-busy="false"] canvas'));
+  await shown();
+  assert.equal(await page.evaluate(() => window.cadContexts.length), 1);
+
+  // Lost, then lost again as it is restored: the view says it is lost, and nothing throws.
+  await page.evaluate(() => new Promise(resolve => {
+    const context = window.cadContexts[0];
+    // A lost context hands out no extension: the one taken now restores it later.
+    const extension = window.cadLoseExtension = context.getExtension('WEBGL_lose_context');
+    window.cadLoseOnRestore = true;
+    let losses = 0;
+    context.canvas.addEventListener('webglcontextlost', () => {
+      losses += 1;
+      if (losses === 1) setTimeout(() => extension.restoreContext());
+      else setTimeout(resolve, 100);
+    });
+    extension.loseContext();
+  }));
+  await lost.waitFor();
+  assert.deepEqual(errors, []);
+
+  // Restored for good: the same context draws the view again.
+  await page.evaluate(() => window.cadLoseExtension.restoreContext());
+  await lost.waitFor({ state: 'detached' });
+  await shown();
+  assert.equal(await page.evaluate(() => window.cadContexts.length), 1, 'no context is made for a restoration');
+  assert.deepEqual(errors, []);
+});
+
 // A wide, flat box: the shape whose fit is decided by its WIDTH against the viewport's
 // aspect, so a fit taken under the wrong lens or the wrong canvas shows up immediately.
 // (A tall or cubic model is fitted by its height and hides the difference entirely.)

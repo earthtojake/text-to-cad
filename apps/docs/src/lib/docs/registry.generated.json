@@ -9,10 +9,7 @@
     "ranges",
     "drc",
     "erc",
-    "validate",
-    "mesh",
-    "fit",
-    "bake"
+    "validate"
   ],
   "integrationOperations": [
     "check",
@@ -718,20 +715,14 @@
           "engine": false
         },
         {
-          "name": "mesh",
-          "summary": "write it as a GLB, with values for its names, once a mesh is wanted: the mesh is checked against the field as validate does before it is written, and kept, so the same model and values are meshed once",
+          "name": "export",
+          "summary": "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate checks, written only once it has passed, and kept, so the same model and values are meshed once",
           "integration": "omega",
           "engine": false
         },
         {
-          "name": "fit",
-          "summary": "check exact parts against this concept through its field, with no mesh of it: each part's clearance, where one runs into its material, and the contacts the design means",
-          "integration": "omega",
-          "engine": false
-        },
-        {
-          "name": "bake",
-          "summary": "check an exact part baked from this concept against its field, both ways, and keep the concept as baked; --stale says where the concept has moved since",
+          "name": "snapshot",
+          "summary": "draw its checked mesh, as a GLB's still is drawn, into a PNG",
           "integration": "omega",
           "engine": false
         }
@@ -935,7 +926,7 @@
     },
     {
       "name": "omega",
-      "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it is, and a GSL model's own operations (`cad gsl validate`, `cad gsl mesh`) run it",
+      "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it is, and a GSL model's own operations (`cad gsl validate`, `export`, `snapshot`) run it",
       "extra": "omega",
       "process": "separate",
       "operations": [],
@@ -950,7 +941,7 @@
         "gsl"
       ],
       "holds": "omega's gsl compiler and mesher",
-      "downloadMb": 13,
+      "downloadMb": 44,
       "alongside": [],
       "python": null,
       "platforms": [
@@ -961,7 +952,7 @@
       ],
       "program": {
         "name": "gsl",
-        "minimum": "0.1.1",
+        "minimum": "0.2.0",
         "override": "CAD_GSL"
       }
     },

@@ -43,8 +43,7 @@ __all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPE
 
 #: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
 #: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
-OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate",
-              "mesh", "fit", "bake")
+OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate")
 #: What an integration does to its tool's own files, which are no document type (files we check or write and
 #: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
@@ -384,14 +383,10 @@ _TYPES = (
         (Operation("validate", "mesh it with gsl and check the mesh against the field: it compiles, it is closed and "
                                "manifold, it points outward, it stops short of the @scene box, and its volume is "
                                "the field's", "omega"),
-         Operation("mesh", "write it as a GLB, with values for its names, once a mesh is wanted: the mesh is checked "
-                           "against the field as validate does before it is written, and kept, so the same model and "
-                           "values are meshed once", "omega"),
-         Operation("fit", "check exact parts against this concept through its field, with no mesh of it: each "
-                          "part's clearance, where one runs into its material, and the contacts the design means",
-                   "omega"),
-         Operation("bake", "check an exact part baked from this concept against its field, both ways, and keep the "
-                           "concept as baked; --stale says where the concept has moved since", "omega"))),
+         Operation("export", "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate "
+                             "checks, written only once it has passed, and kept, so the same model and values are "
+                             "meshed once", "omega"),
+         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"))),
 )
 
 #: Every document type, by id, in the table's order.
@@ -475,17 +470,17 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
     "omega": Integration(
         "omega", "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit "
                  "(signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it "
-                 "is, and a GSL model's own operations (`cad gsl validate`, `cad gsl mesh`) run it",
+                 "is, and a GSL model's own operations (`cad gsl validate`, `export`, `snapshot`) run it",
         extra="omega", process="separate",
         # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
-        probe=Probe("gsl", "0.1.1", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
+        probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
                                     "and Linux), which the cad command installs on first need (a script run with cad "
-                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.1.1 "
+                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.2.0 "
                                     "or newer", "CAD_GSL"),
         modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
         # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.
         platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64"),
-        holds="omega's gsl compiler and mesher", download_mb=13),
+        holds="omega's gsl compiler and mesher", download_mb=44),
     "blender": Integration(
         "blender", "Blender as a Python module, bpy (the Blender Foundation's wheel): a script loads the GLB cad "
                    "exports into Blender's scene, every part where the file places it and each clip playable alone "

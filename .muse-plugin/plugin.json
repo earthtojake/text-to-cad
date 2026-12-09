@@ -23,6 +23,10 @@
         "path": "skills/fea/SKILL.md"
       },
       {
+        "id": "implicits",
+        "path": "skills/implicits/SKILL.md"
+      },
+      {
         "id": "pcb",
         "path": "skills/pcb/SKILL.md"
       },

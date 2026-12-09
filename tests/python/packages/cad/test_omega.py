@@ -9,14 +9,16 @@ absent. Every model is written by the test into a temporary folder.
 from __future__ import annotations
 
 import importlib.util
+import os
 import struct
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import numpy as np
 
-from cad.omega._check import measure, queryable, read_stl
+from cad.omega._check import Bracket, _judge_volume, measure, read_stl
 
 HAS_OMEGA = importlib.util.find_spec("omega_core") is not None
 NEEDS_OMEGA = "needs omega-core (cad[omega]: macOS and Linux)"
@@ -73,9 +75,33 @@ class Measurements(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "not an STL"):
                 read_stl(junk)
 
-    def test_the_evaluator_is_handed_the_model_without_its_scene_and_whole_line_comments(self) -> None:
-        text = "@scene(40)\n// the part\ns = sphere(10); // kept\nreturn s;\n"
-        self.assertEqual("s = sphere(10); // kept\nreturn s;\n", queryable(text))
+    def test_a_volume_the_evaluator_did_not_narrow_proves_nothing_finer_than_its_bracket(self) -> None:
+        from cad._internal.findings import FindingsReport
+
+        def judged(volume: float, proved: Bracket) -> tuple[set[tuple[str, str]], dict]:
+            findings, measurements = FindingsReport(), {"volume_mm3": volume}
+            _judge_volume(findings, measurements, proved, "part.gsl")
+            return {(finding.severity, finding.code) for finding in [*findings.errors, *findings.warnings]}, measurements
+
+        # Narrow and holding the mesh: nothing to say.
+        self.assertEqual(set(), judged(100.0, Bracket(99.5, 100.5, True, None))[0])
+        # A lattice's bracket after the evaluator's ten seconds: +-7%, not converged. The mesh inside it is not passed
+        # as checked to 1%.
+        found, measurements = judged(100.0, Bracket(93.0, 107.0, False, "time"))
+        self.assertEqual({("warning", "volume_unproven")}, found)
+        self.assertEqual(("time", [93.0, 107.0]), (measurements["field_volume_unproven"],
+                                                    measurements["field_volume_mm3"]))
+        # Stopped on its time, but already +-0.68% about its middle: that proves the 1%, so nothing is said.
+        self.assertEqual(set(), judged(19400.0, Bracket(19258.2, 19523.4, False, "time"))[0])
+        # Just wider than 1% either side: said, with the numbers it was judged by.
+        findings = FindingsReport()
+        _judge_volume(findings, {"volume_mm3": 100.0}, Bracket(98.9, 101.1, False, "time"), "part.gsl")
+        self.assertIn("+-1.1% about 100 mm3", findings.warnings[0].message)
+        self.assertIn("wider than the +-1%", findings.warnings[0].message)
+        # An imported mesh's vdbSdf: bounded from above alone.
+        self.assertEqual({("warning", "volume_unproven")}, judged(100.0, Bracket(0.0, 140.0, True, None))[0])
+        # Outside even a wide bracket the mesh is wrong: the bracket always holds.
+        self.assertEqual({("error", "volume_mismatch")}, judged(80.0, Bracket(93.0, 107.0, False, "time"))[0])
 
 
 class Command(unittest.TestCase):
@@ -110,6 +136,10 @@ class Check(unittest.TestCase):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
+        # validate keeps the mesh it judged, in a cache of the test's own.
+        cache = mock.patch.dict(os.environ, {"CAD_CACHE_DIR": str(self.folder / "cache")})
+        cache.start()
+        self.addCleanup(cache.stop)
 
     def model(self, name: str, text: str) -> Path:
         path = self.folder / f"{name}.gsl"

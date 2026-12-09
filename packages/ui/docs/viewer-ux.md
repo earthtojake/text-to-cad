@@ -241,6 +241,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   | File | The file's rows | The person's rows |
   |---|---|---|
   | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style | Background, Navigation, Show grid |
+  | GSL model | Projection, Detail | Background, Navigation, Show grid |
   | KiCad board | Side, Mode, Projection (in 3D), Style | Background |
   | Drawing (DXF), schematic | none | Background, with no hairline and no Reset |
 
@@ -250,15 +251,18 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   file's own.
 - A 3D file's Style: Solid (the default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
-  (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
-- **Show as** ends a 3D file's own rows, after Style, only where the file is an assembly with parts baked from a GSL
-  concept: Exact or Concept, every such part at once, neither selected while the parts differ. A part's own row still
-  sets that part alone, and is where it is shown as both. Reset leaves it alone: it is the model's, not the file's.
+  (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. A GSL model has no Style: it is drawn one way, its
+  surfaces lit with no edges. Render is Preview's, never a Style.
+- A GSL model's Detail: how much of the model each ray asks gsl's march for. Full asks for all of it; Balanced (the
+  default) lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
+  than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
+  one smaller than 4 left out); Fast lets go twice as much and takes fewer steps a ray. Preview's Settings has the same
+  row.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
   ([Icons](design-system.md#icons)). Background offers System (the default), Light and Dark.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
+  Orthographic, Solid, and a GSL model's Detail Balanced; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
   file and every viewer. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the axis balls' Home (the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.
@@ -271,7 +275,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 The bar where a person writes a note to their agent about what is on screen (`QuickEdit.jsx`).
 
 - **Always there**, with no X and no setting, wherever a note can carry the view's picks or ink: STEP, .xbf, GLB, STL,
-  3MF, a robot, a drawing, and a board or schematic once indexed. It is hidden (its note kept) while the file loads and
+  3MF, a robot, a GSL model, a drawing, and a board or schematic once indexed. It is hidden (its note kept) while the file loads and
   in Preview, and absent in a compact view. Why: a bar that came and went was not there when wanted.
 - **One row at rest**: the note ("Describe a change…") with its buttons at the right of its last line. A row of
   attachments appears above it only while something is attached; the bar grows upward, its bottom and note in place.
@@ -336,6 +340,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
+| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Detail, Background, Show grid | Axis balls or cube | Yes |
 
 - ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
@@ -343,6 +348,35 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   largest first, found after the model is on screen (a file of more than 2,000 is not split).
 - A tree always shows, even with one row (a STEP part, a 3MF of one object); a GLB with no node shows one row named
   after the file.
+- A GSL model is a field, drawn by marching it on the GPU, with no mesh. Its Model tab lists the bodies it returns, a
+  row each named as the model names them (`gear1`, `gear2`; a body it names no other way, "body 2"), as an STL's
+  bodies are: Select picks one on the model or its row, Quick Edit naming it (`model.gsl#gear1`), and a row's eye
+  and Isolate leave bodies out of the field itself, so the march, a pick and a cut go through where they were. A
+  point on it (Measure's, the ink's) is where the pointer's ray meets the surface, marched as
+  the picture is. Clip's cut is capped by the march itself, the cap in the one section colour or, with Clip's Part
+  colours on, in its body's, as a mesh's stencilled cap is. The view frames the model by its own `.box`, declared
+  (`name.box = [lo, hi];`) or inferred by gsl, the boxes of the bodies it returns together; else by its `@scene` box (a gyroid
+  that fills space), which is otherwise only how far the march looks: only what the model says, never what an
+  evaluation of its field finds (a box with no extent at all frames nothing, and the `@scene` box is taken). While the view moves the field is drawn as a draft, fewer
+  pixels and fewer steps a ray at a level that follows how long the frames take, and each next still frame refines it
+  until the picture is whole. It is lit as a mesh is: its material is three's physical one, the marched point,
+  normal and body in place of a triangle's (`fieldScene.js`; the replacements are written against three r187's
+  `meshphysical` chunks, refused by name and held to the three installed by its tests), so the stage's lights, its
+  environment and the Display card's look reach it, and Preview draws it in Render's studio, at the values on screen.
+  Each body wears the colour and the material its file gives it (`.color`, `.material`), asked where the ray meets
+  it, so a colour can vary over a body; a body with none wears the field's own, the first a neutral grey and the
+  rest told apart. They are its source colours, as a mesh part's are: Part colours' Original keeps them, shaped by
+  the look as a mesh's are and as written in Preview, and a single colour fills every body instead. A material's
+  roughness, metalness and glow are drawn where a mesh's own finish is kept (not under a single colour); its index of
+  refraction, transmission, absorption and displacement are not drawn. It casts and takes no shadow, and draws no
+  edges.
+- A GSL model is drawn by running the shader gsl writes of its field as it is written, or not at all. A device that
+  cannot run it (its WebGL context lost while the field is on screen, no working context to run it in, a program it
+  cannot compile or link, a GPU limit the field needs more of) shows one card in the view's place, with no viewport
+  under it: "This device can't draw this GSL model", why in a sentence, and that the model is fine (a desktop browser,
+  `cad gsl snapshot`, `cad gsl export`). It retries nothing by itself and draws nothing around it (no fewer pixels or
+  steps, no other shader); its one button, Try again, reloads the view. Why: a phone whose GPU gives up on the shader
+  gives up again, and a picture drawn some other way would not be the model's (`field/FieldDevice.jsx`).
 
 ### A board in 3D
 
@@ -410,9 +444,10 @@ mounting its rows as they scroll into view (`VirtualRows`).
 
 ### Parameters
 
-The engine document's Params tab (`XbfParametersSection.jsx`), after Model and before Joints, on a phone too, wherever
-the document declares parameters. It is the one control in the viewer that changes a design, and only through the
-engine; everything else in the viewer only looks.
+The Params tab (`kit/inspector/ParametersSection.jsx`) of an engine document, and of a GSL model (`.gsl`), after Model
+and before Joints, on a phone too, wherever the model declares parameters. An engine document's is the one control in
+the viewer that changes a design; everything else in the viewer only looks (a GSL model's previews values and has no
+Save: see its bullet below).
 
 - **Edits are drafts until Save.** While a draft differs, the view shows the model built at the drafts; nothing is
   written until Save.
@@ -436,6 +471,14 @@ engine; everything else in the viewer only looks.
 - **The agent learns of a save**: the next Quick Edit message says once what was saved, so the agent keeps the values.
   Unsaved drafts add a line to every message saying they are shown, not saved. How the tab works:
   [cad-renderer.md](cad-renderer.md#engine-document-panels).
+- **A GSL model's sliders** are the names it ranges (`@range(2, 15)` over `r = 8.0;`), each a slider, read with the
+  field: the tab is there before the field's program has compiled (seconds, the first time), and a value set then is
+  the one it is first drawn at; the panel itself, its Model tab first, is there from the view's first frame. A draft is drawn
+  at once: the field's own number moves, with no build and no request. A count, a slider whose range's ends and value
+  the file writes as whole numbers (`@range(6, 40)` over `teeth = 20;`), shows as one (20, not 20.0) and steps by one.
+  **The tab has no Save**: a GSL model is changed by the agent, in its file. Its foot is Reset alone, which drops the
+  drafts. Every Quick Edit message sent while drafts differ names each one, its value and the file's
+  (`r = 10.5 (was 8.0)`), so the agent can write them into the file when the message asks for it.
 
 ### Joints
 
@@ -458,7 +501,9 @@ A STEP with movable joints, and a robot with joints it can drive, have a Joints 
 
 ### Animation
 
-A GLB with animations, or an engine document's motions without joints (the tab is then "Motion"), has this tab, last.
+A GLB with animations, an engine document's motions without joints (the tab is then "Motion"), or a GSL model that
+reads its clock (`time`; the tab is then "Motion", its one routine "Time", 0 to 60 seconds, the model drawn at the time
+it runs to) has this tab, last.
 
 - Its rows: the routine (a dropdown, "Animation", or "Sequence" for a motion), where a choice plays from its start;
   the transport, a Play/Pause tile and a scrubber filling the row, with no time readout; Speed ("1×"); and Loop, a
@@ -616,8 +661,8 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - On a STEP or .xbf it takes whole things, as its filter allows: a vertex within 10px of an edge's end, else the
     edge, else the face; with nothing ticked, or Shift held, a free point. A hover lights what a press would take. A
     pair reads as a CAD measure does: a distance (with ΔX ΔY ΔZ), ⟂, C-C from a hole, or ∠.
-  - On a mesh (GLB, 3MF, robot) it takes two surface points, approximately, with no menu. On a flat view it snaps to
-    the drawing and reads in its unit.
+  - On a mesh (GLB, 3MF, robot) it takes two surface points, approximately, with no menu; on a GSL model too, where
+    the pointer's ray meets its surface, in millimetres. On a flat view it snaps to the drawing and reads in its unit.
   - Its row is the measurements as chips, each with an X to delete it, then a rule and Clear; no row while nothing is
     measured. Measurements stay drawn under every tool, and never reach the agent or Quick Edit.
 - **Explode** and **Clip** change the model and stay changed.
@@ -706,7 +751,7 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   or another file) discards it, and the working view is as it was. The tools' and the board's keys do nothing in it.
 - **The Settings card** is the Display card's component, titled "Settings", docked under Preview's bar at the right
   and closed on every entry. Its sections, parted by hairlines: Orbit (a switch on its heading, off on every entry,
-  with Speed while on); Part colours (Source, then a colour or the palette; none on a board); Lighting (Quality,
+  with Speed while on); a GSL model's Detail; Part colours (Source, then a colour or the palette; none on a board); Lighting (Quality,
   Exposure, Rotation, Softbox, Fill); Background (Colour, Opacity); Floor (a switch on its heading, on by default at
   the model's lowest point, with Colour, Opacity, Placement, Finish). Its Reset takes back only Preview's own changes.
 - **The playbar**, for a file with routines, is one row under the model on the strip's surface, as Quick Edit's bar

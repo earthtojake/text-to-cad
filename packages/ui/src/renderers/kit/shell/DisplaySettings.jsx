@@ -70,19 +70,6 @@ export function gridGroup(grid, t = english, reset = undefined) {
     onChange: value => grid.onChange(value === true) };
 }
 
-/**
- * How parts baked from a GSL concept are shown, every one at once: Exact or Concept. `shownAs`: `{ value, onChange }`,
- * its value neither while the parts differ or one is shown as both, which is a part's own row's choice. No reset: it is
- * the model's, not the file's.
- */
-export function shownAsGroup(shownAs, t = english) {
-  if (!shownAs) return null;
-  return { id: "shownAs", label: t("display.shownAs"), value: shownAs.value, data: "data-display-shown-as",
-    options: ["exact", "concept"].map(value => ({ value, label: t(`display.shownAs.${value}`) })),
-    onChange: value => { if (value !== shownAs.value) shownAs.onChange(value); } };
-}
-
-/** The viewport's Background, the person's, the same in every file: Light or Dark (`@cad/core/lib/viewportTheme.js`). */
 export function backgroundGroup(background, t = english, used = null) {
   if (!background) return null;
   return { id: "background", label: t("display.background"), value: background.value, data: "data-display-background",
@@ -91,13 +78,13 @@ export function backgroundGroup(background, t = english, used = null) {
 }
 
 /**
- * A 3D view's groups: the file's Projection and Style, then the person's Background, Navigation and Show grid, then Show as
- * where the model has parts baked from a concept. `defaults`: what a file with no saved record gets
- * (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's; the grid has none where it is the person's.
+ * A 3D view's groups: the file's Projection and Style, then the person's Background, Navigation and Show grid.
+ * `defaults`: what a file with no saved record gets (`viewerDisplaySettings.js`'s `DISPLAY_DEFAULTS`), Reset's; the
+ * grid has none where it is the person's.
  */
-export function viewGroups3d({ mode = null, projection = null, navigation = null, grid = null, background = null, shownAs = null, defaults = null, t = english, used = null }) {
+export function viewGroups3d({ mode = null, projection = null, navigation = null, grid = null, background = null, defaults = null, t = english, used = null }) {
   return [projectionGroup(projection, t, defaults?.projection), displayGroup(mode, t, defaults?.mode),
-    backgroundGroup(background, t, used), navigationGroup(navigation, t), gridGroup(grid, t, defaults?.grid), shownAsGroup(shownAs, t)].filter(Boolean);
+    backgroundGroup(background, t, used), navigationGroup(navigation, t), gridGroup(grid, t, defaults?.grid)].filter(Boolean);
 }
 
 /** What each group has on screen, said on Display's button (`data-view-display="solid"`, `data-view-side="top"` …), to a host or a test. */
@@ -114,12 +101,16 @@ export const DisplayIcon = OrthographicProjectionIcon;
 /** Whether Reset has something to put back: a group of the file's own away from its default. */
 export const displayChanged = groups => groups.some(group => group.reset !== undefined && group.value !== group.reset);
 
+/** A group as a settings card's row (`SettingsCard.jsx`'s): a switch, or a choice. */
+export function displayRow(group) {
+  return group.toggle
+    ? { kind: "switch", id: group.id, label: group.label, value: group.value, onChange: group.onChange, controlProps: { [group.data]: "" } }
+    : { kind: "select", id: group.id, label: group.label, value: group.value, options: group.options, onChange: group.onChange, data: group.data };
+}
+
 /** The card's rows: the file's own section, then the person's (`SettingsCard.jsx`'s rows). */
 export function displaySections(groups) {
-  const row = group => (group.toggle
-    ? { kind: "switch", id: group.id, label: group.label, value: group.value, onChange: group.onChange, controlProps: { [group.data]: "" } }
-    : { kind: "select", id: group.id, label: group.label, value: group.value, options: group.options, onChange: group.onChange, data: group.data });
-  return [groups.filter(group => !PERSON_GROUPS.includes(group.id)).map(row), groups.filter(group => PERSON_GROUPS.includes(group.id)).map(row)];
+  return [groups.filter(group => !PERSON_GROUPS.includes(group.id)).map(displayRow), groups.filter(group => PERSON_GROUPS.includes(group.id)).map(displayRow)];
 }
 
 /**

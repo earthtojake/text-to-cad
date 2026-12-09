@@ -607,94 +607,95 @@ def _kicad_rules(document_type: str, operation: str) -> Callable[[list[str], str
     return run
 
 
-#: A GSL model's operations whose second argument is exact parts (a document id, an .xbf, a .step, a mesh).
-_AGAINST_EXACT = ("fit", "bake")
-
-
 def _omega_checked(operation: str) -> Callable[[list[str], str], int]:
-    """A GSL model's operation (``validate``, ``mesh``, ``fit``, ``bake``), the omega integration's: its options
-    its function's signature, run here where this environment holds omega-core (a checkout's), else in the
-    environment of ``cad[omega]``, made on first need, its file refused here first. The exact parts ``fit`` and
-    ``bake`` take are meshed into a GLB here first (``cad.omega._fit.as_glb``), where the engine is."""
+    """A GSL model's operation (``validate``, ``export``), the omega integration's: its options its function's
+    signature, run here where this environment holds omega-core (a checkout's), else in the environment of
+    ``cad[omega]``, made on first need, its file refused here first. An export to an STL or a 3MF from there is
+    written there as a GLB and converted here, by the engine's mesh export."""
 
     def run(argv: list[str], prog: str) -> int:
-        from cad.results import CheckFinding, CheckResult
-        from cad_server._internal import integration_env
         from cad_server._internal.cli_from_function import (JSON_FLAG_DEST, _call_arguments, _explicit_option_dests,
                                                             _verb, emit, generated_parser)
 
         target = ("cad.gsl", operation)
         verb = _verb(target)
-        if operation in _AGAINST_EXACT:
-            # ``fit`` and ``bake`` take a concept and the exact parts, or an assembly alone that names its concepts.
-            parser = _present(generated_parser(target, prog=prog))
-            parser.checks.append(lambda parsed: _concept_or_assembly(operation, parsed))  # type: ignore[attr-defined]
-        else:
-            parser = _present(_typed(generated_parser(target, prog=prog), "gsl", operation, _first_parameter(target)))
+        parser = _present(_typed(generated_parser(target, prog=prog), "gsl", operation, _first_parameter(target)))
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(verb, parsed, explicit_keywords=_explicit_option_dests(parser, argv))
         positional = [value for value in positional if value is not None]
-
-        def said(line: str) -> None:
-            print(f"{prog}: {line}", file=sys.stderr, flush=True)
-
-        def elsewhere() -> CheckResult:
-            found = integration_env.call(integration_env.environment("omega", said), "gsl", operation,
-                                         [str(Path(value).expanduser().resolve()) for value in positional], keywords)
-            return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
-                               findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
-                               summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
-
-        def here() -> object:
-            return verb(*positional, **keywords)
-
-        import tempfile
-
-        with tempfile.TemporaryDirectory(prefix="cad-gsl-exact-", ignore_cleanup_errors=True) as scratch:
-            if operation in _AGAINST_EXACT and len(positional) == 1:
-                # An assembly alone: its exact parts and what it says of its concepts, read here where the engine is.
-                from cad.engine.export import ExportRefused
-                from cad.omega._fit import CHORD_MM, as_plan
-
-                try:
-                    positional[0] = str(as_plan(positional[0], Path(scratch), keywords.get("chord", CHORD_MM)))
-                except (ExportRefused, OSError, ValueError, RuntimeError) as error:
-                    print(f"{prog}: the assembly's concepts were not read from {positional[0]}: {error}", file=sys.stderr)
-                    return 2
-            if operation in _AGAINST_EXACT and len(positional) > 1:
-                # The exact parts are meshed here, where the engine is, so the omega environment reads a GLB.
-                from cad.engine.export import ExportRefused
-                from cad.omega._fit import CHORD_MM, as_glb
-
-                try:
-                    positional[1] = str(as_glb(positional[1], Path(scratch), keywords.get("chord", CHORD_MM)))
-                except (ExportRefused, OSError, ValueError) as error:
-                    print(f"{prog}: the exact parts were not read from {positional[1]}: {error}", file=sys.stderr)
-                    return 2
-            return emit(here if integration_env.carries("omega") else elsewhere, prog=prog,
-                        as_json=bool(getattr(parsed, JSON_FLAG_DEST)), verbose=bool(getattr(parsed, "verbose", False)))
+        return emit(lambda: _omega_result(operation, positional, keywords, prog), prog=prog,
+                    as_json=bool(getattr(parsed, JSON_FLAG_DEST)), verbose=bool(getattr(parsed, "verbose", False)))
 
     return run
 
 
-def _concept_or_assembly(operation: str, parsed: argparse.Namespace) -> None:
-    """What ``cad gsl fit`` and ``cad gsl bake`` read first: with the exact parts named, a ``.gsl`` as any GSL
-    operation's (``_refuse_other_type``); alone, the assembly that names its concepts, a document id or an
-    ``.xbf``, refused by name when it is neither."""
-    from cad.engine.ids import is_id
-    from cad_server._internal.cli_errors import Failure
+def _omega_result(operation: str, positional: list[Any], keywords: dict[str, Any], prog: str) -> Any:
+    """``cad.gsl.<operation>(*positional, **keywords)``: here where this environment holds omega-core, else in
+    ``cad[omega]``'s environment (an export to an STL or a 3MF written there as a GLB, converted here)."""
+    import tempfile
 
-    source = str(getattr(parsed, "path"))
-    if getattr(parsed, "exact", None) is not None:
-        _refuse_other_type("gsl", operation, source)
-        return
-    if is_id(source):
-        return
-    if Path(source).suffix.lower() != ".xbf":
-        raise Failure(f"{source} alone is no assembly: cad gsl {operation} takes a .gsl concept and the exact parts, or "
-                      "alone a document id or an .xbf whose model names its concepts", "wrong_type")
-    if not Path(source).expanduser().is_file():
-        raise Failure(f"{source} is not there", "not_found")
+    from cad.results import CheckFinding, CheckResult
+    from cad_server._internal import integration_env
+
+    if integration_env.carries("omega"):
+        import cad.gsl
+
+        return getattr(cad.gsl, operation)(*positional, **keywords)
+
+    def said(line: str) -> None:
+        print(f"{prog}: {line}", file=sys.stderr, flush=True)
+
+    def asked(arguments: list[Any]) -> CheckResult:
+        found = integration_env.call(integration_env.environment("omega", said), "gsl", operation,
+                                     [str(Path(value).expanduser().resolve()) for value in arguments], keywords)
+        return CheckResult(ok=bool(found["ok"]), path=Path(found["path"]),
+                           findings=tuple(CheckFinding(**finding) for finding in found.get("findings") or ()),
+                           summary=str(found.get("summary") or ""), measurements=found.get("measurements") or {})
+
+    out = Path(positional[1]) if operation == "export" and len(positional) > 1 else None
+    if out is None or out.suffix.lower() not in (".stl", ".3mf"):
+        return asked(positional)
+    from cad.gsl import converted
+
+    with tempfile.TemporaryDirectory(prefix="cad-gsl-") as folder:
+        return converted(asked([positional[0], Path(folder) / f"{Path(positional[0]).stem}.glb"]), out)
+
+
+def _gsl_snapshot_parser(prog: str) -> argparse.ArgumentParser:
+    from cad_server.engine.cli import parser_for
+
+    parser = parser_for("snapshot", prog, document_type="gsl")
+    parser.add_argument("--define", action="append", default=[], metavar="NAME=NUMBER",
+                        help="a value for one of the model's top-level names, as name=number (r=6.5); repeat it for "
+                             "several")
+    parser.add_argument("--depth", type=int, metavar="N",
+                        help="the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about "
+                             "four times as long")
+    return parser
+
+
+def _gsl_snapshot(argv: list[str], prog: str) -> int:
+    """``cad gsl snapshot``: the model's checked mesh (``cad gsl export``'s, as a GLB named for the model, in a
+    folder of its own) drawn by the engine's verb as a GLB's still is; a mesh that does not pass is drawn nowhere,
+    its findings said as ``validate`` says them."""
+    import tempfile
+
+    from cad_server._internal.cli_from_function import emit
+    from cad_server.engine.cli import VERBS, answered
+
+    args = _typed(_gsl_snapshot_parser(prog), "gsl", "snapshot", "document").parse_args(argv)
+    keywords = {"define": tuple(args.define), "depth": args.depth}
+    del args.define, args.depth
+    if args.document is None:
+        return _failed(bool(args.json), prog, "a GSL model's still is of its own mesh: name the .gsl to draw (with "
+                                              "--job, it is drawn in place of every job's input)", "invalid_argument")
+    model = Path(args.document).expanduser().resolve()
+    with tempfile.TemporaryDirectory(prefix="cad-gsl-") as folder:
+        result = _omega_result("export", [model, Path(folder) / f"{model.stem}.glb"], keywords, prog)
+        if not result.ok:
+            return emit(lambda: result, prog=prog, as_json=bool(args.json), verbose=False)
+        args.document = str(Path(folder) / f"{model.stem}.glb")
+        return answered(VERBS["snapshot"][2], args, prog)
 
 
 def _first_parameter(target: tuple[str, str]) -> str:
@@ -1008,9 +1009,8 @@ _OWN: dict[tuple[str, str], Callable[[list[str], str], int]] = {
     ("kicad_sch", "inspect"): _schematic_inspect,
     ("kicad_sch", "snapshot"): _schematic_snapshot,
     ("gsl", "validate"): _omega_checked("validate"),
-    ("gsl", "mesh"): _omega_checked("mesh"),
-    ("gsl", "fit"): _omega_checked("fit"),
-    ("gsl", "bake"): _omega_checked("bake"),
+    ("gsl", "export"): _omega_checked("export"),
+    ("gsl", "snapshot"): _gsl_snapshot,
 }
 
 
@@ -1042,7 +1042,7 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
     prog = prog or f"cad {document_type} {operation}"
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"cad {document_type} has no operation {operation!r}")
-    if (document_type, operation) in (("kicad_pcb", "drc"), ("kicad_sch", "erc")):
+    if (document_type, operation) in (("kicad_pcb", "drc"), ("kicad_sch", "erc"), ("gsl", "export")):
         from cad_server._internal.cli_from_function import generated_parser
 
         return generated_parser((f"cad.{document_type}", operation), prog=prog)
@@ -1050,6 +1050,8 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
         return _board_parser(prog, operation)
     if (document_type, operation) == ("kicad_pcb", "snapshot"):
         return _board_snapshot_parser(prog)
+    if (document_type, operation) == ("gsl", "snapshot"):
+        return _gsl_snapshot_parser(prog)
     if document_type == "kicad_sch":
         return _schematic_parser(prog, operation)
     if operation in _ENGINE_SOURCES:
