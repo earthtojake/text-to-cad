@@ -1,0 +1,4 @@
+interface:
+  display_name: "Implicits"
+  short_description: "Implicit (signed-distance) models, when you ask for one"
+  default_prompt: "Use $implicits to make the implicit model I describe, with sliders for its parameters, then show me the result."

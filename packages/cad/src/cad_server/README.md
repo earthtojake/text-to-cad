@@ -80,10 +80,16 @@ cad_server/
   names it: `cad model export <id>`, `cad xbf export`, `cad step snapshot`, `cad glb inspect`,
   `cad urdf validate`. `model` is a model the engine holds, by its document id, with no file. `export`,
   `snapshot` and `inspect` are shared by every type that has them; every other operation is named for
-  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate` -- each a check whose
+  what it does -- `dfm`, `interference`, `solve`, `ranges`, `drc`, `erc`, `validate`, `mesh` -- each a check whose
   findings carry a severity, a code and a location (`--json`). `cad <type> --help` lists a type's
   operations, `cad <type> <operation> --help` its options, and a file of another type is refused by name
-  (`cli/document_types.py`, each type's module `cli/<type>.py`).
+  (`cli/document_types.py`, each type's module `cli/<type>.py`). A GSL model, omega's (`.gsl`), is a
+  document type, shown as its field: `cad gsl validate MODEL.gsl [--define NAME=NUMBER] [--depth N] [--strict]`
+  meshes it with omega-core's `gsl` and judges the mesh against the field, since `gsl` exits 0 on one it got
+  wrong (or judges the STL `--mesh` gives), in the environment of `cad[omega]` where this one lacks it; `cad gsl
+  export MODEL.gsl OUT.{glb,stl,3mf} [--define NAME=NUMBER] [--depth N]` writes that mesh once it passes, and
+  `cad gsl snapshot MODEL.gsl OUT.png` draws it as a GLB's still, both from the mesh kept by what made it; `cad
+  run gsl ...` is `gsl` as it is.
 - **Integrations**, for a tool's own files that are no document type: `cad mujoco check MODEL.xml`
   (`cli/integrations.py`). `cad orcaslicer presets|complete` are deprecated: unlisted, still run, and say so.
 - **The server**: `cad server start` starts it, detached, and says so; `cad server stop` stops it;

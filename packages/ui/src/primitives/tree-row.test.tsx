@@ -60,7 +60,7 @@ it('a search\'s status counts its hits, or says only the first are listed', () =
 it('no panel view of a tree sets a text size of its own: rows, details, counts and headings are the panel\'s 12px', async () => {
   const { readFileSync } = await import('node:fs');
   const views = ['board/LayersSection.jsx', 'dxf/LayersSection.jsx', 'schematic/SheetsSection.jsx', 'robot/LinksSection.jsx', 'kit/inspector/CircuitTree.jsx',
-    'kit/inspector/SceneTreeSection.jsx', 'kit/inspector/layerRows.jsx', 'xbf/XbfModelTree.jsx', 'xbf/XbfParametersSection.jsx'];
+    'kit/inspector/SceneTreeSection.jsx', 'kit/inspector/layerRows.jsx', 'xbf/XbfModelTree.jsx', 'kit/inspector/ParametersSection.jsx'];
   const sized = views.filter(view => /\btext-(tiny|micro|xs)\b/.test(readFileSync(`${process.cwd()}/src/renderers/${view}`, 'utf8')));
   expect(sized).toEqual([]);
 });

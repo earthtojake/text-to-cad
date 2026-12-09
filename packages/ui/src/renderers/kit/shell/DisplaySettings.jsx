@@ -101,12 +101,16 @@ export const DisplayIcon = OrthographicProjectionIcon;
 /** Whether Reset has something to put back: a group of the file's own away from its default. */
 export const displayChanged = groups => groups.some(group => group.reset !== undefined && group.value !== group.reset);
 
+/** A group as a settings card's row (`SettingsCard.jsx`'s): a switch, or a choice. */
+export function displayRow(group) {
+  return group.toggle
+    ? { kind: "switch", id: group.id, label: group.label, value: group.value, onChange: group.onChange, controlProps: { [group.data]: "" } }
+    : { kind: "select", id: group.id, label: group.label, value: group.value, options: group.options, onChange: group.onChange, data: group.data };
+}
+
 /** The card's rows: the file's own section, then the person's (`SettingsCard.jsx`'s rows). */
 export function displaySections(groups) {
-  const row = group => (group.toggle
-    ? { kind: "switch", id: group.id, label: group.label, value: group.value, onChange: group.onChange, controlProps: { [group.data]: "" } }
-    : { kind: "select", id: group.id, label: group.label, value: group.value, options: group.options, onChange: group.onChange, data: group.data });
-  return [groups.filter(group => !PERSON_GROUPS.includes(group.id)).map(row), groups.filter(group => PERSON_GROUPS.includes(group.id)).map(row)];
+  return [groups.filter(group => !PERSON_GROUPS.includes(group.id)).map(displayRow), groups.filter(group => PERSON_GROUPS.includes(group.id)).map(displayRow)];
 }
 
 /**

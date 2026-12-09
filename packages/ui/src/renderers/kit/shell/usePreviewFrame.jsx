@@ -74,7 +74,7 @@ function BarControl({ label, active = undefined, disabled = false, onClick, chil
  * @param {boolean} options.mobile
  */
 export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView, hostElement, stageColor, viewportScheme, View, view, desired,
-  sceneScaleMode, viewRef, moving, orbit, onOrbitChange, orbitSpeed, onOrbitSpeedChange, render, disabled, mobile }) {
+  sceneScaleMode, viewRef, moving, orbit, onOrbitChange, orbitSpeed, onOrbitSpeedChange, render, groups = null, disabled, mobile }) {
   const { t } = useI18n();
   const controls = useControlUsage();
   // Preview's settings panel: closed as Preview opens, until its button brings it out.
@@ -172,7 +172,7 @@ export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView,
     </>,
     panel: <PreviewSettings orbit={orbit} onOrbitChange={onOrbitChange}
       speed={orbitSpeed || 1} onSpeedChange={onOrbitSpeedChange}
-      onClose={() => setPanelOpen(false)} render={render} /> };
+      onClose={() => setPanelOpen(false)} render={render} groups={groups} /> };
   // Preview: a view of its own over the editor's, mounted while it is open.
   const underlay = previewing && view ? <div className="pointer-events-auto absolute inset-0 z-[1]" data-preview-view="">
     <View view={view} desired={desired} modelKey={modelKey}

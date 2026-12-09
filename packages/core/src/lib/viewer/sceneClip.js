@@ -23,19 +23,21 @@ function clippedMeshes(object) {
 
 // What a cut is capped over: a mesh of the scene's own, drawn as it stands. A mesh hung under
 // another is that mesh's decoration (a highlight's ghost); a skinned or morphed one is not drawn
-// where its geometry says, so a stencil over that geometry would fill the wrong place.
+// where its geometry says, so a stencil over that geometry would fill the wrong place; and one
+// that caps its own cut (`userData.capsItself`: a field, whose geometry is the view) needs none.
 function cappable(mesh) {
-  return mesh.visible && !mesh.parent?.isMesh && !mesh.isSkinnedMesh && !(mesh.morphTargetInfluences?.length > 0);
+  return mesh.visible && !mesh.parent?.isMesh && !mesh.isSkinnedMesh && !(mesh.morphTargetInfluences?.length > 0) && !mesh.userData?.capsItself;
 }
 
 /**
  * Cut `scene`'s surfaces by `planes`: through its own `setClipPlanes` where it has one (a scene
- * that makes materials later — a look's stand-ins, a highlight's ghosts — keeps them cut), else on
- * every material it drew now.
+ * that makes materials later — a look's stand-ins, a highlight's ghosts — keeps them cut; one that
+ * caps its own cut is told the view's `clip` too, for its Part colours), else on every material it
+ * drew now.
  */
-export function applySceneClipPlanes(scene, planes) {
+export function applySceneClipPlanes(scene, planes, clip = null) {
   if (!scene) return;
-  if (typeof scene.setClipPlanes === "function") { scene.setClipPlanes(planes); return; }
+  if (typeof scene.setClipPlanes === "function") { scene.setClipPlanes(planes, clip); return; }
   for (const mesh of clippedMeshes(scene.object3D)) syncMaterialClipPlanes(mesh.material, planes);
 }
 
@@ -71,7 +73,7 @@ export function createSceneClip(THREE, { stage }) {
       if (!plane) { clear(); return planes; }
       clipped = scene;
       planes = [plane];
-      applySceneClipPlanes(scene, planes);
+      applySceneClipPlanes(scene, planes, clip);
       scene.object3D.updateMatrixWorld(true);
       runtime.displayRecords = clippedMeshes(scene.object3D).filter(cappable).map(mesh => ({ mesh }));
       runtime.modelBounds = bounds;

@@ -136,6 +136,9 @@ const DOUBLE_PRESS_MS = 600;
  *   its publication readiness (`complete`, false while components are arriving),
  *   and Preview viewport's `runtimeLifecycle` and `onCameraSettled`. Preview is a view of its own
  *   (`PreviewView.jsx`) over the editor's, which nothing of it reaches.
+ *   `displayGroups`: the renderer's own settings of how its picture is drawn, groups of Display's card
+ *   (`DisplaySettings.jsx`'s shape) after its Style, and rows of Preview's Settings after Orbit: the file's own,
+ *   so Display's Reset puts each with a `reset` back to it.
  */
 // The update status with nothing to say (`ViewUpdateStatus`'s).
 const NO_UPDATE = Object.freeze({ pending: false, error: null });
@@ -143,7 +146,7 @@ const NO_UPDATE = Object.freeze({ pending: false, error: null });
 export default function RendererShell({ shell, tools, toolPanels = null, subToolbar = null, sidebar = null, fileSections = null, jointsHoldMotion = false, references = null, referenceChips = null, nameReference = null, onClearReferences = null, copySelection = null, contextMenuItems = null,
   onContextMenuOpenChange = null, viewportOverlay = null, previewView = null,
   frameProvider = null, onCanvasPointerDown = null, onSelectPress = null, onSelectHover = null, selectsAnnotations = true, boxSelect = null, inkTouches = null,
-  doubleClickFits = true, zoomToSelection = null, inspect = null, promptNotes = null }) {
+  doubleClickFits = true, zoomToSelection = null, inspect = null, promptNotes = null, displayGroups = null }) {
   const { t } = useI18n();
   const frame = shell.frame;
   // What a tool's letter takes up (`useRendererShell`'s `onKey`): the strip as drawn now.
@@ -229,8 +232,13 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   const navigation = useContext(ViewerHostContext)?.navigationGizmo ?? null;
   const gizmo = normalizeNavigationGizmo(navigation?.value);
   // The view's settings as Display's card draws them (`DisplaySettings.jsx`).
-  const viewGroups = viewGroups3d({ mode: frame.displayMode, projection: frame.projection, navigation, grid: frame.grid,
-    background: frame.background, defaults: frame.grid?.global ? { ...DISPLAY_DEFAULTS, grid: undefined } : DISPLAY_DEFAULTS, t, used: controls.used });
+  const ownGroups = displayGroups || [];
+  const viewGroups = [...viewGroups3d({ mode: frame.displayMode, projection: frame.projection, navigation, grid: frame.grid,
+    background: frame.background, defaults: frame.grid?.global ? { ...DISPLAY_DEFAULTS, grid: undefined } : DISPLAY_DEFAULTS, t, used: controls.used }), ...ownGroups];
+  const resetDisplay = () => {
+    frame.resetDisplay?.();
+    for (const group of ownGroups) if (group.reset !== undefined && group.value !== group.reset) group.onChange(group.reset);
+  };
   // Preview's frame (`usePreviewFrame.jsx`): its cover, entering and leaving it, the host's navbar stepping aside, its
   // bar and settings panel, its view over the editor's (`PreviewView.jsx`) and its button. What moves its picture on
   // purpose is its Orbit, or its routine playing.
@@ -238,7 +246,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     stageColor: frame.stageColor, viewportScheme: frame.viewport.scheme, View: PreviewView, view: previewView, desired: frame.previewDesiredScene,
     sceneScaleMode: frame.sceneScaleMode, viewRef: frame.previewViewRef, moving: shell.orbiting || previewView?.animation?.playing === true,
     orbit: orbitPlaying, onOrbitChange: shell.setOrbiting, orbitSpeed: frame.previewOrbitSpeed, onOrbitSpeedChange: frame.setPreviewOrbitSpeed,
-    render: frame.previewSettings, disabled: shell.idle, mobile });
+    render: frame.previewSettings, groups: ownGroups, disabled: shell.idle, mobile });
   const previewIdle = previewFrame.idle, previewScheme = previewFrame.scheme;
   // The drawing tools' sub-toolbar, one row under the strip while Draw is the tool: what it draws with, what the next mark
   // looks like, and Undo, Redo and Clear (`annotation/toolbar.jsx`). The annotation itself has no
@@ -341,7 +349,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // and **Preview**, a play triangle, in that order: the file's navbar's right end, a phone's too. The picture's corner
   // is the cube alone.
   const viewControls = shell.previewable && !previewing;
-  const display = useDisplaySettings({ groups: viewControls ? viewGroups : [], onReset: frame.resetDisplay, disabled: shell.idle,
+  const display = useDisplaySettings({ groups: viewControls ? viewGroups : [], onReset: frame.resetDisplay ? resetDisplay : null, disabled: shell.idle,
     closeKey: frame.modelKey, closed: previewing });
   const viewSettings = viewControls ? <NavbarViewControls>
     {display.navbarButton}
