@@ -30,12 +30,20 @@ function NavLink({ href, children }: { href: string; children: string }) {
   );
 }
 
+// Where a visitor signs in, and where one signed in is sent, the account's home: the service's own pages, not this
+// site's.
+const SIGN_IN = "/signin?next=%2Fhome";
+// The homepage's tabs, where a visitor connects their agent.
+const GET_STARTED = "/#connect";
+
 export function SiteHeaderClient({
   githubStars,
   wide = false,
+  plain = false,
 }: {
   githubStars: number | null;
   wide?: boolean;
+  plain?: boolean;
 }) {
   const githubLabel =
     githubStars === null
@@ -43,7 +51,7 @@ export function SiteHeaderClient({
       : `Open text-to-cad on GitHub, ${formatGitHubStars(githubStars)} stars`;
 
   return (
-    <header className="sticky top-0 z-40 h-14 shrink-0 overflow-hidden border-b border-border bg-sidebar">
+    <header className={cn("z-40 h-14 shrink-0 overflow-hidden", plain ? "bg-background" : "sticky top-0 border-b border-border bg-sidebar")}>
       <div className={cn("mx-auto flex h-full w-full items-center gap-3 px-4 sm:px-6", wide ? "max-w-[1400px]" : "max-w-[1200px]")}>
         {/* The C mark and the name, one link home, always there. */}
         <Link href="/" aria-label="text-to-cad home" className="flex shrink-0 items-center gap-2 rounded-md">
@@ -77,7 +85,7 @@ export function SiteHeaderClient({
                 >
                   <GitHubLogo className="size-4" />
                   {githubStars !== null ? (
-                    <span className="text-sm font-medium tabular-nums">
+                    <span className="text-sm font-medium tabular-nums max-sm:hidden">
                       {formatGitHubStars(githubStars)}
                     </span>
                   ) : null}
@@ -86,6 +94,20 @@ export function SiteHeaderClient({
             </TooltipTrigger>
             <TooltipContent side="bottom">GitHub</TooltipContent>
           </Tooltip>
+          {/* The account, the service's own pages: plain links, which the site's router has no part in. */}
+          <a
+            href={SIGN_IN}
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-muted-foreground transition hover:bg-accent hover:text-foreground"
+          >
+            Sign in
+          </a>
+          {/* The one link in the page's own colour: the header has no button. */}
+          <a
+            href={GET_STARTED}
+            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-foreground transition hover:bg-accent max-sm:hidden"
+          >
+            Get started
+          </a>
         </div>
       </div>
     </header>

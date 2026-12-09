@@ -1,11 +1,8 @@
-import { revealFeatures } from "@/lib/reveal-features";
-
 /**
- * The script of cad.fun's front pages, which the hosted service's build compiles into one file of its own
- * (apps/hosted/site/render.mjs) and its pages load from the service (`script-src 'self'`). The pages work without it; it
- * adds what markup cannot do: copying a command or a prompt, an app's steps as a popup over the page, Other's menu
- * placed under its tab and closed on a choice, the Features drawing themselves in, and the hero's logo leaning toward
- * the pointer and building itself again when pressed.
+ * What the connect block (`connect.tsx`) and the install guide gain from script, which they work without: copying a
+ * command or a prompt, an app's steps as a popup over the page, Other's menu placed under its tab and closed on a
+ * choice, and the one command shown as the visitor's own system takes it. `enhanceConnect` adds it to a page once
+ * (`ConnectScript` calls it as the page loads).
  */
 
 const AGENT = "cf-agent";
@@ -124,10 +121,10 @@ function others(connect: HTMLElement) {
   });
 }
 
-// The address `#connect` (the header's Get started): the keyboard on the chosen tab.
+// The address `#connect` (the header's Get started), or `#install`, its older name: the keyboard on the chosen tab.
 function arriving(connect: HTMLElement) {
   const arrive = () => {
-    if (window.location.hash !== "#connect") return;
+    if (window.location.hash !== "#connect" && window.location.hash !== "#install") return;
     const chosen = connect.querySelector<HTMLInputElement>(`input[name="${AGENT}"]:checked`);
     if (chosen && chosen.offsetParent !== null) chosen.focus();
     else connect.querySelector<HTMLElement>("[data-other]")?.focus();
@@ -136,85 +133,21 @@ function arriving(connect: HTMLElement) {
   window.addEventListener("hashchange", arrive);
 }
 
-// How far the logo's depth leans toward the pointer at the edge of the logo and beyond, in the drawing's units, and
-// the share of the way there it goes each frame.
-const REACH = 0.3;
-const EASE = 0.12;
-
-const numbers = (text: string | undefined) => (text ?? "").split(" ").map(Number);
-
-/**
- * The hero's logo (apps/hosted/site/brand/cadfun-word-animated.svg): a letter's upper and right faces are its edges pushed
- * back along one vector, the depth, which the drawing itself leans to one side and the other once it is built. Under
- * the pointer the page takes the depth over: it leans toward the pointer, and eases back to the drawing's own lean
- * when the pointer leaves. Pressed, the drawing is put back as it came and builds itself again.
- */
-function logo(holder: HTMLElement) {
-  let svg = holder.querySelector<SVGSVGElement>("svg[data-depth]");
-  if (!svg || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const fresh = svg.cloneNode(true) as SVGSVGElement;
-  const [restX, restY] = numbers(svg.dataset.depth);
-  const built = Number(svg.dataset.built);
-  const [period, swayX, swayY] = numbers(svg.dataset.sway);
-  type Face = { path: SVGPathElement; ax: number; ay: number; bx: number; by: number };
-  let faces: Face[] | null = null; // null while the drawing moves itself
-  let lean = [0, 0];
-  let pointer: [number, number] | null = null;
-  // The drawing's own lean, a sine of its clock.
-  const sway = () => {
-    const turn = Math.sin(((svg?.getCurrentTime() ?? 0) - built) * 2 * Math.PI / period);
-    return [swayX * turn, swayY * turn];
-  };
-  const draw = () => {
-    const [dx, dy] = [restX + lean[0], restY + lean[1]];
-    const to = (x: number, y: number) => `${Math.round(x * 1000) / 1000},${Math.round(y * 1000) / 1000}`;
-    for (const { path, ax, ay, bx, by } of faces ?? []) {
-      path.setAttribute("d", `M${to(ax, ay)}L${to(ax + dx, ay + dy)}L${to(bx + dx, by + dy)}L${to(bx, by)}Z`);
-    }
-  };
-  const frame = () => {
-    if (!faces) return;
-    const toward = pointer ?? sway();
-    lean = [lean[0] + (toward[0] - lean[0]) * EASE, lean[1] + (toward[1] - lean[1]) * EASE];
-    draw();
-    window.requestAnimationFrame(frame);
-  };
-  // The faces become the page's to move: from where the drawing has them, so nothing jumps.
-  const take = () => {
-    if (!svg) return;
-    lean = sway();
-    faces = Array.from(svg.querySelectorAll<SVGPathElement>("path[data-face]"), (path) => {
-      const [ax, ay, bx, by] = numbers(path.dataset.face);
-      for (const moved of path.querySelectorAll("animate")) moved.remove();
-      return { path, ax, ay, bx, by };
-    });
-    draw();
-    window.requestAnimationFrame(frame);
-  };
-  holder.addEventListener("pointermove", (event) => {
-    if (!svg || event.pointerType === "touch" || svg.getCurrentTime() < built) return;
-    const box = svg.getBoundingClientRect();
-    const toward = [(event.clientX - box.left) / box.width * 2 - 1, (event.clientY - box.top) / box.height * 2 - 1];
-    pointer = [REACH * Math.max(-1, Math.min(1, toward[0])), REACH * Math.max(-1, Math.min(1, toward[1]))];
-    if (!faces) take();
-  });
-  holder.addEventListener("pointerleave", () => { pointer = null; });
-  holder.addEventListener("click", () => {
-    const again = fresh.cloneNode(true) as SVGSVGElement;
-    faces = null;
-    pointer = null;
-    svg?.replaceWith(again);
-    svg = again;
-    again.setCurrentTime(0);
-  });
-  holder.dataset.live = "";
+// The one command, as the visitor's system takes it: Windows' where the browser runs on Windows.
+function ownSystem() {
+  if (!navigator.userAgent.includes("Windows")) return;
+  for (const radio of document.querySelectorAll<HTMLInputElement>('input[data-run-system][value^="Windows"]')) radio.checked = true;
 }
 
-copying();
-popups();
-for (const connect of document.querySelectorAll<HTMLElement>("[data-connect]")) {
-  others(connect);
-  arriving(connect);
+/** Adds to the page what its connect blocks need a script for. Once a page: a second call does nothing. */
+export function enhanceConnect() {
+  if (document.documentElement.dataset.connect !== undefined) return;
+  document.documentElement.dataset.connect = "";
+  copying();
+  popups();
+  ownSystem();
+  for (const connect of document.querySelectorAll<HTMLElement>("[data-connect]")) {
+    others(connect);
+    arriving(connect);
+  }
 }
-for (const list of document.querySelectorAll<HTMLElement>("[data-features]")) revealFeatures(list);
-for (const holder of document.querySelectorAll<HTMLElement>("[data-logo]")) logo(holder);

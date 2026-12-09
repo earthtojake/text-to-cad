@@ -1,10 +1,10 @@
 /**
  * The plugin's install routes, app by app, read from the repository's install guide (`docs/install.md`,
- * its "Install by hand"), so cad.fun's install guide never keeps a copy of a command. Each app's section
+ * its "Install by hand"), so the site's connect guide never keeps a copy of a command. Each app's section
  * gives its route up to its update steps: its listing where it has one (a link to the app's plugin
  * directory, and the steps there), then the commands, each with the sentence that introduces it. The
  * prose about each app (where it shows models, what it shares with another app) is the guide's alone. Shown on
- * cad.fun, the guide's "this repository" is text-to-cad's.
+ * the site, the guide's "this repository" is text-to-cad's.
  *
  * Pure: the caller reads the file. A guide whose shape this does not know fails here, naming what.
  */
@@ -44,15 +44,15 @@ export type InstallRoutes = {
   apps: AppRoute[];
 };
 
-/** Where the guide's own links lead: its page on the documentation site. */
-export const INSTALL_GUIDE_URL = "https://www.texttocad.dev/docs/install";
+/** Where the guide's own links lead: its page in the site's documentation. */
+export const INSTALL_GUIDE_URL = "/docs/install";
 
 const parser = unified().use(remarkParse).use(remarkGfm);
 
 function href(url: string) {
   if (/^https:\/\//.test(url)) return url;
   if (url.startsWith("#")) return `${INSTALL_GUIDE_URL}${url}`;
-  throw new Error(`docs/install.md links ${url} in an app's route: only https and its own headings are shown on cad.fun.`);
+  throw new Error(`docs/install.md links ${url} in an app's route: only https and its own headings are shown.`);
 }
 
 const ours = (text: string) => text.replace(/\bthis repository\b/g, "text-to-cad's repository");

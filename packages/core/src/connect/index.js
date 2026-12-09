@@ -19,6 +19,10 @@ function action(value) {
   if (!value || typeof value !== "object") return false;
   if (value.kind === "send") return text(value.to) && text(value.text);
   if (value.kind === "steps") return text(value.label) && text(value.short);
+  if (value.kind === "run") {
+    return Array.isArray(value.commands) && value.commands.length > 0
+      && value.commands.every((command) => command && text(command.system) && text(command.text) && text(command.label));
+  }
   return value.kind === "open" && text(value.short) && link(value);
 }
 function agent(value) {
