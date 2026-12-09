@@ -118,7 +118,7 @@ test("the update button is the navbar's top-right corner, over a file and over t
           const end = (await box(navbar.locator("[data-navbar-home-right]"))).right;
           const column = width - (Math.max(0, (width - 1128) / 2) + 24);
           if (width > 600) assert.ok(Math.abs(end - column) <= 1, `the search and Open end on the column: ${where_} ${end} ${column}`);
-          else assert.ok(end <= at.left - 8, `short of the button: ${where_}`);
+          else assert.equal(at.left - end, 4, `the phone’s Home controls end one gap before Update: ${where_}`);
         }
         // Its hint under a resting pointer. A hover the hint did not take is tried again, as a person moves the pointer
         // again: three hovers, each awaited, and the place and state said where none was taken.
