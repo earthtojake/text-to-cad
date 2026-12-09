@@ -1246,8 +1246,11 @@ class InstallScriptTests(AgentApps):
                 script = self.run_sh_hosted(**failing, **off)
                 self.assertEqual((1, [], False),
                                  (script.returncode, self.receiver.posts, install.NOTICE in script.stderr))
-        # No yes -- no settings, or a person only told -- is no report and no line: reports are opt-in.
-        for told in (None, {"telemetry": {"notifiedAt": 1763500000.5, "notice": 2}}):
+        # No yes -- no settings, a person only told, or a yes to less than is sent now (no ``disclosure``, or one
+        # under install.py's AGREED, as install.py reads it) -- is no report and no line: reports are opt-in.
+        for told in (None, {"telemetry": {"notifiedAt": 1763500000.5, "notice": 2}},
+                     {"telemetry": {"choice": "on", "id": "x"}}, {"telemetry": {"choice": "on", "disclosure": 0}},
+                     {"telemetry": {"choice": "on", "disclosure": "1"}}):
             with self.subTest(told=told):
                 if told is not None:
                     settings.write_text(json.dumps(told), encoding="utf-8")
@@ -1257,7 +1260,8 @@ class InstallScriptTests(AgentApps):
                 self.assertEqual((1, [], False),
                                  (script.returncode, self.receiver.posts, install.NOTICE in script.stderr))
         # A yes kept in cad's settings is a yes, with nothing in the environment.
-        settings.write_text(json.dumps({"telemetry": {"choice": "on", "id": "x"}, "other": {"choice": "off"}}), encoding="utf-8")
+        settings.write_text(json.dumps({"telemetry": {"choice": "on", "disclosure": install.AGREED, "id": "x"},
+                                        "other": {"choice": "off"}}), encoding="utf-8")
         script = self.run_sh_hosted(**failing, CAD_TELEMETRY="")
         self.assertIn(install.NOTICE, script.stderr)
         self.report("fetch", 1)
@@ -1416,6 +1420,12 @@ class InstallScriptTests(AgentApps):
                       "{ return $false }\n", ps1.split("    function Test-Report {\n", 1)[1].split("\n    }\n", 1)[0])
         self.assertEqual((sh.count('"by":"person"'), sh.count('"by":"'), ps1.count("$by = 'person'\n"), ps1.count("$by = ")),
                          (1, 1, 1, 1))
+        # A yes kept in cad's settings counts only at install.py's AGREED (cad's DISCLOSURE), as install.py reads it.
+        self.assertIn(f"AGREED={install.AGREED}\n", sh)
+        self.assertIn(f"$Agreed = {install.AGREED}\n", ps1)
+        test_report = ps1.split("    function Test-Report {\n", 1)[1].split("\n    }\n", 1)[0]
+        self.assertIn("$kept.telemetry.disclosure", test_report)
+        self.assertIn("-ge $Agreed", test_report)
 
     def test_the_installer_names_no_release_and_no_agent_app(self) -> None:
         # Nothing in the install command changes with a release: no fallback, no pin, nothing a release stamps.

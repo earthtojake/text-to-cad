@@ -126,12 +126,12 @@ It is opt-in: nothing is sent until the person says yes, and nothing after their
    ``settings.json`` in the state folder) and shared by every process: either app's Settings,
    or ``cad telemetry on|off``. A yes sends all of
    the above; a no, nothing.
-3. Otherwise nothing. The first ``cadgen`` command that may (``notify``) asks a person at a terminal,
-   once (``question_text``: y or n, kept as their choice), and elsewhere says, once, in one line, what
-   could be sent and the command that turns it on; saying it is not a yes. The CAD views ask once too
-   (``@cad/ui/consent``'s ``ConsentDialog``), and either app's menu changes the answer. (Through 0.11.22 the
-   default was on from that line, ``NOTICE`` 1; those told then hear the new line once, and send
-   nothing until they say yes.) Nothing is said in CI or from a development install (``_here``),
+3. Otherwise nothing. The first ``cadgen`` command that may (``notify``) says, once, in one line, that
+   telemetry is off and the command that turns it on; it never asks or waits, and saying it is not a yes.
+   The CAD views ask with a card until the person answers (``@cad/ui/consent``'s ``ConsentCard``), and
+   Settings' switch changes the answer. (Through 0.11.22 the default was on from that line, ``NOTICE`` 1;
+   those told then hear the new line once, send nothing until they say yes, and the install id made for
+   them then is deleted.) Nothing is said in CI or from a development install (``_here``),
    where nobody would read it.
 
 A no is kept and never undone: not by a restart, an update, or more being sent. When more is
@@ -962,6 +962,21 @@ def _can_keep(path: Path) -> bool:
     return True
 
 
+def _stale(kept: dict[str, Any]) -> bool:
+    """Whether ``kept`` holds an install id with no yes behind it: one a release before opt-in made for a person
+    who was told and never asked (``NOTICE`` 1). A yes keeps its id, even one to less than is sent now; a no has none."""
+    return _identified(kept) and kept.get("choice") != "on"
+
+
+def _drop_stale(path: Path, kept: dict[str, Any]) -> dict[str, Any] | None:
+    """``kept`` with a stale id (``_stale``) deleted from the settings, under the lock; as it was when there is none.
+    ``None`` when it could not be written."""
+    if not _stale(kept):
+        return kept
+    return _update(path, lambda section: {key: value for key, value in section.items() if key != "id"}
+                   if _stale(section) else section)
+
+
 def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
            env: Mapping[str, str] | None = None) -> dict[str, Any]:
     """``{sharing, reason, id}``: whether counts are sent, why, and under which install id: by this process's
@@ -980,6 +995,10 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
     kept = _read(path)
     if kept is None:  # there, but unreadable now: neither sent under nor said
         return {"sharing": False, "reason": "environment", "id": None} if forced is False else dict(UNAVAILABLE)
+    if keep and _stale(kept):  # an id made under the old default, deleted on the first read after the upgrade
+        kept = _drop_stale(path, kept)
+        if kept is None:
+            return dict(UNAVAILABLE)
     here = _here(env)
     sharing, reason = _decide(kept, forced, here)
     if reason is None:  # a telling that could not be kept would be said again on every command
@@ -1072,53 +1091,24 @@ def forget_pending(*, path: Path | None = None, forget: Callable[[str], bool] | 
     return heard
 
 
-def question_text() -> str:
-    """The question a person at a terminal is asked in place of the notice (``notify``)."""
-    return ("Help improve cad? Share anonymous usage stats and crash reports, tagged with a random ID — never your "
-            f"files, paths or prompts ({PRIVACY_URL}). Change it any time: cad telemetry on|off. Share? [y/N] ")
-
-
-def _interactive(stream: Any, reader: Any) -> bool:
-    """Whether a person can answer here: the question's stream and the reader are both a terminal."""
-    try:
-        return bool(stream.isatty() and reader.isatty())
-    except Exception:  # noqa: BLE001 - a stream that cannot say is no terminal
-        return False
-
-
-def notify(stream: Any = None, *, path: Path | None = None, reader: Any = None) -> bool:
-    """Tell the person, once, what could be sent and how to turn it on (nothing is sent until they do):
-    where a person can answer at once (``stream`` and ``reader``, stderr and stdin by default, both a
-    terminal), ask them (``question_text``): ``y`` keeps a yes, ``n`` a no, as ``cad telemetry on|off``
-    would; anything else, an empty line or no answer, keeps neither, and is not asked again. Elsewhere --
-    an agent's command, a pipe, a log -- ``notice_text()``, a line on ``stream`` (stderr)
-    from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``) so it is not said
-    again. It sends nothing and turns nothing on. Nothing is said where there is no one to tell, or
-    nothing to ask: where the environment or the person decided, in CI or from a development install
-    (``_here``), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be
-    kept as said -- it would be said on every command. ``True`` when it was said. Never raises: the
-    command it rides on comes first."""
+def notify(stream: Any = None, *, path: Path | None = None) -> bool:
+    """Tell the person, once, in one line on ``stream`` (stderr), that telemetry is off and the command that turns it
+    on (``notice_text``), from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``) so it is not
+    said again. It never asks and never reads: an agent running ``cad`` in a pseudo-terminal looks like a person at a
+    terminal, and a question would hang its first command. It sends nothing and turns nothing on. Nothing is said
+    where there is no one to tell: where the environment or the person decided, in CI or from a development install
+    (``_here``), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be kept as said --
+    it would be said on every command. An install id kept under the old default is deleted (``_drop_stale``).
+    ``True`` when it was said. Never raises: the command it rides on comes first."""
     try:
         if _environment() is not None or os.environ.get(NOTICE_ENV) == "0" or not _here():
             return False
         path = path or settings_path()
         kept = _read(path)
+        if kept is not None and _stale(kept):
+            kept = _drop_stale(path, kept)
         if kept is None or _answered(kept) or not _can_keep(path):
             return False
-        out = stream if stream is not None else sys.stderr
-        source = reader if reader is not None else sys.stdin
-        answer = None
-        if _interactive(out, source):
-            out.write(question_text())
-            out.flush()
-            try:
-                answer = (source.readline() or "").strip().lower()
-            except (OSError, ValueError, KeyboardInterrupt):
-                answer = ""
-                out.write("\n")
-        else:
-            out.write(notice_text() + "\n")
-            out.flush()
 
         def tell(section: dict[str, Any]) -> dict[str, Any]:
             if _answered(section):  # decided or told meanwhile: as it is now
@@ -1127,14 +1117,8 @@ def notify(stream: Any = None, *, path: Path | None = None, reader: Any = None) 
 
         if _update(path, tell) is None:
             return False
-        if answer in ("y", "yes"):
-            _choose(True, by="cli", path=path)
-            out.write("Thanks: telemetry is on. `cad telemetry off` turns it off.\n")
-        elif answer in ("n", "no"):
-            _choose(False, by="cli", path=path)
-            out.write("Telemetry stays off. `cad telemetry on` turns it on.\n")
-        elif answer is not None:
-            out.write("Telemetry stays off. `cad telemetry on` turns it on.\n")
+        out = stream if stream is not None else sys.stderr
+        out.write(notice_text() + "\n")
         out.flush()
         return True
     except Exception:  # noqa: BLE001 - the notice never fails the command it rides on

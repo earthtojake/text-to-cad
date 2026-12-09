@@ -956,32 +956,26 @@ class NoticeTest(_Tmp):
         choose(False, by="cli", path=self.path, forget=lambda id: True)
         self.assertIn("notifiedAt", json.loads(self.path.read_text(encoding="utf-8"))["telemetry"])
 
-    def test_a_person_at_a_terminal_is_asked_once_and_their_answer_kept(self) -> None:
-        from cad_server.analytics import question_text
-
+    def test_a_person_at_a_terminal_is_told_in_one_line_and_never_asked(self) -> None:
+        # An agent running cad in a pseudo-terminal looks like a person at one: a question would hang its first
+        # command. Nothing is read, whatever the streams are; the notice is said and the command goes on.
         class Terminal(io.StringIO):
             def isatty(self) -> bool:
                 return True
 
-        for typed, sharing, reason in (("y\n", True, "choice"), ("YES\n", True, "choice"), ("n\n", False, "choice"),
-                                       ("\n", False, "untold"), ("", False, "untold"), ("maybe\n", False, "untold")):
-            with self.subTest(typed=typed):
-                self.path.unlink(missing_ok=True)
-                said = Terminal()
-                self.assertTrue(notify(said, path=self.path, reader=Terminal(typed)))
-                self.assertTrue(said.getvalue().startswith(question_text()))
-                self.assertNotIn(notice_text(), said.getvalue())
-                found = status(path=self.path)
-                self.assertEqual((found["sharing"], found["reason"]), (sharing, reason))
-                again = Terminal()
-                self.assertFalse(notify(again, path=self.path, reader=Terminal("y\n")), "asked once")
-                self.assertEqual(again.getvalue(), "")
-        # Where either end is no terminal (an agent's command, a pipe), the notice, and no question.
-        self.path.unlink()
+        class Unread(Terminal):
+            def read(self, *args: object) -> str:
+                raise AssertionError("nothing is read")
+
+            readline = read
+
         said = Terminal()
-        self.assertTrue(notify(said, path=self.path, reader=io.StringIO("y\n")))
+        with mock.patch("sys.stdin", Unread()):
+            self.assertTrue(notify(said, path=self.path))
         self.assertEqual(said.getvalue(), notice_text() + "\n")
-        self.assertEqual(status(path=self.path)["sharing"], False)
+        self.assertNotIn("[y/N]", said.getvalue())
+        self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
+        self.assertFalse(notify(Terminal(), path=self.path), "said once")
 
     def test_its_off_command_runs_the_installation_that_said_it_when_pasted(self) -> None:
         from cad_server.analytics import off_command
@@ -1033,6 +1027,27 @@ class NoticeTest(_Tmp):
         self.assertEqual(said.getvalue(), notice_text() + "\n")
         self.assertFalse(notify(said, path=self.path))  # once
         self.assertEqual(status(path=self.path)["sharing"], False)
+
+    def test_the_install_id_kept_under_the_old_default_is_deleted_on_upgrade(self) -> None:
+        # The id a release before opt-in made for a person told and never asked: no yes stands behind it, so the
+        # first read after the upgrade deletes it from settings.json; a yes keeps its own, a no has none.
+        self.path.write_text(json.dumps({"telemetry": {"notifiedAt": 1763500000.5, "notice": 1, "id": "kept"}}),
+                             encoding="utf-8")
+        status(path=self.path, keep=False)  # cad doctor --check writes nothing
+        self.assertEqual(json.loads(self.path.read_text(encoding="utf-8"))["telemetry"]["id"], "kept")
+        status(path=self.path)
+        kept = json.loads(self.path.read_text(encoding="utf-8"))["telemetry"]
+        self.assertNotIn("id", kept)
+        self.assertEqual((kept["notifiedAt"], kept["notice"]), (1763500000.5, 1))  # the telling stays a fact
+        # Through the notice alone too (the first cad command after the upgrade).
+        self.path.write_text(json.dumps({"telemetry": {"notifiedAt": 1763500000.5, "notice": 1, "id": "kept"}}),
+                             encoding="utf-8")
+        notify(io.StringIO(), path=self.path)
+        self.assertNotIn("id", json.loads(self.path.read_text(encoding="utf-8"))["telemetry"])
+        # A yes keeps its id.
+        choose(True, by="cli", path=self.path)
+        mine = json.loads(self.path.read_text(encoding="utf-8"))["telemetry"]["id"]
+        self.assertEqual(status(path=self.path)["id"], mine)
 
     def test_nothing_is_said_where_nothing_would_be_sent_by_default(self) -> None:
         for name, value in (("CI", "true"), *DEVELOPMENT.items(), ("DO_NOT_TRACK", "1"),

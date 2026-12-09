@@ -88,8 +88,8 @@ text-to-cad is MIT-licensed and built in the open.
 
 text-to-cad can send usage stats and crash reports, tagged with a random ID and
 never including your files, paths or prompts. Nothing is sent unless you say yes:
-the viewer asks once, and so does `cad` the first time you run it in a terminal.
-You can change it any time (`cad telemetry on|off`, or Telemetry in the viewer's menu). The
+the viewer asks with a card until you answer, and `cad` and the installer say once that it is off.
+You can change it any time (`cad telemetry on|off`, or Telemetry in the viewer's Settings). The
 [privacy policy](https://www.texttocad.dev/privacy-policy) says what is sent and
 how to turn it on and off, and the [terms of service](https://www.texttocad.dev/terms-of-service)
 govern using text-to-cad.

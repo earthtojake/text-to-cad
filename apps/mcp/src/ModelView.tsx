@@ -62,8 +62,8 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   appSettings?: readonly AppSetting[];
   /** What's new, where the view has the page to say it over (a tab): `CadViewerProps.whatsNew`. */
   whatsNew?: { entry: string | null; onDismiss(): void };
-  /** The telemetry question, where What's new is said: `CadViewerProps.consent`. */
-  consent?: { open: boolean; onAnswer(share: boolean): void; onLater(): void };
+  /** The telemetry question, in a tab and in the card inline in a chat: `CadViewerProps.consent`. */
+  consent?: { open: boolean; policy?: string; onAnswer(share: boolean): void };
   /** Inline, the card's way to full size, where the host can show it so: in the navbar; the corner's in the file handler. */
   fullSize?: ReactNode;
   /** The update button (`@cad/ui/update`), outermost in the navbar: `CadViewerProps.update`. */
