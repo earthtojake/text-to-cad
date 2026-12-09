@@ -46,16 +46,18 @@ it('the zoom is its percentage, redrawn as the view says it moved, and its menu 
   expect(listeners.size).toBe(0);
 });
 
-// The zoom is ONE control: its percentage and a chevron, no − or +, on a faint resting surface (not the strip's chrome),
-// 28px tall; its outer edge the corner's inset (12px) in and its middle on the tool strip's (8px down, 40px tall).
-it("the zoom is one dropdown, the percentage and a chevron on a faint surface, centred on the strip's line at the corner's inset", async () => {
+// The zoom is ONE control: its percentage alone, no − or +, no chevron, bare as the display column's buttons under it
+// (no surface: the muted ink, haloed); its outer edge the chrome's inset (8px) in, the column's right edge, and its
+// middle on the tool strip's (8px down, 40px tall). Its menu opens to its left, top-aligned.
+it("the zoom is one bare dropdown, the percentage alone, centred on the strip's line on the display column's right edge", async () => {
   const { FLOATING_CHROME_SURFACE_CLASS } = await import('../../../../dist/lib/floatingSurface.js');
   const zoom = { read: () => 100, subscribe: () => () => {}, zoomBy: vi.fn(), fit: vi.fn() };
   const view = render(<ZoomControl zoom={zoom} />);
   const pill = view.container.querySelector('[data-zoom-pill]') as HTMLElement;
   for (const name of FLOATING_CHROME_SURFACE_CLASS.split(' ')) expect(pill.classList.contains(name), name).toBe(false);
   const button = pill.querySelector<HTMLElement>('[data-zoom-control]')!;
-  expect([[...pill.querySelectorAll('button')].map(node => node.getAttribute('aria-label')), Boolean(button.querySelector('.lucide-chevron-down')),
-    ['h-control', 'bg-foreground/6'].every(name => button.classList.contains(name))]).toEqual([['Zoom 100%'], true, true]);
-  expect([pill.style.right, pill.style.top, pill.style.bottom]).toEqual(['calc(var(--cad-viewport-corner-right, 2px) + 10px)', 'calc(14px + var(--cad-viewport-corner-top, 0px))', '']);
+  expect([[...pill.querySelectorAll('button')].map(node => node.getAttribute('aria-label')), button.querySelector('svg'),
+    ['size-control', 'bg-transparent', 'text-muted-foreground'].every(name => button.classList.contains(name)),
+    [...button.classList].some(name => /^bg-foreground\/\d+$/.test(name))]).toEqual([['Zoom 100%'], null, true, false]);
+  expect([pill.style.right, pill.style.top, pill.style.bottom]).toEqual(['calc(var(--cad-viewport-corner-right, 2px) + 6px)', 'calc(14px + var(--cad-viewport-corner-top, 0px))', '']);
 });

@@ -218,7 +218,7 @@ File manager) on the script that builds it; where that script was moved or delet
 disabled, its hint "The source was moved or deleted." Open in also lists the apps the server finds
 on this computer for the document's files (`GET /api/v1/local/open-in`, as the menu opens): the
 source's, each export's as "App (file name)", then Default app; a choice is `POST /api/v1/local/open`. The navbar's right end holds no export control: a dismissed
-alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
+alert's icon, when there is one, then Preview for a 3D view or a board. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
 XBF is its own bytes), and DXF where the view draws it flat on z=0; on a GLB, STL or 3MF page Export converts the file shown, at the
@@ -319,25 +319,20 @@ specification.
 
 The web host owns URL/history, the tab's persistence, appearance, version links
 and native service adapters. Shared renderers own all model interaction. STEP and
-robots open in Select, its selection filter the chevron after its button; the tool in hand's
-controls are a row under the strip (Draw's, two). An assembly's Model (Links for a robot) and Joints
+robots open in Select, its selection filter the chevron after its button; Draw and Measure have controls
+under the strip. An assembly's Model (Links for a robot) and Joints
 are tabs of the view's panel, docked at the left, whatever the tool. The
 file's name in the navbar is plain text; the logo leads home.
-Every file's tools are on a strip at the top centre (each format's are
-[the viewer's tools](../../packages/ui/docs/viewer-ux.md#tools)).
-How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection, then Style,
-Background and Show grid; a board's Side, Mode, in 3D Projection, then Style and Background; each with Reset at its
-bottom right; a drawing's or a schematic's the Background alone), then a 3D file's or a board's Preview; the top-right corner
-holds the camera's own control alone, the view cube or a flat view's "100%" zoom; the one panel, at the
-left, is the file's structure and, as tabs after it, its Params, Joints and Animation; what is selected is read
-in Quick Edit's chip list; and Quick Edit is a bar at the
-bottom, centred on the window as the strip is, the bottom row its alone. DXF is a
-2D canvas with pan, zoom, snapshot and Quick Edit, its strip Select, Draw and Measure (no view controls on it), its
-Display card the Background alone, and its Layers tab in the view's panel from the first frame.
+The top-centre strip holds Select, Draw and Measure where supported.
+A 3D model's Style, Projection, Clip and, where parts can separate, Explode sit in a column
+centred on the right edge. A desktop shows axis balls or a view cube at the top-right. A phone uses gestures.
+On a board, zoom stays top-right and the column holds Side, 2D/3D, Style and, in 3D, Projection. The
+left panel holds file structure and the file's Params, Joints and Animation tabs. Quick Edit at the bottom holds
+selection chips. A DXF has a Layers tab and a zoom menu. Settings → Appearance holds the shared Model view preferences.
 
 Below 600px of
 FileViewer width (a phone) the chrome is touch-sized (the phone's scale) and the panel is a sheet under the navbar.
-Preview is the navbar's button right of Display: it takes the whole page,
+Preview is the play button in the navbar. It takes the whole page,
 hiding the navbar, the tool strip and Quick Edit, opens still (Orbit, in its settings, is
 off at every entry), draws the model in Render — the one place it is drawn — and draws its
 own bar in the navbar's place, transparent over the view's top edge (the picture runs under it): the file's name at
@@ -510,8 +505,7 @@ open file's name (plain text, no glyph), with its ⋯ (Export, over a file that 
 which community buttons show, and in About the version, a link to its release notes, Send feedback (a new issue
 titled "Feedback: "), GitHub and "Made by @…"), as in the CAD app, over a file and on the
 home alike.
-At its right end the view portals its own Display (the
-plain cube) and a 3D file's or a board's Preview;
+At its right end the view portals Preview for a 3D file or a board;
 in Preview the navbar gives way to Preview's own bar. This host
 supplies the links (`src/host/viewerLinks.js`): its version (with its build's id,
 `v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub (where new

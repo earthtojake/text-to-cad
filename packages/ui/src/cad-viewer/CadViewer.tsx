@@ -208,7 +208,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const homed = Boolean(library);
   const home = useCallback(() => latest.current.onShow(''), []);
   // The person's navigation, the axis balls or the view cube in every 3D view's corner: kept in their settings for
-  // every CAD view (the client's `navigation`), and changed from any 3D file's Display card. A host that keeps it
+  // every CAD view (the client's `navigation`), and changed in Settings' Model view. A host that keeps it
   // itself hands its own.
   const keptGizmo = useNavigationGizmo(client.navigation);
   const navigationGizmo = host.navigationGizmo !== undefined ? host.navigationGizmo : keptGizmo;

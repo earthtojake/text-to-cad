@@ -8,35 +8,28 @@ one component for each job, and the input rules.
 
 ## Where things go, and why
 
-**The placement rule.** What a person changes often stays on screen: a tool, the cube, the zoom. What they change now
-and then goes in the panel or behind a menu: how the picture is drawn (the Display card), a board's layer display (the
-Layers tab), Zoom to selection (the zoom menu and the view's menu). The screen belongs to the model. The controls
-around it are few, and each stands in the same place for every file.
+The top strip holds the tools used to work on the model. Desktop model navigation and a flat view's zoom occupy the upper-right corner.
+Display controls sit at the midpoint of the right edge. Settings holds preferences shared across files.
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, the Settings cog, Display, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, the Settings cog, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
-| **The corner**, top right of the view | Camera navigation only: a 3D view's axis balls (their yellow centre ball Home) or view cube, the person's choice; one "100%" zoom menu on a flat view | Display settings, tools, +/− buttons | The corner is where the picture is looked at from. A setting or a tool there would mix moving the camera with changing the picture |
-| **Display card**, under the navbar at the right | How the picture is drawn: Projection, Style, Background, Show grid, and a board's Side and Mode | A camera reset, anything changed often | One place for every file type, so a person always finds it. It is changed now and then, so it waits behind a button |
+| **Right edge** | Desktop model navigation or a flat view's zoom at the top, file-specific display controls at the midpoint | Editing tools | A person can change the model's appearance while keeping the current tool in reach |
 | **Quick Edit**, bottom centre | The note to the agent, what it carries (picks, ink) as chips, and Copy, Queue, Send | Settings, tools | Always there, so it is where the eye left it. The bottom of the view is its alone |
 | **Preview**, the whole view | The model presented: its own bar (the name, Settings, Exit), its Settings card, its playbar | Tools, the panel, the corner, Quick Edit | A mode of the whole view, not a setting of it: the picture alone, as it will be seen |
 
 These reasons decide the cases the table does not:
 
-- **How the picture is drawn lives in one place for every file type**: the Display card, opened by the same cube in the
-  same place. A model's projection and style, a board's side, mode and style, and any file's Background are its rows,
-  so a person who changed the Background on a model finds it again on a drawing.
-- **The corner is only for navigating the camera.** Its zoom menu holds zoom commands and nothing else. Zoom to fit is
-  already F, a double-click on empty space and an item of every menu, so there are no +/−. The axis balls' Home, their
-  yellow centre ball, turns the camera as the other balls do, so it is the gizmo's own, not a button of the corner's.
+- **The corner starts with navigation.** A desktop 3D view has axis balls or a view cube. A flat view has a zoom menu.
+  File-specific display controls sit at the midpoint of the viewport's right edge. Zoom to fit is also available with F or a
+  double-click on empty space. The yellow centre ball on the axis gizmo returns to the opening view.
 - **The panel is for reading the file and setting what it declares.** Parameters, joints and routines are the file's
   own, so they are tabs after its structure. A board's layers and their display are the file's layers, changed now and
   then, so they are the Layers tab's, as in KiCad's Appearance panel.
-- **A board's Side and Mode are about how it is drawn,** so they are Display's: not the Layers tab's, which lists the
-  board's layers, and not navbar switches, since the navbar is the same for every file.
-- **Tools go on the strip, and only tools.** Display and Preview are not tools: pressing one leaves the tool in hand.
+- **A board's Side, 2D/3D and Style** sit together at mid-right. The Layers tab holds individual layers and their visibility.
+- **Select, Draw and Measure** share the strip across the formats that support them.
 - **What is selected is read in Quick Edit's chips,** never in a panel pane: the panel's lists are the hierarchy.
 - **Nothing moves under the pointer.** No panel pushes anything, the model included: the picture fills the view under
   the navbar and the panel floats over its left edge, as Fusion's Browser does. Everything drawn over the view (the
@@ -56,15 +49,14 @@ left edge, and the chrome that floats over the picture. The home is the navbar o
 phone's sheet, are the frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
 
 - `FileViewer.tsx` owns the navbar and its menus. `ViewFrame.jsx`, the one frame every renderer mounts (2D or 3D), owns
-  everything in the view: the panel, the strip and the row under it, the update line, the corner, the Display card,
+  everything in the view: the panel, the strip and the row under it, the update line, the corner, the display column,
   Quick Edit and Preview's chrome. A renderer brings its canvas, tools, tool rows, tabs and document state, and the
   frame never looks inside a format ([cad-renderer.md](cad-renderer.md#kit)).
 - A pick or a tool never opens the panel, and never closes the pinned panel.
 - The navbar is always there, over a file and over the home, in every host. Only Preview (which draws its own bar) and
   a compact view are without it: a compact view (the home's thumbnails, a small inline view) draws the model alone, with
   no navbar, panel, tools, corner or Quick Edit.
-- An open Display card stands over the strip and covers the axis balls or the cube; menus, tooltips and dialogs stand over everything
-  ([Layering](design-system.md#layering)).
+- Menus, tooltips and dialogs stand over the view controls ([Layering](design-system.md#layering)).
 
 ### The navbar
 
@@ -78,7 +70,7 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   fill at rest, the accent fill on hover and while their menu is open, and no tooltip, since each says what it is.
   Why the logo first: it is where a person looks for the way home, the leftmost thing on every page.
 - **Right**, left to right: the file's own actions, only where it has some (a put-away alert's icon: red for an
-  error, amber for a warning; a file's first, then a failed update's); Donate and Discord; the Settings cog; Display;
+  error, amber for a warning; a file's first, then a failed update's); Donate and Discord; the Settings cog;
   Preview; the host's actions (the CAD app's Full size); then, outermost, the update button while it shows. Over the
   home: a failed update's put-away icon, Donate, Discord, Settings, Full size, then the update button. Why: what the
   file says comes first, nearest the file's name; then what is always there and the same everywhere (the community's
@@ -107,9 +99,8 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
 - The panel toggle is a 28px tile with the sidebar glyph, the same neutral button open or shut (`aria-expanded` says
   which; the panel beside the model already shows it). Its tooltip, "Show panel" or "Hide panel" with ⌘\, opens to its
   right and hides while the panel peeks.
-- Display and Preview are control-sized tiles (28px; 36px on a phone) 4px apart, the plain cube and the play triangle ([Icons](design-system.md#icons)):
-  muted at rest, Display in the accent fill while its card is open, tooltips below (none on a phone). In Preview the
-  navbar is hidden, and Preview's own bar, transparent over the picture, stands in its place.
+- Preview is a control-sized play triangle (28px, or 36px on a phone). Its tooltip opens below on desktop. Entering
+  Preview replaces the navbar with Preview's transparent bar.
 - **The Settings cog** (`navigation/SettingsButton.jsx`), over every file and the home, in both hosts, also while a
   file loads or after it failed: a control-sized tile with the cog glyph, muted at rest, in the accent fill while
   [Settings](#settings) is open, its tooltip "Settings" below (none on a phone). It is the one way to Settings. Why: a
@@ -168,7 +159,7 @@ no home).
 
   | Section | Rows |
   |---|---|
-  | Appearance | Interface: Theme (System, Light, Dark; the tab's). Model view: Background (System, Light, Dark), Navigation (Axis balls, View cube), Show grid: the person's, the same three as Display's second section |
+  | Appearance | Interface: Theme (System, Light, Dark; the tab's). Model view: Background (System, Light, Dark), Navigation (Axis balls, View cube), Show grid |
   | Language | Language: Automatic (naming what it infers), then each language in its own name |
   | Privacy | Telemetry (the host's switch; set by the environment, shown and not changeable) |
   | Community | Show Donate button, Show Discord button, each where the host links to it |
@@ -180,7 +171,7 @@ no home).
 - **Keys**: the dialog holds the focus until it closes, and gives it back to the cog; Escape closes it. The sections
   are one Tab stop, ↑ and ↓ (← and → on a phone), Home and End showing the section reached. It opens on its search,
   but on a phone, where the keyboard is not raised. Where motion is not welcome it does not zoom in or out.
-- **Not here**: a file's own settings (Display's first section), actions, and a way to another page (the logo's).
+- **Not here**: a file's own settings (the display column), actions, and a way to another page (the logo's).
 - Why a dialog and not a menu: what is visited rarely and holds sections, sentences and a search does not fit
   a 12rem menu, and a dialog's focus trap and Escape are the platform's.
 
@@ -244,20 +235,16 @@ no home).
 
 - It floats at the top centre of the whole view, 8px down and at least 8px from the sides. No panel moves it; where
   they meet, it stands over the panel. Why: a strip that slid with each panel moved under the pointer.
-- It holds the file's own tools in one order: Select, Draw, Measure, then Explode and Clip
-  ([What each file shows](#what-each-file-shows)). One row, no rules; on a desktop it wraps before it would overflow.
-- A tool the file cannot use is left out, never drawn disabled: a greyed tile says "not now" where the file will never
-  offer it. Explode appears once the loaded model reports parts to separate.
-- It holds tools only: Display and Preview are the navbar's, always.
+- The strip offers Select, Draw and Measure in that order, where the format supports them
+  ([What each file shows](#what-each-file-shows)). On a desktop it wraps before it would overflow.
 - There is no strip with nothing to hold, while the file first loads, after it failed, in a compact view or in Preview.
-- The row of the tool in hand hangs 8px under the strip, centred, while the tool is in hand (Draw's tools, Measure's
-  measurements, Explode's or Clip's slider), one width from tool to tool so the column holds still.
+- Draw's tools and Measure's measurements open in a row centred 8px under the strip.
 - The update line stands centred under them ([Loading and status screens](#loading-and-status-screens)). A renderer's
   own panels may hang in a column below (`ToolStack.jsx`, stopping above Quick Edit); no file type uses it today.
 
-**The corner** (`viewportLayout.js`) holds only the camera's own navigation:
+**The corner** starts with the camera controls. `viewportLayout.js` positions the display column beneath them.
 
-- A 3D view: the person's navigation, Settings' Navigation, one choice for every file and every CAD view (kept in their
+- A desktop 3D view: the person's navigation, Settings' Navigation, one choice for every file and every CAD view (kept in their
   settings beside the language: [viewer-host.md](viewer-host.md#host-chrome-slots)). A new person gets the axis balls.
   - **The axis balls** (`AxisGizmo.jsx`, the default), the viewer's first orientation sphere's balls with nothing
     behind them, in a 100px box whose opening-view balls stand 12px off the view's top and right edges. A stem from the
@@ -269,68 +256,34 @@ no home).
     cube's face is; on the axis already looked down, from the other side. A drag anywhere within the balls' circle
     orbits, as the cube's does. Under the pointer a ball grows a little in a soft ring of its colour; the view on
     screen's ball is ringed.
-  - **The view cube** (`ViewPlaneControl.js`), in a 6rem box 2px from the right edge, its top level with the strip's. A
-    click on a face, edge or corner turns the view there; a drag across it orbits.
-- A flat view (a drawing, a schematic, a board in 2D or 3D): one zoom control, "100%" and a small chevron, 28px tall,
-  centred on the strip's middle line, 12px in. Its menu: Zoom in, Zoom out, Zoom to 100%, then Zoom to fit and Zoom to
-  selection (off with nothing picked), each with its key. On a board in 3D it zooms the 3D camera.
-- Nothing else, ever: no +/−, no Display, no tool. Nothing at all in Preview, while the file loads or after it failed,
-  or in a compact view. On a phone a 3D view's corner is the axis balls alone, a 144px box under the strip (the cube's
-  faces and corners are too small for a finger, so a phone shows none where the cube is chosen); a flat view's has no
-  zoom (a pinch zooms; a long press opens the view's menu, with its framing).
-- A host whose own control floats over that corner may lower it, or move it in from the right edge: the axis balls,
-  the cube and the zoom all follow ([viewer-host.md](viewer-host.md)).
+  - **The view cube** (`ViewPlaneControl.js`) shares the axis gizmo's footprint. A click on a face, edge or corner
+    turns the view there. A drag across it orbits.
+- A flat view, including a board in 3D, has a zoom percentage aligned with the middle of the strip. Its menu offers
+  Zoom in, Zoom out, Zoom to 100%, Zoom to fit and Zoom to selection. On a board in 3D these act on its camera.
+- The host's corner offsets move the desktop gizmo or a flat view's zoom. On a phone, including landscape, 3D navigation uses gestures. Preview, loading, failed and compact views hide the column.
 
-### The Display card
+### The display column
 
-- **The button.** Display is one navbar button for every file type, just left of Preview: the plain cube, a toggle
-  (pressed while the card is open), no chevron, tooltip "Display". Why: one place and one icon for how the picture is
-  drawn, beside Preview, keeping the picture itself clear.
-- **The card** (`DisplaySettings.jsx`, on `SettingsCard.jsx`) is titled "Display". It docks 4px under the navbar and
-  4px from the view's right edge and slides in from the right as the peek does from the left. It is at least 288px
-  wide on a desktop, so every dropdown is half its row, and 320px on a phone, and grows to fit a value rather than cut it off
-  ([The settings cards](design-system.md#the-settings-cards)).
-- **Rows**: no section headings, one hairline between two sections. **Above it, the file's own**: kept with the
-  file's view in this tab, put back by Reset. **Below it, the person's**: the same in every file and every CAD view,
-  kept in their settings (`settings.json`, beside the language), never touched by Reset, in the order Background,
-  Navigation, Show grid. Why: a person can tell at a glance which choices follow them and which stay with the file.
-- **Where the host keeps a person's row, Settings holds it and the card leaves it out** (`keptInSettings`): Settings'
-  Model view has the Background, Navigation and Show grid the host keeps, and a setting is never in two places. With a
-  host that keeps all three (`CadViewer`: the viewer and the CAD app), the card is the file's own rows alone, and a file
-  with none (a drawing, a schematic) has no Display button. The table below is the card without such a host. Why: one
-  place for each choice, and the card stays about the file.
+`DisplayColumn.jsx` draws one bare button per row. The whole group is vertically centred in the viewport, 8px from the right edge. Each button shows
+its setting or the current choice. A desktop tooltip opens to its left.
 
-  | File | The file's rows | The person's rows |
-  |---|---|---|
-  | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style | Background, Navigation, Show grid |
-  | GSL model | Projection, Detail | Background, Navigation, Show grid |
-  | KiCad board | Side, Mode, Projection (in 3D), Style | Background |
-  | Drawing (DXF), schematic | none | Background, with no hairline and no Reset |
-
-- Projection, the row changed most, leads a 3D file's card: Orthographic first (the default), then Perspective.
-- A 3D file's Navigation: Axis balls (the default), then View cube, each with its glyph: the control in its corner. Show
-  grid is the person's too, on by default. Where the host keeps neither, the row is not there, or (the grid) is the
-  file's own.
-- A 3D file's Style: Solid (the default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each
-  where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
-  (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. A GSL model has no Style: it is drawn one way, its
-  surfaces lit with no edges. Render is Preview's, never a Style.
-- A GSL model's Detail: how much of the model each ray asks gsl's march for. Full asks for all of it; Balanced (the
+- **Mesh and CAD models** show Style, Projection, Clip and Explode in that order, wherever supported. Style opens a menu on the
+  left with the current mode checked. A STEP assembly offers Solid, Shaded, Parts, X-ray, Hidden line and Wireframe.
+  Projection switches between Orthographic (the default) and Perspective with one press or the **5** key.
+- **Clip and Explode** open a popover to the left of their button. A second press, Escape, or a press outside closes it.
+  The current tool stays active and a dot marks each applied effect. Each row has its own Reset.
+- **Boards** show Side (Top or Bottom, **Shift+F**), **2D/3D** (**3**) and Style at mid-right. Style
+  opens the Board, Copper, Assembly and Placement presets. Custom identifies a layer combination changed in the
+  Layers tab. In 3D, Projection follows Style.
+- **Drawings and schematics** have just the zoom control.
+- **Settings → Appearance → Model view** holds Background, Navigation and Show grid for all files.
+- **GSL models** use shaded rendering. Their display column holds Detail, Projection and Clip, in that order.
+  Detail uses a fixed horizontal-sliders icon. Its menu lists the levels under Quality and checks the current choice.
+  Detail controls how much of the field each ray asks gsl's march for. Full asks for all of it; Balanced (the
   default) lets go what a pixel cannot show, at the sizes on screen gsl's own viewer uses (a displacement narrower
   than 128 pixels, a texture finer than 16, a body smaller than 32 drawn as its `.simple` stand-in where it has one,
   one smaller than 4 left out); Fast lets go twice as much and takes fewer steps a ray. Preview's Settings has the same
   row.
-- A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
-  eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
-  ([Icons](design-system.md#icons)). Background offers System (the default), Light and Dark.
-- **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
-  Orthographic, Solid, and a GSL model's Detail Balanced; a board: Top, 2D, Board, Orthographic). It never touches the person's rows, the same in every
-  file and every viewer. It is off while nothing differs.
-- **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
-  the zoom menu) and by the axis balls' Home (the yellow centre ball) or the cube's home corner. Why: a second reset beside Reset would read as the same thing.
-- **Behaviour.** A change applies at once (a costly one is prepared behind the frame on screen, `viewUpdatePlan.js`).
-  The card stays open while the person works. Its button, its X, Escape (focus back to the button), another file and
-  Preview close it; on a phone, so does a press outside the card and its button. It is never kept open across a reload.
 
 ### Quick Edit
 
@@ -370,7 +323,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
 - **The navbar** is 48px tall. It omits Back, Forward, Donate and Discord to leave more room for the file's name
-  and controls. The Settings cog, Display and Preview use 36px tiles without tooltips. Over the home the search
+  and controls. The Settings cog and Preview use 36px tiles without tooltips. Over the home the search
   folds to its icon. The Community switches in Settings still control the buttons in wider views.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
   opens.
@@ -380,15 +333,14 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   80ms, starts closed, is never kept open, and has no grip and no peek. The strip and Quick Edit are hidden while it is
   open, and back once it has slid away. Inside are the same tabs, search and rows, with row actions always shown.
   - It closes on a tap outside it (a tap on the picture only closes it), a swipe left of at least 48px, Escape, the
-    toggle or ⌘\. A tap on Display, Preview or the file's name closes it and does that control's job in the same tap.
+    toggle or ⌘\. A tap on Preview also closes the sheet.
   - A press on a row of a board's or schematic's tree closes it and frames what was chosen.
   - The focus goes into it as it opens and back to the toggle as it closes.
 - **The strip** is one row of 36px tiles that never wraps. Tools that do not fit go, from the end, into More (an
   ellipsis, last, there only while a tool does not fit), where a tool is a row ticked while it is in hand. A slider row
-  is 20rem, and Draw's row wraps.
-- **There is no corner control**: no axis balls, no cube, and no zoom on a flat view. A pinch zooms and a drag orbits,
-  and a long press opens the view's menu, with Zoom to fit and Zoom to selection.
-- **The Display card** is at least 320px wide (less on a narrower screen), and a tap outside closes it.
+  is 20rem. Draw keeps its 36px tiles in a single horizontally scrollable row.
+- **Navigation** uses gestures on a phone. Flat views keep the zoom menu at the top-right. Pinch to zoom, drag to orbit, or
+  long-press for the view's menu, including Zoom to fit and Zoom to selection.
 - **Quick Edit** spans the view less 8px a side, above the safe area, and never takes the keyboard by itself.
 - **Menus** open and close at a finger's tap; a submenu opens in place ([Menus](design-system.md#menus)). No hint opens.
 - **Preview**: a tap shows its bar for 2s. What a tap, a double tap and a long press do on the picture is in
@@ -396,19 +348,19 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 
 ## What each file shows
 
-| File | Panel tabs | Strip | Display card | Corner | Preview |
+| File | Panel tabs | Tool strip | Display column, top to bottom | Navigation | Preview |
 |---|---|---|---|---|---|
-| STEP, .xbf | Model; Params (where it declares parameters); Joints (movable joints, its motion on top) or Motion (motions without joints) | Select ⌄, Draw, Measure ⌄, Explode (an assembly), Clip | Projection, Navigation │ Style (six for an assembly, five for a part), Background, Show grid | Axis balls or cube | Yes |
-| GLB | Model (its nodes); Animation (where it has animations) | Select, Draw, Measure, Explode (two or more rigid parts), Clip | Projection, Navigation │ Style (Solid; Parts where it has several), Background, Show grid | Axis balls or cube | Yes |
-| STL | Model (its bodies) | Select, Draw, Clip | As a GLB | Axis balls or cube | Yes |
-| 3MF | Model (its objects) | Select, Draw, Measure, Clip | As a GLB | Axis balls or cube | Yes |
-| URDF, SRDF | Links; Joints (drivable joints) | Select ⌄ (while it can be posed), Draw, Measure, Clip | As a GLB | Axis balls or cube | Yes |
-| KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
-| KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
-| DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
-| GSL (.gsl) | Model (its bodies); Params (where it ranges a name); Motion (where it reads its clock) | Select, Draw, Measure, Clip | Projection, Navigation │ Detail, Background, Show grid | Axis balls or cube | Yes |
+| STEP, .xbf | Model, Params where declared, Joints or Motion where present | Select ⌄, Draw, Measure ⌄ | Style, Projection, Clip, Explode (assembly) | Axis balls or cube | Yes |
+| GLB | Model, Animation where present | Select, Draw, Measure | Style, Projection, Clip, Explode (at least two rigid parts) | Axis balls or cube | Yes |
+| STL | Model | Select, Draw | Style, Projection, Clip | Axis balls or cube | Yes |
+| 3MF | Model | Select, Draw, Measure | Style, Projection, Clip | Axis balls or cube | Yes |
+| URDF, SRDF | Links, Joints where present | Select ⌄ (posable), Draw, Measure | Style, Projection, Clip | Axis balls or cube | Yes |
+| KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, 2D/3D, Style, Projection (in 3D) | Zoom | Yes |
+| KiCad schematic | Parts, Nets, Hierarchy for multiple sheets | Select ⌄, Draw, Measure | — | Zoom | No |
+| DXF | Layers | Select, Draw, Measure | — | Zoom | No |
+| GSL (.gsl) | Model, Params and Motion where present | Select, Draw, Measure | Detail, Projection, Clip | Axis balls or cube (desktop) | Yes |
 
-- ⌄ marks a tool with a menu ([Select's menu](#selects-menu)); │ is the card's hairline. A STEP opens as an engine
+- ⌄ marks a tool with a menu ([Select's menu](#selects-menu)). A STEP opens as an engine
   document, the same view as an .xbf ([cad-renderer.md](cad-renderer.md#engine-document-renderer)).
 - An STL has no Measure: it carries no unit to measure in. Its bodies are its runs of triangles that share corners,
   largest first, found after the model is on screen (a file of more than 2,000 is not split).
@@ -446,10 +398,10 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 
 ### A board in 3D
 
-- **It is the same view.** Display's Mode (or the key 3) draws the board in 3D, as KiCad's Alt+3 opens its 3D viewer.
+- **It is the same view.** The 2D/3D button (or the key 3) draws the board in 3D, as KiCad's Alt+3 opens its 3D viewer.
   The strip, the panel, Quick Edit, the selection, ink, measurements and the corner's zoom all stay, and the zoom then
   zooms the 3D camera (`Board3dView.jsx`; 2D loads no 3D code). There is no cube and no Home: Projection is the
-  Display card's row (Orthographic by default), and Zoom to fit is the way back.
+  column's last button (Orthographic by default), and Zoom to fit is the way back.
 - **What it draws**: a slab cut to the board's outline, with the 2D pictures as its faces. KiCad's stack-up colours
   show only in the Board style; Copper, Assembly, Placement and a focused layer keep the layer colours, as 2D always
   does. Parts are the footprints' STEP models in their own colours; a missing model is a see-through 1mm block.
@@ -609,7 +561,7 @@ their handle ("#9C").
 - The navbar, the toggle and the name are there from the first frame, and the panel stands open or shut as it will
   be. A tree with no rows yet shows six placeholder rows on the rows' own lines, fading downward and pulsing gently.
   Why: the navbar names the file and the panel shows it is loading, so the indicator needs no more, and nothing moves
-  at the hand-over. The strip, the corner, Quick Edit and the Display button arrive with the model.
+  at the hand-over. The strip, the corner and Quick Edit arrive with the model.
 - A lost connection adds "Waiting for a response. Retrying…", and a step's detail shows after 10s, both hanging under
   the bar so the step line never moves.
 
@@ -732,15 +684,14 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - Its row is the measurements as chips, each with an X to delete it, then a rule and Clear; no row while nothing is
     measured. Measurements stay drawn under every tool, and never reach the agent or Quick Edit.
 - **Explode** and **Clip** change the model and stay changed.
-  - In hand, each hangs its row under the strip. Explode: its name, a slider, a whole percentage, Reset. Clip: an axis
+  - Each opens its row to the left of its button in the display column. Explode: its name, a slider, a whole percentage, Reset. Clip: an axis
     button (X, Y or Z, then Part colours and Reverse), a slider of the share cut away, a percentage, Reset. Values can
     be typed. There is no on/off switch: at 0 the effect is gone.
   - Clip's cut faces are one flat orange (#e9a451), so the section reads as a section in every file and against every
     part's colour, as a CAD program's section view draws it. Part colours, off by default, fills each part's cut in
     the part's own colour instead; a person's choice is kept with the file's view. `cad` snapshots draw the same.
-  - In hand, either stands over Select: a press picks as Select does, and the camera works as always. Put down, the
-    effect stays, and the tile shows the changed dot while it is set. Reset sets the amount to 0 and keeps Clip's axis
-    and settings.
+  - Opening or closing these controls preserves Select, Draw or Measure and the applied effect. Reset sets the
+    amount to 0 and keeps Clip's axis and settings.
   - Explode is offered only where parts can separate: a STEP assembly, or a GLB with two or more rigid parts.
 - **One motion at a time.** Explode, the pose and a routine (and on a GLB or a robot, Clip) replace each other:
   setting one puts the others back at rest. None disables another's controls.
@@ -754,11 +705,10 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
 
 - **One plain button** with no chevron. It shows what it draws with (the last one used), and its tooltip names that
   and its key ("Rectangle R"). A press takes up the last tool chosen.
-- **Its row** ("Annotation controls") is two rows, left-aligned, with no rule. The first is the seven drawing tools:
-  Pen, Highlighter, Line, Arrow, Rectangle, Ellipse, Text. The second is seven controls: Eraser, Colour, Stroke width,
+- **Its row** ("Annotation controls") is a single line, starting with the seven drawing tools:
+  Pen, Highlighter, Line, Arrow, Rectangle, Ellipse, Text. Next come Eraser, Colour, Stroke width,
   Placement (3D only), Undo, Redo, and Clear (a bin, off with no ink). Undo and Redo are off where the history has no
-  step that way, and their tooltips give their keys (⌘Z, ⇧⌘Z; Ctrl+Z, Ctrl+Y). It is the same at every width and wraps
-  on a phone. Why: the order a person reaches for them, as in design tools.
+  step that way, and their tooltips give their keys (⌘Z, ⇧⌘Z; Ctrl+Z, Ctrl+Y). When the controls exceed the viewer width, the row scrolls sideways. It may overlap the side controls. Why: the order a person reaches for them, as in design tools.
 - **Style** is kept per kind (the Pen, the Highlighter, the shapes); every stroke starts at 2px. The Pen and the
   shapes start red (#ff2d55), the Highlighter yellow (#ffe600), which draws five times wider at 35% opacity.
 - **Colour** is a grid of seven bright colours and one neutral that reads on the picture (white on a dark Background,
@@ -795,27 +745,27 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
 
 **Preview** presents the model as it will be seen: the picture alone, rendered at its best.
 
-- **Where**: the navbar's last view button, right of Display (the play triangle). It is not a tool: pressing it
+- **Where**: the play triangle in the navbar. It is not a tool: pressing it
   leaves the tool in hand. Every 3D file offers it, and so does a KiCad board; a drawing and a schematic do not.
 - **Entering** covers the view at once with "Preparing preview…" (the one loading indicator, on Preview's backdrop),
   which lifts once the picture has settled: after at least 700ms, and by 6s at the latest.
-- **It hides** the navbar, the strip and its row, the corner, Quick Edit, the update line, the Display card and the
+- **It hides** the navbar, the strip and its row, the corner, Quick Edit, the update line and the
   panel (kept as it was, out of sight). Leaving brings them back as they were. **Its bar** stands in the navbar's place
   at its height, transparent: no surface, blur or rule, so the picture runs under it to the view's top edge, as a
   presentation does. Its ink is the backdrop's and its hover a wash of that ink, so it reads on any backdrop: the
-  file's name at the left, as the navbar's; Display (Display's cube and name, where the navbar's Display stood: the same settings for the Preview environment)
+  file's name at the left, as the navbar's; Display (the cube for Preview's settings)
   and Exit preview (X) at the right; tooltips below.
 - **The bar comes and goes** with the playbar: up on entry, hidden after 2s without pointer movement over the view
   (`PREVIEW_IDLE_MS`) or at once when the pointer leaves, back on a move, a tap or keyboard focus. It stays while
   hovered or focused, or while one of its menus or the Settings card is open. On a phone a tap shows it for 2s.
 - **Its colours** are the backdrop's: the bar, the playbar and the cover take the light or dark of Preview's backdrop,
-  never the app's theme. The Settings card keeps the app's theme, as the Display card does. The backdrop's defaults
+  never the app's theme. The Settings card keeps the app's theme. The backdrop's defaults
   are the model area's cool greys ([Display modes](render-mode.md#rendering-costs-and-camera-behavior)), so Preview
   reads as the same app, only presented.
 - **Its own view**: the model as authored (the opening pose; nothing hidden, isolated, picked, measured, exploded or
   clipped), fitted at the default angle and still, through its own perspective camera. Leaving (Exit preview, Escape,
   or another file) discards it, and the working view is as it was. The tools' and the board's keys do nothing in it.
-- **The Settings card** is the Display card's component, titled "Settings", docked under Preview's bar at the right
+- **The Settings card** uses `SettingsCard`, titled "Settings", docked under Preview's bar at the right
   and closed on every entry. Its sections, parted by hairlines: Orbit (a switch on its heading, off on every entry,
   with Speed while on); a GSL model's Detail; Part colours (Source, then a colour or the palette; none on a board); Lighting (Quality,
   Exposure, Rotation, Softbox, Fill); Background (Colour, Opacity); Floor (a switch on its heading, on by default at
@@ -833,7 +783,7 @@ The server keeps Background and Language across viewers. Each viewer keeps its o
 (the web page in sessionStorage, the CAD app in memory).
 
 - **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the home's layout and the tool stack's layout.
-- **Per file**, by its path and its view: the panel's open state, width and tab; the Display card's values; the
+- **Per file**, by its path and its view: the panel's open state, width and tab; Style and Projection; the
   camera; Explode and Clip; the pose; hidden and isolated parts and the tree's folds; a board's layers, side, mode and
   3D projection; Preview's settings; Speed and Loop.
 - A reload brings back the file on screen. The page keeps the views of up to 32 files it has left, in memory, and
@@ -842,7 +792,7 @@ The server keeps Background and Language across viewers. Each viewer keeps its o
   or peek, the phone's sheet, Orbit, and where a routine was.
 - **The person's own settings** (the language, the telemetry switch, the What's new already seen, the Background,
   Navigation and Show grid, whether the navbar shows Donate and Discord) are the host's, kept in `settings.json` in the
-  state folder and the same everywhere. Settings alone changes them (Display's card leaves them to it); a file's view
+  state folder and the same everywhere. Settings alone changes them; a file's view
   settings are never there. The theme is the tab's (above), and
   Settings' Theme changes it.
 
@@ -867,7 +817,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **The axis balls** are buttons in the Tab order Home, X, Y, Z, −X, −Y, −Z, each named by the view it turns to
   ("Jump to right view"); Enter or Space presses one, and the focused ball is lit as under the pointer.
 - **A board**, while it has the keyboard: ⌘H (Ctrl+H) cycles Others, 3 switches 2D and 3D, ⇧F flips the board.
-- **Escape** undoes the innermost thing first: an open menu or dropdown, the Display card, the panel's
+- **Escape** undoes the innermost thing first: an open menu or dropdown, the panel's
   search or its peek, a failed update's card; then Preview; then the view's own steps, one a press and in the same order in every view: picked
   ink, a box being drawn or a measurement under way, the tool in hand going back to Select (its effect kept), the
   measurements picked, then the selection, then (in a view that isolates) the isolation. Why: Escape leaves the tool first, as in design tools, and the
@@ -876,12 +826,12 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 ## Tooltips and feedback
 
 - Every hint is the one `TooltipHint` ([Tooltips](design-system.md#tooltips)); below is which controls have one.
-- **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets, the zoom,
-  the navbar's logo, Discord, Settings, Display and Preview, and Preview's bar; to the right of the panel toggle.
+- **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets,
+  the navbar's logo, Discord, Settings and Preview, and Preview's bar; to the right of the panel toggle and left of zoom and the display column.
 - **No hint** where the control says what it is: Back, Forward, the name, the ⋯, Donate, the X on
   a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's logo, Settings, Display and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's logo, Settings and Preview have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.
@@ -903,17 +853,11 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 
 ## Not done this way
 
-- **A cluster of view controls in the corner.** The corner navigates the camera; how the picture is drawn is the
-  Display card's, the same for every file.
-- **A board's Side and Mode in the Layers tab, or as navbar switches.** They are how the board is drawn, so they are
-  Display's, and the navbar is the same for every file.
+- **A board's Side and Mode in the Layers tab.** The corner groups them with Style, while Layers controls individual layers.
 - **Tools other than zoom in the "100%" menu.** A zoom menu that does other things is a surprise.
 - **+/− buttons in the corner.** The zoom menu and its keys already do their work.
-- **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the axis balls' own (the house on
-  their rim and the yellow centre ball), and the cube's is its home corner.
-- **The cube on a phone.** Its faces, edges and corners are a few pixels each under a finger; the axis balls' six
-  targets and two buttons are not.
-- **A camera "Reset view" row in the Display card.** It reads as the card's Reset; F, a double-click and the menus fit.
+- **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the yellow
+  centre ball of the axis gizmo or the home corner of the cube.
 - **Search as a row above the tabs.** Tabs mean nothing while searching, and a second row pushes the list down.
 - **A loading animation.** The animated 3D mark looked dated, cost time, and said nothing the step line does not.
 - **Icons on status screens.** The words carry the state; an icon on an empty page is noise.

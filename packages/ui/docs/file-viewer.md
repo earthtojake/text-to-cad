@@ -51,10 +51,8 @@ file is shown, and again only on `reload`: a renderer follows its file's changes
 itself (every CAD renderer loads the next revision behind what is on screen). A CAD
 file's controls are its own, over the viewport: its tool strip and the tool in hand's
 sub-toolbar, with its panel docked beside it
-([the panel](viewer-ux.md#the-panel)); the view's
-controls (Display, whose card holds a 3D view's Projection, and Preview) stand at the navbar's right end, portalled
-into its view slot, and in Preview its own bar holds
-Preview's, the navbar hidden.
+([the panel](viewer-ux.md#the-panel)). The renderer draws the file's [display column](viewer-ux.md#the-display-column)
+in the viewport. A 3D view or a board portals Preview into the navbar. Preview draws its own bar.
 
 Below 600px of its own width FileViewer is mobile (`useViewerMobile`). The width is a
 breakpoint boolean, never a pixel value, so a resize within one layout does not
@@ -114,8 +112,7 @@ pointer cursor; only the logo has a tooltip.
 
 At the right, only what a host or a file adds: a renderer's actions; Donate and Discord on desktop layouts, where the host links to
 them; the Settings cog, which opens the person's settings (their About holds Send feedback and GitHub, where the
-host links to them); the view's own controls, Display (the plain
-cube, whose card holds how the picture is drawn, a 3D view's Projection among it) and a 3D view's or a board's Preview,
+host links to them); a 3D view's or a board's Preview,
 which the view portals into the navbar's view slot (`navbarSlots.js`); and last, outermost, the host's own
 (`navbarActions`: the CAD app's Full size, inline). Back and Forward are a desktop row's alone: a phone's has no room
 for them. Preview's settings and Exit preview are Preview's bar's.

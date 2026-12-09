@@ -4,13 +4,10 @@ import { NAVBAR_CONTROLS_CLASS } from "../../../lib/navbarRow.js";
 import { useNavbarViewSlot } from "../../../file-viewer/navbarSlots.js";
 
 /**
- * The view's settings in the file's navbar, at its right end (`file-viewer/navbarSlots.js`), for every kind of file:
- * **Display** (`DisplaySettings.jsx`: the plain cube, a toggle whose card — a 3D view's Projection, Style, Background
- * and Show grid; a board's Side, Mode, in 3D Projection, Style and Background; a drawing's Background — docks under the
- * navbar at the view's right edge, the same on a desktop and a phone), then a 3D view's **Preview**, last — as the
- * navbar's own 28px buttons, their tooltips under them. The picture keeps only the camera's own control in its top-right
- * corner (the cube, or a flat view's zoom; a phone's none: gestures). Where there is no navbar (Preview, which draws its
- * own bar, and a compact view) there is no slot, and nothing is drawn.
+ * The view's controls in the file's navbar, at its right end (`file-viewer/navbarSlots.js`): **Preview** (a 3D view's, a
+ * board's), the navbar's own 28px button, its tooltip under it. How the picture is drawn is the display column's, in the
+ * picture's top-right corner under the camera's control (`DisplayColumn.jsx`). Where there is no navbar (Preview, which
+ * draws its own bar, and a compact view) there is no slot, and nothing is drawn.
  */
 
 /** A navbar view button: the navbar's 28px, its 16px glyph, muted until under the pointer or open (`aria-expanded`). */

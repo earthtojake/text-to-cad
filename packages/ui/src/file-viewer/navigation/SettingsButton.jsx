@@ -11,13 +11,12 @@ import { useViewerMobile } from "../responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
 import { SettingsDialog } from "./SettingsDialog.jsx";
 
-// Display's and Preview's tile (`renderers/kit/shell/NavbarViewControls.jsx`'s `NAVBAR_VIEW_BUTTON_CLASS`): the control
+// Preview's tile (`renderers/kit/shell/NavbarViewControls.jsx`'s `NAVBAR_VIEW_BUTTON_CLASS`): the control
 // square, a 16px muted glyph, the foreground under the pointer and the accent fill while what it opens is open.
 const SETTINGS_BUTTON_CLASS = "size-control shrink-0 rounded-md text-muted-foreground hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground [&>svg]:size-4!";
 
 /**
- * The navbar's Settings: a cog at the right end, after Donate and Discord and before the view's own Display and
- * Preview, over every file and the home alike, in every host (`docs/viewer-ux.md`, "The navbar"). The one way into
+ * The navbar's Settings: a cog at the right end, after Donate and Discord and before the view's own Preview, over every file and the home alike, in every host (`docs/viewer-ux.md`, "The navbar"). The one way into
  * Settings, the person's own settings in a dialog of sections (`SettingsDialog.jsx`), which gives the focus back to it
  * as it closes. Its tooltip gives the platform shortcut (⌘, or Ctrl+,); none on a phone. Opening it is counted
  * (`settings`). `menu` is what the file viewer hands it: the host's links and the person's settings.

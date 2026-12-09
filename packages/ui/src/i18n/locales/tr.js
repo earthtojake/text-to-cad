@@ -59,9 +59,12 @@ export default {
   "board.text.mode": "Mod",
   "board.text.top": "Üst",
   "board.text.bottom": "Alt",
+  "board.text.top_side": "Üst yüz",
+  "board.text.bottom_side": "Alt yüz",
   "board.text.view_from_bottom": "Alttan görünüm",
   "board.text.view_2d": "2D",
   "board.text.view_3d": "3D",
+  "board.text.view_in_2d": "2B görünüm",
   "board.text.view_in_3d": "3B görünüm",
   "board.text.number": "Numara",
   "board.text.pin": "Pim",
@@ -386,8 +389,7 @@ export default {
   "progress.snapshot.write": "Resim yazılıyor",
   "progress.inspect-measure.measure": "Parçalar ölçülüyor",
 
-  // Display: its tile and menu, the modes (`DisplayModeOptions.js`, by value) and the Grid switch.
-  "display.label": "Görünüm",
+  // How the picture is drawn: the display column's Style menu, the modes (`DisplayModeOptions.js`, by value), and Settings' rows.
   "display.showGrid": "Izgarayı göster",
   "animation.tab": "Animasyon",
   "animation.motionTab": "Hareket",
@@ -412,7 +414,6 @@ export default {
   "display.background.light": "Açık",
   "display.background.dark": "Koyu",
   "display.style": "Biçem",
-  "display.close": "Görünüm ayarlarını kapat",
   "settings.reset": "Sıfırla",
   "mode.solid": "Katı",
   "mode.shaded": "Gölgeli",
@@ -421,7 +422,7 @@ export default {
   "mode.hidden-line": "Gizli çizgi",
   "mode.wireframe": "Tel kafes",
 
-  // Projection, a menu of its own beside Display.
+  // Projection, the display column's toggle.
   "projection.label": "İzdüşüm",
   "projection.orthographic": "Ortografik",
   "projection.perspective": "Perspektif",

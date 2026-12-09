@@ -31,12 +31,12 @@ were drawn from every angle, lying on the surface they were drawn on. The engine
   `highlighter`, `eraser`), and the shapes, `shapes` (`line`, `arrow`, `rectangle`, `ellipse`, `text`);
   `toolFamily(tool)`, `styleSlot(tool)` (the style slot a tool draws with; none for the eraser).
 - `annotation/toolbar.jsx` — `drawStripTool`, the strip's one Draw tool (its icon what it draws with now), and
-  `AnnotationToolbar`, its sub-toolbar: two rows on one surface, no rule (a phone's wrap where they have no room) —
+  `AnnotationToolbar`, its sub-toolbar: one line on one surface, horizontally scrollable where the controls exceed the viewer width —
   both families' tools, a button each, the one in hand pressed: first Pen, Highlighter, Line, Arrow, Rectangle, Ellipse
   and Text; then Eraser, and Color, Stroke width and Placement (On surface, On plane), dropdowns of the tool in
   hand's own style (disabled under the Eraser), Stroke width's button three lines thin to thick, each weight in its
   menu a straight line drawn at it (four, 1–6px, unnamed; Color's and its menus have no heading), then Undo, Redo and
-  Clear — seven on each row. Every stroke is solid. Undo and Redo call the session's `undo` and `redo`, are off where
+  Clear. Every stroke is solid. Undo and Redo call the session's `undo` and `redo`, are off where
   the history has no step that way (`canUndo`, `canRedo`), and show their keys in their tooltips (`undoShortcuts`: ⌘Z
   and ⇧⌘Z on a Mac, Ctrl+Z and Ctrl+Y elsewhere, as the keyboard binds them). A flat view (a DXF) passes `placements={false}`: its ink has nowhere to lie but the drawing.
   `annotationColors` offers

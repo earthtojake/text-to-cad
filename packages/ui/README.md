@@ -37,6 +37,8 @@ agent once, with the next Quick Edit, and values drawn but not saved with every 
 A GSL model's Params tab is its `@range` sliders: a draft is drawn at once through the field's own
 uniforms (nothing built, nothing asked), and there is no Save: nothing writes a `.gsl` file but the
 agent, and every Quick Edit message sent while drafts differ names each (`r = 10.5 (was 8.0)`).
+The model is shaded. Its mid-right column holds Detail (Full, Balanced or Fast), Projection and Clip.
+Detail defaults to Balanced and can also be changed in Preview's settings.
 
 ## Ownership and dependencies
 
@@ -275,20 +277,12 @@ its expansion controls viewport selection, and its filter searches
 names without expanding anything. See [the engine document renderer](docs/cad-renderer.md#engine-document-renderer)
 for selection, isolation and references.
 
-A CAD file's controls are the shell's chrome over the viewport. The tool strip at the top
-centre holds the file's tools — a STEP's Select (its selection filter the chevron after it),
-Draw (one plain button; its row under the strip holds the freehand and shape tools), Measure, then Explode and Clip; a robot's Select, Draw, Measure and Clip; a GLB's
-Select (its nodes), Draw, Measure, Explode (several parts) and Clip; a 3MF's Select (its
-objects), Draw, Measure and Clip; an STL's Select (its bodies), Draw and Clip.
-No rule parts the strip, at Figma's toolbar's proportions (a 40px bar of 28px tiles 5px in; a phone's tiles 36px). The view's settings are the navbar's,
-for every kind of file: **Display** (the plain cube, no chevron; a toggle whose card, `kit/shell/DisplaySettings.jsx`,
-docks under the navbar at the view's right edge, the sidebar's peek card mirrored), then a 3D view's Preview, and a
-board's. The corner at the top-right keeps only the camera's own control: a 3D view's cube, or a flat view's one "100%"
-zoom dropdown. The strip holds tools only, and a phone's More only the tools that do not fit it. A phone's picture has no corner control. The bottom row is Quick Edit's alone. The tool in hand's
-controls hang under the strip, its sub-toolbar (`kit/tools/SubToolbar.jsx`):
-Draw's two rows of seven (the tools that put ink down; then the Eraser, Colour, Stroke width, Placement, Undo, Redo
-and Clear); Measure's chips. Explode's and
-Clip's slider rows open in a popover from their tiles, taking up no tool.
+The upper-centre strip offers Select, Draw and Measure where the file supports them. Draw's controls and Measure's
+chips hang below it. The column at the viewport's right midpoint holds Style, Projection, Clip and, when parts can separate, Explode.
+On a board, the same column holds Side, 2D/3D and Style, followed by Projection in 3D.
+Clip and Explode each open a slider to the left of their button. On phones, drag and pinch navigate the model. A flat view keeps its top-right zoom button.
+See [the display column](docs/viewer-ux.md#the-display-column) for the file-specific choices.
+
 The view's one panel, docked at the left, whatever the tool
 (`kit/shell/FlatPanel.jsx`): one head row, as Figma's Layers panel's — a tab per part of the file's structure (a STEP's or
 an .xbf's Model, a robot's Links; a board's Parts, Nets and Layers, a
@@ -315,7 +309,7 @@ the view's panel, mobile layout, keyboard scope, tooltips
 and Preview, and the binding [design system](docs/design-system.md) section density, the components and touch.
 RendererShell owns the strip and its sub-toolbar at the top centre of the window, the
 panel docked at its left (the strip and Quick Edit centred on the window over it), Quick Edit's bar at the bottom and the
-cube alone at the top-right. Preview (preview
+desktop navigation gizmo at the top-right and the display column at mid-right. Preview (preview
 mode) is the shell's own, the one place Render is drawn — whatever the file's display mode,
 which has no Render — and takes the whole page, the navbar and the strip with it, in every
 host; in the navbar's place its own bar, on no surface, names the file and holds Display
@@ -354,10 +348,10 @@ file (plain text, no glyph and no menu) and offers its ⋯ menu (Copy path; Open
 a submenu of Browser where the host has one and Finder, File Explorer or File manager; then
 Export, a submenu of the formats; a model's Copy path and file manager act on its script). They share one look: transparent until the
 pointer is on them or their menu is open, with no tooltip but the logo's. At the right: a dismissed alert's icon,
-Donate and Discord, the Settings cog (Appearance, Language, Privacy, Community, and About with the version, Send
-feedback and GitHub), the host's actions (the
-CAD app's Full size), after the view's own, which it portals into the navbar's view slot (Display, then a 3D view's
-or a board's Preview). The navbar is there in every host; only Preview, which draws its own bar, and a compact view
+Donate and Discord, the Settings cog (Appearance, Language, Privacy, Community, and About with the version, release notes, Send
+feedback, GitHub and the author's link), the host's actions (the
+CAD app's Full size), after the view's own, which it portals into the navbar's view slot (Preview for a 3D view
+or a board). The navbar is there in every host; only Preview, which draws its own bar, and a compact view
 are without it. With no
 file a view shows the host's home, the model library, under the same navbar (its logo, Back and Forward where the host keeps the view's history, and the host's
 actions): one control row (Recent; the type filter, the search, grid or list),
@@ -378,7 +372,7 @@ copies all of them through the host's clipboard.
 
 The native `.kicad_pcb` renderer lives in `src/renderers/board/`, using the same file service,
 selection, Measure, annotation and Quick Edit host capabilities as the other renderers. A board has Preview as a 3D
-file has (the same button right of Display, bar, settings, less Part colours, and camera), showing the board as it is
+file has (the same navbar button, bar, settings, less Part colours, and camera), showing the board as it is
 made, lit, in a view of its own (`board/BoardPreviewView.jsx` over the kit's `usePreviewFrame.jsx`); its 2D/3D Mode
 and its tools are untouched by it ([a board in 3D](docs/viewer-ux.md#a-board-in-3d)).
 It consumes the core plot payload; authoring and DRC belong to KiCad and the `cad` command.
@@ -386,6 +380,5 @@ The `.kicad_sch` renderer, `src/renderers/schematic/`, is the same flat plot vie
 (`kit/viewport/usePlotView.js`, `kit/inspector/CircuitTree.jsx`, `kit/tools/select/SelectFilterMenu.jsx`),
 read a sheet at a time (`GET .../kicad_sch/<id>/plot?sheet=<path>`, the hierarchy's index with the
 first): its Parts, Nets and Hierarchy in the view's panel, the Hierarchy and a sheet symbol's double-click
-to move between sheets (each keeping its view for the session), drawn in the viewport's Background (its Display
-card's one row), never the app's theme; ERC belongs to the
+to move between sheets (each keeping its view for the session), drawn in the viewport's Background (Settings → Appearance), never the app's theme; ERC belongs to the
 `cad` command.

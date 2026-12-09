@@ -11,8 +11,7 @@ import { drawAnnotationMarks } from "@cad/core/lib/drawing2d/marks.js";
 import { planCamera } from "@cad/core/lib/drawing2d/planView.js";
 import { screenToModel } from "@cad/core/lib/drawing2d/index.js";
 import {
-  BOARD_DISPLAY_DEFAULTS, boardDisplayAirwires, boardDrawView, boardMirrorX, boardPalette, boardPlanProjection, marksInPlan, nextBoardOthers, planToSheet,
-  selectBoardMode
+  boardDisplayAirwires, boardDrawView, boardMirrorX, boardPalette, boardPlanProjection, marksInPlan, nextBoardOthers, planToSheet
 } from "@cad/core/lib/plot2d/index.js";
 import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
@@ -37,7 +36,7 @@ import { plotAnnotationDocument, plotAnnotationSurface } from "../kit/tools/anno
 import { useBoardDescribe, useBoardInspect, useBoardReferences, useBoardTip } from "./boardReferences.jsx";
 import { createBoardScene } from "./boardScene.js";
 import { BOARD_DIMENSION_SHORTCUT, BOARD_FLIP_SHORTCUT, boardViewGroups, readBoardDisplay } from "./BoardDisplay.jsx";
-import { shortcutOfEvent } from "../kit/tools/toolShortcuts.js";
+import { isProjectionKey, shortcutOfEvent } from "../kit/tools/toolShortcuts.js";
 import BoardSection, { useBoardTrees } from "./BoardSection.jsx";
 import BoardSelectFilter from "./BoardSelectFilter.jsx";
 import LayersSection from "./LayersSection.jsx";
@@ -86,9 +85,8 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * (`kit/shell/FlatPanel.jsx`) is a search over three tabs, the Parts (in their schematic blocks), the
  * Nets and the Layers (each layer's eye, a row's press for the active layer), and under them the
  * picked part's or net's pads (`BoardSection.jsx`'s detail); its view
- * settings are Display's card's (`BoardDisplay.jsx`'s `boardViewGroups`): Side (top or bottom; ⇧F), Mode (2D/3D; 3)
- * and in 3D Projection, then Style (the preset) and Background, and its Reset; the corner
- * holds the zoom pill alone; the Layers tab has the
+ * settings are the display column's (`BoardDisplay.jsx`'s `boardViewGroups`), at mid-right: Side (top or
+ * bottom; ⇧F), 2D/3D (3), Style (the preset), then in 3D Projection (5); the Layers tab has the
  * layers, the other layers, the pours and the opacities: one contract with `cad <type> snapshot --display`. A payload without its
  * index (an older server's) is the picture alone: no tools, no Parts or Nets, no Quick Edit.
  *
@@ -96,7 +94,7 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * 2D drawer's picture of that side (`Board3dView.jsx`, a lazy chunk, over `@cad/core/lib/board3d/`). It
  * is the view's other canvas, in the same frame: the strip, the panel, the selection, the ink, the
  * measurements, Quick Edit and the corner are the same mounted components either way. The corner's
- * pill zooms the 3D camera (the 3D views' zoom, `viewportZoom`), and Display adds the camera's
+ * pill zooms the 3D camera (the 3D views' zoom, `viewportZoom`), and the display column adds the camera's
  * Projection; there is no cube (Zoom to fit frames the board). A press
  * picks what the 2D view picks where the pointer's ray meets the face it enters; a drag turns the view
  * (a box is the 2D view's); Flip turns the camera over, and its icon follows the camera to
@@ -133,11 +131,6 @@ function readBoard3d(raw) {
   return { mode: value.mode === "3d" ? "3d" : "2d", camera: value.camera && typeof value.camera === "object" ? value.camera : null,
     projection: value.projection === "perspective" ? "perspective" : "orthographic", models: value.models !== false };
 }
-// What a board opened for the first time gets of what Display's card sets, its Reset's: the side and the preset of a
-// Display with no record, 2D, and the 3D camera's projection with none. Never the Background: the person's.
-const BOARD_BLANK_3D = readBoard3d(null);
-const BOARD_VIEW_DEFAULTS = Object.freeze({ side: BOARD_DISPLAY_DEFAULTS.side, style: BOARD_DISPLAY_DEFAULTS.mode,
-  dimension: BOARD_BLANK_3D.mode, projection: BOARD_BLANK_3D.projection });
 const point3 = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
 /** The side of the board a stored 3D camera sees (`boardFrame.js`'s `sideSeenAlong`), or null for none. */
 const cameraSide = camera => (point3(camera?.position) && point3(camera?.target)
@@ -166,7 +159,7 @@ function BoardSurface({ view, data }) {
   const { file, plot, index, sheet, layered, shown, alert } = document;
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
-  const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
+  const viewport = useViewportTheme(workspace.services.preferences);
   const colorScheme = viewport.scheme;
   // How thick the board is (its file's stack-up; KiCad's default where it names none), and its parts' 3D models table.
   const thickness = plot?.board?.thickness > 0 ? plot.board.thickness : BOARD_THICKNESS_MM;
@@ -195,6 +188,9 @@ function BoardSurface({ view, data }) {
   const isolation = useIsolation({ index, restored: restoredIsolation, canonical: canonicalPick });
   const [dimension, setDimension] = useState(restored3d.mode);
   const [projection, setProjection] = useState(restored3d.projection);
+  // The projection as it is now, for its key (5).
+  const projectionRef = useRef(projection);
+  projectionRef.current = projection;
   const [showModels, setShowModels] = useState(restored3d.models);
   const saved = useRef({ camera: restored, display, isolated: restoredIsolation, board3d: restored3d, preview: stored.preview, playback: stored.playback });
   const storedRef = useRef("");
@@ -727,6 +723,13 @@ function BoardSurface({ view, data }) {
         switchDimension(dimensionRef.current === "3d" ? "2d" : "3d");
         return true;
       }
+      // 5, a 3D view's: the camera's projection switched, while the board is in 3D.
+      if (isProjectionKey(event)) {
+        if (dimensionRef.current !== "3d") return false;
+        controls.used(`projection_${projectionRef.current === "perspective" ? "orthographic" : "perspective"}`);
+        setProjection(projectionRef.current === "perspective" ? "orthographic" : "perspective");
+        return true;
+      }
       if (shortcutOfEvent(event) !== BOARD_FLIP_SHORTCUT) return false;
       chooseSide(displayRef.current.side === "bottom" ? "top" : "bottom");
       return true;
@@ -807,21 +810,14 @@ function BoardSurface({ view, data }) {
   const solid = dimension === "3d" && layered && plot;
   // The board in 3D is mounted while it is the view, and while it leaves (`closing3d`).
   const mounted3d = (dimension === "3d" || closing3d) && layered && plot;
-  // The board's settings as Display's card draws them (`kit/shell/DisplaySettings.jsx`): Side, Mode, in 3D Projection,
-  // then Style and Background. Its Reset puts the side, the mode, the preset and the projection back to what a board
-  // opened for the first time gets (`BOARD_VIEW_DEFAULTS`), leaving its Background, the person's.
+  // The board's settings as the display column draws them (`kit/shell/DisplayColumn.jsx`), at mid-right:
+  // Side, 2D/3D, Style, then in 3D Projection.
   const viewGroups = layered ? boardViewGroups({ t, used: controls.used, display, sheet, onChange: setDisplay, dimension, onDimensionChange: switchDimension,
-    onSide: chooseSide, projection: solid ? { value: projection, onChange: setProjection } : null,
-    background: { value: viewport.background, onChange: viewport.setBackground }, defaults: BOARD_VIEW_DEFAULTS }) : null;
-  const resetView = () => {
-    setProjection(BOARD_VIEW_DEFAULTS.projection);
-    switchDimension(BOARD_VIEW_DEFAULTS.dimension);
-    setDisplay(current => ({ ...selectBoardMode(current, BOARD_VIEW_DEFAULTS.style), side: BOARD_VIEW_DEFAULTS.side }));
-  };
+    onSide: chooseSide, projection: solid ? { value: projection, onChange: value => { controls.used(`projection_${value}`); setProjection(value); } } : null }) : null;
   return (
     <FlatViewFrame surface={BOARD_SURFACE} viewport={viewport} containerRef={containerRef} busy={document.loading || document.updating}
       file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("board.text.reading_board")}
-      updating={document.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups} onResetDisplay={resetView}
+      updating={document.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
       shown={shown} onReload={view.reload} canvasRef={activeCanvasRef} contextMenuItems={contextMenuItems}

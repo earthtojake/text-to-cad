@@ -144,22 +144,26 @@ async function exported(page, file) {
   assert.deepEqual([shown.doc, shown.file, shown.name], [`/models/${file}`, `/models/${file}`, file]);
   assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
 }
-// A mesh file's strip: an STL's Select (in hand, picking its bodies), Draw and Clip; a 3MF's Select (in hand),
-// Draw, Measure and Clip. Clip is a tool as Draw is, pressed while in hand. View and Preview are the navbar's; the
-// corner holds the cube alone.
-const STL_TOOLS = ['Select:true', 'Draw:false', 'Clip:false'];
-const THREE_MF_TOOLS = ['Select:true', 'Draw:false', 'Measure:false', 'Clip:false'];
+// A mesh file's strip: an STL's Select (in hand, picking its bodies) and Draw; a 3MF's Select (in hand), Draw and
+// Measure. Clip opens a popover in the display column under the corner's control; Preview
+// is the navbar's; the corner holds the camera's control alone.
+const STL_TOOLS = ['Select:true', 'Draw:false'];
+const THREE_MF_TOOLS = ['Select:true', 'Draw:false', 'Measure:false'];
+// The display column's buttons, top to bottom: Style, Projection, then Clip (a mesh has no Explode).
+const MESH_COLUMN = ['display', 'projection', 'clip'];
+const columnItems = pane => pane.locator('[data-view-column] [data-view-column-item]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-view-column-item')));
 const meshTools = async (pane, expected) => {
   assert.deepEqual(await pane.getByRole('group', { name: 'Interaction tools' }).getByRole('button')
     .evaluateAll(buttons => buttons.filter(button => button.hasAttribute('aria-pressed')).map(button => `${button.getAttribute('aria-label')}:${button.getAttribute('aria-pressed')}`)),
   expected);
   const strip = pane.getByRole('group', { name: 'Interaction tools' });
-  // The strip is the tools alone, Clip last, no rule; the view's settings are the navbar's, Display left of Preview, and
-  // the corner is the cube alone.
+  // The strip is the tools alone, no rule; Preview is the navbar's; the corner is the camera's control alone, the display
+  // column under it Style, Projection, then Clip.
   assert.equal(await strip.locator('[data-strip-rule]').count(), 0, 'no rule');
   assert.deepEqual(await pane.locator('[data-viewer-navbar] [data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label').split(':')[0])),
-    ['Display', 'Preview'], 'the navbar\'s: Display, then Preview');
-  assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'nothing beside the cube in its corner');
+    ['Preview'], 'the navbar\'s: Preview');
+  assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'nothing beside the camera\'s control in its corner');
+  assert.deepEqual(await columnItems(pane), MESH_COLUMN, 'the display column');
   // Nothing else of the view on screen.
   for (const name of ['Orbit', 'Pencil', 'Shapes', 'Explode', 'Joints', 'Animation']) assert.equal(await pane.getByRole('button', { name, exact: true }).count(), 0, name);
 };
@@ -179,30 +183,17 @@ function projector(camera, box) {
     return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + shift + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
-// Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes a file offers (an option each),
-// then Show grid. The harness's host keeps the Background, so Settings holds it and the card leaves it out.
-const displayButton = pane => pane.locator('[data-navbar-view-controls] [data-display-settings]');
-// Display's card opened, its rows read (the modes by id; whether Grid is there; whether a Background is), and shut again.
+// The display column's Style (`kit/shell/DisplayColumn.jsx`): the modes a file offers (an option each), its menu opened
+// to the button's left, read, and shut again. The grid and the Background are the viewer's Settings'.
 async function displayMenu(pane) {
   const page = pane.page();
-  await displayButton(pane).click();
-  const card = page.locator('[data-display-settings-card]');
-  await card.waitFor();
-  // A choice is a dropdown of the card (Style), its options in its list; Grid a switch of the card's.
-  const choices = async (id, attribute) => {
-    await card.locator(`[data-settings-select="${id}"]`).click();
-    const options = page.getByRole('menu').locator(`[${attribute}]`);
-    await options.first().waitFor();
-    const values = await options.evaluateAll((items, name) => items.map(item => item.getAttribute(name)), attribute);
-    await page.keyboard.press('Escape');
-    await page.getByRole('menu').waitFor({ state: 'detached' });
-    return values;
-  };
-  const rows = { modes: await choices('display', 'data-display-mode-option'), grid: await card.getByRole('switch', { name: 'Show grid', exact: true }).count() === 1,
-    background: await card.locator('[data-settings-select="background"]').count() === 1 };
-  await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
-  await card.waitFor({ state: 'detached' });
-  return rows;
+  await pane.locator('[data-view-column] [data-view-column-item="display"]').click();
+  const options = page.locator('[data-view-column-menu]').locator('[data-display-mode-option]');
+  await options.first().waitFor();
+  const modes = await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-mode-option')));
+  await page.keyboard.press('Escape');
+  await page.locator('[data-view-column-menu]').waitFor({ state: 'detached' });
+  return { modes, column: await columnItems(pane) };
 }
 const displayModes = async pane => (await displayMenu(pane)).modes;
 // The viewport's own pixels, without any chrome over them: what a host capture returns.
@@ -272,11 +263,11 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   await meshTools(pane, STL_TOOLS);
   assert.deepEqual([await pane.locator('[data-quick-edit-box]').count(), await pane.locator('[data-quick-edit-context]').count()], [1, 0], 'Quick Edit is there, one row: nothing attached until a mark');
   assert.equal(await pane.locator('[data-navbar-view-controls]').getByRole('button', { name: 'Preview', exact: true }).count(), 1,
-    'an STL is 3D: Preview is the navbar\'s, after Display');
+    'an STL is 3D: Preview is the navbar\'s');
 
-  // One mesh: Solid alone (Shaded would be Solid again, and Parts has one part to colour), then the Grid switch, in
-  // every view, and no settings a mode would bring; no Background, which the host keeps in Settings.
-  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], grid: true, background: false });
+  // One mesh: Solid alone (Shaded would be Solid again, and Parts has one part to colour), and no settings a mode would
+  // bring; the grid and the Background are the viewer's Settings'.
+  assert.deepEqual(await displayMenu(pane), { modes: ['solid'], column: MESH_COLUMN });
   assert.equal(await pane.locator('[data-cad-tool-stack] [data-tool-panel]').count(), 0, 'nothing joins the tool stack');
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
   await settle(page);
@@ -359,7 +350,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   assert.deepEqual([captured.file, captured.type, captured.references.length], ['/models/part.stl', 'image/png', 1]);
   assert.deepEqual(captured.references[0].target, { kind: 'whole-resource' });
 
-  // Camera and Display settings belong to this file under this renderer's id, and survive a remount.
+  // Camera and display settings belong to this file under this renderer's id, and survive a remount.
   await display(page, { grid: true });
   await page.waitForFunction(() => window.cadHarness.state.renderers?.[JSON.stringify(['/models/part.stl', 'mesh'])]?.display?.grid === true);
   const stored = await page.evaluate(() => window.cadHarness.state.renderers);
@@ -381,13 +372,43 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   assert.deepEqual(errors, []);
 });
 
+test('Clip opens a popover to its left and leaves Draw and the cut intact when Escape closes it', async (t) => {
+  const { page, pane, errors } = await open(t, 'part.stl', { width: 1000 });
+  await ready(pane);
+  const clip = pane.locator('[data-view-column-item="clip"]');
+  const draw = pane.getByRole('button', { name: 'Draw', exact: true });
+  await draw.click();
+  assert.equal(await clip.getAttribute('aria-pressed'), null);
+  await clip.click();
+  const row = pane.locator('[data-view-column-row="clip"]');
+  await row.getByRole('slider', { name: 'Clip amount' }).waitFor();
+  const [button, box] = [await clip.boundingBox(), await row.boundingBox()];
+  assert.ok(box.x + box.width <= button.x - 4 && Math.abs((box.y + box.height / 2) - (button.y + button.height / 2)) < 1,
+    `the row left of the button, centred on it: ${JSON.stringify({ button, box })}`);
+  assert.equal(await clip.getAttribute('aria-expanded'), 'true');
+  assert.equal(await draw.getAttribute('aria-pressed'), 'true');
+  await row.getByRole('slider', { name: 'Clip amount' }).press('End');
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().display.clip.enabled === true);
+  await page.keyboard.press('Escape');
+  await row.waitFor({ state: 'detached' });
+  assert.deepEqual([await draw.getAttribute('aria-pressed'), await clip.getAttribute('aria-expanded'), await clip.locator('[data-tool-changed]').count()], ['true', 'false', 1]);
+  await page.keyboard.press('v');
+  assert.equal(await pane.getByRole('button', { name: 'Select', exact: true }).getAttribute('aria-pressed'), 'true');
+  const projection = pane.locator('[data-view-column-item="projection"]');
+  assert.equal(await projection.getAttribute('data-view-projection'), 'orthographic');
+  await page.keyboard.press('5');
+  await pane.locator('[data-view-projection="perspective"]').waitFor();
+  assert.equal(await clip.getAttribute('data-changed'), '');
+  assert.deepEqual(errors, []);
+});
+
 test('a 3MF is one mesh per object with its source colour; an uncoloured one takes the viewer\'s', async (t) => {
   const { page, pane, errors } = await open(t, 'pair.3mf');
   await ready(pane);
   await exported(page, 'pair.3mf');
   await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
   await meshTools(pane, THREE_MF_TOOLS);
-  // Display shut as it opens, the same dropdown an STL has, with Parts: a 3MF of two objects has two to colour.
+  // Style's menu shut as it opens, the same menu an STL has, with Parts: a 3MF of two objects has two to colour.
   assert.deepEqual(await displayModes(pane), ['solid', 'parts']);
   // The panel put away from its navbar toggle, so nothing stands over the picture (an open panel stands over its left edge).
   const opened = pane.locator(`[data-navbar-panel][aria-expanded="true"]`);
@@ -574,9 +595,10 @@ test('a corrupt mesh raises the viewer\'s load alert, an empty one says there is
   assert.match(await alert.innerText(), /Couldn’t load the model/);
   assert.match(await alert.innerText(), /broken\.stl/);
   // Nothing on screen is the file's to work on: the card alone, with no tools or view actions.
-  for (const name of ['Display', 'Preview']) {
+  for (const name of ['Preview', 'Clip']) {
     assert.equal(await broken.pane.getByRole('button', { name, exact: true }).count(), 0, `no ${name} over a failed load`);
   }
+  assert.equal(await broken.pane.locator('[data-view-column]').count(), 0, 'no display column over a failed load');
   assert.equal(await alert.getByRole('button', { name: 'Retry', exact: true }).count(), 1);
   assert.equal(await alert.getByText('Details', { exact: true }).count(), 1);
 

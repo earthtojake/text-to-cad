@@ -289,9 +289,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       },
     } : null;
   }, [path, onDisk, sourceMissing, perform, appsOf, openApp, host.fileActions?.platform, fileMenuItems, onError]);
-  // The navbar's: the host's links (Settings' About; Donate and Discord) and the person's settings, which its cog
-  // opens in Settings (and its logo, where the host has no home). Settings' Model view holds the person's Background,
-  // Navigation and Show grid too, where the host keeps them (the Display card's second section, the same choices); its Community, the navbar's Donate and Discord.
+  // Settings holds the person's Background, Navigation and Show grid. The viewport column holds the file's controls.
+  // The navbar also offers the host's community links and a way home.
   const setBackground = host.background?.update;
   const display = useMemo(() => (host.background || host.navigationGizmo || host.showGrid ? {
     background: host.background && setBackground ? { value: (backgroundChoice ?? "system") as "system" | "light" | "dark", onChange: (value: "system" | "light" | "dark") => setBackground(value) } : null,

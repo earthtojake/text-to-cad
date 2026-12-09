@@ -46,7 +46,7 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * brings its card back); the project's Donate and Discord (`CommunityButtons`, each where the host links to it and the
  * person has not hidden it in Settings: Donate a button in the brand's fill, the update button's; Discord an icon, in
  * Discord's colour); Settings (`SettingsButton`: the cog, the one way into the person's settings);
- * the view's own controls, Display (the plain cube) then, where the view has it, Preview, which the view on screen
+ * the view's own controls, Preview where the view has it, which the view on screen
  * portals into the row's view slot (`../navbarSlots.js`); the host's own actions (`actions`: the CAD app's Full size,
  * inline); last, outermost, the host's update button while its install is behind or an update is underway or failed
  * (`update`, the blue `UpdateButton` from `@cad/ui/update`). Over the home the same, without the view's controls.
@@ -352,7 +352,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
         {trailing}
         <CommunityButtons links={menu?.links} community={menu?.community} />
         {menu ? <SettingsButton menu={menu} /> : null}
-        {/* The view's settings, the view's own (Display, then Preview where the view has it), portalled
+        {/* The view's own controls (Preview, where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
         {file && viewSlot ? <div ref={viewSlot} className={cn(NAVBAR_CONTROLS_CLASS, "empty:hidden")} data-navbar-view="" /> : null}
         {actions}
