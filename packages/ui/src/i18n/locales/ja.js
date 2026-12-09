@@ -329,8 +329,8 @@ export default {
   "whatsNew.0.11.boards.body": "KiCad でプリント基板を設計できます：「9 キーのマクロパッドの PCB を設計して」",
   "whatsNew.0.11.blender.title": "Blender。",
   "whatsNew.0.11.blender.body": "Blender でモデルの画像や動画をレンダリングできます：「この部品のターンテーブル動画をレンダリングして」",
-  "whatsNew.0.11.mujoco.title": "MuJoCo。",
-  "whatsNew.0.11.mujoco.body": "CAD で作ったロボットを MuJoCo でシミュレーションできます：「このロボットアームを MuJoCo 用に書き出して」",
+  "whatsNew.0.11.gsl.title": "GSL モデル。",
+  "whatsNew.0.11.gsl.body": "GSL モデルを開いて、スライダーで寸法を調整できます。「壁の厚さを変えられる花瓶を GSL で作って」",
 
   "alert.undisplayable": "モデルを表示できませんでした",
   "alert.dismiss": "閉じる",

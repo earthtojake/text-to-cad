@@ -339,8 +339,8 @@ export default {
   "whatsNew.0.11.boards.body": "KiCad ile baskı devre kartı tasarlayın: “Dokuz tuşlu bir macropad PCB tasarla.”",
   "whatsNew.0.11.blender.title": "Blender desteği.",
   "whatsNew.0.11.blender.body": "Modellerinizin görsellerini ve videolarını oluşturun: “Bu parçanın bir tabla videosunu oluştur.”",
-  "whatsNew.0.11.mujoco.title": "MuJoCo desteği.",
-  "whatsNew.0.11.mujoco.body": "CAD'inizden kurulu bir robotu simüle edin: “Bu robot kolunu MuJoCo için dışa aktar.”",
+  "whatsNew.0.11.gsl.title": "GSL modelleri.",
+  "whatsNew.0.11.gsl.body": "GSL modelini açıp boyutlarını kaydırıcılarla ayarlayabilirsiniz. “Gövde kalınlığı ayarlanabilen bir vazoyu GSL ile tasarla.”",
 
   // The alert card over the viewport.
   "alert.undisplayable": "Model görüntülenemedi",

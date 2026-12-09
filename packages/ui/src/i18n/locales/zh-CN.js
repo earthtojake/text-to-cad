@@ -330,8 +330,8 @@ export default {
   "whatsNew.0.11.boards.body": "用 KiCad 设计 PCB：“设计一块 9 键宏键盘的 PCB。”",
   "whatsNew.0.11.blender.title": "Blender。",
   "whatsNew.0.11.blender.body": "用 Blender 渲染模型的图片和视频：“为这个零件渲染一段 360 度旋转视频。”",
-  "whatsNew.0.11.mujoco.title": "MuJoCo。",
-  "whatsNew.0.11.mujoco.body": "在 MuJoCo 中仿真用 CAD 建的机器人：“把这个机械臂导出到 MuJoCo。”",
+  "whatsNew.0.11.gsl.title": "GSL 模型。",
+  "whatsNew.0.11.gsl.body": "打开 GSL 模型，用滑块调整尺寸。“用 GSL 做一个可以调节壁厚的花瓶。”",
 
   "alert.undisplayable": "无法显示该模型",
   "alert.dismiss": "关闭",
