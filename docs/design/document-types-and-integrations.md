@@ -18,14 +18,20 @@ file route sends, the extensions a page opens, the formats each kind
 exports, the CAD app's list of formats, the analytics kinds, and the format tables of the @cad/core
 runtime bundled at build time, which are generated from it (`python -m cad.registry --js`) and checked
 against it. `wire` is the one other spelling, the frozen
-protocols': `3mf` for `threemf` in a document's `kind` and in the analytics schemas.
+protocols': `3mf` for `threemf` in a document's `kind` and in the analytics schemas. Beside the types is the one
+table of which backend keeps which (`KEPT`: `local`, a computer's own viewer service, keeps every type; `hosted`,
+the service an account's documents are pushed to, keeps `xbf`, `step`, `stl`, `threemf`, `glb` and `dxf`), read by
+`keeps(backend, type)` and carried in the generated data: what a remote takes, what `cad push` refuses and the
+formats the hosted tools name are each read from it, and no type's entry or method says it.
 
 **A type's implementation.** The registry says what a type is, as data; what cad does of a file of it is the
 methods of one interface, `cad._documents.Type` (`base.py`), grouped by what they are of: the document's source
 code, the document (its files, what a remote would take of it, its parameters), its render artifacts (the pieces
 a backend makes of it for a page, its picture, its count of parts, its exports), its operations and this
-computer's apps. A family of types that behave alike is one class (`Kernel`: `xbf`, `step`; `MeshFile`: `stl`,
-`threemf`, and `Glb`; `Drawing`: `dxf`; `Robot`: `urdf`, `srdf`; `Kicad`: `kicad_pcb`, `kicad_sch`; `Gsl`: `gsl`),
+computer's apps. A family of types that behave alike is one class (`Kernel`: `step`, and `Model`, `xbf`; `MeshFile`:
+`stl`, `threemf`, and `Glb`; `Drawing`: `dxf`; `Robot`: `urdf`, `srdf`; `Kicad`: `Board`, `kicad_pcb`, and
+`Schematic`, `kicad_sch`; `Gsl`: `gsl`), a type that does what its family does not a class of its own over the
+family's, never a test of its id in a method,
 which a type's entry names (`implementation`, `module:Class`, a string: the registry imports nothing) and
 `cad._documents.of(kind)` finds, one object a type, by its id or the kind the API names it by. A method takes the
 document's own file (`Source`) and what asks its reader (`Ask`), so a computer's viewer and the hosted service's
@@ -35,7 +41,12 @@ page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `d
 draws its picture for the home and the picture (`pictured`, `picture`: a still of a file the engine reads, the
 page's own of a KiCad file, none of a GSL model), its count of parts from its structure (`count`), and what a page
 downloads it as (`exports`, `own`, `export`: `GET /api/documents/<id>/export`); a computer's viewer and the hosted
-service's CAD function call the same ones. Every other method is declared with its default, and the code that
+service's CAD function call the same ones. Sharing asks a type for the files a share of a document holds
+(`closure`, of every type that has the code, whether or not a backend keeps it; `assets` and `asset`, what is one
+of them) and for its source (`sourced`, `source`: a model's alone), and the tools' catalogue and a verb run on a
+remote ask which of a verb's options only a run on this computer takes (`local_options`: a path of this
+computer's, a check only a run here makes; `cad._documents.local_options` adds each option that only types the
+backend keeps none of take). Every other method is declared with its default, and the code that
 does its work until it is called is named where it is declared.
 
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`

@@ -14,7 +14,10 @@ from cad.registry import DOCUMENT_TYPES
 
 from .base import BACKEND, PICTURE_SIZE, Ask, Refused, Source, Type
 
-__all__ = ["EngineFile", "still", "written"]
+#: The option of a manufacturing check that names a file of this computer's (``Type.local_options``): a 3D type's.
+PRINTER = {"--printer": "a printer's settings file of this computer's"}
+
+__all__ = ["PRINTER", "EngineFile", "still", "written"]
 
 
 def still(source: Source, ask: Ask, *, transparent: bool = True) -> bytes | None:

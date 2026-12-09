@@ -851,7 +851,7 @@ def _schematic_parser(prog: str, operation: str) -> argparse.ArgumentParser:
 
 def _here(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     """``parser`` with its source said as a file of this computer's, or a link to a page of its viewer: a GSL model
-    is never on the remote (``cad._share.sharing.KINDS``), so no document's link is one."""
+    is never on the remote (``cad.registry.KEPT``), so no document's link is one."""
     return linked_source(parser)
 
 

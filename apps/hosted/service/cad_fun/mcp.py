@@ -101,7 +101,7 @@ _ICON_SVG = (
 )
 ICON = {"src": "data:image/svg+xml;base64," + base64.b64encode(_ICON_SVG.encode("utf-8")).decode("ascii"),
         "mimeType": "image/svg+xml", "sizes": ["any"]}
-FORMATS = "XBF, STEP, STL, 3MF, GLB, DXF"
+FORMATS = ", ".join(each.entry.title for each in documents.KEPT)
 INSTRUCTIONS = (
     f"CAD shows the CAD documents of your cad.fun account ({FORMATS}) in a viewer tab beside the chat. To show one, "
     "call cad_show with its path in your account (parts/bracket.xbf) or its link (https://cad.fun/p/<id>, a share's "

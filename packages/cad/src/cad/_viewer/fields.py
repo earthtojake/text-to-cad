@@ -42,7 +42,7 @@ bytes are read again (as git treats a racily clean file). The last ``HELD`` answ
 refusal among them. Each 200 carries ``etag: "<key>"``; a request naming it (``If-None-Match``) is answered 304. A
 texture is read only by a name the kept payload gives, from the folder of the key the model was last worked out as.
 
-It is a route of the local viewer's alone: the hosted service keeps no GSL model (``cad._share.sharing.KINDS``).
+It is a route of the local viewer's alone: the hosted service keeps no GSL model (``cad.registry.KEPT``).
 """
 
 from __future__ import annotations

@@ -9,7 +9,7 @@ A link may be started for ``UPLOAD_SECONDS``.
 **A commit** (``POST /api/documents``): a document's next version, of bytes the account holds, ``{"name", "kind",
 "files", "source"?, "facts"?, "parameters"?, "shared"?, "expect"?}``. ``name`` is the account's name of the document,
 a path (``parts/arm.xbf``): the account's document of that name is found, or made. ``kind`` is its type's id (or the
-read's: ``3mf`` for ``threemf``), one of the kinds the service keeps (``sharing.KINDS``). ``files`` are what its page
+read's: ``3mf`` for ``threemf``), one of the kinds the service keeps (``KEPT``). ``files`` are what its page
 draws: its own file first, of that kind's suffix, then the assets its viewing reads (``sharing.asset``); ``source``
 (a model's alone) what a clone writes beside them to build it again, each a name a source takes
 (``sharing.source_name``). Each file is ``{"name", "sha256", "size"?}``, its name its path among the document's files;
@@ -31,17 +31,20 @@ from typing import Any
 
 from urllib.parse import urlsplit
 
-from cad.hosted import PAGE_PREFIX, ApiError, file_kind, is_id, sharing
+from cad.hosted import PAGE_PREFIX, ApiError, document_types, is_id, sharing
 
 from .auth.basics import said_length
 from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, OverBudget, Store, _sha
 
-__all__ = ["BODY_LIMIT", "HOSTS", "TYPES", "checked_commit", "commit", "named", "type_of", "uploads"]
+__all__ = ["BODY_LIMIT", "HOSTS", "KEPT", "TYPES", "checked_commit", "commit", "named", "type_of", "uploads"]
 
 # A request's body at most: a thousand files' names and digests, and a document's facts and parameters.
 BODY_LIMIT = 4 * 1024 * 1024
-# The kinds the service keeps, by their types' ids, and the read's id of each (its own file's kind).
-TYPES = {kind: file_kind("x" + suffixes[0]) for kind, suffixes in sharing.KINDS.items()}
+# The document types the service keeps, each by its implementation: the hosted backend's row of the one table that
+# says which backend keeps which type (``cad.registry.KEPT``).
+KEPT = document_types.kept("hosted")
+# Those kinds, by their types' ids, and the read's id of each (its own file's kind).
+TYPES = {each.entry.id: each.entry.wire for each in KEPT}
 # The hosts a document's link names beside the origin a request was asked at.
 HOSTS = ("cad.fun", "www.cad.fun")
 
@@ -132,13 +135,13 @@ def checked_commit(payload: Any) -> dict[str, Any]:
     if not files:
         raise ValueError("a document has at least one file: its own, first")
     own = files[0][0]
-    if not own.lower().endswith(sharing.KINDS[kind]):
+    if not own.lower().endswith(document_types.of(kind).entry.extensions):
         raise ValueError(f"{own} is no {kind} file: a document's own file is first among its files")
     for name, _sha256, _size in files:
         if not sharing.asset(kind, name):
-            raise ValueError(f"{name} is no file {sharing.KIND_WORDS[kind]}'s page reads: a document's files are its "
+            raise ValueError(f"{name} is no file {sharing.noun(kind)}'s page reads: a document's files are its "
                              "own and its assets, a model's source is sent as its source")
-    if source and kind != "xbf":
+    if source and not sharing.sourced(kind):
         raise ValueError("only a model has a source")
     for name, _sha256, _size in source:
         if not sharing.source_name(name):

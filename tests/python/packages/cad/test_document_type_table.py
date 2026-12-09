@@ -160,9 +160,15 @@ def read_exports(type_id: str) -> tuple[tuple[str, ...], str | None]:
 
 
 def read_remote(type_id: str) -> tuple[bool, str, tuple[str, ...]]:
+    from cad import registry
+    from cad._documents import of
     from cad._share import sharing
 
-    return type_id in sharing.KINDS, sharing.KIND_WORDS[type_id], tuple(sorted(sharing.ASSETS[type_id]))
+    kept = registry.keeps("hosted", type_id)
+    # Every list of what the remote keeps says what the one table says.
+    assert (type_id in sharing.KINDS) is kept, type_id
+    assert registry.keeps("local", type_id), type_id
+    return kept, DOCUMENT_TYPES[type_id].noun, tuple(sorted(of(type_id).assets()))
 
 
 def read_operations(type_id: str) -> tuple[tuple[str, ...], tuple[str, ...]]:

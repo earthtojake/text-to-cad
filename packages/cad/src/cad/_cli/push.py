@@ -2,11 +2,11 @@
 the remote (``cad._share.sharing``; the engine's **Sharing**): the next version of the account's document of its
 name, or a new one; ``--share`` makes it readable by anyone with its link.
 
-- FILE is a document's file the remote keeps (``sharing.KINDS``: a model's ``.xbf``, a STEP, an STL, a 3MF, a GLB, a
-  DXF; a link this computer has a copy of is taken too), turned at once into the file's canonical path. A model's
+- FILE is a document's file the remote keeps (``cad.registry.KEPT``: a model's ``.xbf``, a STEP, an STL, a 3MF, a
+  GLB, a DXF; a link this computer has a copy of is taken too), turned at once into the file's canonical path. A model's
   script is refused in a line naming the ``cad build SCRIPT.py::MODEL`` that writes its ``.xbf``; a robot description
   and a KiCad file in a line saying they stay on this computer; a folder, and any other file, are refused. What goes
-  is the file and the assets its viewing reads, never code among them (``sharing.file_sources``, ``sharing.ASSETS``),
+  is the file and the assets its viewing reads, never code among them (``sharing.file_sources``, its type's ``assets``),
   and beside a model's ``.xbf`` its source, unless ``--no-source``: the files its build record names, inside its
   project, each whose bytes are the ones the record holds for it, less what the project's own rules skip
   (``sharing.source_files``), each said before anything is uploaded. A model whose code was modified after its
@@ -63,10 +63,14 @@ DESCRIPTION = (
     "its link opens and downloads it, with no sign-in, as it is now and as each later push leaves it, until you stop "
     "sharing it or delete it; the first share on a computer needs the person's yes (--yes), and so does a push to a "
     "document that is shared already. It needs a sign-in: cad login.")
-KINDS = {**sharing.KIND_WORDS, "3mf": "a 3MF"}
-# What stays on this computer, by its type's id, in a line's words.
-LOCAL = {"urdf": "a robot description", "srdf": "a robot description", "mjcf": "a robot description",
-         "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic", "gsl": "a GSL model"}
+
+
+def _kept(last: str) -> str:
+    """The files the remote keeps, in a refusal's words: each type the hosted service keeps
+    (``cad.registry.KEPT``) by its noun and its suffixes, the last after ``last`` (``or``, ``and``)."""
+    from cad._documents import kept, said
+
+    return said([f"{each.entry.noun} ({', '.join(each.entry.extensions)})" for each in kept("hosted")], last)
 
 
 def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
@@ -136,9 +140,10 @@ def _target(target: str) -> tuple[str, str]:
     the file it shows (``engine_verbs.linked``), else a path read from this folder. A document's link is refused: it
     is in the account already, and a push takes a file of this computer's. Refused by the failure contract, as
     ``cad viewer`` refuses a FILE, where it is no file the remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
-    file of no document type, a robot description, a KiCad file and a GSL model (``LOCAL``)."""
+    file of no document type, and a file of a type the remote keeps none of (``cad.registry.keeps``: a robot
+    description, a KiCad file and a GSL model), each by its type's noun."""
     from cad._engine.ids import canonical
-    from cad.registry import type_of
+    from cad.registry import keeps, type_of
     from cad._cli.errors import Failure
     from cad._cli import remote
     from cad._cli.engine_verbs import linked
@@ -161,20 +166,18 @@ def _target(target: str) -> tuple[str, str]:
         raise Failure(f"no such file: {target}", "not_found")
     found = type_of(path)
     if found is None or not os.path.isfile(path):
-        raise Failure(f"{target} is no CAD file: cad push takes a model (.xbf), or a STEP, STL, 3MF, GLB or DXF file",
-                      "wrong_type")
+        raise Failure(f"{target} is no CAD file: cad push takes {_kept('or')}", "wrong_type")
     real = canonical(path)
     reached = type_of(real)
     if reached is None or reached.id != found.id:
         # A link named as one kind's file, to a file of another or of none (a key, a script): judged by what it
         # reaches, whose name is not said.
-        named = KINDS.get(found.id, f"a {found.id}").split(" ", 1)[1]
+        named = found.noun.split(" ", 1)[1]
         raise Failure(f"{target} is a link to a file that is no {named}: push the file it names, by its own name",
                       "wrong_type")
-    if found.id not in sharing.KINDS:
-        what = LOCAL.get(found.id, KINDS.get(found.id, f"a {found.id} file"))
-        raise Failure(f"{target} is {what}, which stays on this computer: the remote keeps models (.xbf), STEP, STL, "
-                      "3MF, GLB and DXF files", "wrong_type")
+    if not keeps("hosted", found.id):
+        raise Failure(f"{target} is {found.noun}, which stays on this computer: the remote keeps {_kept('and')}",
+                      "wrong_type")
     return real, found.id
 
 

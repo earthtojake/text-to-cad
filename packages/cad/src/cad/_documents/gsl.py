@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import os
 
+from collections.abc import Mapping
+
 from .base import Listing, Type, inside, own_file
 
 __all__ = ["Gsl", "gsl_reads"]
@@ -20,6 +22,15 @@ class Gsl(Type):
         imports and each ``.gsl`` of a package folder it imports, so a change to any of them moves its version; the
         package folder itself, and a file it names that is not there, are looked at, not listed."""
         return own_file(path, lambda: gsl_reads(path))
+
+    def assets(self) -> frozenset[str]:
+        """The model, its packages' models, and the assets it imports (a mesh, a STEP body, a solved warp)."""
+        return frozenset({*self.entry.extensions, ".stl", ".step", ".stp", ".hodge", ".json"})
+
+    def local_options(self, verb: str) -> Mapping[str, str]:
+        """The STL its check measures against its field (``cad inspect MODEL.gsl --mesh STL``): a file of this
+        computer's."""
+        return {"--mesh": f"{self.entry.noun}'s STL of this computer's"} if verb == "inspect" else {}
 
 
 def gsl_reads(path: str) -> list[str]:

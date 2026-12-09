@@ -31,10 +31,14 @@ guide records what the types so far needed, and is no template for the next.
       one interface of what cad does of a type's files, whose every method has the answer of a type that
       is one file nothing is made of: write only what the type does otherwise (the files a page reads
       beside its own, `files`; who draws its picture, `pictured` and `picture`; what a page downloads it
-      as, `exports`), in an existing family's class where it behaves as that family does, else
+      as, `exports`; what a share of it holds beside its own file, `assets` and `closure`), in an existing
+      family's class where it behaves as that family does, else
       in a module of its own, imported by the package's `__init__`.
       `tests/python/packages/cad/test_document_type_table.py` holds a row of what every type does: add
       the type's.
+- [ ] **Which backend keeps it**: a computer's own viewer keeps every type; add the type's id to the
+      `hosted` row of `cad.registry.KEPT` only once the hosted service draws it. Every list of what a
+      remote takes, and every refusal of what it does not, is read from that row.
 - [ ] **Regenerate what is made from the code**: `scripts/generated/regenerate.py` writes the JavaScript
       table of the types (`packages/core/src/lib/documentTypes.generated.js`) and the documentation site's
       copy of the registry and its references again (`--check` names what is stale).

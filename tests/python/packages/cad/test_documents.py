@@ -13,14 +13,16 @@ import tempfile
 import unittest
 from pathlib import Path
 from pkgutil import resolve_name
+from unittest import mock
 
 from tests.python.support.paths import REPO_ROOT, SOURCE_PATH, add_sources
 
 add_sources()
 
 from cad import _documents  # noqa: E402
-from cad._documents import BACKEND, PAGE, PICTURE_SIZE, Refused, Source, Type, of  # noqa: E402
-from cad.registry import ALIASES, DOCUMENT_TYPES, DocumentTypeEntry  # noqa: E402
+from cad._documents import (BACKEND, PAGE, PICTURE_SIZE, Refused, Source, Table, Type, kept,  # noqa: E402
+                            local_options, of)
+from cad.registry import ALIASES, DOCUMENT_TYPES, KEPT, DocumentTypeEntry  # noqa: E402
 
 
 class EveryTypeHasAnImplementation(unittest.TestCase):
@@ -60,7 +62,17 @@ class EveryTypeHasAnImplementation(unittest.TestCase):
     def test_a_type_s_noun_is_what_a_share_s_lines_call_it(self) -> None:
         from cad._share import sharing
 
-        self.assertEqual({entry.id: entry.noun for entry in DOCUMENT_TYPES.values()}, sharing.KIND_WORDS)
+        for entry in DOCUMENT_TYPES.values():
+            self.assertEqual(sharing.noun(entry.id), entry.noun)
+        self.assertEqual(sharing.noun("pdf"), "a document")
+        self.assertIn("which is no file of a KiCad board", str(sharing.Foreign("make.py", "kicad_pcb")))
+
+    def test_a_family_s_type_that_does_more_is_a_class_of_its_own(self) -> None:
+        # Never a test of the type's id inside a method: the registry names the class.
+        named = {entry.id: entry.implementation.partition(":")[2] for entry in DOCUMENT_TYPES.values()}
+        self.assertEqual(named, {"xbf": "Model", "step": "Kernel", "stl": "MeshFile", "glb": "Glb",
+                                 "threemf": "MeshFile", "dxf": "Drawing", "urdf": "Robot", "srdf": "Robot",
+                                 "kicad_pcb": "Board", "kicad_sch": "Schematic", "gsl": "Gsl"})
 
     def test_the_package_imports_every_family_and_nothing_heavy(self) -> None:
         # A program that carries what it imports (the hosted service's function) carries every implementation, and
@@ -112,12 +124,94 @@ class ATypeThatSaysNothing(unittest.TestCase):
         self.assertFalse(self.plain.own("stl"))
         with self.assertRaisesRegex(ValueError, "exported as nothing"):
             self.plain.export(source, "glb", ask)
-        self.assertIsNone(self.plain.closure(str(self.path)))
-        self.assertIsNone(self.plain.source(str(self.path)))
-        self.assertFalse(self.plain.asset("part.stl"))
         self.assertIsNone(self.plain.parameters(source, None))
         self.assertEqual(self.plain.apps(), ())
-        self.assertIsNone(self.plain.remote_options("export"))
+
+    def test_a_share_of_it_is_its_own_file_and_it_has_no_source(self) -> None:
+        found = self.plain.closure(str(self.path))
+        self.assertEqual(([file.path for file in found.files], found.kind, found.shared, found.left_out),
+                         (["part.stl"], "stl", "part.stl", ()))
+        self.assertFalse(self.plain.sourced())
+        self.assertEqual(self.plain.source(found), (found, None))
+        self.assertEqual(self.plain.assets(), frozenset({".stl"}))
+        self.assertTrue(self.plain.asset("meshes/Part.STL"))
+        for name in ("part.py", ".hidden/part.stl", "meshes/.part.stl", "a//part.stl", "part.stl:stream", "stl"):
+            self.assertFalse(self.plain.asset(name), name)
+        self.assertEqual(self.plain.local_options("inspect"), {})
+
+
+class WhatARemoteTakes(unittest.TestCase):
+    """The closure, the assets, the source and the options of this computer's, each its type's to say; which types
+    a backend keeps, the registry's one table."""
+
+    def test_only_a_model_has_a_source(self) -> None:
+        from cad._share import sharing
+
+        for entry in DOCUMENT_TYPES.values():
+            with self.subTest(type=entry.id):
+                self.assertEqual(of(entry.id).sourced(), entry.held)
+                self.assertEqual(sharing.sourced(entry.id), entry.id == "xbf")
+        self.assertFalse(sharing.sourced("pdf"))
+
+    def test_sharing_asks_the_type(self) -> None:
+        from cad._share import sharing
+
+        with tempfile.TemporaryDirectory(prefix="cad-documents-") as folder:
+            path = Path(os.path.realpath(folder)) / "plate.step"
+            path.write_bytes(b"ISO-10303-21;")
+            taken = mock.Mock(return_value="its closure")
+            with mock.patch.object(type(of("step")), "closure", taken):
+                self.assertEqual(sharing.file_sources(str(path), "step", projects=["/p"]), "its closure")
+            taken.assert_called_once_with(str(path), home=None, projects=["/p"])
+            found = sharing.file_sources(str(path), "step")
+            self.assertEqual(sharing.source_files(found), (found, None))
+            with self.assertRaisesRegex(sharing.Unsharable, "no document type"):
+                sharing.file_sources(str(path), "pdf")
+        gathered = mock.Mock(return_value=("files", "source"))
+        with mock.patch("cad._share.sharing.model_source", gathered):
+            self.assertEqual(of("xbf").source("closure", home="/h", projects=None), ("files", "source"))
+        gathered.assert_called_once_with("closure", home="/h", projects=None)
+        for kind, name, held in (("kicad_pcb", "fp-lib-table", True), ("kicad_sch", "fp-lib-table", False),
+                                 ("srdf", "arm.urdf", True), ("urdf", "arm.srdf", False),
+                                 ("gsl", "warp.hodge", True), ("glb", "part.bin", False), ("3mf", "part.3mf", True),
+                                 ("pdf", "part.pdf", False)):
+            with self.subTest(kind=kind, name=name):
+                self.assertIs(sharing.asset(kind, name), held)
+
+    def test_a_robot_s_and_a_kicad_file_s_closures_are_gathered_by_their_own_code(self) -> None:
+        for kind, function in (("urdf", "robot_sources"), ("srdf", "robot_sources"),
+                               ("kicad_pcb", "kicad_sources"), ("kicad_sch", "kicad_sources")):
+            with self.subTest(kind=kind), mock.patch(f"cad._share.sharing.{function}") as gathered:
+                of(kind).closure("/work/it", home=None, projects=["/work"])
+                gathered.assert_called_once_with("/work/it", kind, home=None, projects=["/work"])
+
+    def test_the_types_a_backend_keeps_are_the_registry_s_row(self) -> None:
+        self.assertEqual([each.entry.id for each in kept("hosted")], list(KEPT["hosted"]))
+        self.assertEqual([each.entry.id for each in kept("local")], list(DOCUMENT_TYPES))
+        with self.assertRaisesRegex(ValueError, "is no backend"):
+            kept("cloud")
+
+    def test_the_options_a_remote_takes_none_of(self) -> None:
+        stays = "a GSL model's own, and a GSL model stays on this computer"
+        self.assertEqual(local_options("inspect"), {
+            "--strict": "a DXF's own check", "--packages": "folders of this computer's",
+            "--urdf": "a file of this computer's", "--mesh": "a GSL model's STL of this computer's",
+            "--define": stays, "--depth": stays})
+        self.assertEqual(local_options("snapshot"), {"--define": stays, "--depth": stays})
+        self.assertEqual(local_options("export"), {flag: stays for flag in ("--define", "--depth", "--strict",
+                                                                            "--verbose")})
+        self.assertEqual(local_options("dfm"), {"--printer": "a printer's settings file of this computer's"})
+        self.assertEqual(local_options("build"), {})
+        # A backend that keeps every type takes every option but the ones that name something of another computer's.
+        self.assertEqual(set(local_options("inspect", "local")), {"--packages", "--urdf", "--mesh"})
+        self.assertEqual(local_options("export", "local"), {})
+
+    def test_a_table_is_made_as_it_is_read(self) -> None:
+        made: list[str] = []
+        table = Table(("a", "b"), lambda key: made.append(key) or key.upper())
+        self.assertEqual((list(table), len(table), made), (["a", "b"], 2, []))
+        self.assertEqual((table["a"], table["a"], table.get("c"), made), ("A", "A", None, ["a"]))
+        self.assertEqual(dict(table), {"a": "A", "b": "B"})
 
 
 PNG = b"\x89PNG\r\n\x1a\n and the rest of a picture"

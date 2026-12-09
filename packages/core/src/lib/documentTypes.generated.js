@@ -215,5 +215,28 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
   ],
   "aliases": {
     "model": "xbf"
+  },
+  "kept": {
+    "local": [
+      "xbf",
+      "step",
+      "stl",
+      "glb",
+      "threemf",
+      "dxf",
+      "urdf",
+      "srdf",
+      "kicad_pcb",
+      "kicad_sch",
+      "gsl"
+    ],
+    "hosted": [
+      "xbf",
+      "step",
+      "stl",
+      "threemf",
+      "glb",
+      "dxf"
+    ]
   }
 });

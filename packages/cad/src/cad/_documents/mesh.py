@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import os
 import struct
+from collections.abc import Mapping
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlparse
 
 from .base import Listing, inside, own_file
-from .engine import EngineFile
+from .engine import PRINTER, EngineFile
 
 __all__ = ["BESIDE", "Glb", "MeshFile", "glb_beside"]
 
@@ -28,6 +29,9 @@ class MeshFile(EngineFile):
 
     def exports(self) -> tuple[str, ...]:
         return tuple(kind for kind in _MESHES if kind != self.entry.id)
+
+    def local_options(self, verb: str) -> Mapping[str, str]:
+        return PRINTER if verb == "dfm" else {}
 
 
 class Glb(MeshFile):

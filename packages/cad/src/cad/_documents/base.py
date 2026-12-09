@@ -2,14 +2,14 @@
 
 A type's methods are grouped by what they are of:
 
-* its **source code**: what a document is regenerated from (``source``);
-* the **document**: the files it is (``files``), the files a remote would take of it (``closure``, ``asset``) and
-  its parameters (``parameters``);
+* its **source code**: what a document is regenerated from (``sourced``, ``source``);
+* the **document**: the files it is (``files``), the files a remote would take of it (``closure``, ``assets``,
+  ``asset``) and its parameters (``parameters``);
 * its **render artifacts**: what a backend makes of it for a page -- the pieces a page draws it from (``artifacts``,
   ``make``, ``later``, ``kept``, ``pieces``), its picture for the home (``pictured``, ``picture``), its count of parts
   (``count``) and the files a page downloads of it (``exports``, ``own``, ``export``);
-* its **operations**: what the command's verbs run of it (``operation``, ``runner``, ``parser``,
-  ``remote_options``);
+* its **operations**: what the command's verbs run of it (``operation``, ``runner``, ``parser``) and which of
+  their options only a run on this computer takes (``local_options``);
 * this computer's **apps** that open its file (``apps``).
 
 Every method has the answer of a type that is one file nothing is made of, so a type says only what it does: a type
@@ -17,9 +17,13 @@ with no picture writes no ``picture``. A method takes the document's own file (`
 (``Ask``) as arguments, so a type holds nothing of the backend that calls it: a computer's viewer and a remote's
 function call the same method, each with its own.
 
+What a type does not say is which backend keeps documents of it: that is declared once, for every type, in the
+registry (``cad.registry.KEPT``, ``keeps``), and no method's answer stands for it.
+
 Not every method is called yet. The viewer service and the hosted service call ``files``, ``pictured``, ``picture``,
-``count``, ``exports``, ``own`` and ``export``; the rest are declared here with their defaults, and what does each
-one's work until it is called is said where it is declared.
+``count``, ``exports``, ``own`` and ``export``; sharing (``cad._share.sharing``), the commands and the tools'
+catalogue call ``sourced``, ``source``, ``closure``, ``assets``, ``asset`` and ``local_options``; the rest are
+declared here with their defaults, and what does each one's work until it is called is said where it is declared.
 """
 
 from __future__ import annotations
@@ -27,9 +31,10 @@ from __future__ import annotations
 import argparse
 import hashlib
 import os
+import posixpath
 import stat as stat_module
 from abc import ABC
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -153,11 +158,17 @@ class Type(ABC):
 
     # --- source code: what the document is regenerated from --------------------------------------------------
 
-    def source(self, path: str, **roots: Any) -> Any | None:
-        """The files the document at ``path`` is made from by code, as a remote takes them
-        (``cad._share.sharing.Sources``); None for a type no code of its own makes. Not called yet: a model's source
-        is gathered in ``sharing``."""
-        return None
+    def sourced(self) -> bool:
+        """Whether a document of the type names what made it, so that it has a source: a model's ``.xbf``, which
+        holds its build record, and no other."""
+        return False
+
+    def source(self, closure: Any, **roots: Any) -> tuple[Any, Any | None]:
+        """The source of the document whose files are ``closure`` (``closure``'s answer): what it is made from by
+        code, as a remote takes it, and those files again at their paths under the source's root
+        (``cad._share.sharing.Sources`` each; ``roots`` as ``closure`` takes them). The files as they are and None for
+        a type with no source (``sourced``)."""
+        return closure, None
 
     # --- the document: the files it is, and what a read says of it -------------------------------------------
 
@@ -166,17 +177,34 @@ class Type(ABC):
         ``FileNotFoundError`` once its own file is gone."""
         return own_file(path)
 
-    def closure(self, path: str, **roots: Any) -> Any | None:
-        """The files a remote would take of the document at ``path`` (``cad._share.sharing.Sources``): the file and
-        every file its viewing reads, wherever code gathers them; None where none does yet. What it is not is
-        whether a backend keeps the type: that is declared once, in a table of its own, never read from this
-        answer. Not called yet: ``sharing.file_sources`` gathers them."""
-        return None
+    def closure(self, path: str, **roots: Any) -> Any:
+        """The files a remote would take of the document at ``path`` (``cad._share.sharing.Sources``): the file, and
+        every file its viewing reads, each an asset of the type (``asset``) at its path under the files' root
+        (``roots``: ``home``, ``projects``, what bounds that root). The file alone unless a type says more. It says
+        what a share of the document would hold, of every type: whether a backend keeps the type is the registry's
+        to say (``cad.registry.keeps``), never read from this answer."""
+        from cad._share import sharing
+
+        return sharing.own_sources(path, self.entry.id)
+
+    def assets(self) -> frozenset[str]:
+        """What a share of a document of the type holds among its files, and nothing else: the file itself and the
+        assets its own viewing reads, each by its suffix, or by its whole name where it has none. Never code. Its
+        own file's suffixes unless a type says more."""
+        return frozenset(self.entry.extensions)
 
     def asset(self, name: str) -> bool:
-        """Whether a remote takes a file named ``name`` as one of the document's. Not called yet:
-        ``sharing.asset`` judges it."""
-        return False
+        """Whether a share of a document of the type holds the file at ``name`` (its path in the share, ``/``
+        separated) among its files: its suffix, or its whole name, is one of ``assets``, in any case, and no segment
+        of its path is hidden (begins with a ``.``: an agent's, an editor's or a shell's settings, a ``.envrc``) or
+        names a stream (a ``:``). Nothing else is, code above all. It judges names, never contents: a file of a
+        listed suffix goes whatever its bytes are, and is written as that kind's file, which nothing runs."""
+        parts = name.replace("\\", "/").split("/")
+        if any(not part or part.startswith(".") or ":" in part for part in parts):
+            return False
+        last = parts[-1].lower()
+        allowed = self.assets()
+        return last in allowed or posixpath.splitext(last)[1] in allowed
 
     def parameters(self, source: Source, live: dict[str, Any] | None) -> list[dict[str, Any]] | None:
         """The parameters a page shows of the document, as rows; None for a type with none. Not called yet: the
@@ -256,10 +284,13 @@ class Type(ABC):
         it."""
         raise NotImplementedError(f"{self.entry.id} has no parser of {name!r} of its own yet")
 
-    def remote_options(self, verb: str) -> frozenset[str] | None:
-        """The options of ``verb`` a run on a remote takes of the type; None for every one its command has. Not
-        called yet: the tools' catalogue and ``cad._cli.remote`` list them."""
-        return None
+    def local_options(self, verb: str) -> Mapping[str, str]:
+        """Of the options ``cad <verb>`` takes of a document of the type, the ones no run on a remote takes,
+        whichever backend keeps the type: each names something of this computer's (a file, a folder), or a check
+        only a run here makes; with what it is, in a refusal's words. None unless a type says some: every other
+        option is a remote's argument of its name where the remote keeps the type, and this computer's alone where
+        it keeps none of the types that take it (``cad._documents.local_options``, which reads both)."""
+        return {}
 
     # --- this computer's apps ---------------------------------------------------------------------------------
 

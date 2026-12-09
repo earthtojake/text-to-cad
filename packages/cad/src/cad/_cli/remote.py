@@ -58,6 +58,8 @@ from pathlib import Path
 from typing import Any
 
 from cad._cli.errors import REASONS, Failure
+from cad._documents import Table, local_options
+from cad.registry import DOCUMENT_TYPES, KEPT
 
 __all__ = ["Remote", "build", "here", "job_link", "names", "verb", "write"]
 
@@ -67,23 +69,18 @@ VERBS = ("inspect", "snapshot", "export", "dfm")
 _HERE = {"snapshot": ("--out",), "export": ("--as",)}
 # The options the remote takes none of, since only a computer's own run does, and why. With ``_HERE``, these are the
 # ones the tools' catalogue offers locally alone; every other option is the remote's argument of its name.
-# A GSL model's own options are none of the remote's: the account keeps no GSL model (``sharing.KINDS``).
-_GSL = {"--define": "a GSL model's values, and a GSL model stays on this computer",
-        "--depth": "a GSL model's mesh, and a GSL model stays on this computer"}
-_LOCAL = {"inspect": {"--packages": "folders of this computer's", "--urdf": "a file of this computer's",
-                      "--strict": "a robot description's and a drawing's own check",
-                      "--mesh": "a GSL model's STL of this computer's", **_GSL},
-          "snapshot": dict(_GSL),
-          "export": {"--strict": "a GSL model's own check, and a GSL model stays on this computer",
-                     "--verbose": "a GSL model's own check, and a GSL model stays on this computer", **_GSL},
-          "dfm": {"--printer": "a printer's settings file of this computer's"}}
+# Read from the document types (``cad._documents.local_options``): an option a type says names something of this
+# computer's, or a check only a run here makes; and an option that only types the remote keeps none of take
+# (``cad.registry.KEPT``: a GSL model's own are none of the remote's). Made when a verb's row is first read.
+_LOCAL = Table(VERBS, lambda verb: local_options(verb, "hosted"))
 # The options of a snapshot whose value is JSON or a file of it, read here: a path is this computer's.
 _JSON_FILES = ("job", "annotation", "measurements")
 # A build's request's field for the document it makes, as the remote's words name it: the command's ``--out``.
 _OUT_FIELD = '"out"'
 _OUT_NAMED = re.compile(r'"out": "([^"]+)"')
-#: The formats an export writes on the remote, by the suffix of the file that takes it.
-FORMATS = {".step": "step", ".stp": "step", ".glb": "glb", ".stl": "stl", ".3mf": "3mf", ".dxf": "dxf", ".xbf": "xbf"}
+#: The formats an export writes on the remote, by the suffix of the file that takes it: the document types the
+#: remote keeps (``cad.registry.KEPT``), each by the kind the API names it by.
+FORMATS = {suffix: DOCUMENT_TYPES[kept].wire for kept in KEPT["hosted"] for suffix in DOCUMENT_TYPES[kept].extensions}
 
 
 class Remote(Failure):

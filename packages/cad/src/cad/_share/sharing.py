@@ -5,19 +5,22 @@ written into a folder (``cad clone``, ``cad._cli.clone``; the engine's **Sharing
 ``.xbf``.
 
 What is here is the command's half of the remote's routes for a document, the API a computer's viewer serves too
-(``/api/...``), the standard library alone (and the account's client, ``cad._account.client``, which is too):
+(``/api/...``), the standard library alone (and the account's client, ``cad._account.client``, which is too). What
+differs by a document's type it asks the type (``cad._documents``): the files a share of it holds
+(``Type.closure``, ``Type.assets``) and whether it has a source (``Type.sourced``, ``Type.source``); which types the
+remote keeps is the registry's table (``cad.registry.KEPT``):
 
 - **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone among them --; a robot
   description's mesh files (``file_sources``) and a KiCad board's or schematic's project
   (``kicad_sources``): its project file, its project's own libraries, a board's 3D model files and rules, a
   schematic's sheets, each at their paths under the files' root (``root_of``: its project, never the home folder; a file
-  outside it is left out, and said). Only assets among them: a file of no kind ``ASSETS`` lists for the document's
-  kind is left out, and said, and ``push`` refuses a file that would hold one (``asset``). Never an installed library
-  (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
-  segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
-  once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
-  (``File.read``). The remote keeps the six documents' kinds (``KINDS``); a robot description, a KiCad
-  file and a GSL model stay on this computer;
+  outside it is left out, and said). Only assets among them: a file of no kind the document's type lists
+  (``Type.assets``) is left out, and said, and ``push`` refuses a file that would hold one (``asset``). Never an
+  installed library (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file
+  it would read, every segment of its path resolved (``_judged``): through a link only to a file inside the root that
+  is an asset too, read once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or
+  not at all (``File.read``). The remote keeps the six documents' kinds (``KINDS``, the registry's row); a robot description,
+  a KiCad file and a GSL model stay on this computer;
 - **its source** (``source_files``): of a model's ``.xbf``, exactly what made it -- each file its build record names
   (its script, its modules, the files its build read, its dependency files) inside the model's project
   (``source_root``: found from the ``.xbf`` and its script alone; never the home folder, a disk's root or a mount
@@ -79,7 +82,6 @@ import hashlib
 import itertools
 import json
 import os
-import posixpath
 import re
 import secrets
 import shutil
@@ -91,6 +93,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
+
+from cad.registry import DOCUMENT_TYPES, KEPT
 
 SECTION = "share"
 # Why a file of a document was left out of its files (``Sources.left_out``), in a line's words: what ``cad push``
@@ -148,28 +152,11 @@ _UNPRINTABLE = ((0x00, 0x1F), (0x7F, 0xA0), (0xAD, 0xAD), (0x34F, 0x34F), (0x61C
                 (0x205F, 0x206F), (0x3000, 0x3000), (0x3164, 0x3164), (0xD800, 0xDFFF), (0xFE00, 0xFE0F),
                 (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB), (0xFFFE, 0xFFFF), (0x1BCA0, 0x1BCA3),
                 (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
-# A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
-_MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
-# What a share of each kind of document holds among its files, and nothing else (law 15): the file itself and the
-# assets its own viewing reads -- a robot's meshes, an SRDF's URDF, a KiCad project's design files (its project file,
-# rules, library tables, footprints, symbols, 3D models, sheets) -- each by its suffix, or by its whole name where KiCad
-# gives it none. Never code: a file of any other kind is left out of a share, and said, whatever names it (a model's
-# build closure, a project's folder, a reference in a file), and ``send`` refuses a share that would hold one.
-ASSETS: dict[str, frozenset[str]] = {
-    "xbf": frozenset({".xbf"}), "step": frozenset({".step", ".stp"}), "stl": frozenset({".stl"}),
-    "glb": frozenset({".glb"}), "threemf": frozenset({".3mf"}), "dxf": frozenset({".dxf"}),
-    "urdf": frozenset({".urdf", *_MESHES}), "srdf": frozenset({".srdf", ".urdf", *_MESHES}),
-    "kicad_pcb": frozenset({".kicad_pcb", ".kicad_pro", ".kicad_dru", "fp-lib-table", "sym-lib-table", ".kicad_mod",
-                            ".kicad_sym", ".lib", ".dcm", ".step", ".stp", ".wrl", ".wrz", ".igs", ".iges"}),
-    "kicad_sch": frozenset({".kicad_sch", ".kicad_pro", "sym-lib-table", ".kicad_sym", ".lib", ".dcm"}),
-    # A GSL model's: the model, its packages' models, and the assets it imports (a mesh, a STEP body, a solved warp).
-    # None leaves this computer yet: the remote keeps no GSL model (``KINDS``).
-    "gsl": frozenset({".gsl", ".stl", ".step", ".stp", ".hodge", ".json"}),
-}
-# Each kind in a line's words: what a share of it is of.
-KIND_WORDS = {"xbf": "a model", "step": "a STEP", "stl": "an STL", "glb": "a GLB", "threemf": "a 3MF", "dxf": "a DXF",
-              "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic",
-              "gsl": "a GSL model"}
+# What a share of each kind of document holds among its files, and nothing else (law 15), is its type's to say
+# (``cad._documents``: ``Type.assets``): the file itself and the assets its own viewing reads -- a robot's meshes, an
+# SRDF's URDF, a KiCad project's design files -- each by its suffix, or by its whole name where KiCad gives it none.
+# Never code: a file of any other kind is left out of a share, and said, whatever names it (a model's build closure,
+# a project's folder, a reference in a file), and ``send`` refuses a share that would hold one (``asset``).
 # How many files are uploaded at a time, and how many a clone reads at a time.
 UPLOADS = 4
 # The most files a document holds, its source with them, and how many one ``POST /api/uploads`` asks after (the
@@ -211,11 +198,11 @@ TIMEOUT_SECONDS = 120.0
 # The most of a refusal read: every one of the API's is a small JSON object, the longest a 409's missing bytes.
 ANSWER_BYTES = 1024 * 1024
 
-# The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: a robot
-# description, a KiCad file and a GSL model stay on this computer (a GSL model's field and mesh are made by omega-core,
-# which the remote does not run: ``docs/design/hosted.md``, Not built yet).
-KINDS = {"xbf": (".xbf",), "step": (".step", ".stp"), "stl": (".stl",), "threemf": (".3mf",), "glb": (".glb",),
-         "dxf": (".dxf",)}
+# The kinds of document the remote keeps, by their types' ids, each with the suffixes of its files there: the
+# registry's row for the hosted service (``cad.registry.KEPT``), read. A robot description, a KiCad file and a GSL
+# model stay on this computer (a GSL model's field and mesh are made by omega-core, which the remote does not run:
+# ``docs/design/hosted.md``, Not built yet).
+KINDS = {kept: DOCUMENT_TYPES[kept].extensions for kept in KEPT["hosted"]}
 _HEX = re.compile(r"[0-9a-f]{64}")
 
 
@@ -262,7 +249,7 @@ class Foreign(Damaged):
         if entry is not None and kind is not None and why:
             words = f"it holds {entry}, {why}"
         elif entry is not None and kind is not None:
-            words = f"it holds {entry}, which is no file of {KIND_WORDS.get(kind, 'a document')}"
+            words = f"it holds {entry}, which is no file of {noun(kind)}"
         else:
             named = ", ".join(list(paths)[:5]) + (", ..." if len(paths) > 5 else "")
             words = f"its document ({named or 'none named'}) is of no kind this release of cad clones"
@@ -427,18 +414,37 @@ class Sources:
         return sum(file.size for file in self.files)
 
 
+def _type(kind: object) -> Any | None:
+    """The implementation of the document type ``kind`` names (``cad._documents.of``), or None for what names none."""
+    from cad._documents import of
+
+    try:
+        return of(kind)  # type: ignore[arg-type]
+    except ValueError:
+        return None
+
+
+def noun(kind: object) -> str:
+    """A document of ``kind`` (its type's id) in a line's words, as its type's entry says it (``a KiCad board``);
+    ``a document`` for what names no type."""
+    found = _type(kind)
+    return found.entry.noun if found is not None else "a document"
+
+
+def sourced(kind: object) -> bool:
+    """Whether a document of ``kind`` (its type's id) has a source (``Type.sourced``): a model alone names what made
+    it."""
+    found = _type(kind)
+    return found is not None and found.sourced()
+
+
 def asset(kind: str, path: str) -> bool:
     """Whether a share of a document of ``kind`` (its type's id) holds the file at ``path`` (its path in the share,
-    ``/`` separated) among its files: its suffix, or its whole name, is one ``ASSETS`` lists for that kind, in any
-    case, and no segment of its path is hidden (begins with a ``.``: an agent's, an editor's or a shell's settings, a
-    ``.envrc``) or names a stream (a ``:``). Nothing else is, code above all. It judges names, never contents: a file of
-    a listed suffix goes whatever its bytes are, and is written as that kind's file, which nothing runs."""
-    parts = path.replace("\\", "/").split("/")
-    if any(not part or part.startswith(".") or ":" in part for part in parts):
-        return False
-    name = parts[-1].lower()
-    allowed = ASSETS.get(kind, frozenset())
-    return name in allowed or posixpath.splitext(name)[1] in allowed
+    ``/`` separated) among its files, as its type judges it (``Type.asset``): its suffix, or its whole name, is one
+    the type lists, in any case, and no segment of its path is hidden or names a stream. Nothing else is, code
+    above all, and nothing of what names no type."""
+    found = _type(kind)
+    return found is not None and found.asset(path)
 
 
 def _executed(path: str) -> bool:
@@ -955,19 +961,32 @@ def _gathered(real: str, kind: str, candidates: list[str], root: str) -> Sources
 
 
 def file_sources(path: str, kind: str, *, home: str | None = None, projects: list[str] | None = None) -> Sources:
-    """A share's files of the file at ``path`` (``kind``: its type's id): the file itself, at its own name -- a
-    model's ``.xbf`` alone, whatever its build closure names --, its path under the file's folder; a robot
-    description's, at their paths under its project (``root_of``, as a KiCad project's: the nearest folder over the
-    description that is a project the viewer has, ``projects``, or a checkout's root, else the deepest that holds
-    them, never the home folder or one over it, nor a disk's root): the description, an SRDF's URDF beside it, and
-    their mesh files (``_described``), a ROS package's laid out as it is (``urdf/``, ``meshes/``). One outside the
-    root is left out, as is one gone from the disk, or of a kind no share of it holds, each said (``left_out``). A
-    KiCad board's or schematic's are its project's (``kicad_sources``)."""
-    if kind in _LIBRARY_TABLES:
-        return kicad_sources(path, kind, home=home, projects=projects)
+    """A share's files of the file at ``path`` (``kind``: its type's id), as its type gathers them
+    (``Type.closure``): the file itself, at its own name (``own_sources``); a robot description's
+    (``robot_sources``); a KiCad board's or schematic's project's (``kicad_sources``). ``Unsharable`` for a kind that
+    names no type."""
+    found = _type(kind)
+    if found is None:
+        raise Unsharable(f"{os.path.basename(path)} is a file of no document type")
+    return found.closure(path, home=home, projects=projects)
+
+
+def own_sources(path: str, kind: str) -> Sources:
+    """A share's files of a document that is its own file alone (``kind``: its type's id): the file at ``path``, at
+    its own name -- a model's ``.xbf`` alone, whatever its build closure names --, its path under the file's
+    folder."""
     real = os.path.realpath(path)
-    if kind not in ("urdf", "srdf"):
-        return _gathered(real, kind, [real], os.path.dirname(real))
+    return _gathered(real, kind, [real], os.path.dirname(real))
+
+
+def robot_sources(path: str, kind: str, *, home: str | None = None, projects: list[str] | None = None) -> Sources:
+    """A share's files of the robot description at ``path`` (``kind``: ``urdf`` or ``srdf``), at their paths under its
+    project (``root_of``, as a KiCad project's: the nearest folder over the description that is a project the viewer
+    has, ``projects``, or a checkout's root, else the deepest that holds them, never the home folder or one over it,
+    nor a disk's root): the description, an SRDF's URDF beside it, and their mesh files (``_described``), a ROS
+    package's laid out as it is (``urdf/``, ``meshes/``). One outside the root is left out, as is one gone from the
+    disk, or of a kind no share of it holds, each said (``left_out``)."""
+    real = os.path.realpath(path)
     paired = paired_urdf(real) if kind == "srdf" else None
     described = [os.path.abspath(more) for more in _described(real, kind, paired)]
     core = [real, *described[:1]] if paired is not None else [real]
@@ -1071,11 +1090,20 @@ def source_files(sources: Sources, *, home: str | None = None,
     STEP, a mesh, a DXF a model declared names no model), and an ``.xbf`` with no build record of a script (a shape
     handed over, a file another program wrote). A source with no file and a reason (``withheld``) where the record is
     of an earlier release, which holds no bytes to check a file by, where its script lies outside any folder a source
-    is judged in, or where a file of git's that decides what the project skips cannot be read: none of it goes then."""
+    is judged in, or where a file of git's that decides what the project skips cannot be read: none of it goes then.
+    The type's to gather (``Type.source``): a model's is ``model_source``."""
+    found = _type(sources.kind)
+    return (sources, None) if found is None else found.source(sources, home=home, projects=projects)
+
+
+def model_source(sources: Sources, *, home: str | None = None,
+                 projects: list[str] | None = None) -> tuple[Sources, Sources | None]:
+    """The source of the model whose files are ``sources``, its ``.xbf`` (``sources.file``), and those files again
+    under the source's root: what ``source_files`` says of a model."""
     from cad._engine import previous
     from cad._share.ignored import Rules, Unreadable
 
-    if sources.kind != "xbf" or not sources.file:
+    if not sources.file:
         return sources, None
     xbf = sources.file
     record = _build_record(xbf)
@@ -1090,7 +1118,7 @@ def source_files(sources: Sources, *, home: str | None = None,
     if root is None or recipe is None:
         return sources, Sources(kind="source", withheld="its build record names no script")
     script = os.path.normpath(recipe["script"]) if recipe["script"] is not None else None
-    files = _gathered(xbf, "xbf", [xbf], root)
+    files = _gathered(xbf, sources.kind, [xbf], root)
     try:
         rules = Rules(root)
     except Unreadable as error:
@@ -1387,7 +1415,7 @@ def forbidden(sources: Sources, source: Sources | None = None) -> str | None:
     whose name no source takes (``source_name``), and a path of both."""
     held = source.files if source is not None else ()
     paths = {file.path for file in sources.files}
-    if held and sources.kind != "xbf":  # only a model has a source: no other document names what made it
+    if held and not sourced(sources.kind):  # only a model has a source: no other document names what made it
         return held[0].path
     return next((file.path for file in sources.files if not asset(sources.kind, file.path)),
                 next((file.path for file in held if not source_name(file.path) or file.path in paths), None))
@@ -1600,11 +1628,12 @@ def entries(read: Any) -> tuple[str, str, list[Entry]]:
 
     document = found[0].path
     kind = getattr(type_of(document), "id", None)
-    if kind not in ASSETS:
+    if kind is None:
         raise Foreign(None, None, [document])
     # Only a model has a source: no other document names what made it.
     stranger = next((entry.path for entry in found
-                     if not (kind == "xbf" and source_name(entry.path) if entry.source else asset(kind, entry.path))),
+                     if not (sourced(kind) and source_name(entry.path) if entry.source
+                             else asset(kind, entry.path))),
                     None)
     if stranger is not None:
         raise Foreign(stranger, kind)
@@ -1809,7 +1838,7 @@ def checked_source(folder: Path | str, document: str, kind: str, source: list[st
     record of a script."""
     from cad._engine import previous
 
-    named = recorded_source(folder, document) if kind == "xbf" else None
+    named = recorded_source(folder, document) if sourced(kind) else None
     held = set(source)
     for path in source:
         if named is None or path not in named["files"]:

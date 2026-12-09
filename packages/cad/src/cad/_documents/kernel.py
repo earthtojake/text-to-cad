@@ -1,12 +1,14 @@
-"""``Kernel``: the documents the CAD kernel reads, a model's ``.xbf`` and a STEP."""
+"""``Kernel``: the documents the CAD kernel reads, a STEP and a model's ``.xbf`` (``Model``)."""
 
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
+from typing import Any
 
-from .engine import EngineFile
+from .engine import PRINTER, EngineFile
 
-__all__ = ["Kernel"]
+__all__ = ["Kernel", "Model"]
 
 
 class Kernel(EngineFile):
@@ -28,3 +30,22 @@ class Kernel(EngineFile):
 
     def own(self, format: str) -> bool:  # noqa: A002 - the route's word
         return format == self.entry.id
+
+    def local_options(self, verb: str) -> Mapping[str, str]:
+        return PRINTER if verb == "dfm" else {}
+
+
+class Model(Kernel):
+    """A model's ``.xbf``: the document a build of a script writes, which holds the record of what made it, and so
+    the one type with a source."""
+
+    def sourced(self) -> bool:
+        return True
+
+    def source(self, closure: Any, **roots: Any) -> tuple[Any, Any | None]:
+        """Exactly what made the model, as the build record its ``.xbf`` holds names it
+        (``cad._share.sharing.model_source``): its script, its modules, the files its build read, inside its
+        project; None for an ``.xbf`` no script built."""
+        from cad._share import sharing
+
+        return sharing.model_source(closure, **roots)
