@@ -20,7 +20,7 @@ from cad.registry import DOCUMENT_TYPES, INTEGRATIONS
 
 # ``import cad``.
 ROOT = ("__version__", "CadDeprecationWarning", "save", "export",
-        "xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch")
+        "xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch", "gsl")
 
 # Each document type: whether it is a decorator (a type a model makes; an authored file's has none), and the names
 # it has beside it.
@@ -35,6 +35,7 @@ TYPES = {
     "srdf": (False, ()),
     "kicad_pcb": (False, ("edit",)),
     "kicad_sch": (False, ("edit",)),
+    "gsl": (False, ()),
 }
 
 # Each integration's namespace (``cad.registry.INTEGRATIONS``) and the library's two other public modules: the names
@@ -52,6 +53,7 @@ MODULES = {
     "cad.netgen": (),
     "cad.calculix": (),
     "cad.blender": ("load", "Model", "Clip"),
+    "cad.omega": (),
     "cad.eng_drawing": ("eng_drawing", "Sheet", "View", "SHEET_SIZES"),
     "cad.results": (),
 }
@@ -77,8 +79,8 @@ OPERATIONS = {"inspect", "snapshot", "dfm", "fea", "check", "validate", "interfe
 
 
 class LibrarySurface(unittest.TestCase):
-    def test_the_root_is_its_fourteen_names(self) -> None:
-        self.assertEqual(14, len(ROOT))
+    def test_the_root_is_its_fifteen_names(self) -> None:
+        self.assertEqual(15, len(ROOT))
         self.assertEqual(sorted(ROOT), sorted(cad.__all__))
         self.assertEqual(sorted(TYPES), sorted(DOCUMENT_TYPES))
         for name in ROOT:

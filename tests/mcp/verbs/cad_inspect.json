@@ -55,7 +55,7 @@
    "isError": true,
    "structuredContent": {
     "ok": false,
-    "error": "{work}/cube.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, dxf, urdf and srdf files",
+    "error": "{work}/cube.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, dxf, urdf, srdf and gsl files",
     "reason": "wrong_type"
    }
   }
