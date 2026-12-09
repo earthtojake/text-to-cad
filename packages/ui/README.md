@@ -18,7 +18,7 @@ that chrome changes them first. The CAD app's surrounding host controls
 remain its own.
 
 **The viewer is read-only.** It writes no document's content and no file of one (an export is a download of a new
-file, and nothing in the viewer deletes a file). Changing a design belongs to the agent and the code, and every
+file). The one thing it takes away is a document a person deletes from the home, asked first. Changing a design belongs to the agent and the code, and every
 viewer tool (Select, Measure, Draw, Quick Edit, the filters and displays, a pose of the Joints, the Params tab) exists
 to show the person the design and to give the agent feedback. A model's **Params** tab
 ([Parameters](docs/viewer-ux.md#parameters)) draws the model at other values of the named numbers its script declares

@@ -186,8 +186,10 @@ file is the document until a run builds it again.
 `DELETE /api/documents/<id>` (`home.delete`) removes the file from the disk and forgets what cad keeps of it, as
 below, after which its id names nothing. It deletes only a file the home lists (one the library knows, or one a
 project's folder holds), only the document's own file, never another file its read lists and never a folder; a
-project is never deleted (removing one un-lists it). No command and no page asks it yet: `cad delete PATH` forgets,
-as below.
+project is never deleted (removing one un-lists it). The home's Delete asks it, a document's last item on every
+service, once its dialog is answered: the dialog names the file by where it really is (the read's `local.path`: a file
+reached through a linked folder is removed where it is), and says of a model that its file is the model alone, which
+a script that built it makes again.
 
 **Forgetting.** Forgetting deletes no document. The library keeps an entry for every file it knows, and Recents lists 200 of them at
 most (starred first, then the latest); the entry of a file that is gone is listed `gone` until a write of the library finds it gone, and then

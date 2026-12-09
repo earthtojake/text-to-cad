@@ -206,7 +206,7 @@ list CAD twice in the Code tab.
 - **A launch is enough to start.** It carries its `protocol` and the server's `version`; in a tool's result's
   UI-only metadata, beside the capability, it carries the viewer service's description as it answers this session
   (`_meta["dev.texttocad/server"]`, what `GET /api/server` answers: what the viewer service does for the page as data, its
-  `capabilities`, its platform, its folders, its update and its notices), a document's the document's read
+  `features`, its platform, its folders, its update and its notices), a document's the document's read
   (`_meta["dev.texttocad/document"]`, what `GET /api/documents/<id>` answers, kept for the view's first open of that
   document: `host/launched.ts`, one read, the next launch's in its place, dropped by an open of another document and
   taken only within a read's timeout), so the page's first request is for its bytes and its step is the document's

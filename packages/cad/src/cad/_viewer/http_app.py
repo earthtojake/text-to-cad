@@ -700,18 +700,9 @@ class CadApp:
     def server_read(self) -> dict:
         """``GET /api/server``: who this viewer service is and what it does here for whoever asks, as the API
         answers it (``Service.server``) over this computer's backend: the facts its event socket says
-        (``engine_facts``), the system its file manager is (``platform``: darwin, win32 or linux) and its
-        ``capabilities``."""
+        (``engine_facts``), the system its file manager is (``platform``: darwin, win32 or linux) and the
+        ``features`` it has."""
         return self.service.server()
-
-    def capabilities(self) -> dict:
-        """What this viewer service does for the caller asking, as data (``Service.capabilities``): a chooser for the
-        home's Import (``pick``), one that takes a file or a folder at once (``pickAny``, a Mac's), a file manager
-        Reveal opens (``reveal``), the page's link (``link``: ``GET /api/local/link``) and usage counted (``activity``:
-        ``POST /api/local/activity``); and what a computer's service is, against a hosted one
-        (``docs/wire-format.md``): its documents are no signed-in account's (``account`` false), it keeps projects
-        (``projects``) and opens a document's files in this computer's apps (``openIn``: ``/api/local/open-in``)."""
-        return self.service.capabilities()
 
     def settings(self, share=None) -> dict:
         """``GET /api/settings``: the person's settings every CAD view reads -- the language they
@@ -1064,7 +1055,7 @@ class CadApp:
         try:
             reveal_path(payload["path"])
         except (CannotReveal, subprocess.SubprocessError):
-            # Not the file's fault: there is nothing here to show it in (``capabilities.reveal`` in /api/server says so),
+            # Not the file's fault: there is nothing here to show it in (``features.computer.reveal`` in /api/server says so),
             # or the one there is would not open (its helper failed or hung).
             raise ApiError(501, "No file manager can be opened on this computer.",
                            "copy the file's path and open its folder another way") from None
@@ -1238,7 +1229,7 @@ class CadApp:
         folder, either = payload.get("folder", False), payload.get("any", False)
         if either and not takes_either():
             raise ApiError(400, "This computer's chooser takes a file or a folder, not either in one.",
-                           "ask for a file ({}) or a folder ({\"folder\": true}); `capabilities.pickAny` in /api/server says which it has")
+                           "ask for a file ({}) or a folder ({\"folder\": true}); `features.computer.pickAny` in /api/server says which it has")
         # A file's chooser starts where the desktop last left it: ``start`` is the folder chooser's alone.
         start = absolute_path(payload["start"]) if folder and payload.get("start") is not None else None
         if start is not None and not os.path.isdir(start):

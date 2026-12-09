@@ -166,7 +166,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
     given: initial.home ? [initial.home] : [] }), [tunnel, sync]);
   // The page's crashes go to the engine through this, the page's one workspace; and the document's appearance is the
   // app's from now on (`host/theme.ts`).
-  useEffect(() => sendCrashesTo(crash => workspace.activity({ crash })), [workspace]);
+  useEffect(() => sendCrashesTo(crash => workspace.usage?.activity({ crash })), [workspace]);
   useEffect(() => { stopFollowingHostTheme(); }, []);
 
   useEffect(() => {

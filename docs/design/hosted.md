@@ -106,7 +106,7 @@ rest for the next read. No route holds a request open on work. Routes:
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `capabilities`, exactly the local service's keys ([wire-format.md](wire-format.md)): `account` true (its documents are a signed-in account's), every other false (`pick`, `pickAny`, `reveal`, `link`, `activity`; `projects`, the home has none; `openIn`, it opens nothing in an app of the asker's): none names the event socket, which a page finds as it finds the local one |
+| `GET /api/server` | the local facts' shape: `instance` (the deployment's: the package's digest, the same in every function instance, so a page reloads after a deploy and not on another instance), `identityToken`, `release` (cad's), `update` null, `notices` `[]`, `platform` null (the system it runs on is no computer of the asker's; `@cad/core`'s type allows it, and a page then names the keyboard's system by its own browser and offers no file manager); `features`, the features it has ([wire-format.md](wire-format.md)): `account` (its documents are a signed-in account's), saying the addresses a page reaches the account at (`home`, `manage`, `read`, `signin`, `signout`, `report`, `contact`, `guide`, `install`), and `tasks` where the stack has CAD functions; none of a computer's is named (`computer`, `openIn`, `projects`, `previews`, `fields`, `update`, `usage`), so a page shows none of them. None names the event socket, which a page finds as it finds the local one |
 | `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`), `shared` and, for one taken down, `takenDown` (`{"reason", "at"}`); a search matches the name, the link and the location; `projects` none; a project's place 404 |
 | `POST /api/home` | a change to what the home shows, the local wire (**The account's documents**) |
 | `GET`, `PUT /api/settings` | the account's settings, the local wire (**The account's documents**) |
@@ -127,7 +127,7 @@ rest for the next read. No route holds a request open on work. Routes:
 
 A route of what a deployment has none of (`/api/projects`, `/api/local/...`, a GSL model's field, and `/api/tasks`
 where the stack has no CAD functions) is refused as the API refuses any route of a feature its backend lacks: 501,
-`code` `absent`, naming `GET /api/server`'s capabilities; `/api/look/environment` is the package's own image,
+`code` `absent`, naming `GET /api/server`'s features; `/api/look/environment` is the package's own image,
 anyone's to read; another path is the API's 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the pages
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for

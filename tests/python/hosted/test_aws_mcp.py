@@ -294,7 +294,7 @@ class ViewsTest(unittest.TestCase):
         self.assertEqual(launch, {"protocol": mcp.PROTOCOL, "page": "viewer", "model": self.made["id"],
                                   "surface": "agent", "browser": self.made["link"], "version": "0.0.0-test"})
         self.assertEqual(result["_meta"]["dev.texttocad/document"]["id"], self.made["id"])
-        self.assertEqual(result["_meta"]["dev.texttocad/server"]["capabilities"]["pick"], False)
+        self.assertNotIn("computer", result["_meta"]["dev.texttocad/server"]["features"])
         self.assertIn(self.made["link"], result["content"][1]["text"])  # no view yet: the link too
         self.alice.sync(app)
         again, same = self.alice.opened(self.made["link"])

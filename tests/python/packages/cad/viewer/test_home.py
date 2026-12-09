@@ -218,18 +218,18 @@ class OneReadPerPlace(HomeTestCase):
 
 
 class TheServer(HomeTestCase):
-    def test_it_says_who_it_is_and_what_it_does_for_who_asks_as_data(self) -> None:
+    def test_it_says_who_it_is_and_the_features_it_has_for_who_asks_as_data(self) -> None:
         status, server = self.fixture.request("GET", "/api/server")
         self.assertEqual((status, list(server)), (200, ["instance", "identityToken", "release", "update", "notices",
-                                                        "platform", "capabilities"]))
-        capabilities = server["capabilities"]
-        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity", "account", "projects",
-                                              "openIn"])
-        self.assertTrue(all(type(value) is bool for value in capabilities.values()))
-        # What a computer's service is, said and pinned: a page never depends on a key left unsaid.
-        self.assertEqual((capabilities["account"], capabilities["projects"], capabilities["openIn"]), (False, True, True))
-        self.assertEqual((capabilities["link"], capabilities["activity"]), (False, False),
-                         "this engine's application gives no link and counts no use")
+                                                        "platform", "features"]))
+        features = server["features"]
+        # What a computer's service has, each said by its being named: no account's documents, no tasks, and here
+        # no previews (no viewer service's engine) and no use counted (no recorder).
+        self.assertEqual(list(features), ["computer", "openIn", "projects", "fields", "update"])
+        self.assertEqual(list(features["computer"]), ["pick", "pickAny", "reveal", "link"])
+        self.assertTrue(all(type(value) is bool for value in features["computer"].values()))
+        self.assertFalse(features["computer"]["link"], "this engine's application gives no link")
+        self.assertEqual([features[name] for name in ("openIn", "projects", "fields", "update")], [{}, {}, {}, {}])
         events = self.fixture.events()
         self.addCleanup(events.close)
         name, engine = events.next()

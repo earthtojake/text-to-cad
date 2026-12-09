@@ -275,15 +275,24 @@ export interface CadClientOptions {
 }
 
 /**
- * What a local engine does for who asks (`GET /api/server`'s `capabilities`), as data: a chooser for the home's Import
- * (`pick`), one chooser of a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens (`reveal`), the page's
- * link (`link`), usage counted (`activity`); whether its documents are a signed-in account's (`account`: a hosted
- * service's), whether it keeps projects, folders opened as one (`projects`), and whether it opens a document's files in
- * the computer's apps (`openIn`).
+ * The features a service has for who asks (`GET /api/server`'s `features`), as data: each it has, with what the
+ * feature says of itself, and null for each it has none of. A computer's own actions and which of them this one has
+ * (`computer`: a chooser for the home's Import, `pick`; one chooser of a file or a folder, `pickAny`, a Mac's; a file
+ * manager Reveal opens, `reveal`; the page's link, `link`), a document's files opened in the computer's apps
+ * (`openIn`), folders opened as projects (`projects`), a model built at other values (`previews`), a model's field
+ * (`fields`), cad's update of itself (`update`), usage counted (`usage`), documents that are a signed-in account's
+ * and the addresses a page reaches the account at (`account`), CAD work run as tasks (`tasks`).
  */
-export interface WorkspaceCapabilities {
-  pick: boolean; pickAny: boolean; reveal: boolean; link: boolean; activity: boolean;
-  account: boolean; projects: boolean; openIn: boolean;
+export interface WorkspaceFeatures {
+  computer: { pick: boolean; pickAny: boolean; reveal: boolean; link: boolean } | null;
+  openIn: {} | null;
+  projects: {} | null;
+  previews: {} | null;
+  fields: {} | null;
+  update: {} | null;
+  usage: {} | null;
+  account: { home: string; manage: string; read: string; signin: string; signout: string; report: string; contact: string; guide: string; install: string } | null;
+  tasks: {} | null;
 }
 /** The engine's own facts, as its `engine` event says them: this start of it, its code's token, its release, its update and the project's notices. */
 export interface EngineFacts {
@@ -296,11 +305,11 @@ export interface EngineFacts {
 }
 /**
  * `GET /api/server`: the engine's facts, the system its file manager is (null where it has none of the viewer's, as a
- * hosted service), what it does for who asks.
+ * hosted service), the features it has for who asks.
  */
 export interface WorkspaceServer extends EngineFacts {
   platform: 'darwin' | 'win32' | 'linux' | null;
-  capabilities: WorkspaceCapabilities;
+  features: WorkspaceFeatures;
 }
 /**
  * A place of the home, as the engine names it: `recents`, `starred`, `projects` (the projects alone), `project/<id>` (a
@@ -413,13 +422,64 @@ export type WorkspaceChange =
   | { type: 'engine'; engine: EngineFacts }
   | { type: 'settings'; settings: CadSettings }
   | { type: 'connection'; connected: boolean; refused?: boolean };
+/** A computer's own actions (`Workspace.computer`), each there where this computer has it. */
+export interface WorkspaceComputer {
+  /** Import's chooser: a file, a folder (opening in `start`), or either where `pickAny`; null when the person cancels. Null where the computer has no chooser. */
+  readonly pick: {
+    (what?: 'file'): Promise<string | null>;
+    (what: 'folder', options?: { start?: string | null }): Promise<string | null>;
+    (what: 'any'): Promise<{ path: string; folder: boolean } | null>;
+  } | null;
+  /** Whether `pick('any')` is one chooser of a file or a folder (a Mac's). */
+  readonly pickAny: boolean;
+  /** Show a file or a folder, by its absolute path, in this computer's file manager. Null where it has none. */
+  readonly reveal: ((path: string) => Promise<void>) | null;
+  /** A fresh link for the page's address (`<expires>.<mac>`), and when it expires (Unix seconds). Null where the service gives none. */
+  readonly link: (() => Promise<{ link: string; expires: number }>) | null;
+  /** The file a document is on this computer, where it really is (its read's `local.path`): what deleting the document removes. */
+  file(id: string, options?: CadRequestOptions): Promise<string>;
+}
+/** The account a browser is signed in to (`WorkspaceAccount.who`), as a navbar shows it. */
+export interface WorkspaceAccountRead {
+  name: string;
+  email: string;
+  /** Its own page's address. */
+  manage: string;
+  /** What it used against its limits, where the service says them. */
+  usage?: { id: 'time' | 'storage'; used: number; limit: number }[];
+}
+/** An account's documents (`Workspace.account`): who is signed in, the addresses of the account, a document's share. */
+export interface WorkspaceAccount {
+  /** The account's home: the page's home is there. */
+  readonly home: string;
+  /** The account's own page: its tokens, the apps connected, deleting it. */
+  readonly manage: string;
+  /** The address a person writes to (a takedown contested, abuse reported by mail). */
+  readonly contact: string;
+  /** The page on how to connect an agent. */
+  readonly install: string;
+  /** The sign-in page's address, which comes back to `next` (a path of the page's origin). */
+  signin(next: string): string;
+  /** The report form's address for the document of `id`, its page's link at `origin` filled in. */
+  report(id: string, origin?: string): string;
+  /** The account the browser is signed in to; null for one signed in to no one (a visitor of a shared document). */
+  who(options?: CadRequestOptions): Promise<WorkspaceAccountRead | null>;
+  /** Signs out; answers the address to go to next (the sign-in page). */
+  signOut(): Promise<string>;
+  /** A document shared, or its share stopped (`POST /api/documents/<id>/share`): its link and whether it is shared now. */
+  share(id: string, shared: boolean): Promise<{ link: string; shared: boolean }>;
+  /** The guide to connecting an agent, as text; null where the service keeps none. */
+  guide(options?: CadRequestOptions): Promise<string | null>;
+}
 /**
- * A local engine's workspace (`createWorkspace`): the home, a place at a time, and what a person does to it; this
- * computer's actions; the person's settings; the engine itself; and their changes, heard on the host's events port. A
- * page with no engine (files in hand) has none.
+ * A service's workspace (`createWorkspace`): the home, a place at a time, and what a person does to it; the person's
+ * settings; the service itself; a member for each feature a service may have, null where this one has none of it
+ * (`server.features`); and their changes, heard on the host's events port. Whatever differs between a page of a
+ * computer's service and a page of a hosted one is a member here that is null. A page with no engine (files in hand)
+ * has no workspace.
  */
 export interface Workspace {
-  /** `GET /api/server`, as last read (the host's boot read, or its launch's), its engine's facts kept current by `watch`; what it does here is its `capabilities`. */
+  /** `GET /api/server`, as last read (the host's boot read, or its launch's), its engine's facts kept current by `watch`; the features it has are its `features`. */
   readonly server: WorkspaceServer;
   /** A place's read; with `q`, a search of it (no revision). */
   home(place: HomePlace, options?: CadRequestOptions & { q?: string }): Promise<HomeRead>;
@@ -435,25 +495,12 @@ export interface Workspace {
    * version (`files[0].version`, the token its home row's `version` carries), never the document's.
    */
   keepPicture(id: string, png: Blob, version: string): Promise<HomeRow>;
-  readonly projects: {
-    /** A folder opened as a project: the project, and whether it was made now (false: it was one, or is inside the one answered). */
-    add(folder: string): Promise<{ project: HomeProject; made: boolean }>;
-    /** A project forgotten, nothing in its folder: the projects as they now are. */
-    remove(id: string): Promise<HomeProject[]>;
-  };
-  /** Import's chooser: a file, a folder (opening in `start`), or either where `server.capabilities.pickAny`; null when the person cancels. */
-  pick(what?: 'file'): Promise<string | null>;
-  pick(what: 'folder', options?: { start?: string | null }): Promise<string | null>;
-  pick(what: 'any'): Promise<{ path: string; folder: boolean } | null>;
-  /** Show a file or a folder, by its absolute path, in this computer's file manager. */
-  reveal(path: string): Promise<void>;
-  /** Open in: a document's files and the apps this computer has for each, and one opened in one of them (`"default"`: the system's own). */
-  readonly openIn: {
-    apps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
-    open(id: string, target: string, app: string): Promise<void>;
-  };
-  /** A fresh link for the page's address (`<expires>.<mac>`), and when it expires (Unix seconds). */
-  link(): Promise<{ link: string; expires: number }>;
+  /**
+   * A document deleted (`DELETE /api/documents/<id>`): on a computer its file removed from the disk, on an account
+   * the document with every revision and its share. A refusal is an `Error` in the service's words, with its `status`
+   * and its `code` where it says one (`not_listed`: no file the home lists; `undeletable`: the file could not be removed).
+   */
+  remove(id: string): Promise<void>;
   readonly settings: {
     read(): Promise<CadSettings>;
     write(change: CadSettingsChange): Promise<CadSettings>;
@@ -461,13 +508,32 @@ export interface Workspace {
   readonly engine: {
     /** `GET /api/server` read again. */
     read(options?: CadRequestOptions): Promise<WorkspaceServer>;
-    /** The update button: a person's update of cad; refused where cad cannot update itself. */
-    update(): Promise<EngineFacts>;
-    /** A failed update put away for every page, by its attempt's start. */
-    dismissUpdate(at: number): Promise<EngineFacts>;
   };
-  /** What the page did, counted where the engine counts usage (`capabilities.activity`). Never fails. */
-  activity(activity: CadActivity): void;
+  /** This computer's own actions; null where the service is no computer of the asker's. */
+  readonly computer: WorkspaceComputer | null;
+  /** Open in: a document's files and the apps this computer has for each, and one opened in one of them (`"default"`: the system's own). Null where the service opens none. */
+  readonly openIn: {
+    apps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
+    open(id: string, target: string, app: string): Promise<void>;
+  } | null;
+  /** Folders opened as projects; null where the service keeps none. */
+  readonly projects: {
+    /** A folder opened as a project: the project, and whether it was made now (false: it was one, or is inside the one answered). */
+    add(folder: string): Promise<{ project: HomeProject; made: boolean }>;
+    /** A project forgotten, nothing in its folder: the projects as they now are. */
+    remove(id: string): Promise<HomeProject[]>;
+  } | null;
+  /** cad's update of itself; null where the service runs none. */
+  readonly update: {
+    /** The update button: a person's update of cad; refused where cad cannot update itself. */
+    run(): Promise<EngineFacts>;
+    /** A failed update put away for every page, by its attempt's start. */
+    dismiss(at: number): Promise<EngineFacts>;
+  } | null;
+  /** What the page did, counted; null where the service counts no usage. `activity` never fails. */
+  readonly usage: { activity(activity: CadActivity): void } | null;
+  /** The account the documents are of; null where they are no signed-in account's (a computer's files). */
+  readonly account: WorkspaceAccount | null;
   /**
    * Hear what changes: each place named whose revision is another than its last read's, and the engine's facts and the
    * settings whatever is named (a watch naming no place names the cheapest, `projects`). Answers how to stop.

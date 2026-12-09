@@ -332,14 +332,15 @@ interface PlaceRow { place: HomeLocation; key: string; label: string; Icon: Comp
 export type LibraryNavigation = Pick<ViewerHost["navigation"], "hrefOf" | "openBeside">;
 /**
  * What a host adds to a document's ⋯ (`LibraryOptions.actions`): its words, and what it does. One that changes
- * something past undoing (`confirm`) asks first, in a dialog that says what goes; `destructive` is drawn as such, after
- * a separator. A failure is said in the place's line, as every action's is.
+ * something past undoing (`confirm`) asks first, in a dialog that says what goes (`detail`: what it names exactly, a
+ * file's path, on a line of its own); `destructive` is drawn as such, after a separator. A failure is said in the
+ * place's line, as every action's is.
  */
 export interface LibraryAction {
   id: string;
   label: string;
   destructive?: boolean;
-  confirm?: { title: string; description: string; action: string };
+  confirm?: { title: string; description: string; detail?: string; action: string };
   perform(): void | Promise<void>;
 }
 /**
@@ -473,6 +474,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const { t, locale } = useI18n();
   // A host's action that asks first, and the document it is of, while its dialog is up.
   const [asking, setAsking] = useState<LibraryAction | null>(null);
+  // Whether its dialog was answered by its action (else it was put away: Cancel, Escape).
+  const answered = useRef(false);
   // The place on screen: the host's (`placed`), else the home's own.
   const [ownPlace, setOwnPlace] = useState<HomeLocation>(RECENTS);
   const place = placed ?? ownPlace;
@@ -483,7 +486,6 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // What came of the last Import's Folder or Remove from CAD, in a line over the place it led to; gone with the place.
   const [note, setNote] = useState<{ text: string; at: string } | null>(null);
   const show = (next: HomeLocation) => { setOwnPlace(next); onPlaceChange?.(next); };
-  const capabilities = workspace.server.capabilities;
   // The place on screen: ONE read of it, read again when its revision moves; on a project's page, with words typed,
   // every file below the folder on screen that holds them, asked once typing rests (the last answer wins). Until the
   // first answer of a new search, the one before stays, narrowed by the words here.
@@ -502,9 +504,10 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // The projects could not be read, and none are shown: said where they would be.
   const projectsFailed = projects === null && shown.failed && (!fallback.place || fallback.failed);
   // The rows a star changed, as the engine answered them, until the place is read again.
-  const [changed, setChanged] = useState<ReadonlyMap<string, HomeRow>>(new Map());
+  const [changed, setChanged] = useState<ReadonlyMap<string, HomeRow | null>>(new Map());
   useEffect(() => { setChanged(new Map()); }, [shown.read]);
-  const patched = (rows: readonly HomeRow[]) => (changed.size ? rows.map(row => changed.get(row.id) ?? row) : rows);
+  const patched = (rows: readonly HomeRow[]) => (changed.size
+    ? rows.flatMap(row => { const now = changed.has(row.id) ? changed.get(row.id) : row; return now ? [now] : []; }) : rows);
   const pictures = useRef(new Map<string, Promise<string | null>>());
   const load = useCallback((item: HomeRow) => {
     // A picture is kept by its token: a new picture of the row is another token.
@@ -561,7 +564,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // Import, at the navbar's right end: the engine's computer's chooser of a file (shown as it is chosen) or of a folder
   // (opened as a project, whose page is shown at the folder chosen, with a line saying what came of it), where it has one.
   const imports = useMemo(() => importer(workspace, path => onOpen(path)), [workspace, onOpen]);
-  const importFile = capabilities.pick ? () => { usage.used("home_pick"); setError(""); setNote(null); void imports.file().catch(fail); } : null;
+  const importFile = imports ? () => { usage.used("home_pick"); setError(""); setNote(null); void imports.file().catch(fail); } : null;
   // A folder chosen, opened as a project: that project's page, at the folder chosen where it is inside the project.
   const arrive = ({ project, made, folder }: ImportedProject) => {
     const inside = below(folder, project.root);
@@ -572,19 +575,21 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
         : t("home.projectInside", { name: folder.split("/").filter(Boolean).pop() ?? folder, project: project.name }) });
     show(next);
   };
-  const importFolder = capabilities.pick ? () => {
+  const chooseFolder = imports?.folder ?? null;
+  const importFolder = chooseFolder ? () => {
     usage.used("home_import_folder");
     setError("");
     setNote(null);
-    void imports.folder().then(imported => { if (imported) arrive(imported); }).catch(fail);
+    void chooseFolder().then(imported => { if (imported) arrive(imported); }).catch(fail);
   } : null;
   // Import with the one chooser of a file or a folder, where the engine's computer has one (a Mac's): a file is shown by
   // the host, as File's is, and a folder opened as a project, as Folder's is. Counted by what was chosen, by the names
   // File and Folder are counted by; a chooser cancelled counts nothing.
-  const importAny = capabilities.pickAny ? () => {
+  const chooseAny = imports?.any ?? null;
+  const importAny = chooseAny ? () => {
     setError("");
     setNote(null);
-    void imports.any().then(imported => {
+    void chooseAny().then(imported => {
       if (!imported) return;
       if ("file" in imported) { usage.used("home_pick"); return; }
       usage.used("home_import_folder");
@@ -693,9 +698,8 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // then Star or Unstar), there while the pointer is on the card (Figma's star): the star toggles, and a starred card
   // shows it, filled in the foreground, whatever the pointer does; its hint says what a press does. A file that is no
   // document has the menu alone, with Open in and what the host can do with a file: it has no page to open and is in
-  // no library to star it in. Nothing here deletes a file or forgets one, as nothing in Figma's or Drive's file browser
-  // forgets a file: a file goes where the person deletes it, in their file manager. Star or Unstar, from the card's
-  // star or its menu: counted alike, by the names the counts shipped with (`home_pin`, `home_unpin`).
+  // no library to star it in. Star or Unstar, from the card's star or its menu: counted alike, by the names the counts
+  // shipped with (`home_pin`, `home_unpin`). A document's last item is Delete (below).
   const star = (item: HomeRow) => { usage.used(item.starred ? "home_unpin" : "home_pin"); void change(!item.starred, item); };
   // Where they stand: over a card's picture's corner (`card`, outline buttons on the picture's light ground), over a
   // row's right end (`row`), or centred in a file's tile's end square (`tile`).
@@ -706,11 +710,40 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
     setError("");
     void Promise.resolve().then(() => action.perform()).catch(fail);
   };
+  // Delete, a document's last item on every service: the document deleted (`Workspace.remove`), asked first in a
+  // dialog that names what goes. On a computer that is the document's own file, named by where it really is
+  // (`computer.file`: a file reached through a linked folder is removed where it is), and a model's is the model
+  // alone, which its script makes again; on an account, the document with every revision and its share. A file that
+  // is gone has nothing to delete. The row leaves at once, and the place's revision moves with it; a refusal is said
+  // in the place's line, by its code where the service gives one.
+  const deleteOf = (item: HomeRow): LibraryAction => {
+    const name = labelOf(item);
+    const computer = workspace.computer;
+    const refused = (failure: unknown) => {
+      const code = (failure as { code?: unknown })?.code;
+      throw code === "not_listed" ? new Error(t("home.deleteNotListed", { name })) : code === "undeletable" ? new Error(t("home.deleteUndeletable", { name })) : failure;
+    };
+    return { id: "delete", label: t("home.delete"), destructive: true,
+      confirm: { title: t("home.deleteTitle", { name }), action: t("home.deleteAction"),
+        description: t(!computer ? "home.deleteDocumentBody" : item.kind === "xbf" ? "home.deleteModelBody" : "home.deleteFileBody") },
+      perform: () => workspace.remove(item.id).then(() => {
+        setChanged(previous => new Map(previous).set(item.id, null));
+        setNote({ at: here, text: t("home.deleted", { name }) });
+      }, refused) };
+  };
+  const askDelete = (action: LibraryAction, item: HomeRow) => {
+    usage.used("home_delete");
+    setError("");
+    setNote(null);
+    const computer = workspace.computer;
+    void (computer ? computer.file(item.id) : Promise.resolve("")).then(path => setAsking(
+      { ...action, confirm: { ...action.confirm!, ...(path ? { detail: slashed(path) } : {}) } })).catch(fail);
+  };
   const hostItems = (item: HomeRow) => {
-    const own = isDocument(item) ? options?.actions?.(item) ?? [] : [];
+    const own = isDocument(item) ? [...options?.actions?.(item) ?? [], ...(item.gone ? [] : [deleteOf(item)])] : [];
     const plain = own.filter(action => !action.destructive), destructive = own.filter(action => action.destructive);
     const entry = (action: LibraryAction) => <DropdownMenuItem key={action.id} variant={action.destructive ? "destructive" : undefined}
-      onSelect={() => runAction(action)} data-library-action={action.id}>{action.label}</DropdownMenuItem>;
+      onSelect={() => (action.id === "delete" ? askDelete(action, item) : runAction(action))} data-library-action={action.id}>{action.label}</DropdownMenuItem>;
     return own.length ? <>{plain.map(entry)}{destructive.length ? <><DropdownMenuSeparator />{destructive.map(entry)}</> : null}</> : null;
   };
   const actions = (item: HomeRow, at: keyof typeof ACTIONS_AT) => {
@@ -737,7 +770,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const removeProject = (project: HomeProject) => {
     usage.used("home_project_remove");
     setError("");
-    void workspace.projects.remove(project.id).then(next => {
+    void workspace.projects?.remove(project.id).then(next => {
       setProjects(next);
       setNote({ at: placeKey(RECENTS), text: t("home.projectRemoved", { name: project.name }) });
       show(RECENTS);
@@ -898,7 +931,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const fixed = (view: "recents" | "pinned", Icon: PlaceRow["Icon"]): PlaceRow => ({ place: { view }, key: view, label: t(PLACE_NAMES[view]), Icon });
   const places = {
     lead: [fixed("recents", Clock), fixed("pinned", Star)],
-    projects: !workspace.server.capabilities.projects ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
+    projects: !workspace.projects ? null : (projects ?? []).map((project): PlaceRow => ({ place: { view: "project", project: project.id },
       key: placeKey({ view: "project", project: project.id }), label: project.name, Icon: Folder, missing: project.missing })),
     current: here, onVisit: visit, onAddProject: importFolder,
     loading: projects === null && !projectsFailed,
@@ -1131,16 +1164,23 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
       </main>
     </LibraryFrame>
     {/* A host's action that asks first: what goes, and its one way on, or Cancel. */}
-    <AlertDialog open={Boolean(asking)} onOpenChange={open => { if (!open) setAsking(null); }}>
+    <AlertDialog open={Boolean(asking)} onOpenChange={open => {
+      if (open) return;
+      if (asking?.id === "delete" && !answered.current) usage.used("home_delete_cancel");
+      answered.current = false;
+      setAsking(null);
+    }}>
       {asking?.confirm ? <AlertDialogContent data-library-confirm={asking.id}>
         <AlertDialogHeader>
           <AlertDialogTitle>{asking.confirm.title}</AlertDialogTitle>
           <AlertDialogDescription>{asking.confirm.description}</AlertDialogDescription>
+          {asking.confirm.detail ? <code className="block rounded-md bg-muted px-2 py-1.5 break-all text-foreground" data-library-confirm-detail="">{asking.confirm.detail}</code> : null}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>{t("home.cancel")}</AlertDialogCancel>
           <AlertDialogAction variant={asking.destructive ? "destructive" : "default"} onClick={() => {
             const action = asking;
+            answered.current = true;
             setError("");
             void Promise.resolve().then(() => action.perform()).catch(fail);
           }}>{asking.confirm.action}</AlertDialogAction>

@@ -315,8 +315,9 @@ class TabServerTest(_Session):
         # home's Import is one button), a file manager Reveal can open (the file menus offer Reveal only where it does).
         described = result["_meta"]["dev.texttocad/server"]
         self.assertEqual(described, self.http("GET", "/api/server")[1])
-        self.assertEqual(described["capabilities"]["pickAny"], described["capabilities"]["pick"] and sys.platform == "darwin")
-        self.assertEqual(described["capabilities"]["reveal"], reveal.available())
+        computer = described["features"]["computer"]
+        self.assertEqual(computer["pickAny"], computer["pick"] and sys.platform == "darwin")
+        self.assertEqual(computer["reveal"], reveal.available())
         self.assertNotIn("dev.texttocad/home", result["_meta"], "a document's launch carries no home")
         # The thread's tab reopens on what the thread last opened.
         self.assertEqual(self.launch("cad_tab")["model"], self.bracket)
@@ -666,10 +667,10 @@ class TabServerTest(_Session):
         refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"places": ["recents", other]}})["structuredContent"]
         self.assertEqual([(entry["kind"], entry["name"]) for entry in refused["watchError"]], [("place", other)])
         self.assertEqual(self.http("GET", f"/api/home?place={other}")[0], 400)
-        # What the engine does for the view, as data.
+        # The features the engine has for the view, as data.
         status, server = self.http("GET", "/api/server")
-        self.assertEqual((status, sorted(server["capabilities"])), (200, ["account", "activity", "link", "openIn", "pick",
-                                                                      "pickAny", "projects", "reveal"]))
+        self.assertEqual((status, sorted(server["features"]["computer"])), (200, ["link", "pick", "pickAny", "reveal"]))
+        self.assertLessEqual({"openIn", "projects"}, set(server["features"]))
 
     def test_the_sidebar_and_a_tab_with_nothing_to_show_open_the_home(self) -> None:
         read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]

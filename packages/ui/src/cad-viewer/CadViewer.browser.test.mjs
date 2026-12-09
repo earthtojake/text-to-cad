@@ -133,7 +133,7 @@ before(async () => {
     }
     if (route === '/api/server') {
       json({ instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform: 'linux',
-        capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: false, projects: true, openIn: true } });
+        features: { computer: { pick: false, pickAny: false, reveal: false, link: false }, openIn: {}, projects: {}, update: {} } });
       return;
     }
     json({ error: 'not found' }, 404);

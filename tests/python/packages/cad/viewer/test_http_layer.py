@@ -281,20 +281,21 @@ class ServerInfo(HttpLayerTestCase):
         # No folder of this computer: a page names a file by its absolute path, never from a folder of the server's.
         self.assertNotIn("start", info)
         self.assertNotIn("home", info)
-        capabilities = info["capabilities"]
-        self.assertIsInstance(capabilities["pick"], bool)
+        features = info["features"]
+        computer = features["computer"]
+        self.assertIsInstance(computer["pick"], bool)
         # One chooser of a file or a folder (a Mac's), where the computer has a chooser: Import is then one button.
-        self.assertEqual(capabilities["pickAny"], capabilities["pick"] and sys.platform == "darwin")
+        self.assertEqual(computer["pickAny"], computer["pick"] and sys.platform == "darwin")
         # Whether it has a file manager Reveal can open: the page offers Reveal only where it does.
-        self.assertEqual(capabilities["reveal"], reveal.available())
+        self.assertEqual(computer["reveal"], reveal.available())
         # The release the engine runs: a page that reconnects to another reloads into it.
         self.assertEqual(info["release"], cad.__version__)
         self.assertEqual(list(info), ["instance", "identityToken", "release", "update", "notices", "platform",
-                                      "capabilities"])
-        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity", "account", "projects",
-                                              "openIn"])
-        # A computer's documents are its files, in its projects, each opened in an app of its own.
-        self.assertEqual((capabilities["account"], capabilities["projects"], capabilities["openIn"]), (False, True, True))
+                                      "features"])
+        self.assertEqual(list(computer), ["pick", "pickAny", "reveal", "link"])
+        # A computer's documents are its files, in its projects, each opened in an app of its own: no account's.
+        self.assertLessEqual({"computer", "openIn", "projects"}, set(features))
+        self.assertNotIn("account", features)
         self.assertEqual(headers["cache-control"], "no-store")
         # This start of the engine: a page that sees another one reloads. One per process, so it is
         # the same at every ask.

@@ -52,17 +52,19 @@ export function createCadFileSource(documents: CadDocuments, { id = 'local', ope
 }
 
 /**
- * The file menu's host actions for a file on this computer, through its engine's workspace: its path to the clipboard;
- * the file shown in the file manager where the computer has one (`capabilities.reveal`); Copy link, the page's own
+ * The file menu's host actions for a document, through its service's workspace: its path to the clipboard, where the
+ * service is a computer of the asker's and a document is a file with a path (`workspace.computer`); the file shown in
+ * the file manager where the computer has one (`workspace.computer.reveal`); Copy link, the page's own
  * address with a fresh link (`<origin>/<document id>?token=<link>`, `origin` the engine's own: the page's on the web,
- * the launch's in the CAD app, never a tunnel's), where the engine gives links and the host knows that origin; and Open
- * in's apps, where the service opens a document in them (`capabilities.openIn`). A file is named by the id its row or
- * its view carries.
+ * the launch's in the CAD app, never a tunnel's), where the service gives links (`workspace.computer.link`) and the
+ * host knows that origin; and Open in's apps, where the service opens a document in them (`workspace.openIn`). Each is
+ * there exactly where its feature's member is. A file is named by the id its row or its view carries.
  */
 export function createCadFileActions({ workspace, clipboard, origin }: {
   workspace: Workspace; clipboard: Pick<ClipboardPort, 'writeText'>; origin?: string | (() => string) | null;
 }): FileActions {
-  const { capabilities } = workspace.server;
+  const { computer, openIn } = workspace;
+  const reveal = computer?.reveal ?? null, link = computer?.link ?? null;
   const idOf = (entry: { id?: string }) => {
     if (!entry.id) throw new Error('This document has no page to link to yet.');
     return entry.id;
@@ -70,20 +72,20 @@ export function createCadFileActions({ workspace, clipboard, origin }: {
   return {
     ...(workspace.server.platform ? { platform: workspace.server.platform } : {}),
     perform: {
-      'copy-path': (entry: { path: string }) => clipboard.writeText(normalizePath(entry.path)),
-      ...(capabilities.reveal ? { reveal: (entry: { path: string }) => workspace.reveal(normalizePath(entry.path)) } : {}),
-      ...(capabilities.link && origin ? { 'copy-link': async (entry: { path: string; id?: string }) => {
+      ...(computer ? { 'copy-path': (entry: { path: string }) => clipboard.writeText(normalizePath(entry.path)) } : {}),
+      ...(reveal ? { reveal: (entry: { path: string }) => reveal(normalizePath(entry.path)) } : {}),
+      ...(link && origin ? { 'copy-link': async (entry: { path: string; id?: string }) => {
         const id = idOf(entry);
         const at = (typeof origin === 'function' ? origin() : origin).replace(/\/+$/, '');
         // The address still on its way: a host's clipboard starts the write inside the press that asked for it (a
         // browser refuses one begun after the link's request), then fills it in.
-        await clipboard.writeText(workspace.link().then(({ link }) => `${at}${documentPage(id)}?token=${encodeURIComponent(link)}`));
+        await clipboard.writeText(link().then(({ link: token }) => `${at}${documentPage(id)}?token=${encodeURIComponent(token)}`));
       } } : {}),
     },
-    // Open in: the computer's apps, where the engine opens a document's files in them (`capabilities.openIn`).
-    ...(capabilities.openIn ? {
-      apps: async (entry: { id?: string }, options: { signal?: AbortSignal } = {}) => (entry.id ? workspace.openIn.apps(entry.id, options) : null),
-      openApp: async (entry: { id?: string }, target: string, app: string) => workspace.openIn.open(idOf(entry), target, app),
+    // Open in: the computer's apps, where the service opens a document's files in them.
+    ...(openIn ? {
+      apps: async (entry: { id?: string }, options: { signal?: AbortSignal } = {}) => (entry.id ? openIn.apps(entry.id, options) : null),
+      openApp: async (entry: { id?: string }, target: string, app: string) => openIn.open(idOf(entry), target, app),
     } : {}),
   };
 }

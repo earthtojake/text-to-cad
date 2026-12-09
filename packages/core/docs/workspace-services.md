@@ -15,15 +15,20 @@ and neither asks anything on a timer.
   next `keep` replaces it, an open of any other document drops it, and it is served only within a read's timeout
   (`READ_TIMEOUT_MS`), so a read nobody took in time is never served later.
 - **`Workspace`** (`createWorkspace`, `client/workspace.js`): everything else the engine holds, over its `/api` routes.
-  The engine's description (`server`, `GET /api/server`) and what it does for this page, as data
-  (`server.capabilities`: a chooser, one that takes either, Reveal, the page's link, usage counted), never a host's
-  method checked for; the home (`home(place, { q })`, `GET /api/home`: one read of a place, its rows the engine's, its
+  The engine's description (`server`, `GET /api/server`) and the features it has for this page, as data
+  (`server.features`), never a host's method checked for and never a question of which service it is: each feature
+  a service may have is a member of the workspace, null where this one has none of it (`computer`, `openIn`,
+  `projects`, `update`, `usage`, `account`), and whatever differs between a computer's page and a hosted service's
+  is one of them being null; the home (`home(place, { q })`, `GET /api/home`: one read of a place, its rows the engine's, its
   revision; `star`, `opened`, `keepPicture`: `POST /api/home`, the engine drawing an opened document's picture
   and counting its parts itself, but a board's or a schematic's picture, which the page draws and keeps by the version
-  of the document's own file), the projects (`projects.add`, `projects.remove`), this computer's
-  actions (`pick`, `reveal`, `openIn`, `link`, `activity`), the person's settings (`settings.read`, `settings.write`,
-  each asked as it is called: the page's one holder of them is `@cad/ui`'s shell) and the engine itself (`engine.read`,
-  `engine.update`, `engine.dismissUpdate`). `watch({ places }, onChange)` says what changed: every revision of the
+  of the document's own file), a document deleted (`remove`: `DELETE /api/documents/<id>`), the person's settings
+  (`settings.read`, `settings.write`, each asked as it is called: the page's one holder of them is `@cad/ui`'s shell)
+  and the engine itself read again (`engine.read`); then the features' members: this computer's actions
+  (`computer.pick`, `computer.reveal`, `computer.link`, each null where the computer has none of it, and
+  `computer.file`, the file a document is), `openIn`, the projects (`projects.add`, `projects.remove`), cad's update
+  (`update.run`, `update.dismiss`), usage (`usage.activity`) and an account (`account`: who is signed in, its
+  addresses, a document's share). `watch({ places }, onChange)` says what changed: every revision of the
   places it names, as the engine says it (the watcher compares it with the read it shows; the workspace keeps nothing
   of a place), the engine's facts, the settings and the connection, and nothing to a watch once it is stopped. A watch
   that names no place still hears the engine, the settings and the connection: the events port is subscribed with

@@ -6,7 +6,7 @@ import { createWebEngine } from './host/cadClient.js';
 import { createAddressHistory } from './host/history';
 import { keepAddressLink } from './host/addressLink.js';
 import { reloadOnStaleBuild } from './host/staleBuild.js';
-import { HOME_PATH, signinOnRefusal } from './host/account.js';
+import { signinOnRefusal } from './host/account.js';
 import { lookEnvironment } from './host/look.js';
 import { readDocumentId } from './client/workbench/fileParam.js';
 import App from './App';
@@ -38,22 +38,25 @@ startEngine(element, icon);
 
 /**
  * The engine's page: one document at a time by its id, or the home, read from the service that served it -- a
- * computer's viewer, or a hosted service whose documents are an account's (`capabilities.account`), the same page
+ * computer's viewer, or a hosted service whose documents are an account's (the workspace's `account`), the same page
  * over the same wire. There, a read refused for want of a session goes to sign in and back (`signinOnRefusal`), the
- * home is at `/home`, and a socket refused is a visitor's of a shared document: closed for good, the page showing what
- * it read (`App`).
+ * home is at the account's (`account.home`), and a socket refused is a visitor's of a shared document: closed for
+ * good, the page showing what it read (`App`).
  */
 function startEngine(element: HTMLElement, icon: HTMLLinkElement) {
   // The tab's one socket of the engine's events, the page's documents and its workspace (`host/cadClient.js`): nothing
   // is asked on a timer, and a hidden tab holds no connection.
-  const engine = createWebEngine({ fetch: signinOnRefusal(globalThis.fetch.bind(globalThis)) });
+  // What the service is, read once as the page starts: a refused read waits for it to know whose the documents are.
+  let described: Promise<unknown> = Promise.resolve();
+  const engine = createWebEngine({ fetch: signinOnRefusal(globalThis.fetch.bind(globalThis),
+    { account: () => described.then(() => engine.workspace.account, () => null) }) });
   const { client, workspace } = engine;
-  // The address keeps a working link, where the engine gives one (`capabilities.link`), so it opens this page in
+  // The address keeps a working link, where the engine gives one (`computer.link`), so it opens this page in
   // another browser on this machine too.
   let stopAddressLink = () => {};
   // The page's crashes -- an error nothing caught, or one a view's boundary caught -- told to this engine for its
   // telemetry (`cad/_telemetry/recorder.py`), each once a page and never its message.
-  const reportCrash = createCrashReporter(crash => workspace.activity({ crash }));
+  const reportCrash = createCrashReporter(crash => workspace.usage?.activity({ crash }));
   const stopCrashes = listenForCrashes(reportCrash);
   const root = createRoot(element, {
     // Logged as React logs one, and counted: the page went on, with the view's "could not display".
@@ -72,6 +75,8 @@ function startEngine(element: HTMLElement, icon: HTMLLinkElement) {
   root.render(<StartingView tabStore={tabStore} />);
   // The document the address names is opened beside the description, its read kept for the view's own open of it (one
   // read), so its page's first frame has its name where the engine answers in time; the paint never waits for it.
+  const serverRead = workspace.engine.read({ signal: controller.signal });
+  described = serverRead;
   const opening = readDocumentId(window.location.pathname);
   if (opening) void client.documents.open(opening, { keep: true }).catch(() => {});
   // The person's settings come with the engine's description, so the page's first paint is in their language: read
@@ -82,13 +87,13 @@ function startEngine(element: HTMLElement, icon: HTMLLinkElement) {
   void settingsRead.then(settings => {
     if (settings && !started && !controller.signal.aborted) root.render(<StartingView tabStore={tabStore} background={settings.background.mode} />);
   });
-  void Promise.all([workspace.engine.read({ signal: controller.signal }), settingsRead]).then(([server, settings]) => {
+  void Promise.all([serverRead, settingsRead]).then(([, settings]) => {
     started = true;
     if (controller.signal.aborted) return;
-    const { account, link } = server.capabilities;
-    if (link) stopAddressLink = keepAddressLink({ fetchLink: () => workspace.link() });
+    const link = workspace.computer?.link;
+    if (link) stopAddressLink = keepAddressLink({ fetchLink: link });
     // The page's history is its address (`host/history.ts`), the home an account's own where the documents are one's.
-    const history = createAddressHistory(window, { home: account ? HOME_PATH : '/' });
+    const history = createAddressHistory(window, { home: workspace.account?.home ?? '/' });
     root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} settings={settings}
       closeEvents={engine.closeEvents} /></StrictMode>);
   }).catch(error => {

@@ -15,12 +15,14 @@ function documentsOf(documents: Record<string, unknown>[]) {
     return found as never;
   }) };
 }
-// A workspace as the file menu reaches it: what the engine does here, and its actions.
-const workspaceOf = (capabilities: Record<string, boolean> = {}, platform = 'darwin') => ({
-  server: { platform, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: false, projects: true, openIn: true, ...capabilities } },
-  reveal: vi.fn(async () => {}), link: vi.fn(async () => ({ link: '1767225600.abc', expires: 1767225600 })),
-  openIn: { apps: vi.fn(async () => ({ targets: [] })), open: vi.fn(async () => {}) },
-});
+// A workspace as the file menu reaches it: its features' members, each null where the service has none of it.
+const workspaceOf = (has: { reveal?: boolean; link?: boolean; openIn?: boolean } = {}, platform = 'darwin') => {
+  const reveal = vi.fn(async () => {}), link = vi.fn(async () => ({ link: '1767225600.abc', expires: 1767225600 }));
+  const openIn = { apps: vi.fn(async () => ({ targets: [] })), open: vi.fn(async () => {}) };
+  return { server: { platform }, reveal, link, apps: openIn,
+    computer: { pick: null, pickAny: false, reveal: has.reveal ? reveal : null, link: has.link ? link : null },
+    openIn: has.openIn === false ? null : openIn };
+};
 
 test('a path has one spelling in every app: forward slashes, and no trailing one but the top of a filesystem\'s', () => {
   expect(['C:\\models\\a.step', '/models/parts/', '/', 'C:\\', ''].map(normalizePath)).toEqual(['C:/models/a.step', '/models/parts', '/', 'C:/', '']);
@@ -80,10 +82,14 @@ test('Open in asks the engine for a document\'s apps by its id, and opens one by
   expect(await actions.apps!({ path: '/models/a.step', kind: 'file', id: ID }, { signal })).toEqual({ targets: [] });
   // A file named by no id has none to ask by: no apps, and nothing asked.
   expect(await actions.apps!({ path: '/models/unknown.step', kind: 'file' })).toBeNull();
-  expect(workspace.openIn.apps.mock.calls).toEqual([[ID, { signal }]]);
+  expect(workspace.apps.apps.mock.calls).toEqual([[ID, { signal }]]);
   await actions.openApp!({ path: '/models/a.step', kind: 'file', id: ID }, 'source', 'freecad');
-  expect(workspace.openIn.open).toHaveBeenCalledWith(ID, 'source', 'freecad');
-  // A service that opens nothing in an app of the asker's (a hosted one: `openIn` false) offers no Open in.
+  expect(workspace.apps.open).toHaveBeenCalledWith(ID, 'source', 'freecad');
+  // A service that opens nothing in an app of the asker's (a hosted one: no `openIn`) offers no Open in.
   const none = createCadFileActions({ workspace: workspaceOf({ openIn: false }) as never, clipboard: { writeText: async () => {} } });
   expect([none.apps, none.openApp]).toEqual([undefined, undefined]);
+  // One that is no computer of the asker's (no `computer`) has no path to copy, no file manager and no link: nothing.
+  const hosted = createCadFileActions({ workspace: { ...workspaceOf({ openIn: false }), computer: null } as never,
+    clipboard: { writeText: async () => {} }, origin: 'https://service.test' });
+  expect([Object.keys(hosted.perform!), hosted.apps]).toEqual([[], undefined]);
 });

@@ -68,7 +68,7 @@ const renderers = [renderer];
 // The host's home (`harness.open(null)`): Recents of two models and Import, its controls at the navbar's right end, over
 // an engine's workspace of the harness's own.
 const shelf = ["bracket.step", "plate.step"].map(name => homeRow(`${FOLDER}/${name}`, { opened: 1, updated: 1 }));
-const workspace = fakeWorkspace({ read: async (place) => homeRead(place, place === "recents" ? shelf : []), capabilities: { pick: true } });
+const workspace = fakeWorkspace({ read: async (place) => homeRead(place, place === "recents" ? shelf : []), features: { computer: { pick: true } } });
 const presentation = { home: <ModelLibrary workspace={workspace} onOpen={async () => {}} /> };
 const clipboard = { writeText: async () => {}, writeImage: async () => {} };
 function host(root: ReturnType<typeof memorySource>, openFile: (path: string) => void) {

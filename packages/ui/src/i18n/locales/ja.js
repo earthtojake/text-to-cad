@@ -193,10 +193,6 @@ export default {
   "hosted.home.unshareTitle": "{name} の共有を停止しますか？",
   "hosted.home.unshareBody": "リンクは、持っている全員に対してすぐに無効になります。もう一度共有すると新しいリンクが作られます。",
   "hosted.home.unshareAction": "共有を停止",
-  "hosted.home.delete": "削除…",
-  "hosted.home.deleteTitle": "{name} を削除しますか？",
-  "hosted.home.deleteBody": "すべてのリビジョンと共有がすぐに削除されます。元に戻すことはできません。",
-  "hosted.home.deleteAction": "削除",
   "hosted.home.takenDown": "公開停止",
   "hosted.home.whyTakenDown": "公開停止の理由…",
   "hosted.home.takenDownTitle": "{name} は公開停止になりました",
@@ -370,6 +366,15 @@ export default {
 
 
   "home.projectRemoved": "{name} を削除しました。ディスク上は何も変わっていません。",
+  "home.delete": "削除…",
+  "home.deleteTitle": "{name} を削除しますか？",
+  "home.deleteFileBody": "このコンピューターのディスクからファイルを削除します。ゴミ箱には移動されず、元に戻すことはできません。",
+  "home.deleteModelBody": "このコンピューターのディスクからモデルのファイルを削除します。ゴミ箱には移動されません。モデルを作成したスクリプトは残り、実行すればモデルを作り直せます。",
+  "home.deleteDocumentBody": "すべてのリビジョンと共有がすぐに削除されます。元に戻すことはできません。",
+  "home.deleteAction": "削除",
+  "home.deleted": "{name} を削除しました。",
+  "home.deleteNotListed": "{name} はホームに表示されているファイルではないため、削除されませんでした。ファイルのある場所で削除してください。",
+  "home.deleteUndeletable": "{name} を削除できませんでした。使用中のプログラムを閉じるか、フォルダーを変更する権限があるか確認してください。",
 
 
   "home.projectMade": "{name} をプロジェクトにしました。フォルダーには何も書き込んでいません。",

@@ -14,7 +14,6 @@ import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { useEngine } from './host/useEngine';
 import { LinkReplaced } from './LinkReplaced';
-import { reportFor } from './host/account.js';
 import { useAccount } from './host/useAccount';
 import { readDefaultFileParam } from './client/workbench/fileParam.js';
 
@@ -64,7 +63,8 @@ export default function App({ client, workspace, history, tabStore, settings = n
   // The engine under the page, as its socket says it: gone, refused, back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
   // On a service whose documents are an account's: the account in the navbar, beside Settings, the home as the account's.
-  const accounts = workspace.server.capabilities.account;
+  const of = workspace.account;
+  const accounts = of !== null;
   const { account, library } = useAccount(workspace, browserClipboard);
   // There, the socket refused is a visitor's (signed in to no one, on a shared document's page): it is closed for good,
   // and the page shows what it read, not live, never saying its link stopped working. A visitor signed in to another
@@ -103,7 +103,7 @@ export default function App({ client, workspace, history, tabStore, settings = n
     const touched = () => {
       if (Date.now() - last < 2000) return;
       last = Date.now();
-      workspace.activity({ touched: true });
+      workspace.usage?.activity({ touched: true });
     };
     window.addEventListener('pointerdown', touched, true);
     window.addEventListener('keydown', touched, true);
@@ -122,8 +122,8 @@ export default function App({ client, workspace, history, tabStore, settings = n
     ...shell.host, downloads, clipboard: browserClipboard, promptContext, links, navigation,
     environment: { colorScheme: shell.scheme, locale, platform: keyboardPlatform() },
     // A service's document, whoever reads it, is reported from its ⋯ menu by the service's form (`/report`).
-    ...(accounts ? { account, report: (id: string) => reportFor(id) } : {}), ...(promptSubject ? { promptSubject } : {}),
-  }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale, accounts, account, promptSubject]);
+    ...(of ? { account, report: (id: string) => of.report(id, window.location.origin) } : {}), ...(promptSubject ? { promptSubject } : {}),
+  }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale, of, account, promptSubject]);
   // The engine gone under the page: the page keeps all it shows and does by itself, and the navbar says it is not live
   // until the socket is back (an update's restart is the button's to say). An engine that answers and is not the
   // page's (its token refused, another process) is said over the page, which stays as it was under it.

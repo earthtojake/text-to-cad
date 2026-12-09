@@ -5,8 +5,9 @@ from an account's documents by this service's backend (``backend.Backend``), and
 own ``Response`` (``cad/_viewer/response.py``), so an answer's headers are the local one's: what is the same is cad's
 code, imported, and only what the backend is differs. What the routes answer here:
 
-* ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's keys, each
-  false but ``account``, as no computer of the asker's is here;
+* ``GET /api/server``: who this service is and the features it has (``features``): ``account``, with the
+  addresses its page reaches the account at, and ``tasks`` where its functions are deployed; none of a
+  computer's, as no computer of the asker's is here;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows, each with its
   picture's token and its count of parts where the service has drawn it (``pieces.said``); ``POST /api/home``: a
   change to what it shows, checked and answered ``{"row"}`` by the API's one handler (``star``, ``unstar``;

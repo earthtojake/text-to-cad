@@ -110,27 +110,30 @@ export interface ImportedProject {
 export type ImportedFileOrProject = { file: string } | ImportedProject;
 
 /**
- * Import, with the engine's computer's chooser where it has one (`server.capabilities.pick`): a file chosen is shown
- * (`show(path)`), a folder opened as a project; where one chooser takes either (`pickAny`, a Mac's), that one. Each
- * answers null when the person cancels.
+ * Import, with the computer's chooser (`Workspace.computer.pick`; null where the service has none: no Import): a file
+ * chosen is shown (`show(path)`), a folder opened as a project where the service keeps projects; where one chooser
+ * takes either (`pickAny`, a Mac's), that one. Each answers null when the person cancels.
  */
 export function importer(workspace: Workspace, show: (path: string) => Promise<void> | void) {
-  const project = async (folder: string): Promise<ImportedProject> => ({ ...await workspace.projects.add(folder), folder });
+  const pick = workspace.computer?.pick ?? null;
+  const projects = workspace.projects;
+  if (!pick) return null;
+  const project = projects ? async (folder: string): Promise<ImportedProject> => ({ ...await projects.add(folder), folder }) : null;
   return {
     async file(): Promise<string | null> {
-      const path = await workspace.pick("file");
+      const path = await pick("file");
       if (path) await show(path);
       return path;
     },
-    async folder(start?: string): Promise<ImportedProject | null> {
-      const folder = await workspace.pick("folder", { start: start ?? null });
+    folder: project ? async (start?: string): Promise<ImportedProject | null> => {
+      const folder = await pick("folder", { start: start ?? null });
       return folder ? project(folder) : null;
-    },
-    async any(): Promise<ImportedFileOrProject | null> {
-      const chosen = await workspace.pick("any");
+    } : null,
+    any: project && workspace.computer?.pickAny ? async (): Promise<ImportedFileOrProject | null> => {
+      const chosen = await pick("any");
       if (!chosen) return null;
       if (!chosen.folder) { await show(chosen.path); return { file: chosen.path }; }
       return project(chosen.path);
-    },
+    } : null,
   };
 }

@@ -285,8 +285,8 @@ class HandshakeTest(unittest.TestCase):
         self.assertIn("events are a WebSocket", payload(answered)["error"])
         self.assertEqual(service.call("POST", "/api/events", token=service.token("alice"),
                                       headers={"x-cad-viewer": "1"})["statusCode"], 405)
-        # The local service's keys alone: a page knows the socket is there by its 426, as on the local service.
-        self.assertNotIn("events", payload(service.call("GET", "/api/server"))["capabilities"])
+        # No feature of its own: every service has the socket, and a page knows it is there by its 426.
+        self.assertNotIn("events", payload(service.call("GET", "/api/server"))["features"])
 
 
 class WatchTest(unittest.TestCase):

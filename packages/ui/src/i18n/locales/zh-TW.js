@@ -194,10 +194,6 @@ export default {
   "hosted.home.unshareTitle": "停止分享 {name}？",
   "hosted.home.unshareBody": "它的連結會立即對所有持有者失效。再次分享會產生新的連結。",
   "hosted.home.unshareAction": "停止分享",
-  "hosted.home.delete": "刪除…",
-  "hosted.home.deleteTitle": "刪除 {name}？",
-  "hosted.home.deleteBody": "它的所有修訂版本與分享會立即刪除。此動作無法復原。",
-  "hosted.home.deleteAction": "刪除",
   "hosted.home.takenDown": "已下架",
   "hosted.home.whyTakenDown": "下架原因…",
   "hosted.home.takenDownTitle": "{name} 已被下架",
@@ -371,6 +367,15 @@ export default {
 
 
   "home.projectRemoved": "已移除 {name}。磁碟上的內容沒有變更。",
+  "home.delete": "刪除…",
+  "home.deleteTitle": "刪除 {name}？",
+  "home.deleteFileBody": "這會從這台電腦的磁碟中移除該檔案。檔案不會移到垃圾桶，此動作無法復原。",
+  "home.deleteModelBody": "這會從這台電腦的磁碟中移除該模型的檔案。檔案不會移到垃圾桶。產生它的指令碼會保留，重新執行即可再次產生模型。",
+  "home.deleteDocumentBody": "它的所有修訂版本與分享會立即刪除。此動作無法復原。",
+  "home.deleteAction": "刪除",
+  "home.deleted": "已刪除 {name}。",
+  "home.deleteNotListed": "{name} 不是首頁列出的檔案，因此未被刪除。請在檔案所在位置刪除它。",
+  "home.deleteUndeletable": "無法刪除 {name}。請關閉正在使用它的程式，或檢查你是否有權變更其所在資料夾。",
 
 
   "home.projectMade": "{name} 現在是一個專案。沒有寫入任何內容到該資料夾。",

@@ -50,8 +50,7 @@ _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 READ_KEYS = {"id", "kind", "name", "version", "files"}
 ROW_KEYS = {"id", "kind", "name", "path", "project", "folder", "gone", "version", "size", "updated", "opened",
             "starred", "picture", "parts"}
-SERVER_KEYS = {"instance", "identityToken", "release", "update", "notices", "platform", "capabilities"}
-CAPABILITY_KEYS = {"pick", "pickAny", "reveal", "link", "activity", "account", "projects", "openIn"}
+SERVER_KEYS = {"instance", "identityToken", "release", "update", "notices", "platform", "features"}
 SETTINGS_KEYS = {"background", "community", "grid", "language", "navigation", "theme", "telemetry", "auto_update",
                  "share", "whats_new", "notices"}
 HOME_KEYS = {"place", "q", "rows", "recent", "projects", "truncated", "revision"}
@@ -105,10 +104,22 @@ class SameTest(Both):
         def ask(service):
             answered = service.call("GET", "/api/server")
             server = answered.json()
-            return (answered.status, answered.headers["cache-control"], set(server), set(server["capabilities"]),
-                    server["update"], server["notices"])
+            features = server["features"]
+            return (answered.status, answered.headers["cache-control"], set(server), set(features) <= set(wire.FEATURES),
+                    all(type(said) is dict for said in features.values()), server["update"], server["notices"])
 
-        self.same(ask, (200, "no-store", SERVER_KEYS, CAPABILITY_KEYS, None, []))
+        self.same(ask, (200, "no-store", SERVER_KEYS, True, True, None, []))
+
+    def test_a_feature_is_named_exactly_where_its_routes_are_answered(self) -> None:
+        wired = dict(zip(FEATURES, wire.FEATURES))
+
+        def ask(service):
+            named = service.call("GET", "/api/server").json()["features"]
+            return [feature for feature, (method, path) in _FEATURE_ROUTES.items()
+                    if (said(service.call(method, path, body=b"{}" if method == "POST" else None))[1].get("code")
+                        == "absent") == (wired[feature] in named)]
+
+        self.same(ask, [])
 
     def test_a_route_that_does_not_take_the_method_says_which_it_takes(self) -> None:
         for method, path, allow, hint in (("DELETE", "/api/server", "GET, HEAD", "use GET"),
@@ -158,7 +169,7 @@ class SameTest(Both):
                     self.assertEqual((status, body["error"], body["code"]),
                                      (501, f"{path} is not offered by this service", "absent"))
                     self.assertEqual(body["hint"], f"it is of {FEATURES[feature]}, which this service has none of: "
-                                                   "GET /api/server's capabilities say what it does")
+                                                   "GET /api/server's features say what it does")
         # A method no route of the address takes is a 405 of the routes the service has, and the one refusal where
         # it has none of them.
         self.assertEqual(said(self.local.call("GET", "/api/projects"))[0], 405)
@@ -643,12 +654,13 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: service.call("GET", "/api/server").json()["platform"] is None,
                local=False, hosted=True,
                why="a computer's file manager has a system; a deployment's is no computer of the asker's"),
-    Difference("server: capabilities",
-               lambda case, service: {name: service.call("GET", "/api/server").json()["capabilities"][name]
-                                      for name in ("account", "projects", "openIn")},
-               local={"account": False, "projects": True, "openIn": True},
-               hosted={"account": True, "projects": False, "openIn": False},
-               why="what each deployment has: its feature interfaces (an account's documents; projects, Open in)"),
+    Difference("server: the features a backend has",
+               lambda case, service: sorted(service.call("GET", "/api/server").json()["features"]),
+               local=["computer", "fields", "openIn", "projects", "update"],
+               hosted=["account", "tasks"],
+               why="what each backend is, its feature members: a computer's own actions, apps, projects, fields and "
+                   "update; an account's documents and tasks. A route of one a backend lacks is the one refusal "
+                   "(``service.absent``), and a page shows nothing of it"),
     # --- the route table ---
     Difference("a failure of the service's own",
                _failure,
@@ -661,14 +673,6 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: service.call("GET", "/api/v1/server").status,
                local=200, hosted=404,
                why="a computer's alone today: three facts both services have"),
-    Difference("the features a backend has none of",
-               lambda case, service: sorted(feature for feature, (method, path) in _FEATURE_ROUTES.items()
-                                            if said(service.call(method, path, body=b"{}" if method == "POST" else None)
-                                                    )[1].get("code") == "absent"),
-               local=["account", "tasks", "usage"],
-               hosted=["computer", "fields", "open_in", "projects", "update", "usage"],
-               why="what each backend is: a computer's own actions, apps, projects, fields and update; an account's "
-                   "documents and tasks. A route of one a backend lacks is the one refusal (``service.absent``)"),
     # --- the home ---
     Difference("home: what a row holds beside the common keys",
                lambda case, service: sorted(set(_row(case, service)) - ROW_KEYS),

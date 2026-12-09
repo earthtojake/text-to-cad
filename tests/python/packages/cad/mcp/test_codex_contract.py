@@ -78,8 +78,8 @@ def converse(tmp: Path) -> dict:
             launch["version"] = "<version>"
         described = result.get("_meta", {}).get("dev.texttocad/server")
         if isinstance(described, dict):  # this run's engine and machine: which keys it says is the contract, not their values
-            described.update({key: f"<{key}>" for key in described if key != "capabilities"})
-            described["capabilities"] = {name: f"<{name}>" for name in described["capabilities"]}
+            described.update({key: f"<{key}>" for key in described if key != "features"})
+            described["features"] = {name: {key: f"<{key}>" for key in said} for name, said in described["features"].items()}
         home = result.get("_meta", {}).get("dev.texttocad/home")
         if isinstance(home, dict):  # a digest of this run's state
             home["revision"] = "<revision>"
