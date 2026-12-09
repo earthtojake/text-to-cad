@@ -40,6 +40,39 @@ const FORMAT_BY_EXTENSION = Object.freeze(Object.fromEntries([
   ["gltf", TYPES.glb.wire]
 ]));
 
+// A type's id by each name it goes by: its id, the API's spelling of it (`3mf`), an alias (`model`), and an extension
+// without its dot (`stp`; `gltf`, read as a GLB).
+const TYPE_BY_NAME = Object.freeze(Object.fromEntries([
+  ...DOCUMENT_TYPE_REGISTRY.documentTypes.flatMap((type) => [
+    ...type.extensions.map((extension) => [extension.slice(1), type.id]), [type.wire, type.id], [type.id, type.id]
+  ]),
+  ...Object.entries(DOCUMENT_TYPE_REGISTRY.aliases || {}),
+  ["gltf", TYPES.glb.id]
+]));
+const TYPE_BY_EXTENSION = Object.freeze(Object.fromEntries(
+  DOCUMENT_TYPE_REGISTRY.documentTypes.flatMap((type) => type.extensions.map((extension) => [extension, type.id]))
+));
+
+/** The id of the document type `value` names (a kind, a format, an alias, an extension with or without its dot); "" for none. */
+export function documentTypeId(value) {
+  return TYPE_BY_NAME[String(value || "").trim().toLowerCase().replace(/^\./, "")] || "";
+}
+
+/**
+ * The id of the document type a file's name says it is, by the type's own extensions alone (`cad.registry`): the end
+ * of the name as it is written, a `#` or a `?` in it part of the name. "" for a name of no type.
+ */
+export function documentTypeIdOfName(name) {
+  const text = String(name || "");
+  const dot = text.lastIndexOf(".");
+  return dot < 0 ? "" : TYPE_BY_EXTENSION[text.slice(dot).toLowerCase()] || "";
+}
+
+/** The view the registry gives the type `value` names (`document`, `mesh`, `drawing`, `robot`, `plot`, `field`); "" for none. */
+export function documentTypeView(value) {
+  return TYPES[documentTypeId(value)]?.view || "";
+}
+
 export function normalizeFormat(value) {
   return String(value || "").trim().toLowerCase();
 }

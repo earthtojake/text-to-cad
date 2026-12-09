@@ -3,6 +3,7 @@ import { defineFileRenderer } from '../../file-viewer/registry.js';
 import type { FileRendererProps } from '../../file-viewer/types.js';
 import type { LiveViewBinding } from '../kit/shell/liveBinding.js';
 import { createCadPreferences, prepareWorkspaceEntry } from '../workspace/index.js';
+import { fieldView } from './view.js';
 import type { CadPreferenceSource, PreparedWorkspaceEntry, ViewerCommandSource, WorkspaceClientOption } from '../workspace/index.js';
 
 export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
@@ -19,8 +20,6 @@ export interface PreparedFieldDocument extends PreparedWorkspaceEntry {
   services: Omit<FieldRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** An implicit model: a field, which the engine answers as what to march it with. */
-export const FIELD_FILE = /\.gsl$/i;
 
 /**
  * A `.gsl` is shown as its field, marched in the view with no mesh of it: the shader its engine compiles of it, read
@@ -30,9 +29,8 @@ export const FIELD_FILE = /\.gsl$/i;
 export function createFieldRenderer({ client, ...options }: FieldRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedFieldDocument>({
-    id: 'field',
-    priority: 100,
-    matches: (file) => FIELD_FILE.test(file.path) || FIELD_FILE.test(file.name),
+    // The types it draws, its priority, its features and its icon: the view's own facts (`view.js`).
+    ...fieldView,
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

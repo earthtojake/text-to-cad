@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
-import { scenePartCount, viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
+import { scenePartCount } from "@cad/core/common/viewSettings.js";
 const URDF_JOINT_VALUE_EPSILON = 1e-9;
 import { createRobotScene } from "@cad/core/lib/urdf/robotScene.js";
 import { VIEWER_SCENE_SCALE } from "@cad/core/lib/viewer/sceneScale.js";
@@ -31,6 +31,7 @@ import { ROBOT_DECLINED_LIVE_COMMANDS, ROBOT_TOOL, ROBOT_TOOL_MODES } from "./to
 import { useLinkSelection } from "./useLinkSelection.js";
 import { useRobotVisibility } from "./useRobotVisibility.js";
 import { heldRobot, rememberRobot, robotOpening, robotReader } from "./robotReader.js";
+import { robotView } from "./view.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -177,7 +178,7 @@ function RobotSurface({ view, data }) {
   } : null), [robot, pose, hiddenPartIds, revision]);
 
   // Parts where the robot draws several link meshes to colour.
-  const features = useMemo(() => viewFeaturesForKind("urdf", { parts: scenePartCount(scene) }), [scene]);
+  const features = useMemo(() => robotView.features({ parts: scenePartCount(scene) }), [scene]);
   const shell = useRendererShell({
     view, services: document.services, resource: resource, modelKey: document.modelKey, revisionKey: revision,
     features, toolModes: ROBOT_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,

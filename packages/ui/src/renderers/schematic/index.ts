@@ -3,6 +3,7 @@ import { defineFileRenderer } from '../../file-viewer/registry.js';
 import type { FileRendererProps } from '../../file-viewer/types.js';
 import type { LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
 import { createCadPreferences, prepareWorkspaceEntry } from '../workspace/index.js';
+import { schematicView } from './view.js';
 import type { CadPreferenceSource, PreparedWorkspaceEntry, ViewerCommandSource, WorkspaceClientOption } from '../workspace/index.js';
 
 export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
@@ -33,8 +34,6 @@ export interface PreparedSchematicDocument extends PreparedWorkspaceEntry {
   services: Omit<SchematicRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** A KiCad schematic. Never artifact-managed: the page draws the files as they are. */
-export const SCHEMATIC_FILE = /\.kicad_sch$/i;
 
 /**
  * A `.kicad_sch` is a flat view, as a board is: the page's KiCad reader reads the hierarchy from its document's files
@@ -49,9 +48,8 @@ export const SCHEMATIC_FILE = /\.kicad_sch$/i;
 export function createSchematicRenderer({ client, ...options }: SchematicRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedSchematicDocument>({
-    id: 'schematic',
-    priority: 100,
-    matches: (file) => SCHEMATIC_FILE.test(file.path) || SCHEMATIC_FILE.test(file.name),
+    // The types it draws, its priority, its features and its icon: the view's own facts (`view.js`).
+    ...schematicView,
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

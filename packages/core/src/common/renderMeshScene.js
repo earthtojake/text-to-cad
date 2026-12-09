@@ -28,7 +28,8 @@ import {
   normalizeCameraSpec
 } from "./camera.js";
 import { resolveViewSceneSettings } from "./sceneSettings.js";
-import { viewFeaturesForKind } from "./viewSettings.js";
+import { viewFeaturesOf } from "./viewSettings.js";
+import { documentTypeView } from "../lib/fileFormats.js";
 import {
   createEnvironmentResource,
   disposeEnvironmentResource
@@ -399,8 +400,9 @@ export function renderJobContext(meshData, job = {}) {
     // Preview's defaults: a snapshot has no Preview settings of its own.
     preview: job.preview === true,
     // The viewer's rule for this file: only a CAD model has edges to draw; Parts colours a file of
-    // several parts; a GLB of several parts explodes; every 3D file is cut by Clip (`viewFeaturesForKind`).
-    features: viewFeaturesForKind(sourceKind, { parts: meshData.partCount || 0, explodeParts: meshData.explodeParts || 0 })
+    // several parts; a GLB of several parts explodes; every 3D file is cut by Clip: what the view of its type offers
+    // (`viewFeaturesOf`), the viewer's renderer of it and this stage reading one rule.
+    features: viewFeaturesOf(documentTypeView(sourceKind), { parts: meshData.partCount || 0, explodeParts: meshData.explodeParts || 0 })
   });
   // Neutral CAD lights remain available when only the background/floor is on.
   const theme = sceneSettings.theme;

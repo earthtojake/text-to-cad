@@ -29,8 +29,8 @@ methods of one interface, `cad._documents.Type` (`base.py`), grouped by what the
 code, the document (its files, what a remote would take of it, its parameters), its render artifacts (the pieces
 a backend makes of it for a page, its picture, its count of parts, its exports), its operations and this
 computer's apps. A family of types that behave alike is one class (`Kernel`: `step`, and `Model`, `xbf`; `MeshFile`:
-`threemf`, and `Stl`, `Glb`; `Drawing`: `dxf`; `Robot`: `Urdf`, `urdf`, and `Srdf`, `srdf`; `Kicad`: `Board`,
-`kicad_pcb`, and
+`threemf`, and `Stl`, `stl`, and `Glb`, `glb`; `Drawing`: `dxf`; `Robot`: `Urdf`, `urdf`, and `Srdf`, `srdf`;
+`Kicad`: `Board`, `kicad_pcb`, and
 `Schematic`, `kicad_sch`; `Gsl`: `gsl`), a type that does what its family does not a class of its own over the
 family's, never a test of its id in a method,
 which a type's entry names (`implementation`, `module:Class`, a string: the registry imports nothing) and

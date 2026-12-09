@@ -3,6 +3,7 @@ import { defineFileRenderer } from '../../file-viewer/registry.js';
 import type { FileRendererProps } from '../../file-viewer/types.js';
 import type { LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
 import { createCadPreferences, prepareWorkspaceEntry } from '../workspace/index.js';
+import { boardView } from './view.js';
 import type { CadPreferenceSource, PreparedWorkspaceEntry, ViewerCommandSource, WorkspaceClientOption } from '../workspace/index.js';
 
 export type { LiveCameraSnapshot, LiveViewBinding, LiveViewController, LiveViewState } from '../kit/shell/liveBinding.js';
@@ -32,8 +33,6 @@ export interface PreparedBoardDocument extends PreparedWorkspaceEntry {
   services: Omit<BoardRendererOptions, 'client'> & { preferences: CadPreferenceSource };
 }
 
-/** A KiCad board. Never artifact-managed: the page draws the file as it is. */
-export const BOARD_FILE = /\.kicad_pcb$/i;
 
 /**
  * A `.kicad_pcb` is a flat view, as a `.dxf` is: the page's KiCad reader reads the board from its project's files,
@@ -51,9 +50,8 @@ export const BOARD_FILE = /\.kicad_pcb$/i;
 export function createBoardRenderer({ client, ...options }: BoardRendererOptions) {
   const services = { ...options, preferences: options.preferences || createCadPreferences() };
   return defineFileRenderer<PreparedBoardDocument>({
-    id: 'board',
-    priority: 100,
-    matches: (file) => BOARD_FILE.test(file.path) || BOARD_FILE.test(file.name),
+    // The types it draws, its priority, its features and its icon: the view's own facts (`view.js`).
+    ...boardView,
     async prepare(context) {
       const prepared = await prepareWorkspaceEntry(client, context);
       return { ...prepared, data: { ...prepared.data, services } };

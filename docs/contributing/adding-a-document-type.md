@@ -74,8 +74,10 @@ guide records what the types so far needed, and is no template for the next.
       `tests/python/packages/cad/cli/test_cli_commands.py`.
 - [ ] **The viewer.** A renderer for its view in `packages/ui/src/renderers/` (or an existing one's
       registration), listed in `cadRenderers` (`packages/ui/src/cad-viewer/renderers.ts`) and
-      designed as [Designing its viewer](#designing-its-viewer) says; its icon
-      (`packages/core/src/lib/renderCapabilities.js` reads the view).
+      designed as [Designing its viewer](#designing-its-viewer) says. The page's half of the type is its
+      view's facts (`renderers/<view>/view.js`, which its registration carries): the type's id in the
+      view's `types`, which takes its files by the registry's extensions, what its view offers
+      (`features`) and its icon in a list of files (`icon`).
 - [ ] **The receiver.** A new kind crosses the analytics wire: add it to `apps/api/src/events.mjs`
       in a new schema version; `tests/python/global/test_telemetry_vocabulary_sync.py` holds the two
       together.
