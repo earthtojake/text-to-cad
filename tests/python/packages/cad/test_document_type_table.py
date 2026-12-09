@@ -147,18 +147,16 @@ def read_files(path: Path, type_id: str) -> tuple[tuple[str, ...], tuple[str, ..
 
 
 def read_picture(type_id: str) -> str | None:
-    from cad._viewer import pictures
+    from cad._documents import of
 
-    kind = DOCUMENT_TYPES[type_id].wire
-    return "backend" if kind in pictures.DRAWN else "page" if kind in pictures.PAGE_DRAWN else None
+    return of(type_id).pictured()
 
 
 def read_exports(type_id: str) -> tuple[tuple[str, ...], str | None]:
-    from cad._viewer import exporting
+    from cad._documents import of
 
-    kind = DOCUMENT_TYPES[type_id].wire
-    formats = tuple(exporting.FORMATS.get(kind, ()))
-    return formats, next((format for format in formats if exporting.own(kind, format)), None)
+    formats = of(type_id).exports()
+    return formats, next((format for format in formats if of(type_id).own(format)), None)
 
 
 def read_remote(type_id: str) -> tuple[bool, str, tuple[str, ...]]:
@@ -210,9 +208,16 @@ class TheTableHoldsEveryType(unittest.TestCase):
                 self.assertEqual(read_picture(type_id), row.picture)
 
     def test_what_it_is_exported_as(self) -> None:
+        from cad._viewer import exporting
+
         for type_id, row in TABLE.items():
             with self.subTest(type=type_id):
                 self.assertEqual(read_exports(type_id), (row.exports, row.own))
+                # A route that holds a kind and no type reads the same answer.
+                kind = DOCUMENT_TYPES[type_id].wire
+                self.assertEqual(tuple(exporting.FORMATS.get(kind, ())), row.exports)
+                self.assertEqual([format for format in exporting.SUFFIXES if exporting.own(kind, format)],
+                                 [row.own] if row.own else [])
 
     def test_whether_a_remote_keeps_it_and_with_which_files(self) -> None:
         for type_id, row in TABLE.items():

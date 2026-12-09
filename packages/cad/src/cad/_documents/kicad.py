@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from .base import Listing, Type
+from .base import PAGE, Listing, Type
 
 __all__ = ["Kicad"]
 
@@ -17,3 +17,8 @@ class Kicad(Type):
         from cad._viewer import kicad_project
 
         return kicad_project.found(path, self.entry.id)
+
+    def pictured(self) -> str | None:
+        """Its page: the page's own reader plots a board or a schematic, so the page makes its picture and sends
+        it."""
+        return PAGE

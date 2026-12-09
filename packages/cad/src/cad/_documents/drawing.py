@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
-from .base import Type
+from .base import Ask, Source
+from .engine import EngineFile, still
 
 __all__ = ["Drawing"]
 
 
-class Drawing(Type):
-    """A DXF: one file, which a page reads through the drawing made of it."""
+class Drawing(EngineFile):
+    """A DXF: one file, which a page reads through the drawing made of it, pictured on its paper."""
+
+    def picture(self, source: Source, ask: Ask) -> bytes | None:
+        return still(source, ask, transparent=False)

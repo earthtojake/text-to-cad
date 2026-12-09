@@ -31,9 +31,12 @@ which a type's entry names (`implementation`, `module:Class`, a string: the regi
 document's own file (`Source`) and what asks its reader (`Ask`), so a computer's viewer and the hosted service's
 function call the same method, each with its own. It is the commands' side's (law 3): `cad.<type>._type` finds it
 by name on first use, and the type's package imports none of it. So far the services ask a type for the files a
-page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `document_files.listing` asks);
-every other method is declared with its default, and the code that does its work until it is called is named
-where it is declared.
+page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `document_files.listing` asks), who
+draws its picture for the home and the picture (`pictured`, `picture`: a still of a file the engine reads, the
+page's own of a KiCad file, none of a GSL model), its count of parts from its structure (`count`), and what a page
+downloads it as (`exports`, `own`, `export`: `GET /api/documents/<id>/export`); a computer's viewer and the hosted
+service's CAD function call the same ones. Every other method is declared with its default, and the code that
+does its work until it is called is named where it is declared.
 
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`
 (`cad._internal.document_type.bind`), the module class of every type (`XbfType` for `cad.xbf`, whose

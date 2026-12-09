@@ -320,8 +320,10 @@ class HostedApp:
             if not isinstance(version, str) or not version:
                 raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
         if action == "picture":
+            from cad.hosted import document_types
+
             kind = file_kind(record["name"])
-            if kind not in pictures.PAGE_DRAWN:
+            if kind is None or document_types.of(kind).pictured() != document_types.PAGE:
                 raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
                                "send the picture of a board or a schematic alone: the page's own reader draws those")
             picture_png(payload.get("png"))

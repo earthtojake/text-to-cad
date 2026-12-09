@@ -30,7 +30,8 @@ guide records what the types so far needed, and is no template for the next.
 - [ ] **Its implementation**: a class of `cad._documents.Type` (`packages/cad/src/cad/_documents/`), the
       one interface of what cad does of a type's files, whose every method has the answer of a type that
       is one file nothing is made of: write only what the type does otherwise (the files a page reads
-      beside its own, `files`), in an existing family's class where it behaves as that family does, else
+      beside its own, `files`; who draws its picture, `pictured` and `picture`; what a page downloads it
+      as, `exports`), in an existing family's class where it behaves as that family does, else
       in a module of its own, imported by the package's `__init__`.
       `tests/python/packages/cad/test_document_type_table.py` holds a row of what every type does: add
       the type's.

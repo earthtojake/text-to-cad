@@ -8,7 +8,8 @@ import struct
 from pathlib import PurePosixPath
 from urllib.parse import unquote, urlparse
 
-from .base import Listing, Type, inside, own_file
+from .base import Listing, inside, own_file
+from .engine import EngineFile
 
 __all__ = ["BESIDE", "Glb", "MeshFile", "glb_beside"]
 
@@ -17,8 +18,16 @@ BESIDE = frozenset({".bin", ".png", ".jpg", ".jpeg", ".webp", ".ktx2"})
 _GLB_JSON_LIMIT = 64 << 20
 
 
-class MeshFile(Type):
-    """An STL or a 3MF: one file, which its page reads as it is."""
+# The mesh kinds, by their types' ids, in the order a page offers them.
+_MESHES = ("stl", "threemf", "glb")
+
+
+class MeshFile(EngineFile):
+    """An STL or a 3MF: one file, which its page reads as it is, pictured by a still and exported as each of the
+    other mesh kinds."""
+
+    def exports(self) -> tuple[str, ...]:
+        return tuple(kind for kind in _MESHES if kind != self.entry.id)
 
 
 class Glb(MeshFile):

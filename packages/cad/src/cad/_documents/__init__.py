@@ -16,6 +16,9 @@ them asks what kind a file is to decide what to do of it.
 | ``Kicad`` | ``kicad_pcb``, ``kicad_sch`` | ``kicad`` |
 | ``Gsl`` | ``gsl`` | ``gsl`` |
 
+``Kernel``, ``MeshFile``, ``Drawing`` and ``Robot`` are files the engine's reader reads (``engine``:
+``EngineFile``), which pictures each with a still and writes the first two as other files.
+
 The commands' side, private: the library imports none of it (law 3), and ``cad.<type>._type`` finds a type's
 implementation by the name its entry gives, on first use. Importing this package imports every family's module, so a
 program that carries what it imports (the hosted service's function) carries each; a family's module imports what
@@ -28,7 +31,7 @@ from pkgutil import resolve_name
 
 from cad.registry import DOCUMENT_TYPES
 
-from . import drawing, gsl, kernel, kicad, mesh, robot  # noqa: F401 - every family, carried with the package
+from . import drawing, engine, gsl, kernel, kicad, mesh, robot  # noqa: F401 - every family, carried with the package
 from .base import BACKEND, PAGE, PICTURE_SIZE, Artifact, Ask, Listing, Made, Refused, Source, Type
 
 __all__ = ["BACKEND", "PAGE", "PICTURE_SIZE", "Artifact", "Ask", "Listing", "Made", "Refused", "Source", "Type", "of"]

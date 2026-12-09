@@ -17,8 +17,9 @@ with no picture writes no ``picture``. A method takes the document's own file (`
 (``Ask``) as arguments, so a type holds nothing of the backend that calls it: a computer's viewer and a remote's
 function call the same method, each with its own.
 
-Not every method is called yet. The viewer service calls ``files``; the rest are declared here with their defaults,
-and what does each one's work until it is called is said where it is declared.
+Not every method is called yet. The viewer service and the hosted service call ``files``, ``pictured``, ``picture``,
+``count``, ``exports``, ``own`` and ``export``; the rest are declared here with their defaults, and what does each
+one's work until it is called is said where it is declared.
 """
 
 from __future__ import annotations
