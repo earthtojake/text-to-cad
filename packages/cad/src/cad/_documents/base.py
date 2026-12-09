@@ -1,0 +1,269 @@
+"""``Type``: the one interface every document type implements, and the values its methods take and answer.
+
+A type's methods are grouped by what they are of:
+
+* its **source code**: what a document is regenerated from (``source``);
+* the **document**: the files it is (``files``), the files a remote would take of it (``closure``, ``asset``) and
+  its parameters (``parameters``);
+* its **render artifacts**: what a backend makes of it for a page -- the pieces a page draws it from (``artifacts``,
+  ``make``, ``later``, ``kept``, ``pieces``), its picture for the home (``pictured``, ``picture``), its count of parts
+  (``count``) and the files a page downloads of it (``exports``, ``own``, ``export``);
+* its **operations**: what the command's verbs run of it (``operation``, ``runner``, ``parser``,
+  ``remote_options``);
+* this computer's **apps** that open its file (``apps``).
+
+Every method has the answer of a type that is one file nothing is made of, so a type says only what it does: a type
+with no picture writes no ``picture``. A method takes the document's own file (``Source``) and what asks its reader
+(``Ask``) as arguments, so a type holds nothing of the backend that calls it: a computer's viewer and a remote's
+function call the same method, each with its own.
+
+Not every method is called yet. The viewer service and the hosted service call ``files``, ``pictured``, ``picture``,
+``count``, ``exports``, ``own`` and ``export``; the rest are declared here with their defaults, and what does each
+one's work until it is called is said where it is declared.
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import os
+import stat as stat_module
+from abc import ABC
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any, NamedTuple
+
+from cad._state.folder import stamp
+
+__all__ = ["BACKEND", "PAGE", "PICTURE_SIZE", "Artifact", "Ask", "Listing", "Made", "Refused", "Source", "Type",
+           "file_stamp", "inside", "own_file", "together"]
+
+#: Who draws a type's picture for the home (``Type.pictured``): the backend, by the type's ``picture``; or its page,
+#: whose own reader draws the document and sends the picture.
+BACKEND = "backend"
+PAGE = "page"
+#: A picture's size in pixels: the home card's 3:2 (``@cad/ui``'s library), twice what a wide screen draws.
+PICTURE_SIZE = (480, 320)
+
+#: What asks a document's reader: ``(path, request, told)``, the reader's answer and the bytes after it (None where
+#: no reader could be had), each progress frame given to ``told`` first. A computer's viewer asks the file's reader,
+#: else a process that reads it once (``cad._viewer.making.ask``); a remote's function asks the latter alone.
+Ask = Callable[[Path, dict[str, Any], Callable[[dict[str, Any]], None]], "tuple[dict[str, Any], bytes] | None"]
+
+
+class Source(NamedTuple):
+    """A document's own file, as a backend has it: on a disk, or placed in a scratch folder. ``version``: the
+    file's version there, where the caller holds one."""
+
+    path: Path
+    version: str | None = None
+
+
+class Listing(NamedTuple):
+    """A document's files now: ``files``, ``(name, path, version)`` each, its own first; ``facts``, what its page needs
+    beside them (a robot's); ``looked``, every path the listing depends on."""
+
+    files: tuple[tuple[str, str, str], ...]
+    facts: dict[str, Any]
+    looked: tuple[str, ...]
+
+    @property
+    def version(self) -> str:
+        return together(self.files)
+
+
+class Artifact(NamedTuple):
+    """One kind of piece a backend makes of a type for a page (``structure``, ``mesh``, ``elements``, ``drawing``),
+    and the most bytes one may be."""
+
+    kind: str
+    most: int
+
+
+class Made(NamedTuple):
+    """What a job that made a version's pieces says of it: the parts the version holds (``keys``; None for a type
+    with no parts), what the mesh of each key a file's claims made of several geometries is kept by (``claimed``),
+    and whether the file was in another version by then (``stale``: nothing was made)."""
+
+    keys: frozenset[str] | None
+    claimed: dict[str, str]
+    stale: bool = False
+
+
+class Refused(Exception):
+    """What a type's reader will not make of a file: ``error`` in its words, and ``hint``."""
+
+    def __init__(self, error: str, hint: str) -> None:
+        super().__init__(error)
+        self.error, self.hint = error, hint
+
+
+def file_stamp(path: str) -> str | None:
+    """A regular file's version (``state.stamp``), None for anything else or nothing."""
+    try:
+        found = os.stat(path)
+    except (OSError, ValueError):
+        return None
+    return stamp(found) if stat_module.S_ISREG(found.st_mode) else None
+
+
+def together(files) -> str:
+    """The version of files together, ``(name, path, version)`` each: a digest of their names and versions."""
+    lines = sorted(f"{name}\0{version}" for name, _path, version in files)
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
+
+
+def inside(path: str, folder: str) -> bool:
+    """Whether ``path`` is ``folder`` or below it (both real paths); not on another drive."""
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # another drive, or one absolute and one not
+        return False
+
+
+def own_file(path: str, beside: Callable[[], Any] | None = None) -> Listing:
+    """The listing of a document that is its own file at ``path`` and the files beside it it is drawn from
+    (``beside``: what finds them, asked once its own file is found), each by its path from the document's folder,
+    ``/`` between folders: every one looked at, those that are there listed, the document's own first.
+    ``FileNotFoundError`` once its own file is gone."""
+    own = file_stamp(path)
+    if own is None:
+        raise FileNotFoundError(f"No file at {path}")
+    files = {os.path.basename(path): (path, own)}
+    looked = [path]
+    folder = os.path.dirname(path)
+    for each in beside() if beside is not None else ():
+        looked.append(each)
+        version = file_stamp(each)
+        if version is not None:
+            files.setdefault(os.path.relpath(each, folder).replace(os.sep, "/"), (each, version))
+    first, *rest = ((name, where, version) for name, (where, version) in files.items())
+    return Listing((first, *sorted(rest)), {}, tuple(dict.fromkeys(looked)))
+
+
+class Type(ABC):
+    """One document type's implementation (the module docstring), of the type its registry entry names
+    (``entry``: ``cad.registry.DOCUMENT_TYPES``). A family of types that behave alike is one class."""
+
+    def __init__(self, entry: Any) -> None:
+        self.entry = entry
+
+    def __repr__(self) -> str:
+        return f"<{type(self).__name__} of {self.entry.id}>"
+
+    # --- source code: what the document is regenerated from --------------------------------------------------
+
+    def source(self, path: str, **roots: Any) -> Any | None:
+        """The files the document at ``path`` is made from by code, as a remote takes them
+        (``cad._share.sharing.Sources``); None for a type no code of its own makes. Not called yet: a model's source
+        is gathered in ``sharing``."""
+        return None
+
+    # --- the document: the files it is, and what a read says of it -------------------------------------------
+
+    def files(self, path: str) -> Listing:
+        """The files a page reads of the document at ``path``: its own, and whatever it is drawn from beside it;
+        ``FileNotFoundError`` once its own file is gone."""
+        return own_file(path)
+
+    def closure(self, path: str, **roots: Any) -> Any | None:
+        """The files a remote would take of the document at ``path`` (``cad._share.sharing.Sources``): the file and
+        every file its viewing reads, wherever code gathers them; None where none does yet. What it is not is
+        whether a backend keeps the type: that is declared once, in a table of its own, never read from this
+        answer. Not called yet: ``sharing.file_sources`` gathers them."""
+        return None
+
+    def asset(self, name: str) -> bool:
+        """Whether a remote takes a file named ``name`` as one of the document's. Not called yet:
+        ``sharing.asset`` judges it."""
+        return False
+
+    def parameters(self, source: Source, live: dict[str, Any] | None) -> list[dict[str, Any]] | None:
+        """The parameters a page shows of the document, as rows; None for a type with none. Not called yet: the
+        services read a model's themselves."""
+        return None
+
+    # --- render artifacts: what a backend makes of it for a page ---------------------------------------------
+
+    def artifacts(self) -> tuple[Artifact, ...]:
+        """The kinds of piece a backend makes of the type for a page; none for a type whose page reads its files
+        alone. Not called yet: the services name the types with pieces themselves."""
+        return ()
+
+    def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
+        """The pieces ``what`` names made of the document's version and kept, by one bounded job: what it says of
+        the version. Not called yet: ``cad._viewer.making`` asks the reader itself."""
+        raise NotImplementedError(f"nothing is made of a {self.entry.id} for a page")
+
+    def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
+        """Whether piece ``ident`` of ``kind``, which the store lacks, is one a job makes of this version. Not
+        called yet: ``making.Asked.later`` decides it."""
+        return False
+
+    def kept(self, kind: str, ident: str, made: Made | None) -> bytes | None:
+        """Piece ``ident`` of ``kind`` where it is kept; None for none. Not called yet: ``derived.Store`` reads
+        it."""
+        return None
+
+    def pieces(self, source: Source, version: str, made: Made, what: str) -> Iterator[tuple[str, str, bytes | None]]:
+        """Each piece of ``what`` a job made, ``(kind, the name a page asks for it by, its bytes)``, for a backend
+        that packs them. Not called yet: the hosted service's CAD function lists them."""
+        return iter(())
+
+    def pictured(self) -> str | None:
+        """Who draws the document's picture for the home: ``BACKEND`` (``picture`` draws it), ``PAGE`` (its page's
+        own reader draws it, and sends the picture), or None, a type with no picture."""
+        return None
+
+    def picture(self, source: Source, ask: Ask) -> bytes | None:
+        """The document's picture, a PNG of ``PICTURE_SIZE``, drawn of its file as it is now; None where it was
+        not drawn, and of a type the backend draws none of (``pictured``)."""
+        return None
+
+    def count(self, structure: bytes | None) -> int | None:
+        """How many part occurrences the document holds, read from ``structure``, the bytes of the piece of that
+        name made of it for a page; None where they say none, and of a type that has no parts."""
+        return None
+
+    def exports(self) -> tuple[str, ...]:
+        """The formats a page downloads the document as, each by the id of the type it is written as."""
+        return ()
+
+    def own(self, format: str) -> bool:  # noqa: A002 - the route's word
+        """Whether the document exported as ``format`` is its own file, as it is."""
+        return False
+
+    def export(self, source: Source, format: str, ask: Ask) -> bytes:  # noqa: A002
+        """The document's file written as ``format`` (one of ``exports`` that is not its ``own``): the bytes ``cad
+        export`` writes of it. ``Refused`` for one its reader will not write; a ``RuntimeError`` for any other
+        failure of its reader's."""
+        raise ValueError(f"a {self.entry.wire} is exported as nothing")
+
+    # --- operations: the command's verbs ---------------------------------------------------------------------
+
+    def operation(self, name: str) -> Callable[..., Any]:
+        """The function that does the type's operation ``name``. Not called yet: ``cad._internal.verbs`` finds
+        it."""
+        raise NotImplementedError(f"{self.entry.id} has no operation {name!r} of its own yet")
+
+    def runner(self, name: str) -> Callable[[list[str], str], int]:
+        """What runs operation ``name`` from a command line, ``run(argv, prog)``. Not called yet:
+        ``cad._cli.document_types`` makes it."""
+        raise NotImplementedError(f"{self.entry.id} has no runner of {name!r} of its own yet")
+
+    def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
+        """The parser of operation ``name``'s command line. Not called yet: ``cad._cli.document_types`` makes
+        it."""
+        raise NotImplementedError(f"{self.entry.id} has no parser of {name!r} of its own yet")
+
+    def remote_options(self, verb: str) -> frozenset[str] | None:
+        """The options of ``verb`` a run on a remote takes of the type; None for every one its command has. Not
+        called yet: the tools' catalogue and ``cad._cli.remote`` list them."""
+        return None
+
+    # --- this computer's apps ---------------------------------------------------------------------------------
+
+    def apps(self) -> tuple[str, ...]:
+        """The apps Open in offers the document's file to, in the menu's order. Not called yet:
+        ``cad._viewer.open_in`` lists them."""
+        return ()

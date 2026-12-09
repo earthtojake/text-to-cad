@@ -53,7 +53,7 @@ is not read at all: 422, saying so.
 **A document's picture and its count of parts** (``said``, ``noted``, ``shown``, ``picture``), for its row of the
 home, as a computer's home has them (``cad/_viewer/pictures.py``): the picture is the one the viewer's own code
 draws of the file for a computer's home (``pictures.asked``: the engine's still of the whole model, at a card's
-size), of every kind it draws one of (``pictures.DRAWN``), made by the ``read`` function as one more making, under
+size), of every kind it draws one of (its type's ``pictured``), made by the ``read`` function as one more making, under
 the rules of the others (one a version, the account's seconds and its makings at once, its budget of what is made,
 the sweep). A computer pictures a document when a page first shows it, since its home lists what was opened; this
 home lists every document the account pushed, so the picture is started at the commit, with the rest, and where
@@ -130,7 +130,7 @@ WHATS = ("draw", "elements")
 #: The kinds of document a page draws from pieces, as a computer's viewer makes them.
 DRAWN = ("xbf", "step", "dxf")
 #: A document's picture for its row of the home: a making of its own beside those, of every kind a computer's viewer
-#: pictures (``pictures.DRAWN``).
+#: pictures (its type's ``pictured``).
 PICTURE = "picture"
 #: The number of the picture ``work/pieces.py`` leaves (its ``PICTURED``): moved on when that changes.
 PICTURED = 1
@@ -377,8 +377,12 @@ def _drawn(record: dict[str, Any]) -> tuple[str, ...]:
 def _made_of(record: dict[str, Any]) -> tuple[str, ...]:
     """What is made of the document at its commit: what its page draws, then its picture, which is the first to
     wait where the account's makings at once are taken."""
+    from cad.hosted import document_types
+
     own = record["files"][0]
-    if file_kind(own["name"]) not in pictures.DRAWN or int(own.get("size") or 0) > MAX_SOURCE:
+    kind = file_kind(own["name"])
+    if kind is None or document_types.of(kind).pictured() != document_types.BACKEND \
+            or int(own.get("size") or 0) > MAX_SOURCE:
         return _drawn(record)
     return (*_drawn(record), PICTURE)
 

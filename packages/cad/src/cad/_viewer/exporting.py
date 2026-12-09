@@ -1,7 +1,7 @@
 """What a page downloads of a document: its file written as another (``GET /api/documents/<id>/export``), the bytes
 ``cad export`` writes of it, made by the backend and kept, so the page writes nothing itself.
 
-A document's exports, by its kind (``FORMATS``): of an ``.xbf`` or a STEP, a STEP, an STL, a 3MF and a GLB of the
+A document's exports are its type's (``cad._documents``: its ``exports``): of an ``.xbf`` or a STEP, a STEP, an STL, a 3MF and a GLB of the
 whole document at the default mesh, and an ``.xbf`` (an ``.xbf``'s own file; a STEP's, written of it by libcad as
 ``cad export part.step part.xbf`` writes it); of a mesh file (an STL, a 3MF, a GLB), each of the other two mesh
 kinds. The viewer's own process reads no document: a document's file answers what it is already (an ``.xbf``'s
@@ -24,21 +24,18 @@ import os
 import re
 import threading
 from pathlib import Path
-from typing import Any
 from urllib.parse import quote
 
+from cad._documents import Refused, Source, of
 from cad._viewer.making import JOBS
+from cad.registry import DOCUMENT_TYPES
 
 __all__ = ["FORMATS", "Moved", "Refused", "SUFFIXES", "TYPES", "disposition", "export", "own"]
 
-#: What each kind of document is exported as, by the viewer's names of the formats.
-FORMATS: dict[str, tuple[str, ...]] = {
-    "xbf": ("step", "stl", "threemf", "glb", "xbf"),
-    "step": ("step", "stl", "threemf", "glb", "xbf"),
-    "stl": ("threemf", "glb"),
-    "3mf": ("stl", "glb"),
-    "glb": ("stl", "threemf"),
-}
+#: What each kind of document is exported as, by the viewer's names of the formats: each type's own answer
+#: (``exports``), by the kind the API names it by, for a route that holds a kind and no type.
+FORMATS: dict[str, tuple[str, ...]] = {entry.wire: of(entry.id).exports() for entry in DOCUMENT_TYPES.values()
+                                       if of(entry.id).exports()}
 #: Each format's file suffix and media type.
 SUFFIXES = {"step": ".step", "stl": ".stl", "threemf": ".3mf", "glb": ".glb", "xbf": ".xbf"}
 TYPES = {"step": "model/step", "stl": "model/stl", "threemf": "model/3mf", "glb": "model/gltf-binary",
@@ -62,14 +59,6 @@ class Moved(Exception):
         self.version = version
 
 
-class Refused(Exception):
-    """An export the document's reader, or libcad, will not write: ``error`` in its words, and ``hint``."""
-
-    def __init__(self, error: str, hint: str) -> None:
-        super().__init__(error)
-        self.error, self.hint = error, hint
-
-
 def disposition(name: str) -> str:
     """The ``Content-Disposition`` that has a browser save a download as ``name``, as RFC 6266 writes it: the name
     in a quoted string a header can carry (``filename="..."``: a quote, a backslash, a control character and whatever
@@ -83,9 +72,12 @@ def disposition(name: str) -> str:
 
 
 def own(kind: str, format: str) -> bool:  # noqa: A002 - the route's word
-    """Whether a document of ``kind`` exported as ``format`` is its file itself: an ``.xbf``'s ``xbf``, a STEP's
-    ``step``."""
-    return (kind, format) in (("xbf", "xbf"), ("step", "step"))
+    """Whether a document of ``kind`` exported as ``format`` is its file itself (its type's ``own``): an ``.xbf``'s
+    ``xbf``, a STEP's ``step``."""
+    try:
+        return of(kind).own(format)
+    except ValueError:
+        return False
 
 
 def _version(path: Path) -> str | None:
@@ -151,17 +143,9 @@ def export(ident: str, path: Path, format: str, version: str,  # noqa: A002
 
 
 def _made(path: Path, format: str) -> bytes:  # noqa: A002
-    """The file at ``path`` written as ``format`` by its reader, else a process that reads it once (``making.ask``)."""
+    """The file at ``path`` written as ``format`` as its type writes it (``export``): by its reader, else a process
+    that reads it once (``making.ask``)."""
     from cad._viewer import making
+    from cad._viewer.kinds import file_kind
 
-    request: dict[str, Any] = {"op": "export", "destinations": [f"{path.stem}{SUFFIXES[format]}"]}
-    answer, data = making.ask(path, request, lambda _frame: None)
-    if "done" not in answer:
-        said = str(answer.get("failed") or "it failed")
-        if answer.get("code") == "refused":
-            raise Refused(said, "fix the file, or export it with cad export to see why")
-        raise RuntimeError(f"the document's reader failed:\n{said}")
-    rows = answer["done"].get("rows") or []
-    if len(rows) != 1 or rows[0].get("length") != len(data):
-        raise RuntimeError("the document's reader answered no export")
-    return data
+    return of(file_kind(path)).export(Source(path), format, making.ask)

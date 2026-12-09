@@ -7,6 +7,7 @@ step`` is one object that is
 * the type's decorator, where it has one: ``@step("out.step")`` declares a model's file (bare ``@step``,
   ``<name>.step`` beside the script), and ``@xbf`` the model's ``.xbf``;
 * its reader, where it has one: ``step.read(path)``;
+* privately, what the commands' side does of its files (``step._type``, a ``cad._documents.Type``);
 * the vocabulary its own standard defines, where that takes no third-party objects.
 
 What is done to a file of the type is the ``cad`` command's (``cad export``, ``cad inspect``, ``cad snapshot``,
@@ -44,6 +45,14 @@ class DocumentType(types.ModuleType):
         from cad.registry import DOCUMENT_TYPES
 
         return DOCUMENT_TYPES[self.__name__.rpartition(".")[2]]
+
+    @property
+    def _type(self) -> Any:
+        """What the commands' side does of the type's files (a ``cad._documents.Type``: the files a page reads of
+        one, its picture, what it is exported as), found by name on first use, as the registry names it
+        (``implementation``): that side's code, of which the library imports none (law 3) and a model's process
+        asks for none."""
+        return _resolve("cad._documents:of")(self.entry.id)
 
     def __call__(self, target: Any = None, file: Any = None, /, *, out: Any = None, name: str | None = None,
                  tolerance: float | None = None, angle: float | None = None) -> Any:

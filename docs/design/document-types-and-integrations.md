@@ -6,7 +6,8 @@ The words are those of [the laws](laws.md) (**Definitions**, laws 22 to 27); thi
 
 **The registry.** `cad.registry` is one table, the standard library alone: `DOCUMENT_TYPES` (each a
 `DocumentTypeEntry`: `id`, `title`, `extensions`, `mime`, `view`, `content`, `operations` -- each an
-`Operation` with the integration it needs -- `decorator`, `reader` and `wire`) and `INTEGRATIONS` (each
+`Operation` with the integration it needs -- `decorator`, `reader`, `wire`, `noun` (a file of it in a line's
+words) and `implementation`, the name of what does what cad does of its files, below) and `INTEGRATIONS` (each
 an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs, for an external program
 its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
 -- and its `operations`, its tool's own checks of its files, with the `files` those on one file take
@@ -18,6 +19,24 @@ exports, the CAD app's list of formats, the analytics kinds, and the format tabl
 runtime bundled at build time, which are generated from it (`python -m cad.registry --js`) and checked
 against it. `wire` is the one other spelling, the frozen
 protocols': `3mf` for `threemf` in a document's `kind` and in the analytics schemas.
+
+**A type's implementation.** The registry says what a type is, as data; what cad does of a file of it is the
+methods of one interface, `cad._documents.Type` (`base.py`), grouped by what they are of: the document's source
+code, the document (its files, what a remote would take of it, its parameters), its render artifacts (the pieces
+a backend makes of it for a page, its picture, its count of parts, its exports), its operations and this
+computer's apps. A family of types that behave alike is one class (`Kernel`: `xbf`, `step`; `MeshFile`: `stl`,
+`threemf`, and `Glb`; `Drawing`: `dxf`; `Robot`: `urdf`, `srdf`; `Kicad`: `kicad_pcb`, `kicad_sch`; `Gsl`: `gsl`),
+which a type's entry names (`implementation`, `module:Class`, a string: the registry imports nothing) and
+`cad._documents.of(kind)` finds, one object a type, by its id or the kind the API names it by. A method takes the
+document's own file (`Source`) and what asks its reader (`Ask`), so a computer's viewer and the hosted service's
+function call the same method, each with its own. It is the commands' side's (law 3): `cad.<type>._type` finds it
+by name on first use, and the type's package imports none of it. So far the services ask a type for the files a
+page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `document_files.listing` asks), who
+draws its picture for the home and the picture (`pictured`, `picture`: a still of a file the engine reads, the
+page's own of a KiCad file, none of a GSL model), its count of parts from its structure (`count`), and what a page
+downloads it as (`exports`, `own`, `export`: `GET /api/documents/<id>/export`); a computer's viewer and the hosted
+service's CAD function call the same ones. Every other method is declared with its default, and the code that
+does its work until it is called is named where it is declared.
 
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`
 (`cad._internal.document_type.bind`), the module class of every type (`XbfType` for `cad.xbf`, whose

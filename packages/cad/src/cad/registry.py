@@ -252,6 +252,13 @@ class DocumentTypeEntry:
     edit: Edit | None = None
     #: Its file is a model's own document, written by every run of the model: ``xbf``'s alone.
     held: bool = False
+    #: What does what cad does of its files -- the files a page reads of one, its picture, what it is exported as --:
+    #: the class that implements the one interface of the commands' side for it (``cad._documents.Type``), as
+    #: ``module:Class``. A name, never an import: this table stays the standard library alone, and
+    #: ``cad._documents.of`` finds it.
+    implementation: str = ""
+    #: A file of it in a line's words, with its article: ``a STEP``, ``a KiCad board``.
+    noun: str = ""
 
     def __post_init__(self) -> None:
         if not self.id.isidentifier() or self.id != self.id.lower():
@@ -263,6 +270,11 @@ class DocumentTypeEntry:
                 raise ValueError(f"{self.id}: {operation.name!r} is not an operation ({', '.join(OPERATIONS)})")
         if self.reader_integration is not None and not self.reader:
             raise ValueError(f"{self.id}: a reader_integration with no reader")
+        module, _, name = self.implementation.partition(":")
+        if not module or not name.isidentifier():
+            raise ValueError(f"{self.id}: its implementation is named module:Class, not {self.implementation!r}")
+        if not self.noun:
+            raise ValueError(f"{self.id}: a type has a noun, a file of it in a line's words")
 
         if not self.wire:
             object.__setattr__(self, "wire", self.id)
@@ -335,6 +347,13 @@ _RANGES = Operation("ranges", "each joint's stops found from the geometry: the j
 _STEP_CONTENT = ("geometry", "assembly", "names", "colours", "materials", "element names")
 _DOCUMENT_CONTENT = (*_STEP_CONTENT, "mechanism", "configuration sequences")
 
+# The implementations of the commands' side's one interface (``cad._documents.Type``), one a family of types that
+# behave alike, each by its name.
+_KERNEL_FILE = "cad._documents.kernel:Kernel"
+_MESH_FILE = "cad._documents.mesh:MeshFile"
+_ROBOT = "cad._documents.robot:Robot"
+_KICAD = "cad._documents.kicad:Kicad"
+
 _TYPES = (
     DocumentTypeEntry(
         "xbf", "XBF", "the engine's own document, an XCAF document as BinXCAF with its build closure, saved as a "
@@ -343,37 +362,42 @@ _TYPES = (
         (".xbf",), "application/octet-stream", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True,
         # ``xbf.read``: the reader of the .xbf a model is saved as.
-        reader=True, reader_integration=_KERNEL, held=True),
+        reader=True, reader_integration=_KERNEL, held=True, implementation=_KERNEL_FILE, noun="a model"),
     DocumentTypeEntry(
         "step", "STEP", "an ISO 10303 (AP242) exchange file of exact geometry", (".step", ".stp"),
         "application/step", "document", _STEP_CONTENT,
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True, reader=True,
-        reader_integration=_KERNEL),
+        reader_integration=_KERNEL, implementation=_KERNEL_FILE, noun="a STEP"),
     DocumentTypeEntry(
         "stl", "STL", "a binary STL of one triangle mesh", (".stl",), "model/stl", "mesh", ("triangles",),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL,
+        implementation=_MESH_FILE, noun="an STL"),
     DocumentTypeEntry(
         "glb", "GLB", "a binary glTF scene of triangle meshes", (".glb",), "model/gltf-binary", "mesh",
         ("triangles", "assembly", "names", "colours", "materials", "animations"),
-        (_EXPORT_MESH, _SNAPSHOT, _INSPECT_GLB, _DFM_MESH), decorator=True),
+        (_EXPORT_MESH, _SNAPSHOT, _INSPECT_GLB, _DFM_MESH), decorator=True, implementation="cad._documents.mesh:Glb",
+        noun="a GLB"),
     DocumentTypeEntry(
         "threemf", "3MF", "a 3D Manufacturing Format package of triangle meshes", (".3mf",), "model/3mf", "mesh",
         ("triangles", "assembly", "names", "colours", "materials"),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf"),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf", implementation=_MESH_FILE, noun="a 3MF"),
     DocumentTypeEntry(
         "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
         ("2D geometry", "layers"),
         (Operation("validate", "check it as a drawing: its units set, nothing of no length or drawn twice, every "
-                               "cut profile closed", _KERNEL), _SNAPSHOT, _DFM_CUT), decorator=True),
+                               "cut profile closed", _KERNEL), _SNAPSHOT, _DFM_CUT), decorator=True,
+        implementation="cad._documents.drawing:Drawing", noun="a DXF"),
     DocumentTypeEntry(
         "urdf", "URDF", "a robot description (ROS's Unified Robot Description Format)", (".urdf",),
         "application/xml; charset=utf-8", "robot", ("links", "joints", "inertials", "mesh references"),
-        (Operation("validate", "check it for conformance: structure, joints, inertials, mesh references"), _SNAPSHOT)),
+        (Operation("validate", "check it for conformance: structure, joints, inertials, mesh references"), _SNAPSHOT),
+        implementation=_ROBOT, noun="a URDF"),
     DocumentTypeEntry(
         "srdf", "SRDF", "a MoveIt semantic robot description, read against its URDF", (".srdf",),
         "application/xml; charset=utf-8", "robot",
         ("planning groups", "end effectors", "group states", "disabled collision pairs", "virtual joints"),
-        (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT)),
+        (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT),
+        implementation=_ROBOT, noun="an SRDF"),
     DocumentTypeEntry(
         "kicad_pcb", "KiCad PCB", "a KiCad printed circuit board, read with the .kicad_pro beside it", (".kicad_pcb",),
         "text/plain; charset=utf-8", "plot",
@@ -382,7 +406,8 @@ _TYPES = (
                              "(IPC-2581) or .csv (--as pos or bom); its gerbers, drill, odb or pdf into a folder or a "
                              ".zip, --as naming which", "kicad"),),
         edit=Edit("kicad", "board", "the open board, through KiCad's IPC API (kicode's KiPy)",
-                  ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"))),
+                  ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules")),
+        implementation=_KICAD, noun="a KiCad board"),
     DocumentTypeEntry(
         "kicad_sch", "KiCad schematic", "a KiCad schematic, read with every sheet of its project's hierarchy",
         (".kicad_sch",), "text/plain; charset=utf-8", "plot",
@@ -391,7 +416,8 @@ _TYPES = (
                              "sheet into a folder or a .zip", "kicad"),),
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",
-                  ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"))),
+                  ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets")),
+        implementation=_KICAD, noun="a KiCad schematic"),
     # An implicit model: a field, negative inside, which the page draws by marching it and which is meshed only
     # when a file of triangles is wanted. Authored as text, compiled, queried and meshed by the omega integration's
     # gsl (``cad.omega``).
@@ -405,7 +431,8 @@ _TYPES = (
          Operation("export", "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate "
                              "checks, written only once it has passed, and kept, so the same model and values are "
                              "meshed once", "omega"),
-         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"))),
+         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega")),
+        implementation="cad._documents.gsl:Gsl", noun="a GSL model"),
 )
 
 #: The other ids of a type, each the type it names: ``model``, the earlier id of the ``.xbf`` document, is ``xbf``'s.
