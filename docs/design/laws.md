@@ -310,8 +310,9 @@ renumbers the list and every citation in the same change.
     what runs (`cad status`) and stopping it (`cad stop`) are commands only too. What the viewer's home lists is
     read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers; `cad list
     --remote` prints the account's home on the remote, the same read's answer, the same way), and what it
-    keeps of a file is forgotten by the command alone (`cad delete PATH`), which deletes nothing; a document of the
-    account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
+    keeps of a file is forgotten by the command alone (`cad delete PATH`), which deletes nothing, or with the file
+    itself where the viewer service deletes a document a person said to (`DELETE /api/documents/<id>`, law 2); a
+    document of the account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
     its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and
