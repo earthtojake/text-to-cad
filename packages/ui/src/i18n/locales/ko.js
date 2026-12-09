@@ -329,8 +329,8 @@ export default {
   "whatsNew.0.11.boards.body": "KiCad로 PCB를 설계할 수 있습니다: “9키 매크로패드 PCB를 설계해 줘.”",
   "whatsNew.0.11.blender.title": "Blender 지원.",
   "whatsNew.0.11.blender.body": "Blender로 모델의 이미지와 동영상을 렌더링할 수 있습니다: “이 부품의 360도 회전 영상을 렌더링해 줘.”",
-  "whatsNew.0.11.mujoco.title": "MuJoCo 지원.",
-  "whatsNew.0.11.mujoco.body": "CAD로 만든 로봇을 MuJoCo에서 시뮬레이션할 수 있습니다: “이 로봇 팔을 MuJoCo용으로 내보내 줘.”",
+  "whatsNew.0.11.gsl.title": "GSL 모델.",
+  "whatsNew.0.11.gsl.body": "GSL 모델을 열고 슬라이더로 치수를 조절할 수 있습니다. “벽 두께를 조절할 수 있는 꽃병을 GSL로 만들어 줘.”",
 
   "alert.undisplayable": "모델을 표시할 수 없습니다",
   "alert.dismiss": "닫기",
