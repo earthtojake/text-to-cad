@@ -81,12 +81,16 @@ the build committed (`document`: its id, name, version and link) and its `task`.
 home's read of a place of this computer (`place`, Recents where none is named; `search`, its `-q`), answered as the
 read's own JSON, what the viewer's `GET /api/home` answers; it reads, and starts no viewer; with `remote` true it
 is `cad list --remote`, the signed-in account's documents on the remote by the same read, each row's `path` its
-link. `cad_delete` is `cad delete`: what this computer keeps of the file or the project `source` names forgotten,
-and nothing deleted; or, where `source` is a document's link, the account's document deleted on the remote, which
-cannot be undone: without `yes` the call changes nothing and is refused (`confirmation_required`), the agent's cue
-to ask the person, and `yes` true says they agreed. So it is annotated by the most it does, no read (`readOnlyHint`
-false) and destructive (`destructiveHint` true), and its description says each thing it forgets and what a link
-deletes. `cad_push` is `cad push` of one file (`source`, with `name`, `share`, `no_source` and `yes`): the file
+link. `cad_delete` is `cad delete`: the file of this computer's `source` names, one the home lists, removed from
+the disk with what cad keeps of it, or a project un-listed and nothing in its folder changed; or, where `source` is
+a document's link, the account's document deleted on the remote. Deleting cannot be undone, and the command asks
+first, so the tool does too, by the one confirmation a call can carry: without `yes` the call changes nothing and
+is refused (`confirmation_required`), in words that name the exact path (or the document) that would go, the
+agent's cue to ask the person, and `yes` true says they agreed. The server asks its client nothing (no
+elicitation: the stdio transport and the hosted server's stateless one send no request of their own), so that
+argument is the guard, with the annotation a host reads to ask its own question before the call: no read
+(`readOnlyHint` false) and destructive (`destructiveHint` true). Its description says that it removes the file
+from the disk, what goes with it, and what a link deletes. The hosted server's `cad_delete` asks the same way. `cad_push` is `cad push` of one file (`source`, with `name`, `share`, `no_source` and `yes`): the file
 uploaded to the signed-in account as its document's next version, or a new document, its answer the command's JSON
 (the document's id, version and link, whether it is shared, what went); it replaces what the account's document
 held and may make it readable by anyone (`destructiveHint` true), and the first share on a computer is refused with

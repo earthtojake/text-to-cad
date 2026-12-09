@@ -317,11 +317,14 @@ Everything the read answers is in files -- the library, the cache's notes, the i
 reads a place with no viewer: `cad list [PLACE] [-q WORDS]` calls the same read over the same files (`home.State`) and
 prints it, with `--json` the object above unchanged; a project's folder is named there by its path (`home.place_of`)
 or as the place is. It asks no viewer and starts none, and a viewer that runs answers the same ([cli.md](cli.md)'s
-**The home's commands**). A file or a project forgotten is no route of the page's: `cad delete PATH` forgets it
-(`home.forget`: a file's entry of the library with the ids its builds said and the cache's folder of it; a project
-as `DELETE /api/projects/<id>` does), through the viewer service's door where one runs (`{"op": "forget", "path":
-<an absolute path>}`: `{"ok": true, "forgotten": {"forgot": "file", "row", "cache"} | {"forgot": "project",
-"project"} | null}`, null where the path names nothing it knows), which then says every place again at once, and
+**The home's commands**). `cad delete PATH` does by a path what the page's routes do by an id (`home.remove`: a
+file the home lists deleted as `DELETE /api/documents/<id>` deletes one, a project un-listed as `DELETE
+/api/projects/<id>` does), through the viewer service's door where one runs (`{"op": "delete", "path": <an absolute
+path>}`: `{"ok": true, "removed": {"deleted": "file", "path", "row", "cache"} | {"forgot": "file", "row", "cache"} |
+{"forgot": "project", "project"} | null}`, null where the path names nothing the home lists; with `"look": true`
+nothing is changed and it answers `{"ok": true, "named": {"what": "file", "path", "there", "row"} | {"what":
+"project", "project"} | null}`, what the command says before it asks; `{"op": "forget", "path"}`, which a release
+before this asks, forgets and touches no file), which then says every place again at once, and
 else in the command's own process, which a viewer hears at its next look at the library's file.
 
 What a place's revision is looked at by (`_viewer/watcher.py`): it is the place's read again, made only when what the

@@ -54,8 +54,9 @@ its operations and what writes it.
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn in software; the viewer (`cad viewer [FILE]`: a
 launcher for the viewer’s one page, every document at `/p/<id>`, every file read by its absolute path, a folder opened
-as a project; `cad list`: what its home lists of this computer, read with no viewer; `cad delete PATH`: what this
-computer keeps of a file or of a project forgotten, no file touched); a file published to the account's remote and
+as a project; `cad list`: what its home lists of this computer, read with no viewer; `cad delete PATH`: a file its
+home lists deleted from the disk, asked first, with what this computer keeps of it, or a project un-listed, no file
+of it touched); a file published to the account's remote and
 shared for anyone with its link to open and to download (`cad push`: the file with the assets its viewing reads,
 uploaded to the remote as the next version of the account's document of its name, which the hosted viewer reads as
 the viewer does, and with `--share` readable by anyone with the document's link, and of a model, unless
@@ -146,11 +147,13 @@ renumbers the list and every citation in the same change.
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
    as it is, and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the record folder in the temporary
-   folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file is
-   forgotten when a person says so (`cad delete PATH`: its entry of the library, the ids its builds said, its folder
-   of the cache), and forgetting deletes, moves and writes no file of theirs; a document deleted when a person says so
-   (`DELETE /api/documents/<id>`) is its file removed from the disk, of the files the home lists alone, and what
-   these keep of it forgotten with it; no folder is ever deleted. The code stays the only source of truth: a document is what its last run made,
+   folder (each worker's and each reader's door, lock and state, and the viewer's). What these keep of a file (its
+   entry of the library, the ids its builds said, its folder of the cache) is forgotten with the file when a person
+   says to delete it, and forgetting alone, of a file that is gone already or of a project un-listed, deletes, moves
+   and writes no file of theirs; a document deleted when a person says so (`cad delete PATH`, asked first by the
+   path that goes; `DELETE /api/documents/<id>`) is its one file removed from the disk, of the files the home lists
+   alone, a model's `.xbf` and never its script, and what these keep of it forgotten with it; no folder is ever
+   deleted. The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the viewer service's **Folders**; `cad._state.places`).
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the commands' side or the CAD app's, so a model runs where
@@ -309,10 +312,10 @@ renumbers the list and every citation in the same change.
     library (**Operation**); a name the library had for one answers in one line that names the command. Serving,
     what runs (`cad status`) and stopping it (`cad stop`) are commands only too. What the viewer's home lists is
     read by one function, the page's and the command's (`cad list`, the read `GET /api/home` answers; `cad list
-    --remote` prints the account's home on the remote, the same read's answer, the same way), and what it
-    keeps of a file is forgotten by the command alone (`cad delete PATH`), which deletes nothing, or with the file
-    itself where the viewer service deletes a document a person said to (`DELETE /api/documents/<id>`, law 2); a
-    document of the account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
+    --remote` prints the account's home on the remote, the same read's answer, the same way), and a file it
+    lists is deleted by one function, the command's and the page's (`cad delete PATH`, which asks first; `DELETE
+    /api/documents/<id>`, whose page asks: law 2), what it keeps of the file forgotten with it and a project only
+    un-listed; a document of the account's is deleted by its link (`cad delete LINK`), asked first. Every successful build reports
     its document's id and files.
 21. **Push, not pull: a model is what its last run told its worker.** *Models.* A worker's knowledge
     of a model comes from a run an agent or a person starts, which pushes the model's code, key and

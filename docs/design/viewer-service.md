@@ -32,7 +32,7 @@ cad/
                          #   release's page reads), the kinds of documents and what each exports (kinds),
                          #   a document's files for every type (document_files), the one watcher behind
                          #   the pages' event sockets (watcher, websocket), the home's one read of a place, its one
-                         #   row and its revision, and a file or a project forgotten (home: with no application
+                         #   row and its revision, a file deleted and a project un-listed (home: with no application
                          #   too, which cad list and cad delete run it by), the one folder walker (walker), files by
                          #   absolute path (backend), what a file is to a page by its name (scanner), the
                          #   folders a person opened as projects (projects), a KiCad board's or

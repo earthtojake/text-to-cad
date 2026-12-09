@@ -77,16 +77,15 @@ def _here():
 
 def _files_opened(parsed):
     """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a link to
-    a page of this computer's viewer is the file it shows from then on (``engine_verbs.linked``); a document's link
+    a page of this computer's viewer is the file it shows from then on (``cad._cli.locate.locate``); a document's link
     is no file, and is set aside as the remote's page it is (``links``); a relative one where that folder has been
     deleted is not there (``not_found``), said so."""
-    from cad._cli import remote
     from cad._cli.errors import Failure
-    from cad._cli.engine_verbs import linked
-    from cad._share import sharing
+    from cad._cli.locate import Here, There, locate
 
-    parsed.links = [sharing.document_link(name)[0] for name in parsed.files if remote.names(name)]
-    parsed.files = [linked(name) for name in parsed.files if not remote.names(name)]
+    found = [locate(name, command="cad viewer") for name in parsed.files]
+    parsed.links = [each.link for each in found if isinstance(each, There)]
+    parsed.files = [each.path for each in found if isinstance(each, Here)]
     here = _here()
     for name in parsed.files:
         if here is None and not os.path.isabs(os.path.expanduser(name)):

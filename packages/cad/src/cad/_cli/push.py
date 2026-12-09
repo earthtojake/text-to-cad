@@ -137,7 +137,7 @@ def _retry(prog: str, words: list[str]) -> str:
 
 def _target(target: str) -> tuple[str, str]:
     """What FILE names, as ``(the file's canonical path, its type's id)``: a link to a page of this computer's viewer
-    the file it shows (``engine_verbs.linked``), else a path read from this folder. A document's link is refused: it
+    the file it shows (``locate.here``), else a path read from this folder. A document's link is refused: it
     is in the account already, and a push takes a file of this computer's. Refused by the failure contract, as
     ``cad viewer`` refuses a FILE, where it is no file the remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
     file of no document type, and a file of a type the remote keeps none of (``cad.registry.keeps``: a robot
@@ -145,13 +145,10 @@ def _target(target: str) -> tuple[str, str]:
     from cad._engine.ids import canonical
     from cad.registry import keeps, type_of
     from cad._cli.errors import Failure
-    from cad._cli import remote
-    from cad._cli.engine_verbs import linked
+    from cad._cli import locate as where
 
-    if remote.names(target):
-        raise remote.here(target, "cad push", "a file of this computer's, and makes it the document's next version "
-                          "by its name (--name)")
-    target = str(linked(target))
+    target = where.here(target, command="cad push", takes="a file of this computer's, and makes it the document's "
+                        "next version by its name (--name)")
     script = target.partition("::")[0]
     if script.lower().endswith(".py"):
         from cad._cli.clone import _command

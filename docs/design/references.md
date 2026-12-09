@@ -34,7 +34,7 @@ its names, `faceNames` and the XBM2 buffer use. `FILE` (everything before the fi
 JSON-quoted where it holds one; a command's or a tool's source, `FILE#REF`, takes the longest part of
 itself that is a file, so a path that holds a `#` -- a folder named `project#1` -- is never cut there:
 `addresses.parts`) is an absolute CAD file path or the last segments of the document's path (a
-command reads a link as the file it names first: `engine_verbs.linked`), and must be the document
+command reads a link as the file it names first: `cad._cli.locate.here`), and must be the document
 resolved in: the same file, or the same path's last segments. A script is never a `FILE`, nor is a
 document's id. A canonical ref -- what `inspect` answers --
 spells the element by its name (its ordinal only where it has none) under its part's label where

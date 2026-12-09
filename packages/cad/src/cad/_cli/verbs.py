@@ -7,7 +7,8 @@ document holds, a robot description's
 conformance check (``--strict``, ``--packages``, ``--urdf``), and with ``--interference`` or ``--ranges`` a B-rep's
 interference check or its joint stops; ``cad snapshot FILE OUT.png`` draws it; ``cad dfm FILE`` checks that a part
 can be made; ``cad fea FILE`` is a B-rep's stress study. A path is on this computer, and a link to a page of this
-computer's viewer is the file it shows (``engine_verbs.linked``); a document's link (``https://cad.fun/p/<id>``) is
+computer's viewer is the file it shows (``cad._cli.locate.locate``, which says where every command's argument is);
+a document's link (``https://cad.fun/p/<id>``) is
 on the remote, where ``inspect``, ``snapshot``, ``export`` and ``dfm`` then run (``cad._cli.remote``), each
 answering here as it does of a file, and ``cad fea``, which solves on this computer, refuses one. A file whose type
 lacks the verb is refused in one line naming the types that have it, before anything runs (``wrong_type``, exit 2); each type's
@@ -341,7 +342,7 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
     """``cad <verb> ...``: its source's type's runner, the command line handed to it whole."""
     from cad._cli.errors import Failure, wants_json, write
     from cad._cli.document_types import pull_value
-    from cad._cli.engine_verbs import linked
+    from cad._cli.locate import There, locate
 
     prog = prog or f"cad {verb}"
     argv = pull_value(list(argv)) if verb == "dfm" else list(argv)
@@ -356,18 +357,18 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
         return answered(VERBS["snapshot"][2], parser_for("snapshot", prog).parse_args(argv), prog)
     try:
         at = _source_at(verb, argv)
-        if at is not None and "://" in argv[at]:
+        found = locate(argv[at], command=prog) if at is not None else None
+        if isinstance(found, There):
+            # A document on the remote: the verb runs there, where the remote runs it.
             from cad._cli import remote
 
-            if remote.names(argv[at]):
-                # A document's link: the document is on the remote, and the verb runs there.
-                if verb not in remote.VERBS:
-                    raise remote.here(argv[at], f"cad {verb}", "a file of this computer's, which it solves here")
-                return remote.verb(verb, argv, at, prog)
-        # The source as it is resolved (a page of this server's: the file it shows), for every runner to read
-        # alike: a generated parser reads its source as a path, which would mangle a link.
-        if at is not None and (named := str(linked(argv[at], command=prog))) != argv[at]:
-            argv = [*argv[:at], named, *argv[at + 1:]]
+            if verb not in remote.VERBS:
+                raise found.refused(f"cad {verb}", "a file of this computer's, which it solves here")
+            return remote.verb(verb, argv, at, prog)
+        # A file of this computer's, as it is resolved (a page of this server's: the file it shows), for every
+        # runner to read alike: a generated parser reads its source as a path, which would mangle a link.
+        if found is not None and found.path != argv[at]:
+            argv = [*argv[:at], found.path, *argv[at + 1:]]
         document_type, operation, mode = resolve(verb, argv)
     except Failure as failure:
         return write(failure, prog=prog, as_json=wants_json(argv))

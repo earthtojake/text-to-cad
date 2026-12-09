@@ -843,20 +843,23 @@ class PushTest(unittest.TestCase):
         told = json.loads(self.cad("delete", f"{self.remote.url}/p/{other['id']}", "--yes", "--json").stdout)
         self.assertEqual((told["ok"], told["forgot"]), (True, []))
 
-    def test_a_delete_of_a_path_forgets_it_here_and_says_the_document_stays(self) -> None:
+    def test_a_delete_of_a_path_deletes_the_file_here_and_says_the_document_stays(self) -> None:
         found = self.push()
         tetra = self.base / "tetra.stl"
-        done = self.cad("delete", "tetra.stl")
+        # Nothing without a yes where nobody can be asked: the file and the document stay.
+        asked = self.cad("delete", "tetra.stl", "--json")
+        self.assertEqual((asked.returncode, json.loads(asked.stdout)["reason"]), (2, "confirmation_required"))
+        self.assertEqual(tetra.read_bytes(), STL.encode())
+        done = self.cad("delete", "tetra.stl", "--yes")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn(f"this computer's record of its push to {self.remote.url} too (the document there stays: `cad "
-                      f"delete {found['link']}` deletes it, and until then a push of the file under the same name is "
-                      "its next version)", done.stdout)
-        self.assertTrue(done.stdout.rstrip().endswith("the file itself is untouched"))
-        self.assertEqual((len(self.remote.documents(self.account)), tetra.read_bytes()), (1, STL.encode()))
-        # As it says: the next push goes to the account's document of its name.
+                      f"delete {found['link']}` deletes it)", done.stdout)
+        self.assertTrue(done.stdout.startswith(f"deleted {tetra.as_posix()}: the file is removed from this "
+                                               "computer's disk"))
+        self.assertEqual((len(self.remote.documents(self.account)), tetra.exists()), (1, False))
+        # The document stays, and since one name is one document, a push of a file of that name is its next version.
+        tetra.write_bytes(STL.encode())
         self.assertEqual((self.push()["id"]), found["id"])
-        yes = self.cad("delete", "tetra.stl", "--yes", "--json")
-        self.assertEqual((yes.returncode, json.loads(yes.stdout)["reason"]), (2, "usage"))
 
     # --- what it says --------------------------------------------------------------------------------------------
 

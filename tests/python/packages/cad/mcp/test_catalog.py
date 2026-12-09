@@ -156,7 +156,7 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
                 self.assertIn("a document's link (https://cad.fun/p/<id>)",
                               local[name]["inputSchema"]["properties"]["source"]["description"])
 
-    def test_cad_list_reads_the_home_or_the_account_and_cad_delete_forgets_a_path_and_deletes_a_link(self) -> None:
+    def test_cad_list_reads_the_home_or_the_account_and_cad_delete_deletes_a_file_or_a_link_asked_first(self) -> None:
         local = {tool["name"]: tool for tool in catalog.listed("local")}
         self.assertEqual(local["cad_list"]["inputSchema"]["properties"].keys(), {"place", "remote", "search"})
         self.assertNotIn("required", local["cad_list"]["inputSchema"], "the place is Recents where none is named")
@@ -169,8 +169,8 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         self.assertEqual(command_line("cad_list", {"place": "starred", "search": "arm x"}),
                          ["list", "starred", "--search=arm x", "--json"])
         self.assertEqual(command_line("cad_list", {"remote": True}), ["list", "--remote", "--json"])
-        # Of a path it changes what the computer keeps, and no file of the person's; of a link it deletes the
-        # account's document, which cannot be undone: the tool says the worse of the two, and yes is its consent.
+        # Of a path it removes the file from the disk, and of a link it deletes the account's document; neither can
+        # be undone, the tool says so first, and yes is the person's consent to either.
         self.assertEqual(local["cad_delete"]["inputSchema"]["properties"].keys(), {"source", "yes"})
         self.assertEqual(local["cad_delete"]["inputSchema"]["required"], ["source"])
         self.assertEqual(local["cad_delete"]["annotations"], {"readOnlyHint": False, "destructiveHint": True,
@@ -178,9 +178,14 @@ class TheCatalogueIsTheCommands(unittest.TestCase):
         self.assertEqual(command_line("cad_delete", {"source": "/models/arm.stl"}), ["delete", "/models/arm.stl", "--json"])
         link = "https://cad.fun/p/0a1b2c3d-0000-4000-8000-00000000000a"
         self.assertEqual(command_line("cad_delete", {"source": link, "yes": True}), ["delete", link, "--yes", "--json"])
+        self.assertEqual(command_line("cad_delete", {"source": "/models/arm.stl", "yes": True}),
+                         ["delete", "/models/arm.stl", "--yes", "--json"])
         said = local["cad_delete"]["description"]
-        for words in ("delete nothing", "stays exactly as it is", "Recents and Starred", "what the cache kept of it",
-                      "That cannot be undone", "confirmation_required"):
+        self.assertTrue(said.startswith("Delete a file from this computer's disk"), said)
+        for words in ("not moved to the trash", "it cannot be undone", "its .xbf alone, its script stays",
+                      "Recents and Starred", "what the cache kept of it", "confirmation_required",
+                      "names the exact path that would be removed", "pass yes true only once they have agreed",
+                      "a project's own folder is never deleted"):
             self.assertIn(words, said)
 
     def test_cad_push_sends_a_file_to_the_account_and_cad_clone_writes_a_documents_files(self) -> None:

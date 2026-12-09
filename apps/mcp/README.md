@@ -100,8 +100,8 @@ Beside its tabs, the Codex app's agent has the verb tools, `cad_build`, `cad_ins
 `cad_dfm`, `cad_list`, `cad_delete`, `cad_push` and `cad_clone`:
 each runs its `cad` command with `--json` and answers that command's JSON, its arguments read off the command's parser
 ([the CAD app's stdio side](../../docs/design/mcp.md)). `cad_list` reads what the viewer's home lists of this computer, or with `remote` the signed-in account's documents;
-`cad_delete` forgets what this computer keeps of a file or of a project, and deletes no file, or, given a document's
-link and the person's `yes`, deletes that document of the account's; `cad_push` uploads a file to the account and
+`cad_delete` deletes a file the home lists from this computer's disk, or un-lists a project, or, given a document's
+link, deletes that document of the account's, a file or a document only with the person's `yes`; `cad_push` uploads a file to the account and
 `cad_clone` writes a document's files into a new folder, each as its command does, signed in by `cad login` (which
 the person runs in a terminal; `uvx cad login` where no `cad` command is installed);
 `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm` given a document's link run on the remote, and `cad_build`

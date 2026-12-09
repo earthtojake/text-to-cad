@@ -143,8 +143,8 @@ class VerbTools(unittest.TestCase):
                     self.assertEqual(printed[0], error)
                     self.assertEqual(mismatches(exchange["structuredContent"], self._out(printed[1])), [])
 
-    def test_cad_delete_forgets_what_cad_list_lists_and_leaves_the_file_as_it_is(self) -> None:
-        # What a call that forgets answers, which no exchange run twice can hold: the second run finds nothing to forget.
+    def test_cad_delete_deletes_what_cad_list_lists_only_with_the_persons_yes_and_un_lists_a_project(self) -> None:
+        # What a call that deletes answers, which no exchange run twice can hold: the second run finds nothing to delete.
         from unittest import mock
 
         from cad._viewer import home
@@ -176,19 +176,35 @@ class VerbTools(unittest.TestCase):
         self.assertEqual(listed(place="starred", search="ARM")["rows"], recents["rows"][:1])
         self.assertEqual([row["name"] for row in listed(place=str(folder))["rows"]], ["arm.stl"])
         self.assertEqual(listed(place="projects")["projects"][0]["id"], project["id"])
-        forgotten = stdio.tool("cad_delete", {"source": str(arm)})
-        self.assertFalse(forgotten.get("isError"), forgotten)
-        self.assertEqual(forgotten["structuredContent"], {"ok": True, "forgot": "file", "row": recents["rows"][0],
-                                                          "cache": False})
+        # The description says what the tool does to the disk, and its annotations the most it does.
+        tool = next(each for each in stdio.result("tools/list", {})["tools"] if each["name"] == "cad_delete")
+        self.assertTrue(tool["description"].startswith("Delete a file from this computer's disk"))
+        self.assertEqual((tool["annotations"]["destructiveHint"], tool["annotations"]["readOnlyHint"],
+                          tool["inputSchema"]["properties"]["yes"]["type"]), (True, False, "boolean"))
+        # Without the person's yes nothing is deleted: the refusal names the path that would go.
+        for arguments in ({"source": str(arm)}, {"source": str(arm), "yes": False}):
+            asked = stdio.tool("cad_delete", arguments)
+            refused = asked["structuredContent"]
+            self.assertEqual((asked["isError"], refused["reason"], refused["userActionRequired"]),
+                             (True, "confirmation_required", True))
+            self.assertIn(f"deleting {arm.as_posix()} from this computer's disk, which cannot be undone,",
+                          refused["error"])
+            self.assertEqual((arm.read_text(encoding="utf-8"), [row["name"] for row in listed()["rows"]]),
+                             ("solid t\nendsolid t\n", ["arm.stl", "plate.stl"]))
+        deleted = stdio.tool("cad_delete", {"source": str(arm), "yes": True})
+        self.assertFalse(deleted.get("isError"), deleted)
+        self.assertEqual(deleted["structuredContent"], {"ok": True, "deleted": "file", "path": arm.as_posix(),
+                                                        "row": recents["rows"][0], "cache": False})
         self.assertEqual(([row["name"] for row in listed()["rows"]], listed(place="starred")["rows"]),
                          (["plate.stl"], []))
-        self.assertEqual(arm.read_text(encoding="utf-8"), "solid t\nendsolid t\n")
-        again = stdio.tool("cad_delete", {"source": str(arm)})
+        self.assertFalse(arm.exists(), "the file is removed from the disk")
+        again = stdio.tool("cad_delete", {"source": str(arm), "yes": True})
         self.assertEqual((again["isError"], again["structuredContent"]["reason"]), (True, "not_found"))
+        # A project is un-listed, never deleted, and nothing is asked of it.
         project_forgotten = stdio.tool("cad_delete", {"source": str(folder)})["structuredContent"]
         self.assertEqual((project_forgotten["forgot"], project_forgotten["project"]["id"]), ("project", project["id"]))
         self.assertEqual(listed(place="projects")["projects"], [])
-        self.assertTrue(arm.is_file() and plate.is_file())
+        self.assertTrue(folder.is_dir() and plate.is_file())
         relative = stdio.tool("cad_delete", {"source": "plate.stl"})
         self.assertTrue(relative["isError"])
         self.assertIn("is not an absolute path", relative["content"][0]["text"])

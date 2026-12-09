@@ -45,21 +45,27 @@ and the record's ids (``live.know_built``) -- so a process that serves no page r
 over the same three (``State``): ``cad list`` (``cad._cli.list_``), which starts nothing and answers what a running
 viewer's ``GET /api/home`` does. A folder's path names its place (``place_of``).
 
-**Forgetting** (``forget``, ``cad delete``: ``cad._cli.delete``). A file the library knows is forgotten whole: the
+**Forgetting** (``forget``). A file the library knows is forgotten whole: the
 ids a build said of it (``record.ids_forget``, so no read lists it again until a run writes it again), its entry
 (``Library.forget``: off Recents, Starred and its project's ``recent``, with its star and what it is on a remote) and
 the cache's folder of it (``Notes.forget``). A project is forgotten as the home's Remove from CAD forgets it
 (``projects.Projects.remove``, ``DELETE /api/projects/<id>``): its entry alone, its documents standalone again. No
 file and no folder of the person's is touched, and a file a project's folder holds is listed there still, as the disk
-is. The viewer that runs does it for the command (``answer``: ``{"op": "forget"}``), as it does every write a command
-asks of the library, and says every place again at once; with none, the command does it, and a viewer started later
-reads the library as it then is.
+is. It is what is left to do of a file that is gone, and all that is ever done of a project.
 
-**Deleting** (``delete``, ``DELETE /api/documents/<id>``). A document deleted on a computer is its file deleted: the
-file removed from the disk, and what cad keeps of it forgotten with it, as above (its entry, the ids its builds said,
-the cache's folder of it: its count and picture, its kept exports). Only a file the home lists is deleted so -- one
-the library knows, or one a project's folder holds -- and only the document's own file: no other file its read
-lists, and never a folder. A project is never deleted: removing one un-lists it, and nothing in its folder changes.
+**Deleting** (``delete``, ``DELETE /api/documents/<id>``; ``remove``, ``cad delete PATH``: ``cad._cli.delete``). A
+document deleted on a computer is its file deleted: the file removed from the disk, and what cad keeps of it
+forgotten with it, as above (its entry, the ids its builds said, the cache's folder of it: its count and picture,
+its kept exports). Only a file the home lists is deleted so -- one the library knows, or one a project's folder
+holds -- and only the document's own file, where it really is (a file reached through a linked folder is the file
+that folder holds): no other file its read lists, and never a folder. A model built from code is its ``.xbf``
+alone: its script stays, and running it writes the model again. A project is never deleted: removing one un-lists
+it, and nothing in its folder changes. A command names what it deletes by a path (``named`` says what that is, and
+changes nothing, so the command can ask first; ``remove`` does it): a project's own folder is the project
+un-listed, a file the home lists is deleted, and one that is gone already is forgotten. The viewer that runs does
+both for the command (``answer``: ``{"op": "delete"}``, and ``{"op": "forget"}`` for a release before it), as it
+does every write a command asks of the library, and says every place again at once; with none, the command does
+it, and a viewer started later reads the library as it then is.
 
 Paths go out with ``/`` separators on every platform.
 """
@@ -80,7 +86,8 @@ from .document_files import state
 from .kinds import file_kind
 from .projects import below, public
 
-__all__ = ["LIMIT", "PLACES", "NotListed", "Read", "State", "answer", "answered", "asked", "delete", "forget",
+__all__ = ["LIMIT", "PLACES", "NotListed", "Read", "State", "answer", "answered", "asked", "delete", "forget", "named",
+           "remove",
            "holds_words", "listed_projects", "parse_place", "picture_png", "place_of", "place_revision", "present",
            "read", "row", "row_of"]
 
@@ -405,12 +412,12 @@ class NotListed(Exception):
     """A file the home lists nowhere (``delete``): none of its to delete."""
 
 
-def delete(app, ident: str, path: str, reached: str | None = None) -> None:
-    """The file of id ``ident`` at ``path`` deleted (the module's **Deleting**): removed from the disk, then
-    forgotten as ``forget`` forgets one. Only a file the home lists: one the library has an entry of, or one a
-    project's folder holds (by the path it was ``reached`` by, else by where it is); ``NotListed`` for any other,
-    and for a folder. ``OSError`` where the file cannot be removed, nothing forgotten; one gone already is
-    forgotten all the same."""
+def delete(app, ident: str, path: str, reached: str | None = None) -> bool:
+    """The file of id ``ident`` at ``path`` deleted (the module's **Deleting**), for the page and for the command
+    alike: removed from the disk, then forgotten as ``forget`` forgets one; whether the cache kept a folder of it.
+    Only a file the home lists: one the library has an entry of, or one a project's folder holds (by the path it
+    was ``reached`` by, else by where it is); ``NotListed`` for any other, and for a folder. ``OSError`` where the
+    file cannot be removed, nothing forgotten; one gone already is forgotten all the same."""
     from cad._engine import record
 
     entry = app.library.read()["files"].get(ident)
@@ -422,21 +429,88 @@ def delete(app, ident: str, path: str, reached: str | None = None) -> None:
         pass
     record.ids_forget(ident)
     app.library.forget(entry["path"] if entry is not None else path)
-    app.notes.forget(ident)
+    return app.notes.forget(ident)
+
+
+def _listed(app, path: str | os.PathLike) -> tuple[str, str, dict[str, Any] | None, dict[str, Any] | None]:
+    """What ``path`` is to the home: ``(the path as it was named, where it really is, the project whose own folder
+    it is, the library's entry of the file it is)``, each of the last two None where it is not that."""
+    from .projects import _key
+
+    asked = os.path.normpath(os.path.abspath(os.fspath(path)))
+    found = canonical(asked)
+    project = next((each for each in app.projects.list() if _key(each["root"]) == _key(found)), None)
+    entry = None if project is not None else app.library.read()["files"].get(file_id(found))
+    return asked, found, project, entry
+
+
+def named(app, path: str | os.PathLike) -> dict[str, Any] | None:
+    """What ``path`` names of the home, as the command that deletes it says it before it asks (the module's
+    **Deleting**), and nothing changed: ``{"what": "project", "project": <projects.public's record>}`` for a
+    project's own folder; ``{"what": "file", "path": <where the file really is, the one path that would be removed>,
+    "there": <whether a file is there>, "row": <its row as the home lists it>}`` for a file the home lists (one the
+    library knows, there or gone, or one a project's folder holds), with ``"remote"`` where the library keeps a
+    push of it; None for anything else: a folder that is no project's own, a file the home lists nowhere."""
+    from cad._viewer.live import know_built
+
+    know_built(app.library, app.notes)  # what a read would list of the runs since, known first
+    asked, found, project, entry = _listed(app, path)
+    if project is not None:
+        return {"what": "project", "project": public(project)}
+    reached = (reaching(entry.get("reached"), entry["path"]) if entry is not None else None) or reaching(asked, found)
+    if os.path.isdir(found) or (entry is None and (not os.path.isfile(found)
+                                                    or app.projects.holding(reached, found) is None)):
+        return None
+    listed = row_of(app, file_id(found), found, entry=entry, reached=reached)[0]
+    return {"what": "file", "path": found.replace(os.sep, "/"), "there": os.path.isfile(found), "row": listed,
+            **({"remote": entry["remote"]} if entry is not None and isinstance(entry.get("remote"), dict) else {})}
+
+
+def remove(app, path: str | os.PathLike) -> dict[str, Any] | None:
+    """``path`` deleted as a command deletes one (the module's **Deleting**), by what ``named`` says it is. A
+    project's own folder: the project un-listed and nothing in its folder changed, ``forget``'s ``{"forgot":
+    "project", "project"}``. A file the home lists that is there: removed from the disk where it really is, and what
+    cad keeps of it forgotten, ``{"deleted": "file", "path": <the path removed>, "row": <its row as the home listed
+    it>, "cache": <whether the cache kept a folder of it>}``, with the entry's ``remote`` and ``origin`` where the
+    library had them, which went with it. One that is gone already: forgotten, ``forget``'s ``{"forgot": "file",
+    ...}``. None for anything else, nothing changed. ``OSError`` where the file cannot be removed, or the state
+    folder written: nothing forgotten."""
+    said = named(app, path)
+    if said is None:
+        return None
+    if said["what"] == "project" or not said["there"]:
+        return forget(app, path)
+    asked, found, _project, entry = _listed(app, path)
+    try:
+        cached = delete(app, file_id(found), found, reaching(asked, found))
+    except NotListed:  # it left the home since the look
+        return None
+    return {"deleted": "file", "path": said["path"], "row": said["row"], "cache": cached,
+            **{key: entry[key] for key in ("remote", "origin") if entry is not None and isinstance(entry.get(key), dict)}}
 
 
 def answer(request: dict[str, Any], watcher: Any = None) -> dict[str, Any]:
-    """The viewer service's answer to ``{"op": "forget", "path": <an absolute path>}``: ``forget`` made for a command
-    (``cad delete``), so a shell whose sandbox may not write cad's folders forgets with no permission asked, and what
-    this process holds of the file goes with it; then every place a socket watches is read again at once
-    (``watcher``). ``{"ok": true, "forgotten": <forget's answer, or null>}``, or ``{"failed"}`` in one line."""
+    """The viewer service's answer to what ``cad delete`` asks of it, so a shell whose sandbox may not write cad's
+    folders deletes and forgets with no permission asked, and what this process holds of the file goes with it; then
+    every place a socket watches is read again at once (``watcher``).
+
+    ``{"op": "delete", "path": <an absolute path>}``: ``remove`` made for the command, ``{"ok": true, "removed":
+    <remove's answer, or null>}``; with ``"look": true``, ``named`` and nothing changed, ``{"ok": true, "named":
+    <named's answer, or null>}``. ``{"op": "forget", "path"}``, what a release before this asks: ``forget``,
+    ``{"ok": true, "forgotten": <forget's answer, or null>}``. ``{"failed"}`` in one line where it could not."""
     path = request.get("path")
+    deleting = request.get("op") == "delete"
     if not isinstance(path, str) or not os.path.isabs(path):
-        return {"failed": "what is forgotten is named by its absolute path"}
+        return {"failed": f"what is {'deleted' if deleting else 'forgotten'} is named by its absolute path"}
+    if deleting and request.get("look") is True:
+        try:
+            return {"ok": True, "named": named(State(), path)}
+        except OSError as error:
+            return {"failed": f"could not read it: {error.strerror or error}"}
     try:
-        forgotten = forget(State(), path)
+        done = remove(State(), path) if deleting else forget(State(), path)
     except OSError as error:
-        return {"failed": f"could not forget it: {error.strerror or error}"}
-    if forgotten is not None and watcher is not None:
+        return {"failed": f"could not {'delete' if deleting else 'forget'} it: {error.strerror or error}"}
+    if done is not None and watcher is not None:
         watcher.refresh_home()
-    return {"ok": True, "forgotten": forgotten}
+    return {"ok": True, "removed" if deleting else "forgotten": done}
