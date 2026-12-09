@@ -469,9 +469,9 @@ it('a load the model did not survive leaves only the card saying so, and a faile
 });
 
 // A 3D view's display column (`DisplayColumn.jsx`), under a file's navbar: Preview alone in the navbar; the column at
-// the view's top-right under the corner's control, right-aligned on the chrome's inset, Style then Projection, bare
+// the midpoint of the view's right edge, aligned on the chrome's inset, Style then Projection, bare
 // buttons; Style's menu opens to its left, its top on the button's, the chosen row's check at its right; Projection
-// is one press (and 5). A phone has the same column below its navigation gizmo.
+// is one press (and 5). A phone has the same column and hides the navigation gizmo.
 it("a 3D view's display column: Style (its menu to the left, the check at the right) then Projection (one press, or 5); Preview alone in the navbar; the same on a phone", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
@@ -501,11 +501,13 @@ it("a 3D view's display column: Style (its menu to the left, the check at the ri
   // Projection: one press switches it, its tooltip naming what is on screen and its key; 5 switches it back.
   expect([columnItem('projection').getAttribute('aria-label'), columnItem('projection').getAttribute('data-view-projection')]).toEqual(['Orthographic', 'orthographic']);
   await user.click(columnItem('projection'));
-  expect([columnItem('projection').getAttribute('aria-label'), columnItem('projection').getAttribute('data-view-projection'), viewportProps.current.projection])
-    .toEqual(['Perspective', 'perspective', 'perspective']);
+  expect([columnItem('projection').getAttribute('aria-label'), columnItem('projection').getAttribute('data-view-projection')]).toEqual(['Perspective', 'perspective']);
+  // The control shows the requested projection immediately. The viewport receives it after the controls paint.
+  await waitFor(() => expect(viewportProps.current.projection).toBe('perspective'));
   act(() => { document.querySelector<HTMLElement>('[data-slot="cad-file-view"]')!.focus(); });
   await user.keyboard('5');
   expect(columnItem('projection').getAttribute('data-view-projection')).toBe('orthographic');
+  await waitFor(() => expect(viewportProps.current.projection).toBe('orthographic'));
   view.unmount();
   cleanup();
   // Phones hide both navigation styles and show the display column.
