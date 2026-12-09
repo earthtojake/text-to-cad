@@ -33,7 +33,8 @@ guide records what the types so far needed, and is no template for the next.
       beside its own, `files`; who draws its picture, `pictured` and `picture`; what a page downloads it
       as, `exports`; what a share of it holds beside its own file, `assets` and `closure`; the function,
       the runner and the parser of an operation that is not its family's, `operation`, `runner` and
-      `parser`, and a verb's form that is its own, `usage`), in an existing
+      `parser`, and a verb's form that is its own, `usage`; this computer's apps that open its file,
+      `apps`), in an existing
       family's class where it behaves as that family does, else
       in a module of its own, imported by the package's `__init__`.
       `tests/python/packages/cad/test_document_type_table.py` holds a row of what every type does: add

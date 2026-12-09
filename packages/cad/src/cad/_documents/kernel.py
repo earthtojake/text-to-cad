@@ -66,6 +66,12 @@ class Kernel(EngineFile):
             return commands.linked_source(commands.interference_parser(self.entry.id, prog), remote=True)
         return super().parser(name, prog)
 
+    def apps(self) -> tuple[str, ...]:
+        """The CAD tools that import a STEP, then the slicers that take one. SolidWorks imports it as a part or an
+        assembly a person saves as its own (FeatureWorks recovers the features): cad writes no SLDPRT, a closed
+        format."""
+        return ("fusion", "solidworks", "solidedge", "rhino", "plasticity", "freecad", "bambu", "orca", "prusa")
+
     def usage(self, verb: str) -> tuple[str, ...]:
         """``cad inspect``'s two modes, a B-rep's alone."""
         return ("cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]",
@@ -79,6 +85,10 @@ class Model(Kernel):
 
     def sourced(self) -> bool:
         return True
+
+    def apps(self) -> tuple[str, ...]:
+        """None: an ``.xbf`` is cad's own document, which no other app reads."""
+        return ()
 
     def source(self, closure: Any, **roots: Any) -> tuple[Any, Any | None]:
         """Exactly what made the model, as the build record its ``.xbf`` holds names it

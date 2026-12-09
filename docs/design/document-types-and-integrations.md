@@ -29,7 +29,7 @@ methods of one interface, `cad._documents.Type` (`base.py`), grouped by what the
 code, the document (its files, what a remote would take of it, its parameters), its render artifacts (the pieces
 a backend makes of it for a page, its picture, its count of parts, its exports), its operations and this
 computer's apps. A family of types that behave alike is one class (`Kernel`: `step`, and `Model`, `xbf`; `MeshFile`:
-`stl`, `threemf`, and `Glb`; `Drawing`: `dxf`; `Robot`: `Urdf`, `urdf`, and `Srdf`, `srdf`; `Kicad`: `Board`,
+`threemf`, and `Stl`, `Glb`; `Drawing`: `dxf`; `Robot`: `Urdf`, `urdf`, and `Srdf`, `srdf`; `Kicad`: `Board`,
 `kicad_pcb`, and
 `Schematic`, `kicad_sch`; `Gsl`: `gsl`), a type that does what its family does not a class of its own over the
 family's, never a test of its id in a method,
@@ -51,7 +51,9 @@ backend keeps none of take). The verbs ask a type for the function that does eac
 (`operation`, which the library's one lookup, `cad._internal.verbs.operation`, finds there by name), for what runs
 it from a command line and for its parser (`runner`, `parser`: `cad._cli.document_types` makes each kind, and a
 type says which is its own), for the forms of a verb that are the type's alone (`usage`) and for what to say of a
-verb it has none of where another command does its like (`lacks`: a KiCad file's `cad dfm`). Every other method
+verb it has none of where another command does its like (`lacks`: a KiCad file's `cad dfm`). Open in
+(`cad._viewer.open_in.apps_for`) asks a type for the apps that open its file (`apps`), and keeps a table of its own
+only for a file that is no document. Every other method
 is declared with its default, and the code that does its work until it is called is named where it is declared.
 
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`

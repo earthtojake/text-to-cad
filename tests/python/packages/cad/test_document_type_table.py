@@ -186,7 +186,12 @@ def read_operations(type_id: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
 def read_apps(type_id: str) -> tuple[str, ...]:
     from cad._viewer import open_in
 
-    return tuple(open_in.KINDS.get(DOCUMENT_TYPES[type_id].wire, ()))
+    from cad._documents import of
+
+    every = {app: f"/apps/{app}" for app in open_in.APPS}
+    offered = tuple(app["id"] for app in open_in.apps_for(DOCUMENT_TYPES[type_id].wire, every))
+    assert offered == of(type_id).apps(), (type_id, offered)
+    return offered
 
 
 class TheTableHoldsEveryType(unittest.TestCase):

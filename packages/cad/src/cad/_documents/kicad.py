@@ -40,6 +40,10 @@ class Kicad(Type):
         name (KiCad gives it no suffix)."""
         return frozenset({*self.entry.extensions, ".kicad_pro", "sym-lib-table", ".kicad_sym", ".lib", ".dcm"})
 
+    def apps(self) -> tuple[str, ...]:
+        """KiCad, the released one and a nightly."""
+        return ("kicad", "kicad-nightly")
+
     def lacks(self, verb: str) -> str | None:
         """Of ``cad dfm``: a board or a schematic is no part to make, and KiCad checks it by its own rules, the
         operation of the kicad integration's that takes the type's file (``cad kicad drc``, ``cad kicad erc``)."""

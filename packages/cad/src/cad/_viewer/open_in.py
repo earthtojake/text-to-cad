@@ -2,7 +2,8 @@
 
 A page's Open in menu (``GET /api/local/open-in``, ``POST /api/local/open``: the viewer's
 ``http_app``) offers, for each file of a document and for any other file a project's folder lists, the apps
-of ``APPS`` that take its kind (``KINDS``) and that this computer has. What a file that is no document is, and
+of ``APPS`` that take its kind (a document type's, its type's to say: ``cad._documents.Type.apps``; a file's that is
+no document, ``KINDS``) and that this computer has. What a file that is no document is, and
 whether the operating system's own handler may open it, is one table by extension (``FILES``, ``defaults``): an
 allow-list, since a file in a cloned folder may be a program and a click must never run one. Which it has is found without the network and never on a
 request: ``DETECTED`` looks in the background -- once as the server starts (``warm``: no command is
@@ -72,19 +73,11 @@ APPS = {"vscode": "Visual Studio Code", "cursor": "Cursor", "zed": "Zed", "pycha
         "bambu": "Bambu Studio", "orca": "OrcaSlicer", "prusa": "PrusaSlicer", "blender": "Blender", "kicad": "KiCad",
         "kicad-nightly": "KiCad nightly", "rhino": "Rhino", "plasticity": "Plasticity",
         "solidedge": "Solid Edge"}
-# The apps that take each kind of file, in the menu's order. A kind not here takes none: the file
-# manager and the default app alone.
-# SolidWorks takes a STEP, which it imports as a part or an assembly a person saves as its own (FeatureWorks
-# recovers the features): cad writes no SLDPRT, a closed format.
-# Blender takes what its import script does (``BLENDER_SCRIPT``): a GLB and an STL, never a 3MF, which no
-# Blender reads without an add-on.
-_MESHES = ("bambu", "orca", "prusa", "freecad")
+# The apps that take each kind of file that is no document (``FILES``' kinds, and a model's ``script``), in the
+# menu's order. A kind not here takes none: the file manager and the default app alone. A document's are its type's
+# to say (``cad._documents.Type.apps``: ``apps_for`` asks it).
 _EDITORS = ("vscode", "cursor", "zed", "pycharm", "sublime")
-KINDS = {"script": _EDITORS, "code": _EDITORS, "text": _EDITORS,
-         "step": ("fusion", "solidworks", "solidedge", "rhino", "plasticity", "freecad", "bambu", "orca", "prusa"),
-         "stl": (*_MESHES, "blender"), "3mf": _MESHES, "glb": ("blender",),
-         "fcstd": ("freecad",), "blend": ("blender",),
-         "kicad_pcb": ("kicad", "kicad-nightly"), "kicad_sch": ("kicad", "kicad-nightly")}
+KINDS = {"script": _EDITORS, "code": _EDITORS, "text": _EDITORS, "fcstd": ("freecad",), "blend": ("blender",)}
 
 # A file that is no document, by its extension: the kind Open in says it is (its apps are ``KINDS``'), and whether
 # the operating system's own handler may open it. An allow-list: an extension not here is ``file``, which no app
@@ -210,10 +203,17 @@ LINUX_KICADS = (("pcbnew", "eeschema", "kicad-cli", False), ("pcbnew-nightly", "
 
 
 def apps_for(kind: str, found: Mapping[str, str | KiCad], file: str | os.PathLike | None = None) -> list[dict[str, str]]:
-    """The apps of ``found`` (``detect``'s) that take files of ``kind``, in the menu's order, each
+    """The apps of ``found`` (``detect``'s) that take files of ``kind`` (a document type's kind, or what a file that is
+    no document is: ``kind_of``), in the menu's order, each
     with its id and the name the menu shows: a KiCad's its label, with ``refuses: "newer"`` where it
     cannot read ``file``, which is read only when a KiCad is there to ask about it."""
-    takes = [app for app in KINDS.get(kind, ()) if app in found]
+    from cad._documents import of
+
+    try:
+        named: tuple[str, ...] = of(kind).apps()  # a document's kind: its type's apps
+    except ValueError:  # a file that is no document
+        named = KINDS.get(kind, ())
+    takes = [app for app in named if app in found]
     asks = file is not None and any(isinstance(found[app], KiCad) for app in takes)
     stamp = _file_stamp(file) if asks else None
     offered: list[dict[str, str]] = []

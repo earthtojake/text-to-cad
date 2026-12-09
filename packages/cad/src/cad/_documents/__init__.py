@@ -10,7 +10,7 @@ them asks what kind a file is to decide what to do of it.
 | Family | Types | Module |
 |---|---|---|
 | ``Kernel``, ``Model`` | ``step``; ``xbf`` | ``kernel`` |
-| ``MeshFile``, ``Glb`` | ``stl``, ``threemf``; ``glb`` | ``mesh`` |
+| ``MeshFile``: ``Stl``, ``Glb`` | ``threemf``; ``stl``; ``glb`` | ``mesh`` |
 | ``Drawing`` | ``dxf`` | ``drawing`` |
 | ``Robot``: ``Urdf``, ``Srdf`` | ``urdf``; ``srdf`` | ``robot`` |
 | ``Kicad``: ``Board``, ``Schematic`` | ``kicad_pcb``; ``kicad_sch`` | ``kicad`` |

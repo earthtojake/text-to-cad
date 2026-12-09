@@ -354,7 +354,6 @@ _DOCUMENT_CONTENT = (*_STEP_CONTENT, "mechanism", "configuration sequences")
 
 # The implementations of the commands' side's one interface (``cad._documents.Type``), one a family of types that
 # behave alike, each by its name.
-_MESH_FILE = "cad._documents.mesh:MeshFile"
 
 _TYPES = (
     DocumentTypeEntry(
@@ -374,7 +373,7 @@ _TYPES = (
     DocumentTypeEntry(
         "stl", "STL", "a binary STL of one triangle mesh", (".stl",), "model/stl", "mesh", ("triangles",),
         (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, reader=True, reader_integration=_KERNEL,
-        implementation=_MESH_FILE, noun="an STL"),
+        implementation="cad._documents.mesh:Stl", noun="an STL"),
     DocumentTypeEntry(
         "glb", "GLB", "a binary glTF scene of triangle meshes", (".glb",), "model/gltf-binary", "mesh",
         ("triangles", "assembly", "names", "colours", "materials", "animations"),
@@ -383,7 +382,8 @@ _TYPES = (
     DocumentTypeEntry(
         "threemf", "3MF", "a 3D Manufacturing Format package of triangle meshes", (".3mf",), "model/3mf", "mesh",
         ("triangles", "assembly", "names", "colours", "materials"),
-        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf", implementation=_MESH_FILE, noun="a 3MF"),
+        (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf",
+        implementation="cad._documents.mesh:MeshFile", noun="a 3MF"),
     DocumentTypeEntry(
         "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
         ("2D geometry", "layers"),

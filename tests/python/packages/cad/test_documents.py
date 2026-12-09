@@ -70,7 +70,7 @@ class EveryTypeHasAnImplementation(unittest.TestCase):
     def test_a_family_s_type_that_does_more_is_a_class_of_its_own(self) -> None:
         # Never a test of the type's id inside a method: the registry names the class.
         named = {entry.id: entry.implementation.partition(":")[2] for entry in DOCUMENT_TYPES.values()}
-        self.assertEqual(named, {"xbf": "Model", "step": "Kernel", "stl": "MeshFile", "glb": "Glb",
+        self.assertEqual(named, {"xbf": "Model", "step": "Kernel", "stl": "Stl", "glb": "Glb",
                                  "threemf": "MeshFile", "dxf": "Drawing", "urdf": "Urdf", "srdf": "Srdf",
                                  "kicad_pcb": "Board", "kicad_sch": "Schematic", "gsl": "Gsl"})
 

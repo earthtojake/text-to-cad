@@ -24,8 +24,8 @@ registry (``cad.registry.KEPT``, ``keeps``), and no method's answer stands for i
 Not every method is called yet. The viewer service and the hosted service call ``files``, ``pictured``, ``picture``,
 ``count``, ``exports``, ``own`` and ``export``; sharing (``cad._share.sharing``), the commands and the tools'
 catalogue call ``sourced``, ``source``, ``closure``, ``assets``, ``asset`` and ``local_options``; the commands'
-verbs call ``operation``, ``runner``, ``parser``, ``usage`` and ``lacks``; the rest are declared here with their
-defaults, and what does each one's work until it is called is said where it is declared.
+verbs call ``operation``, ``runner``, ``parser``, ``usage`` and ``lacks``; Open in (``cad._viewer.open_in``) calls
+``apps``; the rest are declared here with their defaults, and what does each one's work until it is called is said where it is declared.
 """
 
 from __future__ import annotations
@@ -319,6 +319,7 @@ class Type(ABC):
     # --- this computer's apps ---------------------------------------------------------------------------------
 
     def apps(self) -> tuple[str, ...]:
-        """The apps Open in offers the document's file to, in the menu's order. Not called yet:
-        ``cad._viewer.open_in`` lists them."""
+        """The apps Open in offers the document's file to, by their ids (``cad._viewer.open_in.APPS``), in the
+        menu's order: the ones that open a file of the type. None unless a type says some: the file manager and
+        the operating system's own handler alone."""
         return ()
