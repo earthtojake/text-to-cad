@@ -33,7 +33,7 @@ from typing import Any, Callable
 
 from cad._documents import BACKEND, PICTURE_SIZE, Source, of
 
-__all__ = ["SETTLE", "SIZE", "Pictures", "count", "draw", "occurrences"]
+__all__ = ["SETTLE", "SIZE", "Pictures", "count", "draw"]
 
 #: The picture's size in pixels: the home card's 3:2 (``@cad/ui``'s library), twice what a wide screen draws.
 SIZE = PICTURE_SIZE
@@ -119,12 +119,6 @@ class Pictures:
         if png is not None and file_version(path) == version:
             self._notes.picture(str(path), png, version)
             self._told()
-
-
-def occurrences(structure: bytes | None) -> int | None:
-    """How many part occurrences a kernel document's ``structure`` holds, the bytes its reader made for a page (its
-    type's ``count``); None where they say none."""
-    return of("xbf").count(structure)
 
 
 def count(notes: Any, ident: str, path: str, version: str, structure: bytes | None) -> bool:

@@ -209,6 +209,11 @@ class Maker:
                 self._start()
             return True
 
+    @staticmethod
+    def clock() -> float:
+        """The time now, as ``wait`` counts it."""
+        return time.monotonic()
+
     def wait(self, until: float) -> None:
         """Until something is made or a job ends, or the monotonic time ``until``."""
         with self.changed:

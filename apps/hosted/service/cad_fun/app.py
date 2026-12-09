@@ -5,8 +5,8 @@ documents, in the same route-table style, with the same refusals and framing.
 own ``Response`` (``cad/_viewer/response.py``), so an answer's headers are the local one's: what is the same is cad's
 code, imported, and only what the backend is differs. The routes built:
 
-* ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's five keys, each
-  false, as no computer of the asker's is here;
+* ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's keys, each
+  false but ``account``, as no computer of the asker's is here;
 * ``GET /api/home?place=&q=``: the home's read of a place, the account's documents as its rows, each with its
   picture's token and its count of parts where the service has drawn it (``pieces.said``); ``POST /api/home``: a
   change to what it shows (``star``, ``unstar``; ``opened``, a page shows the document: its picture started where
@@ -62,10 +62,9 @@ import traceback
 from dataclasses import dataclass
 from typing import Any
 
-from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_BODY_LIMIT, HOME_LIMIT, PAGE_PREFIX, PARAMETER_STATUS,
-                        POST_GUARD_HEADER, VERSION_HEADER, ApiError, content_type_for_path, document_page, file_kind,
-                        holds_words, is_id, parameters_served, parse_place, picture_png, pictures, place_revision,
-                        send_json, with_page_base)
+from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_LIMIT, PAGE_PREFIX, PARAMETER_STATUS, VERSION_HEADER,
+                        ApiError, content_type_for_path, document_page, document_types, file_kind, holds_words, is_id,
+                        parameters_served, parse_place, picture_png, place_revision, send_json, wire, with_page_base)
 
 from . import documents, event_socket, page, pieces, tasks
 from .auth.basics import origin_of, signing_in
@@ -95,11 +94,10 @@ VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<
            ("GET", "/api/documents/<id>/export"), ("GET", "/api/derived"))
 OWNER_ONLY = ("location", "shared", "link", "takenDown")
 _SHARE_SHAPE = "a share is {\"shared\": true or false}"
-# What this service does for who asks: the local service's keys (``docs/design/wire-format.md``), each said: none of a
+# What this service does for who asks: the local service's keys (``wire.CAPABILITIES``), each said: none of a
 # computer's (a chooser, a file manager, the page's link, usage counted, projects, Open in), and its documents an
 # account's.
-CAPABILITIES = {"pick": False, "pickAny": False, "reveal": False, "link": False, "activity": False, "account": True,
-                "projects": False, "openIn": False}
+CAPABILITIES = wire.capabilities(account=True)
 
 
 @dataclass(frozen=True)
@@ -148,10 +146,9 @@ class HostedApp:
             return
         if self.auth is not None and self.auth.answers(request, response):
             return
-        if request.method in CHANGING_METHODS and not request.header(POST_GUARD_HEADER):
-            return send_json(response, 403, {"error": f"missing {POST_GUARD_HEADER} header (cross-site "
-                                                      f"{request.method} blocked)",
-                                             "hint": f"send '{POST_GUARD_HEADER}: 1'"})
+        refusal = wire.unguarded(request)
+        if refusal is not None:
+            return refusal.send(response)
         try:
             self._dispatch(request, response)
         except ApiError as refusal:
@@ -189,7 +186,7 @@ class HostedApp:
                 "PUT": lambda: send_json(response, 200, self.preferences.change(self._asker(request).account, request))})
         if head == "uploads" and not rest:
             return self._methods(request, {"POST": lambda: send_json(response, 200, documents.uploads(
-                self.store, self._asker(request).account, documents.body(request)))})
+                self.store, self._asker(request).account, wire.body(request, documents.BODY_LIMIT)))})
         if head == "documents":
             return self._document_routes(request, response, rest)
         if head == "events" and not rest:  # the event socket is the WebSocket API's (event_socket.py): no upgrade here
@@ -305,23 +302,14 @@ class HostedApp:
         answers), which no document here takes: the service keeps no kind a page pictures (a board, a schematic), so
         every one's picture is the service's own."""
         asker = self._asker(request)
-        payload = documents.body(request, HOME_BODY_LIMIT)
-        if type(payload) is not dict or payload.get("action") not in HOME_ACTIONS:
-            raise ValueError(f"a change to the home is {{\"action\": {' | '.join(HOME_ACTIONS)}, \"id\"}}")
-        action, ident = payload["action"], payload.get("id")
-        takes = ("action", "id", *HOME_ACTIONS[action])
-        if not set(payload) <= set(takes):
-            raise ValueError(f"{action} takes {', '.join(takes[1:])}")
-        if not is_id(ident):
-            raise ValueError(f"{ident!r} is not a document id")
+        payload = wire.body(request, wire.HOME_BODY_LIMIT)
+        action, ident = wire.home_change(payload)
         record = self._mine(asker, ident)
         if "version" in HOME_ACTIONS[action]:
             version = payload.get("version")
             if not isinstance(version, str) or not version:
                 raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
         if action == "picture":
-            from cad.hosted import document_types
-
             kind = file_kind(record["name"])
             if kind is None or document_types.of(kind).pictured() != document_types.PAGE:
                 raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
@@ -417,7 +405,7 @@ class HostedApp:
         version of one; 409 for bytes the account does not hold (``code`` ``missing``, ``missing`` their digests) and
         for a version that moved (``code`` ``conflict``); 413 past a ceiling."""
         asker = self._asker(request)
-        given = documents.checked_commit(documents.body(request))
+        given = documents.checked_commit(wire.body(request, documents.BODY_LIMIT))
         try:
             record = documents.commit(self.store, asker.account, given)
         except Missing as missing:
@@ -450,7 +438,7 @@ class HostedApp:
         """``POST /api/documents/<id>/share`` ``{"shared": true|false}``: whether anyone with its link reads it, its
         owner's alone to say; answered with its read."""
         asker = self._asker(request)
-        payload = documents.body(request, 4096)
+        payload = wire.body(request, 4096)
         if type(payload) is not dict or set(payload) != {"shared"} or not isinstance(payload["shared"], bool):
             raise ValueError(_SHARE_SHAPE)
         record = self._mine(asker, ident)

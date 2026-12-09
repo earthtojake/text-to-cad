@@ -214,16 +214,9 @@ class TheTableHoldsEveryType(unittest.TestCase):
                 self.assertEqual(read_picture(type_id), row.picture)
 
     def test_what_it_is_exported_as(self) -> None:
-        from cad._viewer import exporting
-
         for type_id, row in TABLE.items():
             with self.subTest(type=type_id):
                 self.assertEqual(read_exports(type_id), (row.exports, row.own))
-                # A route that holds a kind and no type reads the same answer.
-                kind = DOCUMENT_TYPES[type_id].wire
-                self.assertEqual(tuple(exporting.FORMATS.get(kind, ())), row.exports)
-                self.assertEqual([format for format in exporting.SUFFIXES if exporting.own(kind, format)],
-                                 [row.own] if row.own else [])
 
     def test_whether_a_remote_keeps_it_and_with_which_files(self) -> None:
         for type_id, row in TABLE.items():

@@ -1,6 +1,7 @@
 """The viewer's backend and the CAD app's server are leaves of the server.
 
-Outside `cad/_viewer/`'s HTTP application, `cad/_mcp/` and what starts them (`cad/_cli/viewer.py`, and the CAD app's
+Outside `cad/_viewer/`'s HTTP application, the API it answers as every service of it does (`cad/_service/`),
+`cad/_mcp/` and what starts them (`cad/_cli/viewer.py`, and the CAD app's
 stdio side, `cad/_mcp/stdio/`, which the CLI registry names by string), no module of the server's imports either (the library imports nothing of the
 server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, the name earlier
 releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it), and `cad/hosted.py`,
@@ -18,8 +19,8 @@ from tests.python.support.paths import REPO_ROOT
 
 SRC = REPO_ROOT / "packages/cad/src"
 # The server's code: the command's, the viewer's and the CAD app's, and what they run on.
-SERVER = ("cad/_cli", "cad/_viewer", "cad/_mcp", "cad/_plugin", "cad/_update", "cad/_telemetry", "cad/_share",
-          "cad/_envs", "cad/_state", "cad/_documents", "cad/_compat/bridge", "cad_server")
+SERVER = ("cad/_cli", "cad/_viewer", "cad/_service", "cad/_mcp", "cad/_plugin", "cad/_update", "cad/_telemetry",
+          "cad/_share", "cad/_envs", "cad/_state", "cad/_documents", "cad/_compat/bridge", "cad_server")
 SHELLS = {"cad/_cli/viewer.py"}
 # What starts the viewer service by the name earlier releases know: its forwarder.
 STARTS = {"cad_server/_internal/engine_daemon.py"}
@@ -29,7 +30,7 @@ TYPES = {"cad/_documents/robot.py": {"cad._viewer.robot_files"}, "cad/_documents
 
 
 def inside(relative: str) -> bool:
-    return relative.startswith(("cad/_viewer/", "cad/_mcp/")) or relative in SHELLS
+    return relative.startswith(("cad/_viewer/", "cad/_service/", "cad/_mcp/")) or relative in SHELLS
 
 
 # What the viewer's folder holds beside its HTTP application, which the commands and the server reach: the viewer

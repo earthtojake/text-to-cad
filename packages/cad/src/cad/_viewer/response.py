@@ -8,7 +8,7 @@ responses but not others. The header set on the wire is part of the contract:
 * ``send_json`` / ``send_bytes`` / ``stream_file`` carry ``cache-control:
   no-store`` and an explicit ``content-length``; ``content-type`` appears only
   when truthy. ``send_bytes`` and ``stream_file`` add the caller's
-  ``extra_headers`` (the raw-file routes' sandbox, ``http_app.RAW_FILE_HEADERS``).
+  ``extra_headers`` (the raw-file routes' sandbox, ``wire.RAW_FILE_HEADERS``).
 * ``send_empty`` (the tess 403/404/204 and the method-not-allowed 405) carries
   ONLY ``content-length: 0`` — no content-type, no cache-control.
 * ``upgrade`` (``GET /api/events``) is the one answer with no body: ``101``,
@@ -54,6 +54,8 @@ import re
 import socket
 from typing import Any, Callable, Iterable
 
+from cad._service.wire import VERSION_HEADER
+
 __all__ = ["Captured", "Request", "Response", "STREAM_CHUNK_BYTES"]
 
 STREAM_CHUNK_BYTES = 64 * 1024
@@ -61,8 +63,6 @@ STREAM_CHUNK_BYTES = 64 * 1024
 # semantics), so a file is let go between the parts of its body (``stream_file``).
 WINDOWS = os.name == "nt"
 _BYTE_RANGE = re.compile(r"bytes=([0-9]{1,16})-([0-9]{1,16})")
-# The header naming the version of a document the bytes of an answer are (a kernel document's ``source``).
-VERSION_HEADER = "x-cad-version"
 
 
 def file_etag(stat_result: os.stat_result) -> str:

@@ -3,7 +3,10 @@ home: ``GET /api/derived``, ``GET /api/documents/<id>/export`` and ``GET /api/do
 a computer's viewer answers them (``cad/_viewer/http_app.py``, ``docs/design/wire-format.md``'s **What a page
 draws**), from pieces the ``read`` function makes and the bucket keeps.
 
-**The same code as a computer's.** An answer's bytes are ``cad._viewer.derived.answered``'s, and whether a piece the
+**The same code as a computer's.** The first two routes are the API's own handlers (``cad._service.app``'s
+``read_pieces`` and ``export``, which a computer's viewer answers by too), over this service's pieces (``Pieces``,
+which implements ``cad._service.backend``'s Protocol as a computer's does). An answer's bytes are
+``cad._viewer.derived.answered``'s, and whether a piece the
 store lacks is being made, is none or cannot be made is ``cad._viewer.making.Asked``'s: the two are given this
 service's store and its maker (``_View``) where a computer's viewer gives them its disk cache and its reader. The
 pieces themselves are made by the viewer's own code in a CAD function (``work/pieces.py``). What differs is where
@@ -61,7 +64,7 @@ that started none (the account's makings at once taken, its hour's seconds spent
 pictures were drawn) by the page that shows the document: its owner's ``POST /api/home`` ``opened``, or a read of
 its structure or its drawing (a visitor's only where nothing ever tried, as above). A picture that could not be drawn
 is a card without one, and no error of the document's. The count is of part occurrences, read from the structure a
-page draws the document from (``pictures.occurrences``) once that is kept: of a model alone (``COUNTED``), and none of
+page draws the document from (its type's ``count``) once that is kept: of a model alone (``COUNTED``), and none of
 a structure longer than ``STRUCTURE_BYTES``. Both are **said by the document's record**, so the home reads no object
 of the bucket for a row: ``pictured`` (``{"version", "by", "at"}``: the bytes it is of, its maker, when it was
 noted) and ``parts`` (``{"version", "count"}``), each written when what it says is kept (``settled``), or found kept
@@ -113,8 +116,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from cad import __version__
-from cad.hosted import (FACTS_VERSION, POST_GUARD_HEADER, RAW_FILE_HEADERS, VERSION_HEADER, ApiError, derived,
-                        exporting, file_kind, making, meshed_by, pictures, structured_by)
+from cad.hosted import (FACTS_VERSION, RAW_FILE_HEADERS, ApiError, Held, Stale, derived, document_types, exporting,
+                        file_kind, making, meshed_by, pictures, service, structured_by, wire)
 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
@@ -259,7 +262,7 @@ def _index(store: Store, key: str) -> dict[str, Any] | None:
     return found
 
 
-class _Gone(Exception):
+class _Gone(Stale):
     """A pack this instance read the index of is in the bucket no more (a sweep took it, with the bytes it was made
     of, and a document names those bytes again): the index is forgotten, and the read asks again how things stand."""
 
@@ -377,8 +380,6 @@ def _drawn(record: dict[str, Any]) -> tuple[str, ...]:
 def _made_of(record: dict[str, Any]) -> tuple[str, ...]:
     """What is made of the document at its commit: what its page draws, then its picture, which is the first to
     wait where the account's makings at once are taken."""
-    from cad.hosted import document_types
-
     own = record["files"][0]
     kind = file_kind(own["name"])
     if kind is None or document_types.of(kind).pictured() != document_types.BACKEND \
@@ -416,7 +417,7 @@ def said(record: dict[str, Any]) -> dict[str, Any]:
 
 def _count(tasks: Any, account: str, sha: str, name: str) -> tuple[bool, int | None]:
     """Whether what a page draws of those bytes is made, and the count of part occurrences its structure says (a
-    computer's viewer's: ``pictures.occurrences``); no count of a structure longer than ``STRUCTURE_BYTES``."""
+    computer's viewer's: its type's ``count``); no count of a structure longer than ``STRUCTURE_BYTES``."""
     found, index = state(tasks, account, sha, name, "draw")
     if found != "done":
         return False, None
@@ -424,7 +425,8 @@ def _count(tasks: Any, account: str, sha: str, name: str) -> tuple[bool, int | N
     if where is None or where[1] > STRUCTURE_BYTES:
         return True, None
     try:
-        return True, pictures.occurrences(_ranged(tasks.store, folder(account, sha, name) + "draw.pack", *where))
+        return True, document_types.of(file_kind(name)).count(
+            _ranged(tasks.store, folder(account, sha, name) + "draw.pack", *where))
     except _Gone:
         return False, None
 
@@ -649,8 +651,9 @@ class _View:
     ``making.Asked`` asks whether one the store lacks is being made. Of the document's version now alone: a read of
     another finds none, and starts nothing."""
 
-    def __init__(self, tasks: Any, record: dict[str, Any], owner: bool, fresh: bool) -> None:
+    def __init__(self, tasks: Any, record: dict[str, Any], owner: bool, fresh: bool, links: bool = True) -> None:
         self.tasks, self.record, self.owner, self.fresh = tasks, record, owner, fresh
+        self.links = links  # whether a link reaches who asks: not the CAD app's page (``tunnel.py``)
         self.own = record["files"][0]
         self.base = folder(record["account"], self.own["version"], self.own["name"])
         self.states: dict[str, tuple[str, Any]] = {}
@@ -712,7 +715,16 @@ class _View:
     def _range(self, pack: str, offset: int, length: int) -> bytes:
         return _ranged(self.tasks.store, pack, offset, length)
 
-    # What ``derived.answered`` asks of a store.
+    # What a read asks of a store (``backend.PieceStore``).
+
+    def ready(self, kind: str, idents: list[str], most: int) -> Any:
+        """The pieces one answer carries read from their pack (``fetch``); or, where its first is longer than a
+        function's answer and a link reaches who asks, a link to the answer whole (``_composed``)."""
+        first = self.where(kind, idents[0]) if idents else None
+        if self.links and first is not None and _LENGTH.size * len(idents) + first[2] > ANSWER_BYTES:
+            return wire.Link(_composed(self.tasks.store, *first, len(idents) - 1))
+        self.fetch(kind, idents, most)
+        return None
 
     def get(self, kind: str, ident: str, claimed: dict[str, str] | None = None) -> Any:
         found = self.where(kind, ident)
@@ -722,7 +734,13 @@ class _View:
             self.read[ident] = self._range(*found) if found[2] else b""
         return self.read[ident]
 
-    # What ``making.Asked`` asks of a maker.
+    # What ``making.Asked`` and a read that waits ask of a maker (``backend.PieceMaker``).
+
+    def clock(self) -> float:
+        return self.tasks.clock()
+
+    def wait(self, until: float) -> None:
+        self.tasks.sleep(0.25)  # nothing tells a function that a task ended: it looks again in a moment
 
     def find(self, path: Path, version: str) -> Any:
         found, value = self.state("draw")
@@ -796,6 +814,10 @@ class _Nothing:
     """The store of a read that names no document, or one no page draws from pieces: it holds none."""
 
     @staticmethod
+    def ready(kind: str, idents: list[str], most: int) -> None:
+        return None
+
+    @staticmethod
     def get(kind: str, ident: str, claimed: dict[str, str] | None = None) -> None:
         derived.named(kind, ident)
 
@@ -837,106 +859,98 @@ def _tasks(app: Any, what: str) -> Any:
     return app.tasks
 
 
-def read(app: Any, request: Any, response: Any) -> None:
-    """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: a computer's answer
-    (``http_app._derived_get``), of the pieces this service keeps of the document (the module)."""
-    idents = request.query.get_all("id")
-    if len(idents) > derived.IDS:
-        raise ValueError(f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} "
-                         "of them")
-    kind = request.query.get("kind")
-    if kind not in derived.KINDS:
-        raise ValueError(f"an artifact the viewer needs to draw the document is one of {', '.join(derived.KINDS)}: "
-                         f"{kind!r} is none")
-    most = min(ANSWER_BYTES, derived.answer_bytes(request.headers.get(derived.ANSWER_HEADER)))
-    ident = request.query.get("doc")
-    if ident is None:  # a read of the store alone: this one keeps a document's pieces, and none beside them
-        app._asker(request)
-        return response.send_bytes(200, derived.answer(_Nothing(), kind, idents, most), "application/octet-stream")
+class _Inline:
+    """Bytes of the bucket answered themselves, to the CAD app's page, which reaches no link (``tunnel.py``: its
+    ``at`` writes them, a range at a time where the page asks so)."""
+
+    def __init__(self, at: Any, key: str, content_type: str, version: str) -> None:
+        self.at, self.key, self.content_type, self.version = at, key, content_type, version
+
+    def send(self, response: Any, headers: Any = ()) -> None:
+        self.at(response, self.key, self.content_type, self.version)
+
+
+class Pieces:
+    """What pages draw of this service's documents, and a document written as another format: what the API's
+    handlers of both are answered from here (``cad._service.backend``'s ``Pieces``), over ``app``. A document's
+    ``handle`` is its record."""
+
+    def __init__(self, app: Any) -> None:
+        self.app = app
+
+    @property
+    def answer_bytes(self) -> int:
+        return ANSWER_BYTES  # a function's answer, shorter than a computer's
+
+    def kept(self) -> Any:
+        return _Nothing()  # this service keeps a document's pieces, and none beside them
+
+    def view(self, held: Held, version: str) -> tuple[Any, Any]:
+        record = held.handle
+        own = record["files"][0]
+        view = _View(_tasks(self.app, "/api/derived"), record, held.owner, version == own["version"],
+                     self.app.inline is None)
+        return view, making.Asked(view, Path(own["name"]), version, own["version"])
+
+    def shown(self, held: Held, structure: bytes | None) -> None:
+        shown(self.app.tasks, held.handle, held.owner)  # its picture, and what its row of the home says
+
+    def export(self, held: Held, format: str, version: str, saved: str) -> Any:  # noqa: A002 - the route's word
+        """The bytes by a link to them: a document's own file where the format is its own, else the file the
+        ``read`` function wrote of it, kept from its first asking. Its owner's asking starts it, and waits for it
+        ``EXPORT_WAIT`` seconds; one not written by then is a 503 to ask again (``Retry-After``). A visitor reads
+        what is kept, and starts nothing (403). The link names the file to save it as (``exporting.disposition``: a
+        name's quotes, controls and letters past ASCII never reach the header as they are)."""
+        app, record, name = self.app, held.handle, held.name
+        account, own = record["account"], record["files"][0]
+        if document_types.of(held.kind).own(format):
+            key = blob_key(account, own["version"])
+        else:
+            tasks = _tasks(app, "a document's export")
+            what = f"export-{format}"
+            found, value = state(tasks, account, own["version"], own["name"], what)
+            if found == "none":
+                if not held.owner:
+                    raise ApiError(403, f"{name} is not written as {format} here yet: its owner's page has it written",
+                                   "download the file as it is, or ask its owner")
+                if int(own.get("size") or 0) > MAX_SOURCE:
+                    raise ApiError(422, f"{name} is {own['size']} bytes: the hosted service writes a document of "
+                                   f"{MAX_SOURCE} bytes at most as another", _ELSEWHERE)
+                found, value = "making", begin(tasks, record, what)
+                if value is None:  # another asking began it meanwhile
+                    found, value = state(tasks, account, own["version"], own["name"], what)
+            if found == "making":
+                tasks.wait(account, value["id"], EXPORT_WAIT)
+                found, value = state(tasks, account, own["version"], own["name"], what)
+            if found == "failed":
+                raise ApiError(422, value[0], value[1])
+            if found != "done":
+                raise ApiError(503, f"{name} is still being written as {format}", "ask again in a moment",
+                               [("retry-after", "2")])
+            key = value
+        if app.inline_at is not None:
+            return _Inline(app.inline_at, key, exporting.TYPES[format], own["version"])
+        link = app.store.s3.generate_presigned_url("get_object", Params={
+            "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format],
+            "ResponseContentDisposition": exporting.disposition(saved)}, ExpiresIn=LINK_SECONDS)
+        return wire.Link(link, own["version"])
+
+
+def _held(app: Any, request: Any, ident: str) -> Held:
+    """Document ``ident`` as whoever asks may read it (``app._readable``: its refusals), its record its handle."""
     record, owner = app._readable(request, ident)
     own = record["files"][0]
-    if file_kind(own["name"]) not in DRAWN:
-        return response.send_bytes(200, derived.answer(_Nothing(), kind, idents, most), "application/octet-stream")
-    tasks = _tasks(app, "/api/derived")
-    version = request.query.get("version") or own["version"]
-    until, gone = tasks.clock() + making.WAIT_SECONDS, 0
-    while True:
-        view = _View(tasks, record, owner, version == own["version"])
-        asked = making.Asked(view, Path(own["name"]), version, own["version"])
-        try:
-            first = view.where(kind, idents[0]) if idents else None
-            long = first is not None and _LENGTH.size * len(idents) + first[2] > ANSWER_BYTES
-            if long and app.inline is None:
-                link = _composed(tasks.store, *first, len(idents) - 1)
-                return response.send_empty(307, [("location", link), ("cache-control", "no-store")])
-            view.fetch(kind, idents, most)
-            body, carried, coming = derived.answered(view, kind, idents, most, asked)
-        except making.Unmade as unmade:
-            raise ApiError(422, unmade.error, unmade.hint) from None
-        except _Gone:
-            gone += 1
-            if gone > 2:  # an index whose pack is not there, written again meanwhile: not this read's to mend
-                raise
-            continue
-        if carried or not coming or tasks.clock() >= until:
-            if carried and kind in ("structure", "drawing") and version == own["version"]:
-                shown(tasks, record, owner)  # a page shows it: its picture, and what its row of the home says
-            return response.send_bytes(200, body, "application/octet-stream")
-        tasks.sleep(0.25)
+    return Held(ident, file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
+
+
+def read(app: Any, request: Any, response: Any) -> None:
+    """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: the API's handler of it
+    (``service.read_pieces``), over the pieces this service keeps of the document (the module)."""
+    service.read_pieces(Pieces(app), request, response, find=lambda ident: _held(app, request, ident),
+                        admit=lambda: app._asker(request))
 
 
 def export(app: Any, request: Any, response: Any, ident: str) -> None:
-    """``GET /api/documents/<id>/export?format=<format>&version=<version>``: a computer's answer
-    (``http_app._export``), the bytes by a link to them (``307``): a document's own file where the format is its
-    own, else the file the ``read`` function wrote of it, kept from its first asking. Its owner's asking starts it,
-    and waits for it ``EXPORT_WAIT`` seconds; one not written by then is a 503 to ask again (``Retry-After``). A
-    visitor reads what is kept, and starts nothing (403). The link names the file to save it as
-    (``exporting.disposition``: a name's quotes, controls and letters past ASCII never reach the header as they
-    are)."""
-    if not request.header(POST_GUARD_HEADER):
-        raise ApiError(403, f"missing {POST_GUARD_HEADER} header (an export is asked by the viewer's page alone)",
-                       f"send '{POST_GUARD_HEADER}: 1'")
-    record, owner = app._readable(request, ident)
-    account, own = record["account"], record["files"][0]
-    name, kind = PurePosixPath(own["name"]).name, file_kind(own["name"])
-    format_, version = request.query.get("format") or "", request.query.get("version") or ""
-    if format_ not in exporting.FORMATS.get(kind, ()):
-        known = ", ".join(exporting.FORMATS.get(kind, ())) or "nothing"
-        raise ApiError(400, f"a {kind} is exported as {known}, not {format_ or 'nothing'}", "ask for one of those")
-    if not version:
-        raise ValueError("an export names the version of the file it is of: ?version=<version>")
-    if version != own["version"]:
-        raise ApiError(409, f"{name} changed: it is no longer the version asked of",
-                       "export it again from the version on screen", code="moved", version=own["version"])
-    if exporting.own(kind, format_):
-        key = blob_key(account, own["version"])
-    else:
-        tasks = _tasks(app, "a document's export")
-        what = f"export-{format_}"
-        found, value = state(tasks, account, own["version"], own["name"], what)
-        if found == "none":
-            if not owner:
-                raise ApiError(403, f"{name} is not written as {format_} here yet: its owner's page has it written",
-                               "download the file as it is, or ask its owner")
-            if int(own.get("size") or 0) > MAX_SOURCE:
-                raise ApiError(422, f"{name} is {own['size']} bytes: the hosted service writes a document of "
-                               f"{MAX_SOURCE} bytes at most as another", _ELSEWHERE)
-            found, value = "making", begin(tasks, record, what)
-            if value is None:  # another asking began it meanwhile
-                found, value = state(tasks, account, own["version"], own["name"], what)
-        if found == "making":
-            tasks.wait(account, value["id"], EXPORT_WAIT)
-            found, value = state(tasks, account, own["version"], own["name"], what)
-        if found == "failed":
-            raise ApiError(422, value[0], value[1])
-        if found != "done":
-            raise ApiError(503, f"{name} is still being written as {format_}", "ask again in a moment",
-                           [("retry-after", "2")])
-        key = value
-    saved = f"{PurePosixPath(name).stem}{exporting.SUFFIXES[format_]}"
-    if app.inline_at is not None:  # the CAD app's page, which reaches no link: the bytes themselves (tunnel.py)
-        return app.inline_at(response, key, exporting.TYPES[format_], own["version"])
-    link = app.store.s3.generate_presigned_url("get_object", Params={
-        "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format_],
-        "ResponseContentDisposition": exporting.disposition(saved)}, ExpiresIn=LINK_SECONDS)
-    response.send_empty(307, [("location", link), ("cache-control", "no-store"), (VERSION_HEADER, own["version"])])
+    """``GET /api/documents/<id>/export?format=<format>&version=<version>``: the API's handler of it
+    (``service.export``), over this service's pieces (``Pieces.export``)."""
+    service.export(Pieces(app), request, response, ident, find=lambda ident: _held(app, request, ident))

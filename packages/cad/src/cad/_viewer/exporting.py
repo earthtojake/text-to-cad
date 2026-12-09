@@ -28,14 +28,9 @@ from urllib.parse import quote
 
 from cad._documents import Refused, Source, of
 from cad._viewer.making import JOBS
-from cad.registry import DOCUMENT_TYPES
 
-__all__ = ["FORMATS", "Moved", "Refused", "SUFFIXES", "TYPES", "disposition", "export", "own"]
+__all__ = ["Moved", "Refused", "SUFFIXES", "TYPES", "disposition", "export"]
 
-#: What each kind of document is exported as, by the viewer's names of the formats: each type's own answer
-#: (``exports``), by the kind the API names it by, for a route that holds a kind and no type.
-FORMATS: dict[str, tuple[str, ...]] = {entry.wire: of(entry.id).exports() for entry in DOCUMENT_TYPES.values()
-                                       if of(entry.id).exports()}
 #: Each format's file suffix and media type.
 SUFFIXES = {"step": ".step", "stl": ".stl", "threemf": ".3mf", "glb": ".glb", "xbf": ".xbf"}
 TYPES = {"step": "model/step", "stl": "model/stl", "threemf": "model/3mf", "glb": "model/gltf-binary",
@@ -69,15 +64,6 @@ def disposition(name: str) -> str:
     plain = "".join(each if " " <= each <= "~" and each not in '"\\' else "_" for each in name)
     named = "".join("_" if each < " " or each == "\x7f" else each for each in name)
     return f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(named, safe='')}"
-
-
-def own(kind: str, format: str) -> bool:  # noqa: A002 - the route's word
-    """Whether a document of ``kind`` exported as ``format`` is its file itself (its type's ``own``): an ``.xbf``'s
-    ``xbf``, a STEP's ``step``."""
-    try:
-        return of(kind).own(format)
-    except ValueError:
-        return False
 
 
 def _version(path: Path) -> str | None:

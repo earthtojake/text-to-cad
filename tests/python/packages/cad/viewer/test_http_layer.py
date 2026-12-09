@@ -979,10 +979,10 @@ class KeepAlive(HttpLayerTestCase):
 
 class RequestBodies(HttpLayerTestCase):
     def test_a_body_cap_precedes_the_body_read_and_closes_the_connection(self):
-        from cad._viewer.http_app import _LIBRARY_BODY_LIMIT
+        from cad._service import wire
 
-        for method, path, limit in (("PUT", "/api/settings", 4096),
-                                    ("POST", "/api/home", _LIBRARY_BODY_LIMIT)):
+        for method, path, limit in (("PUT", "/api/settings", wire.SETTINGS_BODY_LIMIT),
+                                    ("POST", "/api/home", wire.HOME_BODY_LIMIT)):
             with self.subTest(path=path):
                 raw = self.fixture.raw(
                     f"{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n"

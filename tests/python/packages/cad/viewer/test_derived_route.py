@@ -307,7 +307,7 @@ class MadeOnAMissTestCase(unittest.TestCase):
         self.assertEqual(self.served.held("elements", names), list(tables.values()))
         face = json.loads(tables[next(iter(tables))])["faces"]["1"]
         self.assertEqual({key: face[key] for key in ("kind", "ordinal")}, {"kind": "face", "ordinal": 1})
-        maker = self.served.app._maker
+        maker = self.served.app.pieces.maker
         started = maker.started
         # A name that is not the version's structure, or a version the file is no longer in: none, and nothing made.
         self.assertEqual(self.made("structure", ["xbf:1-2-3-4:plate", f"xbf:{version}:other"], ident, version),
@@ -362,10 +362,10 @@ class MadeOnAMissTestCase(unittest.TestCase):
             self.assertEqual(self.made("structure", [f"xbf:{before}:plate"], ident, now), [first],
                              "the version before is still the store's, by its own name alone")
             self.assertEqual(self.made("structure", [f"xbf:{now}:plate"], ident, before), [second])
-            started = self.served.app._maker.started
+            started = self.served.app.pieces.maker.started
             self.assertEqual(self.made("structure", [f"xbf:{before}:other"], ident, before), [None],
                              "a version the file is no longer in makes nothing")
-            self.assertEqual(self.served.app._maker.started, started)
+            self.assertEqual(self.served.app.pieces.maker.started, started)
 
     def test_a_preview_is_made_of_the_file_it_is_written_to_and_goes_with_it(self) -> None:
         # A parameter preview, as the viewer holds one (``live.Previews``): written to a file of its own, named as its
@@ -426,7 +426,7 @@ class MadeOnAMissTestCase(unittest.TestCase):
         self.assertEqual(self.served.held("drawing", [named]), [expected], "kept")
         self.assertEqual(json.loads(expected)["schemaVersion"], 4)
         # Nothing else is a DXF's: no structure, no mesh, and nothing made for them.
-        maker = self.served.app._maker
+        maker = self.served.app.pieces.maker
         started = maker.started
         self.assertEqual(self.made("structure", [f"xbf:{version}:plan"], ident, version), [None])
         self.assertEqual(self.made("mesh", [f"{'0' * 32}@{TESSELLATION}"], ident, version), [None])

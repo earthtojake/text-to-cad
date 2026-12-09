@@ -40,11 +40,19 @@ cad/
                          #   files, which its page resolves (robot_files), the models live workers hold,
                          #   read from their record (live), the releases whose What's new the person has
                          #   seen (whats_new), where the bundled runtime is (assets), what pages draw
-                         #   of documents, read from disk and made on a miss (derived, making), Open in (open_in, open_in_blender), the
+                         #   of documents, read from disk and made on a miss (derived, making), this computer's
+                         #   backend of the API's handlers (local), Open in (open_in, open_in_blender), the
                          #   home's Import chooser (picker), Reveal (reveal), a snapshot copied to the
                          #   clipboard (clipboard), a page opened in a browser (browser_open), and the
                          #   HTTP plumbing (handler, response, url_norm, encoding, content_types,
                          #   threads, natural_sort)
+  _service/              # the API a page speaks, as every service of it answers (a computer's viewer service,
+                         #   and the hosted service through cad.hosted): what its wire fixes, said once
+                         #   (wire: the header a change carries, the refusal, a body under its ceiling, a
+                         #   change to the home and of the settings checked, what a service says it does,
+                         #   the ways bytes are answered), its handlers, each written once (app: what a page
+                         #   draws, /api/derived, and a document's export), and the functions a backend
+                         #   implements for them (backend: Protocols; a computer's is _viewer/local.py)
   _mcp/                  # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
                          #   that answers a connection's messages with no transport (core),
                          #   the viewer's /mcp route for earlier releases' relays (http),

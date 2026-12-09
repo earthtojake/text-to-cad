@@ -86,7 +86,10 @@ writes its files again.
 The service's tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, Lambda, the
 providers and the WebSocket API's management client written for them (`tests/python/hosted/aws_fakes.py`: the calls
 the service makes, as boto3's low-level clients take them), with the standard library and cad's source alone;
-`scripts/test/test-hosted.sh` runs them, or alone:
+`scripts/test/test-hosted.sh` runs them, or alone. Beside them, `test_conformance.py` asks this service and a
+computer's viewer service the same things in process and holds their answers to each other: what both answer alike,
+a table of where they differ today (`DIFFERENCES`: a difference added or taken away changes its row), and who may
+ask this one (no credential, another account, a scope, a suspension, a visitor's reach):
 
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
