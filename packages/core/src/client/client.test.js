@@ -579,6 +579,13 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   client.grid.update(false);
   assert.equal(client.grid.getSnapshot(), false, 'a choice shows at once');
   await new Promise((resolve) => setImmediate(resolve));
+  t.after(client.community.discord.subscribe(() => {}));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.community.discord.getSnapshot(), true, 'a server that keeps no community: the button shown');
+  client.community.discord.update(false);
+  assert.equal(client.community.discord.getSnapshot(), false, 'a choice shows at once');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.community.donate.getSnapshot(), true, 'the other button as it was');
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
   await new Promise((resolve) => setImmediate(resolve));
@@ -596,6 +603,7 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
     ['/api/v1/settings', 'PUT', '1', { language: { locale: 'zh-CN' } }], ['/api/v1/settings', 'PUT', '1', { language: { locale: null } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { navigation: { gizmo: 'cube' } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: false } }],
+    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { community: { discord: false } }],
     ['/api/v1/local/link', 'GET', null, null],
     ['/api/v1/local/activity', 'POST', '1', { touched: true }],
   ]);

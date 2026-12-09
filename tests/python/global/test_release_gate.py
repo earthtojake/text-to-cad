@@ -141,7 +141,7 @@ class PublishGate(unittest.TestCase):
 
     def test_the_release_bundles_the_viewer_and_the_cad_app_as_the_release(self):
         # The bundle step names the version it releases in the variable the apps' build reads
-        # (packages/ui/scripts/build-id.mjs): their app menu then shows `v<VERSION>`, where every
+        # (packages/ui/scripts/build-id.mjs): their Settings then show `v<VERSION>`, where every
         # other build shows `v<VERSION>-dev.<commit>`.
         helper = (REPO_ROOT / "packages/ui/scripts/build-id.mjs").read_text(encoding="utf-8")
         variable = re.search(r'^export const RELEASE_ENV = "(\w+)";$', helper, re.M)[1]

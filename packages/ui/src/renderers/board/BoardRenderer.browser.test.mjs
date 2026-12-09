@@ -101,22 +101,13 @@ const hex = value => [1, 3, 5].map(index => Number.parseInt(value.slice(index, i
 const red = ([r, g, b]) => r > 150 && g < 90 && b < 90;
 
 
-// The board's view settings are the navbar's Display (`kit/shell/DisplaySettings.jsx`): its card Side, Mode (2D/3D) |
-// Style and Background, its button saying each group's state (`data-view-side`, `data-view-dimension`).
-const VIEW = '[data-navbar-view-controls] [data-display-settings]';
-const OPTION = Object.freeze({ side: 'data-board-side-option', dimension: 'data-board-dimension-option' });
+// The board's view settings are the display column's (`kit/shell/DisplayColumn.jsx`), under the zoom: Side and 2D/3D,
+// each a press to the other, saying its state (`data-view-side`, `data-view-dimension`), then Style, then in 3D Projection.
+const viewItem = (pane, id) => pane.locator(`[data-view-column] [data-view-column-item="${id}"]`);
 const OTHER = Object.freeze({ top: 'bottom', bottom: 'top', '2d': '3d', '3d': '2d' });
-const viewValue = (pane, id) => pane.locator(VIEW).getAttribute(`data-view-${id}`);
+const viewValue = (pane, id) => viewItem(pane, id).getAttribute(`data-view-${id}`);
 async function chooseView(pane, id, value) {
-  if (await viewValue(pane, id) === value) return;
-  const page = pane.page(), card = page.locator('[data-display-settings-card]');
-  await pane.locator(VIEW).click();
-  // Each group is a dropdown of the card: it opens its list, its options in it. The card is put away after, by its X,
-  // so it stands over nothing the next step presses (the corner's zoom).
-  await card.locator(`[data-settings-select="${id}"]`).click();
-  await page.getByRole('menu').locator(`[${OPTION[id]}="${value}"]`).click();
-  await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
-  await card.waitFor({ state: 'detached' });
+  if (await viewValue(pane, id) !== value) await viewItem(pane, id).click();
 }
 // A step in, from the zoom's menu (the zoom has no + of its own).
 async function zoomIn(pane) {
@@ -190,24 +181,25 @@ test('in 3D the board is its two faces in the 2D colours, a press on a pad’s p
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=blinky.kicad_pcb`);
   const pane = page.getByTestId('one');
   await frame(pane);
-  // In 2D the corner, at the top-right (the bottom row is Quick Edit's): the zoom, ONE control 28px tall, its right edge
-  // 12px in from the pane's (the corner's inset), its middle on the tool strip's; the view's settings are the navbar's View.
-  const controls = () => pane.evaluate(element => [...element.querySelectorAll('[data-navbar-view-controls] button'), ...element.querySelectorAll('[data-zoom-pill]')]
+  // The zoom pill stands at the top right. Side, 2D/3D and Style share the right midpoint.
+  const controls = () => pane.evaluate(element => [...element.querySelectorAll('[data-view-column] :is([data-view-column-item="side"], [data-view-column-item="dimension"], [data-view-column-item="display"])'), ...element.querySelectorAll('[data-zoom-pill]')]
     .map(control => { const { x, y, width, height } = control.getBoundingClientRect(); return { x, y, width, height }; }));
   const flat = await controls();
   const pill = flat.at(-1);
   const stage = await pane.locator('[data-cad-canvas]').first().boundingBox();
   const strip = await pane.getByRole('group', { name: 'Interaction tools' }).boundingBox();
-  assert.equal(flat.length, 3, 'the zoom in the corner, and View and Preview in the navbar');
+  assert.equal(flat.length, 4, 'the zoom in the corner, and Side, 2D/3D and Style at mid-right');
   assert.deepEqual([pill.height, stage.x + stage.width - pill.x - pill.width, Math.round(pill.y + pill.height / 2 - (strip.y + strip.height / 2))],
-    [28, 12, 0], `the zoom: one control 28px tall, 12px in from the right, on the strip's middle line: ${JSON.stringify({ pill, strip })}`);
+    [28, 8, 0], `the zoom: one control 28px tall, 8px in from the right, on the strip's middle line: ${JSON.stringify({ pill, strip })}`);
   assert.deepEqual(await pane.locator('[data-zoom-pill] button').evaluateAll(buttons => buttons.map(button => button.textContent)), ['100%'], 'no − or +');
-  // View, then Preview: the navbar's 28px buttons, over the view, not on it.
-  assert.deepEqual(flat.slice(0, 2).map(button => [button.height, button.y + button.height <= stage.y]), [[28, true], [28, true]], 'the view settings the navbar\'s');
-  // The percentage opens the zoom's menu under it, the zoom's commands alone.
+  assert.deepEqual(flat.slice(0, 3).map(button => [button.height, Math.round(stage.x + stage.width - button.x - button.width)]), [[28, 8], [28, 8], [28, 8]], 'the column on the zoom\'s right edge');
+  assert.equal((flat[0].y + flat[2].y + flat[2].height) / 2, stage.y + stage.height / 2);
+  assert.deepEqual([flat[1].y - flat[0].y, flat[2].y - flat[1].y], [30, 30], 'the buttons are 2px apart');
+  assert.deepEqual(await pane.locator('[data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))), ['Preview'], 'the navbar\'s Preview alone');
+  // The percentage opens the zoom's menu to its left, its top on the zoom's, the zoom's commands alone.
   await pane.locator('[data-zoom-pill] [data-zoom-control]').click();
   const zoomMenu = page.getByRole('menu', { name: 'Zoom' });
-  assert.equal(await zoomMenu.getAttribute('data-side'), 'bottom', 'the zoom\'s menu under it');
+  assert.equal(await zoomMenu.getAttribute('data-side'), 'left', 'the zoom\'s menu to its left');
   assert.deepEqual(await zoomMenu.getByRole('menuitem').evaluateAll(items => items.map(item => item.firstChild.textContent)),
     ['Zoom in', 'Zoom out', 'Zoom to 100%', 'Zoom to fit', 'Zoom to selection'], 'the zoom\'s commands alone');
   await page.keyboard.press('Escape');
@@ -216,9 +208,13 @@ test('in 3D the board is its two faces in the 2D colours, a press on a pad’s p
   await page.waitForFunction(() => document.querySelector('[data-board-surface] canvas[role=img]')?.classList.contains('invisible'));
   // Toggled to 3D on a board just opened: the board in 3D, never the view's "Could not display that file".
   assert.equal(await page.getByText('Could not display that file').count(), 0, 'the board in 3D, not the error card');
-  // In 3D the zoom alone in the corner, where it stood, and Display in the navbar where it stood: no Home on the picture.
+  // In 3D zoom stays in the corner and Projection joins the centred column.
   const solid = await controls();
-  assert.deepEqual(solid, flat, 'the zoom and Display where they stood');
+  assert.deepEqual(solid.at(-1), pill, 'board zoom stays at the top-right in both dimensions');
+  const solidColumn = await pane.locator('[data-view-column]').boundingBox();
+  assert.equal(solidColumn.y + solidColumn.height / 2, stage.y + stage.height / 2, 'four controls stay centred in 3D');
+  assert.deepEqual(await pane.locator('[data-view-column] [data-view-column-item]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-view-column-item'))),
+    ['side', 'dimension', 'display', 'projection'], 'Projection last, in 3D');
   assert.equal(await pane.locator('[data-view-home]').count(), 0, 'no Home: its way back is the zoom\'s fit');
   // The pill is the 3D camera's zoom: a step in (half again), and it reads the camera's new percentage.
   const settled = () => page.waitForFunction(() => { const camera = window.__cadCamera?.(); return camera && !camera.settling; });
@@ -372,7 +368,7 @@ test('in 3D Flip turns the camera over and its icon is the side the camera is on
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=blinky.kicad_pcb`);
   const pane = page.getByTestId('one');
   await frame(pane);
-  const controls = () => pane.evaluate(element => [...element.querySelectorAll('[data-navbar-view-controls] button'), ...element.querySelectorAll('[data-zoom-pill]')]
+  const controls = () => pane.evaluate(element => [...element.querySelectorAll('[data-view-column] [data-view-column-item]'), ...element.querySelectorAll('[data-zoom-pill]')]
     .map(control => { const { x, y, width, height } = control.getBoundingClientRect(); return { x, y, width, height }; }));
   await toggleView(pane, 'dimension');
   await page.waitForFunction(() => document.querySelector('[data-board-surface] canvas[role=img]')?.classList.contains('invisible'));
@@ -382,9 +378,9 @@ test('in 3D Flip turns the camera over and its icon is the side the camera is on
   const rest = () => page.waitForFunction(() => { const camera = window.__cadCamera?.(); return camera && !camera.settling; })
     .then(() => page.evaluate(() => {
       const { position, target } = window.__cadCamera();
-      return { camera: target[2] - position[2] > 0 ? 'bottom' : 'top', flip: document.querySelector('[data-navbar-view-controls] [data-display-settings]').dataset.viewSide };
+      return { camera: target[2] - position[2] > 0 ? 'bottom' : 'top', flip: document.querySelector('[data-view-column] [data-view-column-item="side"]').dataset.viewSide };
     }));
-  // The corner's Side says the side the camera is on.
+  // The column's Side says the side the camera is on.
   const top = { camera: 'top', flip: 'top' }, bottom = { camera: 'bottom', flip: 'bottom' };
   assert.deepEqual(await rest(), top, 'Home, over the board');
   // Flip: the camera turned over the board, and the button follows it under; not one control moves.
@@ -407,7 +403,7 @@ test('in 3D Flip turns the camera over and its icon is the side the camera is on
   await toggleView(pane, 'dimension');
   await pane.locator('[data-board-3d]').waitFor({ state: 'detached' });
   assert.deepEqual(await page.evaluate(() => [window.cadHarness.a.controller.readState().boardDisplay.side,
-    document.querySelector('[data-navbar-view-controls] [data-display-settings]').dataset.viewSide, document.querySelector('[data-navbar-view-controls] [data-display-settings]').dataset.viewDimension]),
+    document.querySelector('[data-view-column] [data-view-column-item="side"]').dataset.viewSide, document.querySelector('[data-view-column] [data-view-column-item="dimension"]').dataset.viewDimension]),
   ['bottom', 'bottom', '2d']);
   assert.deepEqual(errors, []);
 });
@@ -466,8 +462,8 @@ test('Preview draws the board lit in a view of its own: its cover lifts on the s
   await page.goto(`http://127.0.0.1:${server.address().port}/?file=blinky.kicad_pcb`);
   const pane = page.getByTestId('one');
   const flat = await frame(pane);
-  // Preview is the navbar's, right of View; a press covers the view, and the cover lifts on Preview's own view.
-  await pane.locator('[data-navbar-view-controls] [data-display-settings] + [data-view-preview]').click();
+  // Preview is the navbar's; a press covers the view, and the cover lifts on Preview's own view.
+  await pane.locator('[data-navbar-view-controls] [data-view-preview]').click();
   await pane.locator('[data-preview-cover]').waitFor();
   await page.waitForFunction(() => document.querySelector('[data-preview-view] canvas') && !document.querySelector('[data-preview-cover]'));
   // Render's studio, in perspective, round the slab with the part's body on it (in under the cover, or, where the
@@ -509,10 +505,10 @@ test('3D entered from the 2D bottom eases to Home’s tilt under the board, Flip
   // Seen from the bottom in 2D, then in 3D, Flip's side read on every frame: head on from below, then eased to
   // Home's tilt from below (the world's z up), the camera never over the board's plane.
   await toggleView(pane, 'side');
-  await pane.locator('[data-navbar-view-controls] [data-display-settings][data-view-side="bottom"]').waitFor({ state: 'attached' });
+  await pane.locator('[data-view-column] [data-view-column-item="side"][data-view-side="bottom"]').waitFor({ state: 'attached' });
   await page.evaluate(() => {
     window.__sides = new Set();
-    const look = () => { if (!window.__sides) return; window.__sides.add(document.querySelector('[data-navbar-view-controls] [data-display-settings]')?.dataset.viewSide); requestAnimationFrame(look); };
+    const look = () => { if (!window.__sides) return; window.__sides.add(document.querySelector('[data-view-column] [data-view-column-item="side"]')?.dataset.viewSide); requestAnimationFrame(look); };
     requestAnimationFrame(look);
   });
   await toggleView(pane, 'dimension');

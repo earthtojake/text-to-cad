@@ -3,11 +3,12 @@ import { createContext, useContext } from "react";
 // Home's navbar (`navigation/ViewerNavbar.jsx`) holds Home's own controls — "Recent" and its count at its left, the
 // search and Open at its right — in two slots the navbar draws on the grid's column; the home (`library/ModelLibrary.tsx`)
 // portals its controls into them. The slots are elements, null until the navbar has drawn them; outside a file viewer
-// there are none, and the home draws its controls in its own row.
+// there are none, and the home draws its controls in its own row. `recents` counts the presses of the navbar's logo
+// over the home: at each, the home goes back to Recents, its listing as it first opens.
 //
 // Importing this module has no environmental effects.
 
-/** @typedef {{ left: HTMLElement | null, right: HTMLElement | null }} NavbarSlots */
+/** @typedef {{ left: HTMLElement | null, right: HTMLElement | null, recents?: number }} NavbarSlots */
 
 /** @type {import("react").Context<NavbarSlots | null>} */
 export const NavbarSlotsContext = createContext(/** @type {NavbarSlots | null} */ (null));

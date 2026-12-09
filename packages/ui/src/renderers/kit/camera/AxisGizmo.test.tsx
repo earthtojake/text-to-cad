@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AxisGizmo from '../../../../dist/renderers/kit/camera/AxisGizmo.js';
 import { useNavigationGizmo, useShowGrid } from '../../../../dist/renderers/kit/camera/useNavigationGizmo.js';
-import { displaySections, navigationGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
+import { projectionGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplayColumn.js';
 import { ViewerMobileContext } from '../../../../dist/file-viewer/responsive.js';
 import { createViewPlaneOrientationStore } from './viewportCameraKit.js';
 
@@ -85,16 +85,16 @@ it('a pointer over a ball lights it with a ring', () => {
   expect(document.querySelector('[data-gizmo-hover]')).toBeNull();
 });
 
-it('a finger\'s tap on the shell near a ball picks it; far from every ball, nothing', () => {
+it.each(['touch', 'pen'])('a %s tap on the shell near a ball picks it; far from every ball, nothing', pointerType => {
   const { activate } = gizmo(TOP, true);
   const root = screen.getByRole('group', { name: 'Axis balls' });
   root.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON() {} });
   // X stands at 80% across, mid-height, 9.9px across: 14px right of its centre is within a finger's 22px of it.
-  fireEvent.pointerDown(root, { button: 0, clientX: 94, clientY: 50, pointerType: 'touch' });
+  fireEvent.pointerDown(root, { button: 0, clientX: 94, clientY: 50, pointerType });
   fireEvent.pointerUp(window);
   fireEvent.click(root, { clientX: 94, clientY: 50, detail: 1 });
   expect(activate).toHaveBeenLastCalledWith('x');
-  fireEvent.pointerDown(root, { button: 0, clientX: 10, clientY: 95, pointerType: 'touch' });
+  fireEvent.pointerDown(root, { button: 0, clientX: 10, clientY: 95, pointerType });
   fireEvent.pointerUp(window);
   fireEvent.click(root, { clientX: 10, clientY: 95, detail: 1 });
   expect(activate).toHaveBeenCalledTimes(1);
@@ -123,25 +123,19 @@ it('the setting: the axis balls until the person\'s settings say otherwise, a ch
   expect(renderHook(() => useNavigationGizmo(null)).result.current).toBeNull();
 });
 
-it('Display\'s Navigation: the camera\'s row after Projection, Axis balls then View cube, the person\'s and so never Reset\'s', () => {
+it('the display column\'s 3D groups: Style, a menu of the modes, then Projection, one press switching Orthographic and Perspective (key 5)', () => {
   const onChange = vi.fn();
-  const group = navigationGroup({ value: 'cube', onChange });
-  expect([group.label, group.value, group.options.map((option: { label: string }) => option.label), group.reset]).toEqual(['Navigation', 'cube', ['Axis balls', 'View cube'], undefined]);
-  group.onChange('cube');
-  group.onChange('axes');
-  expect(onChange.mock.calls).toEqual([['axes']]);
-  expect(navigationGroup(null)).toBeNull();
-  const ids = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, navigation: { value: 'axes', onChange }, grid: { value: false, onChange() {} } })
-    .map((entry: { id: string }) => entry.id);
-  expect(ids).toEqual(['projection', 'navigation', 'grid']);
-});
-
-it('Display\'s two sections: the file\'s own (Projection, Style) over the person\'s (Background, Navigation, Show grid)', () => {
-  const groups = viewGroups3d({ projection: { value: 'orthographic', onChange() {} }, mode: { value: 'solid', options: [{ value: 'solid' }], onChange() {} },
-    background: { value: 'light', onChange() {} }, navigation: { value: 'axes', onChange() {} }, grid: { value: true, onChange() {} } });
-  expect(displaySections(groups).map((section: { id: string }[]) => section.map(row => row.id))).toEqual([['projection', 'display'], ['background', 'navigation', 'grid']]);
-  // Navigation's choices carry their glyphs.
-  expect(navigationGroup({ value: 'axes', onChange() {} }).options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
+  const groups = viewGroups3d({ projection: { value: 'orthographic', onChange }, mode: { value: 'solid', options: [{ value: 'solid' }, { value: 'wireframe' }], onChange() {} } });
+  expect(groups.map((group: { id: string; kind: string }) => `${group.id}:${group.kind}`)).toEqual(['display:menu', 'projection:cycle']);
+  const projection = projectionGroup({ value: 'orthographic', onChange });
+  expect([projection.label, projection.shortcut, projection.options.map((option: { label: string }) => option.label)]).toEqual(['Projection', '5', ['Orthographic', 'Perspective']]);
+  expect(projection.options.every((option: { Icon?: unknown }) => typeof option.Icon === 'function')).toBe(true);
+  projection.onChange('orthographic');
+  projection.onChange('perspective');
+  expect(onChange.mock.calls).toEqual([['perspective']]);
+  expect(projectionGroup(null)).toBeNull();
+  // Neither the person's Navigation nor Show grid is the column's: they are the viewer's Settings.
+  expect(viewGroups3d({ projection: { value: 'perspective', onChange } }).map((group: { id: string }) => group.id)).toEqual(['projection']);
 });
 
 it('the grid: off until the person\'s settings say otherwise, a change shown at once and kept', () => {

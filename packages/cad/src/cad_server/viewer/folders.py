@@ -1,4 +1,4 @@
-"""The explorer's two reads: one folder's entries, and the CAD files nested under a folder.
+"""The server's two folder reads: one folder's entries, and the CAD files nested under a folder.
 
 A view browses from its file's folder, one folder at a time, so nothing walks a tree to show it:
 ``list_folder`` is one directory read. Filtering walks the folder it starts from, bounded so that no
@@ -48,7 +48,7 @@ def absolute_folder(path: object) -> str:
 
 
 def _cache() -> str:
-    """The engine's cache folder, resolved: the hidden folder the explorer lists all the same."""
+    """The engine's cache folder, resolved: the hidden folder a folder read lists all the same."""
     from cad.engine.places import cache_dir
 
     return os.path.realpath(cache_dir())

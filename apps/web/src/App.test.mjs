@@ -112,7 +112,7 @@ test('the web host keeps the URL, the history, the title and the appearance, and
     assert.deepEqual(await autoReloadOptions().fetchServerInfo(), { ok: true, identityToken: 'restarted' });
     assert.deepEqual(serverCalls[0], { fresh: true });
 
-    // The appearance is the tab's, resolved against the OS; its control is the app menu's Theme row,
+    // The appearance is the tab's, resolved against the OS; its control is Settings' Theme,
     // over every file and on the home: the host has no light/dark button of its own.
     assert.equal(viewer().colorScheme.preference, 'system');
     assert.equal(viewer().host.environment.colorScheme, 'light');
@@ -133,7 +133,7 @@ test('the web host keeps the URL, the history, the title and the appearance, and
     assert.equal(window.document.title, 'one.step');
     assert.deepEqual(libraryCalls.filter(([url]) => url === '/api/v1/documents'), [['/api/v1/documents', { action: 'open', path: '/m/one.step' }]]);
     // CAD's telemetry, as the CAD app's: the person's settings, read once for the consent, the language,
-    // What's new together, its answer in the app menu. (The model shown is counted, by
+    // What's new together, its answer in Settings. (The model shown is counted, by
     // its format and only with consent, as it joins the library.)
     assert.deepEqual(libraryCalls.filter(([url]) => url.startsWith('/api/v1/settings')), [['/api/v1/settings', null]]);
     // A Quick Edit copied is counted by this Viewer's server, as a touch is: told nothing of the edit.
@@ -147,10 +147,10 @@ test('the web host keeps the URL, the history, the title and the appearance, and
     assert.deepEqual(libraryCalls.filter(([url]) => url === '/api/v1/local/activity'),
       [['/api/v1/local/activity', { controls: [{ control: 'display_xray', count: 1, seconds: 0 }] }]]);
     libraryCalls.splice(libraryCalls.findIndex(([url]) => url === '/api/v1/local/activity'), 1);
-    // The app menu: Telemetry, the person's setting on the server.
+    // Settings' Privacy: Telemetry, the person's setting on the server.
     assert.deepEqual(viewer().appSettings.map(setting => [setting.label, setting.checked]),
       [['Telemetry', false]]);
-    // Nothing asks (a cad command says it once): the viewer has no notice, and the app menu's toggle
+    // Nothing asks (a cad command says it once): the viewer has no notice, and Settings' switch
     // is the person's answer.
     assert.equal(viewer().notice, undefined);
     await act(() => viewer().appSettings[0].onCheckedChange(false));
@@ -195,7 +195,7 @@ test('the web host keeps the URL, the history, the title and the appearance, and
     assert.ok(libraryCalls.some(([url]) => url === '/api/v1/local/pick'));
     assert.equal(viewer().file, PICKED);
     assert.equal(new URL(window.location.href).pathname, `/${PICKED}`);
-    // Back to home leads to the bare URL: the home is a step of the browser's history, as a file is,
+    // Home leads to the bare URL: the home is a step of the browser's history, as a file is,
     // so the browser's Back and Forward walk between them (the page hands no history of its own).
     const beforeHome = window.history.length;
     await act(async () => { viewer().onShow(''); await new Promise(resolve => setTimeout(resolve, 10)); });

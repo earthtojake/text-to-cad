@@ -27,7 +27,7 @@ cad_server/
                          #   registry), each a shell over the function or parser that does the work
   viewer/                # the engine's HTTP application (engine_app), launcher (main), routes
                          #   (http_app: /api/v1, its document kinds in kinds), files by
-                         #   absolute path (backend), a file's catalog row (scanner), the explorer's reads (folders), the model library
+                         #   absolute path (backend), a file's catalog row (scanner), a folder's reads (folders), the model library
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
                          #   by the engine and in-process document reads (documents), a DXF's
                          #   payload, drawn in a kernel process (drawings), a KiCad board's or schematic's plot (plots), a robot's
@@ -52,6 +52,7 @@ cad_server/
   background.py          # the model area's Background (Light, Dark or System) the person chose for the CAD views
   navigation.py          # the control a 3D view's corner turns the camera with: the axis balls or the view cube
   grid.py                # whether the person's 3D views show the floor grid
+  community.py           # whether the views' navbar shows its Donate and Discord buttons
   whats_new.py           # the releases whose What's new the person has seen
   updates.py             # the hourly read of the version feed, and PyPI asked for `cad update`
   notices.py             # the project's notices the feed carries: said after a command, in `cad doctor`
@@ -361,7 +362,7 @@ with their size, and the person deletes them once no such release is left.
 
 `analytics.py` describes each batch by the release that counted it and `app`, the agent app that ran it,
 detected (the MCP handshake's client name, else the markers an app sets in its shell, else `unknown`). A
-no, wherever it is said (`cad telemetry off`, the app menu's switch), is kept in the settings and asks the
+no, wherever it is said (`cad telemetry off`, Settings' Telemetry switch), is kept in the settings and asks the
 receiver to delete what was sent under the install id.
 
 **A run of `cad plugin install` is counted as it ends** (`cli/plugin.py`'s `_count`,

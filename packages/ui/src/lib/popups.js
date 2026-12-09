@@ -14,8 +14,8 @@ export function hasOpenPopup(element) {
 }
 
 /**
- * The keyboard is in something that spends its own Escape (`data-escape-owner`: Display's card, and its button while
- * the card is open): a view's Escape ladder leaves the key to it.
+ * The keyboard is in something that spends its own Escape (`data-escape-owner`: a settings card that closes on it,
+ * Preview's): a view's Escape ladder leaves the key to it.
  * @param {EventTarget | null | undefined} target
  */
 export function ownsEscape(target) {

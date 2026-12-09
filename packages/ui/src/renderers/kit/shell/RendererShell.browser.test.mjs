@@ -84,7 +84,7 @@ const mesh = 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvert
 // A phone's scale (`globals.css`, `docs/design-system.md`, "Two scales"): the primitives read the tokens, so at the phone
 // breakpoint every control is 36px and every text 2px over the desktop's, from the navbar to the strip (15/20), a menu
 // and the panel's tabs (14/20);
-// the navbar's left end edge to edge on the row's inset; a finger's tap leaves no fill or ring behind.
+// the navbar's left controls 4px apart inside the row's inset; a finger's tap leaves no fill or ring behind.
 test('a phone\'s scale: the primitives read the tokens (36px controls, each text 2px up), and a tap leaves no fill or ring', async (t) => {
   const origin = await serve(t);
   const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
@@ -95,7 +95,7 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  const SELECTORS = ['[data-navbar-panel="left"]', '[data-navbar-menu]', '[data-file-name]', '[data-testid="file-actions"]'];
+  const SELECTORS = ['[data-navbar-logo]', '[data-navbar-panel="left"]', '[data-file-name]', '[data-testid="file-actions"]'];
   const row = () => pane.locator('[data-viewer-navbar]').evaluate((bar, selectors) => {
     const top = bar.getBoundingClientRect();
     const boxes = selectors.map(selector => bar.querySelector(selector).getBoundingClientRect());
@@ -103,7 +103,8 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
       gaps: boxes.slice(1).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1) };
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
-  assert.deepEqual(await row(), { left: 10, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [0, 0, 0], centred: true }, 'the left end, regular');
+  // The logo first on the row's 8px, the toggle right after it, the name and its ⋯, all 4px apart.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [4, 4, 4], centred: true }, 'the left end, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);
@@ -124,11 +125,14 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
     const style = getComputedStyle(element);
     return { fill: style.backgroundColor, ring: element.matches(':focus-visible') };
   });
-  for (const selector of ['[data-navbar-menu]', '[data-file-name]']) {
+  for (const selector of ['[data-navbar-logo]', '[data-testid="file-actions"]']) {
     await pane.locator(`[data-viewer-navbar] ${selector}`).tap();
-    await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'open', selector);
-    await page.touchscreen.tap(200, 500);
-    await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'closed', selector);
+    // The ⋯ opens its menu, which a tap elsewhere shuts; the logo, Home, opens none.
+    if (selector !== '[data-navbar-logo]') {
+      await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'open', selector);
+      await page.touchscreen.tap(200, 500);
+      await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'closed', selector);
+    }
     // Its colour transition (`transition-colors`) run out: what is left is what stays.
     await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAnimations()
       .every(animation => animation.playState === 'finished'), selector);
@@ -137,8 +141,8 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
 });
 
 // THE two scales (`docs/design-system.md`, "Two scales"; `lib/scale.js`): on a phone and on a desktop, every interactive control
-// on every surface a person reaches (the view, the Display card, the panel's tabs, Preview's Settings, Quick Edit, an
-// open menu) is one of its scale's sizes, and every text one of its scale's text sizes: nothing sized outside the
+// on every surface a person reaches (the view and its display column, the column's Style menu, the panel's tabs, Preview's
+// Settings, Quick Edit, an open menu) is one of its scale's sizes, and every text one of its scale's text sizes: nothing sized outside the
 // tokens. A walk of the page, in phone emulation and at a desktop's width.
 const SCALE_CONTROLS = 'button, [role=tab], [role=menuitem], [role=menuitemradio], [role=menuitemcheckbox], input, textarea, [role=switch], [role=slider], [role=checkbox], [data-tree-row], [contenteditable]';
 for (const phone of [true, false]) {
@@ -172,11 +176,11 @@ for (const phone of [true, false]) {
       }
     };
     await walk('the view');
-    await press(pane.locator('[data-navbar-view-controls] button').first());
-    await page.locator('[data-settings-card-slide="in"] [data-settings-card]').waitFor();
-    await walk('the Display card');
-    await press(pane.locator('[data-navbar-view-controls] button').first());
-    await page.locator('[data-settings-card-slide="in"]').waitFor({ state: 'detached' });
+    await press(pane.locator('[data-view-column] [data-view-column-item="display"]'));
+    await page.locator('[data-view-column-menu]').waitFor();
+    await walk('the Style menu');
+    await page.keyboard.press('Escape');
+    await page.locator('[data-view-column-menu]').waitFor({ state: 'detached' });
     if (phone) { await press(pane.locator('[data-navbar-panel="left"]')); await page.locator('[data-panel-sheet]').waitFor(); }
     for (const tab of await page.locator(phone ? '[data-panel-sheet] [role=tab]' : '[data-testid="one"] aside[data-flat-panel] [role=tab]').all()) {
       await press(tab);
@@ -220,7 +224,7 @@ for (const phone of [true, false]) {
 }
 
 // Every popup trigger a finger reaches on a phone (`docs/design-system.md`, "Dropdowns": ONE touch rule, the trigger's): on the
-// view (the navbar, the strip), in the Display card, in the sidebar sheet and in Preview's Settings, a tap opens its
+// view (the navbar, the strip, the display column), in the sidebar sheet and in Preview's Settings, a tap opens its
 // popup and a second tap on the same trigger shuts it.
 test('a phone: every popup trigger opens on one tap and shuts on a second tap on it', async (t) => {
   const origin = await serve(t);
@@ -255,12 +259,7 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
       tried.push(name);
     }
   };
-  await sweep('the view', '[data-testid="one"] :is([data-viewer-navbar], [data-cad-tool-groups])');
-  await pane.locator('[data-navbar-view-controls] button').first().tap();
-  await page.locator('[data-settings-card-slide="in"] [data-settings-card]').waitFor();
-  await sweep('the Display card', '[data-settings-card-slide="in"]');
-  await pane.locator('[data-navbar-view-controls] button').first().tap();
-  await page.locator('[data-settings-card-slide="in"]').waitFor({ state: 'detached' });
+  await sweep('the view', '[data-testid="one"] :is([data-viewer-navbar], [data-cad-tool-groups], [data-view-column])');
   await pane.locator('[data-navbar-panel="left"]').tap();
   await page.locator('[data-panel-sheet]').waitFor();
   // Each of the sheet's tabs, and what each holds.
@@ -284,7 +283,9 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
   await page.locator('[data-settings-card-slide="in"] [data-preview-settings-panel]').waitFor();
   await sweep('Preview\'s Settings', '[data-settings-card-slide="in"]');
-  assert.ok(tried.length >= 8, `the triggers tried: ${JSON.stringify(tried)}`);
+  const expected = ['the view: File actions', 'the view: Style: Solid',
+    ...['Colour source', 'Quality', 'Placement', 'Finish'].map(label => `Preview's Settings: ${label}`)];
+  for (const name of expected) assert.ok(tried.includes(name), `missing ${name} among the triggers tried: ${JSON.stringify(tried)}`);
 });
 
 // A finger on a phone (`viewport/touchGestures.js`, the navbar's menus, Preview's idle chrome): each navbar menu a tap
@@ -305,7 +306,7 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  for (const [selector, name] of [['[data-navbar-menu]', 'app menu'], ['[data-testid="file-actions"]', '⋯']]) {
+  for (const [selector, name] of [['[data-testid="file-actions"]', '⋯']]) {
     const trigger = pane.locator(`[data-viewer-navbar] ${selector}`);
     await trigger.tap();
     await page.locator('[role=menu]').first().waitFor();
@@ -385,33 +386,66 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   assert.deepEqual(errors, []);
 });
 
-test('a phone\'s tools centre on the viewport as space runs out; its Display and Preview are the navbar\'s and it draws no axis balls', async (t) => {
+test('the display column stays at mid-right through phone resizes and Draw, and both phone dragger styles stay hidden', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.goto(`${origin}/?file=panel.harness`);
   const pane = page.getByTestId('one');
-  await pane.getByRole('group', { name: 'Interaction tools' }).waitFor();
-  for (const width of [599, 390, 320, 240, 600, 599]) {
-    await page.locator('#root > div').evaluate((element, width) => element.style.setProperty('width', `${width}px`, 'important'), width);
-    await page.waitForFunction(width => {
-      const pane = document.querySelector('[data-testid="one"]');
-      const viewport = pane.querySelector('[data-cad-canvas]');
-      const strip = pane.querySelector('[aria-label="Interaction tools"]');
-      const column = pane.querySelector('[data-cad-tool-groups]');
-      if (!viewport || !strip || !column) return false;
-      const view = viewport.getBoundingClientRect(), tools = strip.getBoundingClientRect();
-      const mobile = width < 600;
-      if (Math.abs(view.width - width) > 1 || column.hasAttribute('data-mobile') !== mobile) return false;
-      const expected = view.left + Math.max(8, (view.width - tools.width) / 2);
-      return Math.abs(tools.left - expected) < 1 && tools.right <= view.right - 7;
-    }, width);
+  const column = pane.locator('[data-view-column]');
+  await column.waitFor();
+  for (const navigation of ['axes', 'cube']) {
+    await page.evaluate(value => window.__cadNavigation(value), navigation);
+    for (const [width, height] of [[599, 500], [375, 667], [320, 568], [320, 220]]) {
+      await page.locator('#root > div').evaluate((element, [w, h]) => {
+        element.style.setProperty('width', `${w}px`, 'important');
+        element.style.setProperty('height', `${h}px`, 'important');
+      }, [width, height]);
+      await pane.locator('[data-cad-tool-groups][data-mobile]').waitFor();
+      for (const draw of [false, true]) {
+        await pane.locator('[data-slot="cad-file-view"]').focus();
+        await page.keyboard.press(draw ? 'p' : 'Escape');
+        await pane.locator('[data-annotation-controls]').waitFor({ state: draw ? 'visible' : 'hidden' });
+        await settle(page);
+        assert.equal(await pane.locator('[data-nav-gizmo], [data-view-cube]').count(), 0);
+        const bounds = await column.boundingBox();
+        const stage = await pane.locator('[data-cad-canvas]').boundingBox();
+        assert.equal(stage.x + stage.width - bounds.x - bounds.width, 8);
+        assert.ok(Math.abs(bounds.y + bounds.height / 2 - stage.y - stage.height / 2) <= 0.5);
+        if (width === 320 && height === 568 && draw) {
+          const palette = pane.locator('[data-annotation-controls]');
+          await palette.evaluate(element => { element.scrollLeft = element.scrollWidth; });
+          const clear = palette.getByRole('button', { name: 'Clear annotations' });
+          assert.ok(await clear.evaluate(button => {
+            const box = button.getBoundingClientRect();
+            const visible = button.closest('[data-annotation-controls]').getBoundingClientRect();
+            return box.left >= visible.left && box.right <= visible.right;
+          }), 'Clear can be reached after scrolling');
+          await palette.getByRole('button', { name: 'Stroke width' }).click();
+          await page.getByRole('menu', { name: 'Stroke width' }).waitFor();
+          await page.keyboard.press('Escape');
+        }
+        if (height === 220 && draw) {
+          const order = await pane.evaluate(element => {
+            const tools = element.querySelector('[data-annotation-controls]');
+            const column = element.querySelector('[data-view-column]');
+            for (const button of column.querySelectorAll('button')) {
+              const box = button.getBoundingClientRect();
+              for (let x = box.left + 2; x < box.right; x += 3) {
+                for (let y = box.top + 2; y < box.bottom; y += 3) {
+                  const stack = document.elementsFromPoint(x, y);
+                  if (stack.some(node => button.contains(node)) && stack.some(node => tools.contains(node))) {
+                    return tools.contains(stack[0]);
+                  }
+                }
+              }
+            }
+            return false;
+          });
+          assert.ok(order, 'Draw stays above the column where their controls overlap');
+        }
+      }
+    }
   }
-  // At 599 every tool fits, and the navbar's right end is Display and Preview alone: no More, no cube, no zoom; the
-  // corner is empty: the axis balls are not drawn on a phone.
-  assert.equal(await pane.getByRole('button', { name: 'More tools', exact: true }).count(), 0);
-  assert.deepEqual(await pane.locator('[data-navbar-view] [data-navbar-view-controls] > *').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))), ['Display', 'Preview']);
-  assert.deepEqual([await pane.locator('[data-view-cube]').count(), await pane.locator('[data-zoom-pill]').count(),
-    await pane.locator('[data-nav-gizmo="axes"]').count()], [0, 0, 0]);
   assert.deepEqual(errors, []);
 });
 
@@ -427,9 +461,11 @@ const drawingRoute = (url, root, response) => {
     documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
   return true;
 };
-for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
-  ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
-  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
+// A 3D view's display column is its Style and Projection; a flat view, with no setting of its own (its Background the
+// viewer's Settings'), has none.
+for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['display', 'projection']],
+  ['a flat view', 'layered.dxf', drawingRoute, []]]) {
+  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its display column the desktop's where it has one`, async (t) => {
     const origin = await serve(t, route);
     const { page, errors } = await newPage(t);
     await page.addInitScript(() => { window.Worker = undefined; });
@@ -488,17 +524,15 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     }
     assert.ok(open.over && reopened.over && shut.panel === 0, 'the panel stands over the picture');
     assert.ok(Math.abs(reopened.stageWidth - shut.stageWidth) <= 1 && Math.abs(reopened.canvasWidth - shut.canvasWidth) <= 1, 'the panel takes nothing from the picture');
-    // A phone: no docked panel, no pill, the strip centred in the view.
+    // A phone: navigation at the right and the strip centred in the view.
     await page.locator('#root > div').evaluate(element => element.style.setProperty('width', '390px', 'important'));
     await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-cad-tool-groups]')?.hasAttribute('data-mobile'));
     await settle(page);
     const phone = await measure();
     assert.ok(Math.abs(phone.strip - phone.view) <= 1, `on a phone the strip is at the view's centre: ${phone.strip} of ${phone.view}`);
-    assert.equal(await pane.locator('[data-flat-panel], [data-zoom-pill], [data-view-cube]').count(), 0, 'a phone has no docked panel, pill or cube');
-    // A phone's 3D view has no axis balls: the picture is turned by a finger, and Fit and the navbar are the rest.
-    if (groups.includes('projection')) {
-      assert.equal(await pane.locator('[data-nav-gizmo]').count(), 0, 'a phone draws no axis balls');
-    }
+    assert.equal(await pane.locator('[data-flat-panel]').count(), 0, 'the phone uses a sheet');
+    if (groups.length) assert.equal(await pane.locator('[data-nav-gizmo], [data-view-cube]').count(), 0);
+    else await pane.locator('[data-zoom-pill]').waitFor();
     // Its panel is a sheet from the left under the navbar, over the model with no scrim and no slide, opened by the
     // navbar's toggle; a tap outside shuts it, at once, and focus goes back to the toggle.
     await pane.locator('[data-navbar-panel="left"]').click();
@@ -525,24 +559,17 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     await sheet.waitFor();
     await pane.locator('[data-navbar-panel="left"]').click();
     await sheet.waitFor({ state: 'detached' });
-    // Display opens its card, the desktop's (no bottom sheet), its rows the file's. Pressed over the open sheet, it shuts
-    // the sheet and opens its card, the one press.
-    await pane.locator('[data-navbar-panel="left"]').click();
-    await sheet.waitFor();
-    await pane.locator('[data-display-settings]').click();
-    const card = page.locator('[data-display-settings-card]');
-    await card.waitFor();
-    await sheet.waitFor({ state: 'detached' });
-    assert.deepEqual(await card.locator('[data-settings-row]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-settings-row'))), groups);
-    assert.equal(await page.locator('[data-slot=drawer-content]').count(), 0, 'no bottom sheet');
-    await settle(page);
-    // On a phone the card is a popover: its X puts it away, and so does a tap on the view, as the sheet's does.
-    await card.getByRole('button', { name: 'Close display settings', exact: true }).click();
-    await card.waitFor({ state: 'detached' });
-    await pane.locator('[data-display-settings]').click();
-    await card.waitFor();
-    await page.mouse.click(200, 500);
-    await card.waitFor({ state: 'detached' });
+    // The display column: the desktop's groups (no bottom sheet), and none where the view has none.
+    assert.deepEqual(await pane.locator('[data-view-column] [data-view-column-item]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-view-column-item'))), groups);
+    assert.equal(await pane.locator('[data-display-settings], [data-display-settings-card]').count(), 0, 'no Display button or card');
+    if (groups.length) {
+      // Style's menu, the desktop's dropdown: no bottom sheet.
+      await pane.locator('[data-view-column-item="display"]').click();
+      await page.locator('[data-view-column-menu]').waitFor();
+      assert.equal(await page.locator('[data-slot=drawer-content]').count(), 0, 'no bottom sheet');
+      await page.keyboard.press('Escape');
+      await page.locator('[data-view-column-menu]').waitFor({ state: 'detached' });
+    }
     assert.deepEqual(errors, []);
   });
 }
@@ -588,9 +615,9 @@ test('the type scale and the strip\'s proportions, as drawn: the panel, a menu, 
 });
 
 // In the dark (the harness's app), a toolbar button under the pointer is seen: its fill, lighter or darker as its surface
-// is (the corner's is the light viewport's), never the base Button's ghost hover, which matched the surface — the strip, the
-// panel's head, and the corner's control, over the dark canvas and over a light viewport.
-test('a toolbar button under the pointer is seen on its surface in the dark, over a light viewport: the strip, the panel head and the corner', async (t) => {
+// is (the display column's is the light viewport's), never the base Button's ghost hover, which matched the surface — the
+// strip, the panel's head, and the display column's bare buttons, over the dark canvas and over a light viewport.
+test('a toolbar button under the pointer is seen on its surface in the dark, over a light viewport: the strip, the panel head and the display column', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.setViewportSize({ width: 1100, height: 600 });
@@ -622,7 +649,9 @@ test('a toolbar button under the pointer is seen on its surface in the dark, ove
   // A tool with a menu (this harness's has none; `FloatingToolBar.test.tsx` holds its classes) is the strip's fill round both.
   if (await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').count()) await pane.locator('[data-navbar-panel="left"]').click();
   await seen('the panel head', pane.locator('[data-flat-panel-head]').getByRole('tab', { selected: false }).first());
-  await seen('Display', pane.locator('[data-navbar-view-controls] [data-display-settings]'));
+  // A bare button of the column: its middle read (its glyph aside), the faint fill under the pointer seen.
+  const style = pane.locator('[data-view-column-item="projection"]');
+  await seen('the display column', style);
   assert.deepEqual(errors, []);
 });
 
@@ -733,16 +762,14 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
       Object.defineProperty(window, name, { get() { throw new Error(`Renderer accessed ${name}`); } });
     }
   });
-  await page.goto(`${origin}/`);
+  // The person's Show grid is the host's, off (Settings keeps it), so a spec turns it on as Settings would.
+  await page.goto(`${origin}/?grid=off`);
   const first = page.getByTestId('one');
-  // A view's settings are Display's, the navbar's. A pane narrower than a phone's breakpoint (each of two side by side)
-  // has a phone's strip and no cube (its corner, once its model is in, the axis balls): Display is still the navbar's, the
-  // same card (`DisplaySettings.jsx`).
-  const displayButton = pane => pane.locator('[data-display-settings]');
-  const viewButton = displayButton;
-  const display = page.locator('[data-display-settings-card]');
+  // A view's settings are its display column's. A pane narrower than a phone's breakpoint (each of two side by side)
+  // has a phone's strip and the axis balls above its display column.
+  const viewButton = pane => pane.locator('[data-view-column] [data-view-column-item="display"]');
   const cameraZoom = id => page.evaluate(pane => window.cadHarness[pane].controller?.readState().camera?.zoom ?? null, id);
-  await displayButton(first).waitFor().catch(async (error) => { throw new Error(`${error.message}; page errors: ${errors.join('; ')}; body: ${await page.locator("body").innerText()}; requests: ${requests.join(", ")}`); });
+  await viewButton(first).waitFor().catch(async (error) => { throw new Error(`${error.message}; page errors: ${errors.join('; ')}; body: ${await page.locator("body").innerText()}; requests: ${requests.join(", ")}`); });
   await page.waitForFunction(() => Object.keys(window.cadHarness.state.renderers || {}).length > 0);
   assert.ok(catalogFiles.some(({ root, file }) => root === 'one' && file === '/models/part.stl'), 'the file was read by its absolute path');
 
@@ -769,34 +796,22 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   // observer and camera event publish before taking the saved snapshot.
   await settle(page);
 
-  // The file goes with its Display card open (the first pane is phone-wide now too): its rows the 3D view's, the STL's
-  // one mode in Style's list, Show grid a switch that leaves the card open.
+  // The file goes with its Style menu open (the first pane is phone-wide now too): the column the 3D view's, the STL's
+  // one mode in Style's list; Show grid turned on in Settings, the menu left open.
   await page.setViewportSize({ width: 800, height: 812 });
+  assert.deepEqual(await first.locator('[data-view-column] [data-view-column-item]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-view-column-item'))),
+    ['display', 'projection', 'clip'], 'the column: Style, Projection, then Clip');
   await viewButton(first).click();
-  await display.waitFor();
-  assert.deepEqual(await display.locator('[data-settings-row]').evaluateAll(rows => rows.map(row => row.getAttribute('data-settings-row'))),
-    ['projection', 'display', 'background', 'grid'], 'the card\'s rows: Projection, Style, Background, Grid');
-  await display.locator('[data-settings-select="display"]').click();
-  await page.getByRole('menu').locator('[data-display-mode-option]').first().waitFor();
-  assert.deepEqual(await page.getByRole('menu').locator('[data-display-mode-option]').allInnerTexts(), ['Solid'], 'an STL of one mesh: Solid alone');
-  await page.keyboard.press('Escape');
-  await page.getByRole('menu').waitFor({ state: 'detached' });
+  const menu = page.locator('[data-view-column-menu]');
+  await menu.locator('[data-display-mode-option]').first().waitFor();
+  assert.deepEqual(await menu.locator('[data-display-mode-option]').allInnerTexts(), ['Solid'], 'an STL of one mesh: Solid alone');
   assert.equal(await first.locator('[data-viewer-navbar] [data-navbar-panel]').count(), 1, 'an STL has its panel (its Model tab, its one body), so its toggle');
-  const grid = display.getByRole('switch', { name: 'Show grid', exact: true });
-  await grid.click();
-  assert.equal(await grid.getAttribute('aria-checked'), 'true');
+  await page.evaluate(() => window.__cadShowGrid(true));
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().display.grid === true);
-  assert.equal(await display.count(), 1, 'the grid switched leaves the card open');
+  assert.equal(await menu.count(), 1, 'the grid switched leaves the menu open');
   await page.evaluate(() => window.cadHarness.mounted(false));
-  await display.waitFor({ state: 'detached' }).catch(async (error) => {
-    const left = await page.evaluate(() => ({
-      open: [...document.querySelectorAll('[data-display-settings-card]')].map(node => ({ settings: node.getAttribute('aria-label'), state: node.parentElement.getAttribute('data-settings-card-slide'),
-        pane: node.closest('[data-testid]')?.getAttribute('data-testid') ?? 'body' })),
-      viewerOne: Boolean(document.querySelector('[data-testid="one"] [data-viewer-layout]')),
-      layouts: [...document.querySelectorAll('[data-viewer-layout]')].map(node => `${node.closest('[data-testid]')?.getAttribute('data-testid')}:${node.getAttribute('data-viewer-layout')}`),
-      triggers: [...document.querySelectorAll('button[aria-label^="Display mode"]')].map(node => `${node.closest('[data-testid]')?.getAttribute('data-testid')}:${node.closest('[data-viewer-navbar]') ? 'navbar' : 'view'}:${node.getAttribute('aria-expanded')}`),
-    }));
-    throw new Error(`${error.message}; still on the page: ${JSON.stringify(left)}; page errors: ${errors.join('; ')}`);
+  await menu.waitFor({ state: 'detached' }).catch(async (error) => {
+    throw new Error(`${error.message}; page errors: ${errors.join('; ')}`);
   });
   await first.locator('[data-slot="cad-file-view"]').waitFor({ state: 'detached' });
   // Unmount persists the display settings and the camera, under the file and the renderer.
@@ -807,9 +822,9 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
     assert.deepEqual([saved.display.mode, saved.display.grid], ['solid', true], 'and the display: its mode and the Grid switch');
   }
   await page.evaluate(() => window.cadHarness.mounted(true));
-  // Whether Display's card is open is transient, not file state.
+  // Whether Style's menu is open is transient, not file state.
   await viewButton(first).waitFor();
-  assert.equal(await display.count(), 0, 'the remounted file opens with its Display card shut');
+  assert.equal(await page.locator('[data-view-column-menu]').count(), 0, 'the remounted file opens with its menu shut');
   assert.equal(await viewButton(first).getAttribute('aria-expanded'), 'false');
   // The pane remounts before the viewport adopts the mesh and publishes its restored
   // camera. Wait for the actual presented frame, not an arbitrary settling delay.
@@ -1296,9 +1311,9 @@ test('a renderer says more about its load than a download: finding the file, edi
   // THE AXIS BALLS ARE THE TOP-RIGHT CORNER'S (the default; the view cube is the other choice): their 100px box
   // (square: one uniform scale; the balls alone, the yellow centre ball being Home: no disc, no rim buttons) where the cube's
   // stood, its drawn balls 12px off the top and right edges, and the bottom
-  // row is Quick Edit's alone: the tool stack stops clear of it. They stand alone in their corner; View and Preview are
-  // the navbar's, at its right end, View left of Preview; the strip is the tools alone, no rule. The bottom middle is the
-  // host's (a composer, on some).
+  // row is Quick Edit's alone: the tool stack stops clear of it. They stand alone in their corner, the display column
+  // under them on the chrome's inset; Preview is the navbar's, at its right end; the strip is the tools alone, no rule.
+  // The bottom middle is the host's (a composer, on some).
   const frameBox = await canvasElement.boundingBox();
   const cubeBox = await pane.getByRole('group', { name: 'Axis balls', exact: true }).boundingBox();
   const stackBox = await pane.locator('[data-cad-tool-groups]').boundingBox();
@@ -1310,10 +1325,11 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.equal(await pane.locator('[data-view-cube]').count(), 0, 'no cube beside them');
   assert.ok(stackBox.y + stackBox.height <= frameBox.y + frameBox.height - 84 + 0.5, 'the tool stack stops clear of Quick Edit\'s row');
   assert.deepEqual(await pane.locator('[data-viewer-navbar] [data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))),
-    ['Display', 'Preview'], 'Display and Preview, the navbar\'s');
-  const [viewBox, previewBox] = [await pane.locator('[data-navbar-view-controls] [data-display-settings]').boundingBox(), await pane.locator('[data-view-preview]').boundingBox()];
-  assert.ok(viewBox.x + viewBox.width <= previewBox.x && Math.abs(viewBox.y - previewBox.y) < 0.5, `Display left of Preview, on its line: ${JSON.stringify({ viewBox, previewBox })}`);
+    ['Preview'], 'Preview alone, the navbar\'s');
   assert.equal(await pane.locator('[data-view-corner] *').count(), 0, 'the corner holds the axis balls alone');
+  const columnBox = await pane.locator('[data-view-column]').boundingBox();
+  assert.ok(Math.abs(frameBox.x + frameBox.width - columnBox.x - columnBox.width - 8) < 0.5 && columnBox.y > cubeBox.y + 60,
+    `the display column on the chrome's inset, under the axis balls: ${JSON.stringify({ frameBox, columnBox })}`);
   assert.equal(await pane.locator('[data-cad-toolbar] [data-strip-rule]').count(), 0, 'no rule on the strip');
 
   // FINDING: the wait before the file is even located covers the viewport, and says
@@ -1905,53 +1921,66 @@ test('three tabs and the search fit the 216px panel with no fade; four scroll si
   assert.deepEqual(errors, []);
 });
 
-// Display's card (`DisplaySettings.jsx`, `kit/view-settings/SettingsCard.jsx`), as a page lays it out: the sidebar's peek
-// card mirrored at the view's right edge (the same top, gaps and content inset), 288px wide so half its content holds its
-// widest option, over the whole of the axis balls; its dropdowns one width; nothing in it cut short.
-test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over the axis balls: the same gaps and inset, 288px wide, its dropdowns one width, nothing cut', async (t) => {
+// The corner's control and the display column under it (`ShellViewport.jsx`, `DisplayColumn.jsx`), as a page draws them:
+// the axis balls and the view cube are one control's two looks, the cube drawn in the balls' box (their top and right
+// insets, their height); the column a fixed gap under that box, right-aligned on the chrome's inset (8px), its bare
+// buttons 2px apart; Style's menu opens to the button's left, its top on the button's, the chosen row's check at its right.
+const inkBox = async (page, clip) => {
+  const png = PNG.sync.read(await page.screenshot({ clip }));
+  const pixel = (x, y) => { const at = (y * png.width + x) * 4; return [png.data[at], png.data[at + 1], png.data[at + 2]]; };
+  let box = null;
+  for (let y = 0; y < png.height; y += 1) {
+    // Each row against the picture's own tone at its left end (its gradient runs top to bottom).
+    const ground = pixel(0, y);
+    for (let x = 0; x < png.width; x += 1) {
+      const [r, g, b] = pixel(x, y);
+      if (Math.abs(r - ground[0]) + Math.abs(g - ground[1]) + Math.abs(b - ground[2]) <= 60) continue;
+      box = box ? { left: Math.min(box.left, x), top: Math.min(box.top, y), right: Math.max(box.right, x + 1), bottom: Math.max(box.bottom, y + 1) } : { left: x, top: y, right: x + 1, bottom: y + 1 };
+    }
+  }
+  return box && { top: box.top, right: clip.width - box.right, width: box.right - box.left, height: box.bottom - box.top };
+};
+test('the corner: the view cube draws in the axis balls\' box, the display column at mid-right on the chrome\'s inset, Style\'s menu to its left, the check at the right', async (t) => {
   const origin = await serve(t);
-  const { page, errors } = await newPage(t);
-  await page.addInitScript(() => { window.Worker = undefined; });
-  await page.goto(`${origin}/?file=panel.harness`);
-  const pane = page.getByTestId('one');
-  await pane.getByRole('group', { name: 'Interaction tools' }).waitFor();
-  if (await pane.getByRole('button', { name: 'Hide panel', exact: true }).count()) await pane.getByRole('button', { name: 'Hide panel', exact: true }).click();
-  await pane.locator('[data-display-settings]').click();
-  await pane.locator('[data-settings-card-slide="in"] [data-display-settings-card]').waitFor();
-  await pane.locator('[data-navbar-panel="left"]').hover();
-  await pane.locator('[data-panel-peek-card]').waitFor();
-  await page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running'));
-  const at = await page.evaluate(() => {
-    const rect = element => element.getBoundingClientRect();
-    const view = rect(document.querySelector('[data-testid="one"] [data-slot="cad-file-view"]'));
-    const card = document.querySelector('[data-display-settings-card]'), peek = rect(document.querySelector('[data-panel-peek-card]'));
-    const box = rect(card);
-    const firstLabel = rect(card.querySelector('[data-settings-label]'));
-    const peekLabel = rect(document.querySelector('[data-panel-peek] [data-flat-panel-tab-name]'));
-    const cube = rect(document.querySelector('[data-nav-gizmo] [role="group"]'));
-    // What the axis balls draw (the shell, its orbits, the balls, their stems and letters) and Flip on the rim, which
-    // stand inside their box, 2px in from the view's right, past the card's 4px gap.
-    const ink = [...document.querySelectorAll('[data-nav-gizmo] :is(svg :is(line, circle, ellipse, text), [data-gizmo-button-face])')].map(rect)
-      .filter(r => r.width || r.height);
-    const drawn = { left: Math.min(...ink.map(r => r.left)), top: Math.min(...ink.map(r => r.top)),
-      right: Math.max(...ink.map(r => r.right)), bottom: Math.max(...ink.map(r => r.bottom)) };
-    const points = [[0.5, 0.5], [0, 0], [1, 0], [0, 1], [1, 1]].map(([x, y]) =>
-      [drawn.left + 1 + x * (drawn.right - drawn.left - 2), drawn.top + 1 + y * (drawn.bottom - drawn.top - 2)]);
-    const cut = [...card.querySelectorAll('[data-settings-label], [data-field-value], [data-settings-title]')]
-      .filter(element => element.scrollWidth > element.clientWidth).map(element => element.textContent);
-    return { card: [box.left, box.top, box.width], right: view.right - box.right, peek: [peek.left - view.left, peek.top, peek.width],
-      inset: firstLabel.left - box.left, peekInset: peekLabel.left - peek.left,
-      widths: [...card.querySelectorAll('[data-settings-select]')].map(trigger => rect(trigger).width), cut,
-      cube: cube.width, drawn: [drawn.left - box.left, drawn.top - box.top, box.right - drawn.right, box.bottom - drawn.bottom], overCube: points.every(([x, y]) => card.contains(document.elementFromPoint(x, y))) };
-  });
-  assert.deepEqual([at.card[1], at.right], [at.peek[1], at.peek[0]], `the peek card's top and gap, mirrored: ${JSON.stringify(at)}`);
-  assert.equal(at.card[2], 288, `the card's desktop width, wider than the peek card's ${at.peek[2]}: ${JSON.stringify(at)}`);
-  assert.deepEqual([at.inset, at.peekInset], [12, 12], 'the content 12px in, as the peek card\'s is');
-  assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
-    `the dropdowns one width, half the content at least: ${at.widths}`);
-  assert.deepEqual(at.cut, [], 'no label or value cut short');
-  assert.equal(at.cube, 100, 'the axis balls\' 100px box');
-  assert.ok(at.drawn.every(room => room >= 0), `all the axis balls draw inside the card's box: ${JSON.stringify(at)}`);
-  assert.equal(at.overCube, true, `the card over all the axis balls draw, their centre and four corners: ${JSON.stringify(at)}`);
-  assert.deepEqual(errors, []);
+  const drawn = {};
+  for (const navigation of ['axes', 'cube']) {
+    const { page, errors } = await newPage(t);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await page.addInitScript(() => { window.Worker = undefined; });
+    await page.goto(`${origin}/?file=panel.harness&grid=off&navigation=${navigation}`);
+    await page.addStyleTag({ content: '#root > div { width: 1280px !important; height: 800px !important; }' });
+    const pane = page.getByTestId('one');
+    await pane.locator(navigation === 'cube' ? '[data-view-cube]' : '[data-nav-gizmo]').waitFor();
+    await pane.locator('[data-view-column]').waitFor();
+    await settle(page);
+    const stage = await pane.locator('[data-cad-canvas]').boundingBox();
+    // The corner's top-right 120 x 84, where the control draws (the column below it), read off the picture.
+    const clip = { x: stage.x + stage.width - 120, y: stage.y, width: 120, height: 84 };
+    const ink = await inkBox(page, clip);
+    const column = await pane.locator('[data-view-column]').boundingBox();
+    const buttons = await pane.locator('[data-view-column] button').evaluateAll(nodes => nodes.map(node => { const box = node.getBoundingClientRect(); return [box.top, box.height]; }));
+    drawn[navigation] = { ink, column: { middle: column.y + column.height / 2 - stage.y - stage.height / 2, right: stage.x + stage.width - column.x - column.width }, buttons };
+    assert.deepEqual(errors, []);
+    if (navigation !== 'axes') continue;
+    // Style's menu: left of its button, top-aligned, the check at the chosen row's right.
+    const style = pane.locator('[data-view-column-item="display"]');
+    await style.click();
+    const menu = page.locator('[data-view-column-menu]');
+    await menu.waitFor();
+    await page.waitForFunction(() => !document.getAnimations().some(animation => animation.playState === 'running'));
+    const [button, list] = [await style.boundingBox(), await menu.boundingBox()];
+    assert.ok(list.x + list.width <= button.x - 4 && Math.abs(list.y - button.y) < 1, `the menu to the button's left, its top on the button's: ${JSON.stringify({ button, list })}`);
+    const chosen = menu.locator('[role=menuitemradio][data-state=checked]');
+    const [check, row] = [await chosen.locator('svg.lucide-check').boundingBox(), await chosen.boundingBox()];
+    assert.ok(check.x > row.x + row.width / 2, `the check at the row's right: ${JSON.stringify({ check, row })}`);
+  }
+  const { axes, cube } = drawn;
+  // The balls' box (about 60 x 66, 12px in from the top and the right), and the cube in it.
+  assert.ok(Math.abs(axes.ink.top - 12) <= 1.5 && Math.abs(axes.ink.right - 12) <= 1.5, `the axis balls 12px in: ${JSON.stringify(axes)}`);
+  assert.ok(Math.abs(cube.ink.top - axes.ink.top) <= 2 && Math.abs(cube.ink.right - axes.ink.right) <= 2 && Math.abs(cube.ink.height - axes.ink.height) <= 3
+    && cube.ink.width <= axes.ink.width + 2, `the cube drawn in the balls' box: ${JSON.stringify({ axes: axes.ink, cube: cube.ink })}`);
+  assert.deepEqual(cube.column, axes.column, 'the column is independent of the navigation style');
+  assert.deepEqual(axes.column, { middle: 0, right: 8 }, 'centred on the viewport’s right edge');
+  assert.deepEqual(axes.buttons.map(([, height]) => height), [28, 28]);
+  assert.equal(axes.buttons[1][0] - axes.buttons[0][0], 30, 'the buttons 2px apart');
 });

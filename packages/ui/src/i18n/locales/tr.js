@@ -59,9 +59,12 @@ export default {
   "board.text.mode": "Mod",
   "board.text.top": "Üst",
   "board.text.bottom": "Alt",
+  "board.text.top_side": "Üst yüz",
+  "board.text.bottom_side": "Alt yüz",
   "board.text.view_from_bottom": "Alttan görünüm",
   "board.text.view_2d": "2D",
   "board.text.view_3d": "3D",
+  "board.text.view_in_2d": "2B görünüm",
   "board.text.view_in_3d": "3B görünüm",
   "board.text.number": "Numara",
   "board.text.pin": "Pim",
@@ -206,7 +209,7 @@ export default {
 
   // The navbar over every file.
   "navbar.viewer": "Görüntüleyici",
-  "navbar.menu": "Menü",
+  "navbar.home": "Ana sayfa",
   "navbar.back": "Geri",
   "navbar.forward": "İleri",
   "navbar.fileActions": "Dosya işlemleri",
@@ -228,20 +231,49 @@ export default {
   "file.kicadSchematicTooNew": "{app} bu şemayı açamıyor: şema daha yeni bir KiCad ile kaydedilmiş.",
   "file.defaultApp": "Varsayılan uygulama",
 
-  // The app's menu, from the navbar's logo.
-  "menu.backToHome": "Ana sayfaya dön",
+  // Settings' rows (`file-viewer/navigation/settingsSections.js`).
   "menu.theme": "Tema",
   "menu.language": "Dil",
   "menu.languageAutomatic": "Otomatik ({language})",
   "menu.feedback": "Geri bildirim gönder",
   "menu.madeBy": "@{handle} tarafından yapıldı",
 
+  "menu.settings": "Ayarlar",
+  "settings.appearance": "Görünüm",
+  "settings.privacy": "Gizlilik",
+  "settings.community": "Topluluk",
+  "settings.about": "Hakkında",
+  "settings.interface": "Arayüz",
+  "settings.modelView": "Model görünümü",
+  "settings.themeInfo": "Bu sekmedeki çubukların, panellerin ve menülerin renkleri.",
+  "settings.backgroundInfo": "Bir modelin ya da çizimin arkasındaki alan. Sistem, temayı izler.",
+  "settings.navigationInfo": "Kamerayı bir 3B görünümün köşesinden döndüren denetim.",
+  "settings.gridInfo": "3B modellerin altındaki zemin ızgarası.",
+  "settings.languageInfo": "Otomatik, tarayıcınızı ya da uygulamanızı izler.",
+  "settings.showDonate": "Bağış düğmesini göster",
+  "settings.showDonateInfo": "Geniş görünümlerin gezinme çubuğunda text-to-cad'i Ko-fi'de desteklemek için bir düğme.",
+  "settings.showDiscord": "Discord düğmesini göster",
+  "settings.showDiscordInfo": "Geniş görünümlerin gezinme çubuğunda text-to-cad Discord'una katılmak için bir düğme.",
+  "settings.version": "Sürüm",
+  "settings.releaseNotes": "Sürüm notları",
+  "settings.open": "Aç",
+  "settings.madeByInfo": "text-to-cad'i yapan kişi, X'te.",
+  "settings.feedbackInfo": "Bir sorunu bildirin ya da bir şey isteyin; GitHub'da yeni bir konu olarak.",
+  "settings.githubInfo": "text-to-cad'in kaynak kodu, konuları ve sürümleri.",
+  "settings.close": "Ayarları kapat",
+  "settings.sections": "Bölümler",
+  "settings.search": "Ayarlarda ara",
+  "settings.results": "Arama sonuçları",
+  "settings.noResults": "“{query}” ile eşleşen ayar yok.",
+  "settings.description": "Ayarlarınız. Bir değişiklik, yaptığınız anda kaydedilir.",
+  "community.donate": "Bağış yap",
+
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetri",
   "consent.shareUsageEnvironment": "Telemetri (ortamınız tarafından ayarlanmış)",
   "consent.telemetryInfo": "text-to-cad'ın geliştirilmesine yardımcı olan anonim kullanım verileri ve çökme raporları. İstemleriniz, modelleriniz ve dosyalarınız hiçbir zaman gönderilmez.",
 
-  // The colour schemes (the app menu's Theme, the web home's appearance button).
+  // The colour schemes (Settings' Theme).
   "appearance.system": "Sistem",
   "appearance.light": "Açık",
   "appearance.dark": "Koyu",
@@ -253,28 +285,6 @@ export default {
   "language.ja": "日本語",
   "language.ko": "한국어",
   "language.tr": "Türkçe",
-
-  // The file explorer, from the navbar's file name.
-  "explorer.folders": "Klasörler",
-  "explorer.foldersAbove": "Üstteki klasörler",
-  "explorer.filterLabel": "Dosyaları filtrele",
-  "explorer.filterPlaceholder": "Dosyaları filtrele...",
-  "explorer.loading": "Yükleniyor…",
-  "explorer.searching": "Aranıyor…",
-  "explorer.readFailed": "Bu klasör okunamadı",
-  "explorer.searchFailed": "Bu klasörde arama yapılamadı",
-  "explorer.noCadFiles": "CAD dosyası yok",
-  "explorer.noCadFilesHere": "Burada CAD dosyası yok",
-  "explorer.noMatches": "Eşleşen dosya yok",
-  "explorer.noMatchesYet": "Henüz eşleşen dosya yok. Aramayı daraltmak için yazmaya devam edin.",
-  "explorer.stoppedEarly": "Arama erken durduruldu. Aramayı daraltmak için yazmaya devam edin.",
-  "explorer.models": "Modeller",
-  "explorer.files": "Dosyalar",
-  "explorer.noModels": "Henüz model yok",
-  "explorer.modelsFailed": "Modeller okunamadı",
-  "explorer.filterModelsLabel": "Modelleri filtrele",
-  "explorer.filterModelsPlaceholder": "Modelleri filtrele...",
-  "explorer.noModelsMatch": "Eşleşen model yok",
 
   // The home: the library of models opened before.
   "home.recentFiles": "Son açılanlar",
@@ -329,8 +339,8 @@ export default {
   "whatsNew.0.11.boards.body": "KiCad ile baskı devre kartı tasarlayın: “Dokuz tuşlu bir macropad PCB tasarla.”",
   "whatsNew.0.11.blender.title": "Blender desteği.",
   "whatsNew.0.11.blender.body": "Modellerinizin görsellerini ve videolarını oluşturun: “Bu parçanın bir tabla videosunu oluştur.”",
-  "whatsNew.0.11.mujoco.title": "MuJoCo desteği.",
-  "whatsNew.0.11.mujoco.body": "CAD'inizden kurulu bir robotu simüle edin: “Bu robot kolunu MuJoCo için dışa aktar.”",
+  "whatsNew.0.11.gsl.title": "GSL modelleri.",
+  "whatsNew.0.11.gsl.body": "GSL modelini açıp boyutlarını kaydırıcılarla ayarlayabilirsiniz. “Gövde kalınlığı ayarlanabilen bir vazoyu GSL ile tasarla.”",
 
   // The alert card over the viewport.
   "alert.undisplayable": "Model görüntülenemedi",
@@ -379,8 +389,7 @@ export default {
   "progress.snapshot.write": "Resim yazılıyor",
   "progress.inspect-measure.measure": "Parçalar ölçülüyor",
 
-  // Display: its tile and menu, the modes (`DisplayModeOptions.js`, by value) and the Grid switch.
-  "display.label": "Görünüm",
+  // How the picture is drawn: the display column's Style menu, the modes (`DisplayModeOptions.js`, by value), and Settings' rows.
   "display.showGrid": "Izgarayı göster",
   "animation.tab": "Animasyon",
   "animation.motionTab": "Hareket",
@@ -405,7 +414,6 @@ export default {
   "display.background.light": "Açık",
   "display.background.dark": "Koyu",
   "display.style": "Biçem",
-  "display.close": "Görünüm ayarlarını kapat",
   "settings.reset": "Sıfırla",
   "mode.solid": "Katı",
   "mode.shaded": "Gölgeli",
@@ -414,7 +422,7 @@ export default {
   "mode.hidden-line": "Gizli çizgi",
   "mode.wireframe": "Tel kafes",
 
-  // Projection, a menu of its own beside Display.
+  // Projection, the display column's toggle.
   "projection.label": "İzdüşüm",
   "projection.orthographic": "Ortografik",
   "projection.perspective": "Perspektif",
