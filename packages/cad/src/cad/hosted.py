@@ -66,6 +66,7 @@ from cad._engine.parameters import served as parameters_served
 from cad._engine import giving
 from cad._engine.mesh_format import FACTS_VERSION, TESSELLATION, meshed_by, structured_by
 from cad._viewer import derived, exporting, making, pictures
+from cad import _documents as document_types  # what cad does of each document type: ``document_types.of(kind)``
 
 # Sharing's rules, and the command's catalogue of verbs, read as its hosted server offers them.
 from cad._share import sharing
@@ -81,7 +82,8 @@ __all__ = [
     "CHANGING_METHODS", "FACTS_VERSION", "FILE_KINDS", "HOME_ACTIONS", "HOME_LIMIT",
     "PAGE_PREFIX", "PARAMETER_STATUS", "POST_GUARD_HEADER", "RAW_FILE_HEADERS", "TESSELLATION", "VERSION_HEADER",
     "ApiError", "Captured", "Held", "Query", "Request", "Response", "Stale",
-    "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page", "exporting",
+    "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page",
+    "document_types", "exporting",
     "file_kind", "files_version", "giving", "holds_words", "is_id", "language", "making", "meshed_by",
     "navigation", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
     "picture_png", "pictures", "place_revision", "request_pathname", "request_query", "seen_releases", "send_json",

@@ -26,6 +26,7 @@ from tests.python.hosted.aws_tasks import GUARD, TaskService, starts, stub_pytho
 from tests.python.support.paths import REPO_ROOT
 from tests.python.support.tmp_root import temporary_directory
 
+from cad import _documents as document_types
 from cad import _libcad
 from cad._engine.mesh_format import TESSELLATION
 from cad._viewer import derived, pictures
@@ -1439,7 +1440,7 @@ class RealTest(unittest.TestCase):
                                 str(placed)], cwd=root, env=environment, capture_output=True, timeout=300)
         self.assertEqual((local.returncode, local.stdout), (0, drawn), local.stderr[-2000:])
         # And the count a computer's home says of it is the one the service reads from what the program left.
-        self.assertEqual(pictures.occurrences(structure), len(json.loads(structure)["instances"]))
+        self.assertEqual(document_types.of("xbf").count(structure), len(json.loads(structure)["instances"]))
 
 
 if __name__ == "__main__":

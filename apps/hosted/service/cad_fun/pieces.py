@@ -56,7 +56,7 @@ is not read at all: 422, saying so.
 **A document's picture and its count of parts** (``said``, ``noted``, ``shown``, ``picture``), for its row of the
 home, as a computer's home has them (``cad/_viewer/pictures.py``): the picture is the one the viewer's own code
 draws of the file for a computer's home (``pictures.asked``: the engine's still of the whole model, at a card's
-size), of every kind it draws one of (``pictures.DRAWN``), made by the ``read`` function as one more making, under
+size), of every kind it draws one of (its type's ``pictured``), made by the ``read`` function as one more making, under
 the rules of the others (one a version, the account's seconds and its makings at once, its budget of what is made,
 the sweep). A computer pictures a document when a page first shows it, since its home lists what was opened; this
 home lists every document the account pushed, so the picture is started at the commit, with the rest, and where
@@ -64,7 +64,7 @@ that started none (the account's makings at once taken, its hour's seconds spent
 pictures were drawn) by the page that shows the document: its owner's ``POST /api/home`` ``opened``, or a read of
 its structure or its drawing (a visitor's only where nothing ever tried, as above). A picture that could not be drawn
 is a card without one, and no error of the document's. The count is of part occurrences, read from the structure a
-page draws the document from (``pictures.occurrences``) once that is kept: of a model alone (``COUNTED``), and none of
+page draws the document from (its type's ``count``) once that is kept: of a model alone (``COUNTED``), and none of
 a structure longer than ``STRUCTURE_BYTES``. Both are **said by the document's record**, so the home reads no object
 of the bucket for a row: ``pictured`` (``{"version", "by", "at"}``: the bytes it is of, its maker, when it was
 noted) and ``parts`` (``{"version", "count"}``), each written when what it says is kept (``settled``), or found kept
@@ -116,8 +116,8 @@ from pathlib import Path, PurePosixPath
 from typing import Any
 
 from cad import __version__
-from cad.hosted import (FACTS_VERSION, RAW_FILE_HEADERS, ApiError, Held, Stale, derived, exporting, file_kind,
-                        making, meshed_by, pictures, service, structured_by, wire)
+from cad.hosted import (FACTS_VERSION, RAW_FILE_HEADERS, ApiError, Held, Stale, derived, document_types, exporting,
+                        file_kind, making, meshed_by, pictures, service, structured_by, wire)
 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
@@ -133,7 +133,7 @@ WHATS = ("draw", "elements")
 #: The kinds of document a page draws from pieces, as a computer's viewer makes them.
 DRAWN = ("xbf", "step", "dxf")
 #: A document's picture for its row of the home: a making of its own beside those, of every kind a computer's viewer
-#: pictures (``pictures.DRAWN``).
+#: pictures (its type's ``pictured``).
 PICTURE = "picture"
 #: The number of the picture ``work/pieces.py`` leaves (its ``PICTURED``): moved on when that changes.
 PICTURED = 1
@@ -381,7 +381,9 @@ def _made_of(record: dict[str, Any]) -> tuple[str, ...]:
     """What is made of the document at its commit: what its page draws, then its picture, which is the first to
     wait where the account's makings at once are taken."""
     own = record["files"][0]
-    if file_kind(own["name"]) not in pictures.DRAWN or int(own.get("size") or 0) > MAX_SOURCE:
+    kind = file_kind(own["name"])
+    if kind is None or document_types.of(kind).pictured() != document_types.BACKEND \
+            or int(own.get("size") or 0) > MAX_SOURCE:
         return _drawn(record)
     return (*_drawn(record), PICTURE)
 
@@ -415,7 +417,7 @@ def said(record: dict[str, Any]) -> dict[str, Any]:
 
 def _count(tasks: Any, account: str, sha: str, name: str) -> tuple[bool, int | None]:
     """Whether what a page draws of those bytes is made, and the count of part occurrences its structure says (a
-    computer's viewer's: ``pictures.occurrences``); no count of a structure longer than ``STRUCTURE_BYTES``."""
+    computer's viewer's: its type's ``count``); no count of a structure longer than ``STRUCTURE_BYTES``."""
     found, index = state(tasks, account, sha, name, "draw")
     if found != "done":
         return False, None
@@ -423,7 +425,8 @@ def _count(tasks: Any, account: str, sha: str, name: str) -> tuple[bool, int | N
     if where is None or where[1] > STRUCTURE_BYTES:
         return True, None
     try:
-        return True, pictures.occurrences(_ranged(tasks.store, folder(account, sha, name) + "draw.pack", *where))
+        return True, document_types.of(file_kind(name)).count(
+            _ranged(tasks.store, folder(account, sha, name) + "draw.pack", *where))
     except _Gone:
         return False, None
 
@@ -900,7 +903,7 @@ class Pieces:
         name's quotes, controls and letters past ASCII never reach the header as they are)."""
         app, record, name = self.app, held.handle, held.name
         account, own = record["account"], record["files"][0]
-        if exporting.own(held.kind, format):
+        if document_types.of(held.kind).own(format):
             key = blob_key(account, own["version"])
         else:
             tasks = _tasks(app, "a document's export")

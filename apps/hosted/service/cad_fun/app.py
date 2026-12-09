@@ -63,9 +63,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_LIMIT, PAGE_PREFIX, PARAMETER_STATUS, VERSION_HEADER,
-                        ApiError, content_type_for_path, document_page, file_kind, holds_words, is_id,
-                        parameters_served, parse_place, picture_png, pictures, place_revision, send_json, wire,
-                        with_page_base)
+                        ApiError, content_type_for_path, document_page, document_types, file_kind, holds_words, is_id,
+                        parameters_served, parse_place, picture_png, place_revision, send_json, wire, with_page_base)
 
 from . import documents, event_socket, page, pieces, tasks
 from .auth.basics import origin_of, signing_in
@@ -312,7 +311,7 @@ class HostedApp:
                 raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
         if action == "picture":
             kind = file_kind(record["name"])
-            if kind not in pictures.PAGE_DRAWN:
+            if kind is None or document_types.of(kind).pictured() != document_types.PAGE:
                 raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
                                "send the picture of a board or a schematic alone: the page's own reader draws those")
             picture_png(payload.get("png"))

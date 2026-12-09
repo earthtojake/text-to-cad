@@ -17,8 +17,8 @@ process that reads the file once (``making.once``: ``python -m cad._engine.readi
 where a reader keeps its parts, and answers a read from there (``cad._viewer.derived.Store``). So does this: the job
 is ``making.Maker``'s, asked through ``making.once``; each piece is then read through ``derived.Store`` by the name a
 page asks a computer for it by, an export is ``cad._viewer.exporting.export``'s, and a picture is what a computer's
-viewer asks of a process that reads the file once and takes from its answer (``pictures.asked``,
-``pictures.taken``). What differs is the version in a piece's name: a computer names a file's state by its time and
+viewer has the file's type draw (its ``picture``, of ``cad.hosted``'s ``document_types``), asked of a process that
+reads the file once. What differs is the version in a piece's name: a computer names a file's state by its time and
 size (``ids.stamp``), the service by its bytes.
 
 **What it leaves** in the run's output folder (``OUT``), which the function writes under the task's prefix and the
@@ -171,13 +171,20 @@ def _exported(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
 
 
 def _drawn(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
-    """The file's picture, as a computer's viewer has one drawn where the file has no reader: by a process that
-    reads it once."""
-    from cad.hosted import file_kind, making, pictures
+    """The file's picture, as a computer's viewer has one drawn where the file has no reader: by its type
+    (``picture``), asked of a process that reads it once."""
+    from cad.hosted import document_types, file_kind, making
 
     began = time.monotonic()
-    answer, data = making.once(path, pictures.asked(file_kind(path.name)), lambda _frame: None)
-    png = pictures.taken(answer, data)
+    answer: dict[str, Any] = {}
+
+    def asking(read: Path, request: dict[str, Any], told: Any) -> Any:
+        found = making.once(read, request, told)
+        answer.update(found[0])
+        return found
+
+    kind = file_kind(path.name)
+    png = None if kind is None else document_types.of(kind).picture(document_types.Source(path), asking)
     if png is None:
         said = (str(answer.get("failed") or "").strip().splitlines() or [f"no picture of {path.name} was drawn"])[-1]
         if answer.get("code") == "refused":

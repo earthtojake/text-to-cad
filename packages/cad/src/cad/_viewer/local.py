@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from typing import Callable
 
+from cad._documents import of
 from cad._service import wire
 from cad._service.backend import Bytes, Held
 from cad._state.folder import stamp
@@ -48,7 +49,7 @@ class Pieces:
         from .http_app import PREVIEW_MARK
 
         path = Path(held.handle)
-        if exporting.own(held.kind, format):
+        if of(held.kind).own(format):
             found = os.stat(path)
             if stamp(found) != version:
                 raise exporting.Moved(stamp(found))

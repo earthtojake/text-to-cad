@@ -6,7 +6,9 @@ stdio side, `cad/_mcp/stdio/`, which the CLI registry names by string), no modul
 server's at all: test_core_imports) -- except the injected `cad/_viewer/host.py` composition root, the name earlier
 releases start the viewer service by (`cad_server/_internal/engine_daemon.py`, a forwarder to it), and `cad/hosted.py`,
 the module the hosted service imports, which names the viewer's own code and the command's catalogue of verbs that
-the service shares with them.
+the service shares with them. A document type's implementation (`cad/_documents/`) is held as the rest of the server
+is, but for the one module of the viewer's each of two runs, where that code is: a robot's files and a KiCad
+project's (`TYPES`).
 """
 from __future__ import annotations
 
@@ -18,10 +20,13 @@ from tests.python.support.paths import REPO_ROOT
 SRC = REPO_ROOT / "packages/cad/src"
 # The server's code: the command's, the viewer's and the CAD app's, and what they run on.
 SERVER = ("cad/_cli", "cad/_viewer", "cad/_service", "cad/_mcp", "cad/_plugin", "cad/_update", "cad/_telemetry",
-          "cad/_share", "cad/_envs", "cad/_state", "cad/_compat/bridge", "cad_server")
+          "cad/_share", "cad/_envs", "cad/_state", "cad/_documents", "cad/_compat/bridge", "cad_server")
 SHELLS = {"cad/_cli/viewer.py"}
 # What starts the viewer service by the name earlier releases know: its forwarder.
 STARTS = {"cad_server/_internal/engine_daemon.py"}
+# What a document type's implementation runs of the viewer's, by the module that runs it: the listing of a robot's
+# files and of a KiCad project's, each the viewer's module of that name.
+TYPES = {"cad/_documents/robot.py": {"cad._viewer.robot_files"}, "cad/_documents/kicad.py": {"cad._viewer.kicad_project"}}
 
 
 def inside(relative: str) -> bool:
@@ -68,7 +73,8 @@ class ViewerAndMcpAreLeaves(unittest.TestCase):
             relative = path.relative_to(SRC).as_posix()
             if inside(relative) or relative in STARTS:
                 continue
-            offenders += [f"{relative} -> {name}" for name in references(path, relative) if leaf(name)]
+            offenders += [f"{relative} -> {name}" for name in references(path, relative)
+                          if leaf(name) and name not in TYPES.get(relative, ())]
         self.assertEqual(offenders, [], "only the application composition root may import viewer/MCP leaves")
 
 

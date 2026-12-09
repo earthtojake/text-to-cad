@@ -1148,7 +1148,7 @@ class CadApp:
     def _export(self, request, response, ident) -> None:
         """``GET /api/documents/<id>/export?format=<format>&version=<version>``, with the ``x-cad-viewer`` header: the
         API's handler of it (``service.export``), over this computer's pieces: the document's file written as
-        ``format`` (``exporting.FORMATS``: of an ``.xbf`` or a STEP ``step``, ``stl``, ``threemf``, ``glb`` and
+        ``format`` (its type's ``exports``: of an ``.xbf`` or a STEP ``step``, ``stl``, ``threemf``, ``glb`` and
         ``xbf``; of a mesh file the other two mesh kinds), of the ``version`` of its file the page holds
         (``x-cad-version`` says it), sent as any file is (a range at a time where the page asks so). Made by the
         document's reader and kept (``exporting``; a preview's, of the file it is written to, kept beside it and
@@ -1374,13 +1374,13 @@ class CadApp:
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
         entry, made where it had none, and counted, and its picture asked for: ``_shown``), and ``picture`` (``png``,
         with the ``version`` of the file it was drawn at: its state token, its bytes' ``x-cad-version``; kept only while
-        the file is that version) of a kind the page's own reader draws (``pictures.PAGE_DRAWN``), a 400 of any other,
+        the file is that version) of a kind the page's own reader draws (its type's ``pictured``), a 400 of any other,
         whose picture the viewer draws itself. A file that is gone is unstarred all the same. Every page's socket says
         each place as it is now, at once."""
         from cad._state.folder import file_version
+        from cad._documents import PAGE, of
         from cad._state.library import reaching
 
-        from . import pictures
         from .home import picture_png, present, row_of
 
         payload = wire.body(request, wire.HOME_BODY_LIMIT)
@@ -1397,7 +1397,7 @@ class CadApp:
             self.library.pin(path, False)
         elif action == "picture":
             kind = file_kind(path)
-            if kind not in pictures.PAGE_DRAWN:
+            if kind is None or of(kind).pictured() != PAGE:
                 raise ApiError(400, f"the viewer draws the picture of a {kind} itself, when a page shows it",
                                "send the picture of a board or a schematic alone: the page's own reader draws those")
             version = payload.get("version")

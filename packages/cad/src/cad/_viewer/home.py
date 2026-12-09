@@ -79,7 +79,7 @@ __all__ = ["LIMIT", "PLACES", "Read", "State", "answer", "forget", "holds_words"
 
 # The most rows Recents and Starred list.
 LIMIT = 200
-# The largest picture a page keeps of a file (a board's or a schematic's: ``pictures.PAGE_DRAWN``).
+# The largest picture a page keeps of a file (a board's or a schematic's, which its page draws).
 MAX_PICTURE_BYTES = 512 * 1024
 # The places that are no project's folder.
 PLACES = ("recents", "starred", "projects")

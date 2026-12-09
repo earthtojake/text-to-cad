@@ -96,11 +96,12 @@ def _pieces_of(pieces: Pieces, held: Held, kind: str, idents: list[str], most: i
 
 def export(pieces: Pieces, request, response, ident: str, *, find: Callable[[str], Held]) -> None:
     """``GET /api/documents/<id>/export?format=<format>&version=<version>``: the document written as ``format``,
-    the bytes ``cad export`` writes (``exporting``), of the ``version`` of its own file the page shows, named as a
-    file to save (``content-disposition``). Asked with the header alone, as a change is, though it changes nothing a
+    the bytes ``cad export`` writes, a format its type is exported as (``exports``), of the ``version`` of its own
+    file the page shows, named as a file to save (``content-disposition``). Asked with the header alone, as a change is, though it changes nothing a
     page reads: a page of another site cannot have a service write a model as a file. A format the kind is not
     exported as is a 400; a file in another version now a 409 (``code`` ``moved``, the ``version`` it is in); one
     that cannot be written so a 422."""
+    from cad._documents import of
     from cad._viewer import exporting
 
     if not request.header(wire.POST_GUARD_HEADER):
@@ -109,8 +110,8 @@ def export(pieces: Pieces, request, response, ident: str, *, find: Callable[[str
     held = find(ident)
     format = request.query.get("format") or ""  # noqa: A001 - the route's word
     version = request.query.get("version") or ""
-    if format not in exporting.FORMATS.get(held.kind, ()):
-        known = ", ".join(exporting.FORMATS.get(held.kind, ())) or "nothing"
+    if format not in of(held.kind).exports():
+        known = ", ".join(of(held.kind).exports()) or "nothing"
         raise ApiError(400, f"a {held.kind} is exported as {known}, not {format or 'nothing'}", "ask for one of those")
     if not version:
         raise ValueError("an export names the version of the file it is of: ?version=<version>")

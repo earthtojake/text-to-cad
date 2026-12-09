@@ -6,8 +6,9 @@
   imports no module of the server's or the CAD app's process's, not even lazily: every import a library module
   makes, at its top or in a function, is of the library.
 - **The server** (``cad._cli``, ``_viewer``, ``_service``, ``_plugin``, ``_update``, ``_telemetry``, ``_share``,
-  ``_account``, ``_envs``, ``_compat.bridge``, ``cad.hosted``, what the hosted service imports of cad, and ``cad_server``, the
-  forwarders earlier releases run and the CAD app's protocol): what runs in
+  ``_account``, ``_envs``, ``_documents``, what it does of each document type, ``_compat.bridge``, ``cad.hosted``, what
+  the hosted service imports of cad, and ``cad_server``, the forwarders earlier releases run and the CAD app's
+  protocol): what runs in
   the daemon or a command -- the daemon, the registry, the HTTP API, the viewer's and the CAD app's servers, every
   verb, the environment makers, telemetry. It runs in the core, where the CAD kernel is not installed, so
   importing every module of it loads no kernel module, not even bound lazily (the build123d extra lives in
@@ -42,7 +43,8 @@ add_sources()
 TREES = {LIBRARY / "src": ("cad", "cadgen", "cad_server")}
 # The server's packages, inside cad and beside it; the CAD app's process's.
 SERVER_PACKAGES = ("cad._cli", "cad._viewer", "cad._service", "cad._plugin", "cad._update", "cad._telemetry",
-                   "cad._share", "cad._account", "cad._envs", "cad._compat.bridge", "cad.hosted", "cad_server")
+                   "cad._share", "cad._account", "cad._envs", "cad._documents", "cad._compat.bridge", "cad.hosted",
+                   "cad_server")
 APP_PACKAGE = "cad._mcp"
 # What cad keeps on disk: the library's, read by the server too, and no kernel's.
 STATE_PACKAGE = "cad._state"
@@ -206,7 +208,7 @@ REQUIRED = {"numpy"}
 INFRASTRUCTURE = {"_engine", "_internal", "_libcad", "_state", "_compat"}
 # The server's packages inside it.
 SERVERS = {"_cli", "_viewer", "_service", "_mcp", "_plugin", "_update", "_telemetry", "_share", "_account",
-           "_envs"}
+           "_envs", "_documents"}
 # Its top-level modules: the library's registry, shared result types and @eng_drawing (open: a future pdf type), and
 # the server's one, what the hosted service imports of cad (``cad.hosted``).
 MODULES = {"registry", "results", "eng_drawing", "hosted"}
