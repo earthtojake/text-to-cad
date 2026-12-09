@@ -26,9 +26,6 @@ export const ACCOUNT_PATH = "/account";
 export const INSTALL_PATH = "/install";
 /** The guide to connecting an agent, as the static site keeps it. */
 export const GUIDE_PATH = "/site/connect.json";
-/** The service's mark, the logo its pages wear, and its icon (the static site's `brand/`). */
-export const SERVICE_MARK = "/brand/cadfun-mark-small.svg";
-export const SERVICE_ICON = "/brand/favicon.svg";
 /** Where a takedown is contested, and abuse reported by mail: the service's own address (the static site's rules). */
 export const CONTACT_ADDRESS = "contact@cad.fun";
 /** The report form (the service's `/report`, anyone's, no account needed). */

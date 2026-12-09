@@ -33,6 +33,11 @@ test("the site of a stage: its front pages naming its origin, the viewer's page 
     const paths = listed.map(each => each.path);
     for (const path of ["landing.html", "install", "terms", "privacy", "acceptable-use", "site/connect.json", "favicon.ico",
       "index.html", "assets/index-AbCdEf12.js", "mcp/shell.html", "mcp/app.js"]) assert.ok(paths.includes(path), path);
+    // The project's logo, which the viewer's Get started shows: the pictures its page names are the site's files.
+    const started = readFileSync(join(import.meta.dirname, "..", "web", "src", "GetStarted.tsx"), "utf8");
+    const pictures = [...started.matchAll(/(?:src|srcSet)="\/(brand\/[^"]+)"/g)].map((found) => found[1]);
+    assert.deepEqual(pictures.sort(), ["brand/logo-texttocad-animated.svg", "brand/logo-texttocad.svg"]);
+    for (const path of pictures) assert.ok(paths.includes(path), path);
     assert.ok(!paths.some(path => path.endsWith(".map")), "the maps stay behind");
     assert.deepEqual(JSON.parse(readFileSync(join(out, "site.json"), "utf8")), listed);
     assert.match(readFileSync(join(out, "site", "connect.json"), "utf8"), /https:\/\/stage\.example\/mcp/);

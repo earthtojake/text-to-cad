@@ -187,7 +187,7 @@ file manager, no link, no usage counted, no projects (`projects`: the home is Re
   (`signinOnRefusal`): the answer decides, not the page. The service itself sends a browser signed in to no one from
   `/home` to sign in, and answers `/p/<id>` of a document it may not see with one "nothing is here" page.
 - The navbar has the account just before the Settings cog (`GET /v1/account`): its page, `/account`, and Sign out (`POST
-  /signout`, then the sign-in page). The navbar wears the service's mark, and the tab its icon.
+  /signout`, then the sign-in page). The navbar's logo and the tab's icon are the project's, as on a computer's page.
 - A row of the home that says it is an account's (it carries `shared`) has its own items: Share and copy link (the copy
   begun in the press, filled in with the link the share answers), Copy share link, Stop sharing and Delete, each
   change asked first where it is past undoing (`POST /api/documents/<id>/share`, `DELETE /api/documents/<id>`, each

@@ -28,12 +28,15 @@ import { dirname, extname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { load, PICTURES, renderSite } from "./site/render.mjs";
+import { DOCS, load, PICTURES, renderSite } from "./site/render.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const SITE = resolve(here, "site");
 const PAGES = join(SITE, "pages");
 const BRAND = join(SITE, "brand");
+/** The project's logo as the viewer's Get started shows it (apps/web/src/GetStarted.tsx): the docs site's files. */
+const PROJECT_BRAND = join(DOCS, "public", "brand");
+export const PROJECT_LOGOS = ["logo-texttocad-animated.svg", "logo-texttocad.svg"];
 
 /** A file named by its content, kept for good; anything else is revalidated each time it is asked for. */
 export const FOR_GOOD = "public, max-age=31536000, immutable";
@@ -118,6 +121,7 @@ export async function buildSite({ origin, out, viewer, app }) {
   write("site/connect.json", built.connect);
   for (const name of readdirSync(PICTURES)) copy(join(PICTURES, name), `agents/${name}`);
   for (const name of readdirSync(BRAND).filter((name) => /\.(svg|png|ico)$/.test(name))) copy(join(BRAND, name), `brand/${name}`);
+  for (const name of PROJECT_LOGOS) copy(join(PROJECT_BRAND, name), `brand/${name}`);
   copy(join(BRAND, "favicon.ico"), "favicon.ico");
 
   // The viewer's page and its files, as its build made them; its maps stay behind.

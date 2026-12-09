@@ -6,7 +6,7 @@ import { createWebEngine } from './host/cadClient.js';
 import { createAddressHistory } from './host/history';
 import { keepAddressLink } from './host/addressLink.js';
 import { reloadOnStaleBuild } from './host/staleBuild.js';
-import { HOME_PATH, SERVICE_ICON, signinOnRefusal } from './host/account.js';
+import { HOME_PATH, signinOnRefusal } from './host/account.js';
 import { lookEnvironment } from './host/look.js';
 import { readDocumentId } from './client/workbench/fileParam.js';
 import App from './App';
@@ -30,8 +30,7 @@ const stopStaleBuild = reloadOnStaleBuild();
 // every page this build serves (`host/look.js`): no engine is asked for it.
 provideXbfLookEnvironment(lookEnvironment);
 
-// The page's icon: this build's own, or, on a service whose documents are an account's, the service's (said once its
-// server has said what it is).
+// The page's icon: the project's C, this build's own file, on a computer's page and a service's alike.
 let icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
 if (!icon) { icon = document.createElement('link'); icon.rel = 'icon'; document.head.append(icon); }
 icon.type = 'image/png'; icon.href = faviconUrl;
@@ -88,7 +87,6 @@ function startEngine(element: HTMLElement, icon: HTMLLinkElement) {
     if (controller.signal.aborted) return;
     const { account, link } = server.capabilities;
     if (link) stopAddressLink = keepAddressLink({ fetchLink: () => workspace.link() });
-    if (account) { icon.type = 'image/svg+xml'; icon.href = SERVICE_ICON; }
     // The page's history is its address (`host/history.ts`), the home an account's own where the documents are one's.
     const history = createAddressHistory(window, { home: account ? HOME_PATH : '/' });
     root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} settings={settings}

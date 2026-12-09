@@ -10,7 +10,7 @@ import { cn } from '@cad/ui/utils';
 import { pageClipboard } from './host/clipboard';
 
 /**
- * The hosted service's home with no model in it yet: Get started. The service's logo, then the agent apps as tabs
+ * The hosted service's home with no model in it yet: Get started. The project's logo, then the agent apps as tabs
  * and, for the chosen one, the two steps in order: connect it (the app's one action, as the service's landing page
  * has it), then ask it for a model (a first prompt to copy, and where the app takes one in its address, a button
  * that opens a new chat with it). A coding agent's prompt does both, so it is one box. What it shows is the guide
@@ -137,13 +137,13 @@ function AgentSteps({ agent, onSteps }: { agent: ConnectAgent; onSteps: (from: H
   </div>;
 }
 
-// The service's logo, the word CAD.FUN, building itself and then moving for as long as it is shown, or still for a
-// reader who prefers less motion: 72px high, 108px where the page is wide.
+// The project's logo, the word TEXTTOCAD in block letters, as the site's front page shows it: it builds itself once,
+// or is still for a reader who prefers less motion. Sized by its width, modest: 260px, 320px where the page is wide.
 function Logo() {
   return <picture className="flex-none" data-started-logo="">
-    <source media="(prefers-reduced-motion: reduce)" srcSet="/brand/cadfun-word.svg" />
-    <img src="/brand/cadfun-word-animated.svg" width={305} height={72} alt="" draggable={false}
-      className="block h-[72px] w-auto max-w-none select-none @3xl:h-[108px]" />
+    <source media="(prefers-reduced-motion: reduce)" srcSet="/brand/logo-texttocad.svg" />
+    <img src="/brand/logo-texttocad-animated.svg" width={320} height={55} alt="" draggable={false}
+      className="block h-auto w-[260px] max-w-full select-none @3xl:w-[320px]" />
   </picture>;
 }
 
