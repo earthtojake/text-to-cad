@@ -329,10 +329,22 @@ class PublishGate(unittest.TestCase):
 
     def test_only_the_pypi_job_on_main_in_its_environment_may_mint_a_pypi_token(self):
         # PyPI's trusted publisher names this workflow and the `release` environment, which deploys from
-        # main alone: the token-minting permission lives in that one job, and nowhere else.
+        # main alone: of this workflow's own jobs the token-minting permission lives in that one, and nowhere else.
+        # The one other grant is the call of Deploy Docs, whose jobs that ask for a token each name the stage's own
+        # environment (the AWS deploy role's), so no token minted there is one PyPI takes, and whose build job, which
+        # installs what is not this repository's, asks for none.
         minting = [job for job, body in JOBS.items() if re.search(r"^\s+id-token: write$", body, re.M)]
-        self.assertEqual(minting, ["pypi"])
+        self.assertEqual(minting, ["pypi", "deploy-docs"])
         self.assertRegex(JOBS["pypi"], re.compile(r"^    environment: release$", re.M))
+        self.assertIn("    uses: ./.github/workflows/deploy-docs.yml\n", JOBS["deploy-docs"])
+        self.assertNotIn("secrets:", JOBS["deploy-docs"])
+        docs = jobs_of((REPO_ROOT / ".github/workflows/deploy-docs.yml").read_text(encoding="utf-8"))
+        asking = [job for job, body in docs.items() if re.search(r"^\s+id-token: write\b", body, re.M)]
+        self.assertEqual(asking, ["origin", "publish"])
+        for job in asking:
+            self.assertRegex(docs[job], re.compile(r"^    environment: hosted-aws-\$\{\{ inputs\.environment \|\| 'production' \}\}$", re.M))
+            self.assertNotRegex(docs[job], r"npm |npx |uv |pip ")
+        self.assertNotIn("environment: release", "".join(docs.values()))
         self.assertNotRegex(WORKFLOW, re.compile(r"^permissions:(?:\n  .*)*\n  id-token", re.M), "no workflow-wide token")
         pypi = condition("pypi")
         passed = {"publish": "success", "wheel-test": "success"}
@@ -377,7 +389,7 @@ class PublishGate(unittest.TestCase):
     def test_nothing_purges_the_version_feed(self):
         # The feed (apps/api) names a release only once every file of it has been on PyPI an hour, and each location
         # keeps an answer five minutes: a purge when the release ships finds the feed not naming it yet, and one later
-        # saves minutes at most. No job purges it, and no job deploys the API's Worker for that.
+        # saves minutes at most. No job purges it, and no job deploys the API for that.
         self.assertNotIn("feed", JOBS)
         self.assertNotIn("cache purge", WORKFLOW)
         self.assertNotIn("purge_cache", WORKFLOW)

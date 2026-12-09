@@ -120,13 +120,19 @@ class PluginManifestPolicyTest(unittest.TestCase):
         self.assertIn(f"{label}: [{path}]({path})", readme)
         self.assertTrue((REPO_ROOT / path).is_file(), path)
 
-    def test_the_install_short_link_reaches_the_homepage_install_box(self) -> None:
-        # texttocad.dev/install is the short link to the install box in the hero (`#install`): the docs
-        # site redirects it (its _redirects), so moving the anchor or dropping the redirect breaks the link.
-        config = (REPO_ROOT / "apps" / "docs" / "src" / "app" / "%5Fredirects" / "route.ts").read_text(encoding="utf-8")
-        self.assertIn('{ source: "/install", destination: "/#install"', config)
-        hero = (REPO_ROOT / "apps" / "docs" / "src" / "components" / "hero-section.tsx").read_text(encoding="utf-8")
+    def test_the_install_short_link_is_the_connect_guide_and_the_homepage_keeps_its_anchor(self) -> None:
+        # The site's /install is its connect guide, a page of its own (every agent app a part of it,
+        # at /install#<app>), not a redirect; and the homepage's connect block keeps the older address of the
+        # install, `#install`, so a link to /#install still lands on it.
+        docs = REPO_ROOT / "apps" / "docs" / "src"
+        self.assertTrue((docs / "app" / "install" / "page.tsx").is_file())
+        config = (docs / "app" / "redirects.json" / "route.ts").read_text(encoding="utf-8")
+        self.assertNotIn('source: "/install"', config)
+        hero = (docs / "components" / "hero-section.tsx").read_text(encoding="utf-8")
         self.assertIn('id="install"', hero)
+        # The hero's command is the install guide's own, read as the site builds: no copy of it in the hero.
+        self.assertNotIn("install.sh", hero)
+        self.assertIn('"docs", "install.md"', (docs / "cad-fun" / "site-guide.ts").read_text(encoding="utf-8"))
 
     def test_plugin_manifests_link_the_same_pages(self) -> None:
         # The listing links every directory shows: homepage, docs, support, privacy policy and terms.

@@ -623,7 +623,7 @@ defaults to `main`:
 
 ```bash
 gh workflow run deploy-docs.yml -f ref=main
-gh workflow run deploy-docs.yml -f ref=v0.5.0  # a past release: its tag
+gh workflow run deploy-docs.yml -f ref=v0.12.0  # a past release: its tag
 ```
 
 The site serves the install command, which hands the agent apps to PyPI's newest cad. So a production
@@ -631,26 +631,27 @@ deploy first asks that cad whether it has `cad plugin install` (`scripts/release
 runs `cad@latest plugin install --help` in a home folder of its own, which installs nothing), and
 deploys nothing where it has not or could not be asked. Between the merge of a change to the hand-over
 and the release that carries it, production cannot be redeployed from `main`, for a fix to a page
-either. A release's own deploy passes; a preview is not asked, nor is a ref from before the check (a
+either. A release's own deploy passes; staging is not asked, nor is a ref from before the check (a
 past release's tag).
 
-To look at a branch's site before it merges, deploy it as a preview: a version of the docs Worker at a
-preview address of its own (on workers.dev, open to anyone who has it unless Cloudflare Access guards the
-Worker's preview addresses), with production untouched. Dispatch from the branch, so the run uses its
-workflow and scripts; the run's summary gives the URL. No pull request deploys one: a fork's would build its
-own code beside the deploy's token.
+To look at a branch's site before it merges, deploy it to staging: the hosted service's staging stage serves it at
+that stage's address, with production untouched. Dispatch from the branch, so the run uses its
+workflow and scripts. No pull request deploys one: a fork's would build its
+own code for the stage's address.
 
 ```bash
-gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
+gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f environment=staging
 ```
 
-`Deploy Docs` deploys the site to its Cloudflare Worker (`apps/docs`, [Build and
-deploy](../../apps/docs/README.md#build-and-deploy)); a past release's tag from before the site moved to
-Cloudflare cannot be deployed.
+`Deploy Docs` puts the site in a stage of the hosted service on AWS, which serves it as its own (`apps/docs`, [Build
+and deploy](../../apps/docs/README.md#build-and-deploy)); a past release's tag from before the site moved to
+AWS cannot be deployed. It puts the project's site alone: the service's own pages and the viewer's are `Deploy
+Hosted (AWS)`'s, which builds and puts the site too.
 
-`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev`, a Cloudflare Worker, on
-every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
-It follows no release.
+`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev` on AWS, a stack of its own, on
+every change to `apps/api` on `main`, and redeploys on dispatch, to production or to staging
+(`gh workflow run deploy-api.yml -f environment=staging`). It follows no release. Production's GitHub environment
+asks its reviewer first, for a push as for a dispatch.
 
 `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys the hosted service (`apps/hosted`) on
 dispatch, to staging or production (`gh workflow run deploy-hosted-aws.yml --ref main -f environment=staging`), or on
@@ -787,20 +788,20 @@ the full account) serves the feed at two addresses, both from one read of PyPI:
 What a release depends on:
 
 - **Nothing in a release touches the feed.** It reads the index of `cadgen`, the last of the four
-  projects a release uploads, so a release it names is installable under every name. Each Cloudflare
+  projects a release uploads, so a release it names is installable under every name. Each CloudFront
   location keeps an answer five minutes.
 - **It says when.** 0.11.12 to 0.11.18 update when it names a newer release of their major, to
   PyPI's newest of that major. The install command, `cad update`, the plugin's server line and the skills' `uv tool install cad`
   read no feed: they take PyPI's newest (on 0.11.12 to 0.11.18, `cad update` and the server line: of
   the installed major).
 - **So a hold slows 0.11.12 to 0.11.18, and nothing else.** Holding a release back
-  (`CAD_HELD_RELEASES`, a variable of the API's Worker, saved in the Cloudflare dashboard, which deploys
-  it at once: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
+  (`CAD_HELD_RELEASES`, a setting of the API's, put with `scripts/deploy/api_aws.py settings`, which takes effect
+  at once: [Holding a release](../../apps/api/README.md#holding-a-release)) keeps
   the feed from naming it, but they install PyPI's newest of their major once the feed names any newer
   one, and later releases read no feed. To pull a release from everyone, yank it on PyPI.
 - **A notice reaches the computers a release cannot.** Where an update keeps failing in a way no
   message of cad's foresaw, or a change of how cad installs leaves computers behind, post a notice
-  (`CAD_NOTICES`, a variable of the API's Worker, served at `/v1/notices`, saved the same way:
+  (`CAD_NOTICES`, a setting of the API's, served at `/v1/notices`, put the same way:
   [Posting a notice](../../apps/api/README.md#posting-a-notice)): one line of text, and a link on
   texttocad.dev or the repository, for every cad older than a release you name. cad says it after a
   command's output once a day, in `cad doctor` and in the viewer, until it is taken down; releases
@@ -808,13 +809,13 @@ What a release depends on:
   posted, nothing anywhere changes ([Decisions](decisions.md#notices-reach-what-a-release-cannot)).
 - **A new telemetry schema ships with its receiver.** Telemetry passes through the same API to
   PostHog. A release that sends a new schema carries the receiver that reads it, deployed by its
-  merge (`Deploy API`, which needs the Worker's PostHog secrets: `/v1/health` checks
+  merge (`Deploy API`, which needs the API's PostHog settings: `/v1/health` checks
   them). Until that deploy is live, the receiver answers the new schema's batches "try later" (503)
   and the senders keep them, so check that `Deploy API` succeeded after the merge.
 
 ## Repository settings
 
-What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and not in the tree:
+What the workflows count on, in GitHub's, PyPI's and AWS's settings and not in the tree:
 
 - **`main`** requires a pull request with one status check, `CI` ([the gate](testing.md#the-gate)),
   from GitHub Actions as its source, and strict: up to date with `main`, which is what makes a merged
@@ -837,8 +838,9 @@ What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and n
   whose deployment branches are `main` alone, and the trusted publisher of each of the four projects
   on PyPI names this repository, `release-publish.yml` and that environment, so no run on another
   branch (or a workflow changed on one) can mint a token PyPI takes. A project PyPI does not have yet
-  takes a pending publisher, the same three names, before its first release. No other job asks for
-  `id-token`.
+  takes a pending publisher, the same three names, before its first release. No other job of that workflow's own
+  asks for `id-token`; its call of `Deploy Docs` is granted one, which that workflow's two jobs in the environment
+  `hosted-aws-production` take the AWS deploy role with, and PyPI takes no token of another environment.
 - **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their
@@ -851,18 +853,19 @@ What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and n
   deploy key is their one bypass). A new install branch needs both rulesets extended to it before
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
-- **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`) take two secrets,
-  `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
-  a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
-  (`https://www.texttocad.dev`) and `API_ORIGIN` (`https://api.texttocad.dev`). The docs' and the API's custom
-  domains are their `wrangler.jsonc`'s, which each deploy attaches.
-- **The deploy to AWS** (`Deploy Hosted (AWS)`) stores no key: each environment's variables name the role it takes
+- **Everything deployed is on AWS** (`Deploy Hosted (AWS)`, `Deploy Docs`, `Deploy API`), and no key is stored:
+  each GitHub environment (`hosted-aws-staging`, `hosted-aws-production`) has two variables, the role its jobs take
   through GitHub's OpenID Connect token (`AWS_DEPLOY_ROLE`) and the region (`AWS_REGION`)
-  ([its set-up](../../apps/hosted/README.md#deploy)). The API's PostHog settings are
-  secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
+  ([its set-up](../../apps/hosted/README.md#deploy)); the one role deploys the hosted service's stack, the site in
+  its bucket and the API's stack (`apps/hosted/deploy-role.yaml`). Production's environment has a required reviewer,
+  so each deploy there waits for one, a release's `Deploy Docs` among them: the release itself (PyPI, the install
+  branches, the tag) does not wait on it. The domains are each stack's own (`--domain`, and for the site the
+  project's earlier hosts, `--former`), kept by every later deploy, their certificates and DNS records made by the
+  owner ([Moving to AWS](moving-to-aws.md)). The API's PostHog settings are the stage's, kept in AWS, which no
+  workflow reads ([its set-up](../../apps/api/README.md#set-up-once-a-stage)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which
-  is a secret of the API's Worker); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
+  is a setting of the API's stage, kept in AWS); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or
   `https://eu.posthog.com`).
 - **Tags and releases.** Keep the tag ruleset, `Release tags`: no deletion or update of a tag
   `v[0-9]*.[0-9]*.[0-9]*` or of the bare form before 0.5.0. Keep immutable releases too, if the
