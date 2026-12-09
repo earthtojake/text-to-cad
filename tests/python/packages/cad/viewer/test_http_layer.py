@@ -628,18 +628,24 @@ class StaticDistAndSpa(HttpLayerTestCase):
                 self.assertEqual(set(answer), {"error", "hint"})
         self.assertEqual(json.loads(self.fixture.request("GET", "/api/v1/nope")[2]),
                          {"error": "no route /api/v1/nope",
-                          "hint": "the viewer's routes are /api/documents, /api/derived, /api/events, /api/home, "
-                                  "/api/projects, /api/server, /api/settings, /api/local and /api/look/environment"})
+                          "hint": "the API's routes are under /api/derived, /api/documents, /api/events, /api/home, "
+                                  "/api/local, /api/look/environment, /api/projects, /api/server, /api/settings, "
+                                  "/api/tasks and /api/uploads"})
 
-    def test_every_route_the_404_names_is_answered(self):
-        # The hint and the routes stay one list: each it names is a route (PATCH, which no route takes, is a 405
-        # naming its methods, never "no route"); /api/local by one of its routes.
-        from cad._viewer.http_app import API_ROUTES
+    def test_every_route_of_the_api_is_answered_or_refused_as_one_this_service_lacks(self):
+        # The routes are one table (``cad._service.app.ROUTES``): each is a route here (PATCH, which no route takes,
+        # is a 405 naming its methods, never "no route"), but those of what a computer's service has none of (an
+        # account's documents, tasks; usage, where nothing counts it), each refused in the one sentence.
+        from cad._service.app import ROUTES
 
-        for route in API_ROUTES:
-            probe = route + "/reveal" if route == "/api/local" else route
-            with self.subTest(route=route):
+        for route in ROUTES:
+            probe = route.path.replace("<id>", "x").replace("<name>", "y")
+            with self.subTest(route=route.path):
                 status, headers, body = self.fixture.request("PATCH", probe, headers={"x-cad-viewer": "1"})
+                if status == 501:
+                    self.assertIn(route.feature, ("account", "tasks", "usage"), body)
+                    self.assertEqual(json.loads(body)["code"], "absent")
+                    continue
                 self.assertEqual(status, 405, body)
                 self.assertNotIn("PATCH", {name.lower(): value for name, value in headers.items()}["allow"])
 

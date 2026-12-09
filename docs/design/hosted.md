@@ -38,10 +38,11 @@ capability `GET /api/server` declares, which the page reads. A deployment fills 
 target read as the local server reads it (`_viewer/url_norm.py`), the API's wire, which the local service answers
 by too (`_service/wire.py`: the refusal, `ApiError` and `send_json`, the gate a change carries, `x-cad-viewer`, a
 body's ceiling, a change to the home and a change of the settings as each is checked, the keys of what a service says
-it does, a raw file's headers, the ways bytes are answered), the API's handlers that are written once
-(`_service/app.py`: what a page draws, `/api/derived`, and a document's export, each answered over the service's own
-pieces, `cad_fun/pieces.py`'s `Pieces`, which implements `_service/backend.py`'s Protocol as the local service's
-`_viewer/local.py` does), the page's `<base>` (`_viewer/http_app.py`), a document's version
+it does, a raw file's headers, the ways bytes are answered), the API's service (`_service/app.py`'s `Service`: the
+one route table, its refusals, and the handlers written once -- who the service is, the settings, what a page draws,
+`/api/derived`, a document's export -- each answered over the service's own backend, `cad_fun/backend.py`, which
+implements `_service/backend.py`'s Protocols as the local service's `_viewer/local.py` does), the page's `<base>`
+(`_viewer/http_app.py`), a document's version
 (`_viewer/document_files.together`) and kind (`_viewer/kinds.file_kind`), the home's places, its row's limit and a
 place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
 document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker
@@ -95,8 +96,8 @@ state, as a local cursor of another watcher does.
 
 **The API function** (`cad_fun/function.py`, Python 3.13 on arm64, 1 GiB) is reached through an API Gateway HTTP
 API, which CloudFront forwards `/api/*` and `/p/*` to. It reads the HTTP API's request (payload 2.0) as the local
-service's `Request`, answers it through `HostedApp.handle` (`cad_fun/app.py`, the local route table's style: a family
-a path, a method table each) into a `Captured` handler, and gives back its status, headers, cookies and body. An HTTP
+service's `Request`, answers it through `HostedApp.handle` (`cad_fun/app.py`: the API's `Service` over this
+service's backend, the route table the local service answers by) into a `Captured` handler, and gives back its status, headers, cookies and body. An HTTP
 API passes an answer's headers on as the function gave them (a function's own URL renames `WWW-Authenticate`, which
 a client's sign-in discovery reads), and waits for one at most 30 seconds, as CloudFront waits for an origin at most
 60: the function's timeout is 29 seconds, and **every long piece of work is asynchronous**. A build or a long read is
@@ -124,8 +125,10 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
 | `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (**Tasks**, below) |
 
-`/api/projects`, `/api/local/...` and `/api/look/environment`
-answer 501, naming `GET /api/server`'s capabilities; another path is the local 404 and another method its 405. A
+A route of what a deployment has none of (`/api/projects`, `/api/local/...`, a GSL model's field, and `/api/tasks`
+where the stack has no CAD functions) is refused as the API refuses any route of a feature its backend lacks: 501,
+`code` `absent`, naming `GET /api/server`'s capabilities; `/api/look/environment` is the package's own image,
+anyone's to read; another path is the API's 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the pages
 asks who is asking (`who.Who.ask(request) → Asker | None`): 401 for no one, with `WWW-Authenticate: Bearer`; 403 for
 a suspended account, and for a credential without the scope the request needs (`cad:read` to read, `cad:build` to

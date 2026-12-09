@@ -1,25 +1,35 @@
-"""The API's handlers, each written once and answered over a backend (``backend``).
+"""The API's service: one route table and its handlers, each written once and answered over a backend (``backend``).
+
+``Service(backend).handle(request, response)`` answers one request: what the backend answers before any route
+(``Who.guard``), the header every change carries (``wire.unguarded``), then the API's own route (``ROUTES``) or,
+outside ``/api``, the backend's pages. A computer's viewer service and the hosted service are both this, each over
+its own backend, so a route says the same thing wherever it is asked.
+
+``ROUTES`` is every route of the API: its method, its address, what answers it and the feature of a backend it is
+of, where it is of one. A route of a feature the backend has none of is refused in one place, in one sentence
+(``absent``); an address that is no route's is the one 404 (``no_route``), a method its route does not take the one
+405; a request that is wrong is a 400 in its error's words, and a failure of the service's own is the backend's to
+say (``Server.failed``).
 
 A handler reads the request, refuses what the API refuses of it in the API's own words, asks the backend for what
-only it knows -- the document, its pieces, its bytes -- and writes the one answer. A computer's viewer service and
-the hosted service both answer by these, each over its own backend, so a route says the same thing wherever it is
-asked.
-
-So far: what a page draws of a document (``read_pieces``: ``GET /api/derived``) and a document written as another
-format (``export``: ``GET /api/documents/<id>/export``). ``find`` is how a service finds the document a request
-names, as a ``backend.Held`` for whoever asks, with its own refusal of one that is none or not theirs.
+only it knows -- who asks, the document, its pieces, its bytes -- and writes the one answer. Written once so far:
+who the service is (``Service.server``), the settings, what a page draws of a document (``read_pieces``:
+``GET /api/derived``), a document written as another format (``export``) and the look's environment. The other
+routes are answered by their part of the backend, each by its own function (``backend``).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Callable
 
 from . import wire
-from .backend import Bytes, Held, Pieces, Stale
-from .wire import ApiError
+from .backend import Backend, Bytes, Held, Pieces, Stale
+from .wire import ApiError, send_json
 
-__all__ = ["DRAWN", "export", "read_pieces"]
+__all__ = ["DRAWN", "FEATURES", "ROUTES", "ROUTES_HINT", "Route", "Service", "absent", "export", "no_route",
+           "read_pieces"]
 
 # The kinds of document a page draws from pieces: of any other, a read finds what is held under no document's name.
 DRAWN = ("xbf", "step", "dxf")
@@ -126,3 +136,270 @@ def export(pieces: Pieces, request, response, ident: str, *, find: Callable[[str
                        "export it again from the version on screen", code="moved", version=moved.version) from None
     except exporting.Refused as refused:
         raise ApiError(422, refused.error, refused.hint) from None
+
+
+# --- the service ------------------------------------------------------------------------------------------------
+
+# A backend's features, each by what a route of it is said to be of where the backend has none (``absent``).
+FEATURES = {"computer": "a computer's own files, file manager, clipboard and chooser",
+            "open_in": "the apps a computer opens a document's files in",
+            "projects": "folders opened as projects",
+            "fields": "a model's field, compiled where its file is",
+            "update": "an update cad runs of itself",
+            "usage": "usage counted",
+            "account": "an account's documents, sent to it and shared from it",
+            "tasks": "CAD work run as tasks"}
+_WRONG_HINT = "fix the request as the error says"
+
+
+@dataclass(frozen=True)
+class Route:
+    """One route of the API: its ``method``, its ``path`` (a part in ``<...>`` stands for any one part: an id, a
+    name), what answers it (``answer(service, request, response, *named)``, ``named`` the parts the address gives
+    for those) and the ``feature`` of a backend it is of (a member of ``backend.Backend``; None: every
+    backend's)."""
+
+    method: str
+    path: str
+    answer: Callable[..., None]
+    feature: str | None = None
+
+    def named(self, parts: list[str]) -> list[str] | None:
+        """The parts an address gives for this route's ``<...>``, or None where it is not this route's."""
+        mine = self.path.split("/")
+        if len(mine) != len(parts):
+            return None
+        found = []
+        for part, given in zip(mine, parts):
+            if part.startswith("<"):
+                if not given:
+                    return None
+                found.append(given)
+            elif part != given:
+                return None
+        return found
+
+
+def _its(part: str, function: str) -> Callable[..., None]:
+    """What answers a route its part of the backend answers itself: that part's ``function``."""
+
+    def answer(service: "Service", request, response, *named: str) -> None:
+        getattr(getattr(service.backend, part), function)(request, response, *named)
+
+    answer.__name__ = f"{part}.{function}"
+    return answer
+
+
+class Service:
+    """The API over ``backend`` (the module)."""
+
+    def __init__(self, backend: Backend) -> None:
+        self.backend = backend
+
+    def handle(self, request, response) -> None:
+        """Answer one request, exactly once."""
+        if self.backend.who.guard(request, response):
+            return
+        # Gated before any route, not per route, so a route that changes something added later is covered by
+        # construction.
+        refusal = wire.unguarded(request)
+        if refusal is not None:
+            return refusal.send(response)
+        if request.path == "/api" or request.path.startswith("/api/"):
+            return self.answered(response, lambda: self.api(request, response))
+        self.backend.pages.answer(request, response)
+
+    def answered(self, response, answer: Callable[[], None]) -> None:
+        """``answer()``, or what it is refused with: an ``ApiError`` as it says; a request that is wrong (a
+        ``ValueError``, a ``TypeError``) a 400 in the error's words; anything else a failure of the service's own,
+        the backend's to say (``Server.failed``, which is told of every one)."""
+        try:
+            answer()
+        except ApiError as refusal:
+            refusal.send(response)
+        except Exception as error:  # noqa: BLE001
+            said = self.backend.server.failed(error)
+            if isinstance(error, (ValueError, TypeError)):
+                said = ApiError(400, str(error) or type(error).__name__, _WRONG_HINT)
+            said.send(response)
+
+    def api(self, request, response) -> None:
+        """One request of the API, answered by its route (``ROUTES``); an ``ApiError`` where none answers it."""
+        parts = request.path.split("/")
+        found = [(route, named) for route in ROUTES if (named := route.named(parts)) is not None]
+        if not found:
+            raise no_route(request.path)
+        for route, named in found:
+            if route.method == request.method:
+                if not self.has(route.feature):
+                    raise absent(request.path, route.feature)
+                return route.answer(self, request, response, *named)
+        here = tuple(route.method for route, _named in found if self.has(route.feature))
+        if not here:
+            raise absent(request.path, found[0][0].feature)
+        raise ApiError.method(request.method, request.path, here)
+
+    def has(self, feature: str | None) -> bool:
+        """Whether the backend has ``feature`` now (None: what every backend has)."""
+        return feature is None or getattr(self.backend, feature) is not None
+
+    # --- who the service is ---
+
+    def server(self) -> dict:
+        """``GET /api/server``: who the service is -- the facts its event socket says (``Server.facts``:
+        ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
+        (``platform``; null where it is no computer of the asker's) -- and what it does here for whoever asks
+        (``capabilities``)."""
+        return {**self.backend.server.facts(), "platform": self.backend.server.platform,
+                "capabilities": self.capabilities()}
+
+    def capabilities(self) -> dict:
+        """What the service does for the caller asking, as data (``wire.CAPABILITIES``), each said by the feature
+        of the backend it is of: a computer's chooser, file manager and link (``Computer.offers``), usage counted
+        (``activity``), documents that are a signed-in account's (``account``), ``projects`` and a document's files
+        opened in a computer's apps (``openIn``)."""
+        backend = self.backend
+        return wire.capabilities(**(backend.computer.offers() if backend.computer is not None else {}),
+                                 activity=backend.usage is not None, account=backend.account is not None,
+                                 projects=backend.projects is not None, openIn=backend.open_in is not None)
+
+    def _server(self, request, response) -> None:
+        send_json(response, 200, self.server())
+
+    def _handover(self, request, response) -> None:
+        """``GET /api/v1/server``: what a page of an earlier release reads to reload into this one
+        (``Server.handover``); no route where no such page reads the service."""
+        said = self.backend.server.handover()
+        if said is None:
+            raise no_route(request.path)
+        send_json(response, 200, said)
+
+    def _look_environment(self, request, response) -> None:
+        """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in
+        (``cad._engine.render.look``), at the address the look's record names. A page of the viewer holds its own
+        copy; one that draws the engine's documents headless reads it here."""
+        from cad._engine.render.look import LOOK
+
+        response.send_bytes(200, LOOK.environment_path.read_bytes(), "image/vnd.radiance", wire.RAW_FILE_HEADERS)
+
+    # --- the settings ---
+
+    def _settings(self, request, response) -> None:
+        """``GET /api/settings``: the settings of whoever asks (``Settings.read``)."""
+        send_json(response, 200, self.backend.settings.read(self.backend.who.admit(request)))
+
+    def _change_settings(self, request, response) -> None:
+        """``PUT /api/settings`` with part of the settings, answered with the settings as they now are. Checked
+        whole before anything is kept (``wire.settings_change``); then a switch, or the usage stats' share, of a
+        section the backend has none of -- one it reads null -- is refused (``wire.absent_setting``), and the rest
+        is the backend's to keep (``Settings.change``)."""
+        settings = self.backend.settings
+        asker = self.backend.who.admit(request)
+        change = wire.settings_change(wire.body(request, wire.SETTINGS_BODY_LIMIT))
+        asked = [*change.switches, *(("telemetry",) if change.telemetry is not None else ())]
+        if asked:
+            now = settings.read(asker)
+            for name in sorted(asked):
+                if now[name] is None:
+                    raise wire.absent_setting(name)
+        send_json(response, 200, settings.change(asker, change))
+
+    # --- a document ---
+
+    def _by_path(self, request, response) -> None:
+        """``GET /api/documents?path=<path>``: the document a file of a computer's is, read by its path
+        (``Computer.by_path``) and known by its id from then on. A document is read by its id everywhere."""
+        if not request.query.get("path"):
+            raise ValueError("a document is read by its id (GET /api/documents/<id>), or a computer's file by ?path= "
+                             "its absolute path")
+        if self.backend.computer is None:
+            raise absent(request.path, "computer")
+        self.backend.computer.by_path(request, response)
+
+
+    def _derived(self, request, response) -> None:
+        backend = self.backend
+        read_pieces(backend.pieces, request, response, find=lambda ident: backend.documents.find(request, ident),
+                    admit=lambda: backend.who.admit(request))
+
+    def _export(self, request, response, ident: str) -> None:
+        backend = self.backend
+        export(backend.pieces, request, response, ident, find=lambda ident: backend.documents.find(request, ident))
+
+
+_DOCUMENT = "/api/documents/<id>"
+ROUTES: tuple[Route, ...] = (
+    Route("GET", "/api/server", Service._server),
+    Route("GET", "/api/v1/server", Service._handover),
+    Route("GET", "/api/settings", Service._settings),
+    Route("PUT", "/api/settings", Service._change_settings),
+    Route("GET", "/api/home", _its("home", "read")),
+    Route("POST", "/api/home", _its("home", "change")),
+    Route("GET", "/api/events", _its("events", "answer")),
+    Route("GET", "/api/derived", Service._derived),
+    Route("GET", "/api/documents", Service._by_path),
+    Route("POST", "/api/documents", _its("account", "commit"), "account"),
+    Route("GET", _DOCUMENT, _its("documents", "read")),
+    Route("DELETE", _DOCUMENT, _its("account", "delete"), "account"),
+    Route("GET", f"{_DOCUMENT}/file", _its("documents", "file")),
+    Route("GET", f"{_DOCUMENT}/thumbnail", _its("documents", "thumbnail")),
+    Route("GET", f"{_DOCUMENT}/export", Service._export),
+    Route("POST", f"{_DOCUMENT}/preview", _its("documents", "preview")),
+    Route("POST", f"{_DOCUMENT}/share", _its("account", "share"), "account"),
+    Route("GET", f"{_DOCUMENT}/field", _its("fields", "read"), "fields"),
+    Route("GET", f"{_DOCUMENT}/field/textures/<name>", _its("fields", "texture"), "fields"),
+    Route("POST", "/api/uploads", _its("account", "uploads"), "account"),
+    Route("POST", "/api/tasks", _its("tasks", "start"), "tasks"),
+    Route("GET", "/api/tasks/<id>", _its("tasks", "read"), "tasks"),
+    Route("DELETE", "/api/tasks/<id>", _its("tasks", "cancel"), "tasks"),
+    Route("POST", "/api/projects", _its("projects", "add"), "projects"),
+    Route("DELETE", "/api/projects/<id>", _its("projects", "remove"), "projects"),
+    Route("POST", "/api/local/reveal", _its("computer", "reveal"), "computer"),
+    Route("POST", "/api/local/pick", _its("computer", "pick"), "computer"),
+    Route("POST", "/api/local/clipboard", _its("computer", "clipboard"), "computer"),
+    Route("GET", "/api/local/link", _its("computer", "link"), "computer"),
+    Route("GET", "/api/local/open-in", _its("open_in", "apps"), "open_in"),
+    Route("POST", "/api/local/open", _its("open_in", "open"), "open_in"),
+    Route("POST", "/api/local/activity", _its("usage", "activity"), "usage"),
+    Route("POST", "/api/local/update", _its("update", "run"), "update"),
+    Route("GET", "/api/look/environment", Service._look_environment),
+)
+
+
+def _families() -> list[str]:
+    """The API's families, as its routes name them: what each address begins with, below ``/api``."""
+    found = []
+    for route in ROUTES:
+        parts = route.path.split("/")
+        family = "/".join(parts[:4] if parts[2] == "look" else parts[:3])
+        if family not in found and parts[2] != "v1":
+            found.append(family)
+    return sorted(found)
+
+
+def _under_a_document() -> str:
+    """The routes of a document, as a 404 among them says them."""
+    said: dict[str, list[str]] = {}
+    for route in ROUTES:
+        if route.path.startswith(_DOCUMENT):
+            said.setdefault(route.path, []).append(route.method)
+    return ", ".join(f"{' and '.join(methods)} {path if path == _DOCUMENT else '...' + path[len(_DOCUMENT):]}"
+                     for path, methods in said.items())
+
+
+# What to do, said with a 404 of an address that is no route's: the API's families, and a document's routes.
+ROUTES_HINT = f"the API's routes are under {', '.join(_families()[:-1])} and {_families()[-1]}"
+_DOCUMENT_HINT = f"a document's routes are {_under_a_document()}; GET /api/server says what this service does"
+
+
+def no_route(path: str) -> ApiError:
+    """The 404 of an address that is no route's."""
+    return ApiError(404, f"no route {path}", _DOCUMENT_HINT if path.startswith("/api/documents/") else ROUTES_HINT)
+
+
+def absent(path: str, feature: str | None) -> ApiError:
+    """The refusal of a route of a ``feature`` the backend has none of (``FEATURES``): the one place, the one
+    sentence, wherever the service is."""
+    return ApiError(501, f"{path} is not offered by this service",
+                    f"it is of {FEATURES[feature]}, which this service has none of: GET /api/server's capabilities "
+                    "say what it does", code="absent")

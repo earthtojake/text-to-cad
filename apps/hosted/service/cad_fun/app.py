@@ -1,9 +1,9 @@
-"""The hosted service's routes: the local viewer service's API (``cad/_viewer/http_app.py``), answered from an account's
-documents, in the same route-table style, with the same refusals and framing.
+"""The hosted service: the API (``cad.hosted``'s ``service``: one route table, its handlers written once), answered
+from an account's documents by this service's backend (``backend.Backend``), and the page's addresses.
 
 ``HostedApp.handle(request, response)`` takes the local service's own ``Request`` and writes one answer through its
 own ``Response`` (``cad/_viewer/response.py``), so an answer's headers are the local one's: what is the same is cad's
-code, imported, and only what the backend is differs. The routes built:
+code, imported, and only what the backend is differs. What the routes answer here:
 
 * ``GET /api/server``: who this service is and what it does (``capabilities``): the local service's keys, each
   false but ``account``, as no computer of the asker's is here;
@@ -36,8 +36,8 @@ code, imported, and only what the backend is differs. The routes built:
   anyone where it is shared; anything else one "nothing is here" page, the same for every id;
 * ``/api/tasks``: a build of a model and the command's verbs on a document, each a task (``tasks``).
 
-The local families this service does not offer yet (``ABSENT``) answer 501, saying so; anything else is the local
-404. Every route but ``/api/server`` and the page asks who is asking (``who.Who``): 401 for no one, 403 for a
+A route of what a deployment has none of -- a computer's own actions, its apps, projects -- is refused as the API
+refuses any route of a feature its backend lacks (``service.absent``); anything else is the API's 404. Every route but ``/api/server`` and the page asks who is asking (``who.Who``): 401 for no one, 403 for a
 suspended account or a credential without the scope the request needs (``cad:read`` to read, ``cad:build`` to change
 something), and a document of another account is a 404, as one that is not there. Sign-in's routes
 (``auth.routes.Auth``, given as ``auth``) are answered before any of these.
@@ -57,16 +57,17 @@ visitor's of a shared document by their address; each past its limit answered 42
 
 from __future__ import annotations
 
-import sys
-import traceback
+import copy
 from dataclasses import dataclass
 from typing import Any
 
 from cad.hosted import (CHANGING_METHODS, HOME_ACTIONS, HOME_LIMIT, PAGE_PREFIX, PARAMETER_STATUS, VERSION_HEADER,
                         ApiError, content_type_for_path, document_page, document_types, file_kind, holds_words, is_id,
-                        parameters_served, parse_place, picture_png, place_revision, send_json, wire, with_page_base)
+                        parameters_served, parse_place, picture_png, place_revision, send_json, service, wire,
+                        with_page_base)
 
-from . import documents, event_socket, page, pieces, tasks
+from . import documents, page, pieces, tasks
+from .backend import Backend
 from .auth.basics import origin_of, signing_in
 from .limits import Limits
 from .mcp import McpServer
@@ -76,17 +77,8 @@ from .storage import LINK_SECONDS, Conflict, Missing, OverBudget, Store, TooLarg
 from .views import Views
 from .who import Asker, Who
 
-__all__ = ["ABSENT", "Facts", "HostedApp", "OWNER_ONLY", "ROUTES", "VISITOR"]
+__all__ = ["Facts", "HostedApp", "OWNER_ONLY", "VISITOR"]
 
-# The API's families this service answers, and the local service's it does not offer (yet).
-ROUTES = ("/api/derived", "/api/documents", "/api/events", "/api/home", "/api/server", "/api/settings",
-          "/api/uploads")
-ABSENT = ("/api/projects", "/api/local", "/api/look/environment")
-_ROUTES_HINT = f"the hosted service's routes are {', '.join(ROUTES[:-1])} and {ROUTES[-1]}"
-_ABSENT_HINT = "GET /api/server's capabilities say what this service offers"
-_DOCUMENT_HINT = ("a document's routes are GET and DELETE /api/documents/<id>, GET .../file?name=, "
-                  "POST .../share, GET .../thumbnail, GET .../export?format=&version=, POST .../preview; "
-                  "POST /api/documents commits one")
 # What a visitor of a shared document reaches (the module), by method and path, and what of its read only its owner
 # reads. Everything else answers a visitor as a document that is not shared.
 VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<id>"),
@@ -94,10 +86,6 @@ VISITOR = (("GET", "/p/<id>"), ("GET", "/api/server"), ("GET", "/api/documents/<
            ("GET", "/api/documents/<id>/export"), ("GET", "/api/derived"))
 OWNER_ONLY = ("location", "shared", "link", "takenDown")
 _SHARE_SHAPE = "a share is {\"shared\": true or false}"
-# What this service does for who asks: the local service's keys (``wire.CAPABILITIES``), each said: none of a
-# computer's (a chooser, a file manager, the page's link, usage counted, projects, Open in), and its documents an
-# account's.
-CAPABILITIES = wire.capabilities(account=True)
 
 
 @dataclass(frozen=True)
@@ -111,7 +99,7 @@ class Facts:
 
 
 class HostedApp:
-    """The route table (the module) over an account's documents (``store``), asking ``who`` who is asking."""
+    """The service (the module) over an account's documents (``store``), asking ``who`` who is asking."""
 
     def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None, views: Views | None = None,
                  work: tasks.Tasks | None = None, limits: Limits | None = None, reports: Any = None) -> None:
@@ -138,74 +126,37 @@ class HostedApp:
             if views is not None else None
         if self.mcp is not None and auth is not None:
             auth.serve_mcp = self._metered(self.mcp.serve)
+        # The API, answered over this service's backend.
+        self.backend = Backend(self)
+        self.service = service.Service(self.backend)
 
     def handle(self, request, response) -> None:
         """Answer one request, exactly once: the report form first (``reports.py``), then sign-in's routes
-        (``auth.routes.Auth``), then the table's."""
-        if self.reports is not None and self.reports.answers(request, response):
-            return
-        if self.auth is not None and self.auth.answers(request, response):
-            return
-        refusal = wire.unguarded(request)
-        if refusal is not None:
-            return refusal.send(response)
-        try:
-            self._dispatch(request, response)
-        except ApiError as refusal:
-            refusal.send(response)
-        except (ValueError, TypeError) as error:
-            send_json(response, 400, {"error": str(error) or type(error).__name__,
-                                      "hint": "fix the request as the error says"})
-        except Exception as error:  # noqa: BLE001 -- a mistake of ours: logged whole, said by its kind alone (what a
-            # backend's error says, its resources' names, is not the caller's)
-            traceback.print_exc(file=sys.stderr)
-            send_json(response, 500, {"error": f"the hosted service failed to answer ({type(error).__name__})",
-                                      "hint": "this is a bug in the hosted service: report it with the request"})
+        (``auth.routes.Auth``), then the API's or the page's (``service.Service.handle``)."""
+        self.service.handle(request, response)
 
-    def _dispatch(self, request, response) -> None:
+    def over(self, **own: Any) -> "HostedApp":
+        """This app with some of what it holds another's (``own``: who asks, the limits, how bytes are answered),
+        and a backend and a service of its own over them: what the CAD app's page is answered by
+        (``tunnel.py``)."""
+        other = copy.copy(self)
+        vars(other).update(own)
+        other.backend = Backend(other)
+        other.service = service.Service(other.backend)
+        return other
+
+    def pages(self, request, response) -> None:
+        """An address outside the API: a document's page, the home's; anything else is no route."""
         path = request.path
         if path.startswith(PAGE_PREFIX) and path != PAGE_PREFIX and "/" not in path[len(PAGE_PREFIX):]:
-            return self._methods(request, {"GET": lambda: self._document_page(request, response,
-                                                                                path[len(PAGE_PREFIX):])})
+            if request.method != "GET":
+                raise ApiError.method(request.method, path, ("GET",))
+            return self._document_page(request, response, path[len(PAGE_PREFIX):])
         if path == page.HOME:
-            return self._methods(request, {"GET": lambda: self._home_page(request, response)})
-        if not path.startswith("/api/"):
-            raise ApiError(404, f"no route {request.method} {path}", _ROUTES_HINT)
-        parts = path[len("/api/"):].split("/")
-        head, rest = parts[0], parts[1:]
-        if head == "server" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.server_read())})
-        if head == "home" and not rest:
-            return self._methods(request, {
-                "GET": lambda: send_json(response, 200, self.home_read(
-                    self._asker(request), request.query.get("place"), request.query.get("q") or "", origin_of(request))),
-                "POST": lambda: send_json(response, 200, self.home_change(request))})
-        if head == "settings" and not rest:
-            return self._methods(request, {
-                "GET": lambda: send_json(response, 200, self.preferences.read(self._asker(request).account)),
-                "PUT": lambda: send_json(response, 200, self.preferences.change(self._asker(request).account, request))})
-        if head == "uploads" and not rest:
-            return self._methods(request, {"POST": lambda: send_json(response, 200, documents.uploads(
-                self.store, self._asker(request).account, wire.body(request, documents.BODY_LIMIT)))})
-        if head == "documents":
-            return self._document_routes(request, response, rest)
-        if head == "events" and not rest:  # the event socket is the WebSocket API's (event_socket.py): no upgrade here
-            return self._methods(request, {"GET": lambda: event_socket.not_upgraded(self._asker(request))})
-        if head == "tasks":  # builds and the command's verbs, as tasks (``tasks``)
-            return tasks.answer(self, request, response, rest)
-        if head == "derived" and not rest:  # what a page draws of a document (``pieces``)
-            return self._methods(request, {"GET": lambda: pieces.read(self, request, response)})
-        family = f"/api/{head}" if head != "look" else "/api/look/environment"
-        if family in ABSENT:
-            raise ApiError(501, f"{family} is not offered by the hosted service", _ABSENT_HINT)
-        raise ApiError(404, f"no route {path}", _ROUTES_HINT)
-
-    @staticmethod
-    def _methods(request, routes: dict) -> None:
-        answer = routes.get(request.method)
-        if answer is None:
-            raise ApiError.method(request.method, request.path, tuple(routes))
-        return answer()
+            if request.method != "GET":
+                raise ApiError.method(request.method, path, ("GET",))
+            return self._home_page(request, response)
+        raise ApiError(404, f"no route {request.method} {path}", service.ROUTES_HINT)
 
     def _asker(self, request, scope: str | None = None) -> Asker:
         """Who asks, with the scope the request needs: ``scope`` where the route says it (a task's), else
@@ -256,10 +207,9 @@ class HostedApp:
     # --- who this service is -----------------------------------------------------------------------------------
 
     def server_read(self) -> dict[str, Any]:
-        """``GET /api/server``: the local answer's shape. No update (null) and no notices: a deployment is what
-        changes the service; no ``platform`` (null): the system it runs on is no computer of the asker's."""
-        return {"instance": self.facts.instance, "identityToken": self.facts.identity, "release": self.facts.release,
-                "update": None, "notices": [], "platform": None, "capabilities": dict(CAPABILITIES)}
+        """``GET /api/server``, as the API answers it (``Service.server``) over this service's backend: no update
+        (null) and no notices; no ``platform`` (null): the system it runs on is no computer of the asker's."""
+        return self.service.server()
 
     # --- the home ----------------------------------------------------------------------------------------------
 
@@ -323,30 +273,6 @@ class HostedApp:
         return {"row": row(record, origin_of(request))}
 
     # --- a document --------------------------------------------------------------------------------------------
-
-    def _document_routes(self, request, response, rest: list[str]) -> None:
-        if not rest:
-            return self._methods(request, {"GET": lambda: self._by_path(),
-                                           "POST": lambda: self._commit(request, response)})
-        ident, tail = rest[0], rest[1:]
-        if not tail:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self._read(request, ident)),
-                                           "DELETE": lambda: send_json(response, 200, self._delete(request, ident))})
-        if tail == ["file"]:
-            return self._methods(request, {"GET": lambda: self._file(request, response, ident)})
-        if tail == ["share"]:
-            return self._methods(request, {"POST": lambda: send_json(response, 200, self._share(request, ident))})
-        if tail == ["thumbnail"]:
-            return self._methods(request, {"GET": lambda: pieces.picture(self, request, response, ident)})
-        if tail == ["preview"]:
-            return self._methods(request, {"POST": lambda: self._preview(request, ident)})
-        if tail == ["export"]:
-            return self._methods(request, {"GET": lambda: pieces.export(self, request, response, ident)})
-        raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
-
-    @staticmethod
-    def _by_path() -> None:
-        raise ValueError("the hosted service reads a document by its id, GET /api/documents/<id>: it has no paths")
 
     @staticmethod
     def _absent(ident: str) -> ApiError:

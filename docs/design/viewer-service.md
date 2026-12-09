@@ -50,9 +50,9 @@ cad/
                          #   and the hosted service through cad.hosted): what its wire fixes, said once
                          #   (wire: the header a change carries, the refusal, a body under its ceiling, a
                          #   change to the home and of the settings checked, what a service says it does,
-                         #   the ways bytes are answered), its handlers, each written once (app: what a page
-                         #   draws, /api/derived, and a document's export), and the functions a backend
-                         #   implements for them (backend: Protocols; a computer's is _viewer/local.py)
+                         #   the ways bytes are answered), the service (app: Service, the one route table
+                         #   and its refusals, and the handlers written once), and the functions a backend
+                         #   implements for it (backend: Protocols; a computer's is _viewer/local.py)
   _mcp/                  # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
                          #   that answers a connection's messages with no transport (core),
                          #   the viewer's /mcp route for earlier releases' relays (http),

@@ -32,7 +32,6 @@ import os
 import re
 import secrets
 import stat
-import sys
 import time
 from pathlib import Path
 
@@ -47,8 +46,8 @@ from .content_types import content_type_for_path, content_type_for_static_asset,
 from .encoding import UriError, strict_decode_uri_component
 from .scanner import VIEWER_EXTENSIONS, is_document_file, node_basename, to_posix_path
 
+from . import local
 from .kinds import XBF, file_kind
-from .local import Pieces
 from .pages import PAGE_PREFIX, document_page
 from .projects import Projects, Refused, locate, public
 from cad._state.folder import stamp
@@ -243,28 +242,16 @@ def _working_folder() -> str:
         return os.path.expanduser("~")
 
 
-# What to do, said with an error of each status the routes' funnel answers.
-# The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
-API_ROUTES = ("/api/documents", "/api/derived", "/api/events", "/api/home", "/api/projects", "/api/server",
-              "/api/settings", "/api/local", "/api/look/environment")
-_ROUTES_HINT = f"the viewer's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
-_FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
-                 500: "this is a bug in cad's viewer: report it with the error"}
 PREVIEW_MARK = "~preview-"
 # A preview's own part of its id (``parameters.Previewing``'s token).
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
-# What a document's routes under /api are, said with a 404 among them.
-_DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                  "GET .../export?format=&version=, POST .../preview, and a GSL model's GET .../field and "
-                  "GET .../field/textures/<name>")
-
 
 def _field_hint(status: int, error: str) -> str:
     """What to do about a field the page cannot have (``fields.FieldAnswers``). gsl compiled the model but could not
     write its GPU shader (its own WGSL to GLSL step) is gsl's fault, not the model's: the commands on its mesh still
     work."""
     if status != 400:
-        return _FUNNEL_HINTS.get(status, _ROUTES_HINT)
+        return local.HINTS.get(status, service.ROUTES_HINT)
     if "WGSL to GLSL" in error:
         return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
                 "model. `cad inspect FILE` and `cad snapshot FILE OUT.png` still work; report it to omega-core")
@@ -474,9 +461,12 @@ class CadApp:
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
-        # What pages draw of this computer's documents, and a document written as another format: the API's
-        # handlers of both are answered from it (``local.Pieces``).
-        self.pieces = Pieces(self._shown)
+        # The API (``cad._service.app``), answered over this computer's backend (``local.Backend``): its route
+        # table and its handlers, each asking this router for what a computer's service keeps. Its pieces: what
+        # pages draw of this computer's documents, and a document written as another format (``local.Pieces``).
+        self.backend = local.Backend(self)
+        self.pieces = self.backend.pieces
+        self.service = service.Service(self.backend)
         # Whether the home's pictures of the documents pages show are drawn here (``pictures.Pictures``, made once
         # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
         self.draws_pictures = False
@@ -686,7 +676,7 @@ class CadApp:
         (``serve.Server.touch``)."""
         self.server.touch()
         try:
-            self._dispatch(request, response)
+            self.service.handle(request, response)
         except ConnectionError:
             raise  # the page left mid-request (a Response's own writes never raise it): no crash of ours
         except Exception as error:
@@ -700,26 +690,11 @@ class CadApp:
         if self.analytics is not None:
             self.analytics.crashed(error, "route", bugs_only=bugs_only)
 
-    def _dispatch(self, request, response) -> None:
+    def _page_routes(self, request, response) -> None:
+        """An address outside the API (``local.Pages``): the CAD app's module (``/app``), else the client's build and
+        the page (``_serve_dist``)."""
         method = request.method
         pathname = request.path
-        if self._rejected_by_host_check(request, response):
-            return
-        # Gated before dispatch, not per route, so a route that changes something added later is
-        # covered by construction.
-        refusal = wire.unguarded(request)
-        if refusal is not None:
-            return refusal.send(response)
-        if pathname == "/api" or pathname.startswith("/api/"):
-            try:
-                self._api(request, response)
-            except ApiError as refusal:
-                refusal.send(response)
-            except Exception as error:  # noqa: BLE001
-                self._crashed(error, bugs_only=True)  # a bad request is the caller's; a mistake in our code is a crash
-                status = 400 if isinstance(error, (ValueError, TypeError)) else 404 if isinstance(error, FileNotFoundError) else 500
-                send_json(response, status, {"error": str(error) or type(error).__name__, "hint": _FUNNEL_HINTS[status]})
-            return
         if pathname == "/app":
             if method != "GET":
                 return ApiError.method(method, pathname, ("GET",)).send(response)
@@ -739,57 +714,9 @@ class CadApp:
             self._serve_dist(request, response)
             return
         # A page answers GET alone: anything else at a page's path is no route, never the SPA.
-        send_json(response, 404, {"error": f"no route {method} {pathname}", "hint": _ROUTES_HINT})
+        send_json(response, 404, {"error": f"no route {method} {pathname}", "hint": service.ROUTES_HINT})
 
-    # --- the API: /api -------------------------------------------------------------------------
-
-    def _api(self, request, response) -> None:
-        """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
-        refuses: a document's read, its files, its preview and the event socket (``_document_routes``,
-        ``_events``), the home's read of a place and its changes (``home_read``, ``_change_home``, the projects opened
-        and forgotten), who the viewer service is (``server_read``), the person's settings, this computer's
-        actions (``_local``) and the look's environment image; and the hand-over to an earlier release's open page
-        (``HANDOVER_ROUTE``), the one route outside these."""
-        pathname = request.path
-        if pathname == HANDOVER_ROUTE:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.handover())})
-        if not pathname.startswith("/api/"):
-            raise ApiError(404, f"no route {pathname}", _ROUTES_HINT)
-        parts = pathname[len("/api/"):].split("/")
-        head, rest = parts[0], parts[1:]
-        if head == "documents":
-            return self._document_routes(request, response, rest)
-        if head == "derived" and not rest:
-            return self._methods(request, {"GET": lambda: self._derived_get(request, response)})
-        if head == "events" and not rest:
-            return self._methods(request, {"GET": lambda: self._events(request, response)})
-        if head == "home" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.home_read(request.query.get("place"),
-                                                                                                 request.query.get("q") or "")),
-                                           "POST": lambda: send_json(response, 200, self._change_home(request))})
-        if head == "server" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.server_read())})
-        if head == "projects":
-            # Opened and forgotten here; read by the home's read of each place (``GET /api/home``).
-            if not rest:
-                return self._methods(request, {"POST": lambda: self._open_project(request, response)})
-            if len(rest) == 1:
-                return self._methods(request, {"DELETE": lambda: self._remove_project(response, rest[0])})
-        if head == "settings" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
-                                           "PUT": lambda: send_json(response, 200, self._change_settings(request))})
-        if head == "local":
-            return self._local(request, response, rest)
-        if head == "look" and rest == ["environment"]:
-            return self._methods(request, {"GET": lambda: self._look_environment(response)})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
-
-    def _methods(self, request, routes: dict) -> None:
-        """The route's answer to the request's method, or a 405 naming the methods it takes."""
-        answer = routes.get(request.method)
-        if answer is None:
-            raise ApiError.method(request.method, request.path, tuple(routes))
-        return answer()
+    # --- who the viewer service is ---------------------------------------------------------------
 
     def handover(self) -> dict:
         """``GET /api/v1/server`` (``HANDOVER_ROUTE``): what a page of an earlier release, open while cad updated and
@@ -801,30 +728,20 @@ class CadApp:
         return {"release": _release(), "instance": INSTANCE, "identityToken": self.identity_token}
 
     def server_read(self) -> dict:
-        """``GET /api/server``: who this viewer service is -- the facts its event socket says (``engine_facts``:
-        ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
-        (``platform``: darwin, win32 or linux) -- and what it does here for whoever asks (``capabilities``)."""
-        return {**self.engine_facts(), "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
-                "capabilities": self.capabilities()}
+        """``GET /api/server``: who this viewer service is and what it does here for whoever asks, as the API
+        answers it (``Service.server``) over this computer's backend: the facts its event socket says
+        (``engine_facts``), the system its file manager is (``platform``: darwin, win32 or linux) and its
+        ``capabilities``."""
+        return self.service.server()
 
     def capabilities(self) -> dict:
-        """What this viewer service does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
-        takes a file or a folder at once (``pickAny``, a Mac's), a file manager Reveal opens (``reveal``), the page's
-        link (``link``: ``GET /api/local/link``) and usage counted (``activity``: ``POST /api/local/activity``); and
-        what a computer's service is, against a hosted one (``docs/wire-format.md``): its documents are no signed-in
-        account's (``account`` false), it keeps projects (``projects``) and opens a document's files in this computer's
-        apps (``openIn``: ``/api/local/open-in``)."""
-        return wire.capabilities(pick=self.pick, pickAny=self.pick_any, reveal=self.reveal,
-                                 link=self.issue_link is not None, activity=self.analytics is not None,
-                                 projects=True, openIn=True)
-
-    def _look_environment(self, response) -> None:
-        """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in
-        (``cad._engine.render.look``), at the address the look's record names. A page of the viewer holds its own copy;
-        the parity page, which draws the engine's documents headless, reads it here."""
-        from cad._engine.render.look import LOOK
-
-        response.send_bytes(200, LOOK.environment_path.read_bytes(), "image/vnd.radiance", RAW_FILE_HEADERS)
+        """What this viewer service does for the caller asking, as data (``Service.capabilities``): a chooser for the
+        home's Import (``pick``), one that takes a file or a folder at once (``pickAny``, a Mac's), a file manager
+        Reveal opens (``reveal``), the page's link (``link``: ``GET /api/local/link``) and usage counted (``activity``:
+        ``POST /api/local/activity``); and what a computer's service is, against a hosted one
+        (``docs/wire-format.md``): its documents are no signed-in account's (``account`` false), it keeps projects
+        (``projects``) and opens a document's files in this computer's apps (``openIn``: ``/api/local/open-in``)."""
+        return self.service.capabilities()
 
     def settings(self, share=None) -> dict:
         """``GET /api/settings``: the person's settings every CAD view reads -- the language they
@@ -863,55 +780,6 @@ class CadApp:
             return None
         return {"on": auto_update.switches()["on"]}
 
-    def _change_settings(self, request) -> dict:
-        """``PUT /api/settings`` with part of the settings -- ``{"background": {"mode"}}``,
-        ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,
-        ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"theme": {"mode"}}``, ``{"telemetry": {"share"}}``,
-        ``{"auto_update": {"on"}}``, ``{"share": {"on"}}``, ``{"whats_new": {"seen"}}``,
-        ``{"notices": {"dismissed"}}`` or several -- answered with the settings as they now are. It takes what ``GET``
-        answers: the telemetry's read-only ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along
-        and are ignored, a null telemetry (a viewer service that keeps none), theme or theme mode (none chosen) or ``auto_update``
-        (a cad that does not update itself) changes nothing, and What's new's ``seen`` and the
-        notices' ``dismissed`` are added to what is kept, never taken from it, so a page that puts back what it read, one
-        value changed, changes that value."""
-        from cad._state import background, community, grid, language, navigation, theme
-        from cad._update import notices
-        from cad._share import sharing
-        from cad._viewer import whats_new
-
-        # Every part checked before any is written: a change refused changes nothing.
-        change = wire.settings_change(wire.body(request, wire.SETTINGS_BODY_LIMIT))
-        payload, switches, share = change.sections, change.switches, change.telemetry
-        if "auto_update" in switches and self._auto_update() is None:
-            raise wire.absent_setting("auto_update")
-        if share is not None and self.analytics is None:
-            raise wire.absent_setting("telemetry")
-        if change.mode is not None:
-            theme.change({"mode": change.mode})
-        if "auto_update" in switches:
-            from cad._update import auto as auto_update
-
-            auto_update.change(switches["auto_update"])
-        if "share" in switches:
-            sharing.change({"set": "on" if switches["share"] else "off"})
-        if "background" in payload:
-            background.change(payload["background"])
-        if "community" in payload:
-            community.change(payload["community"])
-        if "language" in payload:
-            language.change(payload["language"])
-        if "navigation" in payload:
-            navigation.change(payload["navigation"])
-        if "grid" in payload:
-            grid.change(payload["grid"])
-        if "whats_new" in payload:
-            whats_new.change(payload["whats_new"])
-        if "notices" in payload:
-            notices.dismiss(payload["notices"])
-        answer = self.settings(share)
-        self.watcher.refresh()  # every page's socket says the settings as they are now
-        return answer
-
     # --- documents ------------------------------------------------------------
 
     def _named(self, ident) -> str | None:
@@ -922,31 +790,6 @@ class CadApp:
         return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or LIVE.named(ident)
 
     # --- a document: /api/documents ----------------------------------------------------
-
-    def _document_routes(self, request, response, rest) -> None:
-        """``/api/documents``: a document's read (``read_document``), one of its files' bytes (``file``), its
-        picture, an export of it and a preview of it at other values of its parameters. A preview
-        (``<id>~preview-<token>``) is a document of its own id, read, sent and exported by the same routes."""
-        if not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200,
-                                                                    self.read_document(path=request.query.get("path")))})
-        ident, tail = rest[0], rest[1:]
-        if not tail:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.read_document(ident))})
-        if tail == ["file"]:
-            return self._methods(request, {"GET": lambda: self._document_file(request, response, ident)})
-        if tail == ["export"]:
-            return self._methods(request, {"GET": lambda: self._export(request, response, ident)})
-        if PREVIEW_MARK not in ident:
-            if tail == ["thumbnail"]:
-                return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
-            if tail == ["preview"]:
-                return self._methods(request, {"POST": lambda: self._preview_document(request, response, ident)})
-            if tail == ["field"]:
-                return self._methods(request, {"GET": lambda: self._field(request, response, ident)})
-            if len(tail) == 3 and tail[:2] == ["field", "textures"]:
-                return self._methods(request, {"GET": lambda: self._field_texture(request, response, ident, tail[2])})
-        raise ApiError(404, f"no route {request.path}", _DOCUMENT_HINT)
 
     def _document_path(self, ident) -> tuple[str, str]:
         """The file and kind of document ``ident`` while its file is there; 404 for an id that names nothing, with the
@@ -1144,32 +987,6 @@ class CadApp:
         except OSError:
             version = None
         return Held(ident, kind, node_basename(path), version, handle=path)
-
-    def _export(self, request, response, ident) -> None:
-        """``GET /api/documents/<id>/export?format=<format>&version=<version>``, with the ``x-cad-viewer`` header: the
-        API's handler of it (``service.export``), over this computer's pieces: the document's file written as
-        ``format`` (its type's ``exports``: of an ``.xbf`` or a STEP ``step``, ``stl``, ``threemf``, ``glb`` and
-        ``xbf``; of a mesh file the other two mesh kinds), of the ``version`` of its file the page holds
-        (``x-cad-version`` says it), sent as any file is (a range at a time where the page asks so). Made by the
-        document's reader and kept (``exporting``; a preview's, of the file it is written to, kept beside it and
-        gone with it); the viewer's own process reads no document. A file this computer may not read is its 403
-        (``code`` ``unreadable``)."""
-        try:
-            service.export(self.pieces, request, response, ident, find=self._held)
-        except PermissionError as error:
-            path, _kind = self._document_path(ident)
-            refused = _unreadable(path, error)
-            if refused is None:
-                raise
-            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
-
-    # --- what a page draws of a kernel document: /api/derived -------------------------------
-
-    def _derived_get(self, request, response) -> None:
-        """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: the API's handler of it
-        (``service.read_pieces``), over this computer's pieces: the store its reader keeps (``derived.Store``), what
-        that lacks of a document the read names made by the document's reader (``making``)."""
-        service.read_pieces(self.pieces, request, response, find=self._held)
 
     def _shown(self, ident, path, kind, version=None, structure=None) -> None:
         """A page shows document ``ident`` (its file at ``path``, of ``kind``) at ``version`` (its file's now, by
@@ -1499,27 +1316,6 @@ class CadApp:
         send_json(response, 200, {"projects": listed_projects(self.library, self.projects)})
 
     # --- local: this computer's -------------------------------------------------
-
-    def _local(self, request, response, rest) -> None:
-        """``/api/local``: what a local viewer service does on this computer -- Reveal, Open in, the clipboard, Import's
-        chooser, the page's link, the page's activity, cad's update (the update button)."""
-        if rest == ["reveal"]:
-            return self._methods(request, {"POST": lambda: self._reveal(request, response)})
-        if rest == ["open-in"]:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.open_in(request.query.get("id")))})
-        if rest == ["open"]:
-            return self._methods(request, {"POST": lambda: self._open_with(request, response)})
-        if rest == ["clipboard"]:
-            return self._methods(request, {"POST": lambda: self._clipboard(request, response)})
-        if rest == ["pick"]:
-            return self._methods(request, {"POST": lambda: self._handle_pick(request, response)})
-        if rest == ["link"] and self.issue_link is not None:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.issue_link())})
-        if rest == ["activity"] and self.analytics is not None:
-            return self._methods(request, {"POST": lambda: self._activity(request, response)})
-        if rest == ["update"]:
-            return self._methods(request, {"POST": lambda: send_json(response, *self._update(request))})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _reveal(self, request, response) -> None:
         import subprocess

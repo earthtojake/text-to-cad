@@ -56,6 +56,8 @@ _SETTINGS_SHAPE = ("a settings change is {\"background\"?: {\"mode\"}, \"communi
                    "\"notices\"?: {\"dismissed\"}}")
 # A section a service answers null because it has none of it, and what a change of it is refused with (409).
 _ABSENT_SETTINGS = {"auto_update": ("this cad does not update itself", "it is updated the way it was installed"),
+                    "share": ("this service shares each document by its own switch",
+                              "share a document with POST /api/documents/<id>/share {\"shared\": true}"),
                     "telemetry": ("this viewer keeps no usage stats",
                                   "change it in Settings on CAD's page in your browser")}
 # The status a refused preview of a model's parameters is answered with, by its ``code``
@@ -253,6 +255,7 @@ def settings_change(payload: Any) -> SettingsChange:
 
 def absent_setting(name: str) -> ApiError:
     """The refusal of a change to a section this service has none of (409): ``auto_update`` where cad does not
-    update itself, ``telemetry`` where no usage stats are kept."""
+    update itself, ``share`` where no switch says whether documents are shared to a remote at all, ``telemetry``
+    where no usage stats are kept."""
     error, hint = _ABSENT_SETTINGS[name]
     return ApiError(409, error, hint)

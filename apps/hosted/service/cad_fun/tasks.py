@@ -188,7 +188,6 @@ SETTLE_SECONDS = 120
 #: What a task's file is sent as where it is no document's (a document's file by ``content_type_for_path``).
 _TYPES = {"png": "image/png", "json": "application/json", "txt": "text/plain; charset=utf-8"}
 _MODEL = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_HINT = "a task's routes are POST /api/tasks, GET /api/tasks/<id> and DELETE /api/tasks/<id>"
 
 
 def temporary_key(account: str, task: str, name: str) -> str:
@@ -984,18 +983,9 @@ def _body(request: Any) -> dict[str, Any] | None:
     return body if isinstance(body, dict) else None
 
 
-def answer(app: Any, request: Any, response: Any, rest: list[str]) -> None:
-    """``/api/tasks`` and ``/api/tasks/<id>`` (the module): the route table's one line for them."""
+def start(app: Any, request: Any, response: Any) -> None:
+    """``POST /api/tasks`` (the module)."""
     tasks = of(app)
-    if not rest:
-        return app._methods(request, {"POST": lambda: _post(app, tasks, request, response)})
-    if len(rest) == 1:
-        return app._methods(request, {"GET": lambda: _get(app, tasks, request, response, rest[0]),
-                                      "DELETE": lambda: _delete(app, tasks, request, response, rest[0])})
-    raise ApiError(404, f"no route {request.path}", _HINT)
-
-
-def _post(app: Any, tasks: Tasks, request: Any, response: Any) -> None:
     body = _body(request)
     kind = body.get("kind") if body is not None else None
     writes = kind == BUILD or (body is not None and body.get("dst") is not None)
@@ -1034,7 +1024,9 @@ def _owned(tasks: Tasks, account: str, ident: str) -> dict[str, Any]:
     return found
 
 
-def _get(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> None:
+def read(app: Any, request: Any, response: Any, ident: str) -> None:
+    """``GET /api/tasks/<id>`` (the module)."""
+    tasks = of(app)
     asker = app._asker(request, "cad:read")
     seconds = _wait(request)
     task = _owned(tasks, asker.account, ident)
@@ -1043,7 +1035,9 @@ def _get(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> Non
     send_json(response, 200, tasks.shown(task, origin_of(request)))
 
 
-def _delete(app: Any, tasks: Tasks, request: Any, response: Any, ident: str) -> None:
+def cancel(app: Any, request: Any, response: Any, ident: str) -> None:
+    """``DELETE /api/tasks/<id>`` (the module)."""
+    tasks = of(app)
     asker = app._asker(request, "cad:read")
     task = _owned(tasks, asker.account, ident)
     if task["scope"] != "cad:read":

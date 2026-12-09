@@ -4,7 +4,7 @@ a computer's viewer answers them (``cad/_viewer/http_app.py``, ``docs/design/wir
 draws**), from pieces the ``read`` function makes and the bucket keeps.
 
 **The same code as a computer's.** The first two routes are the API's own handlers (``cad._service.app``'s
-``read_pieces`` and ``export``, which a computer's viewer answers by too), over this service's pieces (``Pieces``,
+``read_pieces`` and ``export``, which a computer's viewer is answered by too), over this service's pieces (``Pieces``,
 which implements ``cad._service.backend``'s Protocol as a computer's does). An answer's bytes are
 ``cad._viewer.derived.answered``'s, and whether a piece the
 store lacks is being made, is none or cannot be made is ``cad._viewer.making.Asked``'s: the two are given this
@@ -117,7 +117,7 @@ from typing import Any
 
 from cad import __version__
 from cad.hosted import (FACTS_VERSION, RAW_FILE_HEADERS, ApiError, Held, Stale, derived, document_types, exporting,
-                        file_kind, making, meshed_by, pictures, service, structured_by, wire)
+                        file_kind, making, meshed_by, pictures, structured_by, wire)
 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
@@ -934,23 +934,3 @@ class Pieces:
             "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format],
             "ResponseContentDisposition": exporting.disposition(saved)}, ExpiresIn=LINK_SECONDS)
         return wire.Link(link, own["version"])
-
-
-def _held(app: Any, request: Any, ident: str) -> Held:
-    """Document ``ident`` as whoever asks may read it (``app._readable``: its refusals), its record its handle."""
-    record, owner = app._readable(request, ident)
-    own = record["files"][0]
-    return Held(ident, file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
-
-
-def read(app: Any, request: Any, response: Any) -> None:
-    """``GET /api/derived?kind=<kind>&id=<name>&id=...&doc=<id>&version=<version>``: the API's handler of it
-    (``service.read_pieces``), over the pieces this service keeps of the document (the module)."""
-    service.read_pieces(Pieces(app), request, response, find=lambda ident: _held(app, request, ident),
-                        admit=lambda: app._asker(request))
-
-
-def export(app: Any, request: Any, response: Any, ident: str) -> None:
-    """``GET /api/documents/<id>/export?format=<format>&version=<version>``: the API's handler of it
-    (``service.export``), over this service's pieces (``Pieces.export``)."""
-    service.export(Pieces(app), request, response, ident, find=lambda ident: _held(app, request, ident))

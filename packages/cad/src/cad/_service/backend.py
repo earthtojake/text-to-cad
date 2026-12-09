@@ -6,10 +6,19 @@ runs, the hosted service's an account's documents in its store and the CAD funct
 is a Protocol here -- the functions a handler calls, with what each takes and answers -- and a backend is whatever
 implements them; no handler asks which backend it is over.
 
-So far: the pieces a page draws a document from, and a document written as another format (``Pieces``, with the
-store and the maker one read of them is answered by, ``PieceStore`` and ``PieceMaker``); a document as a backend
-holds it (``Held``) and the bytes a backend answers (``Bytes``: ``wire.Stream``, ``wire.Blob`` and ``wire.Link``, or a
-backend's own).
+A backend (``Backend``) is its core parts, which every one has -- who asks (``Who``), who the service is
+(``Server``), its documents (``Documents``, each found as a ``Held``), the pieces a page draws one from and a
+document written as another format (``Pieces``, with the store and the maker one read of them is answered by,
+``PieceStore`` and ``PieceMaker``), the home, the settings (``Settings``), the events and the pages -- and its
+features, each a member that is None where a backend has none of it: a computer's own actions (``Computer``), its
+apps (``OpenIn``), projects (``Projects``), a model's field (``Fields``), cad's update (``Update``), usage counted
+(``Usage``), an account's documents (``Account``) and CAD work as tasks (``Tasks``). A route of a feature a backend
+lacks is refused in one place (``app.absent``). The bytes a backend answers are a ``Bytes``: ``wire.Stream``,
+``wire.Blob`` and ``wire.Link``, or a backend's own.
+
+Where a route's handler is written once, the Protocol says the functions it calls. Where a family is one
+backend's alone so far, or its handler is not shared yet, its part answers its own routes: each such function takes
+the request and the response (and the id its address names) and writes the one answer, as a handler does.
 
 The standard library alone: a backend imports this, and it imports nothing of one.
 """
@@ -20,7 +29,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable, Protocol
 
-__all__ = ["Bytes", "Held", "PieceMaker", "PieceStore", "Pieces", "Stale"]
+__all__ = ["Account", "Backend", "Bytes", "Computer", "Documents", "Events", "Fields", "Held", "Home", "OpenIn", "Pages",
+           "PieceMaker", "PieceStore", "Pieces", "Projects", "Server", "Settings", "Stale", "Tasks", "Update", "Usage",
+           "Who"]
 
 
 @dataclass(frozen=True)
@@ -109,3 +120,217 @@ class Pieces(Protocol):
         ``exporting.Moved`` where the file is in another version now, ``exporting.Refused`` where it cannot be
         written so, and an ``ApiError`` for what this backend refuses of its own (one not written yet: ask
         again)."""
+
+
+# --- the core: what every backend has ---------------------------------------------------------------------------
+
+
+class Who(Protocol):
+    """Who asks, and whether they may."""
+
+    def guard(self, request, response) -> bool:
+        """What a backend answers before any route of the API, or refuses the request with: True where it wrote
+        the answer (a computer's check of the ``Host`` it is asked as; a deployment's sign-in and report
+        addresses)."""
+
+    def admit(self, request, scope: str | None = None) -> Any:
+        """Who asks, where they may: the asker, the backend's own, which a handler hands back to it and never
+        reads. An ``ApiError`` where no one the backend knows asks (401), where they may not (403: ``scope`` is
+        what the request needs where its route says so, else what its method does) or ask too often (429). A
+        computer's one person always may."""
+
+
+class Server(Protocol):
+    """Who the service is."""
+
+    #: The system of the computer the service is on (``darwin``, ``win32`` or ``linux``); None where it is no
+    #: computer of the asker's.
+    platform: str | None
+
+    def facts(self) -> dict:
+        """``{"instance", "identityToken", "release", "update", "notices"}``: what ``GET /api/server`` and the
+        ``engine`` event say of the service."""
+
+    def handover(self) -> dict | None:
+        """What a page of an earlier release, left open while the service became this one, reads to reload
+        (``GET /api/v1/server``); None where no such page reads this service."""
+
+    def failed(self, error: Exception) -> Any:
+        """A request failed with ``error``, which no route answered: what the backend does of it (counts it, logs
+        it), and the ``wire.ApiError`` a mistake of the service's own is answered with, in as many of the
+        error's words as whoever asks may read."""
+
+
+class Documents(Protocol):
+    """The documents a backend holds."""
+
+    def find(self, request, ident: str) -> Held:
+        """Document ``ident`` as whoever sent ``request`` may read it; an ``ApiError`` where no one the backend
+        knows asks (401) or they may not, and the backend's 404 for one that is none or not theirs to read."""
+
+    def read(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>``."""
+
+    def file(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>/file?name=<name>``."""
+
+    def thumbnail(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>/thumbnail``."""
+
+    def preview(self, request, response, ident: str) -> None:
+        """``POST /api/documents/<id>/preview``."""
+
+
+class Home(Protocol):
+    """The home: the documents a backend lists, a place at a time."""
+
+    def read(self, request, response) -> None:
+        """``GET /api/home?place=<place>[&q=<words>]``."""
+
+    def change(self, request, response) -> None:
+        """``POST /api/home``."""
+
+
+class Settings(Protocol):
+    """The settings of whoever asks."""
+
+    def read(self, asker: Any) -> dict:
+        """The settings as ``GET /api/settings`` answers them: every section, null for one this backend has none
+        of."""
+
+    def change(self, asker: Any, change: Any) -> dict:
+        """The settings after ``change`` (a ``wire.SettingsChange``, checked, and of sections this backend has)
+        is kept."""
+
+
+class Events(Protocol):
+    """What changes, said to the pages that watch it."""
+
+    def answer(self, request, response) -> None:
+        """``GET /api/events``."""
+
+
+class Pages(Protocol):
+    """The addresses outside the API: the viewer's page, and whatever else a backend serves."""
+
+    def answer(self, request, response) -> None:
+        """Answer a request whose address is none of the API's."""
+
+
+# --- features: None where a backend has none of it --------------------------------------------------------------
+
+
+class Computer(Protocol):
+    """A computer's own: files by their paths, a file manager, a clipboard, a chooser, the page's link."""
+
+    def offers(self) -> dict[str, bool]:
+        """Which of these this computer has: ``pick``, ``pickAny``, ``reveal``, ``link``."""
+
+    def by_path(self, request, response) -> None:
+        """``GET /api/documents?path=<path>``."""
+
+    def reveal(self, request, response) -> None:
+        """``POST /api/local/reveal``."""
+
+    def pick(self, request, response) -> None:
+        """``POST /api/local/pick``."""
+
+    def clipboard(self, request, response) -> None:
+        """``POST /api/local/clipboard``."""
+
+    def link(self, request, response) -> None:
+        """``GET /api/local/link``."""
+
+
+class OpenIn(Protocol):
+    """A document's files opened in the apps a computer has."""
+
+    def apps(self, request, response) -> None:
+        """``GET /api/local/open-in?id=<id>``."""
+
+    def open(self, request, response) -> None:
+        """``POST /api/local/open``."""
+
+
+class Projects(Protocol):
+    """Folders opened as projects."""
+
+    def add(self, request, response) -> None:
+        """``POST /api/projects``."""
+
+    def remove(self, request, response, ident: str) -> None:
+        """``DELETE /api/projects/<id>``."""
+
+
+class Fields(Protocol):
+    """A model's field, compiled by the backend for a page to march."""
+
+    def read(self, request, response, ident: str) -> None:
+        """``GET /api/documents/<id>/field``."""
+
+    def texture(self, request, response, ident: str, name: str) -> None:
+        """``GET /api/documents/<id>/field/textures/<name>``."""
+
+
+class Update(Protocol):
+    """cad's update of itself."""
+
+    def run(self, request, response) -> None:
+        """``POST /api/local/update``."""
+
+
+class Usage(Protocol):
+    """Usage counted."""
+
+    def activity(self, request, response) -> None:
+        """``POST /api/local/activity``."""
+
+
+class Account(Protocol):
+    """Documents an account keeps: sent, committed, shared."""
+
+    def uploads(self, request, response) -> None:
+        """``POST /api/uploads``."""
+
+    def commit(self, request, response) -> None:
+        """``POST /api/documents``."""
+
+    def delete(self, request, response, ident: str) -> None:
+        """``DELETE /api/documents/<id>``."""
+
+    def share(self, request, response, ident: str) -> None:
+        """``POST /api/documents/<id>/share``."""
+
+
+class Tasks(Protocol):
+    """CAD work as tasks."""
+
+    def start(self, request, response) -> None:
+        """``POST /api/tasks``."""
+
+    def read(self, request, response, ident: str) -> None:
+        """``GET /api/tasks/<id>``."""
+
+    def cancel(self, request, response, ident: str) -> None:
+        """``DELETE /api/tasks/<id>``."""
+
+
+class Backend(Protocol):
+    """What a service of the API is answered from (the module)."""
+
+    who: Who
+    server: Server
+    documents: Documents
+    pieces: Pieces
+    home: Home
+    settings: Settings
+    events: Events
+    pages: Pages
+    computer: Computer | None
+    open_in: OpenIn | None
+    projects: Projects | None
+    fields: Fields | None
+    update: Update | None
+    usage: Usage | None
+    account: Account | None
+    tasks: Tasks | None

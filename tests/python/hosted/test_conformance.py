@@ -33,6 +33,7 @@ from unittest import mock
 from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 
 from cad._service import backend, wire
+from cad._service.app import FEATURES
 from cad._viewer import derived, local, making
 from cad_fun import pieces
 from cad_fun.app import OWNER_ONLY, VISITOR
@@ -131,12 +132,46 @@ class SameTest(Both):
                           (403, {"error": f"missing x-cad-viewer header (cross-site {method} blocked)",
                                  "hint": "send 'x-cad-viewer: 1'"}))
 
-    def test_no_route_is_a_404_of_the_one_shape(self) -> None:
-        def ask(service):
-            status, body = said(service.call("GET", "/api/nothing"))
-            return status, set(body), body["error"]
+    def test_no_route_is_the_one_404_that_names_the_apis_routes(self) -> None:
+        hint = ("the API's routes are under /api/derived, /api/documents, /api/events, /api/home, /api/local, "
+                "/api/look/environment, /api/projects, /api/server, /api/settings, /api/tasks and /api/uploads")
+        for path in ("/api/nothing", "/api", "/api/", "/api/local/nothing", "/api/tasks/a/b", "/api/server/more"):
+            with self.subTest(path=path):
+                self.same(lambda service: said(service.call("GET", path)),
+                          (404, {"error": f"no route {path}", "hint": hint}))
+        self.assertEqual(set(FEATURES), set(_FEATURE_ROUTES))
+        self.same(lambda service: said(service.call("GET", f"/api/documents/{self.step[service.name].id}/nothing")),
+                  (404, {"error": "no route /api/documents/<id>/nothing",
+                         "hint": "a document's routes are GET and DELETE /api/documents/<id>, GET .../file, GET "
+                                 ".../thumbnail, GET .../export, POST .../preview, POST .../share, GET .../field, GET "
+                                 ".../field/textures/<name>; GET /api/server says what this service does"}))
 
-        self.same(ask, (404, {"error", "hint"}, "no route /api/nothing"))
+    def test_a_route_of_a_feature_the_service_lacks_is_the_one_refusal(self) -> None:
+        for service, lacked in ((self.local, ("account", "tasks")), (self.hosted, ("computer", "projects"))):
+            for feature in lacked:
+                method, path = _FEATURE_ROUTES[feature]
+                with self.subTest(service=service.name, feature=feature):
+                    status, body = said(service.call(method, path, body=b"{}"))
+                    self.assertEqual((status, body["error"], body["code"]),
+                                     (501, f"{path} is not offered by this service", "absent"))
+                    self.assertEqual(body["hint"], f"it is of {FEATURES[feature]}, which this service has none of: "
+                                                   "GET /api/server's capabilities say what it does")
+        # A method no route of the address takes is a 405 of the routes the service has, and the one refusal where
+        # it has none of them.
+        self.assertEqual(said(self.local.call("GET", "/api/projects"))[0], 405)
+        self.assertEqual(said(self.hosted.call("GET", "/api/projects"))[1]["code"], "absent")
+
+    def test_a_document_is_read_by_its_id_and_the_looks_environment_by_anyone(self) -> None:
+        self.same(lambda service: said(service.call("GET", "/api/documents")),
+                  (400, {"error": "a document is read by its id (GET /api/documents/<id>), or a computer's file by "
+                                  "?path= its absolute path",
+                         "hint": "fix the request as the error says"}))
+
+        def environment(service):
+            answered = service.call("GET", "/api/look/environment")
+            return answered.status, answered.headers["content-type"], len(answered.body) > 1000
+
+        self.same(environment, (200, "image/vnd.radiance", True))
 
     def test_a_request_that_is_wrong_is_a_400_in_the_same_words(self) -> None:
         ident = lambda service: self.step[service.name].id  # noqa: E731
@@ -485,11 +520,11 @@ def _failure(case, service) -> tuple[int, Any]:
         return said(service.call("GET", "/api/settings"))
 
 
-_LOCAL_ROUTES = ("the viewer's routes are /api/documents, /api/derived, /api/events, /api/home, /api/projects, "
-                 "/api/server, /api/settings, /api/local and /api/look/environment")
-_HOSTED_ROUTES = ("the hosted service's routes are /api/derived, /api/documents, /api/events, /api/home, /api/server, "
-                  "/api/settings and /api/uploads")
-_NOT_OFFERED = "GET /api/server's capabilities say what this service offers"
+#: A route of each feature a backend may have (``service.FEATURES``).
+_FEATURE_ROUTES = {"computer": ("POST", "/api/local/reveal"), "open_in": ("GET", "/api/local/open-in"),
+                   "projects": ("POST", "/api/projects"), "fields": ("GET", f"/api/documents/{NO_DOCUMENT}/field"),
+                   "update": ("POST", "/api/local/update"), "usage": ("POST", "/api/local/activity"),
+                   "account": ("POST", "/api/uploads"), "tasks": ("POST", "/api/tasks")}
 
 DIFFERENCES: tuple[Difference, ...] = (
     # --- who the service is, and what it does here ---
@@ -504,24 +539,6 @@ DIFFERENCES: tuple[Difference, ...] = (
                hosted={"account": True, "projects": False, "openIn": False},
                why="what each deployment has: its feature interfaces (an account's documents; projects, Open in)"),
     # --- the route table ---
-    Difference("no route: the hint names the service's own families",
-               lambda case, service: _hint(service.call("GET", "/api/nothing")),
-               local=(404, _LOCAL_ROUTES), hosted=(404, _HOSTED_ROUTES),
-               why="two route tables, each listing its own"),
-    Difference("no route: /api itself",
-               lambda case, service: _error(service.call("GET", "/api")),
-               local=(404, "no route /api"), hosted=(404, "no route GET /api"),
-               why="two route tables: hosted takes /api for a page's path"),
-    Difference("no route: under a document",
-               lambda case, service: _hint(service.call("GET", f"/api/documents/{_step(case, service).id}/nothing")),
-               local=(404, "a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, "
-                           "GET .../export?format=&version=, POST .../preview, and a GSL model's GET .../field and "
-                           "GET .../field/textures/<name>"),
-               hosted=(404, "a document's routes are GET and DELETE /api/documents/<id>, GET .../file?name=, POST "
-                            ".../share, GET .../thumbnail, GET .../export?format=&version=, POST .../preview; POST "
-                            "/api/documents commits one"),
-               why="two route tables: an account's documents are committed, shared and deleted; a GSL model's field "
-                   "is a computer's alone"),
     Difference("a failure of the service's own",
                _failure,
                local=(500, {"error": "boom at /a/secret/place",
@@ -533,19 +550,14 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: service.call("GET", "/api/v1/server").status,
                local=200, hosted=404,
                why="a computer's alone today: three facts both services have"),
-    Difference("a family the service lacks: projects",
-               lambda case, service: service.call("GET", "/api/projects").status,
-               local=405, hosted=501,
-               why="projects are a computer's (its POST and DELETE); hosted says the family is absent"),
-    Difference("a family the service lacks: this computer's actions",
-               lambda case, service: _error(service.call("POST", "/api/local/reveal", body=b"{}")),
-               local=(400, "Reveal requires a path"),
-               hosted=(501, "/api/local is not offered by the hosted service"),
-               why="a computer's actions; hosted says the family is absent"),
-    Difference("a family the service lacks: the look's environment",
-               lambda case, service: service.call("GET", "/api/look/environment").status,
-               local=200, hosted=501,
-               why="a file of the package, which a deployment could serve too"),
+    Difference("the features a backend has none of",
+               lambda case, service: sorted(feature for feature, (method, path) in _FEATURE_ROUTES.items()
+                                            if said(service.call(method, path, body=b"{}" if method == "POST" else None)
+                                                    )[1].get("code") == "absent"),
+               local=["account", "tasks", "usage"],
+               hosted=["computer", "fields", "open_in", "projects", "update", "usage"],
+               why="what each backend is: a computer's own actions, apps, projects, fields and update; an account's "
+                   "documents and tasks. A route of one a backend lacks is the one refusal (``service.absent``)"),
     # --- the home ---
     Difference("home: what a row holds beside the common keys",
                lambda case, service: sorted(set(_row(case, service)) - ROW_KEYS),
@@ -574,13 +586,12 @@ DIFFERENCES: tuple[Difference, ...] = (
                why="where a document that is not here may be: a file moved; another account's"),
     # --- the settings ---
     Difference("settings: the share switch",
-               lambda case, service: service.call("GET", "/api/settings").json()["share"],
-               local={"on": True}, hosted=None,
-               why="a computer's switch is whether it pushes at all; hosted shares each document by its own"),
-    Difference("settings: a change of the share switch",
-               lambda case, service: service.call("PUT", "/api/settings", body=b'{"share": {"on": true}}').status,
-               local=200, hosted=409,
-               why="the same switch: a section a deployment has not is refused"),
+               lambda case, service: (service.call("GET", "/api/settings").json()["share"],
+                                      said(service.call("PUT", "/api/settings", body=b'{"share": {"on": true}}'))[0]),
+               local=({"on": True}, 200), hosted=(None, 409),
+               why="a setting only a backend that shares to a remote has: whether it shares at all. The hosted "
+                   "backend has no such section: it reads null, and a change is refused as of any section a "
+                   "backend has none of (``wire.absent_setting``)"),
     # --- a document ---
     Difference("document: what a read holds beside the common keys",
                lambda case, service: sorted(set(_step(case, service).read) - READ_KEYS),
@@ -595,11 +606,6 @@ DIFFERENCES: tuple[Difference, ...] = (
                local=(404, "open the file from where it is now, or run the model's script again"),
                hosted=(404, "check its link, or sign in as the account that holds it"),
                why="where a document that is not here may be: a file moved; another account's"),
-    Difference("document: read by a path",
-               lambda case, service: _error(service.call("GET", "/api/documents")),
-               local=(400, "a document is read by its id, or ?path= its file's absolute path"),
-               hosted=(400, "the hosted service reads a document by its id, GET /api/documents/<id>: it has no paths"),
-               why="a computer's files have paths"),
     Difference("document: how a file's bytes are answered",
                lambda case, service: service.call("GET", f"/api/documents/{_step(case, service).id}/file",
                                                   query={"name": "bracket.step"}).status,
@@ -850,7 +856,7 @@ class IdentityTest(unittest.TestCase):
                 self.assertEqual(self.ask(route, document, "other").status, 404)
 
 
-def lacking(implementation: type, protocol: type) -> list[str]:
+def lacking(implementation: Any, protocol: type) -> list[str]:
     """The functions and values ``protocol`` names that ``implementation`` has not."""
     named = {name for name in (*vars(protocol), *vars(protocol).get("__annotations__", {})) if not name.startswith("_")}
     return sorted(name for name in named if not hasattr(implementation, name))
@@ -867,6 +873,36 @@ class BackendsTest(unittest.TestCase):
             for implementation in implementations:
                 with self.subTest(protocol=protocol.__name__, implementation=implementation.__qualname__):
                     self.assertEqual(lacking(implementation, protocol), [])
+
+    def test_each_backend_has_every_part_and_each_part_every_function_its_routes_call(self) -> None:
+        parts = {"who": backend.Who, "server": backend.Server, "documents": backend.Documents,
+                 "pieces": backend.Pieces, "home": backend.Home, "settings": backend.Settings,
+                 "events": backend.Events, "pages": backend.Pages, "computer": backend.Computer,
+                 "open_in": backend.OpenIn, "projects": backend.Projects, "fields": backend.Fields,
+                 "update": backend.Update, "usage": backend.Usage, "account": backend.Account,
+                 "tasks": backend.Tasks}
+        self.assertEqual(set(parts), set(backend.Backend.__annotations__))
+        self.assertEqual({name for name in parts if name not in FEATURES},
+                         {"who", "server", "documents", "pieces", "home", "settings", "events", "pages"})
+        has = {}
+        for service in (Local(self), Hosted(self)):
+            held = service.app.backend if service.name == "local" else service.service.app.backend
+            self.assertEqual(lacking(held, backend.Backend), [], service.name)
+            for name, protocol in parts.items():
+                part = getattr(held, name)
+                if name not in FEATURES:
+                    self.assertIsNotNone(part, f"{service.name}: every backend has {name}")
+                if part is not None:
+                    with self.subTest(service=service.name, part=name):
+                        self.assertEqual(lacking(part, protocol), [])
+            has[service.name] = sorted(name for name in FEATURES if getattr(held, name) is not None)
+        self.assertEqual(has, {"local": ["computer", "fields", "open_in", "projects", "update"],
+                               "hosted": ["account", "tasks"]})
+        # Every route is of a part a backend may have, and names a function of it.
+        from cad._service.app import ROUTES
+
+        for route in ROUTES:
+            self.assertIn(route.feature, (None, *FEATURES), route)
 
 
 if __name__ == "__main__":

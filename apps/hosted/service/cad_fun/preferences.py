@@ -8,8 +8,9 @@ settings file keeps them (``cad/_state/settings.py``), and read and checked by t
 releases whose What's new was seen (``whats_new``) and the notices dismissed (``notices``) added to what is kept,
 never taken from it. What only a computer does answers as the local service answers where it cannot: ``telemetry``
 null (no usage stats are kept) and ``auto_update`` null (a deployment is what changes the service), a change of
-either refused as there (409). ``share`` is null too: the local switch is whether a computer pushes at all, and here
-each document is shared by its own (``POST /api/documents/<id>/share``), so a change of it is refused the same way.
+either refused as there (409). ``share`` is null too: the switch is a setting only a service that shares to a remote
+has, and here each document is shared by its own (``POST /api/documents/<id>/share``), so a change of it is refused the
+same way (the API refuses a change of every section a service reads null: ``wire.absent_setting``).
 
 What's new: an account with no section yet is a new person's, who has seen everything up to the release the service
 answers as; the first read keeps that, so the next release's notes show.
@@ -82,18 +83,10 @@ class Preferences:
                                 else {**now, "whats_new": {"seen": [release]}})
         return answer(kept, release)
 
-    def change(self, account: str, request: Any) -> dict[str, Any]:
-        """``PUT /api/settings`` with part of the settings: checked whole before anything is kept, by the check the
-        local service makes (``wire.settings_change``), then kept; the settings as they are now."""
-        change = wire.settings_change(wire.body(request, wire.SETTINGS_BODY_LIMIT))
+    def change(self, account: str, change: wire.SettingsChange) -> dict[str, Any]:
+        """``PUT /api/settings`` with part of the settings, checked whole by the API before anything is kept
+        (``wire.settings_change``): kept; the settings as they are now."""
         payload = change.sections
-        if "auto_update" in change.switches:
-            raise wire.absent_setting("auto_update")
-        if "share" in change.switches:
-            raise ApiError(409, "this service shares each document by its own switch",
-                           "share a document with POST /api/documents/<id>/share {\"shared\": true}")
-        if change.telemetry is not None:
-            raise wire.absent_setting("telemetry")
 
         def changed(kept: dict[str, Any]) -> dict[str, Any]:
             if change.mode is not None:

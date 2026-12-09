@@ -35,7 +35,6 @@ whose base64 is 5.6 MB: under the 6 MB a function answers): one longer is not se
 from __future__ import annotations
 
 import base64
-import copy
 import gzip
 import hashlib
 import re
@@ -175,14 +174,14 @@ class Tunnel:
         if path == _APP_ROUTE:
             self._bytes(response, SITE + APP, "text/javascript; charset=utf-8", request, None)
         else:
-            app = copy.copy(self.app)
-            app.who = _As(asker)
-            app.limits = None  # counted once, as the MCP call it rides in
-            app.inline = lambda answer, account, listed: self._bytes(
-                answer, blob_key(account, listed["version"]), content_type_for_path(listed["name"]), request,
-                listed["version"])
-            app.inline_at = lambda answer, key, content_type, version: self._bytes(answer, key, content_type,
-                                                                                   request, version)
+            # Counted once, as the MCP call it rides in: no limits here.
+            app = self.app.over(
+                who=_As(asker), limits=None,
+                inline=lambda answer, account, listed: self._bytes(
+                    answer, blob_key(account, listed["version"]), content_type_for_path(listed["name"]), request,
+                    listed["version"]),
+                inline_at=lambda answer, key, content_type, version: self._bytes(answer, key, content_type, request,
+                                                                                 version))
             app.handle(request, response)
         if not response.written:
             response.send_json(500, {"ok": False, "error": "the route wrote no response"})

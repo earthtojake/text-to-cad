@@ -41,11 +41,17 @@ class ServerTest(unittest.TestCase):
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()
         token = service.token("alice")
-        for path in ("/api/projects", "/api/local/link", "/api/look/environment"):
+        # A route of what a deployment has none of is the API's one refusal of it; this deployment has no CAD
+        # functions, so tasks are one.
+        for method, path in (("POST", "/api/projects"), ("GET", "/api/local/link"), ("POST", "/api/local/update"),
+                             ("POST", "/api/tasks"), ("GET", "/api/tasks/00000000-0000-4000-8000-000000000000")):
             with self.subTest(path=path):
-                answered = service.call("GET", path, token=token)
+                answered = service.call(method, path, token=token, headers={"x-cad-viewer": "1"})
                 self.assertEqual(answered["statusCode"], 501)
-                self.assertIn("not offered by the hosted service", payload(answered)["error"])
+                self.assertEqual((payload(answered)["error"], payload(answered)["code"]),
+                                 (f"{path} is not offered by this service", "absent"))
+        # The look's environment is the package's own image, anyone's to read.
+        self.assertEqual(service.call("GET", "/api/look/environment")["statusCode"], 200)
         answered = service.call("GET", "/api/nothing")
         self.assertEqual((answered["statusCode"], set(payload(answered))), (404, {"error", "hint"}))
         answered = service.call("DELETE", "/api/server", headers={"x-cad-viewer": "1"})
@@ -189,7 +195,9 @@ class DocumentTest(unittest.TestCase):
         for ident in ("00000000-0000-4000-8000-000000000000", "not-an-id"):
             answered = self.get(f"/api/documents/{ident}")
             self.assertEqual((answered["statusCode"], set(payload(answered))), (404, {"error", "hint"}))
-        self.assertEqual(self.get("/api/documents", path="/home/me/a.step")["statusCode"], 400)
+        self.assertEqual(self.get("/api/documents")["statusCode"], 400)  # a document is read by its id
+        by_path = self.get("/api/documents", path="/home/me/a.step")  # a computer's: no file here has a path
+        self.assertEqual((by_path["statusCode"], payload(by_path)["code"]), (501, "absent"))
         self.assertEqual(self.get(f"/api/documents/{self.model['id']}/other")["statusCode"], 404)
 
     def test_a_file_is_a_short_lived_link_to_its_bytes(self) -> None:

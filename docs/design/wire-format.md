@@ -2,11 +2,13 @@
 
 A page of [the design documentation](README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
-**The HTTP API.** Everything a page calls is under `/api` (`cad/_viewer/http_app.py`; what every service of the API
-says alike -- the refusal, the header a change carries, a body's ceiling, a change's shape -- is `cad/_service/wire.py`,
-and a route whose handler is written once for every service is in `cad/_service/app.py`, answered over what each
-service's backend implements, `cad/_service/backend.py`: what a page draws and a document's export so far; the
-hosted service answers by all three too); the pages are at the
+**The HTTP API.** Everything a page calls is under `/api`: one service (`cad/_service/app.py`'s `Service`: one
+route table, `ROUTES`, the refusals every route shares -- no route, a method not taken, a route of a feature the
+service has none of, a request that is wrong -- and the handlers written once: who the service is, the settings,
+what a page draws, a document's export), answered over a backend (`cad/_service/backend.py`: the functions each
+implements -- a computer's is `cad/_viewer/local.py`, over what `cad/_viewer/http_app.py` keeps; the hosted
+service's is its own); what the wire fixes -- the refusal, the header a change carries, a body's ceiling, a change's
+shape -- is `cad/_service/wire.py`. The pages are at the
 root -- `/` the home, `/p/<id>` a document's page (`/<id>`, its address in a release before, sent on to it), `/app`
 the CAD app's module a card's shell imports. The API has no
 version number: the page, the CAD app and the viewer service ship together in one release, and the API is that release's
@@ -29,7 +31,9 @@ credential (the session cookie a link gives, or the token) and the same gates; n
 
 **The hosted service** answers the same API from an account's documents ([hosted.md](hosted.md)): a document's read has no `local`, a file's bytes are a `307` to a short-lived link that reads them (its
 `x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and its `capabilities`
-(the local keys) false, and a family it does not offer (`/api/projects`, `/api/local/...`) is answered 501. What a
+(the local keys) false, and a route of a feature it has none of (`/api/projects`, `/api/local/...`) is refused in
+the API's one sentence for that (501, `code` `absent`: `<path> is not offered by this service`), as a computer's
+service refuses a route of an account's (`/api/uploads`, `/api/tasks`). What a
 page draws (`/api/derived`) and a document's export are answered there as here, below; a row of its home says a
 `picture` and `parts` as a computer's does, of pictures the service draws itself (`POST /api/home` `picture` is
 refused of every document there), and its `opened` is null.
