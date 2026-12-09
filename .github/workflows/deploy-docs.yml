@@ -1,25 +1,30 @@
 name: Deploy Docs
 
-# Deploys the docs site from a ref of this repository -- main by default -- as its Cloudflare Worker:
-# the static site `next build` exports, served as the Worker's assets (apps/docs/wrangler.jsonc).
+# Deploys the project's site from a ref of this repository -- main by default -- to a stage of the hosted service on
+# AWS: the static site `next build` exports (apps/docs), built for the stage's origin and put in the stage's bucket
+# beside the service's own pages, where CloudFront serves it as what the service shows a browser signed in to no one
+# (apps/hosted/site.mjs --only docs; scripts/deploy/hosted_aws.py site). The service's pages, the viewer's and the
+# stack itself are Deploy Hosted (AWS)'s, and are left as they are.
 #
 # The docs app is a website, not something anyone installs. It builds against
 # compiled @cad/core exports, built through the root npm workspace. It
 # needs the shared source tree and root lockfile, which every ref
 # of main is. Releases pass the release commit itself, which carries the bumped
 # VERSION and the stamped apps/docs/package.json the site header reads. To
-# redeploy a past release, pass its tag (`v0.5.0`); a ref from before the site moved to
-# Cloudflare has no apps/docs/wrangler.jsonc, and cannot be deployed here.
+# redeploy a past release, pass its tag (`v0.12.0`); a ref from before the site moved to
+# AWS has no site to put there, and cannot be deployed here.
 #
-# `preview` uploads the ref as a version of the Worker at a preview address of its own instead (a
-# branch, to look at before it merges), production untouched. Dispatch it from the branch itself,
-# so the run uses that branch's workflow and scripts. No pull request deploys a preview: one from a
-# fork would build its own code where the deploy's token is.
+# `environment` is the stage: production, or staging (a branch, to look at before it merges, production
+# untouched). Dispatch a branch from the branch itself, so the run uses that branch's workflow and scripts. No pull
+# request deploys: one from a fork would build its own code for the stage's address.
 #
-# The account's settings live in GitHub: the secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID,
-# and the repository variable DOCS_ORIGIN, the origin the deployed site answers on
-# (https://www.texttocad.dev, a custom domain wrangler.jsonc names, which a production deploy attaches), which the
-# check after a production deploy asks.
+# No AWS key is stored: a job that reads or puts takes the role its GitHub environment (hosted-aws-staging,
+# hosted-aws-production) names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that
+# role trusts for that environment alone (apps/hosted/deploy-role.yaml); the variable AWS_REGION names the region.
+# What builds holds no credential, and what holds a credential builds nothing (Deploy Hosted (AWS) says why): the
+# job build asks for no token and names no environment, and what it makes goes on as an artifact; the jobs origin and
+# publish take the role and run the AWS CLI and this repository's deploy script, from the commit this workflow runs
+# at and never the ref being deployed. Actions that are not GitHub's own are named by their commit.
 #
 # The site serves the install command too (scripts/install/, copied in as it builds), which
 # hands the agent apps to PyPI's newest cad. A production deploy asks that cad first whether
@@ -30,15 +35,18 @@ on:
   workflow_dispatch:
     inputs:
       ref:
-        description: Ref to deploy — main, or a release tag (v0.5.0).
+        description: Ref to deploy — main, or a release tag (v0.12.0).
         required: true
         default: main
         type: string
-      preview:
-        description: Deploy a preview (not production) of the ref.
-        required: false
-        default: false
-        type: boolean
+      environment:
+        description: Where to deploy.
+        required: true
+        default: production
+        type: choice
+        options:
+          - production
+          - staging
   workflow_call:
     inputs:
       ref:
@@ -50,33 +58,66 @@ permissions:
   contents: read
 
 concurrency:
-  # A preview never waits behind, or holds up, a production deploy.
-  group: deploy-docs${{ inputs.preview && '-preview' || '' }}
+  # A stage's deploys one at a time; staging never waits behind, or holds up, production.
+  group: deploy-docs-${{ inputs.environment || 'production' }}
   cancel-in-progress: false
 
+env:
+  # A release's call names no stage: production.
+  TARGET: ${{ inputs.environment || 'production' }}
+
 jobs:
-  deploy:
-    name: Deploy docs app
+  # The origin the stage's pages name, read from its stack with the role. Nothing is built here.
+  origin:
+    name: Read the stage's origin
     runs-on: ubuntu-latest
+    environment: hosted-aws-${{ inputs.environment || 'production' }}
+    permissions:
+      contents: read
+      id-token: write  # the OpenID Connect token the role is taken with
+    timeout-minutes: 10
+    outputs:
+      origin: ${{ steps.origin.outputs.origin }}
 
     steps:
       - name: Check the deploy's settings
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          DOCS_ORIGIN: ${{ vars.DOCS_ORIGIN }}
+          AWS_DEPLOY_ROLE: ${{ vars.AWS_DEPLOY_ROLE }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
         run: |
-          for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID; do
+          for name in AWS_DEPLOY_ROLE AWS_REGION; do
             if [ -z "${!name:-}" ]; then
-              echo "Missing GitHub Actions secret: $name" >&2
+              echo "Missing variable of the GitHub environment hosted-aws-$TARGET: $name" >&2
               exit 1
             fi
           done
-          if ! [[ "${DOCS_ORIGIN:-}" =~ ^https://[A-Za-z0-9.-]+$ ]]; then
-            echo "Missing or malformed GitHub Actions variable: DOCS_ORIGIN (https://<host>, no path)" >&2
-            exit 1
-          fi
 
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708  # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Read the stage's origin
+        id: origin
+        timeout-minutes: 5
+        run: |
+          origin=$(aws cloudformation describe-stacks --stack-name "cad-fun-$TARGET" \
+            --query "Stacks[0].Parameters[?ParameterKey=='Origin'].ParameterValue" --output text)
+          case "$origin" in
+            https://*) echo "origin=$origin" >>"$GITHUB_OUTPUT" ;;
+            *) echo "The stack cad-fun-$TARGET names no origin: Deploy Hosted (AWS) makes the stage first." >&2; exit 1 ;;
+          esac
+
+  # The site, built from the ref with no credential.
+  build:
+    name: Build the docs site
+    needs: origin
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    steps:
       - name: Check out deploy ref
         uses: actions/checkout@v7
         with:
@@ -85,8 +126,8 @@ jobs:
 
       # A tag from before main carried the source tree has neither, and the
       # failure would otherwise surface as an opaque module-resolution error
-      # deep in `next build`; a tag from before the site moved to Cloudflare has
-      # no Worker to deploy it as.
+      # deep in `next build`; a tag from before the site moved to AWS has
+      # no site this stage serves.
       - name: Check this ref can build the docs site
         run: |
           missing=""
@@ -98,9 +139,9 @@ jobs:
             echo "Deploy main, or a release tag from after the cutover." >&2
             exit 1
           fi
-          if [ ! -f apps/docs/wrangler.jsonc ]; then
-            echo "This ref cannot be deployed to Cloudflare: it has no apps/docs/wrangler.jsonc." >&2
-            echo "Deploy main, or a release tag from after the site moved to Cloudflare." >&2
+          if [ ! -f apps/docs/src/app/redirects.json/route.ts ] || ! grep -q -- '--only' apps/hosted/site.mjs; then
+            echo "This ref cannot be deployed to AWS: its docs site is not one a stage of the hosted service serves." >&2
+            echo "Deploy main, or a release tag from after the site moved to AWS." >&2
             exit 1
           fi
 
@@ -111,18 +152,18 @@ jobs:
       # command's help (scripts/release/newest_cad.py: nothing of an install runs), and a no
       # stops the job here, before anything is built. A release's own deploy passes: Publish
       # Release calls this once PyPI lists the release.
-      # Not asked: a preview, which is how a branch is looked at before its release (install.sh fetches
+      # Not asked: staging, which is how a branch is looked at before its release (install.sh fetches
       # install.py from production, whatever address serves it); and a ref from before the hand-over (a past
       # release's tag), which carries no check and needs none.
       - name: Set up uv
-        if: ${{ !inputs.preview && hashFiles('scripts/release/newest_cad.py') != '' }}
-        uses: astral-sh/setup-uv@v10.4.0
+        if: ${{ (inputs.environment || 'production') == 'production' && hashFiles('scripts/release/newest_cad.py') != '' }}
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d  # v10.4.0
         with:
           # One question, asked of PyPI as it is now: nothing of it is worth keeping for a later run.
           enable-cache: false
 
       - name: Check PyPI's newest cad has the command the install command hands over to
-        if: ${{ !inputs.preview && hashFiles('scripts/release/newest_cad.py') != '' }}
+        if: ${{ (inputs.environment || 'production') == 'production' && hashFiles('scripts/release/newest_cad.py') != '' }}
         run: python3 scripts/release/newest_cad.py
 
       - name: Set up Node.js
@@ -134,51 +175,79 @@ jobs:
 
       - name: Install the docs site's workspaces
         timeout-minutes: 10
-        run: npm ci --workspace packages/core --workspace apps/docs
+        run: npm ci --workspace packages/core --workspace apps/docs --workspace apps/hosted
 
-      # The static site, into apps/docs/out. The header's star count is read from GitHub as it builds, with
-      # this run's token.
+      # The static site, into apps/docs/out, for the stage's origin, which its pages, its sitemap and its Markdown
+      # name. The header's star count is read from GitHub as it builds, with this run's token.
       - name: Build the docs site
         env:
           GITHUB_TOKEN: ${{ github.token }}
           NEXT_TELEMETRY_DISABLED: "1"
+          NEXT_PUBLIC_SITE_URL: ${{ needs.origin.outputs.origin }}
         run: npm run build:docs
 
-      - name: Deploy the docs site to Cloudflare
-        working-directory: apps/docs
-        shell: bash
+      # The export as the stage serves it (each page at its address, with its content security policy), and the list
+      # of what each file is.
+      - name: Lay out the site
+        timeout-minutes: 10
         env:
-          PREVIEW: ${{ inputs.preview && 'true' || 'false' }}
-          REF: ${{ inputs.ref }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ "$PREVIEW" = "true" ]; then
-            # The ref as a preview's alias: lower case, letters, digits and dashes, starting with a letter.
-            alias="$(printf '%s' "$REF" | tr 'A-Z' 'a-z' | sed -e 's/[^a-z0-9]\{1,\}/-/g' -e 's/^-//' | cut -c1-30 | sed -e 's/-$//')"
-            [[ "$alias" =~ ^[a-z] ]] || alias="ref-$alias"
-            npx --yes wrangler@4.167.0 versions upload --preview-alias "$alias" --message "Preview of $REF" | tee upload.log
-            url="$(grep -Eo 'https://[^ ]+workers\.dev' upload.log | tail -n 1)"
-            if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-              {
-                echo "### Docs site preview"
-                echo
-                echo "Preview of \`$REF\`: ${url:-see the log above}"
-                echo
-                echo "> A preview is a version of the Worker at an address of its own; production is unchanged."
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-            exit 0
-          fi
-          npx --yes wrangler@4.167.0 deploy
+          ORIGIN: ${{ needs.origin.outputs.origin }}
+        run: >-
+          python3 scripts/deploy/hosted_aws.py site-build --origin "$ORIGIN" --out "$RUNNER_TEMP/site"
+          --docs apps/docs/out --only docs
 
-      # The new version reaches every location within moments, not at once: each check is asked
-      # again, a few seconds apart, for at most a minute, until it answers what the deploy should.
+      - name: Keep the site
+        uses: actions/upload-artifact@v7
+        with:
+          name: docs-site
+          path: ${{ runner.temp }}/site
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 1
+
+  # The site put in the stage's bucket, with the role, and its address asked for what was put.
+  publish:
+    name: Put the docs site (${{ inputs.environment || 'production' }})
+    needs: build
+    runs-on: ubuntu-latest
+    environment: hosted-aws-${{ inputs.environment || 'production' }}
+    permissions:
+      contents: read
+      id-token: write  # the OpenID Connect token the role is taken with
+    timeout-minutes: 30
+
+    steps:
+      # The deploy script of the commit this workflow runs at: never the ref's, which may be any.
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Take the site
+        uses: actions/download-artifact@v8
+        with:
+          name: docs-site
+          path: ${{ runner.temp }}/site
+
+      - name: Take the deploy's role
+        timeout-minutes: 5
+        uses: aws-actions/configure-aws-credentials@61815dcd50bd041e203e49132bacad1fd04d2708  # v5.1.1
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Put the docs site
+        timeout-minutes: 10
+        run: python3 scripts/deploy/hosted_aws.py site --stage "$TARGET" --built "$RUNNER_TEMP/site"
+
+      # At the stage's address: its own domain where it has one, else CloudFront's. A page is asked again each
+      # time (no-cache), so what was put is what answers; each check is still asked again, a few seconds apart,
+      # for at most a minute, until it answers what the deploy should.
       - name: Check the deployed site
-        if: ${{ !inputs.preview }}
-        env:
-          DOCS_ORIGIN: ${{ vars.DOCS_ORIGIN }}
+        timeout-minutes: 10
         run: |
+          address=$(aws cloudformation describe-stacks --stack-name "cad-fun-$TARGET" \
+            --query "Stacks[0].Outputs[?OutputKey=='Address'].OutputValue" --output text)
           check() {
             local label="$1" expected="$2" url="$3" got=""
             for _ in $(seq 1 20); do
@@ -193,11 +262,11 @@ jobs:
             echo "$label: expected '$expected', got '$got' from $url" >&2
             return 1
           }
-          # A page's type comes from the Worker's assets, as wrangler uploaded it, with or without a character set
-          # (the page's own HTML names it); the Markdown's and the install command's come from the site's _headers,
-          # which name it. A redirect's type is whatever Cloudflare gives its empty body (text/plain), so it is not
-          # checked. An expected answer is a pattern.
-          check "The homepage" "200 text/html*" "$DOCS_ORIGIN/"
-          check "A page as Markdown" "200 text/markdown; charset=utf-8 " "$DOCS_ORIGIN/docs/install.md"
-          check "The install command, as text" "200 text/plain; charset=utf-8 " "$DOCS_ORIGIN/install.sh"
-          check "The short link to it" "307 * $DOCS_ORIGIN/#install" "$DOCS_ORIGIN/install"
+          # Each file's type is the one it was put with (apps/hosted/site.mjs). A redirect is the service's answer
+          # where the bucket has no file (apps/hosted/service/cad_fun/function.py), from the site's redirects.json.
+          # An expected answer is a pattern.
+          check "The homepage" "200 text/html; charset=utf-8 " "$address/"
+          check "A page of the documentation" "200 text/html; charset=utf-8 " "$address/docs/install"
+          check "A page as Markdown" "200 text/markdown; charset=utf-8 " "$address/docs/install.md"
+          check "The install command, as text" "200 text/plain; charset=utf-8 " "$address/install.sh"
+          check "A page that moved" "308 * $address/docs/reference/cli" "$address/docs/reference/commands"

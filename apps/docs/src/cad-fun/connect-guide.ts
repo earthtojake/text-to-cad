@@ -1,12 +1,13 @@
-import type { ConnectAgent, ConnectCopy, ConnectGuide, ConnectStep } from "@cad/core/connect";
+import type { ConnectAgent, ConnectCommand, ConnectCopy, ConnectGuide, ConnectStep } from "@cad/core/connect";
 
 import type { AppRoute, Block, InstallRoutes } from "@/cad-fun/install-routes";
 
 /**
- * cad.fun's guide to connecting an agent, the one its pages are drawn from (`@cad/core/connect` is its shape): every
- * agent app, and for each its one action, the steps behind it and the first thing to ask it. A coding agent gets the
- * text-to-cad plugin (from the app's own plugin directory where it lists it, else by its commands) and signs in with
- * `cad login`; a chat app adds the service's MCP server as a connector. `connectGuide` makes it from the facts its
+ * The guide to connecting an agent, the one the site's pages and the service's home are drawn from
+ * (`@cad/core/connect` is its shape): every agent app, and for each its one action, the steps behind it and the first
+ * thing to ask it. A coding agent gets the text-to-cad plugin (from the app's own plugin directory where it lists it,
+ * else by its commands; any other agent by the one command that installs it everywhere) and signs in with
+ * `cad login`; a chat app adds the service's MCP server, cad.fun, as a connector. `connectGuide` makes it from the facts its
  * caller read: the MCP server's address, the sign-in command, and the plugin's install routes, app by app
  * (`parseInstallRoutes`). Pure: it reads no file.
  */
@@ -16,6 +17,8 @@ export const SERVICE = "cad.fun";
 
 // The apps a page names in its row, in order; every other app is under Other.
 const NAMED = ["claude", "claude-code", "chatgpt", "codex", "cursor"];
+// What a page calls the route of the agents the install guide names no command for: the one command, for any agent.
+const ANY = "Any agent";
 // An app's picture among the service's (`/agents/<icon>.svg`); an app with none shows its initials.
 const ICONS: Record<string, string> = {
   claude: "claude-code", "claude-code": "claude-code", chatgpt: "codex", codex: "codex", cursor: "cursor",
@@ -76,7 +79,8 @@ const codes = (blocks: Block[], language: string) => blocks.flatMap((block) => (
   block.kind === "code" && block.language === language ? [block.code] : []));
 function linked(blocks: Block[]) {
   for (const part of blocks.flatMap((block) => (block.kind === "paragraph" ? block.content : []))) {
-    if (part.kind === "link") return part.href;
+    // An app's listing is another site's page: a link to the guide's own heading is not one.
+    if (part.kind === "link" && part.href.startsWith("https://")) return part.href;
   }
   return null;
 }
@@ -94,7 +98,7 @@ function codingAgent(route: AppRoute, { cad, login, everywhere }: Facts): Connec
     copy: [{ text: login, label: "Copy the sign-in command", prompt: "$" }] };
   const tool: ConnectStep = { title: "Install cad", text: "The plugin's skills and `cad login` run on it.",
     copy: [{ text: cad, label: "Copy the command that installs cad", prompt: "$" }] };
-  const ask: ConnectStep = { title: "Ask for a model", text: `${name === "Other agents" ? "Your agent" : name} builds it on your computer. `
+  const ask: ConnectStep = { title: "Ask for a model", text: `${skillsAlone ? "Your agent" : name} builds it on your computer. `
     + `\`cad push FILE\` puts it in your account on ${SERVICE}, where it opens in your browser.` };
   const base = { id, name, kind: "coding" as const, icon: ICONS[id] ?? null, tab: NAMED.includes(id) };
   const who = skillsAlone ? "your agent" : name;
@@ -104,12 +108,16 @@ function codingAgent(route: AppRoute, { cad, login, everywhere }: Facts): Connec
     const setup = setupPrompt({ name: who, cad: null, login,
       plugin: `Install text-to-cad's skills: run \`${everywhere.sh}\` (on Windows, in PowerShell: \`${everywhere.powershell}\`). `
         + "It installs cad, and the plugin or its skills in every agent app it finds." });
-    return { ...base, title: `Set up ${SERVICE} in another agent`, action: { kind: "send", to: who, text: setup },
+    // Its action is the command itself, as each system takes it: a person's to run, in a terminal.
+    const commands: ConnectCommand[] = [
+      { system: "macOS / Linux", text: everywhere.sh, label: "Copy the install command", prompt: "$" },
+      { system: "Windows", text: everywhere.powershell, label: "Copy the install command for PowerShell", prompt: ">" },
+    ];
+    return { ...base, name: ANY, title: "Install text-to-cad in any agent", action: { kind: "run", commands },
       ask: { to: who, text: askPrompt({ name: who, setup, login }) },
       steps: [
         { title: "Install text-to-cad", text: "One command installs cad and the plugin, or its skills, in every agent app on your computer.",
-          copy: [{ text: everywhere.sh, label: "Copy the install command", prompt: "$" },
-            { text: everywhere.powershell, label: "Copy the install command for PowerShell", prompt: ">" }] },
+          copy: commands.map(({ text, label, prompt }) => ({ text, label, prompt })) },
         account, ask,
       ] };
   }
@@ -191,8 +199,8 @@ function chatAgents(mcpUrl: string): ConnectAgent[] {
 }
 
 /**
- * The guide: every agent app, the named ones first in the page's order (`tab`), then the others as the install guide
- * lists them, the chat app of no name last. `mcpUrl` is the MCP server's address, `login` the command that signs a
+ * The guide: every agent app, the named ones first in the page's order (`tab`), then the one command for any agent
+ * and the others as the install guide lists them, the chat app of no name last. `mcpUrl` is the MCP server's address, `login` the command that signs a
  * computer in to the service (`cad login`, or with the service's address where it is not cad's own), and `routes`
  * the install guide's: `cad`, the command that installs cad; `everywhere`, the one command that installs text-to-cad
  * in every app, for a shell and for PowerShell; and `apps`, each app's name, id and route's blocks.
@@ -207,5 +215,8 @@ export function connectGuide({ mcpUrl, login = "cad login", routes }: { mcpUrl: 
     if (!agent) throw new Error(`The install guide names no ${id}: a page's row has a tab for it.`);
     return agent;
   });
-  return { service: SERVICE, address: mcpUrl, agents: [...named, ...agents.filter((agent) => !agent.tab), other] };
+  // Under Other: the one command for any agent first, then each app as the install guide lists it.
+  const rest = agents.filter((agent) => !agent.tab);
+  const under = [...rest.filter((agent) => agent.action.kind === "run"), ...rest.filter((agent) => agent.action.kind !== "run")];
+  return { service: SERVICE, address: mcpUrl, agents: [...named, ...under, other] };
 }

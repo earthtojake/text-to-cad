@@ -101,10 +101,10 @@ export default function Home() {
         // JSON, with `<` escaped so nothing in it can close the script tag.
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData).replace(/</g, "\\u003c") }}
       />
-      <SiteHeader />
+      <SiteHeader plain />
 
-      {/* The first screen: the wordmark, the tagline, the two calls to action and the one-line
-          install (the page's Install, `#install`) over the turning gear, then the agents. */}
+      {/* The first screen, one thing: the wordmark, one line, the agents' tabs and the chosen one's action (the
+          page's Install, `#install`). */}
       <HeroSection />
 
       <div className="mx-auto w-full max-w-[1200px] px-4 py-6 sm:px-6">

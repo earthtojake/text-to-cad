@@ -270,7 +270,7 @@ test('a page whose engine is gone keeps its view and is not live until the socke
   }
 });
 
-test('on a service whose documents are an account\'s: its mark, the account, a prompt naming the link, a row\'s own items, and a refused socket a visitor\'s, closed and not live', async () => {
+test('on a service whose documents are an account\'s: the project\'s own logo, the account, a prompt naming the link, a row\'s own items, and a refused socket a visitor\'s, closed and not live', async () => {
   const { dom, window } = pageAt(`https://cad.example/p/${ONE}`);
   const { fetch, calls } = engineFetch((url, init) => (url === '/v1/account' ? { id: 'a', email: 'me@example.com', name: 'Me', identities: [] }
     : url === `/api/documents/${TWO}/share` ? { id: TWO, shared: init.body && JSON.parse(init.body).shared, link: `https://cad.example/p/${TWO}` }
@@ -288,7 +288,7 @@ test('on a service whose documents are an account\'s: its mark, the account, a p
       tabStore: createTabStore(sessionTabRecord(window.sessionStorage)), settings, closeEvents: () => { closed += 1; } })));
     await until(() => snapshot().host.account);
     const { host, library } = snapshot();
-    assert.equal(host.mark, '/brand/cadfun-mark-small.svg');
+    assert.equal(host.mark, undefined, 'the navbar wears the project\'s own logo, as on a computer');
     assert.deepEqual([host.account.name, host.account.email, host.account.manage, typeof host.account.signOut], ['Me', 'me@example.com', '/account', 'function']);
     assert.deepEqual(host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/p/${ONE}` } }, 'a prompt names the document by its link');
     // The home's rows: an account's (it carries `shared`) has its own items; any other none.

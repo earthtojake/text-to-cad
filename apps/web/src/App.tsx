@@ -14,7 +14,7 @@ import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { useEngine } from './host/useEngine';
 import { LinkReplaced } from './LinkReplaced';
-import { reportFor, SERVICE_MARK } from './host/account.js';
+import { reportFor } from './host/account.js';
 import { useAccount } from './host/useAccount';
 import { readDefaultFileParam } from './client/workbench/fileParam.js';
 
@@ -122,7 +122,7 @@ export default function App({ client, workspace, history, tabStore, settings = n
     ...shell.host, downloads, clipboard: browserClipboard, promptContext, links, navigation,
     environment: { colorScheme: shell.scheme, locale, platform: keyboardPlatform() },
     // A service's document, whoever reads it, is reported from its ⋯ menu by the service's form (`/report`).
-    ...(accounts ? { mark: SERVICE_MARK, account, report: (id: string) => reportFor(id) } : {}), ...(promptSubject ? { promptSubject } : {}),
+    ...(accounts ? { account, report: (id: string) => reportFor(id) } : {}), ...(promptSubject ? { promptSubject } : {}),
   }), [shell.host, downloads, promptContext, links, navigation, shell.scheme, locale, accounts, account, promptSubject]);
   // The engine gone under the page: the page keeps all it shows and does by itself, and the navbar says it is not live
   // until the socket is back (an update's restart is the button's to say). An engine that answers and is not the

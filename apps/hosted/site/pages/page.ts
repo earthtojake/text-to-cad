@@ -1,7 +1,7 @@
 /** The service's own pages: plain HTML the site's build writes (../../site.mjs), every value escaped where it is
- * written, and no script but the front pages' one file (`PageOptions.script`). */
+ * written, and no script. */
 
-import { cadFunMark } from "./logo";
+import { siteMark } from "./logo";
 import { DARK, LIGHT } from "./palette";
 
 /** Where abuse is reported, and anything else about the service is asked. */
@@ -39,17 +39,18 @@ function written(value: unknown): string {
 /** The project's links, as the docs site gives them (apps/docs/src/lib/github.ts; render.test.mjs holds them to it). */
 export const GITHUB_URL = "https://github.com/earthtojake/text-to-cad";
 export const DISCORD_URL = "https://discord.gg/5FGB9DwJYU";
-/** Where a visitor signs in: the sign-in page, which makes an account on a first sign-in, then the dashboard. */
+const MADE_BY_URL = "https://x.com/earthtojake";
+/** Where a visitor signs in: the sign-in page, which makes an account on a first sign-in, then the home. */
 export const SIGN_IN = "/signin?next=%2Fhome";
-/** Where getting started starts: the landing page's agents, each with the one action that connects it. */
+/** Where getting started starts: the homepage's agents, each with the one action that connects it. */
 export const GET_STARTED = "/#connect";
 
-// The header and footer, then a page's own text. The header's logo is the mark, the C alone, top left and leading
-// home; where a phone's row has no room for a visitor's links and the project's icons, the icons go (the footer has
-// them). The landing page's header has no icons and no edge, and its Get started is outlined: the page's one filled
-// button is the hero's. Then the headings, lists and tables of a long document, and forms. Its colours
-// are the project's one palette (./palette.ts, written from the viewer's), light or dark as the system is; its
-// controls the viewer's: neutral, one filled button, a field's edge the input's, the focus ring the brand's.
+// The header and footer, the site's own (apps/docs/src/components/site-header-client.tsx, site-footer.tsx), then a
+// page's own text. The header's logo is the C mark and the name, top left and leading home; then the site's Shop and
+// Docs, GitHub, and the account's links; a phone's row drops Get started. Then the headings, lists and tables of a
+// long document, and forms. Its colours are the project's one palette (./palette.ts, written from the viewer's),
+// light or dark as the system is; its controls the viewer's: neutral, a field's edge the input's, the focus ring
+// the brand's.
 const STYLE = `:root{color-scheme:light;${LIGHT}}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;${DARK}}}
 *,::before,::after{box-sizing:border-box}
@@ -58,32 +59,28 @@ font:16px/1.6 ui-sans-serif,system-ui,sans-serif;-webkit-font-smoothing:antialia
 ::selection{background:var(--selection);color:var(--selection-foreground)}
 .site-header :focus-visible,.site-footer :focus-visible,.site-text :focus-visible{outline:2px solid var(--ring);
 outline-offset:2px}
-.cadfun-mark{display:block;width:2rem;height:2rem}
-.cadfun-logo{display:block;width:auto;height:2rem;max-width:none}
+.site-mark{display:block;width:auto;height:1.5rem}
 .site-header{position:sticky;top:0;z-index:40;height:3.5rem;flex:none;border-bottom:1px solid var(--border);
 background:var(--sidebar)}
 .site-bar,.site-footer nav{display:flex;align-items:center;max-width:1200px;margin:0 auto;padding:0 1rem}
 .site-bar{height:100%;gap:.75rem}
-.site-home{flex:none;font-size:1.2rem;color:var(--foreground);text-decoration:none;border-radius:calc(var(--radius) - 2px)}
+.site-home{flex:none;display:flex;align-items:center;gap:.5rem;font-size:1rem;font-weight:600;letter-spacing:-.025em;
+color:var(--foreground);text-decoration:none;border-radius:calc(var(--radius) - 2px)}
 .site-nav{margin-left:auto;display:flex;align-items:center;gap:.25rem}
 .site-nav a{display:inline-flex;align-items:center;justify-content:center;height:2rem;border-radius:calc(var(--radius) - 2px);
 font-size:.875rem;font-weight:500;color:var(--muted-foreground);text-decoration:none;white-space:nowrap}
 .site-nav a:hover{background:var(--accent);color:var(--accent-foreground)}
 .site-nav .site-icon{width:2rem}.site-icon svg{width:1rem;height:1rem;fill:currentColor}
 .site-nav .site-link{padding:0 .625rem}
-.site-nav .site-action{margin-left:.25rem;padding:0 .75rem;background:var(--primary);color:var(--primary-foreground)}
-.site-nav .site-action:hover{background:color-mix(in oklab,var(--primary) 90%,transparent);color:var(--primary-foreground)}
-.site-front{border-bottom-color:transparent;background:var(--background)}
-.site-front .site-action{background:var(--background);color:var(--foreground);box-shadow:inset 0 0 0 1px var(--border)}
-.site-front .site-action:hover{background:var(--accent);color:var(--accent-foreground)}
+.site-nav .site-action{padding:0 .625rem;color:var(--foreground)}
 .site-main{flex:1 0 auto;width:100%;max-width:46rem;margin:0 auto;padding:2.5rem 1rem 4rem;overflow-wrap:break-word}
-.site-main.site-wide{max-width:none;padding:0}
 .site-footer{flex:none;border-top:1px solid var(--border);padding:1.5rem 0}
-.site-footer nav{flex-wrap:wrap;gap:.5rem 1.25rem;font-size:.8125rem}
+.site-footer nav{flex-wrap:wrap;gap:.5rem 1.25rem;font-size:.75rem}
 .site-footer a{color:var(--muted-foreground);text-decoration:none}
-.site-footer a:hover{color:var(--foreground);text-decoration:underline;text-underline-offset:4px}
-@media (max-width:479.98px){.site-nav:has(.site-link) .site-icon{display:none}}
-@media (min-width:640px){.site-bar,.site-footer nav{padding:0 1.5rem}.site-footer nav{justify-content:flex-end}}
+.site-footer a:hover{color:var(--foreground)}
+@media (max-width:639.98px){.site-nav .site-start{display:none}}
+@media (min-width:640px){.site-bar,.site-footer nav{padding:0 1.5rem}.site-footer nav{justify-content:flex-end}
+.site-home{font-size:1.125rem}}
 .site-text{font-size:.9375rem;line-height:1.75}
 .site-text h1{font-size:1.75rem;line-height:1.25;letter-spacing:-.02em;font-weight:600;margin:0 0 1rem}
 .site-text h2{font-size:1.25rem;line-height:1.4;letter-spacing:-.01em;font-weight:600;margin:2.25rem 0 .75rem;
@@ -128,44 +125,28 @@ export const GITHUB_MARK = "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7
   + "1.1.1 1.7 1.2 1.7 1.2 1 1.7 2.6 1.2 3.3.9.1-.7.4-1.2.7-1.5-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.1-3.2 "
   + "0 0 1-.3 3.3 1.2a11.2 11.2 0 0 1 6 0C17 4.7 18 5 18 5c.7 1.6.3 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 "
   + "1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 12 .3Z";
-const DISCORD_MARK = "M20.32 4.37a19.8 19.8 0 0 0-4.89-1.51.07.07 0 0 0-.07.03c-.21.38-.44.86-.61 1.25a18.27 18.27 0 0 0-5.49 0 "
-  + "12.64 12.64 0 0 0-.62-1.25.08.08 0 0 0-.07-.03 19.74 19.74 0 0 0-4.89 1.51.07.07 0 0 0-.03.03C.53 9.05-.32 13.58.1 18.06a.08.08 "
-  + "0 0 0 .03.06 19.9 19.9 0 0 0 5.99 3.03.08.08 0 0 0 .08-.03c.46-.63.87-1.3 1.23-1.99a.08.08 0 0 0-.04-.11 13.1 13.1 0 0 1-1.87-.89"
-  + ".08.08 0 0 1-.01-.13c.13-.09.25-.19.37-.29a.07.07 0 0 1 .08-.01c3.93 1.79 8.18 1.79 12.06 0a.07.07 0 0 1 .08.01c.12.1.25.2.37.29a"
-  + ".08.08 0 0 1-.01.13 12.3 12.3 0 0 1-1.87.89.08.08 0 0 0-.04.11c.36.7.77 1.36 1.23 1.99a.08.08 0 0 0 .08.03 19.84 19.84 0 0 0 6-3.03"
-  + ".08.08 0 0 0 .03-.05c.5-5.18-.84-9.67-3.55-13.66a.06.06 0 0 0-.02-.04ZM8.02 15.33c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 "
-  + "2.16-2.42c1.21 0 2.18 1.1 2.16 2.42 0 1.33-.96 2.42-2.16 2.42Zm7.98 0c-1.18 0-2.16-1.09-2.16-2.42s.96-2.42 2.16-2.42c1.21 0 "
-  + "2.18 1.1 2.16 2.42 0 1.33-.95 2.42-2.16 2.42Z";
-
 export function mark(path: string): Html {
   return html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 }
 
-/** Who the header speaks to: a page's own (none, the two links alone), a visitor (sign in, get started), a
- * person signed in (their dashboard), or the landing page's visitor (`front`: sign in and get started alone). */
-export type Header = "plain" | "visitor" | "member" | "front";
+/** Who the header speaks to: a visitor (sign in, get started), or a person signed in (their home). */
+export type Header = "visitor" | "member";
 
 function header(kind: Header): Html {
-  const account = kind === "visitor" || kind === "front"
-    ? html`<a class="site-link" href="${SIGN_IN}">Sign in</a><a class="site-action" href="${GET_STARTED}">Get started</a>`
-    : kind === "member" ? html`<a class="site-action" href="/home">Dashboard</a>` : "";
-  const home = html`<a class="site-home" href="/" aria-label="cad.fun home">${new Html(cadFunMark())}</a>`;
-  if (kind === "front") {
-    return html`<header class="site-header site-front"><div class="site-bar">
-${home}
-<nav class="site-nav" aria-label="cad.fun">${account}</nav></div></header>`;
-  }
+  const account = kind === "member" ? html`<a class="site-action" href="/home">Dashboard</a>`
+    : html`<a class="site-link" href="${SIGN_IN}">Sign in</a><a class="site-action site-start" href="${GET_STARTED}">Get started</a>`;
   return html`<header class="site-header"><div class="site-bar">
-${home}
-<nav class="site-nav" aria-label="cad.fun">
+<a class="site-home" href="/" aria-label="text-to-cad home">${new Html(siteMark())}</a>
+<nav class="site-nav" aria-label="text-to-cad">
+<a class="site-link" href="/shop">Shop</a><a class="site-link" href="/docs">Docs</a>
 <a class="site-icon" href="${GITHUB_URL}" aria-label="GitHub">${mark(GITHUB_MARK)}</a>
-<a class="site-icon" href="${DISCORD_URL}" aria-label="Discord">${mark(DISCORD_MARK)}</a>
 ${account}</nav></div></header>`;
 }
 
-const SITE_FOOTER = html`<footer class="site-footer"><nav aria-label="About cad.fun">
+const SITE_FOOTER = html`<footer class="site-footer"><nav aria-label="About text-to-cad">
 <a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a>
-<a href="/install">Install</a><a href="${GITHUB_URL}">GitHub</a><a href="${DISCORD_URL}">Discord</a>
+<a href="/privacy-policy">Software privacy notice</a><a href="${GITHUB_URL}">GitHub</a><a href="${DISCORD_URL}">Discord</a>
+<a href="${MADE_BY_URL}">Made by @earthtojake</a>
 </nav></footer>`;
 
 /** The foot of the acceptable use page: where abuse is reported (the rules of what may be shared are the site's
@@ -175,47 +156,41 @@ export const FOOTER = html`<footer class="muted">Report abuse: <a href="/report"
 export interface PageOptions {
   status?: number;
   headers?: HeadersInit;
-  /** The header's links beside the logo; the page's own two by default. */
+  /** The header's account links; a visitor's by default. */
   header?: Header;
-  /** A page drawn by the site's stylesheet, a file of the service's own (`/site/*.css`), which the page's policy
-   * then allows, and its pictures, the service's own: its body spans the page, and is the stylesheet's to set. */
-  stylesheet?: string;
-  /** The page's script, a file of the service's own (`/site/*.js`), loaded after the page is read: the policy then
-   * allows the service's own files as script, and nothing inline. */
-  script?: string;
   /** Its `Cache-Control`; `no-store` by default. */
   cache?: string;
   /** More of the page's inline style, after the frame's. */
   style?: string;
 }
 
-// The browser's icons for the service's pages: the mark, drawn or at a fixed size (brand/).
-const ICONS = new Html('<link rel="icon" href="/brand/favicon.svg" type="image/svg+xml">'
-  + '<link rel="icon" href="/favicon.ico" sizes="32x32"><link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">');
+// The browser's icons for the service's pages: the site's own, the C.
+const ICONS = new Html('<link rel="icon" href="/favicon.ico" type="image/x-icon">'
+  + '<link rel="icon" href="/favicon.png" type="image/png"><link rel="apple-touch-icon" href="/favicon.png">');
+
+/** A page's content security policy: nothing but its own inline style and pictures of its own address, no script. */
+export const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'";
 
 /** A whole page: never framed, never cached, sending no referrer to another site (a page's address can hold a code).
  * Its referrer policy is `same-origin`, not `no-referrer`: a browser sends `Origin: null` with a form posted from a
  * `no-referrer` page, and the session answers a change only where `Origin` is the service's own (`signedIn`). Its
- * header has the logo, leading home, and the project's links; its footer the service's pages and the project's. */
+ * header and footer are the site's: the logo, leading home, the site's pages and the project's links. The page
+ * carries its policy itself (a `<meta>`, which a file in a bucket keeps where an answer's header is CloudFront's to
+ * give: template.yaml's SitePagesHeaders, the looser one the site's scripted pages need), all but framing, which only
+ * a header forbids. */
 export function page(title: string, body: Html, options: PageOptions = {}): Response {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
-  // Its pictures (the logo, the icons, the front pages' agents) are the service's own files.
-  const style = `style-src ${options.stylesheet ? "'self' " : ""}'unsafe-inline'; img-src 'self'`;
-  headers.set("Content-Security-Policy", `default-src 'none'; ${options.script ? "script-src 'self'; " : ""}${style}; frame-ancestors 'none'; `
-    + "base-uri 'none'; form-action 'self'");
+  headers.set("Content-Security-Policy", `${POLICY}; frame-ancestors 'none'`);
   headers.set("X-Frame-Options", "DENY");
   headers.set("Referrer-Policy", "same-origin");
   headers.set("X-Content-Type-Options", "nosniff");
   headers.set("Cache-Control", options.cache ?? "no-store");
-  const frame = options.stylesheet ? "site-main site-wide" : "site-main site-text";
   const document = html`<!doctype html>
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · cad.fun</title>${ICONS}<style>${new Html(STYLE + (options.style ?? ""))}</style>
-${options.stylesheet ? html`<link rel="stylesheet" href="${options.stylesheet}">` : ""}${options.script
-    ? html`<script src="${options.script}" defer></script>` : ""}
-<body>${header(options.header ?? "plain")}
-<main class="${frame}">${body}</main>
+<body>${header(options.header ?? "visitor")}
+<main class="site-main site-text">${body}</main>
 ${SITE_FOOTER}</body></html>`;
   return new Response(document.text, { status: options.status ?? 200, headers });
 }

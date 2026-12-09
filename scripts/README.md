@@ -17,6 +17,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 | Check the shipping contract | `scripts/github-workflows/check-builds.sh` |
 | Install this checkout into the agent apps to test it, and go back | `scripts/install/dev_install.py`, `scripts/install/dev_install.py --release` |
 | Deploy a stage of the hosted service on AWS, or build its function's package | `scripts/deploy/hosted_aws.py deploy --stage staging`, `scripts/deploy/hosted_aws.py package` |
+| Deploy a stage of the API on AWS, or put its settings (a held release, a notice) | `scripts/deploy/api_aws.py deploy --stage staging`, `scripts/deploy/api_aws.py settings --stage production` |
 
 ## Index
 
@@ -46,7 +47,7 @@ where those files ship, so these scripts are what produces them.
 
 `test/` — test runners.
 
-- `test.sh` — `test-js.sh`, `test-api.sh`, `test-api-worker.sh`, `test-hosted.sh`, `test-python.sh`, then
+- `test.sh` — `test-js.sh`, `test-api.sh`, `test-hosted.sh`, `test-python.sh`, then
   `test-global.sh`, on one machine, for a local run. It is not CI's coverage: the fea, KiCad and Blender suites, the docs
   check, packaging, the browser suite and the release tier are jobs of `test.yml`, which calls the
   focused runners.
@@ -113,14 +114,11 @@ where those files ship, so these scripts are what produces them.
   fresh, the core's unit tests (`tests/python/packages/libcad/`) run on the library it carries, and that library
   held to the native build by the parity bars (`packages/libcad/README.md` says how each is built). Called by
   `test.yml`'s `libcad` job.
-- `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
-  telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
+- `test-api.sh` — `npm --prefix apps/api test`: the version feed's, the telemetry receiver's and the function's
+  entry's tests, which need no install. Called by `test.yml` (`static`, on every
   change) and `deploy-api.yml`.
-- `test-api-worker.sh` — `npm --prefix apps/api run test:worker`: the API's Worker entry in workerd, through
-  Vitest with every binding local and in memory: no account or network. Needs the workspace installed
-  (`npm ci --workspace apps/api`). Called by `test.yml`'s `api` job and `deploy-api.yml`.
-- `test-hosted.sh` — the hosted service's (`apps/hosted`): its logo's files checked against what draws them, the
-  type check of its front pages and their tests and the static site's build's, then the service on AWS's suites
+- `test-hosted.sh` — the hosted service's (`apps/hosted`): the
+  type check of its own pages and their tests and the static site's build's, then the service on AWS's suites
   (`tests/python/hosted`) over stand-ins for S3 and DynamoDB: no account or network. Needs the workspaces installed
   (`npm ci --workspace apps/docs --workspace apps/hosted`) and the development environment. Called by `test.yml`'s
   `hosted` job.
@@ -398,6 +396,16 @@ where those files ship, so these scripts are what produces them.
   `CONTRIBUTING.md` ("Test In Agent Apps"); tested with
   `install.py` by `tests/python/global/test_install_script.py`.
 
+`deploy/api_aws.py` — the API on AWS (`apps/api`): `package` writes its function's package (its own modules and
+`robots.txt`, a zip whose bytes are its contents'), `deploy --stage <stage>` makes or changes the stack
+`texttocad-api-<stage>` from `apps/api/template.yaml` (its bucket first, then the package uploaded and the whole
+stack; `--domain <host>` puts it on its own host, whose certificate `certificate --stage <stage> --domain <host>`
+requests and must be issued), has CloudFront forget the feeds it keeps and prints the stack's addresses, `settings
+--stage <stage>` puts PostHog's four settings, the releases held back and the notices posted from the environment
+(SSM parameters; never printed) and has the function read them, and `delete --stage <stage>` deletes the stack
+(never production's). It shares the AWS CLI's wrapper, a host's certificate and a template's cut with
+`hosted_aws.py`, and is held by `tests/python/global/test_api_deploy.py`.
+
 `deploy/hosted_aws.py` — the hosted service on AWS (`apps/hosted`): `package` builds its functions'
 package (the service and the modules of cad it imports, compiled for the functions' Python, a zip whose bytes are its
 contents'), `image` builds the CAD functions' container image with docker (cad's wheel built around the native
@@ -466,11 +474,11 @@ only their pure helpers and the A/B tasks are tested (`tests/python/global/test_
 
 | Workflow | Branches/events | Purpose |
 | -------- | --------------- | ------- |
-| `test.yml` | pushes to and PRs against `main` and `build-test`; nightly on `main`; manual dispatch; called by `release-publish.yml` | One job per thing that has to work, each run whole on its one flag, only when the change selects it (`select_checks.py`; `docs/contributing/testing.md#ci` lists the jobs): `static` always (the version check, the tracked tree's rules, the light contracts, the API's handler's tests; on a pull request, what merging it releases); the package suites on Linux and Windows, in shards (`packages (Linux I/2)`, `packages (Windows I/3)`); `skills`; `js-core`, `js-ui`, `js-web`, `js-mcp`, `docs`, `hosted`, `api`; `fea`, `kicad`, `blender`; `packaging` bundles from clean (nothing under `_static/` is committed, so this is where it comes from), checks the layout, inspects the wheels and runs the installed-mode tests; `viewer-e2e` serves that bundle's viewer through the backend to the launch smoke test and the browser gates. A full run (a `VERSION` change, the nightly, a dispatch, `Publish Release`'s call) adds the release tier: the package suites on Python 3.11, the installer rehearsals and the update rehearsal (`update-rehearsal`, on Linux, macOS and Windows). `CI`, the one required check, fails when any job did. Each run records the tree it tested; a push whose tree its pull request already tested runs nothing again. Superseded PR runs are cancelled. |
+| `test.yml` | pushes to and PRs against `main` and `build-test`; nightly on `main`; manual dispatch; called by `release-publish.yml` | One job per thing that has to work, each run whole on its one flag, only when the change selects it (`select_checks.py`; `docs/contributing/testing.md#ci` lists the jobs): `static` always (the version check, the tracked tree's rules, the light contracts, the API's tests; on a pull request, what merging it releases); the package suites on Linux and Windows, in shards (`packages (Linux I/2)`, `packages (Windows I/3)`); `skills`; `js-core`, `js-ui`, `js-web`, `js-mcp`, `docs`, `hosted`; `fea`, `kicad`, `blender`; `packaging` bundles from clean (nothing under `_static/` is committed, so this is where it comes from), checks the layout, inspects the wheels and runs the installed-mode tests; `viewer-e2e` serves that bundle's viewer through the backend to the launch smoke test and the browser gates. A full run (a `VERSION` change, the nightly, a dispatch, `Publish Release`'s call) adds the release tier: the package suites on Python 3.11, the installer rehearsals and the update rehearsal (`update-rehearsal`, on Linux, macOS and Windows). `CI`, the one required check, fails when any job did. Each run records the tree it tested; a push whose tree its pull request already tested runs nothing again. Superseded PR runs are cancelled. |
 | `release-prepare.yml` (`Prepare Release`) | manual dispatch (`bump` or `set_version`; `target`, `dry_run`) | Opens a release pull request of what the target already has: `bump-version.sh` on `release/X.Y.Z`, pushed and opened with `PREPARE_RELEASE_TOKEN` so its checks run. It never merges: merging the pull request releases it. `target=build-test` rehearses. |
 | `release-publish.yml` (`Publish Release`) | pushes to `main` and `build-test` that change `VERSION` (a release pull request's merge); manual dispatch (resume the commit that last moved `VERSION`) | Gate (`VERSION` past the latest tag); the record of a run that tested that tree in full, or else every `test.yml` job on it; the checked OpenAI plugin ZIP (built first, from the untouched release commit) and plugin trees; bundle, wheel build, an `unzip -l` assertion that the shipping wheel carries `_static`, install test, distribution artifact; then — on `main` only — PyPI upload (its own `pypi` job in the `release` environment, the only job that may mint a PyPI token; a file PyPI already holds is taken from PyPI, not uploaded again), a wait until PyPI's index lists the version, the plugin committed onto `latest`, `claude-plugin` and `codex-plugin`, and after them the docs deploy and the `v<VERSION>` tag and GitHub Release carrying the wheel, sdist and plugin ZIP. On `build-test` it prints what it would have uploaded, pushed and tagged, and stops. |
-| `deploy-docs.yml` (`Deploy Docs`) | manual dispatch; called by `release-publish.yml` | Builds the docs site from a ref (default `main`) as a static site and deploys it to its Cloudflare Worker (`wrangler deploy`), then checks the deployed origin (`DOCS_ORIGIN`); or, dispatched with `preview`, uploads that ref as a version of the Worker at a preview address, production untouched (`wrangler versions upload --preview-alias`). No pull request deploys a preview. The site serves the install command, so a production deploy first asks PyPI's newest cad whether it has `cad plugin install` (`scripts/release/newest_cad.py`) and deploys nothing where it has not; a preview, and a ref from before that check, are not asked. |
-| `deploy-api.yml` (`Deploy API`) | pushes to `main` that change `apps/api`; manual dispatch | Deploys `api.texttocad.dev` (`apps/api`), a Cloudflare Worker, after its tests (`test-api.sh`, `test-api-worker.sh`), then checks the deployed origin (`API_ORIGIN`). It follows no release. |
+| `deploy-docs.yml` (`Deploy Docs`) | manual dispatch (`ref`; `environment` `production` or `staging`); called by `release-publish.yml` | Builds the project's site (`apps/docs`) from a ref (default `main`) as a static site for a stage's origin and puts it in that stage's bucket on AWS, beside the hosted service's own pages (`hosted_aws.py site-build --only docs`, then `site --built`), in the GitHub environment `hosted-aws-<stage>`, through the role it names; then checks the stage's address. `staging` is how a branch is looked at, production untouched. No pull request deploys. The site serves the install command, so a production deploy first asks PyPI's newest cad whether it has `cad plugin install` (`scripts/release/newest_cad.py`) and deploys nothing where it has not; staging, and a ref from before that check, are not asked. |
+| `deploy-api.yml` (`Deploy API`) | pushes to `main` that change `apps/api`; manual dispatch (`environment` `production` or `staging`) | Deploys `api.texttocad.dev` (`apps/api`) on AWS as the stack `texttocad-api-<stage>`, after its tests (`test-api.sh`), in the GitHub environment `hosted-aws-<stage>`, through the role it names (`api_aws.py package`, then `deploy`); then checks the stack's address. It follows no release. |
 | `deploy-hosted-aws.yml` (`Deploy Hosted (AWS)`) | manual dispatch, `environment` `staging` or `production`; a push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production` | Deploys the hosted service on AWS (`apps/hosted`) as the stack `cad-fun-<stage>`, in the GitHub environment `hosted-aws-<stage>`, through the role that environment names (GitHub's OpenID Connect token; no key is stored): checks its settings, runs the service's suites, deploys the function's package and the stack (`hosted_aws.py deploy`), builds the shared packages, the viewer and the CAD app's page and puts the static site (`hosted_aws.py site`), then asks the deployed service what it is. It follows no release. |
 | `install-linux.yml` (`Linux installer rehearsal`) | called by `test.yml` (a full run; a change under `scripts/install` or to cad's `cad plugin install`); manual dispatch | Runs `install.sh`, piped, on `ubuntu-latest` and in `python:3.12-slim-bookworm`, against this tree's wheel or, dispatched with `published`, the site's `install.sh` and PyPI; checks `cad --version`, both switches on, a model and `cad doctor`. |
 | `install-windows.yml` (`Windows installer rehearsal`) | called by `test.yml` (a full run; a change under `scripts/install` or to cad's `cad plugin install`); manual dispatch | Runs `install.ps1` on a fresh Windows runner against the wheel the tree builds, or, dispatched with `published`, the site's `install.ps1` and PyPI. |

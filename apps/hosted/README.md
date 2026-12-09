@@ -10,23 +10,37 @@ Two parts:
 
 - the service: the functions' code (`service/`), the CAD functions' image (`Dockerfile`), the stack
   (`template.yaml`), the role a stage is deployed with (`deploy-role.yaml`) and the site's build (`site.mjs`);
-- `site/`: the service's front pages, its own words and drawing whatever serves them: the landing page and the install
-  guide rendered from the docs site's components, the terms, the privacy policy and the acceptable use rules, the
-  frame they are shown in (header, footer, palette) and the logo's files. `site.mjs` writes them into the site a
-  stage's deploy puts in its bucket.
+- `site/`: the service's own pages, its words and drawing whatever serves them: the terms, the privacy policy, the
+  acceptable use rules and the report form, in the frame they are shown in (the project's site's header and footer,
+  its logo, the palette), and the guide to connecting an agent that the viewer's home shows. `site.mjs` writes them
+  into the site a stage's deploy puts in its bucket, around the project's site.
+
+**One site.** The service and the project's site (`apps/docs`) answer on one address, from one bucket through one
+distribution. The site is the docs site's static export, built for the stage's origin; `site.mjs` lays it out as it
+is served (each page at its address with no `.html`, with its content security policy; the homepage as
+`landing.html`). `/` is the site's homepage for a browser signed in to no one, and a redirect to `/home` for one that
+carries a session (decided at the edge, by the cookie's presence alone: a session that turns out to be dead is sent
+back from `/home` to `/` with the cookie cleared, so it ends at the homepage). Every path that is no route of the
+service's is the bucket's to answer; where it holds no file, the function answers with the site's redirect for that
+path (its `redirects.json`) or its own 404 page (`cad_fun/function.py`'s `site_missing`, reached as the second
+origin of an origin group: a 403 or 404 from the bucket alone, never an answer of the service's API). The project's
+earlier addresses, `texttocad.dev` and `www.texttocad.dev`, are the same distribution's other names
+(`FormerDomains`): a read there is sent to the same path at the stage's own host, except the install command's three
+files, which are answered in place for good ([A stage on its own domain](#a-stage-on-its-own-domain)). A change to
+the site's pages alone is deployed by `Deploy Docs`; `Deploy Hosted (AWS)` builds and puts all of it.
 
 **MAY DEPEND ON** — for the service: the `cad` package's source (`packages/cad/src`), through `cad.hosted` alone (and
 the root's `__version__`), which names what it uses of the local service's code (its request and answer, its
 refusals, its document version, its home's places and revision, a model's parameters, the command's catalogue of
 verbs); the Python standard library; and, in the API's functions alone, boto3, which Lambda's Python runtime carries.
 The CAD functions' image holds the `cad` package itself, as its wheel, with its `build123d` and `trimesh` extras, and
-no AWS SDK. For `site/`: the docs site's components, styles and agents' pictures (`apps/docs/src/cad-fun/`,
-`apps/docs/src/components/`, `apps/docs/public/agents/`), rendered with the docs workspace's React and Tailwind; the
-install guide's routes (`docs/install.md`), which the guide to connecting an agent is made from
-(`apps/docs/src/cad-fun/connect-guide.ts`, its shape and reader `@cad/core/connect`'s, taken from source); the
-project's palette (`packages/ui/src/styles/palette.css`), which every page wears; and the logo's letters
-(`models/branding/src/profiles.json`). The render and its tests need the `apps/docs` workspace installed beside this
-one. Nothing of any other app.
+no AWS SDK. For `site/` and `site.mjs`: the docs site's static export (`apps/docs/out`, built by `npm run
+build:docs` for the stage's origin), which is the project's site as the stage serves it, its logo and icons among
+its files (`apps/docs/public/brand/`, `apps/docs/public/favicon.*`); the install guide's routes (`docs/install.md`),
+which the guide to connecting an agent is made from (`apps/docs/src/cad-fun/connect-guide.ts`, its shape and reader
+`@cad/core/connect`'s, taken from source); and the project's palette (`packages/ui/src/styles/palette.css`), which
+every page wears. The build and its tests need the `apps/docs` workspace installed beside this one. Nothing of any
+other app.
 
 **DEPENDED ON BY** — nothing in the repo imports it.
 
@@ -55,17 +69,17 @@ service/cad_fun/            # the API function's code (the package the function 
 Dockerfile                  # the CAD functions' image: cad's wheel with its kernel, and work/
 template.yaml               # the stack cad-fun-<stage>: the bucket, the tables, the functions, the APIs, CloudFront
 deploy-role.yaml            # the role GitHub Actions deploys a stage with, through OpenID Connect (made by hand)
-site.mjs                    # the static site a stage's deploy puts in the bucket's site/: the front pages, the viewer
+site.mjs                    # the static site a stage's deploy puts in the bucket's site/: the project's site (the
+                            # docs site's export), the service's pages, the viewer's page, the CAD app's
 site.test.mjs               # a stage's site as its deploy writes it
 site/
-  render.mjs                # the landing page and the install guide rendered from the docs site's components, their
-                            # stylesheet and script, and the guide they show; --palette writes pages/palette.ts
-  render.test.mjs           # what they say, link and carry; the palette the service's pages wear is the project's
-  pages/                    # the service's own pages: the frame (page.ts), the logo (logo.ts), the palette written
-                            # out (palette.ts), the terms and the privacy policy (legal.ts), the rules (rules.ts),
-                            # the report form (report.ts)
+  render.mjs                # the guide to connecting an agent, made from the site's source, which the viewer's
+                            # home shows; --palette writes pages/palette.ts
+  render.test.mjs           # the guide; the palette and the logo the service's pages wear are the project's
+  pages/                    # the service's own pages: the frame (page.ts: the site's header and footer), the
+                            # project's logo (logo.ts), the palette written out (palette.ts), the terms and the
+                            # privacy policy (legal.ts), the rules (rules.ts), the report form (report.ts)
   legal/                    # the terms' and the privacy policy's text, and the facts they are filled in from
-  brand/                    # the logo's files and generate.mjs, which draws them (brand/README.md)
 ABUSE.md                    # how abuse is handled: reports, takedowns, suspensions, the operator's commands
 ```
 
@@ -74,14 +88,12 @@ ABUSE.md                    # how abuse is handled: reports, takedowns, suspensi
 ```bash
 npm ci --workspace apps/docs --workspace apps/hosted   # once
 scripts/test/test-hosted.sh                            # all of it, as CI's hosted job runs it
-node apps/hosted/site/brand/generate.mjs --check       # the logo's files are what generate.mjs draws
 npm --prefix apps/hosted run typecheck                 # the pages' types
-npm --prefix apps/hosted test                          # the front pages and the site's build (node --test)
+npm --prefix apps/hosted test                          # the service's pages, the guide and the site's build (node --test)
 ```
 
 After a change to the palette, `node apps/hosted/site/render.mjs --palette` writes `site/pages/palette.ts` again
-(`render.test.mjs` fails until it does); after a change to the logo's drawing, `node apps/hosted/site/brand/generate.mjs`
-writes its files again.
+(`render.test.mjs` fails until it does).
 
 The service's tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, Lambda, the
 providers and the WebSocket API's management client written for them (`tests/python/hosted/aws_fakes.py`: the calls
@@ -118,6 +130,8 @@ scripts/deploy/hosted_aws.py deploy --stage trial --account-bytes 1048576   # ea
 scripts/deploy/hosted_aws.py certificate --stage staging --domain <host>  # its certificate (us-east-1), and its record
 scripts/deploy/hosted_aws.py mail --stage staging --domain <host>         # its SES identity, and its three records
 scripts/deploy/hosted_aws.py deploy --stage staging --domain <host>       # the stage on its own host (kept)
+scripts/deploy/hosted_aws.py deploy --stage production --domain <host> --former <earlier host> --former <another>
+                                                         # and the project's earlier hosts, sent there (kept)
 scripts/deploy/hosted_aws.py deploy --stage staging --no-domain           # back to CloudFront's address
 operator="uv run --no-project --with boto3 scripts/deploy/hosted_aws.py"
 CAD_GITHUB_CLIENT_ID=... CAD_GITHUB_CLIENT_SECRET=... $operator secrets --stage staging --new-code-key
@@ -127,7 +141,8 @@ $operator seed --stage staging --account <account> part.step    # a document of 
 curl -H "Authorization: Bearer $(cat tmp/token)" "<Address>/api/home?place=recents"
 $operator seed --stage staging --account <account> --document <id> part.step    # its next version
 npm run build:web && npm run build -w @cad/mcp
-$operator site --stage staging                           # the static site built for the stage, put in its bucket
+$operator site --stage staging                           # the static site built for the stage (the docs site's
+                                                         # export with it: npm run build:docs), put in its bucket
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack and its origin secret deleted
 ```
 
@@ -312,6 +327,26 @@ certificate alone. In order (`<host>` the stage's host, `$operator` as above):
 10. **Going back**: `scripts/deploy/hosted_aws.py deploy --stage <stage> --no-domain` (the alias removed, the origin
     CloudFront's address again), `$operator site --stage <stage>`, and the providers' callbacks as they were. The
     certificate, the identity and the records may stay: none costs anything, and step 7 puts the domain back.
+
+### The project's earlier addresses
+
+The project's site answered at `texttocad.dev` and `www.texttocad.dev` before it was the service's, and installed
+software, plugin manifests and every page that ever linked the project name those hosts for good. A stage takes
+them as other names of its distribution (`FormerDomains`, the deploy's `--former`, once for each; given with
+`--domain`, kept by later deploys, taken off by `--no-domain`):
+
+* the certificate names them too: `certificate --stage <stage> --domain <host> --former <earlier> --former <another>`
+  requests one certificate of all three names and prints a validation record for each, to create at the earlier
+  hosts' DNS host; `deploy --domain <host> --former ...` refuses until it is issued;
+* a read of any path there is sent to the same path and query at `<host>` (308), and anything else is refused, as
+  CloudFront's own address is;
+* **except the install command's files**, `/install.sh`, `/install.ps1` and `/install.py`, which are answered there
+  in place, the same bytes as at `<host>`: `curl -fsSL` aside, a client need follow no redirect to be answered, and
+  the commands are in every README, post and release that ever named them;
+* each earlier host's record at its DNS host points at the stack's `DistributionAddress`, as `<host>`'s does (step 6).
+
+The order that keeps installed copies answered while the project's site moves is [Moving to
+AWS](../../docs/contributing/moving-to-aws.md).
 
 What moving changes for those already using the stage: a browser's session belongs to the host it was made at, so a
 browser signs in again at `<host>` (a page at the old address is sent there, signed out). A personal token works at

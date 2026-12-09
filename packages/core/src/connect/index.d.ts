@@ -22,12 +22,17 @@ export interface ConnectStep {
   copy?: ConnectCopy[];
 }
 
+/** A command to run in a terminal, as one system takes it: `system` names it ("macOS / Linux", "Windows"). */
+export interface ConnectCommand extends ConnectCopy { system: string }
+
 /** An app's one action: a link that does it or leads to where it is done (`open`: the app's add-a-connector screen,
- * its plugin directory), its steps shown (`steps`), or a prompt to copy and send to the app (`send`). */
+ * its plugin directory), its steps shown (`steps`), a prompt to copy and send to the app (`send`), or one command to
+ * copy and run in a terminal, as each system takes it, the first the one shown first (`run`). */
 export type ConnectAction =
   | ({ kind: "open"; short: string } & ConnectLink)
   | { kind: "steps"; label: string; short: string }
-  | { kind: "send"; to: string; text: string };
+  | { kind: "send"; to: string; text: string }
+  | { kind: "run"; commands: ConnectCommand[] };
 
 /** The first thing to ask an app: a prompt to copy and send to `to`, and where the app takes one in its address, a
  * link to a new chat with it. A coding agent's also sets it up where it is not. */
