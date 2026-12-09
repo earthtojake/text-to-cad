@@ -20,7 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 UI_EXTENSION = "io.modelcontextprotocol/ui"
-MIME = "text/html;profile=mcp-app"  # an MCP App's page, which the ui extension lists
+from .protocol import MIME  # an MCP App's page, which the ui extension lists
 CODEX_CLIENT = "codex-mcp-client"
 # The presentations the development switch can force (``told``).
 PRESENTATIONS = frozenset({"tabs", "text"})

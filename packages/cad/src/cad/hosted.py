@@ -71,9 +71,11 @@ from cad._engine.mesh_format import FACTS_VERSION, TESSELLATION, meshed_by, stru
 from cad._viewer import derived, exporting, making, pictures
 from cad import _documents as document_types  # what cad does of each document type: ``document_types.of(kind)``
 
-# Sharing's rules, and the command's catalogue of verbs, read as its hosted server offers them.
+# Sharing's rules, the command's catalogue of verbs, read as its hosted server offers them, and MCP as every server
+# of the CAD app answers it: the versions, the request loop and the shapes (``mcp_protocol``).
 from cad._share import sharing
 from cad._mcp import catalog
+from cad._mcp import protocol as mcp_protocol
 
 # The settings a page keeps, and the release notes and notices it has been shown.
 from cad._state import background, community, language, navigation, theme
@@ -87,7 +89,7 @@ __all__ = [
     "ApiError", "Captured", "Held", "Listed", "Query", "Request", "Response", "Stale",
     "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page",
     "document_types", "exporting",
-    "file_kind", "files_version", "giving", "holds_words", "is_id", "language", "making", "meshed_by",
+    "file_kind", "files_version", "giving", "holds_words", "is_id", "language", "making", "mcp_protocol", "meshed_by",
     "navigation", "parameters_record", "parameters_recorded", "parameters_served", "parse_place",
     "pictures", "place_answered", "place_asked", "request_pathname", "request_query", "seen_releases", "send_json",
     "service", "sharing", "stamp", "structured_by", "theme", "whats_new", "wire", "with_page_base",

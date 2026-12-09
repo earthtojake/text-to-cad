@@ -17,7 +17,7 @@ from urllib.parse import urlsplit
 
 from .core import Core, session, transport
 from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR
-from .server import _PROTOCOL_VERSIONS
+from .protocol import PROTOCOL_VERSIONS as _PROTOCOL_VERSIONS
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.

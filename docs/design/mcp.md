@@ -10,6 +10,16 @@ reads through it, by its card's call (`cad_http`), the documents' bytes, what th
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
 conversation) share what must be shared through files: the record, the library.
 
+**MCP, written once.** What is MCP's and the CAD app's, and no one server's, is in one module both servers of the
+app use, this one and the hosted service's (`cad._mcp.protocol`): the launch/view protocol's number, the MCP
+revisions served and the ones that batch, the request loop (one JSON-RPC message in, its answer out: the error
+codes, an id's shape, a notification and a response answered with nothing, a handler's error as it is), the
+`initialize` answer, the three resource methods over a server's page, and the shapes (a tool's schema and text
+result, the page's type and what its frame may reach, the names a launch's metadata carries, `cad_open` and
+`cad_show`, the page's own `cad_resume`, `cad_sync` and `cad_http`, and an agent tool's arguments checked against
+its schema). A server gives its own words for what it shows; what it shows, its verb tools' runner, its views and
+its tunnel stay its own.
+
 **Its views' capability.** Every launch hands its page, in the result's UI-only metadata, the capability the page's
 own tools take (`cad._mcp.capability`). It is the user's, not this process's: the first `cad mcp` makes a random key
 and writes it, whole and once (`Folder.create`, `0600`), to `mcp/capability` in cad's state folder, a file only that

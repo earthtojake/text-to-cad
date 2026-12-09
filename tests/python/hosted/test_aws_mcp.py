@@ -258,13 +258,22 @@ class DocumentsTest(unittest.TestCase):
         self.assertEqual(refused["structuredContent"]["reason"], "not_found")
         self.assertEqual(self.bob.tool("cad_list")["structuredContent"]["rows"], [])
 
-    def test_cad_delete_deletes_the_document(self) -> None:
+    def test_cad_delete_deletes_the_document_only_with_the_persons_yes(self) -> None:
         made = self.alice.push("parts/motor.step")
-        self.assertTrue(self.bob.tool("cad_delete", {"source": made["link"]})["isError"])
-        deleted = self.alice.tool("cad_delete", {"source": "parts/motor.step"})["structuredContent"]
+        self.assertTrue(self.bob.tool("cad_delete", {"source": made["link"], "yes": True})["isError"])
+        # As the command asks first: without yes nothing changes, and the refusal names the document.
+        for arguments in ({"source": "parts/motor.step"}, {"source": made["link"], "yes": False}):
+            asked = self.alice.tool("cad_delete", arguments)
+            refused = asked["structuredContent"]
+            self.assertEqual((asked["isError"], refused["ok"], refused["reason"], refused["userActionRequired"]),
+                             (True, False, "confirmation_required", True))
+            self.assertIn(f"deleting parts/motor.step ({made['link']}) from your account, which cannot be undone,",
+                          refused["error"])
+            self.assertEqual(len(self.alice.tool("cad_list")["structuredContent"]["rows"]), 1)
+        deleted = self.alice.tool("cad_delete", {"source": "parts/motor.step", "yes": True})["structuredContent"]
         self.assertEqual((deleted["ok"], deleted["deleted"], deleted["row"]["id"]), (True, "file", made["id"]))
         self.assertEqual(self.alice.tool("cad_list")["structuredContent"]["rows"], [])
-        again = self.alice.tool("cad_delete", {"source": made["link"]})
+        again = self.alice.tool("cad_delete", {"source": made["link"], "yes": True})
         self.assertEqual(again["structuredContent"]["reason"], "not_found")
 
     def test_cad_clone_copies_a_share(self) -> None:
