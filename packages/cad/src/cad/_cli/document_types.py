@@ -48,10 +48,12 @@ check of the operation's parser (``_typed``), so it is the command line's failur
 (``cad._cli.errors``). An ``xbf``'s file is the ``.xbf`` a model is saved as: ``cad inspect arm.xbf`` reads the
 file.
 
-Each runner finds the function it runs, and makes its parser from, by the library's one lookup
-(``cad._internal.verbs.operation``); the engine's verbs it calls directly (``cad._engine.api``). The type checks are
-here alone (``_typed``): the functions take the file they are handed. Dispatch stays lazy: the engine's verbs and the
-checks import when an operation runs, never for ``--help``.
+Which runner and which parser is an operation's is its type's to say (``cad._documents.Type.runner``,
+``parser``), from the ones made here: ``OPERATIONS`` and ``build_parser`` ask it. Each runner finds the function it
+runs, and makes its parser from, by the library's one lookup (``cad._internal.verbs.operation``, which asks the type
+too); the engine's verbs it calls directly (``cad._engine.api``). The type checks are here alone (``_typed``): the
+functions take the file they are handed. Dispatch stays lazy: the engine's verbs and the checks import when an
+operation runs, never for ``--help``.
 """
 
 from __future__ import annotations
@@ -60,13 +62,18 @@ import argparse
 import dataclasses
 import os
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
-from cad.registry import DOCUMENT_TYPES, by_extension, help_text
+from cad._documents import Table, of
+from cad.registry import DOCUMENT_TYPES, by_extension
 
-__all__ = ["OPERATIONS", "build_parser", "flagged", "kicad_export", "kicad_rules", "operations_of", "source_word"]
+__all__ = ["OPERATIONS", "board_parser", "build_parser", "dfm_runner", "engine_runner", "flagged", "gsl_parser",
+           "gsl_snapshot_parser", "interference_parser", "interference_runner", "kicad_rules", "kicad_runner",
+           "linked_source", "omega_runner", "operations_of", "ranges_runner", "run_gsl_snapshot", "run_urdf",
+           "schematic_parser", "signature_parser", "signature_runner", "solve_runner", "source_word", "urdf_parser",
+           "validated_runner"]
 
 # The engine's verbs that are operations (``cad._cli.engine_verbs.VERBS``), and the attribute of the
 # parsed arguments each names its source by.
@@ -78,7 +85,7 @@ def source_word(document_type: str) -> str:
     return f"FILE{entry.suffix}" if entry.held else "FILE"
 
 
-def _urdf_parser(prog: str) -> argparse.ArgumentParser:
+def urdf_parser(prog: str) -> argparse.ArgumentParser:
     """``cad inspect robot.urdf``'s parser, an ADAPTER's: ``--packages NAME=PATH`` repeats, a key/value map no
     signature derives (``cad._cli.from_function``)."""
     from cad._cli.from_function import JSON_FLAG_DEST
@@ -95,10 +102,10 @@ def _urdf_parser(prog: str) -> argparse.ArgumentParser:
     return parser
 
 
-def _urdf_validate(argv: list[str], prog: str) -> int:
+def run_urdf(argv: list[str], prog: str) -> int:
     from cad._cli.from_function import JSON_FLAG_DEST, call_verb
 
-    parser = _typed(_urdf_parser(prog), "urdf", "validate", "path")
+    parser = _typed(urdf_parser(prog), "urdf", "validate", "path")
     parser.checks.append(lambda parsed: _refused_value(package_map, parsed.packages))  # type: ignore[attr-defined]
     args = parser.parse_args(argv)
     return call_verb(("urdf", "validate"),
@@ -135,7 +142,7 @@ def _refused_value(check: Callable[..., object], *args: object) -> None:
         raise Failure(str(refused), "invalid_argument") from None
 
 
-def _generated(document_type: str, operation: str) -> Callable[[list[str], str], int]:
+def signature_runner(document_type: str, operation: str) -> Callable[[list[str], str], int]:
     """An operation whose options are its function's signature (``cad._cli.from_function``)."""
 
     def run(argv: list[str], prog: str) -> int:
@@ -144,7 +151,7 @@ def _generated(document_type: str, operation: str) -> Callable[[list[str], str],
     return run
 
 
-def _validate_with(document_type: str, integration: str) -> Callable[[list[str], str], int]:
+def validated_runner(document_type: str, integration: str) -> Callable[[list[str], str], int]:
     """A type's check whose reader is an integration's (``cad inspect plate.dxf``: ezdxf is the build123d
     integration's): run here when this environment holds it, else in the environment that does
     (``cad._envs.integration_env``), its file refused here first."""
@@ -186,7 +193,7 @@ def _validate_with(document_type: str, integration: str) -> Callable[[list[str],
     return run
 
 
-def _engine(verb: str, document_type: str) -> Callable[[list[str], str], int]:
+def engine_runner(verb: str, document_type: str) -> Callable[[list[str], str], int]:
     """An operation that is one of the engine's verbs, run for a source of this type."""
 
     def run(argv: list[str], prog: str) -> int:
@@ -308,7 +315,7 @@ def _verdict(invoke: Callable[[], object], *, prog: str, as_json: bool, source: 
     return {"ok": 0, "failed": 1}.get(getattr(result, "status", ""), NOT_CHECKED)
 
 
-def _dfm(document_type: str) -> Callable[[list[str], str], int]:
+def dfm_runner(document_type: str) -> Callable[[list[str], str], int]:
     """``cad dfm FILE``: the manufacturing check (``cad._internal.manufacturing``), its ``--process`` the
     type's -- cnc, sheet, molding or printing for a B-rep, printing for a mesh, sheet for a DXF.
     A B-rep's (a model, an xbf, a STEP) is measured from its file by its document's reader's kernel process, else in
@@ -363,7 +370,7 @@ def flagged(parser: argparse.ArgumentParser, mode: str | None) -> argparse.Argum
     return parser
 
 
-def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentParser:
+def interference_parser(document_type: str, prog: str) -> argparse.ArgumentParser:
     """``cad inspect FILE --interference``'s parser, an ADAPTER's: ``--fit`` repeats and takes two values, a pair
     no signature derives a flag for (``cad._cli.from_function``), ``--sweep`` takes a name and
     two values, the check's ``{name: (from, to)}``, and ``--pose`` is read as snapshot's is."""
@@ -397,7 +404,7 @@ def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentPars
     return parser
 
 
-def _interference(document_type: str) -> Callable[[list[str], str], int]:
+def interference_runner(document_type: str) -> Callable[[list[str], str], int]:
     """``cad inspect FILE --interference``: the interference check (``cad._internal.interference``), measured from
     the file by its document's reader's kernel process, else in a process of the kernel's environment
     (``cad._engine.api.check``);
@@ -410,7 +417,7 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
         from cad._cli.engine_verbs import found_here
 
         found_here()
-        args = _typed(_interference_parser(document_type, prog), document_type, "interference",
+        args = _typed(interference_parser(document_type, prog), document_type, "interference",
                       "document").parse_args(argv)
 
         def checked() -> Any:
@@ -520,7 +527,7 @@ def _named(source: Any) -> str:
 # --- a B-rep type's stress study: read by the kernel, meshed by netgen, solved by CalculiX ------------------
 
 
-def _solve(document_type: str) -> Callable[[list[str], str], int]:
+def solve_runner(document_type: str) -> Callable[[list[str], str], int]:
     """``cad fea SOURCE [--study STUDY --out DIR]``: the stress study
     (``cad._internal.fea.operation``), run here when this environment holds the kernel, netgen and CalculiX, else in the
     environment of ``cad[build123d,calculix,netgen]`` (``cad._envs.integration_env``), its options refused
@@ -577,7 +584,7 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
 # --- the joint stops of a document with a mechanism: read, meshed and swept by the kernel ---------------------
 
 
-def _ranges(document_type: str) -> Callable[[list[str], str], int]:
+def ranges_runner(document_type: str) -> Callable[[list[str], str], int]:
     """``cad inspect FILE --ranges [--step S] [--clearance MM] [--joint NAME]``: the joint stops
     (``cad._internal.ranges``), run by the document's reader's kernel process
     (``cad._engine.api.kernel_operation``); with no reader, here when this environment holds the kernel, else in the
@@ -645,7 +652,7 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
 # --- the KiCad board's own operation: its export, the kicad integration's ---------------------------------
 
 
-def _board_parser(prog: str, operation: str) -> argparse.ArgumentParser:
+def board_parser(prog: str, operation: str) -> argparse.ArgumentParser:
     from cad.kicad._export import EXPORTS
     from cad._cli.from_function import JSON_FLAG_DEST
     from cad._cli.parser import parser as command_parser
@@ -774,8 +781,10 @@ def _failed(as_json: bool, prog: str, words: str, reason: str = "failed") -> int
     return write(Failure(words, reason), prog=prog, as_json=as_json)
 
 
-def _kicad_export(document_type: str) -> Callable[[list[str], str], int]:
-    """A KiCad file's export (``cad export FILE DST [--as KIND]``), the kicad integration's: where DST says, checked
+def kicad_runner(document_type: str, parser: Callable[[str, str], argparse.ArgumentParser],
+                 named: str) -> Callable[[list[str], str], int]:
+    """A KiCad file's export (``cad export FILE DST [--as KIND]``), the kicad integration's, read by the type's
+    ``parser`` (``board_parser``, ``schematic_parser``), whose source is ``named``: where DST says, checked
     before KiCad runs (``cad.kicad._destination.resolve``: a refusal writes nothing); KiCad's export into a folder of
     its own, run here when this process runs KiCad, else in the environment of ``cad[kicad]``; then its files put
     where DST says (``place``)."""
@@ -785,8 +794,6 @@ def _kicad_export(document_type: str) -> Callable[[list[str], str], int]:
         from cad.kicad._destination import place, resolve, scratch
         from cad._cli.from_function import JSON_FLAG_DEST
 
-        parser = _board_parser if document_type == "kicad_pcb" else _schematic_parser
-        named = "board" if document_type == "kicad_pcb" else "schematic"
         args = _typed(parser(prog, "export"), document_type, "export", named).parse_args(argv)
         given = getattr(args, named)
         as_json = bool(getattr(args, JSON_FLAG_DEST))
@@ -825,7 +832,7 @@ def _kicad_export(document_type: str) -> Callable[[list[str], str], int]:
 # --- the KiCad schematic's own operation: its export, the kicad integration's ----------------------------
 
 
-def _schematic_parser(prog: str, operation: str) -> argparse.ArgumentParser:
+def schematic_parser(prog: str, operation: str) -> argparse.ArgumentParser:
     from cad.kicad._schematic import EXPORTS
     from cad._cli.from_function import JSON_FLAG_DEST
     from cad._cli.parser import parser as command_parser
@@ -855,7 +862,7 @@ def _here(parser: argparse.ArgumentParser) -> argparse.ArgumentParser:
     return linked_source(parser)
 
 
-def _gsl_parser(operation: str, prog: str) -> argparse.ArgumentParser:
+def gsl_parser(operation: str, prog: str) -> argparse.ArgumentParser:
     """``cad inspect part.gsl``'s and ``cad export part.gsl OUT``'s parser: its function's signature
     (``cad.gsl._check``)."""
     from cad._cli.from_function import generated_parser
@@ -863,7 +870,7 @@ def _gsl_parser(operation: str, prog: str) -> argparse.ArgumentParser:
     return _here(generated_parser(("gsl", operation), prog=prog))
 
 
-def _omega(operation: str) -> Callable[[list[str], str], int]:
+def omega_runner(operation: str) -> Callable[[list[str], str], int]:
     """A GSL model's ``validate`` (``cad inspect part.gsl``) or ``export`` (``cad export part.gsl OUT``): its options
     its function's signature, its file refused here first (``_typed``), and each file an option names
     (``--mesh``) refused when it is not there (``_present``); run by ``_omega_result``."""
@@ -872,7 +879,7 @@ def _omega(operation: str) -> Callable[[list[str], str], int]:
         from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, emit
 
         target = ("gsl", operation)
-        parser = _present(_typed(_gsl_parser(operation, prog), "gsl", operation, _first_parameter(target)))
+        parser = _present(_typed(gsl_parser(operation, prog), "gsl", operation, _first_parameter(target)))
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(_verb(target), parsed,
                                                explicit_keywords=_explicit_option_dests(parser, argv))
@@ -917,7 +924,7 @@ def _omega_result(operation: str, positional: list[Any], keywords: dict[str, Any
         return converted(asked([positional[0], Path(folder) / f"{Path(positional[0]).stem}.glb"]), out)
 
 
-def _gsl_snapshot_parser(prog: str) -> argparse.ArgumentParser:
+def gsl_snapshot_parser(prog: str) -> argparse.ArgumentParser:
     """``cad snapshot part.gsl OUT.png``'s parser: the engine's snapshot's, of a GLB's still, with the values and the
     depth its mesh is made at."""
     from cad._cli.engine_verbs import _OWN_PAGE, parser_for
@@ -938,7 +945,7 @@ def _raised(error: BaseException) -> Any:
     raise error
 
 
-def _gsl_snapshot(argv: list[str], prog: str) -> int:
+def run_gsl_snapshot(argv: list[str], prog: str) -> int:
     """``cad snapshot part.gsl OUT.png``: the model's checked mesh (its export's, as a GLB named for the model, in a
     folder of its own) drawn by the engine's verb as a GLB's still is; a mesh that does not pass is drawn nowhere, its
     findings said as ``cad inspect`` says them."""
@@ -947,7 +954,7 @@ def _gsl_snapshot(argv: list[str], prog: str) -> int:
     from cad._cli.engine_verbs import VERBS, answered
     from cad._cli.from_function import emit
 
-    args = _typed(_gsl_snapshot_parser(prog), "gsl", "snapshot", "document").parse_args(argv)
+    args = _typed(gsl_snapshot_parser(prog), "gsl", "snapshot", "document").parse_args(argv)
     keywords = {"define": tuple(args.define), "depth": args.depth}
     del args.define, args.depth
     if args.document is None:
@@ -965,64 +972,26 @@ def _gsl_snapshot(argv: list[str], prog: str) -> int:
         return answered(VERBS["snapshot"][2], args, prog)
 
 
-#: The KiCad files' exports, as ``cad export`` runs them.
-kicad_export = {"kicad_pcb": _kicad_export("kicad_pcb"), "kicad_sch": _kicad_export("kicad_sch")}
-
-# A type's operations its own code runs, in place of the engine's verb of that name.
-_OWN: dict[tuple[str, str], Callable[[list[str], str], int]] = {
-    ("kicad_pcb", "export"): kicad_export["kicad_pcb"],
-    ("kicad_sch", "export"): kicad_export["kicad_sch"],
-    ("gsl", "validate"): _omega("validate"),
-    ("gsl", "export"): _omega("export"),
-    ("gsl", "snapshot"): _gsl_snapshot,
-}
-
-
-#: ``(type, operation) -> run(argv, prog)``: what each type implements, its registry entry's operations.
-OPERATIONS: dict[tuple[str, str], Callable[[list[str], str], int]] = {}
-for _entry in DOCUMENT_TYPES.values():
-    for _name in _entry.operation_names:
-        if (_entry.id, _name) in _OWN:
-            OPERATIONS[(_entry.id, _name)] = _OWN[(_entry.id, _name)]
-        elif _name in _ENGINE_SOURCES:
-            OPERATIONS[(_entry.id, _name)] = _engine(_name, _entry.id)
-        elif _name == "dfm" and getattr(_entry.operation(_name), "family", None) == "manufacturing":
-            OPERATIONS[(_entry.id, _name)] = _dfm(_entry.id)
-        elif _name == "interference":
-            OPERATIONS[(_entry.id, _name)] = _interference(_entry.id)
-        elif _name == "solve" and getattr(_entry.operation(_name), "integration", None) == "calculix":
-            OPERATIONS[(_entry.id, _name)] = _solve(_entry.id)
-        elif _name == "ranges":
-            OPERATIONS[(_entry.id, _name)] = _ranges(_entry.id)
-        elif (_entry.id, _name) == ("urdf", "validate"):
-            OPERATIONS[(_entry.id, _name)] = _urdf_validate
-        elif _name == "validate" and _entry.operation(_name).integration:
-            OPERATIONS[(_entry.id, _name)] = _validate_with(_entry.id, _entry.operation(_name).integration)
-        else:
-            OPERATIONS[(_entry.id, _name)] = _generated(_entry.id, _name)
-del _entry, _name
+#: ``(type, operation) -> run(argv, prog)``: each operation of each type's registry entry as its type runs it
+#: (``cad._documents.Type.runner``), made when first read.
+OPERATIONS: Mapping[tuple[str, str], Callable[[list[str], str], int]] = Table(
+    [(entry.id, name) for entry in DOCUMENT_TYPES.values() for name in entry.operation_names],
+    lambda key: of(key[0]).runner(key[1]))
 
 
 def build_parser(document_type: str, operation: str, prog: str | None = None) -> argparse.ArgumentParser:
     """The parser of a type's operation, as the verb that runs it parses its command line (``prog``: ``cad
-    export``, ...): its options, exactly as the command parses them."""
-    prog = prog or f"cad {operation}"
+    export``, ...): its options, exactly as the command parses them, the type's to say
+    (``cad._documents.Type.parser``)."""
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"{document_type} has no operation {operation!r}")
-    if document_type == "kicad_pcb":
-        return linked_source(_board_parser(prog, operation))
-    if document_type == "kicad_sch":
-        return linked_source(_schematic_parser(prog, operation))
-    if document_type == "gsl":
-        return _gsl_snapshot_parser(prog) if operation == "snapshot" else _gsl_parser(operation, prog)
-    if operation in _ENGINE_SOURCES:
-        from cad._cli.engine_verbs import parser_for
+    return of(document_type).parser(operation, prog or f"cad {operation}")
 
-        return parser_for(operation, prog, document_type=document_type)
-    if document_type == "urdf":
-        return linked_source(_urdf_parser(prog))
-    if operation == "interference":
-        return linked_source(_interference_parser(document_type, prog), remote=True)
+
+def signature_parser(document_type: str, operation: str, prog: str) -> argparse.ArgumentParser:
+    """The parser of an operation whose options are its function's signature (``cad._cli.from_function``): its
+    source said as a document's link too where the verb runs on the remote for one (a manufacturing check, a
+    mechanism's ranges, which is also ``cad inspect``'s mode of its flag)."""
     from cad._cli.from_function import generated_parser
 
     return linked_source(flagged(generated_parser((document_type, operation), prog=prog),

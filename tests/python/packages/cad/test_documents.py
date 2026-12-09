@@ -71,7 +71,7 @@ class EveryTypeHasAnImplementation(unittest.TestCase):
         # Never a test of the type's id inside a method: the registry names the class.
         named = {entry.id: entry.implementation.partition(":")[2] for entry in DOCUMENT_TYPES.values()}
         self.assertEqual(named, {"xbf": "Model", "step": "Kernel", "stl": "MeshFile", "glb": "Glb",
-                                 "threemf": "MeshFile", "dxf": "Drawing", "urdf": "Robot", "srdf": "Robot",
+                                 "threemf": "MeshFile", "dxf": "Drawing", "urdf": "Urdf", "srdf": "Srdf",
                                  "kicad_pcb": "Board", "kicad_sch": "Schematic", "gsl": "Gsl"})
 
     def test_the_package_imports_every_family_and_nothing_heavy(self) -> None:
@@ -212,6 +212,64 @@ class WhatARemoteTakes(unittest.TestCase):
         self.assertEqual((list(table), len(table), made), (["a", "b"], 2, []))
         self.assertEqual((table["a"], table["a"], table.get("c"), made), ("A", "A", None, ["a"]))
         self.assertEqual(dict(table), {"a": "A", "b": "B"})
+
+
+class WhatTheVerbsRun(unittest.TestCase):
+    """Each operation's function, its runner and its parser, and a verb's forms that are a type's own: the type's
+    to say, and what the commands and the library's lookup read."""
+
+    def test_every_operation_of_every_type_has_its_function_its_runner_and_its_parser(self) -> None:
+        import argparse
+
+        from cad._cli import document_types
+        from cad._internal.verbs import operation
+
+        for entry in DOCUMENT_TYPES.values():
+            for name in entry.operation_names:
+                with self.subTest(type=entry.id, operation=name):
+                    found, looked = of(entry.id).operation(name), operation(entry.id, name)
+                    self.assertEqual((found.__module__, found.__qualname__), (looked.__module__, looked.__qualname__))
+                    self.assertTrue(callable(of(entry.id).runner(name)))
+                    self.assertIs(document_types.OPERATIONS[(entry.id, name)],
+                                  document_types.OPERATIONS[(entry.id, name)])
+                    parser = of(entry.id).parser(name, f"cad {name}")
+                    self.assertIsInstance(parser, argparse.ArgumentParser)
+                    self.assertEqual(parser.prog, f"cad {name}")
+                    self.assertEqual(parser.format_help(),
+                                     document_types.build_parser(entry.id, name).format_help())
+        self.assertEqual(set(document_types.OPERATIONS), {(entry.id, name) for entry in DOCUMENT_TYPES.values()
+                                                          for name in entry.operation_names})
+
+    def test_an_operation_a_type_has_none_of_is_refused_by_name(self) -> None:
+        from cad._cli import document_types
+        from cad._internal.verbs import operation
+
+        with self.assertRaisesRegex(AttributeError, "stl has no operation 'solve'"):
+            operation("stl", "solve")
+        with self.assertRaisesRegex(AttributeError, "kicad_pcb has no operation 'solve'"):
+            of("kicad_pcb").operation("solve")
+        with self.assertRaisesRegex(KeyError, "gsl has no operation 'dfm'"):
+            document_types.build_parser("gsl", "dfm")
+        self.assertNotIn(("gsl", "dfm"), document_types.OPERATIONS)
+
+    def test_a_verb_s_forms_are_its_own_then_each_type_s(self) -> None:
+        from cad._cli import verbs
+
+        for verb in verbs.VERBS:
+            own = [form for entry in DOCUMENT_TYPES.values() for form in of(entry.id).usage(verb)]
+            said = list(verbs.USAGES[verb])
+            self.assertTrue(all(form.startswith(f"cad {verb} ") for form in said), said)
+            self.assertEqual(said[len(said) - len(dict.fromkeys(own)):], list(dict.fromkeys(own)))
+        self.assertEqual([form.split()[2] for form in verbs.USAGES["inspect"]],
+                         ["FILE", "FILE", "FILE", "PLATE.dxf", "ROBOT.urdf", "ROBOT.srdf", "MODEL.gsl"])
+        self.assertEqual(of("stl").usage("inspect"), ())
+
+    def test_only_a_kicad_file_says_what_checks_it_where_it_has_no_verb(self) -> None:
+        said = {entry.id: of(entry.id).lacks("dfm") for entry in DOCUMENT_TYPES.values()}
+        self.assertEqual({kind: words for kind, words in said.items() if words}, {
+            "kicad_pcb": "cad dfm checks that a part can be made; KiCad's own check of it is cad kicad drc",
+            "kicad_sch": "cad dfm checks that a part can be made; KiCad's own check of it is cad kicad erc"})
+        self.assertIsNone(of("kicad_pcb").lacks("fea"))
 
 
 PNG = b"\x89PNG\r\n\x1a\n and the rest of a picture"

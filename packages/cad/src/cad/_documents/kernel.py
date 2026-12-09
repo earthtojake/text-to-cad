@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import argparse
 import json
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from .engine import PRINTER, EngineFile
@@ -33,6 +34,43 @@ class Kernel(EngineFile):
 
     def local_options(self, verb: str) -> Mapping[str, str]:
         return PRINTER if verb == "dfm" else {}
+
+    def operation(self, name: str) -> Callable[..., Any]:
+        """A B-rep's own checks beside the engine's verbs: which parts share volume, its stress study, and where
+        each joint of its mechanism stops, each made for the type."""
+        if name == "interference":
+            from cad._internal.interference import interference_for
+
+            return interference_for(self.entry.id)
+        if name == "solve":
+            from cad._internal.fea.operation import solve_for
+
+            return solve_for(self.entry.id)
+        if name == "ranges":
+            from cad._internal.ranges import ranges_for
+
+            return ranges_for(self.entry.id)
+        return super().operation(name)
+
+    def runner(self, name: str) -> Callable[[list[str], str], int]:
+        from cad._cli import document_types as commands
+
+        made = {"interference": commands.interference_runner, "solve": commands.solve_runner,
+                "ranges": commands.ranges_runner}.get(name)
+        return made(self.entry.id) if made is not None else super().runner(name)
+
+    def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
+        if name == "interference":  # a list of pairs (``--fit A B``), which no signature derives
+            from cad._cli import document_types as commands
+
+            return commands.linked_source(commands.interference_parser(self.entry.id, prog), remote=True)
+        return super().parser(name, prog)
+
+    def usage(self, verb: str) -> tuple[str, ...]:
+        """``cad inspect``'s two modes, a B-rep's alone."""
+        return ("cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]",
+                "cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]"
+                ) if verb == "inspect" else ()
 
 
 class Model(Kernel):

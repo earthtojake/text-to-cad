@@ -1,14 +1,15 @@
-"""``Robot``: a robot description, a URDF or an SRDF, and the files it names."""
+"""``Robot``: a robot description, a URDF (``Urdf``) or an SRDF (``Srdf``), and the files it names."""
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+import argparse
+from collections.abc import Callable, Mapping
 from typing import Any
 
 from .base import Listing
 from .engine import EngineFile
 
-__all__ = ["MESHES", "Robot"]
+__all__ = ["MESHES", "Robot", "Srdf", "Urdf"]
 
 #: A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
 MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
@@ -36,8 +37,40 @@ class Robot(EngineFile):
         """The description, the URDF an SRDF plans for, and a robot's meshes."""
         return frozenset({*self.entry.extensions, ".urdf", *MESHES})
 
+
+
+class Urdf(Robot):
+    """A URDF: its conformance check takes a map of where its packages are, an option no signature says."""
+
     def local_options(self, verb: str) -> Mapping[str, str]:
-        """What its conformance check is told of this computer: where a URDF's packages are, and the URDF an SRDF
-        is checked against."""
-        return {"--packages": "folders of this computer's", "--urdf": "a file of this computer's"} \
-            if verb == "inspect" else {}
+        """Where its packages are on this computer, which its check is told."""
+        return {"--packages": "folders of this computer's"} if verb == "inspect" else {}
+
+    def runner(self, name: str) -> Callable[[list[str], str], int]:
+        if name == "validate":
+            from cad._cli import document_types as commands
+
+            return commands.run_urdf
+        return super().runner(name)
+
+    def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
+        if name == "validate":
+            from cad._cli import document_types as commands
+
+            return commands.linked_source(commands.urdf_parser(prog))
+        return super().parser(name, prog)
+
+    def usage(self, verb: str) -> tuple[str, ...]:
+        return ("cad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]",
+                ) if verb == "inspect" else ()
+
+
+class Srdf(Robot):
+    """An SRDF, checked against the URDF it plans for."""
+
+    def local_options(self, verb: str) -> Mapping[str, str]:
+        """The URDF its check reads it against: a file of this computer's."""
+        return {"--urdf": "a file of this computer's"} if verb == "inspect" else {}
+
+    def usage(self, verb: str) -> tuple[str, ...]:
+        return ("cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]",) if verb == "inspect" else ()

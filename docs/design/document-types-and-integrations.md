@@ -29,7 +29,8 @@ methods of one interface, `cad._documents.Type` (`base.py`), grouped by what the
 code, the document (its files, what a remote would take of it, its parameters), its render artifacts (the pieces
 a backend makes of it for a page, its picture, its count of parts, its exports), its operations and this
 computer's apps. A family of types that behave alike is one class (`Kernel`: `step`, and `Model`, `xbf`; `MeshFile`:
-`stl`, `threemf`, and `Glb`; `Drawing`: `dxf`; `Robot`: `urdf`, `srdf`; `Kicad`: `Board`, `kicad_pcb`, and
+`stl`, `threemf`, and `Glb`; `Drawing`: `dxf`; `Robot`: `Urdf`, `urdf`, and `Srdf`, `srdf`; `Kicad`: `Board`,
+`kicad_pcb`, and
 `Schematic`, `kicad_sch`; `Gsl`: `gsl`), a type that does what its family does not a class of its own over the
 family's, never a test of its id in a method,
 which a type's entry names (`implementation`, `module:Class`, a string: the registry imports nothing) and
@@ -46,8 +47,12 @@ service's CAD function call the same ones. Sharing asks a type for the files a s
 of them) and for its source (`sourced`, `source`: a model's alone), and the tools' catalogue and a verb run on a
 remote ask which of a verb's options only a run on this computer takes (`local_options`: a path of this
 computer's, a check only a run here makes; `cad._documents.local_options` adds each option that only types the
-backend keeps none of take). Every other method is declared with its default, and the code that
-does its work until it is called is named where it is declared.
+backend keeps none of take). The verbs ask a type for the function that does each of its operations
+(`operation`, which the library's one lookup, `cad._internal.verbs.operation`, finds there by name), for what runs
+it from a command line and for its parser (`runner`, `parser`: `cad._cli.document_types` makes each kind, and a
+type says which is its own), for the forms of a verb that are the type's alone (`usage`) and for what to say of a
+verb it has none of where another command does its like (`lacks`: a KiCad file's `cad dfm`). Every other method
+is declared with its default, and the code that does its work until it is called is named where it is declared.
 
 **A type's object.** Each `cad/<type>/__init__.py` ends by binding its module to `DocumentType`
 (`cad._internal.document_type.bind`), the module class of every type (`XbfType` for `cad.xbf`, whose
@@ -95,8 +100,10 @@ declared, and nothing is written from the edited file but what commands after th
 
 **The commands.** The verbs (`cad export`, `cad inspect`, `cad snapshot`, `cad dfm`, `cad fea`:
 `cad._cli.verbs`) read a file's type from its suffix and hand its command line to what that type does for
-them (`cad.registry.operation_for`); `cad._cli.document_types` makes those runs from the registry:
-`OPERATIONS` maps `(type, operation)` to its run -- the engine's verbs (`_cli/engine_verbs.py`'s parsers and
+them (`cad.registry.operation_for`); `cad._cli.document_types` makes those runs, and which is a type's is the
+type's to say (`cad._documents.Type.runner`, `parser`):
+`OPERATIONS` maps `(type, operation)` to its run as the type gives it -- the engine's verbs
+(`_cli/engine_verbs.py`'s parsers and
 runners) for `export`, `snapshot` and `inspect`, each with its source said as the type's and a mesh's export
 without `--tolerance` or `--angle`; the type's own function for `dfm`, `interference`, `solve`, `ranges` and
 `validate` (generated from the function's signature, `cad._cli.from_function`, or an adapter's

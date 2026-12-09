@@ -355,7 +355,6 @@ _DOCUMENT_CONTENT = (*_STEP_CONTENT, "mechanism", "configuration sequences")
 # The implementations of the commands' side's one interface (``cad._documents.Type``), one a family of types that
 # behave alike, each by its name.
 _MESH_FILE = "cad._documents.mesh:MeshFile"
-_ROBOT = "cad._documents.robot:Robot"
 
 _TYPES = (
     DocumentTypeEntry(
@@ -395,13 +394,13 @@ _TYPES = (
         "urdf", "URDF", "a robot description (ROS's Unified Robot Description Format)", (".urdf",),
         "application/xml; charset=utf-8", "robot", ("links", "joints", "inertials", "mesh references"),
         (Operation("validate", "check it for conformance: structure, joints, inertials, mesh references"), _SNAPSHOT),
-        implementation=_ROBOT, noun="a URDF"),
+        implementation="cad._documents.robot:Urdf", noun="a URDF"),
     DocumentTypeEntry(
         "srdf", "SRDF", "a MoveIt semantic robot description, read against its URDF", (".srdf",),
         "application/xml; charset=utf-8", "robot",
         ("planning groups", "end effectors", "group states", "disabled collision pairs", "virtual joints"),
         (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT),
-        implementation=_ROBOT, noun="an SRDF"),
+        implementation="cad._documents.robot:Srdf", noun="an SRDF"),
     DocumentTypeEntry(
         "kicad_pcb", "KiCad PCB", "a KiCad printed circuit board, read with the .kicad_pro beside it", (".kicad_pcb",),
         "text/plain; charset=utf-8", "plot",

@@ -8,8 +8,9 @@ A type's methods are grouped by what they are of:
 * its **render artifacts**: what a backend makes of it for a page -- the pieces a page draws it from (``artifacts``,
   ``make``, ``later``, ``kept``, ``pieces``), its picture for the home (``pictured``, ``picture``), its count of parts
   (``count``) and the files a page downloads of it (``exports``, ``own``, ``export``);
-* its **operations**: what the command's verbs run of it (``operation``, ``runner``, ``parser``) and which of
-  their options only a run on this computer takes (``local_options``);
+* its **operations**: what the command's verbs run of it (``operation``, ``runner``, ``parser``), the forms of a
+  verb that are its own (``usage``), what to say of a verb it lacks (``lacks``) and which of a verb's options only a
+  run on this computer takes (``local_options``);
 * this computer's **apps** that open its file (``apps``).
 
 Every method has the answer of a type that is one file nothing is made of, so a type says only what it does: a type
@@ -22,8 +23,9 @@ registry (``cad.registry.KEPT``, ``keeps``), and no method's answer stands for i
 
 Not every method is called yet. The viewer service and the hosted service call ``files``, ``pictured``, ``picture``,
 ``count``, ``exports``, ``own`` and ``export``; sharing (``cad._share.sharing``), the commands and the tools'
-catalogue call ``sourced``, ``source``, ``closure``, ``assets``, ``asset`` and ``local_options``; the rest are
-declared here with their defaults, and what does each one's work until it is called is said where it is declared.
+catalogue call ``sourced``, ``source``, ``closure``, ``assets``, ``asset`` and ``local_options``; the commands'
+verbs call ``operation``, ``runner``, ``parser``, ``usage`` and ``lacks``; the rest are declared here with their
+defaults, and what does each one's work until it is called is said where it is declared.
 """
 
 from __future__ import annotations
@@ -270,19 +272,41 @@ class Type(ABC):
     # --- operations: the command's verbs ---------------------------------------------------------------------
 
     def operation(self, name: str) -> Callable[..., Any]:
-        """The function that does the type's operation ``name``. Not called yet: ``cad._internal.verbs`` finds
-        it."""
-        raise NotImplementedError(f"{self.entry.id} has no operation {name!r} of its own yet")
+        """The function that does operation ``name`` of the type's (one its registry entry names), which the
+        library's one lookup finds here (``cad._internal.verbs.operation``): what the command's parser of it is
+        made from and what the command runs. A check (``validate``) is the type's own module's
+        (``cad.<type>._check``); a family says the rest of its own."""
+        if name == "validate":
+            import importlib
+
+            return importlib.import_module(f"cad.{self.entry.id}._check").validate
+        raise AttributeError(f"{self.entry.id} has no operation {name!r}")
 
     def runner(self, name: str) -> Callable[[list[str], str], int]:
-        """What runs operation ``name`` from a command line, ``run(argv, prog)``. Not called yet:
-        ``cad._cli.document_types`` makes it."""
-        raise NotImplementedError(f"{self.entry.id} has no runner of {name!r} of its own yet")
+        """What runs operation ``name`` from a command line, ``run(argv, prog)`` (``cad._cli.document_types``
+        makes each kind): unless a family says another, the one whose options are its function's signature, run
+        in this process."""
+        from cad._cli import document_types as commands
+
+        return commands.signature_runner(self.entry.id, name)
 
     def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
-        """The parser of operation ``name``'s command line. Not called yet: ``cad._cli.document_types`` makes
-        it."""
-        raise NotImplementedError(f"{self.entry.id} has no parser of {name!r} of its own yet")
+        """The parser of operation ``name``'s command line, as ``prog`` reads it: unless a family says another,
+        its function's signature (``cad._cli.from_function``)."""
+        from cad._cli import document_types as commands
+
+        return commands.signature_parser(self.entry.id, name, prog)
+
+    def usage(self, verb: str) -> tuple[str, ...]:
+        """The forms of ``cad <verb>`` that are the type's own, a line each, as the verb's usage says them after
+        its own (``cad._cli.verbs.USAGES``). None unless a type says some: the verb's own forms are every
+        type's."""
+        return ()
+
+    def lacks(self, verb: str) -> str | None:
+        """What to say of ``cad <verb>`` on a file of the type where the type has no operation of it and another
+        command does its like, the rest of a refusal's line; None, the general refusal, unless a type says so."""
+        return None
 
     def local_options(self, verb: str) -> Mapping[str, str]:
         """Of the options ``cad <verb>`` takes of a document of the type, the ones no run on a remote takes,

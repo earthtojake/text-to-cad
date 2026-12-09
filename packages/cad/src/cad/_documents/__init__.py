@@ -12,7 +12,7 @@ them asks what kind a file is to decide what to do of it.
 | ``Kernel``, ``Model`` | ``step``; ``xbf`` | ``kernel`` |
 | ``MeshFile``, ``Glb`` | ``stl``, ``threemf``; ``glb`` | ``mesh`` |
 | ``Drawing`` | ``dxf`` | ``drawing`` |
-| ``Robot`` | ``urdf``, ``srdf`` | ``robot`` |
+| ``Robot``: ``Urdf``, ``Srdf`` | ``urdf``; ``srdf`` | ``robot`` |
 | ``Kicad``: ``Board``, ``Schematic`` | ``kicad_pcb``; ``kicad_sch`` | ``kicad`` |
 | ``Gsl`` | ``gsl`` | ``gsl`` |
 
@@ -88,7 +88,7 @@ def local_options(verb: str, backend: str = "hosted") -> dict[str, str]:
             operation = operation_for(verb, entry.id, mode)
             if operation is None or (mode is not None and operation != MODES[mode]):
                 continue
-            for action in _parser(entry.id, operation, f"cad {verb}")._actions:  # noqa: SLF001 - argparse has no view
+            for action in of(entry.id).parser(operation, f"cad {verb}")._actions:  # noqa: SLF001 - argparse has no view
                 for flag in action.option_strings:
                     if flag.startswith("--") and flag not in ("--help", "--json") and of(entry.id) not in \
                             takes.setdefault(flag, []):
@@ -103,12 +103,6 @@ def local_options(verb: str, backend: str = "hosted") -> dict[str, str]:
             theirs = said([each.entry.noun for each in types])
             found[flag] = f"{theirs}'s own, and {theirs} {'stays' if len(types) == 1 else 'stay'} on this computer"
     return found
-
-
-def _parser(document_type: str, operation: str, prog: str) -> Any:
-    from cad._cli.document_types import build_parser
-
-    return build_parser(document_type, operation, prog)
 
 
 class Table(Mapping):

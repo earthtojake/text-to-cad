@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import argparse
 import os
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from typing import Any
 
 from .base import Listing, Type, inside, own_file
 
@@ -31,6 +33,31 @@ class Gsl(Type):
         """The STL its check measures against its field (``cad inspect MODEL.gsl --mesh STL``): a file of this
         computer's."""
         return {"--mesh": f"{self.entry.noun}'s STL of this computer's"} if verb == "inspect" else {}
+
+    def operation(self, name: str) -> Callable[..., Any]:
+        """Its check, its export and its snapshot are its own code's, the omega integration's, of its one checked
+        mesh (``cad.gsl._check``), never the engine's verbs."""
+        import importlib
+
+        return getattr(importlib.import_module("cad.gsl._check"), name)
+
+    def runner(self, name: str) -> Callable[[list[str], str], int]:
+        from cad._cli import document_types as commands
+
+        return commands.run_gsl_snapshot if name == "snapshot" else commands.omega_runner(name)
+
+    def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
+        from cad._cli import document_types as commands
+
+        return commands.gsl_snapshot_parser(prog) if name == "snapshot" else commands.gsl_parser(name, prog)
+
+    def usage(self, verb: str) -> tuple[str, ...]:
+        return {"export": ("cad export MODEL.gsl OUT.glb|.stl|.3mf [--define NAME=NUMBER]... [--depth N] [--strict] "
+                           "[--json]",),
+                "inspect": ("cad inspect MODEL.gsl [--mesh STL] [--define NAME=NUMBER]... [--depth N] [--strict] "
+                            "[--json]",),
+                "snapshot": ("cad snapshot MODEL.gsl OUT.png [--define NAME=NUMBER]... [--depth N] [options]",),
+                }.get(verb, ())
 
 
 def gsl_reads(path: str) -> list[str]:

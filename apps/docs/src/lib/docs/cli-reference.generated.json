@@ -112,7 +112,7 @@
   {
    "command": "cad inspect",
    "summary": "what a document holds, or a ref in it; a robot description's conformance check; a DXF's drawing checks; a GSL model's mesh, checked against its field; --interference: which parts share volume; --ranges: each joint's stops",
-   "usage": "cad inspect FILE [REF] [--query Q] [--json]\ncad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]\ncad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]\ncad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]\ncad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]\ncad inspect PLATE.dxf [--strict] [--json]\ncad inspect MODEL.gsl [--mesh STL] [--define NAME=NUMBER]... [--depth N] [--strict] [--json]",
+   "usage": "cad inspect FILE [REF] [--query Q] [--json]\ncad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]\ncad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]\ncad inspect PLATE.dxf [--strict] [--json]\ncad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]\ncad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]\ncad inspect MODEL.gsl [--mesh STL] [--define NAME=NUMBER]... [--depth N] [--strict] [--json]",
    "arguments": [
     {
      "name": "document",

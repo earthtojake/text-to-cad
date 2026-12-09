@@ -177,7 +177,10 @@ def read_operations(type_id: str) -> tuple[tuple[str, ...], tuple[str, ...]]:
     entry = DOCUMENT_TYPES[type_id]
     ran = tuple(name for owner, name in document_types.OPERATIONS if owner == type_id)
     assert sorted(ran) == sorted(entry.operation_names), (type_id, ran)
-    return entry.operation_names, tuple(name for name in entry.operation_names if (type_id, name) in document_types._OWN)
+    # Its own code's: a runner that is neither the engine's verb nor a check every type's function is run by.
+    own = ("kicad_runner", "omega_runner", "run_gsl_snapshot")
+    return entry.operation_names, tuple(name for name in entry.operation_names
+                                        if document_types.OPERATIONS[(type_id, name)].__qualname__.startswith(own))
 
 
 def read_apps(type_id: str) -> tuple[str, ...]:

@@ -8,6 +8,8 @@ no process here reads a document.
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Callable
 from typing import Any
 
 from cad.registry import DOCUMENT_TYPES
@@ -17,7 +19,10 @@ from .base import BACKEND, PICTURE_SIZE, Ask, Refused, Source, Type
 #: The option of a manufacturing check that names a file of this computer's (``Type.local_options``): a 3D type's.
 PRINTER = {"--printer": "a printer's settings file of this computer's"}
 
-__all__ = ["PRINTER", "EngineFile", "still", "written"]
+#: The engine's verbs that are operations of the types it reads (``cad._cli.engine_verbs.VERBS``).
+VERBS = ("export", "snapshot", "inspect")
+
+__all__ = ["PRINTER", "VERBS", "EngineFile", "still", "written"]
 
 
 def still(source: Source, ask: Ask, *, transparent: bool = True) -> bytes | None:
@@ -73,3 +78,32 @@ class EngineFile(Type):
             known = ", ".join(each for each in self.exports() if not self.own(each)) or "nothing"
             raise ValueError(f"a {self.entry.wire} is written as {known}, not {format or 'nothing'}")
         return written(source, format, ask)
+
+    def operation(self, name: str) -> Callable[..., Any]:
+        """The engine's own verb of that name, which takes any file its reader reads; a manufacturing check
+        (``dfm``), the one made for the type (``cad._internal.manufacturing``)."""
+        if name in VERBS:
+            from cad._engine import api
+
+            return getattr(api, name)
+        if name == "dfm":
+            from cad._internal.manufacturing import dfm_for
+
+            return dfm_for(self.entry.id)
+        return super().operation(name)
+
+    def runner(self, name: str) -> Callable[[list[str], str], int]:
+        from cad._cli import document_types as commands
+
+        if name in VERBS:
+            return commands.engine_runner(name, self.entry.id)
+        if name == "dfm":
+            return commands.dfm_runner(self.entry.id)
+        return super().runner(name)
+
+    def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
+        if name in VERBS:
+            from cad._cli.engine_verbs import parser_for
+
+            return parser_for(name, prog, document_type=self.entry.id)
+        return super().parser(name, prog)
