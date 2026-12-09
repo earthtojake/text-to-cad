@@ -378,8 +378,11 @@ next version, and 200, nothing written, for the version it holds (a commit sent 
 past a ceiling; 400 for anything else, saying what. A commit is the storage's transaction (**A commit**, above): the
 document's change in the account's feed, which a page watching it, or its home, hears.
 
-*The account's budget* (`storage.py`'s `ACCOUNT_BYTES`, the stack's `AccountBytes`, 5 GiB by default): what an
-account's documents hold together, each document's current version (its files and source) counted, not deduplicated
+*The account's budget* (`storage.py`'s `ACCOUNT_BYTES`, the stack's `AccountBytes`): **none by default** (the
+parameter's 0, the store's `None`): nothing below is checked or refused, no day's links are counted, and what an
+account holds is counted on its item all the same. The parameter and the checks stay for a deployment that sets one
+(`--account-bytes <n>`), and the rest of this paragraph, and every budget of bytes this document names, is of such a
+deployment. The budget is of what an account's documents hold together, each document's current version (its files and source) counted, not deduplicated
 across documents, so never less than the bucket holds of them. It is counted on the account's item (`stored`), set in
 the commit's own transaction and given back by a document's delete (the sweep frees the bytes themselves within its
 grace). A commit that would take the account past it is refused 413, as is an upload whose new bytes would (an MCP
@@ -685,9 +688,9 @@ so one caller at a few requests a second took that route (sign-in, the report fo
 | A read of an app's client metadata document | 10 a minute by address, before it is made; one that failed is not read again for a minute | each is a fetch the service makes on the caller's word (**What it fetches**) |
 | A report | 5 an hour by address | a person reports a few things; never the day's total, which would let one caller silence everyone |
 | The operator's notices | one a document a day, 50 a day | a mailbox a person reads |
-| An account's documents | 5 GiB (the stack's `AccountBytes`), and one budget's upload links a day | *The account's budget* (**The account's documents**) |
-| What is made of an account's documents (their pieces, exports and pictures) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, a picture of 1 MiB, and of an account 5 GiB (`AccountBytes` again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
-| An account's time on the CAD functions | 1,200 seconds of builds and 1,800 of reads in an hour of the clock, and six makings of what a page draws at once (what two commits start) | the instances are everyone's: *An hour's seconds* (**Tasks**) |
+| An account's documents | none by default; where the stack's `AccountBytes` sets one, that many bytes, and one budget's upload links a day | *The account's budget* (**The account's documents**) |
+| What is made of an account's documents (their pieces, exports and pictures) | a pack of `max(64 MiB, 8 x its file)`, an export of 300 MiB, a picture of 1 MiB, and of an account nothing by default (where `AccountBytes` sets a budget, that again, counted apart from its documents) | *How much is kept* (**What a page draws**) |
+| An account's time on the CAD functions | no budget of the hour by default (`tasks.HOUR_SECONDS`, which a deploy may give one); six makings of what a page draws at once (what two commits start), which stays: it is what one account holds of the `read` function's instances at once, not a quota | the instances are everyone's: *An hour's seconds* (**Tasks**) |
 
 Over a counter's limit the answer is 429 with `Retry-After` (its window's length, in seconds), `code` `rate_limited`
 where it is JSON. The HTTP API's own throttle answers 429 `{"message":"Too Many Requests"}` with no `Retry-After`:
@@ -702,8 +705,9 @@ requests $0.18 and its bytes out (the function's answers are a few KB; at 50 KB 
 and its time at most $2.40 (50 reserved instances of 1 GiB on arm64 busy the whole hour, as fetches held to their
 5 seconds could keep them; about $0.25 at a tenth of a second each), DynamoDB about $0.45 (three writes and five
 reads a request, on demand), CloudWatch's logs a few cents: about **$1.90 an hour typically, $4 at worst**, under
-$100 a day. The accounts' bytes are each account's budget at most (about $0.12 a month a full one, $0.37 with two
-days' uploads never committed). That is a bill, not an outage, but anyone at the stage's rate stops the API for
+$100 a day. The accounts' bytes have no ceiling by default ($0.023 a GB-month of S3, whatever an account commits);
+where a budget is set they are each account's budget at most (about $0.12 a month a full one of 5 GiB, $0.37 with
+two days' uploads never committed). That is a bill, not an outage, but anyone at the stage's rate stops the API for
 everyone: honest callers share the same 50 a second, and only a rule by address at the edge closes that, which is a
 firewall's standing cost (WAF's rate rule, about $6 a month a stage and $0.60 a million requests); the owner decides
 on the firewall. The event socket's
@@ -1118,9 +1122,12 @@ Across accounts, each function's reserved concurrency is the ceiling (the stack'
 its task reads `not_started`. A build has 900 seconds and 10,240 MB, a read 300 seconds and 4,096 MB, each 2 GB of
 scratch; a build commits a document of 300 MiB at most; a read answers 32 files and 500 MB at most.
 
-*An hour's seconds.* The instances are everyone's, so what one account's tasks hold of them has an end: 1,200
-seconds of the `build` function and 1,800 of the `read` function in an hour of the clock (`tasks.HOUR_SECONDS`;
-constants, changed by a deploy). A task that ends is counted for the seconds from its start to the service's
+*An hour's seconds.* **No budget by default**: `tasks.HOUR_SECONDS` gives neither function one (`None`), so every
+task is given its function's whole time and none is refused for the hour; what an account's tasks ran is counted
+all the same (`spent:<function>:<hour>`). The code path stays, and what follows is of a deployment whose
+`HOUR_SECONDS` gives a function seconds (constants, changed by a deploy; 1,200 of the `build` function and 1,800 of
+the `read` function are the numbers measured for below). The instances are everyone's, so what one account's tasks
+hold of them then has an end: so many seconds of each function in an hour of the clock. A task that ends is counted for the seconds from its start to the service's
 reading of its end, by the service's own clock and no more than it was given (the function's own timings are the
 account's word, and count nothing; a task no function took counts nothing); a task started is given its function's
 time, or what the account has left of the hour where that is less, and its function kills what runs past it
@@ -1385,7 +1392,7 @@ read from `deploy/templates/`).
 
 **Deploying.** `scripts/deploy/hosted_aws.py deploy --stage <stage>` (with `--image`, the CAD functions' image built,
 pushed, deployed and warmed too; `--sweep-grace <seconds>` the stack's `SweepGraceSeconds`, a day unless a trial
-shortens it; `--account-bytes <n>` the stack's `AccountBytes`, kept as it was where not given; `warm`, the warm-up
+shortens it; `--account-bytes <n>` the stack's `AccountBytes` (0, a new stack's default, is no budget), kept as it was where not given; `warm`, the warm-up
 alone; and `delete` for any stage but production: its bucket and repository
 emptied, the stack deleted, and the origin secret the first deploy made, `/cad-fun/<stage>/origin-secret`, with it;
 the operator's `secrets`, `token`, `seed`, its `--document` a document's next version, `site`, the static site
@@ -1550,8 +1557,9 @@ command itself (`tests/python/packages/cad/share/test_remote_work.py`, over `rem
 
 ## Not built yet
 
-- The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; an account's budget of bytes
-  (*The account's budget*, **The account's documents**) is said by the 413 that refuses a request past it alone.
+- The account's usage and limits: `GET /v1/account` answers no plan, limits or usage; an account's budget of bytes,
+  where a deployment sets one (*The account's budget*, **The account's documents**), is said by the 413 that refuses
+  a request past it alone.
 - Signing a client in by `private_key_jwt` (not offered: the metadata does not name it), remembering an app's consent
   (each authorization asks again), and the city and country of a device flow's address on its page.
 - Of the tasks' client on a computer: a wait for the account's limit (a 429 is said, with what runs, and the

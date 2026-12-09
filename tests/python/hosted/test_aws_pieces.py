@@ -348,6 +348,9 @@ class VisitorTest(Drawn):
         self.assertEqual(len(self.service.making), 3)
 
     def test_a_visitor_starts_nothing_where_its_owner_could_not_and_leaves_no_row(self) -> None:
+        budget = mock.patch.dict(HOUR_SECONDS, {"build": 1200, "read": 1800})  # a deployment that gives an hour one
+        budget.start()
+        self.addCleanup(budget.stop)
         clock, hour = self.service.clock, f"spent:read:{int(self.service.clock() // 3600)}"
         document = self.shared()
         named = self.structure(document)
@@ -528,6 +531,9 @@ class LimitsTest(Drawn):
         self.assertEqual(self.rows("run:pieces"), [])
 
     def test_makings_run_on_the_accounts_reads_of_the_hour(self) -> None:
+        budget = mock.patch.dict(HOUR_SECONDS, {"build": 1200, "read": 1800})  # a deployment that gives an hour one
+        budget.start()
+        self.addCleanup(budget.stop)
         clock = self.service.clock
         document = self.commit("bracket.step", MODEL)
         self.assertEqual([sent["seconds"] for _f, _a, sent in self.service.making], [SECONDS["read"]] * 3)

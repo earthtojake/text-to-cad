@@ -7,16 +7,19 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import unittest
 from typing import Any
+from unittest import mock
 
 from tests.python.hosted.aws_service import ORIGIN, Service, payload
 from tests.python.hosted.test_aws_events import Sockets
 from tests.python.support.paths import REPO_ROOT
 
 from cad_fun.app import OWNER_ONLY  # noqa: E402 -- the service is on the path once aws_service is imported
-from cad_fun.storage import ACCOUNT_BYTES, DOCUMENT_FILES, OverBudget, blob_key, claim_key, item  # noqa: E402
+from cad_fun.storage import (ACCOUNT_BYTES, DOCUMENT_FILES, OverBudget, Store, blob_key, claim_key,  # noqa: E402
+                             item)
 
 XBF = b"xbf model bytes"
 MESH = b"solid mesh\nendsolid\n"
@@ -263,11 +266,27 @@ class BudgetTest(unittest.TestCase):
 
     def test_the_budget_is_a_stack_parameter_given_to_every_function_that_commits(self) -> None:
         template = (REPO_ROOT / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
-        self.assertRegex(template, r"\n  AccountBytes:\n    Type: Number\n    Default: 5368709120\n")
-        self.assertEqual(ACCOUNT_BYTES, 5 * 1024 ** 3)
+        # No budget by default: the parameter and the functions' reading of it stay, for a deployment that sets one.
+        self.assertRegex(template, r"\n  AccountBytes:\n    Type: Number\n    Default: 0\n    MinValue: 0\n")
+        self.assertIsNone(ACCOUNT_BYTES)
+        made = lambda **given: Store(self.service.s3, self.service.dynamodb, self.service.store.bucket,  # noqa: E731
+                                     self.service.store.tables, **given).account_bytes
+        for said, budget in (("", None), ("0", None), ("1048576", 1048576)):
+            with mock.patch.dict(os.environ, {"ACCOUNT_BYTES": said}):
+                self.assertEqual(made(), budget)
+                self.assertEqual(made(account_bytes=7), 7)
         for function in ("Api", "Finish"):
             body = re.search(rf"\n  {function}:\n.*?\n  (?=\S)", template, re.S).group(0)
             self.assertIn("ACCOUNT_BYTES: !Ref AccountBytes", body)
+
+    def test_with_no_budget_nothing_is_refused_and_no_link_is_counted(self) -> None:
+        self.service.store.account_bytes = None
+        self.assertEqual(self.commit("a.xbf", b"a" * 600)["statusCode"], 201)
+        self.assertEqual(self.stored(), 600)  # counted as ever
+        asked = self.api.send("POST", "/api/uploads", {"files": [entry("c.xbf", b"c" * 6000)]})
+        self.assertEqual(asked["statusCode"], 200)
+        self.assertNotIn("signed", self.service.store._account(self.api.account))
+        self.service.store.making(self.api.account, 10 ** 12, "a pack")  # nor is what is made of them
 
 
 class DeleteTest(unittest.TestCase):

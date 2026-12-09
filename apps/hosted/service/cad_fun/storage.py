@@ -54,7 +54,8 @@ module says why that is enough.
 **An account being deleted** (``deleting`` on its item) changes no more: every change's transaction is conditional on
 its item not saying so.
 
-**An account's budget** (``account_bytes``, the stack's ``AccountBytes``, 5 GiB by default): what its documents hold,
+**An account's budget** (``account_bytes``, the stack's ``AccountBytes``): none by default, so nothing below is
+checked; a deployment that sets one holds each account to it. What its documents hold is
 counted on the account's item (``stored``: each document's files and source, its current version's, together), so
 no request lists anything to know it. A commit sets it in its own transaction (the account's number already guards
 the item it read), and is refused (``OverBudget``, 413 with the numbers) where it would take the account past the
@@ -113,9 +114,9 @@ SITE = "site/"
 # the 5 GB one PUT takes); a document's files and source together, and its item, its names, facts and parameters with
 # it (one item of the table, which holds 400 KB at most); and how long an upload's link may be started.
 FILE_BYTES = 4 * 1024 ** 3
-# What an account's documents may hold together by default (the module's **An account's budget**): the stack's
-# AccountBytes, given the functions as ACCOUNT_BYTES.
-ACCOUNT_BYTES = 5 * 1024 ** 3
+# What an account's documents may hold together by default (the module's **An account's budget**): none, no
+# ceiling. The stack's AccountBytes, given the functions as ACCOUNT_BYTES, sets one (0 there is none).
+ACCOUNT_BYTES: int | None = None
 DOCUMENT_FILES = 1000
 RECORD_BYTES = 300_000
 UPLOAD_SECONDS = 15 * 60
@@ -305,10 +306,10 @@ class Store:
         # What follows every commit, told its record (``documents.commit``): none, until a deployment with the CAD
         # functions gives the making of what the document's page draws (``pieces.committed``).
         self.committed: Callable[[dict[str, Any]], None] | None = None
-        # The budget: given, else the function's (``ACCOUNT_BYTES``, the stack's AccountBytes), else the default; every
-        # function's store that commits reads the same one.
-        self.account_bytes = account_bytes if account_bytes is not None else \
-            int(os.environ.get("ACCOUNT_BYTES") or ACCOUNT_BYTES)
+        # The budget: given, else the function's (``ACCOUNT_BYTES``, the stack's AccountBytes; 0 is none), else the
+        # default; every function's store that commits reads the same one. None: no budget, and nothing is checked.
+        self.account_bytes: int | None = account_bytes if account_bytes is not None else \
+            (int(os.environ.get("ACCOUNT_BYTES") or 0) or ACCOUNT_BYTES)
         # What a document about to be shared is held to: the takedowns of the moderation table, where the tables name
         # it (``moderation.Moderation.check_share``, which raises ``Withheld``), whoever commits or shares through
         # this store. None: every document may be.
@@ -420,8 +421,8 @@ class Store:
     def signing(self, account: str, more: int) -> None:
         """Upload links for ``more`` bytes about to be signed (the module's budget): ``OverBudget`` where the account's
         documents and these would be past its budget, or where the day's links would be past one budget's worth;
-        else counted among the day's."""
-        if more <= 0:
+        else counted among the day's. With no budget nothing is checked, and nothing counted."""
+        if more <= 0 or self.account_bytes is None:
             return
         held = self._account(account)
         stored = int(held.get("stored") or 0)
@@ -455,7 +456,9 @@ class Store:
     def making(self, account: str, more: int, what: str) -> None:
         """``more`` bytes of ``what`` about to be kept of what was made of the account's documents, or, with none, a
         making of it about to start: ``OverMade`` where they would take the account past its budget, or where it is
-        there already."""
+        there already. With no budget nothing is checked."""
+        if self.account_bytes is None:
+            return
         made = self.made(account)
         if made + more > self.account_bytes or (not more and made >= self.account_bytes):
             raise OverMade(made, more, self.account_bytes, what)
@@ -690,7 +693,7 @@ class Store:
                 return prior  # this version, committed already (a commit sent again): nothing changes
             before, after = _held_bytes(prior), sum(each["size"] for each in entries + kept_source)
             stored = int(account_item.get("stored") or 0) - before + after
-            if after > before and stored > self.account_bytes:
+            if self.account_bytes is not None and after > before and stored > self.account_bytes:
                 raise OverBudget(stored - after + before, after - before, self.account_bytes, "this commit")
             seq, now, number = self._number(account, account_item, generation=generation, dirty=True, stored=stored)
             ident = prior["id"] if prior else self.new_id()
