@@ -5,10 +5,10 @@ from __future__ import annotations
 import argparse
 import os
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
-from .base import Listing, Type, inside, own_file
+from .base import PIECE_BYTES, Artifact, Ask, Listing, Made, Refused, Source, Type, inside, own_file
 
 __all__ = ["Gsl", "gsl_reads"]
 
@@ -24,6 +24,71 @@ class Gsl(Type):
         imports and each ``.gsl`` of a package folder it imports, so a change to any of them moves its version; the
         package folder itself, and a file it names that is not there, are looked at, not listed."""
         return own_file(path, lambda: gsl_reads(path))
+
+    def artifacts(self) -> tuple[Artifact, ...]:
+        """Its field, the shader library gsl writes of it, which its page marches; and each texture the field
+        reads, as raw texels (``field``)."""
+        return (Artifact("field", PIECE_BYTES), Artifact("texture", PIECE_BYTES))
+
+    def whole(self) -> bool:
+        """Its field is made of the model and of every file the model reads."""
+        return True
+
+    def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
+        """Its field, written by gsl in a process of its own and kept by the bytes it is made of (``field.keep``),
+        or found kept: the names of the textures it reads, and what the version's field is kept by. No reader is
+        asked. A version the files are no longer in is ``stale``; a model gsl refuses is ``Refused`` in gsl's
+        words, and a gsl that cannot run on this computer in its own, as ``gsl_unavailable``, to be asked again in
+        a while."""
+        from cad.omega._shader import ShaderRefused
+
+        from . import field
+
+        try:
+            gsl = field.gsl()
+            for _again in range(field.AGAIN):
+                inputs = field.key(source.path, gsl)
+                if self.files(str(source.path)).version != source.version:
+                    return Made(None, {}, True)
+                body = field.kept(inputs[0]) or field.keep(source.path, inputs, gsl)
+                if body is not None:
+                    return Made(field.textures(body), {str(source.version): inputs[0]})
+        except field.Unavailable as error:
+            raise Refused(str(error), "this is not the model's fault: gsl (cad[omega]) cannot run here, as the error "
+                          "says", "gsl_unavailable", field.UNAVAILABLE_SECONDS) from None
+        except ShaderRefused as error:
+            raise Refused(str(error), field.hint(str(error))) from None
+        except FileNotFoundError:
+            return Made(None, {}, True)
+        raise Refused("the model's files changed each time gsl wrote its field", "open it again once they are saved",
+                      again=0.0)
+
+    def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
+        """Its field by the version of the document (its files' together); a texture by that and the name the field
+        gives it (``<version>/<name>``), one the field reads as far as ``made`` says."""
+        if kind == "field":
+            return ident == source.version
+        version, mark, name = ident.rpartition("/")
+        return kind == "texture" and bool(mark) and version == source.version and bool(name) \
+            and (made is None or made.keys is None or name in made.keys)
+
+    def kept(self, kind: str, ident: str, made: Made | None, parts: Any) -> bytes | None:
+        """In the field's own folder of cad's cache, by what the document's job says its version's field is kept by
+        (``claimed``); a texture only by a name the kept field gives. No reader's store is read."""
+        from . import field
+
+        version, name = (ident, None) if kind == "field" else ident.rpartition("/")[::2]
+        key = (made.claimed if made is not None else {}).get(version)
+        if key is None:
+            return None
+        return field.kept(key) if name is None else field.texture(key, name)
+
+    def pieces(self, source: Source, version: str, made: Made, what: str,
+               store: Any) -> Iterator[tuple[str, str, bytes | None]]:
+        """The field, then each texture it reads."""
+        yield "field", version, store.get("field", str(source.version), made.claimed)
+        for name in sorted(made.keys or ()):
+            yield "texture", f"{version}/{name}", store.get("texture", f"{source.version}/{name}", made.claimed)
 
     def assets(self) -> frozenset[str]:
         """The model, its packages' models, and the assets it imports (a mesh, a STEP body, a solved warp)."""

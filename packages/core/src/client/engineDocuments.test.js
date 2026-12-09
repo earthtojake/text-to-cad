@@ -339,32 +339,17 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   assert.deepEqual(asked, [[ID, READ.files[0].version]]);
 });
 
-test("a GSL model's field is its engine's: asked again while it compiles, 304 for the key held, refused in gsl's words; a texture by its name", async () => {
-  const GSL = { ...READ, kind: 'gsl', name: 'ball.gsl', files: [{ name: 'ball.gsl', size: 40, version: 'f-1' }], exports: [] };
-  const answers = [Response.json({ state: 'compiling', retryMs: 1 }, { status: 202 }), Response.json({ schema: 1, key: 'k1', sliders: [] })];
-  const { asked, fetch } = engine((address, options) => {
-    if (address.pathname.endsWith('/field/textures/grain')) return new Response(new Uint8Array([1, 2]), { status: 200 });
-    if (address.pathname.endsWith('/field/textures/gone')) return Response.json({ error: 'the field has no texture' }, { status: 404 });
-    if (address.pathname.endsWith('/field')) {
-      if (options.headers?.['if-none-match'] === '"k1"') return new Response(null, { status: 304 });
-      return answers.shift() || Response.json({ error: '3:8: undefined identifier: r', hint: 'fix the model as gsl says' }, { status: 400 });
-    }
-    return Response.json(GSL);
-  });
-  const documents = createEngineDocuments({ origin: 'http://one.test', fetch });
-  const document = await documents.open(ID);
-  assert.deepEqual(await document.field.payload(), { schema: 1, key: 'k1', sliders: [] }, 'compiled once it is, asked again meanwhile');
-  assert.deepEqual(await document.field.payload({ etag: 'k1' }), { unchanged: true }, 'the field held, unchanged');
-  await assert.rejects(document.field.payload(), error => error.failure.status === 400 && /undefined identifier/.test(error.message)
-    && error.failure.payload.hint === 'fix the model as gsl says');
-  assert.deepEqual([...new Uint8Array(await document.field.texture('grain'))], [1, 2]);
-  await assert.rejects(document.field.texture('gone'), error => error.code === DOCUMENT_MOVED, 'a texture the field no longer names: read again');
-  assert.deepEqual(asked.filter(([, path]) => path.includes('/field')).map(([, path]) => path),
-    [...Array(4).fill(`/api/documents/${ID}/field`), `/api/documents/${ID}/field/textures/grain`, `/api/documents/${ID}/field/textures/gone`]);
-  // A field is gsl's on the computer that holds the model: a read with no computer's word on it (a service's) has none.
-  const { fetch: hosted } = engine(() => Response.json({ ...GSL, local: undefined, link: 'https://example.test/s/1' }));
-  assert.equal((await createEngineDocuments({ origin: 'http://one.test', fetch: hosted }).open(ID)).field, undefined);
-  // And no other kind has one.
-  const { fetch: other } = engine(() => Response.json(READ));
-  assert.equal((await createEngineDocuments({ origin: 'http://one.test', fetch: other }).open(ID)).field, undefined);
+test("a GSL model's pieces are of the version of the document whole, where its backend makes them", async () => {
+  const GSL = { ...READ, kind: 'gsl', name: 'ball.gsl', version: 'whole-1', files: [{ name: 'ball.gsl', size: 40, version: 'f-1' }], exports: [] };
+  const { fetch } = engine(() => Response.json(GSL));
+  const asked = [];
+  const made = { name: 'disk', makes: true, read: async () => [] };
+  const making = { name: 'disk', makes: true, read: async () => [], of: (id, version) => (asked.push([id, version]), made) };
+  const document = await createEngineDocuments({ origin: 'http://one.test', fetch, derived: making }).open(ID);
+  assert.equal(document.derived, made);
+  assert.deepEqual(asked, [[ID, 'whole-1']], "every file the model reads is in its field: the document's version, not its own file's");
+  assert.equal('field' in document, false);
+  // A store that makes nothing (a service's) and a host with none: no pieces, and its reader says so.
+  assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch, derived: { name: 'service', read: async () => [] } }).open(ID), false);
+  assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID), false);
 });

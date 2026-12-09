@@ -12,7 +12,7 @@ draws one from, its picture and the document written as another format (``Pieces
 read of them is answered by, ``PieceStore`` and ``PieceMaker``), the home (``Home``), the settings (``Settings``),
 the events and the pages -- and its features, each a member that is None where a backend has none of it: a
 computer's own actions (``Computer``), its apps (``OpenIn``), projects (``Projects``), a model built at other values
-of its parameters (``Previews``), a model's field (``Fields``), cad's update (``Update``), usage counted (``Usage``),
+of its parameters (``Previews``), cad's update (``Update``), usage counted (``Usage``),
 an account's documents (``Account``) and CAD work as tasks (``Tasks``). A route of a feature a backend lacks is
 refused in one place (``app.absent``). The bytes a backend answers are a ``Bytes``: ``wire.Stream``, ``wire.Blob``
 and ``wire.Link``, or a backend's own.
@@ -30,7 +30,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterable, Protocol
 
-__all__ = ["Account", "Backend", "Bytes", "Computer", "Documents", "Events", "Fields", "Held", "Home", "Listed", "OpenIn",
+__all__ = ["Account", "Backend", "Bytes", "Computer", "Documents", "Events", "Held", "Home", "Listed", "OpenIn",
            "Pages", "PieceMaker", "PieceStore", "Pieces", "Previews", "Projects", "Server", "Settings", "Stale", "Tasks", "Update", "Usage",
            "Who"]
 
@@ -305,16 +305,6 @@ class Previews(Protocol):
         ``ApiError`` with its ``code`` where it is refused (``wire.PARAMETER_STATUS``)."""
 
 
-class Fields(Protocol):
-    """A model's field, compiled by the backend for a page to march."""
-
-    def read(self, request, response, ident: str) -> None:
-        """``GET /api/documents/<id>/field``."""
-
-    def texture(self, request, response, ident: str, name: str) -> None:
-        """``GET /api/documents/<id>/field/textures/<name>``."""
-
-
 class Update(Protocol):
     """cad's update of itself."""
 
@@ -370,7 +360,6 @@ class Backend(Protocol):
     open_in: OpenIn | None
     projects: Projects | None
     previews: Previews | None
-    fields: Fields | None
     update: Update | None
     usage: Usage | None
     account: Account | None

@@ -50,8 +50,7 @@ bytes, and one event socket per page for everything that changes (`_viewer/docum
 | `GET /api/documents/<id>/export?format=<format>&version=<version>` | the document written as `format`, the bytes `cad export` writes, of the `version` of its own file the page shows (**Exports**, [exports.md](exports.md)): of an `.xbf` or a STEP `step`, `stl`, `threemf`, `glb` and `xbf` (an `.xbf`'s and a STEP's own the file itself), of a mesh file the other two mesh kinds; asked with the `x-cad-viewer` header alone (else a 403), as a change is. Sent as a file is (`x-cad-version` the version it is of, a `Range` through the CAD app's tunnel), named to be saved (`content-disposition`). 400 for a format the kind is not written as, 409 (`code` `moved`, `version` the one it is in now) for a file in another version, 422 for a file its reader will not write, each `{"error", "hint"}` |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the viewer service's `code` (**Parameters**): a body of another shape is a 400 before anything else, and a document no live worker holds, of whatever kind, a 409 (`no_worker`). A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, written where the viewer keeps it while it holds it, read, sent and exported by the routes above and drawn from `/api/derived` as any document is, its version that file's, no picture, no `local`, never in a socket's changes |
 | `GET /api/events`, upgraded to a WebSocket | the page's event socket (below); a name it cannot watch -- a document that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none -- is refused alone, in its answer's `refused`, and the rest stand; the handshake is held to one set of gates in one order, by the API's one handler (`Service._events`, over `wire.py`'s checks): the credential; 426 (`upgrade: websocket`) for a request that asks no upgrade; 400 for an address naming anything but the `token` every route takes; 403 for a browser's page of another origin; 426 for a WebSocket version other than 13 (`sec-websocket-version: 13`) and 400 for a handshake the RFC does not allow; then the backend upgrades the connection, or answers 400 where the answer is one body with no connection of its own. A socket's messages and batches are read and shaped once too (`wire.socket_said`, `wire.Names.of`, `wire.batch`), and each backend's socket is its own: a computer's on its listener's connection, the hosted service's a WebSocket API's |
-| `GET /api/documents/<id>/field`, `GET /api/documents/<id>/field/textures/<name>` | a GSL model's field, what its page marches it with, and a texture it reads (**A GSL model's field**, below); a 404 of any other document |
-| `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]` | what pages draw of kernel documents and DXFs, read from the disk cache, what it lacks of a document the read names made by that document's reader (**What a page draws**, below) |
+| `GET /api/derived?kind=<kind>&id=<name>&id=...[&doc=<id>&version=<version>]` | what pages draw of kernel documents, DXFs and GSL models, read from the disk cache, what it lacks of a document the read names made by that document's type (**What a page draws** and **A GSL model's field**, below) |
 | `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
 | `GET /api/server` | who this viewer service is and what it does for who asks (**The home**) |
@@ -161,7 +160,7 @@ backend, and the page only reads them: it derives none of it and writes nothing 
 (`_viewer/derived.py`): a store of bytes by name, read, and the maker of what the store lacks -- a read that names its
 document and the version of its file the page holds has the document's structure and its parts' meshes made by the
 document's reader where the store holds none (`_viewer/making.py`, below). The viewer service's own process reads no
-document. A piece is named by its `kind` (`structure`, `mesh`, `elements` or `drawing`: any other a 400) and its `id`,
+document. A piece is named by its `kind` (`structure`, `mesh`, `elements`, `drawing`, or a GSL model's `field` and `texture`, below: any other a 400) and its `id`,
 text of up to 512 characters made of what the piece is of (a structure's is `<format>:<the file's version>:<stem>`, its
 format `xbf` or `step`; a mesh's, and a part's element table's, `<geometry key>@<tessellation>`; a DXF's drawing's
 `dxf:<the file's version>:<stem>`, its bytes libcad's drawing of the file, which the page draws as it draws one it
@@ -478,23 +477,26 @@ that name, a description as data and never a page (`nosniff`, a sandbox), and a 
 the document's version is theirs together, so a page resolves the robot again when a mesh file or its URDF changes,
 reading only the files that moved.
 
-**A GSL model's field.** A `.gsl`'s page draws it from its field, never a mesh: `GET /api/documents/<id>/field` is the
-shader library omega's `gsl` writes of the model (`gsl eval`'s `shader`: GLSL ES 3.00 code with its entry points, the
-uniform block and its sliders, the textures it reads, the bodies it returns, its region and the box that frames it),
-`{"schema": 1, "key", "target", "code", "entry", ...}` (`cad._viewer.fields`). It is kept on disk (`<cache>/omega/fields/<key>`)
-by its `key`, the digest of the model's bytes, of each file it imports (or that it is missing) and of the `gsl` that
-wrote it, never of its path: a model saved as other bytes is the next answer's new key, and the same bytes, under
-any path and in any viewer, are answered from what was kept. It answers 200 with `etag: "<key>"`, and 304 to an
-`If-None-Match` of that tag; 202 `{"state": "compiling", "retryMs"}` while gsl writes it (in a process of its own,
-two at once, a model saved meanwhile written as it is when its turn comes), which the page asks again after
-`retryMs`; 400 `{"error", "hint"}` for a model gsl refuses, in gsl's words, kept until the model changes, its hint
-naming `cad run gsl compile -t ast --no-meta -o - FILE`, or where gsl could not write the shader of a model it
-compiles, `cad inspect FILE` and `cad snapshot FILE OUT.png`, which still work; and 503 `{"error", "code":
-"gsl_unavailable", "hint"}` where gsl cannot run on this computer (no omega-core wheel, or its environment could not be
-made), said for a minute before it is looked for again, nothing kept. `.../field/textures/<name>` sends the raw texels
-of a texture the kept field names (`application/octet-stream`); any other name is a 404. The viewer service's
-process imports no omega-core and no kernel: the field is written by `cad.omega._shader` in `cad[omega]`'s Python
-(`cad._envs.integration_env`), a process the route starts and stops with what it started past its time. A route
+**A GSL model's field.** A `.gsl`'s page draws it from its field, never a mesh, read as its document's pieces are
+(`GET /api/derived?kind=field&id=<version>&doc=<id>&version=<version>`): the `field` piece is the shader library
+omega's `gsl` writes of the model (`gsl eval`'s `shader`: GLSL ES 3.00 code with its entry points, the uniform block
+and its sliders, the textures it reads, the bodies it returns, its region and the box that frames it), JSON
+`{"schema": 1, "key", "target", "code", "entry", ...}` (`cad._documents.field`), and each texture it names is a
+`texture` piece, its raw texels, by `<version>/<name>` (any other name is none). The version both are named by is
+the document's (its read's `version`: the model's and every file it imports together, `Type.whole`), never its own
+file's alone, so a model whose import changed is another version's other field. It is made as every piece is, by the
+one job of the document's version (`Gsl.make`): asked while gsl writes it, the piece is left for the next read
+(`0xFFFFFFFE`); of a version the files are no longer in, none, and the page opens the document again. It is kept on
+disk (`<cache>/omega/fields/<key>`) by its `key`, the digest of the model's bytes, of each file it imports (or that
+it is missing) and of the `gsl` that wrote it, never of its path: the same bytes, under any path and in any viewer,
+are answered from what was kept, and a page that holds the field of that key draws it as it is. A model gsl refuses
+is the route's 422 `{"error", "hint"}`, in gsl's words, kept until the model changes, its hint naming `cad run gsl
+compile -t ast --no-meta -o - FILE`, or where gsl could not write the shader of a model it compiles, `cad inspect
+FILE` and `cad snapshot FILE OUT.png`, which still work; where gsl cannot run on this computer (no omega-core wheel,
+or its environment could not be made) the 422 carries `"code": "gsl_unavailable"`, said for a minute before it is
+looked for again, nothing kept. The viewer service's process imports no omega-core and no kernel: the field is
+written by `cad.omega._shader` in `cad[omega]`'s Python (`cad._envs.integration_env`), a process the job starts and
+stops with what it started past its time. Pieces
 of a local viewer's alone: the hosted service keeps no GSL model ([hosted.md](hosted.md), **Not built yet**).
 The model's read lists, after its own file, each file beside it that its field is made of, by the model's text
 (`cad.omega._mesh.reads`, as the key reads them): a mesh, a STEP body or a warp it imports and each `.gsl` of a

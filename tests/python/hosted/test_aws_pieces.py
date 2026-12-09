@@ -187,7 +187,7 @@ class ReadTest(Drawn):
         refused = self.ask("picture", ["x"], document)
         self.assertEqual((refused["statusCode"], payload(refused)["error"]),
                          (400, "an artifact the viewer needs to draw the document is one of structure, mesh, "
-                               "elements, drawing: 'picture' is none"))
+                               "elements, drawing, field, texture: 'picture' is none"))
         many = self.ask("mesh", [mesh(f"part-{at}") for at in range(derived.IDS + 1)], document)
         self.assertEqual((many["statusCode"], payload(many)["error"]),
                          (400, f"a read of the artifacts the viewer needs to draw the document names up to "

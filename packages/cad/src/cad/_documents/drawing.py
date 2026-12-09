@@ -30,7 +30,7 @@ class Drawing(EngineFile):
         """By the name a page asks for it by and the build of libcad that drew it (``giving.kept_drawing``)."""
         from cad._engine.giving import kept_drawing
 
-        found = parts.get(kept_drawing(ident))
+        found = None if parts is None else parts.get(kept_drawing(ident))
         return None if found is None else found[0]
 
     def pieces(self, source: Source, version: str, made: Made, what: str,

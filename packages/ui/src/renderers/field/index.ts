@@ -22,8 +22,8 @@ export interface PreparedFieldDocument extends PreparedWorkspaceEntry {
 
 
 /**
- * A `.gsl` is shown as its field, marched in the view with no mesh of it: the shader its engine compiles of it, read
- * through the host's documents (`CadDocument.field`, a local engine's alone). Registers without loading three.js, a
+ * A `.gsl` is shown as its field, marched in the view with no mesh of it: the shader its backend makes of it, read
+ * as the pieces of its document (`CadDocument.derived`: its `field`, each `texture`), a local viewer's alone. Registers without loading three.js, a
  * viewport or a backend connection.
  */
 export function createFieldRenderer({ client, ...options }: FieldRendererOptions) {

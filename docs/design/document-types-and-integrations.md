@@ -301,8 +301,8 @@ release, made once by the command (the omega-core wheel, about 44 MB, macOS and 
 and judges; an STL or a 3MF is converted, and a still drawn, back in the command's process
 (`cad._cli.document_types`). `cad.gsl` gives none of them a public name: 0.11.24's `cad.gsl.validate`, `export` and
 `snapshot` raise `ImportError` in one line naming the command, and neither `import cad` nor `import cad.gsl` imports
-omega-core. The viewer draws a model from its field (`GET /api/documents/<id>/field`, **Wire format**), the shader
-library gsl writes of it in a process of its own (`cad._viewer.fields`); the hosted service keeps none (**Hosted**,
+omega-core. The viewer draws a model from its field (its document's `field` piece, **Wire format**), the shader
+library gsl writes of it in a process of its own (`cad._documents.field`, `Gsl.make`); the hosted service keeps none (**Hosted**,
 Not built yet).
 
 **A part's convex hulls.** `cad.mujoco.decompose(spec, part, max_hulls=16, threshold=None)` replaces a part's

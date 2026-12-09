@@ -53,6 +53,8 @@ class Kernel(EngineFile):
         element table by what its mesh is kept by and the rules facts are made by (``giving.kept_elements``)."""
         from cad._engine.giving import kept_elements, kept_structure
 
+        if parts is None:
+            return None
         if kind == "structure":
             found = parts.get(kept_structure(ident))
         else:

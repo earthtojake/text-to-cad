@@ -78,11 +78,11 @@ def halt() -> None:
 
 class Unmade(Exception):
     """A document's version its reader could not make what a page draws of: ``error``, in the reader's words, and
-    ``hint``."""
+    ``hint``; ``code`` where its type tells the refusal by one (``Refused.code``)."""
 
-    def __init__(self, error: str, hint: str) -> None:
+    def __init__(self, error: str, hint: str, code: str | None = None) -> None:
         super().__init__(error)
-        self.error, self.hint = error, hint
+        self.error, self.hint, self.code = error, hint, code
 
 
 class Made:
@@ -95,7 +95,9 @@ class Made:
         self.state = "waiting"
         self.keys: frozenset[str] | None = None
         self.claimed: dict[str, str] = {}
-        self.failure: tuple[str, str] | None = None
+        self.failure: tuple[str, ...] | None = None  # ``Unmade``'s: its error, its hint, and its code where it has one
+        self.until: float | None = None  # a failure that is not the file's: when the job may be made anew,
+        self.answered = False            # once a read was answered it
         self.again = False  # a piece the job made went missing since: made once more, at most
         self.used = time.monotonic()
 
@@ -150,15 +152,22 @@ class Maker:
         self.started = 0  # jobs started, for a test's count
 
     def find(self, path: Path, version: str) -> Made | None:
-        """The job of ``path``'s ``version``, if one was made or is under way."""
+        """The job of ``path``'s ``version``, if one was made or is under way. One that failed for what is not the
+        file's fault, long enough ago (``Made.until``) and said to a read since, is forgotten: the next asking makes
+        it anew."""
         with self.changed:
-            return self.made.get((str(path), version))
+            found = self.made.get((str(path), version))
+            if found is not None and found.state == "failed" and found.until is not None and found.answered \
+                    and self.clock() >= found.until:
+                del self.made[(str(path), version)]
+                return None
+            return found
 
     def make(self, path: Path, version: str) -> Made:
         """The job of ``path``'s ``version``: the one under way or made, else one begun now (waiting its turn). A
         version of the same file waiting is let go (``stale``): the file is in this one now."""
         with self.changed:
-            found = self.made.get((str(path), version))
+            found = self.find(path, version)
             if found is not None:
                 found.used = time.monotonic()
                 self.made.move_to_end((str(path), version))
@@ -280,7 +289,8 @@ class Maker:
             said = _type(made.path).make(document_types.Source(made.path, made.version), self.what, self.asking, told)
         except document_types.Refused as refused:
             with self.changed:
-                made.state, made.failure = "failed", (refused.error, refused.hint)
+                made.state, made.failure = "failed", (refused.error, refused.hint, refused.code)
+                made.until = None if refused.again is None else self.clock() + refused.again
             return
         with self.changed:
             if said.stale:
@@ -362,6 +372,7 @@ class Asked:
         made = self.made
         if made.state == "failed":
             assert made.failure is not None
+            made.answered = True
             raise Unmade(*made.failure)
         if made.state == "stale" or not type_.later(source, made.said, kind, ident):
             return False

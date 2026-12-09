@@ -159,7 +159,7 @@ class SidesTest(unittest.TestCase):
         self.assertEqual(loaded(code), [])
 
     def test_the_server_imports_no_integration_s_tool(self) -> None:
-        # A GSL model's field is compiled by gsl in a process of its own (``cad._viewer.fields``), and its mesh in
+        # A GSL model's field is compiled by gsl in a process of its own (``cad._documents.field``), and its mesh in
         # cad[omega]'s environment where this one holds no omega-core: the server never imports the wheel.
         server = sorted(name for name in side((*SERVER_PACKAGES, STATE_PACKAGE, APP_PACKAGE))
                         if not name.endswith("__main__"))

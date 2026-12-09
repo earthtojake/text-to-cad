@@ -118,7 +118,7 @@ The steps:
 1. **Pick the nearest existing view kind and compose it from the kit; never write a bespoke shell.**
    A 3D mesh view (the model renderer, `renderers/xbf`, and the `mesh` and `robot` ones), a flat drawing (`dxf`), a flat plot
    (`kicad_pcb`, on the kit's `FlatViewFrame` and `useFlatView`), or a field marched with no mesh (`gsl`,
-   `renderers/field`, from the shader its route answers: `GET /api/documents/<id>/field`).
+   `renderers/field`, from the shader its backend makes: its document's `field` piece).
 2. **Support every standard tool that applies to the type**: Select (its picks are the type's refs,
    shown as chips), Draw and Measure. Supply the type's display controls in the corner and its panel tabs (a
    tree, layers).

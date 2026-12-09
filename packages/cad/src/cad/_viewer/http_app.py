@@ -39,7 +39,7 @@ from cad._engine.ids import canonical, is_id
 from cad._service import app as service
 from cad._service import wire
 from cad._service.backend import Held
-from cad._service.wire import RAW_FILE_HEADERS, ApiError, send_json
+from cad._service.wire import ApiError, send_json
 
 from .backend import absolute_path
 from .content_types import content_type_for_static_asset, extension_of
@@ -244,16 +244,6 @@ def _working_folder() -> str:
 
 PREVIEW_MARK = local.PREVIEW_MARK
 
-def _field_hint(status: int, error: str) -> str:
-    """What to do about a field the page cannot have (``fields.FieldAnswers``). gsl compiled the model but could not
-    write its GPU shader (its own WGSL to GLSL step) is gsl's fault, not the model's: the commands on its mesh still
-    work."""
-    if status != 400:
-        return local.HINTS.get(status, service.ROUTES_HINT)
-    if "WGSL to GLSL" in error:
-        return ("the model compiles, but gsl could not write the viewer's shader of it: a fault in gsl, not in the "
-                "model. `cad inspect FILE` and `cad snapshot FILE OUT.png` still work; report it to omega-core")
-    return "fix the model as gsl says: `cad run gsl compile -t ast --no-meta -o - FILE` names the line"
 # How long an event socket with nothing to say waits before it pings its page (``_EventSocket``): well inside the
 # minute a reverse proxy commonly lets a connection idle.
 HEARTBEAT_SECONDS = 15.0
@@ -441,9 +431,6 @@ class CadApp:
         # one is asked for): the browser page's application's and the CAD app's, which say so; a test's where it asks.
         self.draws_pictures = False
         self._pictures = None
-        # A GSL model's field, written by omega's gsl off the request and kept by its bytes (``fields.py``), once a
-        # page asks for one.
-        self._fields = None
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -818,53 +805,6 @@ class CadApp:
         worker that built it serialised it, written where the viewer keeps it while it is held and named as its
         document's file (``live.Previews``) -- that no picture and no listing names; 404 once it is let go."""
         return self.read_document(ident)
-
-    @property
-    def fields(self):
-        """The field route's work and its answers (``fields.FieldAnswers``), made on first use."""
-        if self._fields is None:
-            from .fields import FieldAnswers
-
-            self._fields = FieldAnswers(on_crash=lambda error: self._crashed(error, bugs_only=True))
-        return self._fields
-
-    @fields.setter
-    def fields(self, answers) -> None:
-        self._fields = answers
-
-    def _gsl_path(self, request, ident) -> str:
-        """The file of GSL model ``ident``; a 404 for a document of another kind, which has no field."""
-        path, kind = self._document_path(ident)
-        if kind != "gsl":
-            raise ApiError(404, f"no route {request.path}", f"a {kind} has no field: a GSL model's is its own")
-        return path
-
-    def _field(self, request, response, ident) -> None:
-        """``GET /api/documents/<id>/field``: what the page marches a GSL model with, the shader library omega's gsl
-        writes of it (``fields.py`` owns the rules): made off the request and kept by the model's bytes, its 200
-        named by ``etag: "<key>"``, 202 ``{"state": "compiling", "retryMs"}`` while it is made, 304 for the key a
-        request names (``If-None-Match``). A model gsl does not compile is a 400 in gsl's words; a gsl that cannot run
-        on this computer a 503, ``gsl_unavailable``, with its own hint."""
-        status, body, key = self.fields.response(self._gsl_path(request, ident),
-                                                 if_none_match=request.header("if-none-match"))
-        tag = (("etag", f'"{key}"'),) if key else ()
-        if status == 304:
-            response.send_empty(304, tag)
-            return
-        if status == 200:
-            response.send_bytes(200, body, "application/json; charset=utf-8", (), etag=f'"{key}"')
-            return
-        if status >= 400 and "hint" not in body:
-            body = {**body, "hint": _field_hint(status, str(body.get("error", "")))}
-        send_json(response, status, body)
-
-    def _field_texture(self, request, response, ident, name) -> None:
-        """``GET /api/documents/<id>/field/textures/<name>``: one texture the model's field reads, as raw texels in the
-        format its field names: a file the field's payload names, and no other."""
-        found = self.fields.texture(self._gsl_path(request, ident), name)
-        if found is None:
-            raise ApiError(404, f"the field has no texture {name!r}", "read its names from the document's field")
-        response.stream_file(found, os.stat(found), "application/octet-stream", RAW_FILE_HEADERS)
 
     def _held(self, ident) -> Held:
         """Document ``ident`` as this computer holds it (``backend.Held``), its file's path its handle; the 404 of

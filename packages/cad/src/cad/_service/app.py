@@ -91,7 +91,7 @@ def _pieces_of(pieces: Pieces, held: Held, kind: str, idents: list[str], most: i
                 return whole
             body, carried, coming = derived.answered(store, kind, idents, most, asked)
         except making.Unmade as unmade:
-            raise ApiError(422, unmade.error, unmade.hint) from None
+            raise ApiError(422, unmade.error, unmade.hint, **({"code": unmade.code} if unmade.code else {})) from None
         except Stale:
             again += 1
             if again > _AGAIN:  # written again each time meanwhile: not this read's to mend
@@ -145,7 +145,6 @@ FEATURES = {"computer": "a computer's own files, file manager, clipboard and cho
             "open_in": "the apps a computer opens a document's files in",
             "projects": "folders opened as projects",
             "previews": "a model built at other values of its parameters",
-            "fields": "a model's field, compiled where its file is",
             "update": "an update cad runs of itself",
             "usage": "usage counted",
             "account": "an account's documents, sent to it and shared from it",
@@ -460,8 +459,6 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", f"{_DOCUMENT}/export", Service._export),
     Route("POST", f"{_DOCUMENT}/preview", Service._preview),
     Route("POST", f"{_DOCUMENT}/share", _its("account", "share"), "account"),
-    Route("GET", f"{_DOCUMENT}/field", _its("fields", "read"), "fields"),
-    Route("GET", f"{_DOCUMENT}/field/textures/<name>", _its("fields", "texture"), "fields"),
     Route("POST", "/api/uploads", _its("account", "uploads"), "account"),
     Route("POST", "/api/tasks", _its("tasks", "start"), "tasks"),
     Route("GET", "/api/tasks/<id>", _its("tasks", "read"), "tasks"),

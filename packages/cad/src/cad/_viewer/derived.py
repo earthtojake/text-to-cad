@@ -106,10 +106,7 @@ class Store:
         by (its ``kept``); None for none. ``claimed``: what the mesh of each key a file's claims made of several
         geometries is kept by, of the document the read is of (``making.Made.claimed``)."""
         named(kind, ident)
-        parts = self._reader()
-        if parts is None:
-            return None
-        return _OF[kind].kept(kind, ident, Made(None, claimed or {}), parts)
+        return _OF[kind].kept(kind, ident, Made(None, claimed or {}), self._reader())
 
 
 def answer_bytes(asked: str | None) -> int:

@@ -8,7 +8,7 @@ import { harnessBundle } from '../harness/bundle.mjs';
 import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 
-// A field as the engine answers one (`GET /api/documents/<id>/field`), written by hand so the
+// A field as a backend makes one (the `field` piece of its document), written by hand so the
 // test needs no gsl: a ball about the origin whose radius is a slider, its march the ray's own
 // intersection with it. The shape is omega's (`gsl eval`'s shader): a library with no entry point,
 // one std140 block for time and the sliders, each with the byte it sits at.
@@ -66,7 +66,8 @@ before(async () => {
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    requests.push(`${request.method} ${url.pathname.replace(/^\/(?:one|two)\b/, '')}`);
+    // Each request, a read of the model's pieces by the kind it asks: `GET /api/derived field`.
+    requests.push(`${request.method} ${url.pathname.replace(/^\/(?:one|two)\b/, '')}${url.pathname.endsWith('/api/derived') ? ` ${url.searchParams.get('kind')}` : ''}`);
     if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
@@ -170,7 +171,7 @@ test('a GSL model is drawn as its field, marched in the view, at the middle of t
   assert.deepEqual(await pane.getByRole('group', { name: 'Interaction tools' }).getByRole('button')
     .evaluateAll(buttons => buttons.filter(button => button.hasAttribute('aria-pressed') && !button.closest('[data-view-controls]')).map(button => `${button.getAttribute('aria-label')}:${button.getAttribute('aria-pressed')}`)),
   ['Select:true', 'Draw:false', 'Measure:false']);
-  assert.equal(requests.filter(request => request.endsWith('/field')).length, 1, 'the field is read once');
+  assert.equal(requests.filter(request => request.endsWith('/api/derived field')).length, 1, 'the field is read once');
 });
 
 test('the view frames the model\'s own bounds, not the whole box its scene marches', async (t) => {
@@ -253,7 +254,7 @@ test('the panel is there from the first frame, and the Params tab as soon as the
   await slider.waitFor();
   assert.equal(await slider.getAttribute('aria-valuenow'), '6');
   assert.equal(await pane.locator('[aria-busy="false"] > div > canvas').count(), 0, 'the field is not drawn yet');
-  assert.ok(requests.some(request => request.endsWith('/field/textures/grain')), 'the scene waits for its texture');
+  assert.ok(requests.some(request => request.endsWith('/api/derived texture')), 'the scene waits for its texture');
   // A value set now is the one the field is drawn at once its scene is up.
   await slider.focus();
   await slider.press('End');
@@ -639,9 +640,11 @@ test('the field is lit by the stage as a mesh is, and Preview draws it in Render
 });
 
 test('a model gsl does not compile says why, in gsl\'s words', async (t) => {
-  served = { status: 400, body: { error: '3:8: undefined identifier: nothing_named_this', hint: 'fix the model as gsl says' } };
+  served = { status: 422, body: { error: '3:8: undefined identifier: nothing_named_this', hint: 'fix the model as gsl says' } };
   const { pane } = await open(t);
   await pane.getByText(/nothing_named_this/).first().waitFor();
+  // Said as a model that does not compile, never as a file its kernel could not read.
+  await pane.getByText('Couldn’t prepare the model').first().waitFor();
 });
 
 // Every WebGL context the page makes, on a canvas or off one (the GPU device's), and every draw of the field's shader.

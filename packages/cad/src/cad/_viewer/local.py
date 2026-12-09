@@ -5,7 +5,7 @@ computer's service keeps: the engine's server, the library, the projects, the wa
 Its parts: who asks (``Who``: one person, held to the ``Host`` check), who the service is (``Server``), its documents
 (``Documents``: a file's, by its id), its pieces (``Pieces``), the home, the settings (``Settings``: this
 computer's), the events and the pages; and the features a computer has: its own actions (``Computer``), its apps
-(``OpenIn``), projects (``Projects``), a GSL model's field (``Fields``), cad's update (``Update``) and, where usage
+(``OpenIn``), projects (``Projects``), cad's update (``Update``) and, where usage
 is counted, ``Usage``. It has no account and runs no tasks."""
 
 from __future__ import annotations
@@ -63,7 +63,13 @@ class Pieces:
     def view(self, held: Held, version: str) -> tuple[derived.Store, making.Asked]:
         if self.maker is None:
             self.maker = making.Maker()
-        return self.kept(), making.Asked(self.maker, Path(held.handle), version, held.version)
+        current = held.version
+        if of(held.kind).whole():  # its pieces are of every file it reads: the version its listing says now
+            try:
+                current = of(held.kind).files(str(held.handle)).version
+            except FileNotFoundError:
+                current = None
+        return self.kept(), making.Asked(self.maker, Path(held.handle), version, current)
 
     def shown(self, held: Held, structure: bytes | None) -> None:
         self.app._shown(held.id, held.handle, held.kind, held.version, structure)
@@ -157,12 +163,6 @@ class Server(_Part):
         self.app._crashed(error, bugs_only=True)
         status = 404 if isinstance(error, FileNotFoundError) else 500
         return ApiError(status, str(error) or type(error).__name__, HINTS[status])
-
-
-def _no_preview(request, ident: str) -> None:
-    """A preview is read, sent and exported as a document; it has no field of its own."""
-    if PREVIEW_MARK in ident:
-        raise service.no_route(request.path)
 
 
 class Documents(_Part):
@@ -421,16 +421,6 @@ class Previews(_Part):
             raise ApiError(404, str(error), "run the model's script again") from None
 
 
-class Fields(_Part):
-    def read(self, request, response, ident: str) -> None:
-        _no_preview(request, ident)
-        self.app._field(request, response, ident)
-
-    def texture(self, request, response, ident: str, name: str) -> None:
-        _no_preview(request, ident)
-        self.app._field_texture(request, response, ident, name)
-
-
 class Update(_Part):
     def run(self, request, response) -> None:
         send_json(response, *self.app._update(request))
@@ -453,7 +443,7 @@ class Backend:
         self.pieces = Pieces(app)
         self.home, self.settings, self.events, self.pages = Home(app), Settings(app), Events(app), Pages(app)
         self.computer, self.open_in, self.projects = Computer(app), OpenIn(app), Projects(app)
-        self.fields, self.update = Fields(app), Update(app)
+        self.update = Update(app)
         self._previews, self._usage = Previews(app), Usage(app)
 
     @property

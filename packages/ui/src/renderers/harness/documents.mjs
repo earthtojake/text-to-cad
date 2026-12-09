@@ -6,8 +6,8 @@
 // is each document's state and which says each document's new version as the suite writes one (`changed`), and what
 // the viewer makes of a document's version (`GET /api/derived?kind=&doc=&version=&id=...`): of a stand-in `.xbf` or
 // `.dxf` (`@cad/core`'s `lib/xbf/__fixtures__/served.js`), its structure, its parts' meshes (`partOf`) and tables, and
-// its drawing, as a local viewer's reader makes them; and a GSL model's field as the engine compiles it
-// (`GET /api/documents/<id>/field`, 304 for the key a request names; `.../field/textures/<name>`), as the suite says it.
+// its drawing, as a local viewer's reader makes them; and of a GSL model, its field (by the document's version) and
+// each texture it names (`<version>/<name>`), as the suite says them: a 422 in its words where its `field` refuses.
 // A route under any prefix (a pane's `/one`) is answered alike.
 import { madePieces } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { acceptEventSocket } from './eventSocket.mjs';
@@ -25,8 +25,8 @@ const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'o
  *   now, its bytes now (a promise a suite may hold back), and the rows of its parameters where a live build holds them;
  *   or, for a document of several files (a GLB's buffers beside it, a robot's descriptions and meshes), each file now
  *   (`files`: its name, its own first, its version and its bytes) and what its reader needs beside them (`facts`); and,
- *   for a GSL model, its field's answer now (`field`: its status and body, a 200's `key` its etag) and each texture's
- *   bytes (`texture`).
+ *   for a GSL model, its field's answer now (`field`: 200 and the field, or a refusal's status and words) and each
+ *   texture's bytes (`texture`).
  * @param {{ partOf?: (key: string) => Buffer | undefined }} [options]  `partOf`: a kernel document's part's mesh by its
  *   geometry key (an `.xbm` of the suite's fixtures).
  */
@@ -55,6 +55,7 @@ export function documentRoutes(documents, { partOf = () => undefined } = {}) {
   // and its bytes, in the order asked, none (a length of 0xFFFFFFFF) for one it does not make, or of another version.
   async function derived(url) {
     const document = documents.find(each => each.id === url.searchParams.get('doc'));
+    if (document?.field) return fieldPieces(document, url);
     const own = document ? filesOf(document)[0] : null;
     const current = own && own.version === url.searchParams.get('version');
     const pieces = current ? madePieces(await own.bytes(), { name: own.name, version: own.version, partOf: key => arrayBuffer(partOf(key)) }) : new Map();
@@ -64,11 +65,28 @@ export function documentRoutes(documents, { partOf = () => undefined } = {}) {
       const bytes = piece ? await piece() : undefined;
       return bytes ? Buffer.from(bytes) : null;
     }));
-    return Buffer.concat(found.flatMap((bytes) => {
-      const length = Buffer.alloc(4);
-      length.writeUInt32LE(bytes ? bytes.length : 0xFFFFFFFF);
-      return bytes ? [length, bytes] : [length];
-    }));
+    return framed(found);
+  }
+  const framed = found => Buffer.concat(found.flatMap((bytes) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32LE(bytes ? bytes.length : 0xFFFFFFFF);
+    return bytes ? [length, bytes] : [length];
+  }));
+  // A GSL model's pieces, of the version of the document whole: its field, and each texture by `<version>/<name>`;
+  // none of another version; its refusal (`{ status, body }`) where its field refuses.
+  async function fieldPieces(document, url) {
+    const version = versionOf(document);
+    const kind = url.searchParams.get('kind');
+    const ids = url.searchParams.getAll('id');
+    if (version !== url.searchParams.get('version')) return framed(ids.map(() => null));
+    const { status, body } = await document.field();
+    if (status !== 200) return { status, body };
+    return framed(await Promise.all(ids.map(async (id) => {
+      if (kind === 'field') return id === version ? Buffer.from(JSON.stringify(body)) : null;
+      const name = kind === 'texture' && id.startsWith(`${version}/`) ? id.slice(version.length + 1) : '';
+      const bytes = name && (body.textures || []).some(each => each.name === name) ? await document.texture?.(name) : null;
+      return bytes ? Buffer.from(bytes) : null;
+    })));
   }
   return {
     /** Whether the request was one of these routes, answered. */
@@ -88,32 +106,13 @@ export function documentRoutes(documents, { partOf = () => undefined } = {}) {
       }
       if (rest === '/api/derived') {
         void derived(url).then((answer) => {
+          if (!Buffer.isBuffer(answer)) { json(response, answer.status, answer.body); return; }
           response.setHeader('Content-Type', 'application/octet-stream');
           response.end(answer);
         });
         return true;
       }
       const [, , , id, tail, ...more] = rest.split('/');
-      if (rest.startsWith('/api/documents/') && tail === 'field') {
-        const document = documents.find(each => each.id === decodeURIComponent(id) && each.field);
-        if (!document) { json(response, 404, { error: `no document ${id} is here`, hint: 'open the file from where it is now' }); return true; }
-        if (more[0] === 'textures' && more.length === 2) {
-          void Promise.resolve(document.texture?.(decodeURIComponent(more[1]))).then((bytes) => {
-            if (!bytes) { json(response, 404, { error: `the field has no texture ${more[1]}`, hint: "read its names from the document's field" }); return; }
-            response.setHeader('Content-Type', 'application/octet-stream');
-            response.end(bytes);
-          });
-          return true;
-        }
-        if (more.length) return false;
-        void Promise.resolve(document.field()).then(({ status, body }) => {
-          const key = status === 200 && typeof body?.key === 'string' ? body.key : '';
-          if (key) response.setHeader('ETag', `"${key}"`);
-          if (key && request.headers['if-none-match'] === `"${key}"`) { response.statusCode = 304; response.end(); return; }
-          json(response, status, body);
-        });
-        return true;
-      }
       if (rest.startsWith('/api/documents/') && !more.length && (tail === undefined || tail === 'file')) {
         const document = documents.find(each => each.id === decodeURIComponent(id));
         if (!document) { json(response, 404, { error: `no document ${id} is here`, hint: 'open the file from where it is now' }); return true; }

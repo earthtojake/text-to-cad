@@ -400,7 +400,8 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
         said = {entry.id: of(entry.id).pieces_made() for entry in DOCUMENT_TYPES.values()}
         self.assertEqual({type_id: kinds for type_id, kinds in said.items() if kinds},
                          {"xbf": ("structure", "mesh", "elements"), "step": ("structure", "mesh", "elements"),
-                          "dxf": ("drawing",)})
+                          "dxf": ("drawing",), "gsl": ("field", "texture")})
+        self.assertEqual([type_id for type_id in said if of(type_id).whole()], ["gsl"])
 
     def test_a_job_asks_the_reader_for_what_the_type_says(self) -> None:
         step, dxf = Source(Path("part.step"), "v1"), Source(Path("plate.dxf"), "v1")
@@ -475,7 +476,7 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
     def test_the_store_asks_the_type_each_kind_of_piece_is_of(self) -> None:
         from cad._viewer import derived
 
-        self.assertEqual(list(derived.KINDS), ["structure", "mesh", "elements", "drawing"])
+        self.assertEqual(list(derived.KINDS), ["structure", "mesh", "elements", "drawing", "field", "texture"])
         store, parts = derived.Store(), _Parts({})
         store._own = parts  # noqa: SLF001 - this test's reader's parts
         with mock.patch.object(type(of("xbf")), "kept", return_value=b"K") as kernel, \
@@ -484,8 +485,9 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
             self.assertEqual(kernel.call_args.args, ("mesh", "a@b", Made(None, {"a": "a~1"}), parts))
             self.assertEqual(store.get("drawing", "d"), b"D")
             self.assertEqual(drawing.call_args.args, ("drawing", "d", Made(None, {}), parts))
-        with self.assertRaisesRegex(ValueError, "is one of structure, mesh, elements, drawing"):
-            store.get("field", "f")
+        self.assertIsNone(store.get("field", "f"))  # a GSL model's, kept by what its document's job says alone
+        with self.assertRaisesRegex(ValueError, "is one of structure, mesh, elements, drawing, field, texture"):
+            store.get("plot", "f")
 
     def test_what_a_backend_that_packs_them_lists(self) -> None:
         from cad._engine.giving import drawing_id, mesh_id, structure_id

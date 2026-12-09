@@ -210,7 +210,8 @@ function pause(ms, signal) {
 }
 
 /** A store that makes refusing a read, as the page's error: its words (`{"error", "hint"}`), its status, and, for a
- * document its backend cannot read (422), `view-core-unreadable`; for a service that makes none of this document's
+ * document its backend cannot read (422), `view-core-unreadable`, with the backend's own code where it gives one
+ * (`refused`: what on this install stood in the way, never the document's fault); for a service that makes none of this document's
  * pieces for this asker (501: a hosted service whose visitor comes before the document was drawn, or one that draws
  * no model), `derived-not-offered`. */
 async function refusal(response) {
@@ -220,6 +221,7 @@ async function refusal(response) {
     ...(response.status === 422 ? { code: DOCUMENT_UNREADABLE } : {}),
     ...(response.status === 501 ? { code: DERIVED_NOT_OFFERED } : {}),
     ...(typeof said?.hint === 'string' ? { hint: said.hint } : {}),
+    ...(typeof said?.code === 'string' && said.code ? { refused: said.code } : {}),
     ...(typeof said?.path === 'string' ? { path: said.path } : {}) });
 }
 

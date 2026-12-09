@@ -301,8 +301,8 @@ asked by an earlier `cad` (`op: "draw"`) -- answers in one line that the command
 - **A GSL model** (`.gsl`) is its checked mesh, never its field: the GLB `cad export` writes of it (gsl's mesh at the
   `--define` values and the `--depth` given, judged against the field, kept by what made it: **Document types and
   integrations**), named for the model in a folder of its own and drawn as a GLB is, with a GLB's flags
-  (`_cli/document_types.py`'s `run_gsl_snapshot`). The field is what the viewer's page marches (`GET
-  /api/documents/<id>/field`, **Wire format**), a shader no still draws. A model whose mesh does not pass is drawn
+  (`_cli/document_types.py`'s `run_gsl_snapshot`). The field is what the viewer's page marches (its document's
+  `field` piece, **Wire format**), a shader no still draws. A model whose mesh does not pass is drawn
   nowhere, its findings said as `cad inspect` says them (exit 1).
 
 `SRC` may be a link too: one of this computer's viewer is drawn from the file its page shows, by that file's reader,

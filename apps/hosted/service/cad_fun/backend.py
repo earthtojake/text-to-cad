@@ -7,7 +7,7 @@ addresses answered before any route), who the service is (``Server``), its docum
 read by their owner and, where shared, by anyone), its pieces (``pieces.Pieces``), the home, the settings
 (``Settings``: an account's), the events and the pages; and the features a deployment has: an account's documents
 sent, committed and shared (``Account``) and, where it has the CAD functions, CAD work as tasks (``Tasks``). It is no
-computer of the asker's: it has none of a computer's own actions, apps, projects, fields, update or usage, and it
+computer of the asker's: it has none of a computer's own actions, apps, projects, update or usage, and it
 builds no previews.
 """
 
@@ -196,7 +196,6 @@ class Backend:
     open_in = None
     projects = None
     previews = None  # the service builds no previews
-    fields = None
     update = None
     usage = None
 

@@ -24,7 +24,8 @@ class TheServiceMakesWhatTheTableSays(unittest.TestCase):
     def test_what_is_made_of_each_type(self) -> None:
         for type_id, row in TABLE.items():
             with self.subTest(type=type_id):
-                made = (*(("draw",) if row.artifacts else ()), *(("elements",) if "elements" in row.artifacts else ()),
+                drawn = {"structure", "mesh", "drawing"} & set(row.artifacts)  # a GSL model's field has no making here
+                made = (*(("draw",) if drawn else ()), *(("elements",) if "elements" in row.artifacts else ()),
                         *(("picture",) if row.picture == "backend" else ()))
                 self.assertEqual(read_made(type_id), (made, "structure" in row.artifacts))
 

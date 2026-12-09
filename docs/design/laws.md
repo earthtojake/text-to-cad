@@ -478,7 +478,7 @@ src/cad/
                          #   gsl`, _command), a model meshed on request into a GLB, judged against its
                          #   field and kept by what made it (_mesh, _check), and the shader library a
                          #   viewer's page marches the field with (_shader), written in a process of its
-                         #   own (_viewer/fields.py)
+                         #   own (_documents/field.py)
   mujoco/                # the mujoco integration, MuJoCo's headless core and Studio (mujoco-core, mujoco-studio): a
                          #   document as a mujoco.MjSpec (_spec), a part's collision chosen on it
                          #   (_parts), the spec saved as a folder that travels (_save), and `cad mujoco

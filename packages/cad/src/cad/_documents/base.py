@@ -102,11 +102,13 @@ class Made(NamedTuple):
 
 
 class Refused(Exception):
-    """What a type's reader will not make of a file: ``error`` in its words, and ``hint``."""
+    """What a type's reader will not make of a file: ``error`` in its words, and ``hint``; ``code`` where a page
+    tells the refusal by one (``gsl_unavailable``); ``again``, the seconds after which it may be asked again where
+    the refusal is not the file's (None: it stands until the file changes)."""
 
-    def __init__(self, error: str, hint: str) -> None:
+    def __init__(self, error: str, hint: str, code: str | None = None, again: float | None = None) -> None:
         super().__init__(error)
-        self.error, self.hint = error, hint
+        self.error, self.hint, self.code, self.again = error, hint, code, again
 
 
 def file_stamp(path: str) -> str | None:
@@ -229,6 +231,12 @@ class Type(ABC):
         """The kinds of ``artifacts`` alone."""
         return tuple(each.kind for each in self.artifacts())
 
+    def whole(self) -> bool:
+        """Whether its pieces are made of every file the document is, so that the version a page names them by is
+        the document's (its files' together, ``Listing.version``: a GSL model's field moves with each file the
+        model reads), not its own file's alone."""
+        return False
+
     def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
         """The pieces ``what`` names made of the document's version (``source.version``) and kept, by one job asked
         of its reader (``ask``; each frame it says meanwhile given to ``told``): ``draw``, what a page draws of it;
@@ -243,9 +251,10 @@ class Type(ABC):
         return False
 
     def kept(self, kind: str, ident: str, made: Made | None, parts: Any) -> bytes | None:
-        """Piece ``ident`` of ``kind`` where it is kept, in ``parts`` (the reader's own store of what it made:
-        ``cad._engine.render.kept.Parts``); None for none. ``made``: what a job said of the document the read is
-        of, where one did. ``derived.Store`` asks the type whose piece the kind is."""
+        """Piece ``ident`` of ``kind`` where it is kept; None for none. ``parts``: the reader's own store of what it
+        made (``cad._engine.render.kept.Parts``), None in an install with no reader, where a type that keeps its
+        pieces there holds none. ``made``: what a job said of the document the read is of, where one did.
+        ``derived.Store`` asks the type whose piece the kind is."""
         return None
 
     def pieces(self, source: Source, version: str, made: Made, what: str,

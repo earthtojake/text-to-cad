@@ -146,8 +146,8 @@ class SameTest(Both):
         self.same(lambda service: said(service.call("GET", f"/api/documents/{self.step[service.name].id}/nothing")),
                   (404, {"error": "no route /api/documents/<id>/nothing",
                          "hint": "a document's routes are GET and DELETE /api/documents/<id>, GET .../file, GET "
-                                 ".../thumbnail, GET .../export, POST .../preview, POST .../share, GET .../field, GET "
-                                 ".../field/textures/<name>; GET /api/server says what this service does"}))
+                                 ".../thumbnail, GET .../export, POST .../preview, POST .../share; GET "
+                                 "/api/server says what this service does"}))
 
     def test_a_route_of_a_feature_the_service_lacks_is_the_one_refusal(self) -> None:
         for service, lacked in ((self.local, ("account", "tasks")), (self.hosted, ("computer", "projects"))):
@@ -211,11 +211,11 @@ class SameTest(Both):
             ("GET", "/api/documents/%s/file", None, None,
              "a document's file is named by the name its read lists: ?name=<name>"),
             ("GET", "/api/derived", {"kind": "picture", "id": "x"}, None,
-             "an artifact the viewer needs to draw the document is one of structure, mesh, elements, drawing: "
-             "'picture' is none"),
+             "an artifact the viewer needs to draw the document is one of structure, mesh, elements, drawing, "
+             "field, texture: " "'picture' is none"),
             ("GET", "/api/derived", {"id": "x"}, None,
-             "an artifact the viewer needs to draw the document is one of structure, mesh, elements, drawing: "
-             "None is none"),
+             "an artifact the viewer needs to draw the document is one of structure, mesh, elements, drawing, "
+             "field, texture: " "None is none"),
             ("GET", "/api/derived", many, None,
              f"a read of the artifacts the viewer needs to draw the document names up to {derived.IDS} of them"),
             ("GET", "/api/derived", {"kind": "mesh", "id": "x" * (derived.ID_LENGTH + 1)}, None,
@@ -633,7 +633,7 @@ def _failure(case, service) -> tuple[int, Any]:
 
 #: A route of each feature a backend may have (``service.FEATURES``).
 _FEATURE_ROUTES = {"computer": ("POST", "/api/local/reveal"), "open_in": ("GET", "/api/local/open-in"),
-                   "projects": ("POST", "/api/projects"), "fields": ("GET", f"/api/documents/{NO_DOCUMENT}/field"),
+                   "projects": ("POST", "/api/projects"),
                    "update": ("POST", "/api/local/update"), "usage": ("POST", "/api/local/activity"),
                    "account": ("POST", "/api/uploads"), "tasks": ("POST", "/api/tasks")}
 
@@ -666,8 +666,8 @@ DIFFERENCES: tuple[Difference, ...] = (
                                             if said(service.call(method, path, body=b"{}" if method == "POST" else None)
                                                     )[1].get("code") == "absent"),
                local=["account", "tasks", "usage"],
-               hosted=["computer", "fields", "open_in", "projects", "update", "usage"],
-               why="what each backend is: a computer's own actions, apps, projects, fields and update; an account's "
+               hosted=["computer", "open_in", "projects", "update", "usage"],
+               why="what each backend is: a computer's own actions, apps, projects and update; an account's "
                    "documents and tasks. A route of one a backend lacks is the one refusal (``service.absent``)"),
     # --- the home ---
     Difference("home: what a row holds beside the common keys",
@@ -944,7 +944,6 @@ class BackendsTest(unittest.TestCase):
                  "pieces": backend.Pieces, "home": backend.Home, "settings": backend.Settings,
                  "events": backend.Events, "pages": backend.Pages, "computer": backend.Computer,
                  "open_in": backend.OpenIn, "projects": backend.Projects, "previews": backend.Previews,
-                 "fields": backend.Fields,
                  "update": backend.Update, "usage": backend.Usage, "account": backend.Account,
                  "tasks": backend.Tasks}
         self.assertEqual(set(parts), set(backend.Backend.__annotations__))
@@ -963,7 +962,7 @@ class BackendsTest(unittest.TestCase):
                         self.assertEqual(lacking(part, protocol), [])
             has[service.name] = sorted(name for name in FEATURES if getattr(held, name) is not None)
         # (No viewer service serves the test's router, so nothing builds a preview there either.)
-        self.assertEqual(has, {"local": ["computer", "fields", "open_in", "projects", "update"],
+        self.assertEqual(has, {"local": ["computer", "open_in", "projects", "update"],
                                "hosted": ["account", "tasks"]})
         # Every route is of a part a backend may have, and names a function of it.
         from cad._service.app import ROUTES

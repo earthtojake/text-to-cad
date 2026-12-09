@@ -94,8 +94,8 @@ def made_of(model: Path) -> tuple[dict[str, Any], tuple[tuple[Any, ...], ...]]:
     """What a model's field is made of, read once (``key``): its bytes' digest and, for each file it reads
     (``reads``), the name it has beside the model and its bytes' digest (None where it is missing, a folder's
     names where it is a package's folder). With it, the stat of each file as it was before it was read --
-    ``(path, inode, size, mtime_ns, ctime_ns)``, or ``(path,)`` where there was none --, which says when to read
-    them again (``cad._viewer.fields``)."""
+    ``(path, inode, size, mtime_ns, ctime_ns)``, or ``(path,)`` where there was none --, which says whether
+    they held while something was made of them (``cad._documents.field``)."""
     model = Path(model)
     stamps = [_stamp(model)]
     data = model.read_bytes()

@@ -152,18 +152,17 @@ export interface CadDocument {
   readonly exports?: CadDocumentExports;
   readonly local?: CadDocumentLocal;
   /**
-   * Where what a page draws of a kernel document or a drawing is had: a local viewer's, which makes what it lacks of
-   * this document's version (`makes`). A kernel document or a drawing whose backend has none is not read in the page.
+   * Where what a page draws of a kernel document, a drawing or a GSL model is had: a local viewer's, which makes what
+   * it lacks of this document's version (`makes`). A document of those whose backend has none is not read in the page.
    */
   readonly derived?: CadDerivedStore;
-  /** A GSL model's field, compiled by its engine (`GET /api/documents/<id>/field`): a local engine's alone. */
-  readonly field?: CadDocumentField;
 }
 /**
- * What a page marches a GSL model with, as its engine answers it: the shader library gsl writes of the model (`code`,
- * its `entry` points), the uniform block its time and sliders sit in (`uniformBlock`, `blockBytes`, `uniforms`,
- * `sliders`: each value's byte), the textures it reads (`textures`, each by its route), the bodies it returns, the
- * region it marches and its bounds. `key` is the field's, by the model's bytes (its `etag`). The shape is
+ * What a page marches a GSL model with, as its backend makes it (the `field` piece of the document's version, JSON):
+ * the shader library gsl writes of the model (`code`, its `entry` points), the uniform block its time and sliders sit
+ * in (`uniformBlock`, `blockBytes`, `uniforms`, `sliders`: each value's byte), the textures it reads (`textures`,
+ * each a `texture` piece by its `name`), the bodies it returns, the region it marches and its bounds. `key` is the
+ * field's, by the bytes of the model and of what it reads: two versions of the same key are one field. The shape is
  * `lib/render/fieldScene.js`'s to read.
  */
 export interface CadFieldPayload {
@@ -173,22 +172,15 @@ export interface CadFieldPayload {
   textures?: { name: string; [key: string]: unknown }[];
   [key: string]: unknown;
 }
-/** A GSL model's field (`CadDocument.field`): its payload, asked again while it compiles, and each texture it names. */
-export interface CadDocumentField {
-  /** The field; with `etag` (the key of the one held), `{ unchanged: true }` while the model compiles to that one. */
-  payload(options?: CadRequestOptions & { etag?: string }): Promise<CadFieldPayload | { unchanged: true }>;
-  /** One texture the field names, as its raw texels. */
-  texture(name: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
-}
 /**
  * A server's pieces of kernel documents (an `.xbf`'s or a STEP's structure, a part's mesh, a part's whole element
- * table) and of DXFs (a drawing): a local viewer, which makes
+ * table), of DXFs (a drawing) and of GSL models (a field, each texture it reads): a local viewer, which makes
  * what its store lacks of a document by the document's reader (a DXF's by a process that reads it once) (`makes`; `of(id, version)` is its store of one
  * document's version, which a page reads all it draws of the document from), or the hosted service's pieces of a
  * revision, which its machine made as it built it. A piece is its bytes, named by its kind and its id (and, for the hosted service, the module that reads it,
  * `producer`, its SHA-256). `read` answers each of `ids`' pieces in order, undefined for one not held, each told to
  * `onFound` as it comes; a store that makes asks again for a piece it is making until it is made, and fails the read
- * where its backend cannot read the document (`code` `view-core-unreadable`), any other store answers nothing where
+ * where its backend cannot read the document (`code` `view-core-unreadable`, and `refused`, the backend's own code where it gives one), any other store answers nothing where
  * it cannot answer. `name` is the place, as a page's record of a read says it (`"disk"`). A page never writes one.
  */
 export interface CadDerivedStore {

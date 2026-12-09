@@ -93,7 +93,7 @@ TABLE: dict[str, Row] = {
                      False, "a KiCad schematic",
                      (".kicad_sch", ".kicad_pro", "sym-lib-table", ".kicad_sym", ".lib", ".dcm"),
                      ("export",), ("export",), _KICAD_APPS),
-    "gsl": Row(("part.gsl", "body.stl"), (), (), None, (), None,
+    "gsl": Row(("part.gsl", "body.stl"), (), ("field", "texture"), None, (), None,
                False, "a GSL model", (".gsl", ".stl", ".step", ".stp", ".hodge", ".json"),
                ("export", "snapshot", "validate"), ("export", "snapshot", "validate"), ()),
 }
@@ -258,8 +258,16 @@ class WhatABackendDerives(unittest.TestCase):
             self.release.wait(30)
             return {"failed": "this test's reader reads nothing", "code": "error"}, b""
 
-        for name, value in (("ask", held), ("WAIT_SECONDS", 0.0)):
-            patch = mock.patch.object(making, name, value)
+        def written_later(_model: Path, _out: Path) -> dict[str, Any]:  # omega's gsl, held still as the reader is
+            self.release.wait(30)
+            return {}
+
+        from cad._documents import field
+
+        for target, name, value in ((making, "ask", held), (making, "WAIT_SECONDS", 0.0),
+                                    (field, "version", lambda: "gsl 0 /stand-in"), (field, "_gsl", None),
+                                    (field, "shader", written_later)):
+            patch = mock.patch.object(target, name, value)
             patch.start()
             self.addCleanup(patch.stop)
         self.served = Served()
@@ -267,6 +275,7 @@ class WhatABackendDerives(unittest.TestCase):
         self.addCleanup(self.release.set)
 
     def read_artifacts(self, path: Path) -> tuple[str, ...]:
+        from cad._documents import of
         from cad._engine.giving import drawing_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
         from cad._viewer import derived
@@ -276,8 +285,11 @@ class WhatABackendDerives(unittest.TestCase):
         self.assertEqual(status, 200, body[:300])
         document = json.loads(body)
         ident, version = document["id"], document["files"][0]["version"]
+        if of(document["kind"]).whole():  # its pieces are named by the version of the document, its files' together
+            version = document["version"]
         names = {"structure": structure_id(path, version), "drawing": drawing_id(path, version),
-                 "mesh": f"{'0' * 32}@{TESSELLATION}", "elements": f"{'0' * 32}@{TESSELLATION}"}
+                 "mesh": f"{'0' * 32}@{TESSELLATION}", "elements": f"{'0' * 32}@{TESSELLATION}",
+                 "field": version, "texture": f"{version}/noise.bin"}
         self.assertEqual(sorted(names), sorted(derived.KINDS))
         made = []
         for kind in derived.KINDS:
