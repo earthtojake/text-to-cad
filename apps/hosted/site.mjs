@@ -92,6 +92,12 @@ const SCRIPT = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
  * source, or one that is data, is allowed by nothing of its own): never `'unsafe-inline'`. What a header alone can
  * say (never framed) is CloudFront's to add (template.yaml's SitePagesHeaders). */
 export function withPolicy(html) {
+  // A script queued for next/script is added to the page by a chunk once it loads, and is then refused: no hash here
+  // is of it. Such a page is not built, so a theme, or anything else, is never silently lost to the policy.
+  if (/__next_s\b[^<]*\.push\(\[\s*0\s*,\s*\{[^<]*"(?:children|dangerouslySetInnerHTML)"/.test(html)) {
+    throw new Error("A page of the docs site's export queues an inline script (next/script), which its content "
+      + "security policy would refuse: write it as a <script> of the page itself.");
+  }
   const hashes = [];
   for (const [, attributes, text] of html.matchAll(SCRIPT)) {
     if (/\bsrc\s*=/i.test(attributes) || /\btype\s*=\s*["']?application\/(?:ld\+)?json/i.test(attributes) || !text) continue;

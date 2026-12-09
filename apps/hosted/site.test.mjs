@@ -46,6 +46,9 @@ test("a page of the docs site carries its policy first in its head: its inline s
     + "base-uri 'self'; form-action 'self'");
   assert.ok(!policy.includes("'unsafe-inline' 'sha256") && !/script-src[^;]*unsafe-inline/.test(policy));
   assert.throws(() => withPolicy("<html><body></body></html>"), /no <head>/);
+  // A script queued for next/script reaches the page from a chunk, where no hash of the page is of it: not built.
+  assert.throws(() => withPolicy('<html><head></head><body><script>(self.__next_s=self.__next_s||[]).push([0,{"children":"go()","id":"x"}])</script></body></html>'),
+    /queues an inline script/);
 });
 
 /** A stand-in for the three builds the site is made around: the docs site's export, the viewer's and the CAD app's. */
