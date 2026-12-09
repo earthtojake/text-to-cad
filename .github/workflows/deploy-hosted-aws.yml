@@ -2,8 +2,8 @@ name: Deploy Hosted (AWS)
 
 # Deploys the hosted service on AWS (apps/hosted) as the stack cad-fun-<stage>: its function's package, the CAD
 # functions' image (around the native library linked here) and the viewer's pages built; the stack made or changed
-# from apps/hosted/template.yaml with them (scripts/deploy/hosted_aws.py); the static site rendered for the
-# stage's origin and put; then its address asked what it is. A dispatch deploys the ref it runs on (from the default
+# from apps/hosted/template.yaml with them (scripts/deploy/hosted_aws.py); the static site built for the
+# stage's origin, the project's site (apps/docs) with it, and put; then its address asked what it is. A dispatch deploys the ref it runs on (from the default
 # branch's copy of this file); a push to deploy/hosted-aws-staging or deploy/hosted-aws-production deploys the commit
 # pushed. Nothing else starts it.
 #
@@ -214,8 +214,8 @@ jobs:
             *) echo "The stack cad-fun-$TARGET names no origin." >&2; exit 1 ;;
           esac
 
-  # The static site (apps/hosted/site.mjs), with no credential: the front pages, rendered from the docs site's
-  # components and the service's own texts for the stage's origin, around the pages the build job made.
+  # The static site (apps/hosted/site.mjs), with no credential: the project's site, which is the docs site's static
+  # export built here for the stage's origin, and the service's own pages, around the pages the build job made.
   site:
     name: Render the static site
     needs: [build, deploy]
@@ -244,10 +244,12 @@ jobs:
           name: pages
           path: apps
 
+      # The docs site's header reads its star count from GitHub as it builds, with this run's token.
       - name: Render the site
-        timeout-minutes: 10
+        timeout-minutes: 25
         env:
           ORIGIN: ${{ needs.deploy.outputs.origin }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: python3 scripts/deploy/hosted_aws.py site-build --origin "$ORIGIN" --out "$RUNNER_TEMP/site"
 
       - name: Keep the site

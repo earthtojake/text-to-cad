@@ -1,6 +1,6 @@
 /**
  * api.texttocad.dev: what text-to-cad talks to -- the version feed its hourly check reads, and the receiver
- * text-to-cad's telemetry is sent to -- served by this project's Worker (worker.mjs), which hands it every /v1
+ * text-to-cad's telemetry is sent to -- served by this project's function (lambda.mjs), which hands it every /v1
  * path. A plain fetch handler over a `store` (PostHog's, posthog.mjs), so the host it runs on and
  * the service behind it can change without a release of anything that calls it (README.md).
  *
@@ -29,8 +29,9 @@ import { withoutNoise } from './noise.mjs';
 const COUNTRY = /^[A-Z]{2}$/; // ISO 3166-1 alpha-2, as the host gives it; anything else is no country
 const JSON_TYPE = /^application\/json\s*(?:;|$)/i; // a parameter, such as `; charset=utf-8`, is still JSON
 // The feed is the brake on a release for 0.11.12 to 0.11.18: a release's hour coming to an end reaches every location
-// within five minutes of the host knowing it, and a hold at once (a new version of the Worker: cache.mjs). A failing
-// PyPI never blanks it: each location serves the last answer on for a week. The notices are kept the same way.
+// within five minutes of the host knowing it, and a hold at once (its deploy has the host's cache forget the feed:
+// README, "Holding a release"). A failing PyPI never blanks it: the host's cache serves the last answer on for a
+// week. The notices are kept the same way. The cache is CloudFront's, which follows these words (template.yaml).
 const FEED_CACHE = 'public, s-maxage=300, stale-while-revalidate=60, stale-if-error=604800';
 const LATER_SECONDS = 3600; // when a sender may try a schema this receiver does not read yet again
 

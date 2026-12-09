@@ -213,10 +213,12 @@ def escape(text: Any) -> str:
     return html.escape(str(text), quote=True)
 
 
-# A page's look: the card sign-in's pages are drawn as, plainly; the site's stylesheet is the site's.
+# A page's look: the card sign-in's pages are drawn as, plainly, under the project's logo, which leads home (the
+# site's file, `/brand/`); the site's stylesheet is the site's.
 _STYLE = """:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;align-items:center;
 justify-content:center;font:16px/1.6 ui-sans-serif,system-ui,sans-serif;background:Canvas;color:CanvasText}
-main{width:100%;max-width:28rem;padding:2rem 1.25rem}h1{font-size:1.5rem;line-height:1.3;margin:0 0 1rem}
+main{width:100%;max-width:28rem;padding:2rem 1.25rem}.home{display:block;width:max-content;margin:0 0 1.75rem}
+.home img{display:block;width:auto;height:1.75rem}h1{font-size:1.5rem;line-height:1.3;margin:0 0 1rem}
 form{margin:1rem 0;display:flex;flex-direction:column;gap:.5rem}input,select,button{font:inherit;padding:.5rem .75rem}
 .btn{display:block;text-align:center;padding:.5rem 1rem;border:1px solid GrayText;border-radius:.5rem;
 text-decoration:none;color:inherit;background:none;cursor:pointer}.notice{padding:.5rem .75rem;border-radius:.5rem;
@@ -224,6 +226,12 @@ border:1px solid GrayText}.bad{border-color:#d33}.muted,.fine{color:GrayText;fon
 .shown,.code{font:700 1.6rem/1.2 ui-monospace,monospace;letter-spacing:.15em}table{border-collapse:collapse}
 td,th{text-align:left;padding:.25rem 1rem .25rem 0}ul.rows{padding:0;list-style:none}
 ul.rows li{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid GrayText;padding:.5rem 0}"""
+
+# The project's logo, the word TEXTTOCAD, leading home, and the browser's icons: the site's own files.
+_HOME = ('<a class="home" href="/" aria-label="text-to-cad home"><img src="/brand/logo-texttocad.svg" width="187" '
+         'height="32" alt="text-to-cad"></a>\n')
+_ICONS = ('<link rel="icon" href="/favicon.ico" type="image/x-icon"><link rel="icon" href="/favicon.png" '
+          'type="image/png">')
 
 
 def page(response: Any, title: str, body: str, *, status: int = 200, headers: Iterable[tuple[str, str]] = (),
@@ -240,7 +248,7 @@ def page(response: Any, title: str, body: str, *, status: int = 200, headers: It
     kept = [(name, value) for name, value in headers if name.lower() not in fixed]
     document = (f'<!doctype html>\n<html lang="en"><meta charset="utf-8">'
                 f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-                f"<title>{escape(title)} · cad.fun</title><style>{_STYLE}</style>\n<body><main>{body}</main></body></html>\n")
+                f"<title>{escape(title)} · cad.fun</title>{_ICONS}<style>{_STYLE}</style>\n<body><main>{_HOME}{body}</main></body></html>\n")
     send(response, status, document.encode("utf-8"), "text/html; charset=utf-8",
          [*kept, ("content-security-policy", policy), ("x-frame-options", "DENY"),
           ("referrer-policy", "same-origin"), ("x-content-type-options", "nosniff"), ("cache-control", "no-store")])

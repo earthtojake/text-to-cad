@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "installer", "libcad", "libcad_build", "hosted", "api")
+         "installer", "libcad", "libcad_build", "hosted")
 # The jobs that take what test.yml's libcad-build makes for the run: libcad's native library for the job's system
 # (the libcad-native action), which every job that installs cad or builds its wheel takes: libcad's own check, the
 # wheel's (packaging), the bundled viewer's backend (web_viewer), the installers' rehearsals (installer), the
@@ -213,9 +213,9 @@ RULES: tuple[Rule, ...] = (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
         "step_style.py")),
         select(flags=["libcad"])),
-    # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
-    # tested in workerd.
-    Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
+    # The API: its tests need no install (Node alone), and static runs them on every change, with the light contract
+    # that holds its template and its deploy script (tests/python/global/test_api_deploy.py).
+    Rule(("apps/api/**",), NOTHING),
     # The hosted service: its front pages' tests and its site's build's, and its service on AWS's, the deploy script's
     # package among them.
     Rule(("apps/hosted/**", "scripts/test/test-hosted.sh", "tests/python/hosted/**", "scripts/deploy/**"),

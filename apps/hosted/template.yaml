@@ -60,8 +60,17 @@ Parameters:
     Default: ""
     AllowedPattern: "arn:aws:acm:us-east-1:[0-9]{12}:certificate/[0-9a-f-]+|"
     Description: >-
-      The ACM certificate of Domain, in us-east-1 (where CloudFront reads them), issued: hosted_aws.py certificate
-      requests it and deploy --domain finds it. Empty with Domain: no alias.
+      The ACM certificate of Domain (and of FormerDomains, where there are any), in us-east-1 (where CloudFront reads
+      them), issued: hosted_aws.py certificate requests it and deploy --domain finds it. Empty with Domain: no alias.
+  FormerDomains:
+    Type: String
+    Default: ""
+    AllowedPattern: "([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}(,([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63})*|"
+    Description: >-
+      The hosts the project's site answered at before Domain, comma-separated (texttocad.dev,www.texttocad.dev):
+      CloudFront's aliases beside Domain, on the same certificate. Each sends a read to the same path of Domain, but
+      for the one-line installer (/install.sh, /install.ps1, /install.py), which it answers itself, as installed
+      copies and published commands name it there. Only with Domain.
   MailFrom:
     Type: String
     Default: ""
@@ -145,6 +154,7 @@ Conditions:
   HasWork: !And [!Condition HasCode, !Not [!Equals [!Ref ImageUri, ""]]]  # the CAD functions
   HasOrigin: !Not [!Equals [!Ref Origin, ""]]
   HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref CertificateArn, ""]]]
+  HasFormerDomains: !And [!Condition HasDomain, !Not [!Equals [!Ref FormerDomains, ""]]]
   HasApiConcurrency: !Not [!Equals [!Ref ApiConcurrency, 0]]
   HasBoundary: !Not [!Equals [!Ref Boundary, ""]]
 
@@ -1591,8 +1601,12 @@ Resources:
         - Canonical: !If [HasDomain, !Ref Domain, ""]
 
   # The static site's front page: a browser signed in (its session's cookie, which no page's script can read) goes to
-  # its home; any other is shown the landing page. Decided here, before the cache,
-  # so the cached landing page is the same for everyone.
+  # its home; any other is shown the landing page, the project's site's homepage. Decided here, before the cache,
+  # so the cached landing page is the same for everyone. The cookie's presence is all that is read: a cookie whose
+  # session is over is ended by the home's answer, which sends the browser back here (cad_fun/page.py's to_front).
+  # The hosts the site answered at before (FormerDomains) are held to the one address as any other host is, but for
+  # the one-line installer, which each answers itself, for good: a command published with that address, and the
+  # program an installed script downloads from beside itself, never meet a redirect.
   SiteRequest:
     Type: AWS::CloudFront::Function
     Condition: HasCode
@@ -1605,6 +1619,8 @@ Resources:
       FunctionCode: !Sub
         - |
           var CANONICAL = '${Canonical}';
+          var FORMER = ',${Former},';
+          var INSTALLER = {'/install.sh': 1, '/install.ps1': 1, '/install.py': 1};
           function canonical(request) {
             if (!CANONICAL || request.headers.host.value === CANONICAL) return null;
             if (request.method !== 'GET' && request.method !== 'HEAD') {
@@ -1624,6 +1640,8 @@ Resources:
           }
           function handler(event) {
             var request = event.request;
+            var host = request.headers.host.value;
+            if (host && INSTALLER[request.uri] && FORMER.indexOf(',' + host + ',') !== -1) return request;
             var elsewhere = canonical(request);
             if (elsewhere) return elsewhere;
             if (request.uri === '/' || request.uri === '/index.html') {
@@ -1636,10 +1654,14 @@ Resources:
             return request;
           }
         - Canonical: !If [HasDomain, !Ref Domain, ""]
+          Former: !If [HasFormerDomains, !Ref FormerDomains, ""]
 
-  # The security headers of the static site's front pages (the landing page, the install guide, the terms, the privacy
-  # policy, the rules): their own files alone, a script of the site's and no inline
-  # one, never framed, no referrer to another site. Their stylesheet, script and pictures carry them too, harmlessly.
+  # The security headers of the static site (the project's site, and the service's terms, privacy policy and rules):
+  # never framed, no referrer to another site, and a policy of its own files alone, which is the widest any page of
+  # it needs. Each page then narrows it itself, in a <meta> the site's build writes (apps/hosted/site.mjs): a page of
+  # the project's site allows its inline scripts by their hashes alone (the policy here says 'unsafe-inline' only so
+  # that those hashes, a page's own, decide; a browser holds a page to both), and a page of the service's allows no
+  # script at all. Production's site is for search engines to read; a stage's is not.
   SitePagesHeaders:
     Type: AWS::CloudFront::ResponseHeadersPolicy
     Condition: HasCode
@@ -1650,14 +1672,16 @@ Resources:
         SecurityHeadersConfig:
           ContentSecurityPolicy:
             Override: true
-            ContentSecurityPolicy: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"
+            ContentSecurityPolicy: "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' data: blob:; worker-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'"
           FrameOptions: {FrameOption: DENY, Override: true}
           ReferrerPolicy: {ReferrerPolicy: same-origin, Override: true}
           ContentTypeOptions: {Override: true}
           StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, Override: true}
-        CustomHeadersConfig:
-          Items:
-            - {Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true}
+        CustomHeadersConfig: !If
+          - IsProduction
+          - !Ref AWS::NoValue
+          - Items:
+              - {Header: X-Robots-Tag, Value: "noindex, nofollow", Override: true}
 
   # The viewer's built files (its scripts, its workers, its styles), named by their content: its workers are scripts
   # whose answer's policy is theirs, so it is the page's own (``cad_fun/page.py``) but for its inline scripts, which a
@@ -1702,9 +1726,13 @@ Resources:
         IPV6Enabled: true
         PriceClass: PriceClass_100
         DefaultRootObject: landing.html
-        # The stage's own host, where it has one: its one alias (no www, no other host), and its certificate, by SNI,
-        # TLS 1.2 at least. Without, CloudFront's own address and certificate.
-        Aliases: !If [HasDomain, [!Ref Domain], !Ref AWS::NoValue]
+        # The stage's own host, where it has one: its alias (no www), and its certificate, by SNI, TLS 1.2 at least;
+        # beside it the hosts the site answered at before (FormerDomains), which the functions send on to it.
+        # Without, CloudFront's own address and certificate.
+        Aliases: !If
+          - HasDomain
+          - !If [HasFormerDomains, !Split [",", !Sub "${Domain},${FormerDomains}"], [!Ref Domain]]
+          - !Ref AWS::NoValue
         ViewerCertificate: !If
           - HasDomain
           - {AcmCertificateArn: !Ref CertificateArn, SslSupportMethod: sni-only, MinimumProtocolVersion: TLSv1.2_2021}
@@ -1726,6 +1754,18 @@ Resources:
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
+          # The function again, asked under /site-missing for a path the static site has no file for (the origin
+          # group below): its redirect, or the site's page for nothing (cad_fun/function.py's site_missing).
+          - Id: missing
+            DomainName: !Sub "${HttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
+            OriginPath: /site-missing
+            OriginCustomHeaders: !If
+              - HasOriginSecret
+              - [{HeaderName: x-cad-origin-secret, HeaderValue: !Ref OriginSecret}]
+              - !Ref AWS::NoValue
+            CustomOriginConfig:
+              OriginProtocolPolicy: https-only
+              OriginSSLProtocols: [TLSv1.2]
           - Id: events  # the event socket's WebSocket API
             DomainName: !Sub "${EventsApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}"
             # The same secret: a handshake without it did not come through CloudFront, and is refused.
@@ -1736,11 +1776,19 @@ Resources:
             CustomOriginConfig:
               OriginProtocolPolicy: https-only
               OriginSSLProtocols: [TLSv1.2]
-        # The static site: its front pages and their files, cached as CloudFront's managed CachingOptimized policy says,
+        # The static site's files, and for a path it has none for (the bucket answers 403, which says no more than
+        # that) the function's answer: a read is asked of the bucket first, then of the function.
+        OriginGroups:
+          Quantity: 1
+          Items:
+            - Id: site-or-missing
+              FailoverCriteria: {StatusCodes: {Quantity: 2, Items: [403, 404]}}
+              Members: {Quantity: 2, Items: [{OriginId: site}, {OriginId: missing}]}
+        # The static site: its pages and their files, cached as CloudFront's managed CachingOptimized policy says,
         # which keeps each as long as its own Cache-Control (the deploy's: a page revalidated, a file named by its
         # content for good); the landing page at / (SiteRequest).
         DefaultCacheBehavior:
-          TargetOriginId: site
+          TargetOriginId: site-or-missing
           ViewerProtocolPolicy: redirect-to-https
           Compress: true
           AllowedMethods: [GET, HEAD]

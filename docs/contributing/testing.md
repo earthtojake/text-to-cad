@@ -60,9 +60,8 @@ two it leaves out.
    | Shared JS logic, a React component | Node test or Vitest | beside the source, `*.test.*` | `js-core`, `js-ui (units)`, `js-web`, `js-mcp` |
    | What only WebGL in a real browser shows | browser spec | `packages/ui/src/**/*.browser.test.mjs` | `js-ui (browser)` |
    | The bundled viewer through the real backend | end to end | `tests/browser/viewer-e2e.mjs`, the one file there | `viewer-e2e` |
-   | The version feed, the telemetry receiver | Node test | `apps/api/src/*.test.mjs` | `static` |
-   | The API's Worker entry | Vitest in workerd | `apps/api/test/*.test.mjs` | `api` |
-   | The hosted service's front pages and static site | Node test | `apps/hosted/site/*.test.mjs`, `apps/hosted/*.test.mjs` | `hosted` |
+   | The version feed, the telemetry receiver, the API's function | Node test | `apps/api/src/*.test.mjs` | `static` |
+   | The hosted service's pages and static site | Node test | `apps/hosted/site/*.test.mjs`, `apps/hosted/*.test.mjs` | `hosted` |
    | The hosted service on AWS | unit, over stand-ins for S3 and DynamoDB | `tests/python/hosted/test_aws_*.py` | `hosted` |
    | The one API as both services answer it: a computer's viewer service and the hosted service asked the same things in process, their known differences a table | unit, both routers in process | `tests/python/hosted/test_conformance.py` | `hosted` |
 
@@ -194,8 +193,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | unit | `js-ui (units)`, `js-ui (browser)` | the UI | The checks, the type check, the Node tests and Vitest; the browser specs, one at a time because each renders WebGL in software |
 | unit | `js-web` | the UI; `apps/web` and what its Markdown links to | The viewer client's type check and units |
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
-| unit | `hosted` | `apps/hosted` | The hosted service's: its logo's files, the type check of its front pages, their tests and the static site's build's; the service on AWS's storage, routes, sign-in, events, MCP server and function package, over stand-ins for S3 and DynamoDB |
-| unit | `api` | `apps/api` | The API Worker's entry, its Vitest suite in workerd with every binding local and in memory |
+| unit | `hosted` | `apps/hosted` | The hosted service's: the type check of its own pages, their tests and the static site's build's; the service on AWS's storage, routes, sign-in, events, MCP server and function package, over stand-ins for S3 and DynamoDB |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |
 | integration | `fea` | the packages; its suite | `test-fea.sh`, with netgen and CalculiX installed (the lock's `fea` group) |
@@ -222,7 +220,7 @@ What the table leaves out:
   Markdown under `packages/` and `apps/`. The exceptions are what ships in a wheel
   (`packages/cad/README.md`, its `LICENSE` and the aliases' READMEs: `packaging`) and `apps/web`'s
   Markdown, whose links its tests resolve (`js-web`).
-- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-api-worker.sh`, `test-hosted.sh`,
+- `scripts/test/test.sh` is not what CI runs. It chains `test-js.sh`, `test-api.sh`, `test-hosted.sh`,
   `test-python.sh` and `test-global.sh` on one machine, and leaves out the suites with a job of their own, the docs
   checks, `packaging`, `viewer-e2e` and the release tier.
 

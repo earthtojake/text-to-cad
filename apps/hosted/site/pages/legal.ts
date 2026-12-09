@@ -1,6 +1,8 @@
 /**
- * `GET /terms` and `GET /privacy`: cad.fun's Terms of Use and Privacy Policy (whose Cookie Notice is a section of
- * it), which the sign-in page and the sign-in providers' consent screens link to. Their text is `../legal/`'s,
+ * `GET /terms` and `GET /privacy`: the Terms of Use and the Privacy Policy of cad.fun and of the site (the Privacy
+ * Policy's Cookie Notice is a section of it), which the site's footer, the sign-in page and the sign-in providers'
+ * consent screens link to. Each says first what it covers: the service and the website, not the open-source software
+ * a person installs, whose own documents are the site's pages (`scope`, ../legal/facts.ts). Their text is `../legal/`'s,
  * filled in from its facts and rendered from Markdown when the site is built: plain pages, no script.
  */
 

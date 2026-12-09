@@ -118,7 +118,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET .../thumbnail`, `POST .../preview` | the picture the service drew of its file as it is now, the local answer (`image/png`, `no-store`; 404 where none is kept of this version: **What a page draws**); a preview refused as the local service refuses a model no live worker holds (409, `code` `no_worker`): the hosted service builds no previews |
 | `GET .../export?format=&version=` | the document written as another file, asked and refused as locally (`x-cad-viewer`, else 403; 400 a format its kind is not written as; 409 `moved` a version it is no longer in; 422 a document that cannot be written), its bytes by a `307` to a link, as a file's are; 503 with `Retry-After` while it is still being written (**What a page draws**, below) |
 | `GET /api/derived?kind=&id=...&doc=&version=` | what a page draws of a document, the local read and its answer byte for byte (the pieces in the order asked, each after its length, or `none`, or `later`), of a document the asker reads; an answer carries 4 MiB at most, and a first piece larger than that is a `307` to a link that reads the same answer (**What a page draws**, below) |
-| `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/signin?next=/home` |
+| `GET /home` | the account's home: the viewer's page (**The viewer's page**, below); to a browser signed in to no one, `302` to `/`, the site's homepage, any session cookie it sent cleared (so a dead session ends there, and is not sent back by the edge) |
 | `GET /p/<id>` | the viewer's page, where the asker owns the document or it is shared (and its account not suspended); any other id, one `404` page, the same whether a document of it exists, which to a browser signed in to no one carries the link to sign in and come back (`/signin?next=/p/<id>`) |
 | `GET`, `POST /report` | the report form, anyone's (**Moderation**, below) |
 | `GET /api/events` | asked of this function, which upgrades nothing: the local 426, to someone it knows (401 first). The event socket is the WebSocket API's (**The event socket**) |
@@ -713,57 +713,91 @@ WAF rate rule above, or a smaller throttle, a stack parameter, which lowers the 
 
 ## The front pages and the static site
 
-The service's front pages are its own words and drawing (`apps/hosted/site`), written into the site by its build:
-every one a whole page of one frame (`site/pages/page.ts`): a header whose logo is the mark, the C alone
-(`brand/cadfun-mark.svg`), top left and leading home, then GitHub, Discord and, for a visitor, Sign in and Get started
-(`/#connect`, the landing page's agents); a footer that links the Terms, the Privacy Policy, the acceptable use, the
-install guide, GitHub and Discord; the icons in its head. Its style is inline, in the colours of the project's one
+cad.fun and the project's site are one site. What the service shows a browser signed in to no one is the project's
+own site (`apps/docs`, the documentation site: its homepage, the documentation, the Shop, the guide to connecting an
+agent at `/install`, the software's own notices), served from the stage's bucket beside the service's pages; and the
+service's own pages wear that site's header, footer and logo, the project's one logo, text-to-cad's. texttocad.dev,
+where the site was before, leads here (**The project's earlier addresses**, below).
+
+The service's own pages (`apps/hosted/site`), written into the site by its build, are each a whole page of one frame
+(`site/pages/page.ts`): the site's header, whose logo is the project's C mark and its name
+(`/brand/logo-c.svg`, a file of the site's own), top left and leading home, then Shop, Docs, GitHub and, for a
+visitor, Sign in and Get started (`/#connect`, the homepage's agents), for a member the dashboard; the site's
+one-line footer, which links the Terms, the Privacy Policy, the acceptable use, the software's privacy notice, GitHub
+and Discord; the site's icons in its head. Its style is inline, in the colours of the project's one
 palette (`packages/ui/src/styles/palette.css`, the viewer's and the documentation site's), light or dark as the system
 is: `render.mjs --palette` writes the palette out as `site/pages/palette.ts`, which the frame imports, and
-`render.test.mjs` fails where that copy is behind it. No page of the frame runs a script but the front two's one file.
+`render.test.mjs` fails where that copy is behind it. No page of the frame runs a script, and each says so itself
+(a content security policy in its head that allows none).
 
-*The landing page and the install guide* are rendered by `site/render.mjs` from components of the documentation
-site's (`apps/docs/src/cad-fun/`) with React, with one stylesheet Tailwind makes from the documentation site's styles
-for the classes they use, its dark theme the system's. What they say about connecting an agent is one guide, made by
+*Connecting an agent* is one guide, made by
 `apps/docs/src/cad-fun/connect-guide.ts` from `docs/install.md`'s routes and the service's origin (its MCP server at
 `<origin>/mcp`, and the command that signs a computer in to it: `cad login` where the origin is `https://cad.fun`,
 cad's own remote, else `cad login <origin>`), in the shape `@cad/core/connect` gives it: every app, whether it is a
 chat app, which adds the MCP server, or a coding agent, which takes the plugin and signs the computer in; the app's
-one action; its steps; and the first thing to ask it. The landing page, the install guide and the viewer's empty home
-show that one guide, so they cannot say different things. The landing page's first screen is the logo, building
-itself, one line and the agents as tabs, then the documentation site's Features; `/install` is the whole guide, a
-part for each app at `/install#<app>`. The pages work with no script; their one script
-(`apps/docs/src/cad-fun/client.ts`, bundled as `site/cad-fun.<hash>.js`) adds Copy, the steps as a popup and the
-logo's motion.
+one action; its steps; and the first thing to ask it. The site's homepage, its `/install` and the viewer's empty home
+show that one guide, so they cannot say different things: the first two are the documentation site's pages, built
+for the stage's origin, and the third reads it as JSON (`site/connect.json`, which `site/render.mjs` makes).
 
 *The Terms of Use and the Privacy Policy* (`/terms`, `/privacy`, its Cookie Notice a section of it), which the sign-in
 page and the providers' consent screens link to, are `site/legal/`'s text (`terms.ts`, `privacy.ts`), written in a
 small part of Markdown and filled in from one object of facts (`facts.ts`: the operator, the contact address, and each
 fact not settled yet, `null`, which the documents then leave out), rendered when the site is built
-(`site/pages/legal.ts`). texttocad.dev's own terms and policy do not cover the service. *The acceptable use rules*
+(`site/pages/legal.ts`). Each says first what it covers: the service and this website. The software a person installs has documents of its own, the site's `/terms-of-service` and `/privacy-policy`, which every release and plugin manifest links and each of these names. *The acceptable use rules*
 (`/acceptable-use`, `site/pages/rules.ts`) say what may not be shared, how to report and contest a removal, what a
 copyright notice must hold, and that apparent CSAM is reported to NCMEC; the address for all of it is
 `contact@cad.fun` (`ABUSE_ADDRESS`), and the report form (`/report`, **Moderation**, above), which every page's
 footer links to. What an operator does is [apps/hosted/ABUSE.md](../../apps/hosted/ABUSE.md).
 
 **The static site** (`apps/hosted/site.mjs`, which `hosted_aws.py site` runs and puts in the bucket's `site/`,
-CloudFront's default origin): the front pages, each a whole page of the service's frame (above), the
-landing page (`landing.html`, at `/`), the guide to connecting an agent (`/install`), `/terms`, `/privacy`,
+CloudFront's default origin): the project's site, which is the documentation site's static export built for the
+stage's origin (`npm run build:docs` with `NEXT_PUBLIC_SITE_URL`; the build refuses an export made for another),
+each page at its address with no `.html` (`/docs/install` is the object `site/docs/install`, put as HTML), its
+homepage as `landing.html`, its files as they are (`_next/static/`, the pages as Markdown, `llms.txt`, `robots.txt`,
+`sitemap.xml`, the install command's `install.sh`, `install.ps1` and `install.py`, the pictures, the logo's files
+under `brand/` and the icons), its page for nothing (`404.html`) and its redirects (`redirects.json`); the service's
+own pages, each a whole page of the service's frame (above): `/terms`, `/privacy`,
 `/acceptable-use`, the report form's page (`report`, which the function fills in and answers at `/report`) and what a
-report sent is answered with (`/report-sent`), with their stylesheet and script (`site/cad-fun.<hash>.css|js`), the guide as JSON
-(`/site/connect.json`, which the viewer's empty home shows), the agents' pictures (`agents/`) and the logo's files
-(`brand/`, `favicon.ico`). What they say of connecting an agent names the stage's own origin: its MCP server at
-`<origin>/mcp`. Beside them the viewer's page (`index.html` and `assets/`: apps/web's build, the computer's own) and the CAD app's page the MCP server reads (`mcp/`). Each file is put
-with its type and how long it is kept: a file named by its content a year, `immutable`; the pictures a day; a page,
+report sent is answered with (`/report-sent`); the guide as JSON
+(`/site/connect.json`, which the viewer's empty home shows). What they say of connecting an agent names the stage's own origin: its MCP server at
+`<origin>/mcp`. Beside them the viewer's page (`index.html` and `assets/`: apps/web's build, the computer's own) and the CAD app's page the MCP server reads (`mcp/`). Two sources never write one path: the build fails, naming it. Each file is put
+with its type and how long it is kept: a file named by its content a year, `immutable`; the pictures a day; the
+install command's files five minutes; a page,
 and anything else that keeps its name across deploys, `no-cache` (CloudFront's CachingOptimized keeps each as its
 `Cache-Control` says, and asks the bucket again for a `no-cache` one). A put deletes nothing: a page loaded before
-it still finds its files. At `/` a CloudFront function (`SiteRequest`) sends a browser with a session's cookie to
-`/home` and shows any other the landing page, before the cache, so the cached landing page is everyone's.
+it still finds its files. `site.mjs --only docs` writes the project's site alone, which is what `Deploy Docs` puts:
+the service's pages and the viewer's stay as the service's deploy left them.
 
-*Security headers*, set where the answer is made, so each carries the policy of what it is: the front pages and their
-files, a CloudFront response-headers policy (`SitePagesHeaders`: `default-src 'none'`, the
-site's own script, style and pictures, never framed, `Referrer-Policy: same-origin`, `nosniff`, HSTS and
-`X-Robots-Tag: noindex`), since an object in S3 carries no such header of its own; the viewer's files under
+At `/` a CloudFront function (`SiteRequest`) sends a browser with a session's cookie to
+`/home` and shows any other the homepage, before the cache, so the cached homepage is everyone's. It reads the
+cookie's presence alone; a session that is dead is the function's to find, which answers `/home` with a redirect back
+to `/` and the cookie cleared, so the next `/` is the homepage and nothing loops.
+
+*A path the bucket has no file for* is answered by the function, never by an error of S3's: the default behaviour's
+origin is a group, the bucket first and, where it answers 403 or 404, the HTTP API under `/site-missing`
+(`cad_fun/function.py`'s `site_missing`). There a path of the site's `redirects.json` is its redirect (a page that
+moved, 308; the Shop's `/go/<product>`, 307), a path that ends in a slash or `.html` is sent to the one without, and
+anything else is the site's `404.html`, with 404. An origin group fails over for reads alone, and a distribution-wide
+error page would replace the API's own 403s and 404s, which is why it is done this way.
+
+*The project's earlier addresses.* `FormerDomains` (texttocad.dev and www.texttocad.dev) are other names of the same
+distribution, on the one certificate. A read of any path there is sent to the same path and query at the stage's
+domain (308, by each behaviour's viewer-request function, as CloudFront's own address is), so every link a release,
+a plugin manifest or another site holds still arrives; anything but a read is refused. The install command's three
+files alone are answered there in place (`SiteRequest`): the one-line installer is piped to a shell from that
+address by every copy of the command there is. What the tree names accordingly: the site's own origin (canonical
+links, sitemap, `llms.txt`, the Markdown pages, the connect guide) is cad.fun's; what installed software and the
+manifests carry (the install commands, the privacy notice's and the terms' links, a notice's link) keeps
+texttocad.dev, and is never rewritten; api.texttocad.dev is another stack (`apps/api`).
+
+*Security headers*, set where the answer is made, so each carries the policy of what it is: the site's pages and their
+files, a CloudFront response-headers policy (`SitePagesHeaders`: never framed, `Referrer-Policy: same-origin`,
+`nosniff`, HSTS, a content security policy of the site's own files, which is the widest any page of it needs, and,
+on every stage but production, `X-Robots-Tag: noindex`: production's site is for search engines to read), since an
+object in S3 carries no such header of its own. Each page then narrows that policy itself, in a `<meta>` the site's
+build writes: a page of the project's site allows its inline scripts by their SHA-256 and no other (the header says
+`'unsafe-inline'` only so that the page's own hashes decide: a browser holds a page to both policies), and a page of
+the service's allows no script at all. The viewer's files under
 `/assets/*`, another (`ViewerAssetsHeaders`), since a worker's policy is its script's answer's and
 the viewer's workers need what its page does (WebAssembly, the bucket's links); and the viewer's page itself, the
 function's (**The viewer's page**), since its policy names its inline scripts by their hashes and the bucket's
@@ -1301,7 +1335,7 @@ endpoint for S3, a security group, and the DNS Firewall rule group that holds it
 the two functions, each with its log and its role, the policy of what Lambda
 does in their name, and each one's invocation settings (no retry; an invocation not taken in five minutes dropped;
 every end sent to `finish`); and CloudFront: the static site from `site/` through an origin access
-control, the default (its landing page at `/` by the function `SiteRequest`, its pages' headers by a response-headers
+control, the default (its homepage at `/` by the function `SiteRequest`, what the bucket has no file for by the origin group's second origin, the HTTP API under `/site-missing`, its pages' headers by a response-headers
 policy, the viewer's files under `/assets/*` by another: **The static site**); `/api/events` through its own CloudFront function, a handshake to the WebSocket API and
 anything else to the HTTP API, both origins with the origin secret; `/api/*`, `/p/*` and sign-in's paths (`/signin*`, `/signout`, `/device*`, `/account`,
 `/oauth/*`, `/.well-known/*`, `/v1/*`, `/mcp`) and the viewer's page at `/home` from the HTTP API, never cached, every header but `Host` sent on, and a
@@ -1455,10 +1489,12 @@ the providers and the WebSocket API's management client written for them (`aws_f
 makes, as boto3's low-level clients take them, with the conditions, updates and transactions it writes, a table's
 stream and what each connection was told), the standard library and cad's source alone; the package answers every
 route, a watch and a change in a process with nothing but itself and the stand-ins on its path. No test reaches AWS.
-The front pages and the site are held by `apps/hosted/site/render.test.mjs` (the docs site's components rendered as a
-deploy renders them: what they say and link, their stylesheet and script, the palette the frame wears) and
-`apps/hosted/site.test.mjs` (a stage's site as its deploy writes it: each page naming the stage's origin, each
-file's type and how long it is kept); `scripts/test/test-hosted.sh` runs them all.
+The service's pages and the site are held by `apps/hosted/site/render.test.mjs` (the guide to connecting an agent as
+a deploy makes it, the palette and the logo the frame wears) and
+`apps/hosted/site.test.mjs` (a stage's site as its deploy writes it around the docs site's export: each page at its
+address with its policy, each file's type and how long it is kept, the project's site alone); the edge's part (the
+homepage, the earlier addresses, what the bucket has no file for) by `tests/python/hosted/test_aws_domain.py` and
+`test_aws_routes.py`; `scripts/test/test-hosted.sh` runs them all.
 
 ## The account on a computer
 

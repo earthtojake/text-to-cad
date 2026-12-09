@@ -1,13 +1,13 @@
 import type { ConnectAgent, ConnectGuide } from "@cad/core/connect";
 import type { ReactNode } from "react";
-import { AgentAction, AgentIcon, Steps } from "@/cad-fun/connect";
+import { AgentAction, AgentIcon, chosenRules, Steps } from "@/cad-fun/connect";
 import type { AppRoute, Block, Inline, InstallRoutes } from "@/cad-fun/install-routes";
 import { INSTALL_GUIDE_URL } from "@/cad-fun/install-routes";
 
 /**
- * cad.fun's install guide, `/install`: every agent app of the one guide (`connect-guide.ts`), each a part of the
- * page at its own address (`/install#<app>`, where the landing page's "How to connect?" leads without script): the
- * app's one action, as its tab on the landing page has it, then its steps. A coding agent's steps hold its route as
+ * The connect guide, `/install`: every agent app of the one guide (`connect-guide.ts`), each a part of the
+ * page at its own address (`/install#<app>`, where the homepage's "How to connect?" leads without script): the
+ * app's one action, as its tab on the homepage has it, then its steps. A coding agent's steps hold its route as
  * docs/install.md gives it, whole: its listing where it has one, and every command, each with the sentence that
  * introduces it. It needs no script: every command is selected whole by a click, to copy.
  */
@@ -29,7 +29,11 @@ function Text({ content }: { content: Inline[] }) {
   return content.map((part, index) => {
     if (part.kind === "code") return <code key={index} className="whitespace-nowrap rounded-md bg-muted px-[0.3em] py-[0.1em] font-mono text-[0.86em] text-foreground">{part.text}</code>;
     if (part.kind === "strong") return <strong key={index} className="font-semibold text-foreground">{part.text}</strong>;
-    if (part.kind === "link") return <a key={index} href={part.href} target="_blank" rel="noreferrer" className={LINK}>{part.text}</a>;
+    if (part.kind === "link") {
+      // Another site's page opens beside this one; the guide's own headings, in the documentation, in its place.
+      const away = part.href.startsWith("https://") ? { target: "_blank", rel: "noreferrer" } : {};
+      return <a key={index} href={part.href} {...away} className={LINK}>{part.text}</a>;
+    }
     return part.text;
   });
 }
@@ -92,14 +96,15 @@ function AgentPart({ agent, route }: { agent: ConnectAgent; route?: AppRoute }) 
 }
 
 /** `/install`: the guide, every app a part of it. */
-export function CadFunInstallPage({ guide, routes }: { guide: ConnectGuide; routes: InstallRoutes }) {
+export function ConnectGuidePage({ guide, routes }: { guide: ConnectGuide; routes: InstallRoutes }) {
   return (
     <div className="mx-auto w-full max-w-[1200px] px-4 py-10 sm:px-6">
+      <style dangerouslySetInnerHTML={{ __html: chosenRules(guide, ["part"]) }} />
       <h1 className="text-3xl font-semibold tracking-tight text-foreground">Connect your agent</h1>
       <p className="mt-2 max-w-[44rem] text-sm leading-6 text-muted-foreground">
         Coding agents get the text-to-cad plugin; chat apps connect to cad.fun&rsquo;s MCP server. Either way you sign in to
         cad.fun, and your account is made the first time. Updating and removing the plugin, app by app:{" "}
-        <a href={INSTALL_GUIDE_URL} target="_blank" rel="noreferrer" className={LINK}>the install guide</a>.
+        <a href={INSTALL_GUIDE_URL} className={LINK}>the install guide</a>.
       </p>
       <nav aria-label="Agents" className="mt-5 mb-8 flex flex-wrap gap-1.5">
         {guide.agents.map((agent) => (

@@ -477,9 +477,9 @@ class HostedApp:
     # --- the page ----------------------------------------------------------------------------------------------
 
     def _home_page(self, request, response) -> None:
-        """``GET /home``: the page, for a browser signed in; one signed in to none goes to sign in, and back."""
+        """``GET /home``: the page, for a browser signed in; one signed in to none goes to the site's front page."""
         if self.who.ask(request) is None:
-            return page.to_signin(response, page.HOME)
+            return page.to_front(response)
         self._page(request, response)
 
     def _document_page(self, request, response, ident: str) -> None:

@@ -87,8 +87,8 @@ const text = node => node.textContent.replace(/\s+/g, ' ').trim();
 test('the screen is the logo, its heading, the named apps as tabs, and the two steps in order: connect, then ask', async () => {
   const { element, close } = await shown();
   assert.equal(text(element.querySelector('h1')), 'Get started');
-  assert.equal(element.querySelector('[data-started-logo] img').getAttribute('src'), '/brand/cadfun-word-animated.svg');
-  assert.equal(element.querySelector('[data-started-logo] source[media="(prefers-reduced-motion: reduce)"]').getAttribute('srcset'), '/brand/cadfun-word.svg');
+  assert.equal(element.querySelector('[data-started-logo] img').getAttribute('src'), '/brand/logo-texttocad-animated.svg');
+  assert.equal(element.querySelector('[data-started-logo] source[media="(prefers-reduced-motion: reduce)"]').getAttribute('srcset'), '/brand/logo-texttocad.svg');
   assert.deepEqual([...element.querySelectorAll('[role=tab]')].map(tab => [tab.textContent, tab.getAttribute('aria-selected')]),
     [['Claude', 'true'], ['Claude Code', 'false'], ['ChatGPT', 'false'], ['Codex', 'false'], ['Cursor', 'false']]);
   assert.equal(text(element.querySelector('[data-started-other]')), 'Other');

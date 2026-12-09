@@ -4,28 +4,28 @@ import { IssuesLink, LegalPage, LegalSection } from "@/components/legal-page";
 const LINK = "underline underline-offset-4 hover:text-foreground";
 
 export const metadata: Metadata = {
-  title: "Privacy Policy",
+  title: "Privacy notice for the text-to-cad software",
   description:
-    "How Thompson Labs LLC handles personal data for text-to-cad: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, why, who receives it, how long it is kept, and your controls.",
+    "How Thompson Labs LLC handles personal data for the text-to-cad software: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, why, who receives it, how long it is kept, and your controls.",
   alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="December 7, 2026">
+    <LegalPage title="Privacy notice for the text-to-cad software" updated="December 9, 2026">
       <LegalSection>
         <p>
-          This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
-          text-to-cad: the text-to-cad plugin and its skills, the text-to-cad software they run (the packages{" "}
-          <code>cad</code>, <code>cad-server</code> and <code>cad-mcp</code>, named cadgen
-          before 0.10), and this website, texttocad.dev. text-to-cad runs on
+          This notice describes how Thompson Labs LLC (“we”, “us”) handles personal data for
+          the text-to-cad software: the text-to-cad plugin and its skills, and the text-to-cad software they run
+          (the packages <code>cad</code>, <code>cad-server</code> and <code>cad-mcp</code>, named cadgen
+          before 0.10). text-to-cad runs on
           your computer. Your prompts, models, drawings and files stay there, and we do not collect
           them, unless you publish them to cad.fun.
         </p>
         <p>
-          cad.fun is a separate service with its own{" "}
-          <a className={LINK} href="https://cad.fun/terms">Terms of Use</a> and{" "}
-          <a className={LINK} href="https://cad.fun/privacy">Privacy Policy</a>.
+          The cad.fun service and this website are covered by their own{" "}
+          <a className={LINK} href="/terms">Terms of Use</a> and{" "}
+          <a className={LINK} href="/privacy">Privacy Policy</a>, not by this notice.
         </p>
       </LegalSection>
 
@@ -192,11 +192,6 @@ export default function PrivacyPolicyPage() {
             install script once if our install command set up your computer before. Section 5 says how to turn
             the check and the updates off.
           </li>
-          <li>
-            <strong>This website:</strong> page views, with the referring page, browser, device type
-            and country, counted by Cloudflare Web Analytics, which sets no cookies. Each request also
-            includes standard metadata: your IP address, the time and the user agent.
-          </li>
         </ul>
         <p>
           We do not collect payment card data, health information, government identifiers, passwords,
@@ -211,7 +206,6 @@ export default function PrivacyPolicyPage() {
             Request metadata: only to deliver, secure and troubleshoot api.texttocad.dev and this
             website.
           </li>
-          <li>Page-view statistics: only to understand, in aggregate, how this website is used.</li>
           <li>Version checks: only to answer them; we keep nothing from them.</li>
           <li>
             Telemetry: only to understand, in aggregate, how many people use text-to-cad and how
@@ -237,8 +231,9 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="3. Who receives it">
         <ul>
           <li>
-            <strong>Cloudflare, Inc.</strong>, which hosts this website and api.texttocad.dev
-            and processes their requests for us, and <strong>PostHog, Inc.</strong>, which stores and
+            <strong>Amazon Web Services, Inc.</strong> and <strong>Cloudflare, Inc.</strong>, which host
+            this website and api.texttocad.dev and process their requests for us, and{" "}
+            <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
             own location lookup turned off.
@@ -264,14 +259,10 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="4. How long we keep it">
         <ul>
           <li>
-            Cloudflare, our host, receives each request to api.texttocad.dev and this website with the
-            IP address, time and user agent it arrived with, and uses them only to deliver and protect the
-            services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
+            Our hosts, Amazon Web Services and Cloudflare, receive each request to api.texttocad.dev and this
+            website with the IP address, time and user agent it arrived with, and use them only to deliver and
+            protect the services. We keep no request logs: api.texttocad.dev’s log holds only the lines our server
             writes (below), never an IP address, and they are deleted within 7 days.
-          </li>
-          <li>
-            Website analytics are kept by Cloudflare as aggregate page-view statistics, with no identifier
-            of a visitor.
           </li>
           <li>
             Telemetry is kept by PostHog for as long as our plan with it keeps events, currently one
@@ -309,7 +300,7 @@ export default function PrivacyPolicyPage() {
             your apps. A command&rsquo;s help,{" "}
             <code>cad doctor</code>, <code>cad run</code> (whose output is its script&rsquo;s) and a command
             whose answer is JSON for a program to read say nothing of it: the next one does. If we ever send more than this
-            policy describes, text-to-cad says so again before it does. Nothing is sent by default in CI or
+            notice describes, text-to-cad says so again before it does. Nothing is sent by default in CI or
             from a development install. Your choice is kept on your computer, as the{" "}
             <code>telemetry</code> setting in text-to-cad’s settings file, through restarts and updates, and
             one choice counts for every part of text-to-cad; a no stays a no. Turning telemetry off turns it
@@ -375,7 +366,6 @@ export default function PrivacyPolicyPage() {
             <code>cad logout</code> removes; what its pages keep in your browser (section 1) goes when you
             clear that browser’s data for them. Uninstalling deletes nothing on cad.fun.
           </li>
-          <li>You can block this website’s analytics with your browser’s settings or a content blocker.</li>
           <li>
             You can ask us what personal data we hold about you, or ask us to delete it, using the
             contact below.
@@ -392,7 +382,7 @@ export default function PrivacyPolicyPage() {
       </LegalSection>
 
       <LegalSection title="7. Changes">
-        <p>We will post any change to this policy on this page and update the date above.</p>
+        <p>We will post any change to this notice on this page and update the date above.</p>
       </LegalSection>
 
       <LegalSection title="8. Contact">

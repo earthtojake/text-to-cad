@@ -143,25 +143,32 @@ class NewestCad(unittest.TestCase):
 
     def test_the_deploy_asks_before_anything_is_built_and_only_where_production_gets_this_ref_s_install_command(
             self) -> None:
+        jobs = dict(re.findall(r"(?ms)^  (\w[\w-]*):\n(.*?)(?=^  \w[\w-]*:\n|\Z)", WORKFLOW.split("\njobs:\n", 1)[1]))
+        # Three jobs: the stage's origin read, the site built from the ref, the site put.
+        self.assertEqual(list(jobs), ["origin", "build", "publish"])
         steps = dict(re.findall(r"(?ms)^      - name: (.+?)\n(.*?)(?=^      (?:- name: |# )|\Z)",
-                                WORKFLOW.split("\n    steps:\n", 1)[1]))
+                                jobs["build"].split("\n    steps:\n", 1)[1]))
         names = list(steps)
         check = "Check PyPI's newest cad has the command the install command hands over to"
         self.assertIn("        run: python3 scripts/release/newest_cad.py\n", steps[check])
-        # After the checkout it reads the script from, with uv set up for it, and before the site is built or sent.
+        # After the checkout it reads the script from, with uv set up for it, and before the site is built or kept.
         self.assertEqual(names.index("Set up uv") + 1, names.index(check))
         self.assertLess(names.index("Check out deploy ref"), names.index("Set up uv"))
-        for later in ("Set up Node.js", "Build the docs site", "Deploy the docs site to Cloudflare"):
+        for later in ("Set up Node.js", "Build the docs site", "Lay out the site", "Keep the site"):
             self.assertLess(names.index(check), names.index(later), later)
-        # Production alone (a release's call has no `preview`: it is asked), and a ref that carries the check: the
+        # Production alone (a release's call names no stage: it is asked), and a ref that carries the check: the
         # workflow is the dispatching branch's, the checkout may be a past release's tag.
-        only = "        if: ${{ !inputs.preview && hashFiles('scripts/release/newest_cad.py') != '' }}\n"
+        only = ("        if: ${{ (inputs.environment || 'production') == 'production' "
+                "&& hashFiles('scripts/release/newest_cad.py') != '' }}\n")
         for name in ("Set up uv", check):
             self.assertIn(only, steps[name], name)
-        self.assertNotRegex(WORKFLOW.split("workflow_call:", 1)[1].split("\npermissions:", 1)[0], r"\bpreview:")
+        self.assertNotRegex(WORKFLOW.split("workflow_call:", 1)[1].split("\npermissions:", 1)[0], r"\benvironment:")
         self.assertNotIn("continue-on-error", WORKFLOW)
-        # The one job deploys: no other could send the site unasked.
-        self.assertEqual(re.findall(r"(?m)^  (\w[\w-]*):$", WORKFLOW.split("\njobs:\n", 1)[1]), ["deploy"])
+        # The one job that puts the site waits for the one that asked: no other could send it unasked.
+        putting = [name for name, body in jobs.items() if "hosted_aws.py site " in body]
+        self.assertEqual(putting, ["publish"])
+        self.assertIn("    needs: build\n", jobs["publish"])
+        self.assertNotIn("if:", jobs["publish"])
 
 
 if __name__ == "__main__":

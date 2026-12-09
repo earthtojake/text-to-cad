@@ -278,13 +278,52 @@ class PageTest(unittest.TestCase):
 
     def test_the_home_is_for_a_browser_signed_in(self) -> None:
         self.deployed()
-        away = self.service.call("GET", "/home")
-        self.assertEqual((away["statusCode"], away["headers"]["location"]), (302, "/signin?next=%2Fhome"))
+        # Signed in to no one, the site's front page, and a cookie whose session is over ended with the answer:
+        # CloudFront sends a browser that carries one from / to the home, so without this the two would send it round.
+        for cookies in (None, ["cad_session=over"]):
+            away = self.service.call("GET", "/home", cookies=cookies)
+            self.assertEqual((away["statusCode"], away["headers"]["location"], away["headers"]["cache-control"]),
+                             (302, "/", "no-store"))
+            self.assertEqual(away["cookies"], ["cad_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"])
         home = self.service.call("GET", "/home", cookies=[self.service.session(self.alice)])
         self.assertEqual(home["statusCode"], 200)
         self.assertIn('<base href="/">', home["body"])
         self.assertEqual(self.service.call("POST", "/home", headers={"x-cad-viewer": "1"},
                                            cookies=[self.service.session(self.alice)])["statusCode"], 405)
+
+    def test_what_the_static_site_has_no_file_for_is_its_redirect_or_its_page_for_nothing(self) -> None:
+        from cad_fun import function
+
+        function._site_kept.clear()
+        self.addCleanup(function._site_kept.clear)
+        missing = self.service.call("GET", "/site-missing/docs/nowhere")
+        self.assertEqual((missing["statusCode"], missing["body"], missing["headers"]["content-type"]),
+                         (404, "Not found\n", "text/plain; charset=utf-8"))
+        function._site_kept.clear()
+        put = self.service.s3.put_object
+        put(Bucket="t-bucket", Key="site/404.html", Body=b"<!DOCTYPE html><title>404</title>")
+        put(Bucket="t-bucket", Key="site/redirects.json", Body=json.dumps([
+            {"source": "/docs/reference/commands", "destination": "/docs/reference/cli", "status": 308},
+            {"source": "/go/printer", "destination": "https://store.example/printer", "status": 307}]).encode())
+        missing = self.service.call("GET", "/site-missing/docs/nowhere", cookies=[self.service.session(self.alice)])
+        self.assertEqual((missing["statusCode"], missing["body"]), (404, "<!DOCTYPE html><title>404</title>"))
+        self.assertEqual(missing["headers"], {"x-content-type-options": "nosniff", "cache-control": "public, max-age=60",
+                                              "content-type": "text/html; charset=utf-8"})
+        self.assertNotIn("cookies", missing)
+        for asked, status, location in (
+                ("/docs/reference/commands", 308, "/docs/reference/cli"),
+                ("/go/printer", 307, "https://store.example/printer"),
+                ("/docs/install/", 308, "/docs/install"), ("/docs/install.html", 308, "/docs/install"),
+                ("/docs/", 308, "/docs"), ("//evil.example/", 308, "/evil.example"),
+                ("//evil.example/x.html", 308, "/evil.example/x")):
+            moved = self.service.call("GET", f"/site-missing{asked}")
+            self.assertEqual((moved["statusCode"], moved["headers"]["location"], moved["headers"]["cache-control"]),
+                             (status, location, "public, max-age=300"), asked)
+        # A path of the function's own under it is the site's still: no route answers there.
+        self.assertEqual(self.service.call("GET", "/site-missing/api/server")["statusCode"], 404)
+        self.assertEqual(self.service.call("GET", "/site-missing")["statusCode"], 404)
+        # Only through CloudFront, as every path is.
+        self.assertEqual(self.service.call("GET", "/site-missing/docs/nowhere", direct=True)["statusCode"], 403)
 
     def test_a_documents_page_is_shown_to_who_reads_it_and_nothing_else_says_what_is_there(self) -> None:
         self.deployed()
