@@ -224,7 +224,9 @@ for word, and tests keep the copies from drifting:
   says why where it fails. No skill runs the
   install script, and no skill pre-approves a tool (`allowed-tools`). A new skill copies the block
   from one beside it.
-  It changes only with a person's approval ([below](#what-changes-only-with-a-persons-approval)).
+  What it does changes only with a person's approval
+  ([below](#what-changes-only-with-a-persons-approval)); a line of it that is no longer true is corrected
+  without asking.
 - **Commands replaced, not kept** (`tests/python/packages/cad/cli/test_cli.py` holds the table): a command
   or an option the skills stop using answers in one line with the one that replaced it, from one table
   (`_hint`, in `packages/cad/src/cad/_cli/__init__.py`); a library spelling keeps working, with a
@@ -235,17 +237,27 @@ for word, and tests keep the copies from drifting:
 
 ## What changes only with a person's approval
 
-Three parts of a skill change only with a person's explicit approval, asked for by name: never as
-part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the change and wait.
+A skill that says something untrue is corrected without asking, in any part of it: a command or an
+option that was renamed, an address that moved, a behaviour the release changed, a step that no
+longer applies. That is a fix, and it is made in the pull request that makes the skill untrue, the
+shared blocks kept the same in every skill that carries them.
 
-- **The Setup block.** It is what every agent runs first, on every computer, and it installs
-  software: a wrong word in it breaks every skill at once, for people whose cad may no longer be
-  able to fetch the correction. The release's version stamp is the one change made without asking.
-- **The front matter's `name` and `description`.** The plugin knows its skills by name, so a renamed
-  skill orphans every installed copy. The description decides whether the skill loads at all, and
-  sits in every agent's context on every turn beside every other skill's. The A/B bench hands an
-  agent its skill, so it does not test this: propose a description with the requests it should and
-  should not load for.
+What waits for a person's explicit approval, asked for by name, is a change of judgement: never as
+part of a rewrite, a tidy-up or a fix that happens to reach it. Propose the change and wait.
+
+- **A line that steers what the agent does as a matter of opinion.** A preference, a default, a
+  caution or a way of working that the tool does not require and a reasonable author could have
+  written the other way. Adding one, removing one and weakening one are each a decision about the
+  product, not wording.
+- **What the Setup block does.** It is what every agent runs first, on every computer, and it
+  installs software: a different step in it reaches every skill at once, for people whose cad may no
+  longer be able to fetch the correction. Its words are corrected as any other's where they are
+  untrue, and the release's version stamp changes with each release.
+- **The front matter's `name`, and what its `description` loads the skill for.** The plugin knows its
+  skills by name, so a renamed skill orphans every installed copy. The description decides whether
+  the skill loads at all, and sits in every agent's context on every turn beside every other
+  skill's. The A/B bench hands an agent its skill, so it does not test this: propose a description
+  with the requests it should and should not load for.
 - **A line that says what the agent does not do on a person's behalf** (start a print, place an
   order, spend money). Adding one, removing one and weakening one are each a decision about the
   product, not wording.
@@ -260,8 +272,10 @@ part of a rewrite, a tidy-up or a fix that happens to reach them. Propose the ch
 - [ ] A skill that makes something has "Check each change".
 - [ ] Every example was run, and every command in a code block parses.
 - [ ] The Setup and Show the model blocks are the shared text where they apply.
-- [ ] The Setup block, the `name` and `description`, and every line on what the agent does not do on
-      a person's behalf are as they were, or a person approved the change by name.
+- [ ] What the Setup block does, the `name`, what the `description` loads the skill for, every line
+      that steers the agent as a matter of opinion and every line on what the agent does not do on a
+      person's behalf are as they were, or a person approved the change by name; a correction of
+      something untrue needs no approval.
 - [ ] A rewrite or a change of method was run A/B, with the table in the pull request, and a
       rewrite was audited against the text it replaced.
 - [ ] A command the skill stops using answers with its replacement (a row of `_hint`'s table).

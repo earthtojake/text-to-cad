@@ -68,8 +68,10 @@ Read the one document for what you are changing, then the link it gives you. Not
   for something an agent got wrong without it, with the evidence in the pull request. A rewrite of a
   skill, or a change of its method, is tested A/B and audited against the text it replaced; an
   ordinary edit is not.
-- A skill's Setup block, its `name` and `description`, and any line on what the agent does not do on
-  a person's behalf change only with a person's explicit approval.
+- A skill is corrected without asking wherever it says something untrue (a command, an option, an address
+  or a behaviour that changed), its Setup block included. A change that steers what the agent does as a
+  matter of judgement, a skill's `name` and what its `description` loads it for, and any line on what the
+  agent does not do on a person's behalf change only with a person's explicit approval.
 - A skill runs plain `cad` commands with no version, installs nothing, ships no scripts and imports no
   other skill.
 - Claude Code, Codex and Cursor are first-class: a change to the skills, the plugin, the viewer or the
