@@ -20,7 +20,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { hostAlertSlot } from './hostAlert.js';
-import { useNavigationGizmo, useShowGrid } from '../renderers/kit/camera/useNavigationGizmo.js';
+import { useNavigationGizmo, useShowGrid, useShownButton } from '../renderers/kit/camera/useNavigationGizmo.js';
 
 // A STEP: read by the engine, at a length its size decides (the home's pictures ask first, as
 // they do for a model's document, by its id).
@@ -55,6 +55,11 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
   /** Show another file (absolute), or the home (`''`). */
   onShow(file: string): void;
   /**
+   * The home's own address, where it has one (the web page's `/`): the navbar's logo, Home, is then a real link, so
+   * ⌘ or Ctrl and a click open the home in a new tab. Without it the logo is a button.
+   */
+  homeHref?: string;
+  /**
    * The file on screen once the catalog has it, or null (the home, or a file still resolving or
    * missing), and its document's id: what the host names it by (`/<id>`).
    */
@@ -63,7 +68,7 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    * The home's library: the models opened before, to open again. A host with one shows it
    * wherever no file is open, and the navbar's logo leads to it from a file. Without one (a host
    * whose own navigation shows one file, as a file handler does) a view has a file and nothing else:
-   * no home, no explorer, and no link to another file.
+   * no home (the navbar's logo opens Settings) and no link to another file.
    */
   library?: ModelLibrarySource<Model>;
   /**
@@ -71,14 +76,14 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    * card's.
    */
   onThumbnail?(png: Blob, file: string): Promise<unknown>;
-  /** The person's colour scheme, its rows in the app menu over every file and on the home. */
+  /** The person's colour scheme, Settings' Theme over every file and on the home. */
   colorScheme?: ColorSchemeSetting;
   /**
-   * The person's language, its row in the app menu over every file and on the home: Automatic
+   * The person's language, Settings' Language over every file and on the home: Automatic
    * (what the context infers) or one they chose. The language in force is the host's `environment.locale`.
    */
   language?: LanguageSetting;
-  /** The host's on/off settings, in the app menu the logo opens over every file and on the home (analytics). */
+  /** The host's on/off settings, Settings' Privacy over every file and on the home (analytics). */
   appSettings?: readonly AppSetting[];
   /** The host's notice: a file's viewport, top-right, once the file is on screen; never the home. */
   notice?: ReactNode;
@@ -130,7 +135,7 @@ const reportError = (error: Error) => console.error(error);
  * time, and only a model whose display is already built — the home never starts a build. It never
  * navigates: showing a file, or the home, is the host's `onShow`.
  */
-export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, onShown,
+export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, homeHref, onShown,
   library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
@@ -194,7 +199,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const viewing = useSyncExternalStore(live.subscribe, live.current, live.current);
   const onScreen = !path || Boolean(viewing);
 
-  // A file the viewer asks for — a pick in the explorer, a renderer's link — is shown by the host.
+  // A file the viewer asks for — a renderer's link — is shown by the host.
   // A view with no library shows its file and nothing else: it opens no other, and has no home.
   const openFile = useCallback((next: string) => {
     const wanted = normalizePath(next);
@@ -202,23 +207,6 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   }, []);
   const homed = Boolean(library);
   const home = useCallback(() => latest.current.onShow(''), []);
-  // The name menu's Recent: the home's library, read through the library the host hands now.
-  const libraryNow = useRef(library);
-  libraryNow.current = library;
-  const recent = useMemo(() => (homed ? { list: () => libraryNow.current?.list() ?? Promise.resolve([]) } : undefined), [homed]);
-  // Where a model's Files starts: the folder the explorer was last in this tab, else the person's
-  // home folder (the server's), never the folder of the script that built it.
-  const [homeFolder, setHomeFolder] = useState<string | null>(null);
-  useEffect(() => {
-    if (!homed) return undefined;
-    const controller = new AbortController();
-    void Promise.resolve().then(() => client.serverInfo({ signal: controller.signal })).then(info => { if (typeof info.home === 'string' && info.home) setHomeFolder(info.home); }, () => {});
-    return () => controller.abort();
-  }, [client, homed]);
-  const explorerFolder = settings.explorer.folder ?? homeFolder;
-  const keepExplorerFolder = useCallback((folder: string) => {
-    if (preferences.getSnapshot().explorer.folder !== folder) preferences.update({ explorer: { folder } });
-  }, [preferences]);
   // The person's navigation, the axis balls or the view cube in every 3D view's corner: kept in their settings for
   // every CAD view (the client's `navigation`), and changed from any 3D file's Display card. A host that keeps it
   // itself hands its own.
@@ -227,8 +215,15 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // And whether its 3D views show the floor grid, the same way (the client's `grid`).
   const keptGrid = useShowGrid(client.grid);
   const showGrid = host.showGrid !== undefined ? host.showGrid : keptGrid;
-  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, showGrid, navigation: homed ? { openFile, home } : {} }),
-    [host, client.background, navigationGizmo, showGrid, openFile, home, homed]);
+  // And whether the navbar shows its Donate and Discord buttons (the client's `community`), each hidden by Settings'
+  // Community, for every CAD view.
+  const keptDonate = useShownButton(client.community?.donate);
+  const keptDiscord = useShownButton(client.community?.discord);
+  const keptCommunity = useMemo(() => (keptDonate || keptDiscord ? { donate: keptDonate, discord: keptDiscord } : null),
+    [keptDonate, keptDiscord]);
+  const community = host.community !== undefined ? host.community : keptCommunity;
+  const viewerHost = useMemo<ViewerHost>(() => ({ ...host, background: client.background, navigationGizmo, showGrid, community, navigation: homed ? { openFile, home, ...(homeHref ? { homeHref } : {}) } : {} }),
+    [host, client.background, navigationGizmo, showGrid, community, openFile, home, homed, homeHref]);
 
   // The home's pictures for cards without a current one, drawn out of sight one at a time and kept as
   // the file on screen's are. A STEP or a model's document the engine does not hold is left to
@@ -280,7 +275,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   return <I18nProvider locale={locale}>
     <ControlUsageProvider report={host.usage?.controls}>
     <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert} fileMenuItems={menu} overlay={overlay} file={path || null} name={String(entry?.name || '') || name} filePath={shown} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
-      colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} recent={recent} explorerFolder={explorerFolder} onExplorerFolderChange={homed ? keepExplorerFolder : undefined} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
+      colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}
     {drawing && !path ? <OffscreenPicture key={drawing.source.file} source={drawing.source} host={host} preferences={preferences} onDone={drawn} /> : null}

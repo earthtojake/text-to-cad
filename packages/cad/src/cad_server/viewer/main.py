@@ -1,7 +1,7 @@
 """Open the running server's viewer page: the home, or each file named (no server running: its one line, which
 says to run ``cad server start``).
 
-The page is the engine's one page, whose explorer opens where it was last, else your home folder.
+The page is the engine's one page.
 Each FILE (an on-disk CAD file, a relative one read from this folder, or a document id the engine
 holds) is registered and printed as its page, ``/<id>``."""
 # A FILE that is not there, or that the viewer does not open -- a model's script among them -- is the
@@ -61,7 +61,7 @@ def unopened(name, start):
 
 def _here():
     """The folder this process runs in, or None once it has been deleted (a shell left in a folder removed under it):
-    then a launch's relative FILE is read from nowhere, and the page's explorer starts at home."""
+    then a launch's relative FILE is read from nowhere."""
     try:
         return os.getcwd()
     except FileNotFoundError:
@@ -114,7 +114,7 @@ def parse_args(argv=None, *, prog=DEFAULT_PROG):
 def main(argv=None, *, prog=DEFAULT_PROG):
     from cad.engine.client import request
     options = parse_args(argv, prog=prog)
-    options['start'] = _here()  # None: the engine's launch starts the explorer at home
+    options['start'] = _here()  # None: the launch has no folder
     if not options['api_only']:
         options['dist'] = resolve_dist_dir(options['dist'])
         if not options['dist']:

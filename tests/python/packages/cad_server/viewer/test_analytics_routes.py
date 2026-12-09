@@ -104,7 +104,7 @@ class ViewerAnalyticsTest(unittest.TestCase):
         answered = answered["telemetry"]
         self.assertEqual((status, answered["share"], answered["reason"], answered["saved"]), (200, False, "choice", True))
         # The answer is the person's, in the state directory every CAD app reads: the CAD app's
-        # server sees the same no. The app menu's toggle changes it whenever.
+        # server sees the same no. Settings' switch changes it whenever.
         self.assertEqual(json.loads(self.state.read_text(encoding="utf-8"))["telemetry"]["choice"], "off")
         self.assertEqual(self.request("PUT", "/api/v1/settings", {"telemetry": {"share": True}})[1]["telemetry"]["share"], True)
         # A change that is not one is refused, and changes nothing.

@@ -296,7 +296,7 @@ class CadApp:
     each document it shows by id, ``/<id>`` (``cad.engine.ids``): a model's, or a file's once it
     is registered here (``remember``: by the launcher, or by the catalog's answer for its path).
     ``start`` is the folder of the most recent launch (the working folder by default): what its
-    relative files were read from; the explorer never opens there, and it bounds nothing.
+    relative files were read from; it bounds nothing.
     """
 
     # The link for the engine's page (``GET /api/v1/local/link``): the page's own address
@@ -372,7 +372,7 @@ class CadApp:
             "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
             # The OS identity of the engine serving this page.
             "user": os_user(),
-            # The person's home folder: where the explorer starts with nowhere else to start.
+            # The person's home folder.
             "home": to_posix_path(os.path.expanduser("~")),
             # The folder of the most recent launch, its relative files' folder. Not a boundary.
             "start": self.start,
@@ -645,30 +645,33 @@ class CadApp:
         chose (``cad_server/language.py``), the model area's Background (``background``,
         ``cad_server/background.py``), the control a 3D view's corner turns the camera with
         (``navigation``, ``cad_server/navigation.py``), whether its 3D views show the grid (``grid``,
-        ``cad_server/grid.py``), whether usage stats are shared (``telemetry``: null
+        ``cad_server/grid.py``), whether the navbar shows its Donate and Discord buttons (``community``,
+        ``cad_server/community.py``), whether usage stats are shared (``telemetry``: null
         where this server keeps none), and the releases whose What's new they have seen, with the one
         this installation runs (``whats_new``, ``cad_server/whats_new.py``)."""
-        from cad_server import background, grid, language, navigation, whats_new
+        from cad_server import background, community, grid, language, navigation, whats_new
 
-        return {"background": background.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
+        return {"background": background.read(), "community": community.read(), "grid": grid.read(), "language": language.read(), "navigation": navigation.read(),
                 "telemetry": self._consent(share) if self.analytics is not None else None, "whats_new": whats_new.read()}
 
     def _change_settings(self, request) -> dict:
-        """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"grid": {"show"}}``,
+        """``PUT /api/v1/settings`` with part of the settings -- ``{"background": {"mode"}}``, ``{"community": {"donate"?, "discord"?}}``, ``{"grid": {"show"}}``,
         ``{"language": {"locale"}}``, ``{"navigation": {"gizmo"}}``, ``{"telemetry": {"share"}}``, ``{"whats_new": {"seen"}}`` or several --
         answered with the settings as they now are. It takes what ``GET`` answers: the telemetry's read-only
         ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along and are ignored, a null telemetry (a server that keeps
         none) changes nothing, and What's new's ``seen`` is added to what is kept, never taken from it, so a
         page that puts back what it read, one value changed, changes that value."""
-        from cad_server import background, grid, language, navigation, whats_new
+        from cad_server import background, community, grid, language, navigation, whats_new
 
         self._limit(request, 4096)
         payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or not set(payload) <= {"background", "grid", "language", "navigation", "telemetry", "whats_new"}:
-            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"grid\"?: {\"show\"}, \"language\"?: {\"locale\"}, \"navigation\"?: {\"gizmo\"}, "
-                             "\"telemetry\"?: {\"share\"}, \"whats_new\"?: {\"seen\"}}")
+        if type(payload) is not dict or not set(payload) <= {"background", "community", "grid", "language", "navigation", "telemetry", "whats_new"}:
+            raise ValueError("a settings change is {\"background\"?: {\"mode\"}, \"community\"?: {\"donate\"?, \"discord\"?}, \"grid\"?: {\"show\"}, "
+                             "\"language\"?: {\"locale\"}, \"navigation\"?: {\"gizmo\"}, \"telemetry\"?: {\"share\"}, \"whats_new\"?: {\"seen\"}}")
         if "background" in payload:
             background.change(payload["background"])
+        if "community" in payload:
+            community.change(payload["community"])
         if "language" in payload:
             language.change(payload["language"])
         if "navigation" in payload:
@@ -684,7 +687,7 @@ class CadApp:
                     or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
-                raise ApiError(409, "this server keeps no usage stats", "change it in the app menu of CAD's page in your browser")
+                raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
             share = telemetry["share"]
         return self.settings(share)
 
@@ -1108,7 +1111,7 @@ class CadApp:
     # --- local: this computer's -------------------------------------------------
 
     def _local(self, request, response, rest) -> None:
-        """``/api/v1/local``: what a local engine does on this computer -- the explorer,
+        """``/api/v1/local``: what a local engine does on this computer -- the folder reads,
         files by path, Quick Edit's files, Reveal, Open in, the clipboard, Open's chooser, the page's link,
         the page's activity, cad's update (the update button)."""
         route = rest[0] if rest else ""
@@ -1259,7 +1262,7 @@ class CadApp:
         self._report_activity(payload)
         response.send_empty(204)
 
-    # --- the model library, the explorer and the home's Open -------------
+    # --- the model library, the folder reads and the home's Open ---------
 
     @property
     def recents(self):
@@ -1354,7 +1357,7 @@ class CadApp:
         response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
 
     def _handle_folder(self, response, query):
-        """``GET /api/v1/local/folder``: the explorer's reads (``folders.py``): one folder's entries,
+        """``GET /api/v1/local/folder``: the folder reads (``folders.py``): one folder's entries,
         or, with ``q``, the CAD files under it whose path holds ``q``. A path that is not absolute
         is ``folders``' ValueError: a 400, through the funnel."""
         from .folders import list_folder, search_folder
@@ -1388,7 +1391,7 @@ class CadApp:
     # --- usage stats (telemetry) --------------------------------------------
 
     def _consent(self, share=None) -> dict:
-        """The app menu's Share anonymous usage data toggle: whether usage stats are shared (``share``,
+        """Settings' Telemetry switch: whether usage stats are shared (``share``,
         the key a change names too) and why, and, from the person's click, their answer, which changes it whenever. Nothing asks: telemetry is on by default once a
         ``cadgen`` command has said so (``cad_server/analytics.py``)."""
         from cad_server.analytics import PRIVACY_URL

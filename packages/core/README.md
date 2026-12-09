@@ -219,7 +219,7 @@ server lacks is an `isMissingFileError`, in the engine's words for an id it does
 `entryOf(file)` is the row the catalog has, and `createRenderSession({ file })` keeps the displayed
 file's entry current as polling refreshes it. A cancelled or older request
 cannot overwrite a newer file revision. `folder(path)` lists one folder and
-`search(path, query)` finds the CAD files under it, for the explorer.
+`search(path, query)` finds the CAD files under it.
 
 `CadWorkspaceService` exposes a scoped `resources` provider and, where its host serves
 the engine, where the page reads a document the engine serves

@@ -12,10 +12,10 @@ This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
 
 **Owns:** URL selection (`/<id>`: `src/client/workbench/fileParam.js`), browser history, document title/appearance, browser
-persistence, the file menu's reveal route, and the app menu's links.
+persistence, the file menu's reveal route, the home's address, and the links in Settings.
 `src/App.tsx` composes an explicit `ViewerHost` and hands it to the shared
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
-family and draws the navbar and the explorer. The catalog exposes CAD
+family and draws the navbar and the home. The catalog exposes CAD
 artifacts only. Explicit exports write only the requested download to temporary server storage.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
@@ -33,7 +33,7 @@ src/
   App.tsx               the CadViewer's browser host: URL, history, title, appearance, the file menu and the library
   main.tsx              host/client bootstrap and cleanup
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
-  host/                 browser clipboard, prompt delivery, the app menu's links, reload under a new server
+  host/                 browser clipboard, prompt delivery, the viewer's links, reload under a new server
   persistence/          the tab record in sessionStorage
   client/               appearance control and styling
   shared/               app build/runtime configuration helpers
@@ -169,8 +169,8 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 
 - **A file is named by its absolute path, and nothing walks a tree.** The
   catalog is the named file's row, computed when it is asked for; a file under
-  a hidden folder opens like any other. The explorer reads one folder at a
-  time, and its search skips hidden folders and `__cadgen__`, `__pycache__`,
+  a hidden folder opens like any other. The server's folder read (`GET /api/v1/local/folder`)
+  reads one folder at a time, and its search skips hidden folders and `__cadgen__`, `__pycache__`,
   `build`, `coverage`, `dist`, `node_modules` and `viewer` (exact case) — except the folders
   on the way to the engine's cache (`~/.cache/cad`, each model's
   `documents/<id>/document.xbf`), which it lists.
@@ -196,8 +196,8 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
   the stylesheet's tokens, `--sidebar` and `--border`, in the tab's theme its inline script set; `src/shell.test.mjs`
   holds it to the navbar's own). While the page asks the server what it is (`main.tsx`), it draws the app's own frame
   as the app's first frame does (`StartingView.tsx`): the real file viewer, inert and asking nothing, its file a
-  source whose every question never answers — the navbar with the panel's toggle, the logo, the name's empty place,
-  its menu and the ⋯; for a document's URL the panel's stand-in (the file's kept choice in this tab's record) and the
+  source whose every question never answers — the navbar with the logo (a link to the home), the panel's toggle, the name's empty place
+  and the ⋯; for a document's URL the panel's stand-in (the file's kept choice in this tab's record) and the
   loading indicator under the navbar on the viewport's Background; for the home's, the home's navbar over the page's
   background and the indicator. Its words are labels and the loading line the page has always shown in the browser's
   language: the person's own comes with the server's description, so nothing else is said before it.
@@ -270,14 +270,14 @@ the app, with no source alias or JSX loader. Web supplies its file source (`crea
 from `@cad/ui/catalog`, over its CAD client), URL navigation (`onShow`, the `/<id>` path
 and history), browser persistence, the document title and appearance, the viewer's links
 (`ViewerHost.links`: its version, its build's GitHub and Discord, `src/host/viewerLinks.js`) and
-the tab's colour scheme (`colorScheme`); the navbar, the explorer, the tool strip, the view's
+the tab's colour scheme (`colorScheme`); the navbar, the home, the tool strip, the view's
 panel and Preview are the shared package's. Native file operations are host capabilities: the
 web offers Copy path and Reveal in the file manager of the machine the server runs on, and has
 no filesystem-writing or editing endpoint. The host boundary is
 [the shared host contract](../../packages/ui/docs/viewer-host.md); browser persistence is
 [docs/storage.md](docs/storage.md). CAD control guidance lives with the UI package.
 
-`vite.config.mjs` names the build, for the version the app menu shows (`__CAD_BUILD__`,
+`vite.config.mjs` names the build, for the version Settings' About shows (`__CAD_BUILD__`,
 from `@cad/ui/build-id`): none for the release's own build, whose
 environment names its version in `CAD_RELEASE` (the release workflow's bundle
 step), so it shows `v0.10.0`; for any other build, `vite dev` included, the commit of
@@ -322,7 +322,7 @@ and native service adapters. Shared renderers own all model interaction. STEP an
 robots open in Select, its selection filter the chevron after its button; the tool in hand's
 controls are a row under the strip (Draw's, two). An assembly's Model (Links for a robot) and Joints
 are tabs of the view's panel, docked at the left, whatever the tool. The
-file's name in the navbar opens its name menu: Models and Files (the explorer).
+file's name in the navbar is plain text; the logo leads home.
 Every file's tools are on a strip at the top centre (each format's are
 [the viewer's tools](../../packages/ui/docs/viewer-ux.md#tools)).
 How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection, then Style,
@@ -335,13 +335,7 @@ bottom, centred on the window as the strip is, the bottom row its alone. DXF is 
 2D canvas with pan, zoom, snapshot and Quick Edit, its strip Select, Draw and Measure (no view controls on it), its
 Display card the Background alone, and its Layers tab in the view's panel from the first frame.
 
-The name menu is a popover under the file's name, two tabs over the explorer's own rows:
-**Models**, the library's eight latest models (no file), by last activity, each its glyph, its
-name and its age ("2h ago"), the one on screen marked, under "Filter models..."; and **Files**, the
-explorer: the file's folder (a model's, the folder the explorer was last in this tab, else the
-person's home folder), one folder at a
-time, with "Filter files..." to find a file anywhere under it. It opens on Models over a model
-and on Files over a file. Below 600px of
+Below 600px of
 FileViewer width (a phone) the chrome is touch-sized (the phone's scale) and the panel is a sheet under the navbar.
 Preview is the navbar's button right of Display: it takes the whole page,
 hiding the navbar, the tool strip and Quick Edit, opens still (Orbit, in its settings, is
@@ -427,10 +421,10 @@ name, its glyph and its age. The pin and the ⋯ appear on hover (at a tile's pi
 pinned one keeps its pin. The ⋯ menu holds Open, a file's Copy path and Reveal (a model has
 neither), Pin or Unpin, and Delete, which asks first: a model's "Delete bracket?" removes the engine's record and its saved build, its
 script and exported files kept, and no other model with it; a file's "Delete bracket.step from the viewer?" removes the
-engine's record of the file alone. From a file, Back to home in
-the menu the navbar's C logo opens leads back to it. The home has the same navbar, the same C
-logo (one 16px mark on every page) and the same menu (without Back to home, and with GitHub, Discord and X as
-over a file) at the left. The home is a step of
+engine's record of the file alone. From a file, the navbar's C logo, Home, leads back to it:
+a link to `/`, so ⌘ or Ctrl and a middle click open the home in a new tab. The home has the same navbar and the same C
+logo (one 16px mark on every page) at the left, which there goes back to Recents (the search emptied, the filter on
+All, the page at its top). The home is a step of
 the browser's history, as a file is: the browser's Back and Forward walk between them (the
 navbar draws no arrows of its own here). A `/<id>` the server knows no file for, and no model the engine
 holds, shows "This model is no longer held" with the engine's words -- the command that builds it
@@ -438,13 +432,11 @@ again, `cad run <the program that built it>` -- and Go home, titled for the stat
 names: "This model is not saved" (`unsaved`) or "This model’s script is gone" (`detached`); a file
 that is not there shows "File does not exist".
 
-A file is opened by its path (the name menu, the home) and shown by its id: the page asks the
+A file is opened by its path (the home, Open) and shown by its id: the page asks the
 server for the file's envelope (`GET /api/v1/documents?path=<abs>`), whose row carries the document's `id`,
 and moves to `/<id>`. Rows join by that id (`client.entryOf`), so a symlinked or case-variant
 spelling of one file is one row. A model (a document with no file of its own) has no file to browse from: its ⋯ menu
-acts on the document and on the script that builds it ([Export and job status](#export-and-job-status)), and
-its Files lists the folder the explorer was last in this tab, else the person's home folder
-(`home` in the server's info); a file's its own folder.
+acts on the document and on the script that builds it ([Export and job status](#export-and-job-status)).
 
 The home reads the library over `GET /api/v1/documents`, each row with three times, `updated` (a
 file's time on disk, a model's run), `opened` (when a page last opened it) and `created` (when the
@@ -469,7 +461,7 @@ person is shown nothing new, and nothing shows while the engine is gone.
 ### Usage stats (telemetry)
 
 The server's usage stats (`cad_server/analytics.py`) are on by default once a `cad` command has said
-so, once, in its output; nothing in the Viewer asks. **Telemetry** in the app menu turns
+so, once, in its output; nothing in the Viewer asks. **Telemetry** in Settings (the navbar's cog) turns
 them off or on, and the answer is kept in the user's state directory, so one answer counts for
 both apps. The page reads and answers it through the CAD client (`consent`, `/api/v1/settings`' `telemetry`),
 and reports a person touching the page (at most every 2 s) to `/api/v1/local/activity`; a
@@ -513,12 +505,12 @@ and the web stay consistent without host-specific copies of those controls.
 
 The Viewer has the one navbar every app shares (see
 [the host contract](../../packages/ui/docs/viewer-host.md#host-chrome-slots)): at the
-left the logo (the C mark, on the home and over a file alike), which opens the app menu, then the open file's name (no glyph),
-which opens the name menu (Models and Files), with its ⋯ (Export, over a file that writes formats). The app menu holds Back to home (the home), the
-person's settings (Language — Automatic or a named language —, Telemetry, Theme), Send feedback (a new issue titled "Feedback: "),
-GitHub, Discord and, in gray, the version (a link to its release notes) and "Made by @…"
-(X), as in the CAD app, over a file and on the home alike.
-Its first control, before the logo, is the panel's toggle; at its right end the view portals its own Display (the
+left the logo (the C mark, on the home and over a file alike), Home, a link to `/`; then the panel's toggle, then the
+open file's name (plain text, no glyph), with its ⋯ (Export, over a file that writes formats). On desktop layouts, Donate and Discord sit before the Settings cog. At every width the cog opens the person's settings (Theme and the model view's, Language — Automatic or a named language —, Telemetry,
+which community buttons show, and in About the version, a link to its release notes, Send feedback (a new issue
+titled "Feedback: "), GitHub and "Made by @…"), as in the CAD app, over a file and on the
+home alike.
+At its right end the view portals its own Display (the
 plain cube) and a 3D file's or a board's Preview;
 in Preview the navbar gives way to Preview's own bar. This host
 supplies the links (`src/host/viewerLinks.js`): its version (with its build's id,
@@ -547,7 +539,7 @@ beside the server's description (`main.tsx`), into the client's catalog, so its 
 server says it in time; the paint never waits for it, and until the catalog answers the name's place is empty and the
 title "text-to-cad". Moving between documents, the name is the home's card's, or the one a document had when it
 was shown before, until the catalog's; a file opened by its path and not found is named by its path's last segment.
-Appearance (System, Light, Dark) is the app menu's Theme row, the tab's choice (`colorScheme`,
+Appearance (System, Light, Dark) is Settings' Theme, the tab's choice (`colorScheme`,
 over a file and on the home); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
 app's, exported alongside the docs brand assets. See
@@ -565,10 +557,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 A model's page is `/<id>`, its document's id, which `cad run SCRIPT.py` prints (`view:`). The
 page reads the document the engine holds, by id (`GET /api/v1/documents/<id>`); it never builds or
 imports a script, and no folder lists one. A model has no file of its own: its ⋯ menu has the
-document's actions and its script's ([Export and job status](#export-and-job-status)); its
-name menu opens on Models, and its Files lists the folder the explorer was last in this tab
-(the tab's settings), else the person's home folder (the server's `home`): never the folder
-of the script that built it. It is in the
+document's actions and its script's ([Export and job status](#export-and-job-status)); it is in the
 library by its id (the engine's record), and its picture is taken by
 its id as a file's is: on screen once it settles, once per build, and on the home only while
 the engine holds it. Once its worker retires or

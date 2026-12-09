@@ -144,11 +144,20 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     settings => normalizeNavigationGizmo(settings.navigation?.gizmo), DEFAULT_NAVIGATION_GIZMO);
   const grid = createPersonSetting(readSettings, show => changeSettings({ grid: { show } }, 'grid'),
     settings => settings.grid?.show !== false, true);
+  // And whether the navbar shows its Donate and Discord buttons (Settings' Community): each shown by default.
+  const community = Object.freeze({
+    donate: createPersonSetting(readSettings, shown => changeSettings({ community: { donate: shown } }, 'community'),
+      settings => settings.community?.donate !== false, true),
+    discord: createPersonSetting(readSettings, shown => changeSettings({ community: { discord: shown } }, 'community'),
+      settings => settings.community?.discord !== false, true),
+  });
   function onSettingsFocus() {
     forgetSettings();
     background.refresh();
     navigation.refresh();
     grid.refresh();
+    community.donate.refresh();
+    community.discord.refresh();
   }
   page?.addEventListener?.('focus', onSettingsFocus);
 
@@ -454,6 +463,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     // Whether the person's 3D views show the floor grid (Display's Show grid), a live store as the Navigation is. A server
     // before it answers none: the grid shown.
     grid,
+    // Whether the navbar shows its Donate and Discord buttons, a live store each as the grid is. A server before it
+    // answers none: both shown.
+    community,
     // What's new: the releases whose notes the person has seen and the one the engine runs; with
     // `seen`, the releases to add (the server adds, never takes away). A server before it answers none.
     whatsNew(seen) {

@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Monitor, Moon, Sun } from "lucide-react";
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { useI18n, english } from "@cad/ui/i18n";
@@ -7,6 +7,7 @@ import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { AxisBallsIcon, OrthographicProjectionIcon, PerspectiveProjectionIcon, ViewCubeIcon } from "../camera/ProjectionModeIcons.js";
 import { NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "../camera/navigationGizmo.js";
 import { SettingsCard } from "../view-settings/SettingsCard.jsx";
+import { ViewerHostContext } from "../../../host/context.js";
 import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
 
 /**
@@ -15,7 +16,9 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  * sections and ONE hairline between them: the file's own, kept with its view (a board's **Side** and **Mode**, then
  * **Projection** where the view has one, then **Style**, the display mode or a board's preset), and the person's, the same
  * in every file and every CAD view, kept in their settings (the **Background**, a 3D view's **Navigation** and **Show
- * grid**). A drawing's or a schematic's is its Background alone. **Reset** puts the file's own settings back to what a
+ * grid**). Where the host keeps one of the person's, Settings holds it (its Model view, `settingsSections.js`) and the card
+ * leaves it out, so no setting is in two places (`keptInSettings`): with a host that keeps all three, the card is the file's
+ * own alone. A drawing's or a schematic's is its Background alone, where the host does not keep it. **Reset** puts the file's own settings back to what a
  * file opened for the first time gets, never the person's: the Background, the Navigation and, where the host keeps it,
  * the grid. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
  *
@@ -25,7 +28,7 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  * (`usage/controls.js`) is the group's `onChange`'s.
  */
 
-// The Background's icons, the app menu's Theme's own: the screen, the sun and the moon.
+// The Background's icons, Settings' Theme's own: the screen, the sun and the moon.
 const BACKGROUND_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 // Which section each group stands in: the file's own (kept with its view, in this tab), then the person's, the same in
 // every file and every CAD view (kept in their settings): the Background, the Navigation and Show grid, in that order.
@@ -87,6 +90,16 @@ export function viewGroups3d({ mode = null, projection = null, navigation = null
     backgroundGroup(background, t, used), navigationGroup(navigation, t), gridGroup(grid, t, defaults?.grid)].filter(Boolean);
 }
 
+/**
+ * The person's groups Settings holds, where the host keeps them (`ViewerHost`'s `background`, `navigationGizmo` and
+ * `showGrid`: Settings' Model view, `settingsSections.js`): Display's card leaves these to it.
+ * @returns {Set<string>}
+ */
+export function keptInSettings(host) {
+  return new Set([host?.background?.update ? "background" : null, host?.navigationGizmo ? "navigation" : null,
+    host?.showGrid ? "grid" : null].filter(Boolean));
+}
+
 /** What each group has on screen, said on Display's button (`data-view-display="solid"`, `data-view-side="top"` …), to a host or a test. */
 function groupStates(groups) {
   return Object.fromEntries(groups.map(group => [`data-view-${group.id}`, String(group.value)]));
@@ -119,8 +132,11 @@ export function displaySections(groups) {
  * open). `closeKey`: another value (another file) closes it; `closed`: it is closed while true (Preview).
  * @param {{ groups: object[], onReset?: (() => void) | null, disabled?: boolean, closeKey?: unknown, closed?: boolean }} options
  */
-export function useDisplaySettings({ groups, onReset = null, disabled = false, closeKey = null, closed = false }) {
+export function useDisplaySettings({ groups: viewGroups, onReset = null, disabled = false, closeKey = null, closed = false }) {
   const { t } = useI18n();
+  // What the card shows: the view's groups but those Settings holds. The button still says them all.
+  const kept = keptInSettings(useContext(ViewerHostContext));
+  const groups = viewGroups.filter(group => !kept.has(group.id));
   const mobile = useViewerMobile();
   const id = useId();
   const [open, setOpen] = useState(false);
@@ -159,7 +175,7 @@ export function useDisplaySettings({ groups, onReset = null, disabled = false, c
   // Escape on the button, as in the card, puts the card away.
   const onKeyDown = event => { if (event.key === "Escape" && shown && !event.defaultPrevented) { event.preventDefault(); close(); } };
   const buttonProps = { ref: buttonRef, label, disabled, onClick: toggle, onKeyDown, "aria-pressed": shown, "aria-expanded": shown,
-    "aria-controls": shown ? id : undefined, "data-escape-owner": shown ? "" : undefined, "data-display-settings": "", ...groupStates(groups) };
+    "aria-controls": shown ? id : undefined, "data-escape-owner": shown ? "" : undefined, "data-display-settings": "", ...groupStates(viewGroups) };
   return {
     open: shown, close,
     navbarButton: groups.length ? <ToolbarButton {...buttonProps} tooltipSide="bottom" tooltip={!mobile} className={NAVBAR_VIEW_BUTTON_CLASS}>

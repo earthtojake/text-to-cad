@@ -209,7 +209,7 @@ export default {
 
   // The navbar over every file.
   "navbar.viewer": "Viewer",
-  "navbar.menu": "Menu",
+  "navbar.home": "Home",
   "navbar.back": "Back",
   "navbar.forward": "Forward",
   "navbar.fileActions": "File actions",
@@ -231,20 +231,51 @@ export default {
   "file.kicadSchematicTooNew": "{app} can't open this schematic: it was saved by a newer KiCad.",
   "file.defaultApp": "Default app",
 
-  // The app's menu, from the navbar's logo.
-  "menu.backToHome": "Back to home",
+  // Settings' rows (`file-viewer/navigation/settingsSections.js`).
   "menu.theme": "Theme",
   "menu.language": "Language",
   "menu.languageAutomatic": "Automatic ({language})",
   "menu.feedback": "Send feedback",
   "menu.madeBy": "Made by @{handle}",
 
+  // Settings, the dialog of the person's own settings the navbar's cog opens (`file-viewer/navigation/SettingsDialog.jsx`),
+  // and the navbar's Donate and Discord buttons (`file-viewer/navigation/CommunityButtons.jsx`).
+  "menu.settings": "Settings",
+  "settings.appearance": "Appearance",
+  "settings.privacy": "Privacy",
+  "settings.community": "Community",
+  "settings.about": "About",
+  "settings.interface": "Interface",
+  "settings.modelView": "Model view",
+  "settings.themeInfo": "The colours of the bars, panels and menus in this tab.",
+  "settings.backgroundInfo": "The area behind a model or a drawing. System follows the theme.",
+  "settings.navigationInfo": "What turns the camera from a 3D view's corner.",
+  "settings.gridInfo": "The floor grid under 3D models.",
+  "settings.languageInfo": "Automatic follows your browser or app.",
+  "settings.showDonate": "Show Donate button",
+  "settings.showDonateInfo": "A button in the navbar of wider views to support text-to-cad on Ko-fi.",
+  "settings.showDiscord": "Show Discord button",
+  "settings.showDiscordInfo": "A button in the navbar of wider views to join the text-to-cad Discord.",
+  "settings.version": "Version",
+  "settings.releaseNotes": "Release notes",
+  "settings.open": "Open",
+  "settings.madeByInfo": "Who makes text-to-cad, on X.",
+  "settings.feedbackInfo": "Report a problem or ask for something, as a new issue on GitHub.",
+  "settings.githubInfo": "text-to-cad's source code, issues and releases.",
+  "settings.close": "Close settings",
+  "settings.sections": "Sections",
+  "settings.search": "Search settings",
+  "settings.results": "Search results",
+  "settings.noResults": "No settings match “{query}”.",
+  "settings.description": "Your settings. A change is kept as you make it.",
+  "community.donate": "Donate",
+
   // The menu's on/off settings (the host's app settings).
   "consent.shareUsage": "Telemetry",
   "consent.shareUsageEnvironment": "Telemetry (set by your environment)",
   "consent.telemetryInfo": "Anonymous usage data and crash reports that help improve text-to-cad. Your prompts, models and files are never sent.",
 
-  // The colour schemes (the app menu's Theme, the web home's appearance button).
+  // The colour schemes (Settings' Theme).
   "appearance.system": "System",
   "appearance.light": "Light",
   "appearance.dark": "Dark",
@@ -256,28 +287,6 @@ export default {
   "language.ja": "日本語",
   "language.ko": "한국어",
   "language.tr": "Türkçe",
-
-  // The file explorer, from the navbar's file name.
-  "explorer.folders": "Folders",
-  "explorer.foldersAbove": "Folders above",
-  "explorer.filterLabel": "Filter files",
-  "explorer.filterPlaceholder": "Filter files...",
-  "explorer.loading": "Loading…",
-  "explorer.searching": "Searching…",
-  "explorer.readFailed": "Couldn't read this folder",
-  "explorer.searchFailed": "Couldn't search this folder",
-  "explorer.noCadFiles": "No CAD files",
-  "explorer.noCadFilesHere": "No CAD files here",
-  "explorer.noMatches": "No files match",
-  "explorer.noMatchesYet": "No files match yet. Keep typing to narrow the search.",
-  "explorer.stoppedEarly": "Stopped early. Keep typing to narrow the search.",
-  "explorer.models": "Models",
-  "explorer.files": "Files",
-  "explorer.noModels": "No models yet",
-  "explorer.modelsFailed": "Couldn't read the models",
-  "explorer.filterModelsLabel": "Filter models",
-  "explorer.filterModelsPlaceholder": "Filter models...",
-  "explorer.noModelsMatch": "No models match",
 
   // The home: the library of models opened before.
   "home.recentFiles": "Recent",

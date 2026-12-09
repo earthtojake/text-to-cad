@@ -31,7 +31,7 @@ const open = (props: { host?: object; file?: string | null; presentation?: objec
   render(<FileViewer file={FILE} host={host as any} renderers={[renderer]} state={{}} onStateChange={() => {}} {...props as any} />);
 const navbar = () => document.querySelector('[data-viewer-navbar]');
 const fileName = () => document.querySelector<HTMLElement>('[data-file-name]')!;
-const labels = (selector = '[data-viewer-navbar]') => [...document.querySelectorAll(`${selector} a, ${selector} button`)].map(node => node.getAttribute('aria-label'));
+const labels = (selector = '[data-viewer-navbar]') => [...document.querySelectorAll(`${selector} a, ${selector} button`)].map(node => node.getAttribute('aria-label') ?? node.textContent);
 
 it('never names a document by its id: while it opens, the name the host hands, else none; once read, its own', async () => {
   const ID = '906f6bff-80e7-5331-b842-dd377b720a7b';
@@ -126,10 +126,10 @@ it('peeks the stand-in panel from a page\'s first frame, a mouse resting on the 
   expect(last.renderers[JSON.stringify([ID, 'framed'])].panel).toEqual({ open: true });
 });
 
-it('draws the navbar over every file, named by its name, and over the home with only its menu, Back and Forward, the host\'s actions; never over a view shown small', async () => {
+it('draws the navbar over every file, named by its name, and over the home with only its logo, Back and Forward, the host\'s actions; never over a view shown small', async () => {
   open({});
   await screen.findByText('shown');
-  // The name, as words where nothing can be browsed; no logo with no home, no ⋯ where the host can do nothing.
+  // The name, as words; no logo with no home and no Settings, no ⋯ where the host can do nothing.
   expect([fileName().textContent, fileName().tagName]).toEqual(['a.step', 'SPAN']);
   expect(labels()).toEqual([]);
   cleanup();
@@ -137,8 +137,9 @@ it('draws the navbar over every file, named by its name, and over the home with 
   await screen.findByText('shown');
   expect(navbar()).toBeNull();
   cleanup();
-  // The home has the same navbar: the logo's menu, Back and Forward where the host keeps the view's
-  // history, and the host's actions, as over a file; no file, no box for view controls.
+  // The home has the same navbar: the logo (Home, which goes to Recents there), Back and Forward where the host keeps
+  // the view's history, Donate and Discord where the host links to them, Settings, and the host's actions, as over a file; no
+  // file, no box for view controls.
   const back = vi.fn();
   open({ host: { ...host, links: viewerLinks({ version: '0.7.4' }), navigation: { openFile() {}, home() {} } }, file: null,
     history: { canGoBack: true, canGoForward: false, back, forward() {} },
@@ -146,15 +147,16 @@ it('draws the navbar over every file, named by its name, and over the home with 
     presentation: { home: <p>home</p> } } as any);
   await screen.findByText('home');
   expect([labels(), document.querySelector('[data-file-name]'), document.querySelector('[data-navbar-view]')])
-    .toEqual([['Menu', 'Back', 'Forward', 'Full size'], null, null]);
+    .toEqual([['Home', 'Back', 'Forward', 'Donate', 'Discord', 'Settings', 'Full size'], null, null]);
   expect((screen.getByRole('button', { name: 'Forward' }) as HTMLButtonElement).disabled).toBe(true);
   await userEvent.setup().click(screen.getByRole('button', { name: 'Back' }));
   expect(back).toHaveBeenCalledOnce();
-  await userEvent.setup().click(screen.getByRole('button', { name: 'Menu' }));
-  expect(screen.queryByRole('menuitem', { name: 'Back to home' })).toBeNull();
+  // The logo opens no menu.
+  await userEvent.setup().click(screen.getByRole('button', { name: 'Home' }));
+  expect(screen.queryByRole('menu')).toBeNull();
 });
 
-it('draws the view\'s panel toggle first in the navbar, before the logo: the same neutral button open or shut, its state aria-expanded, its icon the sidebar\'s; none over the home', async () => {
+it('draws the view\'s panel toggle in the navbar right after the logo: the same neutral button open or shut, its state aria-expanded, its icon the sidebar\'s; none over the home', async () => {
   const user = userEvent.setup();
   const left = vi.fn();
   // A view whose frame says its toggle, as `ViewFrame.jsx` does.
@@ -171,11 +173,12 @@ it('draws the view\'s panel toggle first in the navbar, before the logo: the sam
   render(<FileViewer file={FILE} host={actionsHost as any} renderers={[toggling]} state={{}} onStateChange={() => {}} navbarActions={<button type="button" aria-label="Full size" />} />);
   await screen.findByText('shown');
   const toggle = () => navbar()!.querySelector<HTMLElement>('[data-navbar-panel="left"]')!;
-  await waitFor(() => expect(toggle()).not.toBeNull());
-  // The toggle, then the logo, then the name and its ⋯; nothing of it at the row's right.
-  const order = [...navbar()!.querySelectorAll('[data-navbar-menu], [data-file-name], [data-testid="file-actions"], [data-navbar-panel], [aria-label="Full size"]')]
-    .map(node => node.getAttribute('data-navbar-panel') ?? (node.hasAttribute('data-navbar-menu') ? 'logo' : null) ?? node.getAttribute('aria-label') ?? (node.hasAttribute('data-file-name') ? 'name' : '?'));
-  expect(order).toEqual(['left', 'logo', 'name', 'File actions', 'Full size']);
+  // The loading frame also has a toggle. Wait for the renderer to publish its collapsed panel.
+  await screen.findByRole('button', { name: 'Show panel' });
+  // The logo, then the toggle, then the name and its ⋯; nothing of it at the row's right.
+  const order = [...navbar()!.querySelectorAll('[data-navbar-logo], [data-file-name], [data-testid="file-actions"], [data-navbar-panel], [aria-label="Full size"]')]
+    .map(node => node.getAttribute('data-navbar-panel') ?? (node.hasAttribute('data-navbar-logo') ? 'logo' : null) ?? node.getAttribute('aria-label') ?? (node.hasAttribute('data-file-name') ? 'name' : '?'));
+  expect(order).toEqual(['logo', 'left', 'name', 'File actions', 'Full size']);
   const look = () => [toggle().getAttribute('aria-label'), toggle().getAttribute('aria-expanded'), toggle().getAttribute('aria-pressed'), toggle().getAttribute('data-variant')];
   // The view's own toggle, shut: until the view says it, the page's stand-in is drawn, open at a width not yet measured.
   await waitFor(() => expect(look()).toEqual(['Show panel', 'false', null, 'ghost']));
@@ -223,7 +226,7 @@ it('draws the home\'s own controls in its navbar on the grid\'s column: the logo
   await waitFor(() => expect([navbar()!.style.paddingLeft, navbar()!.style.paddingRight, home.style.marginRight]).toEqual(['172px', '', '172px']));
   const lead = navbar()!.querySelector('nav')!;
   expect([lead.nextElementSibling === home, home.firstElementChild === left]).toEqual([true, true]);
-  // No panel toggles and no ⋯ on the home; the app menu is the logo's.
+  // No panel toggles and no ⋯ on the home.
   expect([navbar()!.querySelector('[data-navbar-panel]'), navbar()!.querySelector('[data-testid="file-actions"]')]).toEqual([null, null]);
   // The page's own row: the filter at its left and the layout switch at its right, no heading, no search.
   const row = document.querySelector<HTMLElement>('.cad-library-toolbar')!;
@@ -237,22 +240,31 @@ it('draws the home\'s own controls in its navbar on the grid\'s column: the logo
   expect(search.hasAttribute('data-open')).toBe(false);
   await user.click(within(search).getByRole('button', { name: 'Search models' }));
   expect(search.hasAttribute('data-open')).toBe(true);
+  // The logo, Home, over the home: back to Recents, the listing as the home first opens -- no search, every kind.
+  await user.type(within(search).getByRole('searchbox', { name: 'Search models' }), 'bracket');
+  await act(async () => { fireEvent.pointerDown(within(row).getByRole('button', { name: 'Show All' }), { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
+  await act(async () => { fireEvent.click(within(await screen.findByRole('menu')).getByRole('menuitemradio', { name: 'Models' })); });
+  expect([document.querySelectorAll('.cad-library-card, .cad-library-row').length, row.querySelector('.cad-library-kind')!.textContent]).toEqual([1, 'Models']);
+  await user.click(within(navbar() as HTMLElement).getByRole('button', { name: 'Home' }));
+  expect([(within(search).getByRole('searchbox', { name: 'Search models' }) as HTMLInputElement).value, row.querySelector('.cad-library-kind')!.textContent,
+    search.hasAttribute('data-open')]).toEqual(['', 'All', false]);
+  await screen.findByText('a.step');
   boxes.mockRestore();
 });
 
-it('heads the home and a document with the one C mark, in one button that never changes', async () => {
+it('heads the home and a document with the one C mark, in one Home button that never changes', async () => {
   const homed = { ...host, links: viewerLinks({ version: '0.7.4' }), navigation: { openFile() {}, home() {} } };
   const view = (file: string | null) => <FileViewer file={file} host={homed as any} renderers={[renderer]} state={{}} onStateChange={() => {}}
     presentation={{ home: <p>home</p> } as any} />;
   const { rerender } = render(view(null));
   await screen.findByText('home');
-  const logo = screen.getByRole('button', { name: 'Menu' });
+  const logo = screen.getByRole('button', { name: 'Home' });
   // One mark, the C: no wordmark beside or behind it, and nothing that moves between the two.
   const images = () => [...logo.querySelectorAll('img')].map(image => image.getAttribute('src'));
   expect([logo.getAttribute('data-logo'), images()]).toEqual(['mark', [expect.stringMatching(/C(%20| )logo/)]]);
   rerender(view(FILE));
   await screen.findByText('shown');
-  expect(screen.getByRole('button', { name: 'Menu' })).toBe(logo);
+  expect(screen.getByRole('button', { name: 'Home' })).toBe(logo);
   expect([logo.getAttribute('data-logo'), images()]).toEqual(['mark', [expect.stringMatching(/C(%20| )logo/)]]);
   expect(document.querySelector('.cad-navbar-wordmark, .cad-navbar-logo-box')).toBeNull();
 });
@@ -287,7 +299,7 @@ it('draws Back and Forward between the logo and the file\'s name where the host 
   const view = render(<FileViewer file={FILE} host={homed as any} renderers={[renderer]} state={{}} onStateChange={() => {}}
     history={{ canGoBack: true, canGoForward: false, back, forward }} />);
   await screen.findByText('shown');
-  expect(left()).toEqual(['Menu', 'Back', 'Forward', 'name:a.step']);
+  expect(left()).toEqual(['Home', 'Back', 'Forward', 'name:a.step']);
   const [backButton, forwardButton] = [screen.getByRole('button', { name: 'Back' }), screen.getByRole('button', { name: 'Forward' })];
   expect([backButton.hasAttribute('disabled'), forwardButton.hasAttribute('disabled')]).toEqual([false, true]);
   act(() => { backButton.click(); forwardButton.click(); });
@@ -296,7 +308,7 @@ it('draws Back and Forward between the logo and the file\'s name where the host 
   // A host that keeps none (a browser's page has its own) gets neither.
   open({ host: homed });
   await screen.findByText('shown');
-  expect(left()).toEqual(['Menu', 'name:a.step']);
+  expect(left()).toEqual(['Home', 'name:a.step']);
   cleanup();
   // A phone's row has no room for them: a view under 600px wide draws neither, its history kept.
   const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 390, height: 700, top: 0, left: 0, right: 390, bottom: 700, x: 0, y: 0, toJSON() {} } as DOMRect);
@@ -304,35 +316,36 @@ it('draws Back and Forward between the logo and the file\'s name where the host 
     history={{ canGoBack: true, canGoForward: true, back, forward }} />);
   await screen.findByText('shown');
   await waitFor(() => expect(document.querySelector('[data-viewer-layout]')?.getAttribute('data-viewer-layout')).toBe('mobile'));
-  expect(left()).toEqual(['Menu', 'name:a.step']);
+  expect(left()).toEqual(['Home', 'name:a.step']);
   rect.mockRestore();
 });
 
-it('opens the app menu from the logo: Back to home where the host has a home, the person\'s settings and the host\'s links; its ⋯ offers what the host can do with the file', async () => {
+it('makes the logo Home where the host has a home, and Settings where it has none; Send feedback and GitHub are Settings\' About\'s; its ⋯ offers what the host can do with the file', async () => {
   const user = userEvent.setup({ skipHover: true });
   const home = vi.fn();
-  const share = vi.fn();
   const perform = { 'copy-path': vi.fn(), reveal: vi.fn() };
   const links = viewerLinks({ version: '0.7.4', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x' });
-  open({ host: { ...host, links, environment: { colorScheme: 'light', platform: 'win32' }, navigation: { openFile() {}, home }, fileActions: { platform: 'win32', perform } },
-    appSettings: [{ id: 'analytics', label: 'Share anonymous usage data', checked: true, onCheckedChange: share }] } as any);
+  open({ host: { ...host, links, environment: { colorScheme: 'light', platform: 'win32' }, navigation: { openFile() {}, home, homeHref: '/' }, fileActions: { platform: 'win32', perform } } } as any);
   await screen.findByText('shown');
-  expect(labels()).toEqual(['Menu', 'File actions']);
-  await user.click(screen.getByRole('button', { name: 'Menu' }));
-  const menu = document.querySelector('[data-app-menu]')!;
-  expect([...menu.querySelectorAll('[role^="menuitem"]')].map(item => item.textContent)).toEqual(['Back to home', 'Share anonymous usage data', 'Send feedback', 'GitHub', 'Discord']);
-  expect(menu.querySelector('[data-menu-footer]')?.textContent).toContain('v0.7.4');
-  // Send feedback: a new issue on the project's tracker, begun "Feedback: ", for the person to
-  // finish, naming the version and the platform; no label: the project has none for feedback.
-  const feedback = new URL(screen.getByRole('menuitem', { name: 'Send feedback' }).getAttribute('href')!);
+  expect(labels()).toEqual(['Home', 'File actions', 'Donate', 'Discord', 'Settings']);
+  // Home: a link to the home's address, a plain click the host's way home, and no menu.
+  const logo = screen.getByRole('link', { name: 'Home' });
+  expect([logo.getAttribute('href'), logo.getAttribute('aria-haspopup')]).toEqual(['/', null]);
+  await user.click(logo);
+  expect([home.mock.calls.length, screen.queryByRole('menu')]).toEqual([1, null]);
+  // Settings' About: Send feedback, a new issue on the project's tracker, begun "Feedback: ", for the person to finish,
+  // naming the version and the platform, with no label (the project has none for feedback); then GitHub.
+  await user.click(screen.getByRole('button', { name: 'Settings' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+  await user.click(within(dialog).getByRole('tab', { name: 'About' }));
+  expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['version', 'feedback', 'github', 'made-by']);
+  const feedback = new URL(within(dialog.querySelector<HTMLElement>('[data-setting="feedback"]')!).getByRole('link').getAttribute('href')!);
   expect([`${feedback.origin}${feedback.pathname}`, feedback.searchParams.get('title'), feedback.searchParams.get('labels')])
     .toEqual(['https://github.com/earthtojake/text-to-cad/issues/new', 'Feedback: ', null]);
   expect(feedback.searchParams.get('body')).toMatch(/- CAD: 0\.7\.4\n- Platform: win32$/);
-  // A setting turns without closing the menu; Back to home goes home.
-  await user.click(screen.getByRole('menuitemcheckbox', { name: 'Share anonymous usage data' }));
-  expect([share.mock.calls, Boolean(document.querySelector('[data-app-menu]'))]).toEqual([[[false]], true]);
-  await user.click(screen.getByRole('menuitem', { name: 'Back to home' }));
-  expect(home).toHaveBeenCalledOnce();
+  expect(within(dialog.querySelector<HTMLElement>('[data-setting="github"]')!).getByRole('link').getAttribute('href')).toBe('https://github.com/earthtojake/text-to-cad');
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   // Copy path, then Open in: the file manager by its name (Windows': File Explorer), no Browser where the host has none.
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy path', 'Open in']);
@@ -341,135 +354,77 @@ it('opens the app menu from the logo: Back to home where the host has a home, th
   await user.click(screen.getByRole('menuitem', { name: 'File Explorer' }));
   expect(perform.reveal).toHaveBeenCalledWith({ path: FILE, kind: 'file' });
   cleanup();
-  // A host with no home still has the menu, without Back to home; one that can only copy offers only that.
+  // A host with no home: the logo opens Settings; one that can only copy offers only that.
   open({ host: { ...host, links, fileActions: { perform: { 'copy-path': perform['copy-path'] } } } });
   await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'Menu' }));
-  expect(screen.queryByRole('menuitem', { name: 'Back to home' })).toBeNull();
+  expect(labels()).toEqual(['Settings', 'File actions', 'Donate', 'Discord', 'Settings']);
+  await user.click(navbar()!.querySelector<HTMLElement>('[data-navbar-logo="settings"]')!);
+  expect(await screen.findByRole('dialog', { name: 'Settings' })).not.toBeNull();
   await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy path']);
 });
 
-it('the app menu holds the person\'s theme in one row: System, Light and Dark as segments, the one in force checked, a press keeping the menu open', async () => {
-  const user = userEvent.setup();
-  const change = vi.fn();
-  open({ host, colorScheme: { preference: 'system', onPreferenceChange: change } } as any);
+it('Settings, the navbar\'s cog, holds the person\'s settings the file viewer is handed: Theme, the host\'s Background, Navigation and Show grid, Language, Telemetry, Community and the version', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const theme = vi.fn(), share = vi.fn(), grid = vi.fn(), discord = vi.fn();
+  let background = 'system';
+  const store = { getSnapshot: () => background, subscribe: () => () => {}, update: vi.fn((value: string) => { background = value; }) };
+  open({ host: { ...host, links: viewerLinks({ version: '0.7.15', build: 'b80844940-dirty' }), background: store, showGrid: { value: true, onChange: grid },
+    community: { donate: { value: true, onChange() {} }, discord: { value: true, onChange: discord } }, environment: { colorScheme: 'light', locale: 'ja' } },
+    colorScheme: { preference: 'system', onPreferenceChange: theme },
+    language: { locale: 'ja', inferred: 'ja', choice: null, onChoiceChange() {} },
+    appSettings: [{ id: 'analytics', label: 'Share anonymous usage data', checked: true, onCheckedChange: share }] } as any);
   await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'Menu' }));
-  const rows = screen.getAllByRole('menuitemradio');
-  expect(rows.map(row => [row.getAttribute('aria-label'), row.getAttribute('aria-checked')])).toEqual([['System', 'true'], ['Light', 'false'], ['Dark', 'false']]);
-  expect(new Set(rows.map(row => row.closest('[data-menu-theme]')))).toEqual(new Set([document.querySelector('[data-menu-theme]')]));
-  await user.click(screen.getByRole('menuitemradio', { name: 'Dark' }));
-  expect([change.mock.calls, Boolean(document.querySelector('[data-app-menu]'))]).toEqual([[['dark']], true]);
+  // The view reads in the language the host names (`environment.locale`): Settings too.
+  await user.click(navbar()!.querySelector<HTMLElement>('[data-navbar-settings]')!);
+  const dialog = await screen.findByRole('dialog', { name: '設定' });
+  expect(within(dialog).getAllByRole('tab').map(tab => tab.textContent)).toEqual(['外観', '言語', 'プライバシー', 'コミュニティ', '情報']);
+  expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['theme', 'background', 'grid']);
+  await user.click(within(dialog.querySelector<HTMLElement>('[data-setting="theme"]')!).getByRole('button', { name: 'ダーク' }));
+  await user.click(within(dialog.querySelector<HTMLElement>('[data-setting="background"]')!).getByRole('button', { name: 'ライト' }));
+  await user.click(within(dialog).getByRole('switch'));
+  await user.click(within(dialog).getByRole('tab', { name: 'プライバシー' }));
+  await user.click(within(dialog).getByRole('switch', { name: 'Share anonymous usage data' }));
+  await user.click(within(dialog).getByRole('tab', { name: 'コミュニティ' }));
+  await user.click(within(dialog).getByRole('switch', { name: 'Discord ボタンを表示' }));
+  // About: the version this host runs, a custom build with its id, and its release's notes.
+  await user.click(within(dialog).getByRole('tab', { name: '情報' }));
+  expect([dialog.querySelector('[data-setting="version"]')!.textContent, within(dialog).getByRole('link', { name: 'リリースノート' }).getAttribute('href')])
+    .toEqual(['バージョンv0.7.15-dev.b80844940-dirtyリリースノート', 'https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15']);
+  expect([theme.mock.calls, store.update.mock.calls, grid.mock.calls, share.mock.calls, discord.mock.calls])
+    .toEqual([[['dark']], [['light']], [[false]], [[false]], [[false]]]);
 });
 
-it('the app menu holds the person\'s language: the one in force, Automatic naming what it infers, then each language under its own name', async () => {
-  const user = userEvent.setup();
-  const change = vi.fn();
-  const language = (choice: string | null, inferred = 'ja') => ({ locale: choice ?? inferred, inferred, choice, onChoiceChange: change });
-  // The view reads in the language the host names (`environment.locale`): the whole menu, Theme and all.
-  open({ host: { ...host, environment: { colorScheme: 'light', locale: 'ja' } }, colorScheme: { preference: 'system', onPreferenceChange() {} },
-    language: language(null) } as any);
+it('draws the navbar\'s right end in its order over a file and the home: the file\'s actions, Donate, Discord, Settings, the view\'s, the host\'s; what the person hid is not there', async () => {
+  let donate = true;
+  const homed = () => ({ ...host, links: viewerLinks({ version: '0.7.4' }), navigation: { openFile() {}, home() {} },
+    community: { donate: { value: donate, onChange() {} }, discord: { value: true, onChange() {} } } });
+  const view = (file: string | null) => <FileViewer file={file} host={homed() as any} renderers={[renderer]} state={{}} onStateChange={() => {}}
+    navbarActions={<button type="button" aria-label="Full size" />} presentation={{ home: <p>home</p> } as any} />;
+  const { rerender } = render(view(FILE));
   await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'メニュー' }));
-  const row = document.querySelector<HTMLElement>('[data-menu-language]')!;
-  expect(row.textContent).toBe('言語日本語');
-  expect(screen.getAllByRole('menuitemradio').map(item => item.getAttribute('aria-label'))).toEqual(['システム', 'ライト', 'ダーク']);
-  await user.hover(row);
-  const options = await screen.findAllByRole('menuitemradio', { name: /自動|English|中文|日本語|한국어|Türkçe/ });
-  expect(options.map(option => [option.textContent, option.getAttribute('aria-checked')])).toEqual([
-    ['自動（日本語）', 'true'], ['English', 'false'], ['简体中文', 'false'], ['繁體中文', 'false'], ['日本語', 'false'], ['한국어', 'false'], ['Türkçe', 'false']]);
-  fireEvent.click(screen.getByRole('menuitemradio', { name: '繁體中文' }));
-  expect(change.mock.calls).toEqual([['zh-TW']]);
-  cleanup();
-  // A choice made: it is checked, and Automatic gives the choice back to the context.
-  open({ host: { ...host, environment: { colorScheme: 'light', locale: 'zh-TW' } }, language: language('zh-TW') } as any);
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: '選單' }));
-  await user.hover(document.querySelector<HTMLElement>('[data-menu-language]')!);
-  fireEvent.click(await screen.findByRole('menuitemradio', { name: '自動（日本語）' }));
-  expect(change.mock.calls.at(-1)).toEqual([null]);
+  const right = () => [...navbar()!.lastElementChild!.querySelectorAll('[data-community], [data-navbar-settings], [data-navbar-view], [aria-label="Full size"]')]
+    .map(node => node.getAttribute('data-community') ?? node.getAttribute('aria-label') ?? 'view');
+  expect(right()).toEqual(['donate', 'discord', 'Settings', 'view', 'Full size']);
+  rerender(view(null));
+  await screen.findByText('home');
+  expect(right()).toEqual(['donate', 'discord', 'Settings', 'Full size']);
+  expect(screen.queryByRole('button', { name: /donate/i })).toBeNull();
+  donate = false;
+  rerender(view(null));
+  expect(right()).toEqual(['discord', 'Settings', 'Full size']);
 });
 
-it('ends the app menu with the version the host runs, a link to its release notes: the release as it is, a custom build with its id', async () => {
-  const user = userEvent.setup();
-  const footer = async (links: object) => {
-    open({ host: { ...host, links } });
-    await screen.findByText('shown');
-    await user.click(screen.getByRole('button', { name: 'Menu' }));
-    const version = document.querySelector('[data-app-menu] [data-menu-version]')!;
-    const shown = [document.querySelector('[data-app-menu] [data-menu-footer]')!.textContent, version.getAttribute('href')];
-    cleanup();
-    return shown;
-  };
-  const notes = 'https://github.com/earthtojake/text-to-cad/releases/tag/v0.7.15';
-  expect(await footer(viewerLinks({ version: '0.7.15' }))).toEqual(['v0.7.15Made by @earthtojake', notes]);
-  expect(await footer(viewerLinks({ version: '0.7.15', build: 'b80844940-dirty' }))).toEqual(['v0.7.15-dev.b80844940-dirtyMade by @earthtojake', notes]);
-  // Its links are muted, 11/16, the foreground and underlined under the pointer or the keyboard: never the brand's blue.
-  open({ host: { ...host, links: viewerLinks({ version: '0.7.15' }) } });
-  await screen.findByText('shown');
-  await user.click(screen.getByRole('button', { name: 'Menu' }));
-  const links = [...document.querySelectorAll<HTMLElement>('[data-app-menu] [data-menu-footer] a')];
-  expect(links.length).toBe(2);
-  for (const link of links) {
-    expect(link.className).not.toMatch(/brand/);
-    expect(['text-muted-foreground', 'hover:text-foreground', 'hover:underline', 'focus-visible:underline'].every(name => link.className.split(' ').includes(name))).toBe(true);
-  }
-  expect(document.querySelector('[data-app-menu] [data-menu-footer]')!.className).toContain('text-tiny');
-});
-
-it('opens the explorer from the file\'s name where the host\'s files can be browsed, and a pick there is shown through the host', async () => {
-  const user = userEvent.setup();
-  const opened: string[] = [];
-  const browsing = { ...host, navigation: { openFile: (path: string) => { opened.push(path); } }, files: { ...host.files,
-    list: async (folder: string) => folder === '/models/parts' ? [{ path: FILE, name: 'a.step', kind: 'file' }, { path: '/models/parts/b.step', name: 'b.step', kind: 'file' }] : [],
-    search: async () => ({ paths: [], truncated: false }) } };
-  open({ host: browsing });
-  await screen.findByText('shown');
-  expect(fileName().tagName).toBe('BUTTON');
-  await user.click(fileName());
-  await screen.findByText('b.step');
-  // It opens in the file's folder: the pick is the host's to show, and the explorer goes.
-  await user.click(document.querySelector<HTMLElement>('[data-file-explorer] [data-path="/models/parts/b.step"]')!);
-  expect([opened, document.querySelector('[data-file-explorer]')]).toEqual([['/models/parts/b.step'], null]);
-  cleanup();
-  // A source that lists but cannot search has no explorer: its name is a name.
-  open({ host: { ...host, files: { ...host.files, list: browsing.files.list } } });
-  await screen.findByText('shown');
-  expect(fileName().tagName).toBe('SPAN');
-});
-
-it('has no file menu on a document with no file of its own, which its name names, and no name menu where it has nothing to list', async () => {
+it('has no file menu on a document with no file of its own, which its name names, plain', async () => {
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-  const list = vi.fn(async () => []);
-  const model = { ...host, fileActions: { platform: 'darwin', perform: { 'copy-path': async () => {} } }, files: { id: 'one', list,
-    search: async () => ({ paths: [], truncated: false }),
+  const model = { ...host, fileActions: { platform: 'darwin', perform: { 'copy-path': async () => {} } }, files: { id: 'one',
     stat: async (path: string) => ({ path, name: 'bracket', navigationPath: null, kind: 'file' as const, extension: 'xbf', size: 0 }) } };
   open({ host: model, file: id });
   await screen.findByText('shown');
-  // Its name is the model's, a name and no button; no file menu; nothing is listed.
+  // Its name is the model's, a name and no button; no file menu.
   expect([fileName().tagName, fileName().textContent]).toEqual(['SPAN', 'bracket']);
-  expect(labels()).not.toContain('File actions');
-  expect(list).not.toHaveBeenCalled();
-  cleanup();
-  // With the host's library and where the explorer was last: the name opens Models first, and Files
-  // lists that folder -- never the folder of the script the model was registered from -- and says
-  // each folder it is in, for the host to keep.
-  const user = userEvent.setup();
-  const registered = { ...model, navigation: { openFile: vi.fn() }, files: { ...model.files,
-    stat: async (path: string) => ({ path, name: 'bracket', navigationPath: null, kind: 'file' as const, extension: 'xbf', size: 0 }) } };
-  const rows = [{ path: id, name: 'bracket', kind: 'model', opened: null, updated: Date.now() / 1000 }];
-  const kept = vi.fn();
-  render(<FileViewer file={id} host={registered as any} renderers={[renderer]} state={{}} onStateChange={() => {}} recent={{ list: async () => rows }}
-    explorerFolder="/home/me/last" onExplorerFolderChange={kept} />);
-  await screen.findByText('shown');
-  expect(fileName().tagName).toBe('BUTTON');
-  await user.click(fileName());
-  expect(screen.getByRole('tab', { name: 'Models' }).getAttribute('aria-selected')).toBe('true');
-  await user.click(screen.getByRole('tab', { name: 'Files' }));
-  await waitFor(() => expect(list).toHaveBeenCalledWith('/home/me/last', expect.anything()));
-  expect(kept).toHaveBeenCalledWith('/home/me/last');
   expect(labels()).not.toContain('File actions');
 });
 

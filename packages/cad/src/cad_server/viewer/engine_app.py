@@ -2,7 +2,7 @@
 
 One engine serves one page, at its origin. Every document is addressed by path, ``/<id>``
 (``cad.engine.ids``): a model's id, or a file's once a launcher or the page registers it. The
-home is ``/``: Recents; the explorer opens where it was last, else the person's home folder. A
+home is ``/``: Recents. A
 launch's folder (``launch``'s ``start``) resolves only the relative files it names. There are no
 page sessions and no per-launch folders.
 """

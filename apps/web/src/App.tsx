@@ -19,7 +19,7 @@ import { browserClipboard, browserClipboardSupportsImages } from './host/clipboa
 import { createWebPromptContext } from './host/promptContext';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { EngineStopped } from './EngineStopped';
-import { readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
+import { documentHref, readDefaultFileParam, readDocumentId, writeDocumentId } from './client/workbench/fileParam.js';
 import { applyColorSchemeToDocument, resolveColorSchemeMode } from './client/ui/colorScheme.js';
 
 /** The keyboard the page is typed on — ⌘ on Apple devices, Ctrl elsewhere: the host's one platform answer. */
@@ -142,17 +142,17 @@ export default function App({ client, server, tabStore, language: chosenLanguage
   }), [client, server.pick, show]);
   const appearance = useTabAppearance(tabStore);
   const changeColorScheme = useCallback((value: string) => tabStore.settings.update({ appearance: value as Appearance }), [tabStore]);
-  // The app menu's Theme row, over every file and on the home.
+  // Settings' Theme, over every file and on the home.
   const colorScheme = useMemo(() => ({ preference: appearance.preference, onPreferenceChange: changeColorScheme }), [appearance.preference, changeColorScheme]);
   useEffect(() => { applyColorSchemeToDocument(appearance.colorScheme, document.documentElement); }, [appearance.colorScheme]);
-  // The person's language: inferred from the browser's languages until they choose one in the app menu,
+  // The person's language: inferred from the browser's languages until they choose one in Settings,
   // which their settings keep for every CAD view (`useLanguage`); read with the server's description
   // (`main.tsx`), so the page's first paint is already in it.
   const { locale, language } = useLanguage(client.language, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
   // The usage stats text-to-cad sends (its telemetry), the same as the CAD app's: nothing asks here (a
-  // cad command says it once), and the app menu's switch changes it. The answer is the person's,
+  // cad command says it once), and Settings' switch changes it. The answer is the person's,
   // shared with the CAD app.
   const { appSettings } = useAnalyticsConsent(client.consent, locale);
   // What's new: once after a release with notes is installed, over the home or a file's view, kept
@@ -222,7 +222,7 @@ export default function App({ client, server, tabStore, language: chosenLanguage
         context of its own (`isolate`), so no layer of a view's (its tool strip and Quick Edit's bar stand at
         `z-50`, over the view's panels) paints over the notice. The view stays mounted under it, as it was. */}
     <div className="isolate min-h-0 flex-1" inert={engineGone || undefined} aria-hidden={engineGone || undefined}>
-    <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} name={name} onShow={next => { void show(next); }} onShown={shown}
+    <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} name={name} onShow={next => { void show(next); }} homeHref={documentHref('')} onShown={shown}
       library={library} onThumbnail={client.keepThumbnail} appSettings={appSettings}
       colorScheme={colorScheme} language={language}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}

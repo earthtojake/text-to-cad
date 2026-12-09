@@ -39,45 +39,6 @@ async function waitPayload(value) { await page.waitForFunction((expected) => doc
 // this harness's App); here, what needs a layout. Two frames on: what a change asked for has been drawn.
 const settle = () => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
 
-test("the file's name opens the explorer under it, over the view, its long folder scrolling inside it; a pick is shown through the host and puts it away", async () => {
-  await reset();
-  await waitPayload("root-a notes");
-  await page.evaluate(() => { for (let index = 0; index < 80; index += 1) window.harness.a.files.set(`/work/many-${String(index).padStart(2, "0")}.txt`, "many"); });
-  const view = () => payload().evaluate((element) => element.closest(".overflow-hidden")?.getBoundingClientRect().toJSON());
-  const before = await view();
-  await pane().locator("[data-file-name]").click();
-  const explorer = page.locator("[data-file-explorer]");
-  await explorer.locator('[data-path="/work/many-00.txt"]').waitFor();
-  // Measured where it comes to rest, once its opening animation has run.
-  await explorer.evaluate((node) => Promise.all(node.getAnimations({ subtree: true }).map((animation) => animation.finished)));
-  assert.deepEqual(await view(), before, "the view keeps its box");
-  const [name, box] = await Promise.all([pane().locator("[data-file-name]").boundingBox(), explorer.boundingBox()]);
-  assert.ok(box.y >= name.y + name.height && box.y + box.height <= page.viewportSize().height, `under the name, inside the page: ${JSON.stringify([name, box])}`);
-  assert.ok(await explorer.locator('[data-slot="scroll-area-viewport"]').evaluate((element) => element.scrollHeight > element.clientHeight), "its rows scroll inside it");
-  await explorer.locator('[data-path="/work/next.txt"]').click();
-  await waitPayload("root-a next");
-  assert.deepEqual(await page.evaluate(() => window.harness.opened), ["/work/next.txt"]);
-  // The pick puts the explorer away (once its closing animation has run).
-  await explorer.waitFor({ state: "detached" });
-});
-
-test("the explorer opens with its filter taking the keyboard, under a breadcrumb of whole folder names: those that do not fit beside the folder it is in are the ellipsis's", async () => {
-  await reset();
-  const deep = "/work/assemblies/STEP/planetary_gear_assembly/planetary_gear_assembly.txt";
-  await page.evaluate((path) => { window.harness.a.files.set(path, "root-a planetary"); window.harness.open(path); }, deep);
-  await waitPayload("root-a planetary");
-  await pane().locator("[data-file-name]").click();
-  const crumbs = page.locator('[data-file-explorer] nav[aria-label="Folders"] button');
-  await page.locator('[data-file-explorer] [data-path$="planetary_gear_assembly.txt"]').waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Filter files");
-  // Every crumb is its folder's whole name; "assemblies" did not fit beside the rest, so it went into the ellipsis.
-  assert.deepEqual(await crumbs.evaluateAll((buttons) => buttons.map((button) => [button.getAttribute("aria-label") || button.textContent, button.scrollWidth <= button.clientWidth])),
-    [["Folders above", true], ["STEP", true], ["planetary_gear_assembly", true]]);
-  await crumbs.first().click();
-  assert.deepEqual(await page.getByRole("menuitem").allTextContents(), ["/", "work", "assemblies"]);
-  await page.keyboard.press("Escape");
-});
-
 test("the renderer is not re-rendered by the frame's own chrome: a navbar action it published or a resize within a layout", async () => {
   await reset();
   await settle();
@@ -157,7 +118,7 @@ test("the update button is the navbar's top-right corner, over a file and over t
           const end = (await box(navbar.locator("[data-navbar-home-right]"))).right;
           const column = width - (Math.max(0, (width - 1128) / 2) + 24);
           if (width > 600) assert.ok(Math.abs(end - column) <= 1, `the search and Open end on the column: ${where_} ${end} ${column}`);
-          else assert.ok(end <= at.left - 8, `short of the button: ${where_}`);
+          else assert.equal(at.left - end, 4, `the phone’s Home controls end one gap before Update: ${where_}`);
         }
         // Its hint under a resting pointer. A hover the hint did not take is tried again, as a person moves the pointer
         // again: three hovers, each awaited, and the place and state said where none was taken.
@@ -187,6 +148,44 @@ test("the update button is the navbar's top-right corner, over a file and over t
   }
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(() => { document.querySelector("#root > div").style.width = "1000px"; window.harness.update("none"); window.harness.open("/work/notes.txt"); });
+});
+
+test("the navbar's right end is one row of equal controls, 4px apart: desktop community links, Settings and the update button over a file and the home; the phone leaves out both links", async () => {
+  await reset();
+  await waitPayload("root-a notes");
+  const navbar = pane().locator("[data-viewer-navbar]");
+  await page.evaluate(() => { window.harness.community(true); window.harness.update("behind"); });
+  await navbar.locator('[data-update=""]').waitFor();
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate((next) => { document.querySelector("#root > div").style.width = `${next}px`; }, width);
+    for (const where of ["file", "home"]) {
+      await page.evaluate((path) => window.harness.open(path), where === "home" ? null : "/work/notes.txt");
+      if (where === "home") await navbar.locator("[data-navbar-home-right]").getByRole("button", { name: "Open", exact: true }).waitFor();
+      else await waitPayload("root-a notes");
+      await navbar.locator("[data-navbar-settings]").waitFor();
+      await settle();
+      const controls = await navbar.evaluate((row) => [...row.lastElementChild.querySelectorAll('[data-community], [data-navbar-settings], [data-navbar-view-controls] button, [data-update]')]
+        .map((node) => { const box = node.getBoundingClientRect(); return { name: node.getAttribute("data-community") ?? node.getAttribute("aria-label"), left: box.left, right: box.right, top: box.top, height: box.height }; }));
+      const size = await navbar.evaluate((row) => parseFloat(getComputedStyle(row).getPropertyValue("--cad-control")));
+      const at = `${where} at ${width}: ${JSON.stringify(controls)}`;
+      const names = controls.map(control => control.name);
+      const community = names.filter(name => name === "donate" || name === "discord");
+      assert.deepEqual(community, width === 390 ? [] : ["donate", "discord"], at);
+      assert.equal(names.indexOf("Settings"), community.length, at);
+      // Donate, Discord and Settings (and the view's, where there are some) the control tall, on one line; the update its own 24px.
+      for (const control of controls.filter((control) => !String(control.name).startsWith("Update"))) assert.equal(control.height, size, `${control.name}: ${at}`);
+      assert.equal(new Set(controls.filter((control) => control.height === size).map((control) => control.top)).size, 1, `one line: ${at}`);
+      // Discord the icon buttons' square.
+      const discord = controls.find(control => control.name === "discord");
+      if (discord) assert.equal(discord.right - discord.left, size, `Discord's square: ${at}`);
+      // Every pair of neighboring controls has the same 4px gap.
+      const gaps = controls.slice(1).map((control, index) => Math.round((control.left - controls[index].right) * 10) / 10);
+      assert.deepEqual([...new Set(gaps)], [4], `one gap: ${at}`);
+    }
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate(() => { document.querySelector("#root > div").style.width = "1000px"; window.harness.community(false); window.harness.update("none"); window.harness.open("/work/notes.txt"); });
 });
 
 test("a viewer drawn out of sight for a picture never changes the page: its layout pinned, no data-viewer-layout, the page's type its own", async () => {

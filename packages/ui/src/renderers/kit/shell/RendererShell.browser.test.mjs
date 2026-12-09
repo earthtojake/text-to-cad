@@ -84,7 +84,7 @@ const mesh = 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvert
 // A phone's scale (`globals.css`, `docs/design-system.md`, "Two scales"): the primitives read the tokens, so at the phone
 // breakpoint every control is 36px and every text 2px over the desktop's, from the navbar to the strip (15/20), a menu
 // and the panel's tabs (14/20);
-// the navbar's left end edge to edge on the row's inset; a finger's tap leaves no fill or ring behind.
+// the navbar's left controls 4px apart inside the row's inset; a finger's tap leaves no fill or ring behind.
 test('a phone\'s scale: the primitives read the tokens (36px controls, each text 2px up), and a tap leaves no fill or ring', async (t) => {
   const origin = await serve(t);
   const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
@@ -95,7 +95,7 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  const SELECTORS = ['[data-navbar-panel="left"]', '[data-navbar-menu]', '[data-file-name]', '[data-testid="file-actions"]'];
+  const SELECTORS = ['[data-navbar-logo]', '[data-navbar-panel="left"]', '[data-file-name]', '[data-testid="file-actions"]'];
   const row = () => pane.locator('[data-viewer-navbar]').evaluate((bar, selectors) => {
     const top = bar.getBoundingClientRect();
     const boxes = selectors.map(selector => bar.querySelector(selector).getBoundingClientRect());
@@ -103,7 +103,8 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
       gaps: boxes.slice(1).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1) };
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
-  assert.deepEqual(await row(), { left: 10, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [0, 0, 0], centred: true }, 'the left end, regular');
+  // The logo first on the row's 8px, the toggle right after it, the name and its ⋯, all 4px apart.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [4, 4, 4], centred: true }, 'the left end, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);
@@ -124,11 +125,14 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
     const style = getComputedStyle(element);
     return { fill: style.backgroundColor, ring: element.matches(':focus-visible') };
   });
-  for (const selector of ['[data-navbar-menu]', '[data-file-name]']) {
+  for (const selector of ['[data-navbar-logo]', '[data-testid="file-actions"]']) {
     await pane.locator(`[data-viewer-navbar] ${selector}`).tap();
-    await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'open', selector);
-    await page.touchscreen.tap(200, 500);
-    await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'closed', selector);
+    // The ⋯ opens its menu, which a tap elsewhere shuts; the logo, Home, opens none.
+    if (selector !== '[data-navbar-logo]') {
+      await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'open', selector);
+      await page.touchscreen.tap(200, 500);
+      await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAttribute('data-state') === 'closed', selector);
+    }
     // Its colour transition (`transition-colors`) run out: what is left is what stays.
     await page.waitForFunction(selector => document.querySelector(`[data-testid="one"] [data-viewer-navbar] ${selector}`).getAnimations()
       .every(animation => animation.playState === 'finished'), selector);
@@ -284,7 +288,7 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
   await page.locator('[data-settings-card-slide="in"] [data-preview-settings-panel]').waitFor();
   await sweep('Preview\'s Settings', '[data-settings-card-slide="in"]');
-  assert.ok(tried.length >= 8, `the triggers tried: ${JSON.stringify(tried)}`);
+  assert.ok(tried.length >= 7, `the triggers tried: ${JSON.stringify(tried)}`);
 });
 
 // A finger on a phone (`viewport/touchGestures.js`, the navbar's menus, Preview's idle chrome): each navbar menu a tap
@@ -305,7 +309,7 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   await page.addStyleTag({ content: '#root > div { width: 390px !important; height: 700px !important; }' });
   const pane = page.getByTestId('one');
   await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').waitFor();
-  for (const [selector, name] of [['[data-navbar-menu]', 'app menu'], ['[data-testid="file-actions"]', '⋯']]) {
+  for (const [selector, name] of [['[data-testid="file-actions"]', '⋯']]) {
     const trigger = pane.locator(`[data-viewer-navbar] ${selector}`);
     await trigger.tap();
     await page.locator('[role=menu]').first().waitFor();
@@ -427,9 +431,11 @@ const drawingRoute = (url, root, response) => {
     documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
   return true;
 };
-for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
-  ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
-  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card`, async (t) => {
+// The harness's host keeps the Background, so Settings holds it and Display's card leaves it out: a 3D view's card is
+// its Projection, Style and Show grid, and a flat view, with no row of its own, has no Display.
+for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'grid']],
+  ['a flat view', 'layered.dxf', drawingRoute, []]]) {
+  test(`${what}: the strip stays at the view's centre as the panel opens and shuts, the picture keeps the whole view under the panel, and a phone's panel is a sheet, its Display the desktop's card where it has one`, async (t) => {
     const origin = await serve(t, route);
     const { page, errors } = await newPage(t);
     await page.addInitScript(() => { window.Worker = undefined; });
@@ -525,6 +531,11 @@ for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefi
     await sheet.waitFor();
     await pane.locator('[data-navbar-panel="left"]').click();
     await sheet.waitFor({ state: 'detached' });
+    if (!groups.length) {
+      assert.equal(await pane.locator('[data-display-settings]').count(), 0, 'no Display where the card would be empty');
+      assert.deepEqual(errors, []);
+      return;
+    }
     // Display opens its card, the desktop's (no bottom sheet), its rows the file's. Pressed over the open sheet, it shuts
     // the sheet and opens its card, the one press.
     await pane.locator('[data-navbar-panel="left"]').click();
@@ -775,7 +786,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await viewButton(first).click();
   await display.waitFor();
   assert.deepEqual(await display.locator('[data-settings-row]').evaluateAll(rows => rows.map(row => row.getAttribute('data-settings-row'))),
-    ['projection', 'display', 'background', 'grid'], 'the card\'s rows: Projection, Style, Background, Grid');
+    ['projection', 'display', 'grid'], 'the card\'s rows: Projection, Style, Grid (the host keeps the Background)');
   await display.locator('[data-settings-select="display"]').click();
   await page.getByRole('menu').locator('[data-display-mode-option]').first().waitFor();
   assert.deepEqual(await page.getByRole('menu').locator('[data-display-mode-option]').allInnerTexts(), ['Solid'], 'an STL of one mesh: Solid alone');
@@ -1947,7 +1958,7 @@ test('Display\'s card is the peek card\'s mirror at the view\'s right edge, over
   assert.deepEqual([at.card[1], at.right], [at.peek[1], at.peek[0]], `the peek card's top and gap, mirrored: ${JSON.stringify(at)}`);
   assert.equal(at.card[2], 288, `the card's desktop width, wider than the peek card's ${at.peek[2]}: ${JSON.stringify(at)}`);
   assert.deepEqual([at.inset, at.peekInset], [12, 12], 'the content 12px in, as the peek card\'s is');
-  assert.ok(at.widths.length === 3 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
+  assert.ok(at.widths.length === 2 && at.widths.every(width => Math.abs(width - at.widths[0]) < 0.5) && at.widths[0] >= (at.card[2] - 24) / 2 - 0.5,
     `the dropdowns one width, half the content at least: ${at.widths}`);
   assert.deepEqual(at.cut, [], 'no label or value cut short');
   assert.equal(at.cube, 100, 'the axis balls\' 100px box');

@@ -97,7 +97,7 @@ class _Tmp(unittest.TestCase):
                                               "body": base64.b64encode(json.dumps(body).encode() if body is not None else b"").decode("ascii")})
 
     def consent(self, server: Server, share: bool | None = None) -> dict:
-        """The app menu's Share anonymous usage data toggle: read, or the person's answer."""
+        """Settings' Telemetry switch: read, or the person's answer."""
         if share is None:
             return self.http(server, "GET", "/api/v1/settings")[1]["telemetry"]
         return self.http(server, "PUT", "/api/v1/settings", {"telemetry": {"share": share}})[1]["telemetry"]
@@ -257,7 +257,7 @@ class OneAnswerTest(_Tmp):
         server, sent = self.serve()
         self.consent(server, True)
         self.assertTrue(status(path=self.path)["sharing"])
-        self.consent(server, False)  # the app menu's toggle changes it whenever
+        self.consent(server, False)  # Settings' switch changes it whenever
         self.assertFalse(status(path=self.path)["sharing"])
 
     def test_the_environment_turns_it_on_too(self) -> None:

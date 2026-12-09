@@ -57,7 +57,7 @@ test('the viewer shows one file by its absolute path, the home with none, and wh
   await act(async () => client.publish([{ file: 'C:/models/a.step' }]));
   expect(shown).toEqual([null, 'C:/models/a.step']);
 
-  // A file the viewer asks for (a pick in the explorer, a renderer's link) is the host's to show;
+  // A file the viewer asks for (a renderer's link) is the host's to show;
   // the file on screen is shown already.
   act(() => props().host.navigation.openFile!('C:\\models\\b.step'));
   act(() => props().host.navigation.openFile!('C:/models/a.step'));
@@ -66,8 +66,13 @@ test('the viewer shows one file by its absolute path, the home with none, and wh
   // its file and nothing else: no home to lead to, and no other file to open.
   act(() => props().host.navigation.home!());
   expect(shows.at(-1)).toBe('');
+  // The home's address, where the host gives it one, makes the logo a link; none, a button.
+  expect(props().host.navigation.homeHref).toBeUndefined();
+  rerender(<CadViewer client={client as never} host={host} tabStore={tabStore} live={createLiveRegistry()} file="C:/models/a.step" library={library}
+    onShow={next => shows.push(next)} homeHref="/?token=t" />);
+  expect(props().host.navigation.homeHref).toBe('/?token=t');
   rerender(view('C:/models/a.step', false));
-  expect([props().host.navigation.home, props().host.navigation.openFile]).toEqual([undefined, undefined]);
+  expect([props().host.navigation.home, props().host.navigation.openFile, props().host.navigation.homeHref]).toEqual([undefined, undefined, undefined]);
 
   // No file is the home: the library, laid out as the tab keeps it.
   rerender(view(''));
@@ -201,12 +206,12 @@ test('a model document on screen is pictured by its id once it settles, once per
   await vi.waitFor(() => expect(kept).toEqual([['build 1', id], ['build 2', id]]));
 });
 
-test("the person's settings and the host's links go to the app menu over every file and the home; the home has no links of its own", async () => {
+test("the person's settings and the host's links go to the navbar (Settings) over every file and the home; the home has no links of its own", async () => {
   const client = cadClient();
   const appSettings = [{ id: 'analytics', label: 'Share anonymous usage data', checked: false, onCheckedChange: () => {} }];
   render(<CadViewer client={client as never} host={ports(client, { links: viewerLinks({ version: '0.7.4' }) })} tabStore={createTabStore(memoryTabRecord())}
     live={createLiveRegistry()} file="/models/parts/a.step" library={library} appSettings={appSettings} onShow={() => {}} />);
-  // FileViewer's navbar logo opens them (its own suite).
+  // FileViewer's navbar holds them: its cog opens Settings, whose About holds the links (its own suite).
   expect(props().appSettings).toBe(appSettings);
   expect(props().host.links).toEqual(expect.objectContaining({ version: '0.7.4' }));
   const home = render(props().presentation!.home as ReactElement);
@@ -267,17 +272,4 @@ test("What's new is said over the home, and over a file once its view is up: nev
   act(() => { release = live.binding.bind({ readState: () => ({}), capture: async () => new Blob(), thumbnail: async () => new Blob() }); });
   expect(screen.getByRole('dialog')).toBeTruthy();
   act(() => release());
-});
-
-test("a model's Files starts where the explorer was last this tab, else the person's home folder, never the script's", async () => {
-  const client = Object.assign(cadClient(), { serverInfo: vi.fn(async () => ({ home: '/Users/me' })) });
-  const tabStore = createTabStore(memoryTabRecord());
-  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-  render(<CadViewer client={client as never} host={ports(client)} tabStore={tabStore} live={createLiveRegistry()} file={id} library={library} onShow={() => {}} />);
-  // First, home: nothing was browsed in this tab yet.
-  await vi.waitFor(() => expect(props().explorerFolder).toBe('/Users/me'));
-  // The folder the explorer is in is the tab's, and where Files starts from then on.
-  act(() => props().onExplorerFolderChange!('/Users/me/parts'));
-  expect(tabStore.settings.getSnapshot().explorer.folder).toBe('/Users/me/parts');
-  expect(props().explorerFolder).toBe('/Users/me/parts');
 });

@@ -222,7 +222,7 @@ class ServerInfo(HttpLayerTestCase):
         # Where a developer's relative links resolve, spelled with "/". A viewer has no root.
         self.assertEqual(info["start"], self.fixture.root.replace(os.sep, "/"))
         # No tolerance: the page reads each part's one display mesh by its key.
-        # Where the explorer starts with nowhere else to: the person's home folder, spelled with "/".
+        # The person's home folder, spelled with "/".
         self.assertEqual(info["home"], os.path.expanduser("~").replace(os.sep, "/"))
         self.assertIsInstance(info["pick"], bool)
         # The release the engine runs: a page that reconnects to another reloads into it.
@@ -416,7 +416,7 @@ class Documents(HttpLayerTestCase):
 
 
 class ExplorerRoutes(HttpLayerTestCase):
-    """The explorer's two reads (``folders.py``) over HTTP: a folder by its absolute path."""
+    """The two folder reads (``folders.py``) over HTTP: a folder by its absolute path."""
 
     def read(self, route, path, **query):
         target = f"/api/v1/local/{route}?path={quote(str(path), safe='')}" + "".join(f"&{k}={quote(v)}" for k, v in query.items())

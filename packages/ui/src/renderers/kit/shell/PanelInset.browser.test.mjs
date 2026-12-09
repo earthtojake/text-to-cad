@@ -253,12 +253,12 @@ for (const file of Object.keys(FILES)) {
       assert.equal(clientWidth, 215, `${file}, ${tab}: the 216px panel, inside its 1px rule`);
       assert.deepEqual(offInset({ clientWidth, items }), [], `${file}, ${tab}: every piece on the inset`);
     }
-    // The navbar's panel toggle's icon, over the panel, on the same line.
-    const toggle = await page.evaluate(() => {
-      const icon = document.querySelector('[data-testid="one"] [data-navbar-panel="left"] svg').getBoundingClientRect();
-      return icon.left - document.querySelector('[data-testid="one"] [data-flat-panel]').getBoundingClientRect().left;
+    // The navbar's first glyph, the logo's drawn mark (2px inside its 16px image), over the panel, on the same line.
+    const mark = await page.evaluate(() => {
+      const image = document.querySelector('[data-testid="one"] [data-viewer-navbar] [data-navbar-logo] img').getBoundingClientRect();
+      return image.left + 2 - document.querySelector('[data-testid="one"] [data-flat-panel]').getBoundingClientRect().left;
     });
-    assert.ok(Math.abs(toggle - INSET) <= 0.5, `${file}: the navbar's toggle's icon at ${toggle}px`);
+    assert.ok(Math.abs(mark - INSET) <= 0.5, `${file}: the navbar's logo's mark at ${mark}px`);
     // Opening the search (its icon, or /) and closing it move nothing under the head: the body's top, the open tab's
     // first row and the scroll stay at their pixel, in a single title's row (the drawing) and the tabs' (the model, its
     // last tab open: not one the search covers).
