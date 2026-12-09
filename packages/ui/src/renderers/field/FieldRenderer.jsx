@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Grid2X2, Grid3X3, MousePointer2, Square } from "lucide-react";
+import { MousePointer2, SlidersHorizontal } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { FIELD_DETAIL_DEFAULT, FIELD_DETAILS } from "@cad/core/lib/render/fieldScene.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -35,7 +35,6 @@ const NO_REFERENCES = Object.freeze([]);
 const FEATURES = viewFeaturesForKind("gsl");
 // What a kept Detail is written against: its words (`FIELD_DETAILS`).
 const DETAIL_SIGNATURE = "full,balanced,fast";
-const DETAIL_ICONS = { full: Grid3X3, balanced: Grid2X2, fast: Square };
 
 // Its runtime's alerts once the device has failed: the card says why, and nothing the viewport says over it.
 const IGNORE_RUNTIME_ALERT = () => {};
@@ -132,8 +131,8 @@ function FieldSurface({ view, data, failure = null, onDeviceFailure }) {
     shell.requestRender();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scene, previewScene, detail]);
-  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), value: detail, data: "data-display-detail",
-    options: Object.keys(FIELD_DETAILS).map(value => ({ value, label: t(`gsl.detail.${value}`), Icon: DETAIL_ICONS[value] })),
+  const displayGroups = useMemo(() => [{ id: "detail", label: t("gsl.detail"), Icon: SlidersHorizontal, value: detail, data: "data-display-detail",
+    options: Object.keys(FIELD_DETAILS).map(value => ({ value, label: t(`gsl.detail.${value}`) })),
     onChange: next => { setDetail(next); shellRef.current?.scheduleStateSave(); } }], [detail, t]);
 
   // The sliders the model declares (`@range`), its Params tab: a draft is drawn at once through the field's uniforms,

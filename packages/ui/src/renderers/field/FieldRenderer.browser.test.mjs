@@ -574,6 +574,8 @@ test('Detail in the column and Preview controls the march: Full, Balanced (the d
   const detail = pane.locator('[data-view-column-item="detail"]');
   await pane.locator('[data-view-detail="balanced"]').waitFor();
   const balanced = await drawn(page);
+  const sliders = detail.locator('svg.lucide-sliders-horizontal');
+  assert.equal(await sliders.count(), 1);
   await detail.click();
   const menu = page.getByRole('menu', { name: 'Detail' });
   assert.equal(await menu.getAttribute('data-side'), 'left');
@@ -581,6 +583,7 @@ test('Detail in the column and Preview controls the march: Full, Balanced (the d
   assert.deepEqual(await options.evaluateAll(items => items.map(item => item.getAttribute('data-display-detail'))), ['full', 'balanced', 'fast']);
   await options.nth(2).click();
   await pane.locator('[data-view-detail="fast"]').waitFor();
+  assert.equal(await sliders.count(), 1, 'changing Detail keeps the same toolbar icon');
   // At the rungs and fewer steps, the same model: both bodies, as large.
   let last = await capture(page);
   await waitFor(async () => { const now = await capture(page); const still = same(now, last); last = now; return still; }, 'Fast is still');

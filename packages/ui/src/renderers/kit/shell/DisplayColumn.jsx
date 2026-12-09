@@ -89,14 +89,15 @@ function CycleButton({ group, disabled }) {
   </ToolbarButton>;
 }
 
-/** A menu group: the chosen option's glyph; pressed, its menu to the left, the chosen row's check at its right. */
+/** A menu can use a fixed icon or the selected option's icon. The menu marks the selection with a check. */
 function MenuButton({ group, disabled }) {
   const option = chosen(group);
+  const Icon = group.Icon ?? option.Icon;
   return <DropdownMenu modal={false}>
     <DropdownMenuTrigger asChild disabled={disabled}>
       <ToolbarButton label={`${group.label}: ${option.label}`} tooltip={group.label} tooltipSide="left" disabled={disabled}
         className={DISPLAY_COLUMN_BUTTON_CLASS} data-view-column-item={group.id} {...{ [`data-view-${group.id}`]: String(group.value) }}>
-        {option.Icon ? <option.Icon aria-hidden="true" /> : <span className={DISPLAY_COLUMN_WORD_CLASS}>{option.label}</span>}
+        {Icon ? <Icon aria-hidden="true" /> : <span className={DISPLAY_COLUMN_WORD_CLASS}>{option.label}</span>}
       </ToolbarButton>
     </DropdownMenuTrigger>
     <DropdownMenuContent {...MENU_PLACE} aria-label={group.label} className={cn(FLOATING_SURFACE_CLASS, "w-44 data-[state=closed]:animate-none!")}
