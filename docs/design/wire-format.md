@@ -58,8 +58,8 @@ bytes, and one event socket per page for everything that changes (`_viewer/docum
 | `GET /api/look/environment` | the Radiance image of the regular modes' look (below) |
 | `POST /api/local/reveal`, `/clipboard`, `/pick`, `/activity`; `GET /api/local/link`, `/open-in`; `POST /api/local/open`, `/update` | what a local viewer service does on this computer (**This computer's routes**, below) |
 
-The read is one shape for every type: `{"id", "kind", "name", "version", "files", "facts"?, "build"?,
-"parameters"?, "local"}`. `kind` is the file's (by its extension: a model's document is an `xbf`, whoever
+The read is one shape for every type: `{"id", "kind", "name", "version", "files", "artifacts"?, "exports"?,
+"facts"?, "build"?, "parameters"?, "local"}`. `kind` is the file's (by its extension: a model's document is an `xbf`, whoever
 made it); `name` its file's name (a document or a root its file names none of is named by that name's stem, as
 `cad inspect` names it). `files` is every file a page reads the document from, `{"name", "size", "version"}` each,
 the document's own first, each named by its path from the document's folder, `/` between folders (`..` steps where
@@ -83,7 +83,13 @@ is there while a live worker holds the build of a model's `.xbf`: each parameter
 `{"name", "value", "kind", "min", "max", "step", "unit", "writable", "reason", "source"}`, at the values that build
 ran with, which a preview builds from (`[]` for none): `writable` whether a preview may set it at another value,
 `reason` why not (`shared`, `expression`; null where it may) and `source` the file that declares it (**Parameters**). Neither is there because of how the document was named: a copy of a model's `.xbf`, or the
-file once its worker is gone, has neither. Its exports are the export route's (above, **Exports**): the read names none. `local`
+file once its worker is gone, has neither. What a page may ask of the document beside its files is its type's to
+say (`cad._documents`), and the read carries it, so a page asks by what the read says and never by a kind's name:
+`artifacts`, `{"kinds", "version"}`, the kinds of piece made of it for a page (**What a page draws**) and the version
+they are of, which a read of them names -- its own file's, or the document's where they are made of every file it is
+(a GSL model's field) --, there where its type makes any; and `exports`, `{"formats", "own"?}`, the formats the
+export route writes it as (above, **Exports**) and the one of them that is its own file as it is, there where it is
+written as any. `local`
 is what this computer knows of it: its `path` (`/`-separated) and the `project` it is in (`{"id", "name", "root",
 "folder"}` or null).
 

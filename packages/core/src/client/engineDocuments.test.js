@@ -7,8 +7,13 @@ import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, READ_TIMEOUT_M
 import { createFileCache } from './fileCache.js';
 
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
+// What a read says a page may ask of a kernel document (`artifacts`: its pieces, of its own file's version) and what
+// it is written as (`exports`): its type's to say, the engine's read's to carry.
+const KERNEL = ['step', 'stl', 'threemf', 'glb', 'xbf'];
+const PIECES = ['structure', 'mesh', 'elements'];
 const READ = Object.freeze({ id: ID, kind: 'xbf', name: 'bracket.xbf', version: 'doc-1',
-  files: [{ name: 'bracket.xbf', size: 3, version: 'f-1' }], exports: ['step', 'stl', 'original'],
+  files: [{ name: 'bracket.xbf', size: 3, version: 'f-1' }],
+  artifacts: { kinds: PIECES, version: 'f-1' }, exports: { formats: KERNEL, own: 'xbf' },
   local: { path: '/m/bracket.xbf', project: null } });
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
@@ -43,7 +48,7 @@ test('a document is opened by one read, by its id or its absolute path, and is i
     assert.deepEqual([document.id, document.kind, document.name, document.version], [ID, 'xbf', 'bracket.xbf', 'doc-1']);
     assert.deepEqual(document.files, [{ name: 'bracket.xbf', size: 3, version: 'f-1' }]);
     assert.equal('build' in document, false, 'what a read says of a build is no part of the document');
-    assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original'], 'its exports the engine\'s');
+    assert.deepEqual([...document.exports.formats], [...KERNEL, 'original'], 'its exports the engine\'s');
     assert.equal(document.local.path, '/m/bracket.xbf');
     assert.equal(document.parameters, undefined, 'no live worker holds its build: no rows, no preview');
     assert.equal(document.watch, undefined, 'no events port: nothing is heard');
@@ -155,7 +160,8 @@ test("a share read by an account that is not its owner has no watch: an account'
 
 test("a model's preview is one guarded POST of the values and the page's token, answered with a document of its own id", async () => {
   const held = `${ID}~preview-0123456789abcdef`;
-  let answer = { preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }], exports: [],
+  let answer = { preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }],
+    artifacts: { kinds: PIECES, version: 'p-1' }, exports: { formats: KERNEL, own: 'xbf' },
     values: { wall: 3 }, basis: 'doc-1', seconds: 0.2, memo: null } };
   let refusal = null;
   const rows = [{ name: 'wall', value: 2, kind: 'float', min: 1, max: 5, step: 0.5, unit: 'mm', writable: true, reason: null, source: 'bracket.py' }];
@@ -199,19 +205,22 @@ test("a document's exports are the engine's, of the version of its file the page
       return new Response(new TextEncoder().encode(address.searchParams.get('format')), { headers: { 'x-cad-version': version } });
     }
     if (address.search === '?path=mesh') {
-      return Response.json({ ...READ, id: 'mesh', kind: 'glb', name: 'bracket.glb', files: [{ name: 'bracket.glb', size: 3, version: 'g-1' }] });
+      return Response.json({ ...READ, id: 'mesh', kind: 'glb', name: 'bracket.glb', files: [{ name: 'bracket.glb', size: 3, version: 'g-1' }],
+        artifacts: undefined, exports: { formats: ['stl', 'threemf'] } });
     }
     if (address.search === '?path=step') {
-      return Response.json({ ...READ, id: 'step', kind: 'step', name: 'Bracket.step', files: [{ name: 'Bracket.step', size: 2, version: 's-1' }] });
+      return Response.json({ ...READ, id: 'step', kind: 'step', name: 'Bracket.step', files: [{ name: 'Bracket.step', size: 2, version: 's-1' }],
+        exports: { formats: KERNEL, own: 'step' } });
     }
     if (address.search === '?path=plan') {
-      return Response.json({ ...READ, id: 'plan', kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 2, version: 'd-1' }] });
+      return Response.json({ ...READ, id: 'plan', kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 2, version: 'd-1' }],
+        artifacts: { kinds: ['drawing'], version: 'd-1' }, exports: undefined });
     }
     return Response.json(READ);
   });
   const documents = createEngineDocuments({ origin: 'http://one.test', fetch });
   const document = await documents.open(ID);
-  assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
+  assert.deepEqual([...document.exports.formats], [...KERNEL, 'original']);
   const job = await document.exports.create({ requestId: 'r1', source: { doc: ID, revision: 'doc-1' }, format: 'step' });
   assert.deepEqual([job.filename, job.bytes], ['export.step', 'step'.length]);
   // An .xbf's own file is its xbf, written by the engine as any other.
@@ -227,7 +236,7 @@ test("a document's exports are the engine's, of the version of its file the page
   assert.ok(!asked.some(([, path]) => path.includes('/file')), 'its file is not read for it');
   document.exports.dispose();
   const step = await documents.open('step');
-  assert.deepEqual([...step.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf']);
+  assert.deepEqual([[...step.exports.formats], step.exports.own], [[...KERNEL, 'original'], 'step'], "a STEP's own file is its step");
   // A mesh file's: the other two mesh kinds alone.
   const mesh = await documents.open('mesh');
   assert.deepEqual([...mesh.exports.formats], ['stl', 'threemf']);
@@ -235,7 +244,7 @@ test("a document's exports are the engine's, of the version of its file the page
   assert.deepEqual([converted.filename, converted.bytes], ['export.3mf', 'threemf'.length]);
   await assert.rejects(mesh.exports.create({ requestId: 'r4', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' }),
     error => error.status === 400 && /not written as glb/.test(error.message), 'a mesh file is not written as its own kind');
-  // None for another kind.
+  // None where its read says none.
   assert.equal((await documents.open('plan')).exports, undefined);
 });
 
@@ -243,7 +252,8 @@ test("an export the engine refuses is its answer, in the engine's words; one of 
   let answer = () => Response.json({ error: 'empty.stl holds no triangles', hint: 'fix the file' }, { status: 422 });
   const { fetch } = engine((address) => {
     if (address.pathname.endsWith('/export')) return answer(address);
-    return Response.json({ ...READ, id: 'mesh', kind: 'stl', name: 'empty.stl', files: [{ name: 'empty.stl', size: 3, version: 'g-1' }] });
+    return Response.json({ ...READ, id: 'mesh', kind: 'stl', name: 'empty.stl', files: [{ name: 'empty.stl', size: 3, version: 'g-1' }],
+      artifacts: undefined, exports: { formats: ['threemf', 'glb'] } });
   });
   const mesh = await createEngineDocuments({ origin: 'http://one.test', fetch }).open('mesh');
   const refused = await mesh.exports.create({ requestId: 'r', source: { doc: 'mesh', revision: 'g-1' }, format: 'glb' })
@@ -313,12 +323,19 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   const held = `${ID}~preview-0123456789abcdef`;
   const reads = {
     [`/api/documents/${ID}`]: { ...READ, parameters: [{ name: 'wall', value: 2, writable: true, reason: null, source: 'bracket.py' }] },
-    '/api/documents?path=%2Fm%2Fgear.step': { ...READ, id: ID.replace('6f', '7a'), kind: 'step', name: 'gear.step', files: [{ name: 'gear.step', size: 3, version: 's-1' }] },
-    '/api/documents?path=%2Fm%2Fboard.kicad_pcb': { ...READ, id: ID.replace('6f', '7b'), kind: 'kicad_pcb', name: 'board.kicad_pcb', files: [{ name: 'board.kicad_pcb', size: 3, version: 'b-1' }] },
-    '/api/documents?path=%2Fm%2Fplan.dxf': { ...READ, id: ID.replace('6f', '7c'), kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 3, version: 'd-1' }] },
+    '/api/documents?path=%2Fm%2Fgear.step': { ...READ, id: ID.replace('6f', '7a'), kind: 'step', name: 'gear.step', files: [{ name: 'gear.step', size: 3, version: 's-1' }],
+      artifacts: { kinds: PIECES, version: 's-1' } },
+    '/api/documents?path=%2Fm%2Fboard.kicad_pcb': { ...READ, id: ID.replace('6f', '7b'), kind: 'kicad_pcb', name: 'board.kicad_pcb', files: [{ name: 'board.kicad_pcb', size: 3, version: 'b-1' }],
+      artifacts: undefined, exports: undefined },
+    '/api/documents?path=%2Fm%2Fplan.dxf': { ...READ, id: ID.replace('6f', '7c'), kind: 'dxf', name: 'plan.dxf', files: [{ name: 'plan.dxf', size: 3, version: 'd-1' }],
+      artifacts: { kinds: ['drawing'], version: 'd-1' }, exports: undefined },
+    // A kind this page has never heard of, whose read says pieces are made of it: asked for as any other's.
+    '/api/documents?path=%2Fm%2Fnew.thing': { ...READ, id: ID.replace('6f', '7d'), kind: 'thing', name: 'new.thing', files: [{ name: 'new.thing', size: 3, version: 't-1' }],
+      artifacts: { kinds: ['shape'], version: 'whole-9' }, exports: undefined },
   };
   const { fetch } = engine((address, options) => (options.method === 'POST'
-    ? Response.json({ preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }] } })
+    ? Response.json({ preview: { id: held, kind: 'xbf', name: 'bracket.xbf', version: 'p-1', files: [{ name: 'bracket.xbf', size: 3, version: 'p-1' }],
+      artifacts: { kinds: PIECES, version: 'p-1' } } })
     : Response.json(reads[address.pathname + address.search])));
   const documents = createEngineDocuments({ origin: 'http://one.test', fetch, derived });
   const model = await documents.open(ID);
@@ -326,6 +343,7 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   assert.equal((await documents.open('/m/gear.step')).derived, derived, 'a STEP too');
   assert.equal((await documents.open('/m/plan.dxf')).derived, derived, 'and a DXF, whose drawing it is');
   assert.equal('derived' in await documents.open('/m/board.kicad_pcb'), false, 'a board has nothing made of it');
+  assert.equal((await documents.open('/m/new.thing')).derived, derived, 'the read says so, not the kind');
   const { document: preview } = await model.parameters.preview({ wall: 3 });
   assert.equal(preview.id, held);
   assert.equal(preview.derived, derived, "a preview's pieces are the engine's to make, as a document's are");
@@ -334,13 +352,16 @@ test("a kernel document carries the host's store of what pages draw of it, of it
   // A store that makes what it lacks is asked of the document's version: the one its file is at.
   const asked = [];
   const making = { name: 'disk', makes: true, read: async () => [], of: (id, version) => (asked.push([id, version]), { name: 'disk', makes: true, read: async () => [] }) };
-  const made = await createEngineDocuments({ origin: 'http://one.test', fetch, derived: making }).open(ID);
+  const makes = createEngineDocuments({ origin: 'http://one.test', fetch, derived: making });
+  const made = await makes.open(ID);
   assert.equal(made.derived.makes, true);
-  assert.deepEqual(asked, [[ID, READ.files[0].version]]);
+  await makes.open('/m/new.thing');
+  assert.deepEqual(asked, [[ID, READ.files[0].version], [ID.replace('6f', '7d'), 'whole-9']], 'of the version the read says its pieces are of');
 });
 
 test("a GSL model's pieces are of the version of the document whole, where its backend makes them", async () => {
-  const GSL = { ...READ, kind: 'gsl', name: 'ball.gsl', version: 'whole-1', files: [{ name: 'ball.gsl', size: 40, version: 'f-1' }], exports: [] };
+  const GSL = { ...READ, kind: 'gsl', name: 'ball.gsl', version: 'whole-1', files: [{ name: 'ball.gsl', size: 40, version: 'f-1' }],
+    artifacts: { kinds: ['field', 'texture'], version: 'whole-1' }, exports: undefined };
   const { fetch } = engine(() => Response.json(GSL));
   const asked = [];
   const made = { name: 'disk', makes: true, read: async () => [] };
@@ -349,7 +370,6 @@ test("a GSL model's pieces are of the version of the document whole, where its b
   assert.equal(document.derived, made);
   assert.deepEqual(asked, [[ID, 'whole-1']], "every file the model reads is in its field: the document's version, not its own file's");
   assert.equal('field' in document, false);
-  // A store that makes nothing (a service's) and a host with none: no pieces, and its reader says so.
-  assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch, derived: { name: 'service', read: async () => [] } }).open(ID), false);
+  // A host with no store of pieces: none, and its reader says so.
   assert.equal('derived' in await createEngineDocuments({ origin: 'http://one.test', fetch }).open(ID), false);
 });

@@ -4,7 +4,6 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCadClient } from '@cad/core/client';
 import { pageToScreen } from '@cad/core/lib/plot2d/plot.js';
-import { exportChoices } from '../../export/formats.js';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createSchematicRenderer } from '../../../dist/renderers/schematic/index.js';
 import { createCadPreferences } from '../../../dist/renderers/workspace/index.js';
@@ -198,8 +197,6 @@ it('opens on the root sheet, read with the index, drawn in the theme, its panel 
   expect([...pane.querySelectorAll<HTMLElement>('[data-flat-panel-section="nets"] [data-schematic-row]')].map(row => row.dataset.schematicRow))
     .toEqual(['net:/MID', 'net:+5V', 'net:GND', 'net:VOUT', 'group:unconnected']);
   expect(pane.querySelector('[data-schematic-row="part:R1"]')).toBeNull();
-  // The page writes no export of it.
-  expect(exportChoices({ file: '/models/divider.kicad_sch' })).toEqual([]);
   expect((await controllerOf(view)).readState().schematicDisplay).toEqual({ sheet: '/', border: true });
   view.dispose();
 });

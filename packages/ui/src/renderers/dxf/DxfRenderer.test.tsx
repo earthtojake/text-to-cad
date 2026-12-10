@@ -71,7 +71,8 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
     const url = new URL(String(input));
     // The document's read: its one file at the version it is now.
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === FILE) {
-      return json({ id: 'sample', kind: 'dxf', name: 'sample.dxf', version: revision, files: [{ name: 'sample.dxf', size: 4096, version: revision }], exports: [], local: { path: FILE, project: null } });
+      return json({ id: 'sample', kind: 'dxf', name: 'sample.dxf', version: revision, files: [{ name: 'sample.dxf', size: 4096, version: revision }],
+        artifacts: { kinds: ['drawing'], version: revision }, local: { path: FILE, project: null } });
     }
     // What the viewer makes of its version: its drawing, framed as the viewer frames a read of its pieces.
     if (url.pathname.endsWith('/api/derived') && url.searchParams.get('kind') === 'drawing' && url.searchParams.get('doc') === 'sample') {

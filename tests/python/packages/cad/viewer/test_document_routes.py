@@ -25,6 +25,7 @@ from tests.python.support.kicad_schematic import write_schematic
 
 from cad._viewer import handler as handler_module
 from tests.python.support.router import router
+from cad._documents import of as document_type
 from cad._engine.ids import stamp
 
 SECRET = b"TOP-SECRET-BYTES"
@@ -132,7 +133,14 @@ class AFileDocument(DocumentRoutesTestCase):
                 self.assertEqual({key: read[key] for key in ("kind", "name")}, {"kind": kind, "name": name})
                 self.assertEqual(read["files"], [{"name": name, "size": len(data),
                                                   "version": stamp(found)}])
-                self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "local"})
+                # And what its type says a page may ask of it: its pieces, of its file's version, and its exports.
+                type_ = document_type(kind)
+                asked = {key for key, said in (("artifacts", type_.pieces_made()), ("exports", type_.exports()))
+                         if said}
+                self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "local", *asked})
+                if "artifacts" in asked:
+                    self.assertEqual(read["artifacts"], {"kinds": list(type_.pieces_made()),
+                                                         "version": stamp(found)})
                 self.assertEqual(read["local"], {"path": path.as_posix(), "project": None})
                 self.assert_sends(read, lambda listed: self.root / listed)
 

@@ -104,7 +104,7 @@ export interface CadDocumentParameters {
 }
 /**
  * The formats a document's Export offers and what makes them (`ExportService`): its backend (an engine's,
- * `createBackendExports`, whose `bytes` answers an export's bytes alone).
+ * `createBackendExports`, whose `bytes` answers an export's bytes alone), as the document's read says them.
  */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
@@ -488,8 +488,8 @@ export interface CadActivity {
   crash?: CadPageCrash;
 }
 
-/** What the page writes: a kernel document's kinds, its `.xbf` (a STEP's, written; an `.xbf`'s own, `original`), or
- * a mesh file's other kinds. */
+/** What the page writes: a format its document's read says, the id of the type it is written as; or `original`, the
+ * document's own file as it is (`ExportService.own`). */
 export type ExportFormat = 'step' | 'glb' | 'stl' | 'threemf' | 'xbf' | 'original';
 export interface ExportSource { doc: string; revision: string }
 export interface ExportRequest { requestId: string; source: ExportSource; format: ExportFormat }
@@ -498,6 +498,8 @@ export interface ExportJob { id: string; requestId: string; filename: string; by
 export interface ExportService {
   /** The formats it writes: the viewer offers no other. */
   formats?: readonly string[];
+  /** The one of them that is the document's own file as it is, which `original` asks for; "" or absent for none. */
+  own?: string;
   /** Writes the export, or refuses it (`ExportRequestError`, in one line). */
   create(request: ExportRequest, signal?: AbortSignal): Promise<ExportJob>;
   /** Where the browser downloads a written export's file: a blob of this page. */

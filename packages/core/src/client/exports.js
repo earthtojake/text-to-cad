@@ -1,3 +1,5 @@
+import { DOCUMENT_TYPE_REGISTRY } from '../lib/documentTypes.generated.js';
+
 /** An export refused, in one line: `status` 400 for a format it is not written as, else its backend's own (422 a
  * document it cannot write, 409 a version gone, 503 none written there). */
 export class ExportRequestError extends Error {
@@ -5,17 +7,11 @@ export class ExportRequestError extends Error {
   constructor(message, status) { super(message); this.name = 'ExportRequestError'; this.status = status; }
 }
 
-/** The formats a backend writes a stored document of each kind as, by the viewer's names (`original`: an `.xbf`'s own file). */
-const BACKEND_FORMATS = Object.freeze({
-  xbf: Object.freeze(['step', 'stl', 'threemf', 'glb', 'xbf', 'original']),
-  step: Object.freeze(['step', 'stl', 'threemf', 'glb', 'xbf']),
-  stl: Object.freeze(['threemf', 'glb']),
-  '3mf': Object.freeze(['stl', 'glb']),
-  glb: Object.freeze(['stl', 'threemf']),
-});
-const SUFFIX = Object.freeze({ step: '.step', stl: '.stl', threemf: '.3mf', glb: '.glb', xbf: '.xbf', original: '.xbf' });
-const TYPE = Object.freeze({ step: 'model/step', stl: 'model/stl', threemf: 'model/3mf', glb: 'model/gltf-binary',
-  xbf: 'application/octet-stream', original: 'application/octet-stream' });
+// A format is the id of the document type it is written as (`cad.registry`): its file's suffix and its media type are
+// that type's.
+const WRITTEN = new Map(DOCUMENT_TYPE_REGISTRY.documentTypes.map(type => [type.id, type]));
+/** The format that is the document's own file as it is, by the page's name: asked as the format it is (`own`). */
+const ORIGINAL = 'original';
 
 /** How long a backend that says it is still writing an export is asked again for, in milliseconds. */
 const EXPORT_PATIENCE_MS = 10 * 60 * 1000;
@@ -29,34 +25,33 @@ function pause(ms, signal) {
   });
 }
 
-/** The formats a backend writes a stored document of `kind` as, by the viewer's names; none for another kind. */
-export function backendExportFormats(kind) {
-  return BACKEND_FORMATS[kind] || Object.freeze([]);
-}
-
 /**
  * A stored document's exports, written by its backend: each the bytes `cad export` writes of the version of the file
  * the page holds (`GET <url>?format=<format>&version=<version>`, asked with the viewer's header), read into a blob of
- * this page, named `export<suffix>`. An `.xbf`'s `original` is its `xbf`, its own file. The page writes nothing: a
+ * this page, named `export<suffix>`. It writes the formats its document's read says (`formats`), and the one of
+ * them that is the document's own file as it is (`own`: an `.xbf`'s `xbf`, a STEP's `step`) also by the page's name
+ * for that, `original`. The page writes nothing: a
  * refusal is the backend's own, in its words (`ExportRequestError`: 400 a format it does not write, 409 a version
  * the file is no longer in, 422 a document it cannot write). A backend still writing the file says so (503 with
  * `Retry-After`: a hosted service, whose answer cannot wait as long as a large file takes): it is asked again after
  * the seconds it names, for as long as it says so, up to `patience` milliseconds, then refused in its words.
  * `bytes(format)` answers the bytes alone.
- * @param {{ url: string, fetch?: typeof fetch, kind: string, version: string, patience?: number,
- *   wait?: (ms: number, signal?: AbortSignal) => Promise<void> }} options
+ * @param {{ url: string, fetch?: typeof fetch, formats: readonly string[], own?: string, version: string,
+ *   patience?: number, wait?: (ms: number, signal?: AbortSignal) => Promise<void> }} options
  *   `url`: the document's export route; `version`: its own file's version, as the page read it.
- * @returns {import('./types.js').ExportService & { formats: readonly string[], bytes(format: string, options?: { signal?: AbortSignal }): Promise<Uint8Array>, dispose(): void }}
+ * @returns {import('./types.js').ExportService & { formats: readonly string[], own: string, bytes(format: string, options?: { signal?: AbortSignal }): Promise<Uint8Array>, dispose(): void }}
  */
-export function createBackendExports({ url, fetch: fetchImpl = globalThis.fetch, kind, version,
+export function createBackendExports({ url, fetch: fetchImpl = globalThis.fetch, formats: said, own = '', version,
   patience = EXPORT_PATIENCE_MS, wait = pause }) {
-  const formats = backendExportFormats(kind);
+  const mine = own && said.includes(own) ? own : '';
+  const formats = Object.freeze([...said, ...(mine ? [ORIGINAL] : [])]);
+  const written = format => WRITTEN.get(format === ORIGINAL ? mine : format);
   const files = new Map();
   let next = 1;
 
   async function bytes(format, { signal } = {}) {
-    if (!formats.includes(format)) throw new ExportRequestError(`A ${kind} is not written as ${format}.`, 400);
-    const asked = format === 'original' ? 'xbf' : format;
+    if (!formats.includes(format)) throw new ExportRequestError(`This document is not written as ${format}.`, 400);
+    const asked = format === ORIGINAL ? mine : format;
     const until = Date.now() + patience;
     let response;
     for (;;) {
@@ -85,14 +80,15 @@ export function createBackendExports({ url, fetch: fetchImpl = globalThis.fetch,
 
   return {
     formats,
+    own: mine,
     bytes,
     async create(request, signal) {
       const format = request?.format;
       const made = await bytes(format, { signal });
       if (signal?.aborted) throw signal.reason;
       const id = `backend-${next++}`;
-      const fileUrl = URL.createObjectURL(new Blob([made], { type: TYPE[format] }));
-      const job = { id, requestId: request.requestId, filename: `export${SUFFIX[format]}`, bytes: made.byteLength };
+      const fileUrl = URL.createObjectURL(new Blob([made], { type: written(format)?.mime || 'application/octet-stream' }));
+      const job = { id, requestId: request.requestId, filename: `export${written(format)?.extensions[0] || ''}`, bytes: made.byteLength };
       files.set(id, { job, url: fileUrl });
       return job;
     },

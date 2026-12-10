@@ -172,7 +172,11 @@ class DocumentTest(unittest.TestCase):
         read = payload(answered)
         # The local read's keys, and beside them what only its owner reads: the account's name of it, whether it is
         # shared, its link.
-        self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "parameters", "location", "shared", "link"})
+        self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "artifacts", "exports", "parameters",
+                                     "location", "shared", "link"})
+        self.assertEqual(read["artifacts"], {"kinds": ["structure", "mesh", "elements"],
+                                             "version": read["files"][0]["version"]})
+        self.assertEqual(read["exports"], {"formats": ["step", "stl", "threemf", "glb", "xbf"], "own": "step"})
         self.assertEqual((read["id"], read["kind"], read["name"], read["version"]),
                          (self.model["id"], "step", "bracket.step", self.model["version"]))
         self.assertEqual(read["files"], [{"name": "bracket.step", "size": len(STEP), "version": hashlib.sha256(STEP).hexdigest()},

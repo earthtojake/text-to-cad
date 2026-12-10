@@ -12,9 +12,15 @@
 import { madePieces } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { acceptEventSocket } from './eventSocket.mjs';
 
-const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'original'], step: ['step', 'stl', 'threemf', 'glb', 'dxf', 'xbf'], dxf: [],
-  glb: ['stl', 'threemf'], stl: ['threemf', 'glb'], '3mf': ['stl', 'glb'],
-  kicad_pcb: ['gerbers', 'drill', 'pos', 'bom', 'step', 'glb', 'odb', 'ipc2581', 'pdf', 'dxf'], kicad_sch: ['pdf', 'svg', 'netlist', 'bom'] });
+// What a backend's read says a page may ask of a document of each kind, as its type says it (`cad._documents`): the
+// kinds of piece made of it (`artifacts`; `whole`, of the version of the document whole and not of its own file's) and
+// the formats it is written as, with the one that is its own file (`exports`).
+const KERNEL = Object.freeze({ artifacts: ['structure', 'mesh', 'elements'], formats: ['step', 'stl', 'threemf', 'glb', 'xbf'] });
+const ASKED = Object.freeze({
+  xbf: { ...KERNEL, own: 'xbf' }, step: { ...KERNEL, own: 'step' }, dxf: { artifacts: ['drawing'] },
+  gsl: { artifacts: ['field', 'texture'], whole: true },
+  glb: { formats: ['stl', 'threemf'] }, stl: { formats: ['threemf', 'glb'] }, '3mf': { formats: ['stl', 'glb'] },
+});
 
 /**
  * @param {{ path: string, id: string, kind?: string, version?: () => string, bytes?: () => Buffer | Promise<Buffer>, size?: () => number,
@@ -40,8 +46,13 @@ export function documentRoutes(documents, { partOf = () => undefined } = {}) {
   const filesOf = document => (document.files ? document.files()
     : [{ name: nameOf(document), version: `file-${document.version()}`, bytes: document.bytes, size: document.size?.() ?? 0 }]);
   const versionOf = document => (document.files ? filesOf(document).map(file => `${file.name}:${file.version}`).join('|') : document.version());
+  const askedOf = (document) => {
+    const { artifacts, whole, formats, own } = ASKED[kindOf(document)] || {};
+    return { ...(artifacts ? { artifacts: { kinds: artifacts, version: whole ? versionOf(document) : filesOf(document)[0].version } } : {}),
+      ...(formats ? { exports: { formats, ...(own ? { own } : {}) } } : {}) };
+  };
   const read = document => ({ id: document.id, kind: kindOf(document), name: nameOf(document), version: versionOf(document),
-    files: filesOf(document).map(file => ({ name: file.name, size: file.size ?? 0, version: file.version })), exports: EXPORTS[kindOf(document)] || [],
+    files: filesOf(document).map(file => ({ name: file.name, size: file.size ?? 0, version: file.version })), ...askedOf(document),
     ...(document.facts ? { facts: document.facts() } : {}),
     ...(document.parameters ? { parameters: document.parameters() } : {}),
     // What a computer's viewer knows of it, which every read of its says: its path.

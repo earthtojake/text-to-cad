@@ -201,7 +201,11 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return cache.read(id, file, versions.get(file), () => fetchFile(id, file, versions.get(file), { signal, onProgress }),
         { signal, size: files.find(each => each.name === file).size, persist: !isPreview });
     };
-    const exports = exportsOf(id, kind, files[0].version);
+    // What a page may ask of the document is what its read says its type gives: the pieces made of it and the
+    // version they are of (`artifacts`), and the formats it is written as (`exports`). No kind is asked here.
+    const artifacts = record(read.artifacts);
+    const pieces = Array.isArray(artifacts?.kinds) && artifacts.kinds.length ? text(artifacts.version) || files[0].version : '';
+    const exports = exportsOf(id, record(read.exports), files[0].version);
     return Object.freeze({
       id, kind, name, files: Object.freeze(files), version,
       read: readFile,
@@ -210,23 +214,22 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       ...(rows && !isPreview ? { parameters: Object.freeze({ rows, preview: (values, options) => preview(id, values, options) }) } : {}),
       ...(exports ? { exports } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project) }) } : {}),
-      // A local viewer's pieces are of this document's version: it makes what it lacks of it (`derived.of`), a
+      // A local viewer's pieces are of the version its read says they are (its own file's; the document's whole where
+      // they are made of every file it reads, a GSL model's field): it makes what it lacks of it (`derived.of`), a
       // preview's as any other's.
-      ...(derived && (kind === 'xbf' || kind === 'step' || kind === 'dxf') ? { derived: derived.of ? derived.of(id, files[0].version) : derived } : {}),
-      // A GSL model's field is made of every file the model reads, by gsl on the computer that holds them: a store
-      // that makes its pieces, asked of the version of the document whole.
-      ...(derived?.of && kind === 'gsl' ? { derived: derived.of(id, version) } : {}),
+      ...(derived && pieces ? { derived: derived.of ? derived.of(id, pieces) : derived } : {}),
     });
   }
 
   /**
    * A document's exports, written by the engine of the version of its own file the page read (`GET
-   * /api/documents/<id>/export`, `createBackendExports`): a kernel document's (an `.xbf`, a STEP) as a STEP, an STL, a
-   * 3MF, a GLB and an `.xbf`, a mesh file's as the other two mesh kinds; none for any other kind.
+   * /api/documents/<id>/export`, `createBackendExports`): the formats its read says it is written as (`said`:
+   * `formats`, and `own`, the one that is its file as it is); none where it says none.
    */
-  function exportsOf(id, kind, version) {
-    if (!['xbf', 'step', 'stl', '3mf', 'glb'].includes(kind)) return null;
-    return createBackendExports({ url: at(`${DOCUMENTS}/${encodeURIComponent(id)}/export`), fetch: fetchImpl, kind, version });
+  function exportsOf(id, said, version) {
+    const formats = Array.isArray(said?.formats) ? said.formats.filter(format => typeof format === 'string' && format) : [];
+    if (!formats.length) return null;
+    return createBackendExports({ url: at(`${DOCUMENTS}/${encodeURIComponent(id)}/export`), fetch: fetchImpl, formats, own: text(said.own), version });
   }
 
   // ONE read kept for the next open of its document (`keep`): the open that found a document (a view's file, by its id,

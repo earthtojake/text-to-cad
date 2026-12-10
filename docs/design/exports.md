@@ -7,10 +7,12 @@ A page of [the design documentation](README.md). A name in bold in parentheses, 
 The browser's Export action downloads the displayed document as `cad export` writes it, made by its backend: the
 viewer service's route (`GET /api/documents/<id>/export?format=<format>&version=<version>`, asked with the viewer's
 header, [wire-format.md](wire-format.md)), which the page reads into a blob of its own and writes nothing itself
-(`@cad/core`'s `createBackendExports`). A kernel document -- a STEP, a model's `.xbf`, a model held by its id -- is
-written as STEP, STL, 3MF and GLB at the default mesh and as an `.xbf` (an `.xbf`'s own bytes, `original`; a STEP's
-as `cad export part.step part.xbf` writes it, by libcad, its writer record the viewer's release); a mesh file as the
-other two mesh kinds. Its source is the version of the file the page shows, nothing else: no part, no pose, and
+(`@cad/core`'s `createBackendExports`), offering the formats the document's read says (`exports`, its type's:
+`Type.exports`, [wire-format.md](wire-format.md)) and no other, whatever its file is named. A kernel document -- a STEP, a model's `.xbf`, a model held by its id -- is
+written as STEP, STL, 3MF and GLB at the default mesh and as an `.xbf` (a STEP's
+as `cad export part.step part.xbf` writes it, by libcad, its writer record the viewer's release); the one of them
+that is the document's own file (the read's `own`: an `.xbf`'s XBF, a STEP's STEP) is its own bytes, which the page
+asks for as the file itself (`original`). A mesh file is written as the other two mesh kinds. Its source is the version of the file the page shows, nothing else: no part, no pose, and
 nothing of the view -- selection, visibility, Clip, Explode, Preview -- is an input; a file in another version now
 is refused (409, `code` `moved`), and the page asks again from the version it shows. A posed or partial file is a
 function in the model's code. The viewer's own process writes nothing of it: the document's reader does (its

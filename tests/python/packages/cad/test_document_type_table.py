@@ -274,7 +274,7 @@ class WhatABackendDerives(unittest.TestCase):
         self.addCleanup(self.served.close)
         self.addCleanup(self.release.set)
 
-    def read_artifacts(self, path: Path) -> tuple[str, ...]:
+    def read_artifacts(self, path: Path, row: Row) -> tuple[str, ...]:
         from cad._documents import of
         from cad._engine.giving import drawing_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
@@ -287,6 +287,12 @@ class WhatABackendDerives(unittest.TestCase):
         ident, version = document["id"], document["files"][0]["version"]
         if of(document["kind"]).whole():  # its pieces are named by the version of the document, its files' together
             version = document["version"]
+        # The read says what a page may ask of it: the pieces, of that version, and the formats it is written as.
+        self.assertEqual(document.get("artifacts"),
+                         {"kinds": list(row.artifacts), "version": version} if row.artifacts else None)
+        self.assertEqual(document.get("exports"),
+                         {"formats": list(row.exports), **({"own": row.own} if row.own else {})} if row.exports
+                         else None)
         names = {"structure": structure_id(path, version), "drawing": drawing_id(path, version),
                  "mesh": f"{'0' * 32}@{TESSELLATION}", "elements": f"{'0' * 32}@{TESSELLATION}",
                  "field": version, "texture": f"{version}/noise.bin"}
@@ -307,7 +313,7 @@ class WhatABackendDerives(unittest.TestCase):
         for type_id, row in TABLE.items():
             with self.subTest(type=type_id):
                 path = written(self.served.base / type_id, type_id)
-                self.assertEqual(self.read_artifacts(path), row.artifacts)
+                self.assertEqual(self.read_artifacts(path, row), row.artifacts)
                 self.assertEqual(of(type_id).pieces_made(), row.artifacts)
 
 

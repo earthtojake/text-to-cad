@@ -85,11 +85,11 @@ function ExportToaster() {
 }
 
 /**
- * Export, for the document on screen: `menu`, a submenu of the formats the page writes it as (`exportChoices`, of
- * those its own exports make: `ExportView.exports`), which the view puts in the file's ⋯ menu
+ * Export, for the document on screen: `menu`, a submenu of the formats its own exports make (`exportChoices`, of
+ * `ExportView.exports`, which its read says), which the view puts in the file's ⋯ menu
  * (`FileViewerProps.fileMenuItems`), and `overlay`, the exports' toasts. Both need the host's downloads; a document
- * with no exports of its own, or of a kind the page writes nothing of (a board, a schematic, a drawing), has no
- * Export: its ⋯ menu holds the file's other actions alone.
+ * with no exports of its own (a board, a schematic, a drawing) has no Export: its ⋯ menu holds the file's other
+ * actions alone.
  */
 export function ExportControls({ downloads, file, children }: {
   downloads?: DownloadPort; file: string;
@@ -105,8 +105,8 @@ export function ExportControls({ downloads, file, children }: {
   }, []);
   const displayed = source?.file === file ? source : null;
   const jobs = displayed?.exports;
-  // What the file on screen saves as, known from its kind and its exports' formats: the menu has nothing to wait for.
-  const choices = displayed && jobs ? exportChoices(displayed).filter(choice => jobs.formats.includes(choice.format)) : [];
+  // What the document on screen saves as, known from its own exports' formats: the menu has nothing to wait for.
+  const choices = displayed && jobs ? exportChoices(jobs) : [];
   const usage = useControlUsage();
   const begin = useCallback((choice: ExportChoice) => {
     if (!displayed || !jobs || !downloads) return;

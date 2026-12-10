@@ -232,8 +232,21 @@ def read_of(held: Any, listed: Any) -> dict[str, Any]:
     ``kind`` and ``name`` (its file's: ``backend.Held``), and what its backend lists of it (``backend.Listed``): its
     ``version`` (its files' together) and ``files`` (``{"name", "size", "version"}`` each, its own first), its
     type's ``facts`` where it has any, its ``parameters`` where it records any, and what the backend knows of it
-    beside (a computer's ``local``; an account's ``source``, and what its owner alone reads)."""
+    beside (a computer's ``local``; an account's ``source``, and what its owner alone reads). And what a page may
+    ask of it, which its type says: ``artifacts``, the kinds of piece made of it for a page and the version they are
+    of (its own file's, or the document's where they are made of every file it is: ``Type.whole``), and
+    ``exports``, the formats it is written as and the one that is its own file as it is; neither where it has
+    none."""
+    from cad._documents import of
+
+    type_ = of(held.kind)
     answer = {"id": held.id, "kind": held.kind, "name": held.name, "version": listed.version, "files": listed.files}
+    if type_.pieces_made():
+        answer["artifacts"] = {"kinds": list(type_.pieces_made()),
+                               "version": listed.version if type_.whole() else listed.files[0]["version"]}
+    if type_.exports():
+        own = next((format for format in type_.exports() if type_.own(format)), None)  # noqa: A001 - the route's word
+        answer["exports"] = {"formats": list(type_.exports()), **({"own": own} if own else {})}
     if listed.facts:
         answer["facts"] = listed.facts
     if listed.parameters is not None:

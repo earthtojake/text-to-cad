@@ -97,7 +97,7 @@ browser send a GET, and a GET must never send the machine to the network.
 A view shows one document and browses from its file's folder, one folder at a time, so nothing walks a tree to show
 it. A page names every document by its id, and asks for one by its file's absolute path only to learn that id:
 `GET /api/documents?path=<abs>` is that file's document read (its `id`, the id of its canonical path, so a symlink and
-its target, or two case spellings, are one document; its `kind`, `name`, `version`, `files`, `exports` and, as this
+its target, or two case spellings, are one document; its `kind`, `name`, `version`, `files`, what its type says a page may ask of it (`artifacts`, `exports`) and, as this
 computer knows it, `local`: its path and the project it is in with the folder below the project's root), and `GET /api/documents/<id>` the read of the document of that id; a file
 that is not a CAD file, is gone, or has a hidden name is a 404 in the engine's words, with the `path` of the file an
 id was where the engine knows it. A script is never a document. The reads, a document's files and its next versions on

@@ -17,16 +17,19 @@ if (!HTMLElement.prototype.setPointerCapture) Object.assign(HTMLElement.prototyp
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }); });
 afterEach(() => { toast.dismiss(); cleanup(); vi.unstubAllGlobals(); });
 
-// The formats the page writes a document of each kind as (`@cad/core`'s `pageExportFormats`).
-const KERNEL = ['step', 'stl', 'threemf', 'glb'];
-const PAGE_FORMATS: Record<string, string[]> = {
-  xbf: [...KERNEL, 'xbf', 'original'], step: [...KERNEL, 'xbf'], stl: ['threemf', 'glb'], threemf: ['stl', 'glb'], glb: ['stl', 'threemf'],
+// The formats a document of each kind is written as, as its read says them and its exports hold them (`@cad/core`'s
+// `createBackendExports`: `original` beside the one that is its own file, `own`).
+const KERNEL = ['step', 'stl', 'threemf', 'glb', 'xbf', 'original'];
+const PAGE_FORMATS: Record<string, { formats: string[]; own?: string }> = {
+  xbf: { formats: KERNEL, own: 'xbf' }, step: { formats: KERNEL, own: 'step' },
+  stl: { formats: ['threemf', 'glb'] }, threemf: { formats: ['stl', 'glb'] }, glb: { formats: ['stl', 'threemf'] },
 };
 /** A document's own exports, as the page writes them: each written when the test says (`write`), or refused. */
-function pageExports(formats: readonly string[]) {
+function pageExports({ formats, own = '' }: { formats: readonly string[]; own?: string }) {
   const waiting = new Map<string, { resolve(value: any): void; reject(error: unknown): void }>();
   const exports = {
     formats,
+    own,
     create: vi.fn((request: any, signal?: AbortSignal) => new Promise((resolve, reject) => {
       waiting.set(request.requestId, { resolve, reject });
       signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -83,7 +86,7 @@ async function shown(type: 'loading' | 'success' | 'error', title: string) {
   return { item, buttons: [...item.querySelectorAll('button')].map(button => button.getAttribute('aria-label') || button.textContent) };
 }
 
-it("the menu is exactly the formats the page writes the file's kind as, there at once: nothing is written before a choice", async () => {
+it("the menu is exactly the formats the document's exports make, there at once: nothing is written before a choice", async () => {
   const kinds: [string, string, string[]][] = [
     ['/bracket.step', 'step', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
     ['/part.xbf', 'xbf', ['STEP', 'STL', '3MF', 'GLB', 'XBF']],
@@ -114,9 +117,9 @@ it("the menu is exactly the formats the page writes the file's kind as, there at
 
 it("a board, a schematic, a drawing or a robot has no Export: the file menu holds the file's own actions alone", async () => {
   // The page writes none of them (`cad export` writes a board's and a schematic's KiCad files), so their documents have
-  // no exports; a board's menu has no Export even were it handed some.
+  // no exports; nor has one whose exports name no format.
   const files: [string, Exports | null][] = [['/blinky.kicad_pcb', null], ['/divider.kicad_sch', null], ['/plan.dxf', null], ['/arm.urdf', null],
-    ['/blinky.kicad_pcb', pageExports(PAGE_FORMATS.step).exports]];
+    ['/blinky.kicad_pcb', pageExports({ formats: [] }).exports]];
   for (const [file, exports] of files) {
     const { unmount } = mount(view(file, exports));
     const user = userEvent.setup({ skipHover: true });
@@ -132,12 +135,26 @@ it("a board, a schematic, a drawing or a robot has no Export: the file menu hold
   expect(fileMenuItems()).toEqual(['Copy path']);
 });
 
-it("a document's formats are the menu's: no other is offered though its kind writes it", async () => {
-  const { exports } = pageExports(['step', 'stl']);
-  mount(view('/part.xbf', exports));
+it("a document's formats are the menu's, whatever its file is named: no other is offered, and one that is no type's is not", async () => {
+  for (const file of ['/part.xbf', '/blinky.kicad_pcb', '/new.thing']) {
+    const { exports } = pageExports({ formats: ['step', 'stl', 'gerbers'] });
+    const { unmount } = mount(view(file, exports));
+    const user = userEvent.setup({ skipHover: true });
+    await openExport(user);
+    expect(within(menu()!).getAllByRole('menuitem').map(item => item.textContent), file).toEqual(['STEP', 'STL']);
+    unmount();
+  }
+});
+
+it("the format that is the document's own file is offered as the file itself, a STEP's as an .xbf's", async () => {
+  const { exports } = pageExports(PAGE_FORMATS.step);
+  mount(view('/bracket.step', exports));
   const user = userEvent.setup({ skipHover: true });
   await openExport(user);
-  expect(within(menu()!).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['STEP', 'STL']);
+  await user.click(within(menu()!).getByRole('menuitem', { name: 'STEP' }));
+  await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(1));
+  expect(exports.create.mock.calls[0][0].format).toBe('original');
+  await waitFor(() => expect(toasts().map(item => item.querySelector('[data-title]')?.textContent)).toEqual(['Preparing bracket.step…']));
 });
 
 it('a choice writes its export at once under a spinning toast, and the written file is handed to the browser by the name the page gives it, the toast gone that moment', async () => {

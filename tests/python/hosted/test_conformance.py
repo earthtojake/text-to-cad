@@ -48,6 +48,8 @@ _ID = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
 
 #: What a document's read, a row of the home, the server's facts and the settings hold on both services.
 READ_KEYS = {"id", "kind", "name", "version", "files"}
+#: And what its type says a page may ask of it, where it says any: the pieces made of it, the formats it is written as.
+ASKED_KEYS = {"artifacts", "exports"}
 ROW_KEYS = {"id", "kind", "name", "path", "project", "folder", "gone", "version", "size", "updated", "opened",
             "starred", "picture", "parts"}
 SERVER_KEYS = {"instance", "identityToken", "release", "update", "notices", "platform", "capabilities"}
@@ -359,10 +361,14 @@ class SameTest(Both):
             return (answered.status, found["kind"], found["name"],
                     [(each["name"], each["size"], set(each)) for each in found["files"]],
                     isinstance(found["version"], str) and bool(found["version"]), "facts" in found,
-                    "parameters" in found)
+                    "parameters" in found,
+                    # What a page may ask of it is its type's to say, the pieces of its own file's version.
+                    found["artifacts"] == {"kinds": ["structure", "mesh", "elements"], "version": made.version},
+                    found["exports"])
 
         self.same(read, (200, "step", "bracket.step", [("bracket.step", len(STEP), {"name", "size", "version"})],
-                         True, False, False))
+                         True, False, False, True,
+                         {"formats": ["step", "stl", "threemf", "glb", "xbf"], "own": "step"}))
         for ident in (NO_DOCUMENT, "not-an-id"):
             for tail, query in (("", None), ("/file", {"name": "bracket.step"})):
                 with self.subTest(ident=ident, tail=tail):
@@ -692,7 +698,7 @@ DIFFERENCES: tuple[Difference, ...] = (
                    "backend has none of (``wire.absent_setting``)"),
     # --- a document ---
     Difference("document: what a read holds beside the common keys",
-               lambda case, service: sorted(set(_step(case, service).read) - READ_KEYS),
+               lambda case, service: sorted(set(_step(case, service).read) - READ_KEYS - ASKED_KEYS),
                local=["local"], hosted=["link", "location", "shared"],
                why="what a computer knows of it (its path, its project); what an account keeps of it"),
     Difference("document: a file's version",
