@@ -51,8 +51,9 @@ reader reads nothing.
 **The same pieces, of the file alone** (``page_pieces``): a server that keeps a page's pieces of the documents it
 builds (the hosted service's machine, by ``cad._internal.pieces``) makes them of the file's own bytes in a fresh
 process, waiting on no worker: libcad makes of the document it opens of the file the bytes it makes of the
-description, so the structure and each mesh are what ``write`` and a reader keep, by the same names (``structure_id``,
-``mesh_id``). They are the account's claim about its own file, which the server checks as it reads them.
+description, so the structure and each mesh are what ``write`` and a reader keep, by the same names
+(``ids.structure_id``, ``ids.mesh_id``). They are the account's claim about its own file, which the server checks as it
+reads them.
 """
 
 from __future__ import annotations
@@ -69,8 +70,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, Iterator
 
-__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "mesh_id", "page_pieces", "previewed", "promised", "rows",
-           "structure_id", "structure_name", "write"]
+from cad._engine.ids import mesh_id, structure_id
+
+__all__ = ["Giver", "Row", "Writer", "hand", "kept_structure", "page_pieces", "previewed", "promised", "rows",
+           "structure_name", "write"]
 
 # The most bytes, and parts, one frame carries; past them the parts go first, in ``parts`` frames.
 PARTS_BYTES = 8 << 20
@@ -187,20 +190,6 @@ def _handed(reader: Any, row: Row, started: bool) -> str:
     return "taken" if answer["done"].get("taken") else "holds"
 
 
-def structure_id(path: str | os.PathLike, version: str) -> str:
-    """What a page names the structure of the document at ``path`` (an ``.xbf``, a STEP) by, the file in state
-    ``version`` (its ``CadDocumentFile.version``: here ``ids.stamp``, as the viewer says it; on the hosted service the
-    SHA-256 of its bytes): ``<format>:<version>:<stem>``, its format ``xbf`` or ``step``, the stem the name it is read
-    under."""
-    format_ = "xbf" if Path(path).suffix.lower() == ".xbf" else "step"
-    return f"{format_}:{version}:{Path(path).stem}"
-
-
-def mesh_id(key: str, tessellation: str) -> str:
-    """What a page names a part's mesh by: its geometry key and the tessellation it was made at."""
-    return f"{key}@{tessellation}"
-
-
 def structure_name(path: str | os.PathLike, version: str) -> str:
     """What a page names the structure of the document at ``path`` by (``structure_id``), as a piece kept in a
     reader's folder (``kept.Parts``, ``kept_structure``)."""
@@ -218,14 +207,8 @@ def kept_structure(ident: str) -> str:
     return f"structure/{made_by}/{ident}"
 
 
-def drawing_id(path: str | os.PathLike, version: str) -> str:
-    """What a page names the drawing of the DXF at ``path`` by, the file in state ``version`` (``ids.stamp``):
-    ``dxf:<version>:<stem>``, as it names a document's structure (``structure_id``)."""
-    return f"dxf:{version}:{Path(path).stem}"
-
-
 def kept_drawing(ident: str) -> str:
-    """The name the drawing a page names ``ident`` (``drawing_id``) is kept by in a reader's folder
+    """The name the drawing a page names ``ident`` (``ids.drawing_id``) is kept by in a reader's folder
     (``reading``'s ``drawn``): under the build of libcad that drew it (``stills._library``: a wheel's sources' digest,
     a checkout's library's size and time), which no number of its own names."""
     from cad._engine.render.stills import _library

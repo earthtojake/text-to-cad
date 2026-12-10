@@ -47,7 +47,7 @@ class Kernel(EngineFile):
     def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
         """A structure by the name its file's version and stem give it; a part's mesh or its element table at
         cad's tessellation, of a part the version holds."""
-        from cad._engine.giving import structure_id
+        from cad._engine.ids import structure_id
 
         if kind == "structure":
             return ident == structure_id(source.path, source.version)
@@ -76,7 +76,7 @@ class Kernel(EngineFile):
                store: Any) -> Iterator[tuple[str, str, bytes | None]]:
         """Of ``draw``, the structure, then each part's mesh, in the order a page asks for them, so that one read
         of a pack answers one of its reads; of ``elements``, each part's table."""
-        from cad._engine.giving import mesh_id, structure_id
+        from cad._engine.ids import mesh_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
 
         held = made.keys or frozenset()

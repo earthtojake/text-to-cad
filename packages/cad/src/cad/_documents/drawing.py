@@ -28,7 +28,7 @@ class Drawing(EngineFile):
         return job(source, {"op": "drawing", "version": source.version}, ask, told)
 
     def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
-        from cad._engine.giving import drawing_id
+        from cad._engine.ids import drawing_id
 
         return kind == "drawing" and ident == drawing_id(source.path, source.version)
 
@@ -41,7 +41,7 @@ class Drawing(EngineFile):
 
     def pieces(self, source: Source, version: str, made: Made, what: str,
                store: Any) -> Iterator[tuple[str, str, bytes | None]]:
-        from cad._engine.giving import drawing_id
+        from cad._engine.ids import drawing_id
 
         yield "drawing", drawing_id(source.path, version), store.get("drawing", drawing_id(source.path, source.version))
 

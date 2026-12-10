@@ -276,7 +276,7 @@ class WhatABackendDerives(unittest.TestCase):
 
     def read_artifacts(self, path: Path, row: Row) -> tuple[str, ...]:
         from cad._documents import of
-        from cad._engine.giving import drawing_id, structure_id
+        from cad._engine.ids import drawing_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
         from cad._viewer import derived
         from tests.python.packages.cad.viewer.test_derived_route import pieces
