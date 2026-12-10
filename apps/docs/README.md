@@ -49,22 +49,51 @@ the site's own 404 page. What a server did for the site, the build writes beside
   address, `out/docs/<page>.md`, after the build (`scripts/markdown-pages.mjs`); `/docs.md` is its own route.
   `next dev` serves them at `/docs-md/<page>.md` alone.
 - **The GitHub star count** in the header and the hero is read as the site builds, so it is the deploy's;
-  where GitHub does not answer, the page shows none.
+  where GitHub does not answer, the page shows none and the build goes on. `GITHUB_TOKEN`, where it is set,
+  is sent with the request; without it the request is anonymous, which GitHub allows an address 60 times an
+  hour.
 - **Images** are served as the files they are (`images.unoptimized`): the one `next/image`, the header's
   logo, already was, and the rest are plain `<img>` of small SVGs, PNGs and WebPs.
 - **Visits** are counted by Cloudflare Web Analytics, turned on for the zone `texttocad.dev` in the Cloudflare
   dashboard (automatic setup: Cloudflare adds its beacon as it serves a page); nothing in the code counts them.
 
-To look at the built site as Cloudflare serves it: `npx wrangler dev` in `apps/docs` after the build.
+To look at the built site as Cloudflare serves it, a branch's before it merges included: `npx wrangler dev` in
+`apps/docs` after the build.
 
-Deployment is the `Deploy Docs` workflow only: `wrangler deploy` of the built site. It deploys a ref of this
-repository (default `main`; a release passes its own commit, and a past release from after the move to
-Cloudflare is redeployed from its tag). A production deploy attaches the Worker's custom domains,
-`www.texttocad.dev` and `texttocad.dev` (`wrangler.jsonc`'s `routes`), Cloudflare making their DNS records and
-certificates. Set-up, once: the GitHub secrets `CLOUDFLARE_API_TOKEN` (a token that may edit Workers on the
-account, and the Workers routes of the zone `texttocad.dev`) and `CLOUDFLARE_ACCOUNT_ID`, and the repository
-variable `DOCS_ORIGIN`, `https://www.texttocad.dev`, the origin its check after a deploy asks; and before the first
-deploy, any record of either name an earlier host left in the zone deleted: a custom domain is not made over one.
+## Deploys
+
+Deployment is Cloudflare's Workers Builds, connected to this repository: nothing about it lives in GitHub, no
+workflow, secret or variable. It builds the branch `release`, which only `Publish Release` writes: the release
+commit, pushed with the install branches once PyPI lists the release
+([Releases](../../docs/contributing/releases.md#the-docs-site)). So the site ships with a release and at no other
+time, and the install command it serves always hands the agent apps to a cad that has `cad plugin install`. Each
+push to `release` builds the site, deploys it with `wrangler deploy`, then checks the deployed site; a step that
+fails fails the build, and Cloudflare shows it (Workers & Pages, `texttocad-docs`, Deployments, and a commit status
+on GitHub). **Retry build** there on the newest build of `release` redeploys it.
+
+The build's settings, in the dashboard (Workers & Pages, `texttocad-docs`, Settings, Build):
+
+| Setting | Value |
+| --- | --- |
+| Git repository | this repository, production branch `release` |
+| Root directory | `apps/docs` |
+| Build watch paths | include `*` (the default): only a release moves `release` |
+| Build command | `cd ../.. && npm ci --workspace packages/core --workspace apps/docs && npm run build:docs` |
+| Deploy command | `npx wrangler deploy && npm run check:deployed` |
+| Non-production branch builds | off |
+| Build variables | `NODE_VERSION` `22`, the Node the repository's CI builds the site with (the build image's default is newer) |
+
+The root directory is this folder, where `wrangler.jsonc` is and where both commands start. The build command
+runs from the repository's root: it installs `@cad/core` and this app from the root lockfile, then
+`npm run build:docs` builds `@cad/core` and this site into `out/`, the install command
+(`scripts/install/`) copied in as it builds. The deploy command runs the Wrangler this workspace pins
+(`devDependencies`, which the build command installed), which deploys `out/` as the Worker's assets and attaches its
+custom domains, `www.texttocad.dev` and `texttocad.dev` (`wrangler.jsonc`'s `routes`), Cloudflare making their DNS
+records and certificates. Then `scripts/check-deployed.mjs` asks the deployed origin (`https://www.texttocad.dev`, or
+`DOCS_ORIGIN`) for the homepage, `/docs/install.md`, `/install.sh` and the `/install` redirect, each until it answers
+as it should, for at most a minute. The build has no `GITHUB_TOKEN`, so the star count is read anonymously; where
+GitHub refuses (its limit is per address, and the build's is shared), that release's pages show no count. A
+`GITHUB_TOKEN` build secret, a token with read access to public repositories alone, would lift the limit.
 
 The hero is one GLB, `public/hero/planetary.glb`: the planetary gear model
 (`models/assemblies/src/planetary_gear_assembly/`) exported from its document by

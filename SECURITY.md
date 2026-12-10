@@ -280,7 +280,8 @@ plugin install` installs, is `latest`, the newest of all.
   that can act as its host.
 - A way to publish to PyPI or the install branches (`latest`, `claude-plugin`,
   `codex-plugin`) other than a merged release, or to change what texttocad.dev
-  serves as the install scripts.
+  serves as the install scripts (it is built from the `release` branch, which only
+  a release writes).
 - A way to make cad install, by itself, anything but a release of `cad` from
   PyPI and the plugin from this repository's `latest` branch, or to make it move
   to an older release than the one that ran.
