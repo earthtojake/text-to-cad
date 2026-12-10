@@ -600,7 +600,10 @@ goes with it: the file's path is its name wherever the card writes it, and a hom
 which reads only the page: no font is fetched and an image from another origin is drawn blank, so it works in a
 sandboxed frame. Where there is a view on screen, `CadViewer` gives it the view's own picture (`ViewCaptureContext`:
 the live view's `capture`, as a copy of the view makes it), put in where the view's canvas (`data-cad-view`, which
-`useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. What the person sees and does is
+`useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. Nor does the picture show a
+path of the machine: its copy of the page is scrubbed as the report is (`feedback/paths.js`), an alert card's words as
+`alertReport` has them (the card names its file, `data-alert-file`) and any other path as its name, while the page
+itself is untouched. What the person sees and does is
 [viewer-ux.md](viewer-ux.md#feedback)'s. A link opens the ordinary way unless the host supplies
 `links.open` (a page in a sandboxed frame hands it to its host), which every link of the
 menu, of Settings and of the navbar follows. The colour scheme is Settings' Theme (`colorScheme`, a `CadViewer`
