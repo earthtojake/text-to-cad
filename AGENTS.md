@@ -49,7 +49,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 **Branches and releases**
 
 - Branch from `main` and open pull requests against it; never push `main`. Never commit to `latest`,
-  `claude-plugin` or `codex-plugin`: a release writes them.
+  `claude-plugin`, `codex-plugin` or `release` (the docs site's source): a release writes them.
 - A pull request that changes `VERSION` is a release, and merging it ships it to every computer. Never
   bump it during other work, never pick the bump yourself (ask: patch, minor or major), and merge a
   release only on the user's explicit word. Never hand-edit a stamped version.
