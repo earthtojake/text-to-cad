@@ -52,7 +52,7 @@ from typing import Any
 from cad import registry
 from cad._documents import Table, local_options
 from cad.registry import DOCUMENT_TYPES, KEPT
-from cad._service.support import OPERATIONS, supported
+from cad._service.support import HERE, OPERATIONS, supported
 
 __all__ = ["HOSTED_FORMATS", "IMAGES", "LOCAL_ONLY", "Refused", "SERVERS", "VERBS", "as_json", "catalog",
            "command_line", "listed", "tool"]
@@ -88,12 +88,11 @@ _POSITIONALS = {"document": "source", "source": "source", "target": "source", "f
 # folder, and a call has none.
 _REQUIRED = frozenset({("clone", "dst")})
 # The options a tool offers locally alone: where a verb writes on the computer that runs it, or a KiCad file's kind
-# (``_HERE``); and each option the hosted server takes none of, read from the document types
+# (``cad._service.support.HERE``); and each option the hosted server takes none of, read from the document types
 # (``cad._documents.local_options``): one that names a path of the computer's or a check only a run there makes, and
 # one that only types the account keeps none of take (a GSL model's own, ``cad.registry.KEPT``). The remote takes none
 # of them (``cad._cli.remote``). Made when a verb's row is first read, never by importing this module.
-_HERE = {"snapshot": frozenset({"--out"}), "export": frozenset({"--as"})}
-_LOCAL_ONLY = Table(VERBS, lambda verb: frozenset({*_HERE.get(verb, ()), *local_options(verb, "hosted")}))
+_LOCAL_ONLY = Table(VERBS, lambda verb: frozenset({*HERE.get(verb, ()), *local_options(verb, "hosted")}))
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
 _LOCAL_SCRIPT = "The script by its absolute path, then ::MODEL (/work/bracket.py::bracket)."

@@ -35,8 +35,8 @@ from cad.registry import BACKENDS, DOCUMENT_TYPES, KEPT, keeps, operation_for
 
 from . import wire
 
-__all__ = ["BACKENDS", "MAY_HAVE", "OPERATIONS", "SURFACES", "Operation", "Support", "as_markdown", "offered",
-           "supported"]
+__all__ = ["BACKENDS", "HERE", "MAY_HAVE", "OPERATIONS", "SURFACES", "Operation", "Support", "as_markdown",
+           "offered", "supported"]
 
 #: The surfaces, each by what a page of the documentation calls it.
 SURFACES: Mapping[str, str] = MappingProxyType({"cli": "CLI", "mcp": "MCP tools", "app": "CAD app",
@@ -114,6 +114,12 @@ OPERATIONS: Mapping[str, Operation] = MappingProxyType({each.name: each for each
     Operation("open in", "a document's file opened in another app", lambda kind: bool(kind.apps()),
               {"local": "open_in", "hosted": "open_in"}, _PAGES),
 )})
+
+
+#: The options of a verb that say where it writes on the computer that asks (``cad snapshot``'s ``--out``), or the
+#: kind of the file written there (``cad export``'s ``--as``): the asking side's, which no backend but the
+#: computer's own is sent. A tool offers them locally alone, and a run on the remote keeps them here.
+HERE: Mapping[str, tuple[str, ...]] = MappingProxyType({"snapshot": ("--out",), "export": ("--as",)})
 
 
 class Support(NamedTuple):

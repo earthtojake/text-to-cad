@@ -99,6 +99,7 @@ class Supported(unittest.TestCase):
         self.assertEqual(catalog.LOCAL_ONLY, {"build", "list", "delete", "push", "clone"})
         self.assertEqual([entry["name"] for entry in catalog.listed("hosted")],
                          [f"cad_{verb}" for verb in remote.VERBS])
+        self.assertEqual(dict(support.HERE), {"snapshot": ("--out",), "export": ("--as",)})
         self.assertEqual(support.offered("cli", "hosted"),
                          ("view", "build", "inspect", "snapshot", "export", "dfm", "list", "delete", "push", "clone"))
         self.assertEqual(support.offered("viewer", "hosted"), ("view", "list", "delete", "save as"))

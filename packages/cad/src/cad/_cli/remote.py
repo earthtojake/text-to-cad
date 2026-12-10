@@ -62,17 +62,17 @@ from cad._cli.locate import there
 from cad._documents import Table, local_options
 from cad import registry
 from cad.registry import DOCUMENT_TYPES, KEPT
-from cad._service.support import OPERATIONS, supported
+from cad._service.support import HERE, OPERATIONS, supported
 
 __all__ = ["Remote", "build", "job_link", "verb", "write"]
 
 #: The verbs a link is run by on the remote: the verbs on a file that the command line does of the hosted
 #: service's documents (``cad._service.support``).
 VERBS = tuple(name for name in OPERATIONS if name in registry.VERBS and supported("cli", "hosted", None, name))
-# The options of a verb that this computer's side of a remote run takes, and never the remote: where it writes.
-_HERE = {"snapshot": ("--out",), "export": ("--as",)}
-# The options the remote takes none of, since only a computer's own run does, and why. With ``_HERE``, these are the
-# ones the tools' catalogue offers locally alone; every other option is the remote's argument of its name.
+# The options the remote takes none of, since only a computer's own run does, and why. With the ones this
+# computer's side of a remote run takes, and never the remote (``cad._service.support.HERE``: where it writes),
+# these are the ones the tools' catalogue offers locally alone; every other option is the remote's argument of its
+# name.
 # Read from the document types (``cad._documents.local_options``): an option a type says names something of this
 # computer's, or a check only a run here makes; and an option that only types the remote keeps none of take
 # (``cad.registry.KEPT``: a GSL model's own are none of the remote's). Made when a verb's row is first read.
@@ -568,7 +568,7 @@ def _arguments(name: str, args: argparse.Namespace, host: str, link: str) -> dic
             continue
         flag = max(action.option_strings, key=lambda text: (text.startswith("--"), len(text)))
         value = getattr(args, action.dest, None)
-        if value is None or value is False or value == [] or value == action.default or flag in _HERE.get(name, ()):
+        if value is None or value is False or value == [] or value == action.default or flag in HERE.get(name, ()):
             continue
         if flag in local:
             raise Failure(f"cad {name} of a link runs on {host}, which takes no {flag} ({local[flag]}): `cad clone "
