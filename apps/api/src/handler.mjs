@@ -15,14 +15,18 @@
  *                              the limit per address and per install id (limit.mjs)
  *   POST   /v1/install         one report of where a run of the install command failed, with no working cad
  *                              to count it (install.mjs) -> 204, or 429 past the limit per address
+ *   POST   /v1/feedback        what a person sent from a feedback form (feedback.mjs) -> 201 {id}, 413 past its size,
+ *                              429 past the limit per address, or 503 when it cannot be stored; the one route a
+ *                              browser may post to, from the docs site alone (CORS, and OPTIONS for its preflight)
  *   GET    /v1/health          -> 200, or 503 naming a missing setting (posthog.mjs: SETTINGS)
  *                              or PostHog's status when it will not take the project's keys
  *
  * It keeps no IP address and passes on nothing the batch does not name. The one thing it adds is the
- * country the host places the request in, on each of the batch's events and on a report of a failed install:
- * never the address it came from, nor anything finer.
+ * country the host places the request in, on each of the batch's events, on a report of a failed install and on
+ * a person's feedback: never the address it came from, nor anything finer.
  */
 import { Invalid, isUuid, Later, MAX_BYTES, rowsOf } from './events.mjs';
+import { caught, corsOf, feedbackOf, MAX_FEEDBACK_BYTES } from './feedback.mjs';
 import { MAX_REPORT_BYTES, reportOf } from './install.mjs';
 import { withoutNoise } from './noise.mjs';
 
@@ -35,7 +39,8 @@ const FEED_CACHE = 'public, s-maxage=300, stale-while-revalidate=60, stale-if-er
 const LATER_SECONDS = 3600; // when a sender may try a schema this receiver does not read yet again
 
 // No CORS headers, so no page can read a reply. A page can still make its visitors' browsers post here
-// (a form, `sendBeacon`, a no-cors fetch): `handle` refuses every POST a browser sends.
+// (a form, `sendBeacon`, a no-cors fetch): `handle` refuses every POST a browser sends. The one exception is
+// /v1/feedback, which the docs site's pages, and only they, may post to and read (`feedback`).
 const reply = (status, body, cache = 'no-store') => new Response(body === undefined ? null : JSON.stringify(body), {
   status,
   headers: { 'cache-control': cache, ...(body === undefined ? {} : { 'content-type': 'application/json' }) },
@@ -66,7 +71,7 @@ const senderOf = batch => {
   return parts.length ? ` (${parts.join(', ')})` : '';
 };
 // Which endpoint, by a name of ours: a path is the caller's to choose.
-const ENDPOINTS = new Set(['/v1/events', '/v1/forget', '/v1/install']);
+const ENDPOINTS = new Set(['/v1/events', '/v1/forget', '/v1/install', '/v1/feedback']);
 const refuse = (status, path, reason, batch) => {
   console.warn(`telemetry ${ENDPOINTS.has(path) ? path : 'request'} refused ${status}: ${reason}${senderOf(batch)}`);
   return reply(status, { error: reason });
@@ -87,6 +92,56 @@ async function limited(limiter, key, path) {
   return refused;
 }
 
+// A person's feedback (feedback.mjs), from a form of the viewer's or the CAD app's, which the local cad server posts on
+// with no Origin, or of the docs site's, from a browser. A browser's request is answered only for the site's own
+// pages (`ORIGINS`), each answer with the headers that let the page read it, a refusal's too; any other origin is
+// refused as a browser's POST anywhere else is. The address counts against a limit of its own before the body is
+// read (limit.mjs). A report that filled in the site form's hidden field is a bot's: answered as if kept, and dropped.
+async function feedback(request, path, { store, limiter, client, country }) {
+  const origin = request.headers.get('origin');
+  const preflight = request.method === 'OPTIONS';
+  const cors = origin === null ? {} : corsOf(origin, { preflight });
+  if (!cors) return refuse(403, path, 'not from the site');
+  let answer;
+  try {
+    answer = preflight ? reply(204) : await feedbackAnswer(request, path, { store, limiter, client, country });
+  } catch (error) {
+    if (!(error instanceof Invalid)) throw error;
+    answer = refuse(400, path, reasonOf(error.message));
+  }
+  for (const [name, value] of Object.entries(cors)) answer.headers.set(name, value);
+  return answer;
+}
+
+async function feedbackAnswer(request, path, { store, limiter, client, country }) {
+  if (!JSON_TYPE.test(request.headers.get('content-type') ?? '')) return refuse(415, path, 'the body must be application/json');
+  const tooLarge = () => refuse(413, path, 'the feedback is too large');
+  if (Number(request.headers.get('content-length')) > MAX_FEEDBACK_BYTES) return tooLarge();
+  const refused = limiter && client ? await limited(limiter, `address ${client}`, path) : null;
+  if (refused) return refused;
+  const text = await request.text();
+  if (new TextEncoder().encode(text).length > MAX_FEEDBACK_BYTES) return tooLarge();
+  let body;
+  try { body = JSON.parse(text); } catch { throw new Invalid('the body is not JSON'); }
+  if (caught(body)) {
+    console.info('feedback dropped: a bot\'s, by its hidden field');
+    return reply(201, { id: crypto.randomUUID() });
+  }
+  const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...feedbackOf(body), country };
+  // Unstored, a report is answered so: the form keeps what the person wrote, for them to send again.
+  if (!store) {
+    console.error('feedback not stored: no database');
+    return reply(503, { error: 'feedback not stored' });
+  }
+  try {
+    await store.add(row);
+  } catch (error) {
+    console.error('feedback not stored:', codeOf(error));
+    return reply(503, { error: 'feedback not stored' });
+  }
+  return reply(201, { id: row.id });
+}
+
 /**
  * @param {Request} request
  * @param {{ insert(rows: object[], context: { country: string | null }): Promise<void>,
@@ -99,10 +154,12 @@ async function limited(limiter, key, path) {
  *   `releases` and `versions`: the version feed's two addresses (versions.mjs). `notices`: the project's notices
  *   (notices.mjs: `noticesOf`), none by default. `limiter`: how often one caller may
  *   ask to forget (limit.mjs), by `client`, the address the host says the request came from, and by install id.
- *   `installLimiter`: how often one `client` may report a failed install.
+ *   `installLimiter`: how often one `client` may report a failed install. `feedback`: where a person's feedback is
+ *   kept (feedback.mjs: `feedbackStore`), none when the host has no database. `feedbackLimiter`: how often one `client`
+ *   may send feedback.
  */
 export async function handle(request, store, { missing = [], country, versions, releases, notices = [], limiter, installLimiter,
-  client } = {}) {
+  feedback: feedbackKept, feedbackLimiter, client } = {}) {
   const { pathname } = new URL(request.url);
   const path = pathname.replace(/\/+$/, '');
   const placed = COUNTRY.test(country ?? '') ? country : null;
@@ -130,7 +187,10 @@ export async function handle(request, store, { missing = [], country, versions, 
       }
       return reply(200, { ok: true });
     }
-    // No browser posts here. text-to-cad posts from Python's urllib, and its install command from curl, wget or
+    if (path === '/v1/feedback' && (request.method === 'POST' || request.method === 'OPTIONS')) {
+      return await feedback(request, path, { store: feedbackKept, limiter: feedbackLimiter, client, country: placed });
+    }
+    // No browser posts here (but /v1/feedback, above). text-to-cad posts from Python's urllib, and its install command from curl, wget or
     // PowerShell too, none of which sends an Origin header, while a browser sends one with every POST, a form's,
     // `sendBeacon`'s and a no-cors fetch's included. And only JSON is read, which a page can post to another site
     // only after a CORS preflight nothing here approves.
