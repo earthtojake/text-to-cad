@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="https://github.com/earthtojake/text-to-cad/raw/5765534aa2cc6cf690f930cd89a813baa00a5f34/apps/docs/public/brand/logo-texttocad-animated.svg" alt="text-to-cad" width="800">
+<img src="https://github.com/earthtojake/text-to-cad/raw/1166020ba4ae34332d0613fe488c00f4f319f76c/apps/docs/public/brand/logo-texttocad-animated.svg" alt="text-to-cad" width="800">
 
 Design physical products with AI.
 
@@ -14,7 +14,7 @@ Design physical products with AI.
 [![Follow @earthtojake](https://img.shields.io/badge/Follow-%40earthtojake-000000?style=flat&logo=x)](https://x.com/earthtojake)
 [![Donate](https://img.shields.io/badge/Donate-Ko--fi-FF5E5B?style=flat&logo=kofi&logoColor=white)](https://ko-fi.com/earthtojake)
 
-<img src="https://github.com/earthtojake/text-to-cad/raw/5765534aa2cc6cf690f930cd89a813baa00a5f34/apps/docs/public/screenshots/codex-w16-engine.webp" alt="text-to-cad's CAD app in Codex, showing a W16 engine assembly" width="800">
+<img src="https://github.com/earthtojake/text-to-cad/raw/1166020ba4ae34332d0613fe488c00f4f319f76c/apps/docs/public/screenshots/codex-w16-engine.webp" alt="text-to-cad's CAD app in Codex, showing a W16 engine assembly" width="800">
 
 </div>
 
@@ -38,7 +38,7 @@ Devin CLI, Factory Droid, GitHub Copilot CLI, Kimi Code, Muse, Pi, Qwen Code, Am
 Cline, Goose, Hermes Agent, Kilo Code, Kiro CLI, OpenClaw, OpenCode, Roo Code,
 Trae and Windsurf.
 
-Installing by hand, app by app, updating and removing: [docs/install.md](https://github.com/earthtojake/text-to-cad/blob/5765534aa2cc6cf690f930cd89a813baa00a5f34/docs/install.md)
+Installing by hand, app by app, updating and removing: [docs/install.md](https://github.com/earthtojake/text-to-cad/blob/1166020ba4ae34332d0613fe488c00f4f319f76c/docs/install.md)
 
 ## ✨ Features
 
@@ -70,12 +70,12 @@ text-to-cad is MIT-licensed and built in the open.
 - **Bugs and plugin requests**: [open an issue](https://github.com/earthtojake/text-to-cad/issues/new).
   A bug report with the model script and the output of `cad doctor` is the
   fastest to fix, and an agent app without a plugin gets one on request. A
-  security problem is reported privately, as [SECURITY.md](https://github.com/earthtojake/text-to-cad/blob/5765534aa2cc6cf690f930cd89a813baa00a5f34/SECURITY.md) says.
+  security problem is reported privately, as [SECURITY.md](https://github.com/earthtojake/text-to-cad/blob/1166020ba4ae34332d0613fe488c00f4f319f76c/SECURITY.md) says.
 - **Questions, ideas and what you made**: the [Discord](https://discord.gg/5FGB9DwJYU).
   Say what the skills got wrong, too: that is what improves them.
 - **Code, skills and models**: a new skill (a fabrication service, a printer, a
   CAD workflow) goes in `skills/`, an example model in `models/`, and fixes
-  anywhere. [CONTRIBUTING.md](https://github.com/earthtojake/text-to-cad/blob/5765534aa2cc6cf690f930cd89a813baa00a5f34/CONTRIBUTING.md) has the local setup, how to
+  anywhere. [CONTRIBUTING.md](https://github.com/earthtojake/text-to-cad/blob/1166020ba4ae34332d0613fe488c00f4f319f76c/CONTRIBUTING.md) has the local setup, how to
   test in the agent apps, and the guidance for agents working in the repository.
 
 By default, text-to-cad sends usage stats and crash reports, tagged with a random
