@@ -629,7 +629,9 @@ nothing opens in a browser and no account is asked for.
   page: the page as the person sees it, the viewer, its panels and an alert card, on the home and an error's page
   too, with the 3D view put in from the renderer's own capture (`feedback/pageShot.ts`; a page rasteriser,
   `modern-screenshot`, reads a WebGL canvas as blank). Dialogs (Settings, the feedback dialog itself), menus and
-  hints are left out. The dialog opens once the page has been read, at most 300ms after the press, and a spinner
+  hints are left out. The picture says no more of the machine than the report's words do: an alert card in it reads
+  as the alert the report carries, its file by its name, and any other path is its name too; the page on screen keeps
+  them. The dialog opens once the page has been read, at most 300ms after the press, and a spinner
   holds the picture's place while it is drawn. A bug's goes, the first thumbnail, with its Remove; an idea's or
   another's does not, shown dimmed with "Include a screenshot of this page"; a change of type changes which, until
   the person has chosen. Retake screenshot takes the page again, as it is under the dialog (the dialog left out of

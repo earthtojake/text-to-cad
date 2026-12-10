@@ -216,6 +216,8 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
         role="alert"
         data-viewer-alert-card=""
         data-alert-severity={shown.severity}
+        // The file the card is about, for a picture of the page to write it as its name (`feedback/pageShot.ts`).
+        data-alert-file={file || undefined}
         className="bg-popover pointer-events-auto flex w-full max-w-md min-w-0 max-h-full flex-col overflow-hidden rounded-md border text-left text-ui text-popover-foreground shadow-md"
       >
         <ScrollArea className="min-h-0 flex-1" viewportClassName="p-3">
