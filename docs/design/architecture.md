@@ -126,7 +126,10 @@ turned it off (`cad update auto off`), when the hourly check finds a newer relea
 updates to, run by uv from its cache and outside any Windows app package) waits, unless a person asked, until no page
 of the viewer is in view (its `status`'s `visible`: the browser pages' event sockets open, `Watcher.pages`), then
 until no `cad` command runs (`_update/in_use.py`: the lock every command holds shared, taken exclusively for the
-switch, so a command that starts meanwhile waits for it), however long either takes; then it stops the viewer service, as
+switch, so a command that starts meanwhile waits for it), however long either takes; then (where systemd runs the
+viewer service, as systemd itself says, having left the service's control group first, which would end it with the
+viewer service, and, off Windows, having upgraded first, so systemd's restart is of the new release) it stops the
+viewer service, as
 `cad stop` does, runs `uv tool upgrade cad` (on Windows after moving uv's `cad.exe` aside
 and stopping every process of the environment, since a process holds the files uv deletes one by one with no
 rollback), checks that the release runs and starts its viewer service, and

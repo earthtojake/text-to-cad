@@ -154,7 +154,9 @@ class Case(unittest.TestCase):
                       mock.patch.object(updates, "checking", return_value=True),
                       # No command run here starts the hourly check's process (``UpdateCheckTest`` runs it).
                       mock.patch.object(update_check, "begin", return_value=False),
-                      mock.patch.object(auto_update, "build", side_effect=built)):
+                      mock.patch.object(auto_update, "build", side_effect=built),
+                      # The worker runs in no service's control group, wherever the tests run (``helper.leave``).
+                      mock.patch.object(helper, "group", return_value=None)):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -1635,6 +1637,7 @@ class WorkerTest(unittest.TestCase):
                       # The worker runs from the release in uv's cache, never from the environment it updates.
                       mock.patch.object(sys, "prefix", str(self.tmp / "cache" / "cad")),
                       mock.patch.object(helper.places, "packaged", return_value=False),
+                      mock.patch.object(helper, "group", return_value=None),  # in no service's group (``leave``)
                       mock.patch.object(helper, "UV_SYSTEM", ()), mock.patch.dict(os.environ)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -1795,6 +1798,120 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(found["started"].startswith("not started: "))
         self.assertEqual(auto_update.advice("broken"), "install cad again: `uv tool install --force cad`")
         self.assertEqual(auto_update.event(found)["reason"], "put_back")
+
+    def ordered(self, command, timeout):
+        """``cad`` (the stand-in run), each upgrade noted among the calls, in its turn with the server's stop."""
+        if command[:3] == ["uv", "tool", "upgrade"]:
+            self.calls.append(("upgrade",))
+        return self.cad(command, timeout)
+
+    def supervising(self, restart="always"):
+        """The server run by a systemd service whose policy is ``restart`` (``helper.supervisor``'s answer, as the
+        worker keeps it): where that starts a stopped server again, the release installed answers once it is
+        stopped."""
+        self.restarts = restart in helper.RESTARTS
+        sweep = client.sweep.side_effect
+
+        def stopped(**options):
+            done = sweep(**options)
+            if self.restarts:
+                self.serving = self.installed
+            return done
+
+        client.sweep.side_effect = stopped
+        return {"unit": "cad.service", "restart": restart, "delay": 0.1}
+
+    def test_where_systemd_runs_the_server_cad_is_upgraded_before_the_server_is_stopped(self) -> None:
+        """The supervisor starts the server again as it stops, or ends a worker still in its group with it: off
+        Windows, cad is upgraded first, so its start is of the new release. A worker that left the group awaits that
+        start and joins it; elsewhere the server is stopped first, as ever, and the record says nothing new."""
+        supervised = self.supervising()
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update({**self.told, "supervised": supervised, "left": "cad.service"}, run=self.ordered,
+                                  mark=self.phases.append)
+        self.assertEqual(self.calls, [("upgrade",), ("stop", "0.1.0")])
+        self.assertEqual(self.commands(), ["tool upgrade cad", "server start"])
+        self.assertEqual((found["outcome"], found["supervised"], found["left"], self.serving),
+                         ("installed", supervised, "cad.service", "0.2.0"))
+        log = Path(self.told["log"]).read_text(encoding="utf-8")
+        self.assertIn("systemd runs the server, as cad.service: Restart=always, which starts a stopped server again "
+                      "(after 0.1 s); cad is upgraded before the server is stopped", log)
+        self.assertIn("cad.service started cad 0.2.0's server again after", log)
+        self.calls.clear()
+        self.installed = self.serving = "0.1.0"
+        stayed = "cad.service (systemd-run exited 1: Failed to connect to bus: No medium found)"
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update({**self.told, "supervised": supervised, "stayed": stayed}, run=self.ordered,
+                                  mark=self.phases.append)
+        self.assertEqual((self.calls, found["outcome"], found["stayed"]),
+                         ([("upgrade",), ("stop", "0.1.0")], "installed", stayed))
+        self.assertIn(f"could not leave the control group of {stayed}: it ends with the server it stops",
+                      Path(self.told["log"]).read_text(encoding="utf-8"))
+        self.calls.clear()
+        self.installed = self.serving = "0.1.0"
+        self.restarts = False
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update(self.told, run=self.ordered, mark=self.phases.append)
+        self.assertEqual((self.calls, found["outcome"]), ([("stop", "0.1.0"), ("upgrade",)], "installed"))
+        self.assertFalse({"supervised", "left", "stayed"} & set(found), "nothing new where systemd does not run it")
+
+    def test_where_the_policy_starts_no_stopped_server_the_worker_starts_one_at_once(self) -> None:
+        supervised = self.supervising("on-failure")
+        with mock.patch.object(helper, "WINDOWS", False), \
+                mock.patch.object(helper, "restarted", wraps=helper.restarted) as restarted:
+            found = helper.update({**self.told, "supervised": supervised, "left": "cad.service"}, run=self.ordered,
+                                  mark=self.phases.append)
+        self.assertEqual((self.calls, found["outcome"], self.serving),
+                         ([("upgrade",), ("stop", "0.1.0")], "installed", "0.2.0"))
+        self.assertEqual(restarted.call_count, 1)
+        log = Path(self.told["log"]).read_text(encoding="utf-8")
+        self.assertIn("Restart=on-failure, which does not start a stopped server again", log)
+        self.assertNotIn("server again after", log)
+        self.assertNotIn("answered within", log)
+
+    def test_on_windows_the_server_is_stopped_first_wherever_the_worker_runs(self) -> None:
+        """Windows holds a running program's files: the server is stopped before the upgrade, as before."""
+        with mock.patch.object(helper, "WINDOWS", True):
+            supervised = {"unit": "cad.service", "restart": "always", "delay": 0.1}
+            found = helper.switch({**self.told, "supervised": supervised, "stayed": "cad.service (no bus)"},
+                                  self.ordered, helper.Log(None), system=FakeWindows({}))
+        self.assertEqual((self.calls, found["outcome"]), ([("stop", "0.1.0"), ("upgrade",)], "installed"))
+
+    def test_where_systemd_runs_the_server_it_runs_on_where_the_upgrade_changed_nothing(self) -> None:
+        """Stopped, the server would come back as the release before (and end a worker still in its group with it):
+        where uv failed and the environment is as it was, the server runs on, and the check joins it."""
+        self.upgrade = (2, "error: Failed to fetch: `https://pypi.org/simple/cad/`\n  Caused by: dns error")
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update({**self.told, "supervised": self.supervising(), "stayed": "cad.service (no bus)"},
+                                  run=self.ordered, mark=self.phases.append)
+        self.assertEqual(self.calls, [("upgrade",)], "never stopped")
+        self.assertEqual((found["outcome"], found["cause"], found["restored"], self.installed),
+                         ("failed", "network", True, "0.1.0"))
+
+    def test_where_systemd_runs_the_server_the_way_back_installs_the_release_before_then_stops_the_new_one(self):
+        """The new release's server, the supervisor's, did not pass its check: the release before is installed, and
+        only then that server stopped, so the supervisor's next start is no start of the release that failed."""
+        self.starts["0.2.0"] = False
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update({**self.told, "supervised": self.supervising(), "left": "cad.service"},
+                                  run=self.ordered, mark=self.phases.append)
+        self.assertEqual(self.calls, [("upgrade",), ("stop", "0.1.0"), ("upgrade",), ("stop", "0.2.0")])
+        self.assertEqual((found["outcome"], found["cause"], found["restored"], self.installed, self.serving),
+                         ("failed", "start_failed", True, "0.1.0", "0.1.0"))
+
+    def test_a_worker_that_stayed_and_only_replaces_the_server_marks_its_attempt_current(self) -> None:
+        """Ended with the server it replaces, it leaves its attempt for the next server to settle: ``current``, as it
+        would have said, never ``installed`` (``auto.settle``)."""
+        self.installed, marks = "0.2.0", []
+        found = helper.update({**self.told, "supervised": self.supervising(), "stayed": "cad.service (no bus)"},
+                              run=self.cad, mark=lambda phase=None, **more: marks.append((phase, more)))
+        self.assertEqual(found["outcome"], "current")
+        [(phase, more)] = [mark for mark in marks if mark[0] == "switching"]
+        self.assertTrue(more["current"])
+        marks.clear()
+        self.serving = "0.1.0"
+        helper.update(self.told, run=self.cad, mark=lambda phase=None, **more: marks.append((phase, more)))
+        self.assertNotIn("current", [mark for mark in marks if mark[0] == "switching"][0][1])
 
     def test_a_server_that_came_up_during_the_switch_is_stopped_before_the_new_one_starts(self) -> None:
         upgrade = self.cad
@@ -2182,7 +2299,10 @@ class WorkerTest(unittest.TestCase):
         done = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.auto_update_helper", json.dumps(told)],
                               capture_output=True, text=True, timeout=120, cwd=str(self.tmp),
                               env={**os.environ, "CAD_STATE_DIR": str(state), "PYTHONPATH": SOURCE_PATH,
-                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine")})
+                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine"),
+                                   # No systemd-run to find: where the tests run in a service's control group, the
+                                   # worker stays in it and this process is the worker (``helper.leave``).
+                                   "PATH": str(self.tmp)})
         self.assertEqual(done.returncode, 0, done.stderr)
         found = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual((found["outcome"], found["cause"], found["at"]), ("failed", "broken", 1.0))
