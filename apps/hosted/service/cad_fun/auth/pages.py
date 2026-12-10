@@ -15,9 +15,10 @@ from .basics import escape as e
 from .basics import page
 from .frame import GITHUB, GOOGLE
 from .tokens import DAYS
+from .usernames import MAXIMUM
 
-__all__ = ["account_page", "code_page", "confirm_page", "consent_failed", "consent_page", "dead_code_page",
-           "deleted_page", "device_done", "device_page", "signin_failed", "signin_page"]
+__all__ = ["account_page", "code_page", "confirm_page", "connect_failed", "consent_failed", "consent_page",
+           "dead_code_page", "deleted_page", "device_done", "device_page", "method_label", "signin_failed", "signin_page"]
 
 # Where abuse is reported: under a card (``_FOOT``), and at the end of the account page (``_FOOTER``).
 _REPORT = (f'Report abuse: <a href="/report">the report form</a> or '
@@ -116,6 +117,13 @@ def signin_failed(response: Any, why: str, next_path: str, status: int = 400,
     body = (f"<h1>Not signed in</h1>\n{_notice(e(why))}\n"
             f'<div class="ways"><a class="btn primary" href="/signin?next={quote(next_path, safe="")}">Try again</a></div>')
     page(response, "Not signed in", body, status=status, headers=headers or [])
+
+
+def connect_failed(response: Any, why: str, status: int = 400, headers: list[tuple[str, str]] | None = None) -> None:
+    """A sign-in method that was not connected to the account: why, and the way back to the account page."""
+    body = (f"<h1>Not connected</h1>\n{_notice(e(why))}\n"
+            '<div class="ways"><a class="btn primary" href="/account#methods">Back to your account</a></div>')
+    page(response, "Not connected", body, status=status, headers=headers or [])
 
 
 def _since(milliseconds: float) -> str:
@@ -227,11 +235,60 @@ def _panel(title: str, about: str, inside: str, *, ident: str = "", danger: bool
             "</section>\n")
 
 
+_PROVIDERS = {"github": "GitHub", "google": "Google", "email": "Email code"}
+
+
+def method_label(method: dict[str, Any]) -> tuple[str, str]:
+    """A sign-in method as the account page says it: its provider, and what it is there (GitHub's login and address,
+    Google's address, the address a code was mailed to)."""
+    label = _PROVIDERS.get(method["provider"], method["provider"])
+    return label, " · ".join(part for part in (f"@{method['login']}" if method.get("login") else "", method["email"])
+                             if part)
+
+
+def _methods_panel(methods: list[dict[str, Any]], connect: list[tuple[str, str]], addresses: list[str],
+                   mail: bool) -> str:
+    """Sign-in methods: each way the account signs in (one it can lose, where it has another), then each provider set
+    up here that it does not sign in with yet, a link to connect it; and the addresses an email code signs in by."""
+    rows = []
+    for method in methods:
+        label, detail = method_label(method)
+        rows.append(_row(e(label), [e(detail), *([e(f"since {method['created'][:10]}")] if method.get("created") else [])],
+                         _asking("remove", method["id"], "Remove") if len(methods) > 1 else ""))
+    for provider, href in connect:
+        rows.append(_row(e(_PROVIDERS[provider]), ["not connected"],
+                         f'<a class="btn" href="{e(href)}">Connect {e(_PROVIDERS[provider])}</a>'))
+    codes = (f'<p class="fine">An email code to {e(", ".join(addresses))} signs in here too.</p>'
+             if mail and addresses else "")
+    return _panel("Sign-in methods", '<p class="muted">The ways this account signs in. One email address is one '
+                  "account: a way of signing in that vouches for an address this account holds signs in here.</p>",
+                  f'<ul class="rows">{"".join(rows)}</ul>{codes}', ident="methods")
+
+
+def _profile_panel(found: dict[str, Any]) -> str:
+    """Your name and your username, each changed here."""
+    return _panel("Profile", '<p class="muted">Your name and your username. A sign-in never changes a name you set '
+                  "here.</p>",
+                  '<form method="post" action="/account" class="make">\n  <input type="hidden" name="action" value="name">\n'
+                  f'  <label>Name <input name="name" value="{e(found.get("name") or "")}" maxlength="100" '
+                  'autocomplete="name"></label>\n  <button>Save name</button>\n</form>\n'
+                  '<form method="post" action="/account" class="make">\n  <input type="hidden" name="action" '
+                  'value="username">\n'
+                  f'  <label>Username <input name="username" value="{e(found.get("username") or "")}" required '
+                  f'maxlength="{MAXIMUM + 1}" autocapitalize="none" autocomplete="username" spellcheck="false"></label>\n'
+                  '  <button>Save username</button>\n</form>\n'
+                  f'<p class="fine">3 to {MAXIMUM} lower-case letters, digits and single hyphens, unique on cad.fun. '
+                  "Changing it frees the one before for anyone to take.</p>", ident="profile")
+
+
 def account_page(response: Any, found: dict[str, Any], tokens: list[dict[str, Any]], apps: list[dict[str, Any]],
-                 notice: str = "", status: int = 200) -> None:
-    """The account signed in, a page of settings: who it is, then a panel each for the computers and apps connected to
-    it, its personal tokens, and, set apart as the one that cannot be undone, the account itself; each changed here.
-    Its files are the home's."""
+                 notice: str = "", status: int = 200, *, methods: list[dict[str, Any]] | None = None,
+                 connect: list[tuple[str, str]] | None = None, addresses: list[str] | None = None,
+                 mail: bool = False) -> None:
+    """The account signed in, a page of settings: who it is, then a panel each for its name and username, the ways it
+    signs in (and the providers it can connect, each a link: ``connect``), the computers and apps connected to it, its
+    personal tokens, and, set apart as the one that cannot be undone, the account itself; each changed here. Its files
+    are the home's."""
     app_rows = [_row(e(app["name"]), [*(["its own name for itself"] if app["claimed"] else []),
                                       e(f"{' '.join(app['scopes'])} · connected {app['since'][:10]}")],
                      _asking("disconnect", app["id"], "Disconnect")) for app in apps]
@@ -240,10 +297,14 @@ def account_page(response: Any, found: dict[str, Any], tokens: list[dict[str, An
                                             f" · {'used ' + token['used'][:10] if token['used'] else 'never used'}")],
                        _asking("revoke", token["id"], "Revoke")) for token in tokens]
     days = "".join(f'<option value="{each}">after {each} days</option>' for each in DAYS)
-    who = (f"<div class=\"profile\"><div><h1>{e(found['name'] or found['email'])}</h1>\n<p class=\"muted\">"
-           f"{e(found['email'])} · signs in with {e(', '.join(found['identities']) or 'an email code')}</p></div>\n"
+    username = f"@{found['username']}" if found.get("username") else ""
+    title = found["name"] or username or found["email"]
+    who = (f"<div class=\"profile\"><div><h1>{e(title)}</h1>\n<p class=\"muted\">"
+           f"{e(' · '.join(part for part in (username, found['email']) if part and part != title))}</p></div>\n"
            '<form method="post" action="/signout"><button>Sign out</button></form></div>\n')
     panels = [
+        _profile_panel(found),
+        _methods_panel(methods or [], connect or [], addresses or [], mail),
         _panel("Connected apps", '<p class="muted">Each computer signed in by cad login (cad), and each app you '
                "allowed to use this account. One that is disconnected is signed out at once, and asks you again to "
                "connect.</p>", f'<ul class="rows">{"".join(app_rows)}</ul>' if app_rows else "<p>None yet.</p>",

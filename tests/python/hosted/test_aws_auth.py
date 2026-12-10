@@ -114,7 +114,7 @@ class RouterTest(unittest.TestCase):
                          "Sign in to cad.fun first: cad login, or a token in CAD_TOKEN.")
         read = self.service.call("GET", "/v1/account", token=self.service.token(self.alice))
         self.assertEqual(payload(read), {"id": self.alice, "email": "alice@example.com", "name": "alice",
-                                         "identities": ["github"]})
+                                         "username": "alice", "identities": ["github"]})
         self.assertEqual(self.service.call("GET", "/v1/account", cookies=[self.service.session(self.alice)])[
             "statusCode"], 200)
 
@@ -741,12 +741,15 @@ class FrameTest(unittest.TestCase):
         self.session = self.service.session(self.alice)
 
     def pages(self) -> dict[str, dict]:
-        """A page of each kind: a card signed out, a card signed in, the account page, the page of nothing."""
+        """A page of each kind: a card signed out, a card signed in, the account page, a method not connected, the page
+        of nothing."""
         return {"signin": self.service.call("GET", "/signin"),
                 "device": self.service.call("GET", "/device", cookies=[self.session]),
                 "account": self.service.call("GET", "/account", cookies=[self.session]),
                 "confirm": self.service.call("GET", "/account", query={"confirm": "revoke", "id": "none"},
                                              cookies=[self.session]),
+                "not connected": self.service.call("GET", "/signin/github", query={"connect": "none"},
+                                                   cookies=[self.session]),
                 "nothing": self.service.call("GET", "/p/0b0a8f1e-3c56-4d0b-9a55-0e2f6d1c7a11")}
 
     def test_each_page_allows_its_one_stylesheet_by_its_hash_and_nothing_else(self) -> None:

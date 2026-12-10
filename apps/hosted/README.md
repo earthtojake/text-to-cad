@@ -112,7 +112,8 @@ ask this one (no credential, another account, a scope, a suspension, a visitor's
 
 ```bash
 PYTHONPATH=.:packages/cad/src python3 -m unittest tests.python.hosted.test_aws_storage \
-  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_documents \
+  tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_accounts \
+  tests.python.hosted.test_aws_documents \
   tests.python.hosted.test_aws_events tests.python.hosted.test_aws_mcp tests.python.hosted.test_aws_sweep \
   tests.python.hosted.test_aws_package tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_work
 ```

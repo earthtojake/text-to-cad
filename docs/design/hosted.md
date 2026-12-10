@@ -72,11 +72,11 @@ written), `held/` (a document's files a takedown for `csam` or `illegal` keeps, 
 
 | Table | Key | What it holds |
 | --- | --- | --- |
-| accounts | `id` | who the account is (sign-in's: `email`, `name`, `identities`, the providers it signs in with, `keys`, its identities' items, `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; `stored` and `made`, the bytes of its documents and of what was made of them (**The account's documents**); the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
+| accounts | `id` | who the account is (sign-in's: `email`, the address it was made with; `name`, the provider's until the person sets one, `name_set`; `username`; `identities`, the providers it signs in with; `keys`, the identities table's items it holds, its identities' and the addresses it claimed; `suspended` where an operator suspended it), `created`; `seq`, the account's feed's last number; `epoch`, a random token of the feed's, which a cursor of it names; `deleting`, when its deletion was asked; `stored` and `made`, the bytes of its documents and of what was made of them (**The account's documents**); the sweep's `sweep_queue` and `sweep_due` while it is queued (the index `sweep-due` lists them, the soonest due first), `sweep_mark`, `sweep_gen` and `sweep_until`, its lease (**Deletion and the sweep**, below) |
 | documents | `id` | `account`, `kind`, `name` (its own file's), `location` (the account's name of it, `parts/arm.xbf`), `version` (its files and source together), `files` (what its page draws: its own first, then its assets), `source` (a model's, what a clone writes beside them), `facts`, `parameters` (what the document records), `shared`, `taken_down` (`{"reason", "at"}` while an operator's takedown is in force), `created`, `updated`, `starred`, `pictured` and `parts` (what its row of the home says of its own file's bytes once the service has drawn them: **What a page draws**), `seq` (the change that last changed it); the index `account-updated` lists an account's, the last changed first. Beside each document a name names, its name's claim, `name:<account>:<the name's SHA-256>` → `document`, which a commit of the name finds it by (it has no `updated`, so the index lists none) |
 | feed | `account`, `seq` | each change: the `document` it changed, its `version` then, the home's `places` whose lists moved, `at`; kept 30 days (`expires`, the table's TTL); its stream (each new row) calls the publisher |
 | tokens | `digest` | a personal token's SHA-256 (never the token): its `id`, `account`, `name`, `scopes`, `created`, `expires` (the table's TTL), `used`; the index `account-created` lists an account's |
-| identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to; `address:<email>` → the account whose address it is |
+| identities | `id` | `identity:<provider>:<subject>` → the account that identity signs in to (its `email`, its verified `addresses`, GitHub's `login`, `created`, `used`); `address:<email>` → the account that holds that address; `username:<name>` → the account whose username it is. Each is written only where no live account holds it, in one transaction with the account's item |
 | sessions | `digest` | a session's SHA-256: its `account`, `created`, `used`, `expires`; the index `account` lists an account's, which its deletion deletes |
 | codes | `id` | `code:<id>`, an email code (its HMAC, never the code), the browser it was asked in and its tries; `count:<what>:<digest>`, a limit's count in its window (an address or an account named by its SHA-256 alone, so a deleted account leaves no row naming it): both until they expire |
 | oauth | `pk`, `sk` | the authorization server's records, each JSON in `data` until it expires: clients (`client:<id>`), an account's grants and access tokens (`account:<account>`: `grant:<id>`, `token:<grant>:<digest>`), consents, device flows, sign-in round trips and the refresh tokens used once |
@@ -155,8 +155,17 @@ An `Authorization` this service does not take is no caller: it never falls back 
 token is refused with its line; its session signs in no one.
 
 **Sign-in** (`cad_fun/auth`):
-accounts (an identity seen before signs in to its account; a new one whose verified address is an account's joins it;
-otherwise a new account), the browser's session (`cad_session`: HttpOnly, Secure, SameSite=Lax, 30 days from its last
+accounts (one verified email address is one account, whichever way it signs in: an identity seen before signs in to
+its account; a new one joins the account that holds one of its verified addresses, its own first, then GitHub's other
+verified ones in alphabetical order; otherwise it makes a new account; two accounts are never merged, and each
+sign-in claims for its account the verified addresses of the identity no account holds: `accounts.py`), a second
+sign-in method connected from the account page (the provider's round trip, started by a link only that session's page
+holds, `?connect=<a digest of the session token>`, and ended only where the same session is still signed in; an
+identity, or an address of it, that another account holds is refused, and nothing changes) or removed (never the
+last: the addresses it alone vouched for are released, but the account's own), every account's name (the provider's,
+none for a code, until the person sets one, which no sign-in changes) and unique username (`usernames.py`: made at the
+account's making with no step of the person's, from the GitHub login, else the name, else the address; changed on the
+account page; held by its own item in the identities table), the browser's session (`cad_session`: HttpOnly, Secure, SameSite=Lax, 30 days from its last
 use, renewed at most once an hour as an answer goes out), GitHub and Google (each a round trip bound to the browser by
 a cookie, with PKCE; Google's ID token checked for its issuer, audience, expiry and nonce), email codes (eight digits,
 kept as an HMAC under the `email-code-key` secret, ten minutes, five tries, bound to the browser that asked, mailed by
@@ -179,12 +188,12 @@ look is the site's to give), never framed or cached, their forms posting to the 
 | Path | Methods | What |
 | --- | --- | --- |
 | `/signin` | GET | the ways to sign in, or on to `next` where the browser is signed in |
-| `/signin/github`, `/signin/google` | GET | on to the provider (404 where its secrets are not set) |
+| `/signin/github`, `/signin/google` | GET | on to the provider (404 where its secrets are not set); with `connect=<proof>`, to connect it to the account signed in |
 | `/signin/github/callback`, `/signin/google/callback` | GET | the provider's answer, traded for a session |
 | `/signin/email`, `/signin/email/verify` | POST | a code mailed; the code traded for a session |
 | `/signout` | POST | the session ended (from the service's own page) |
 | `/device` | GET, POST | the device flow's question, behind the session, and the person's answer |
-| `/account` | GET, POST | the account page: tokens made and revoked, apps disconnected, the account deleted |
+| `/account` | GET, POST | the account page: its name and username set, sign-in methods connected and removed, tokens made and revoked, apps disconnected, the account deleted |
 | `/.well-known/oauth-authorization-server` | GET, OPTIONS | the authorization server's metadata |
 | `/.well-known/oauth-protected-resource`, `.../mcp` | GET, OPTIONS | the MCP server's resource metadata (RFC 9728) |
 | `/oauth/authorize` | GET, POST | an app's request, and the person's answer |
@@ -192,7 +201,7 @@ look is the site's to give), never framed or cached, their forms posting to the 
 | `/oauth/revoke` | POST | revocation |
 | `/oauth/register` | POST, OPTIONS | registration |
 | `/oauth/device` | POST | a device flow started |
-| `/v1/account` | GET, DELETE | the account (`id`, `email`, `name`, `identities`), read by a token or the browser; deleted by the browser, with `{"confirm": "<its email>"}` |
+| `/v1/account` | GET, DELETE | the account (`id`, `email`, `name`, `username`, `identities`), read by a token or the browser; deleted by the browser, with `{"confirm": "<its email>"}` |
 | `/v1/tokens` | GET, POST | personal tokens, listed and made by the browser |
 | `/v1/tokens/<id>` | DELETE | a personal token revoked by the browser |
 | `/mcp` | any | the MCP server's resource: a caller without its token is challenged (`401`, `WWW-Authenticate: Bearer realm="OAuth", resource_metadata="<MCP_ORIGIN>/.well-known/oauth-protected-resource/mcp", scope="cad:read cad:build"`); POST, the MCP server (**The MCP server**, below) |
@@ -568,15 +577,16 @@ exchange and a device flow's poll are refused, so no grant or token is made for 
 visitor, and no change of its documents is written (every change's transaction is conditional on the mark's absence).
 The sweeper then deletes, in batches, its tasks (each one still going marked to stop, then their rows and what
 they left under the temporary prefix: **Tasks**, below), its event sockets (closed, then their rows), sessions, personal tokens, grants
-and access tokens, views, documents and their names' claims, feed, bytes, and its identities and address, each
-where it still names this account; its item is cut to a tombstone (its id, the mark, the queue's fields), its email,
-name and settings gone with the rest. The tombstone is due once nothing begun before the mark can write anything of
+and access tokens, views, documents and their names' claims, feed, bytes, and its identities, addresses and username,
+each where it still names this account; its item is cut to a tombstone (its id, the mark, the queue's fields), its
+email, name, username and settings gone with the rest. The tombstone is due once nothing begun before the mark can write anything of
 the account (a request's 30 seconds; an upload's link signed before it, until the grace has passed); the call that
 finds it due deletes everything once more and then the tombstone. A deletion that stops is taken up by the next call,
 its own or the hour's: the account stays queued until the tombstone is gone. An email code, a device flow, a consent
 or a sign-in's round trip is not kept by the account and ends in its minutes. *Signing in* with the same identity or
 address during the deletion or after it makes a new, empty account with a new id: the old one is none to sign-in from
-the mark, and the deletion leaves the identity and address items the new account holds.
+the mark, and the deletion leaves the identity and address items the new account holds. Its username is free to anyone
+from the mark too.
 
 *The sweep* takes, per account, the bytes no version of a current document names (uploaded and never committed, the
 version a commit left behind, a deleted document's) once they are older than the grace. What may leave such bytes (an
@@ -1488,7 +1498,9 @@ after `Edge` was given), and the role now allows both, as the simulator answers.
 this service and a computer's the same things in process: what both answer alike, the table of where they differ
 today, and who may ask this one): the storage, each route through the
 function's adapter, sign-in (`test_aws_auth.py`: who is asking, the router's refusals, the authorization server, the
-device flow, email codes, GitHub, sessions, tokens and the account), the event socket called as API Gateway and the
+device flow, email codes, GitHub, sessions, tokens and the account), accounts (`test_aws_accounts.py`: one address one
+account by every way, GitHub's verified addresses, a method connected, refused and removed, the name and the
+username), the event socket called as API Gateway and the
 feed's stream call its functions (`test_aws_events.py`), the MCP server (`test_aws_mcp.py`: the transport, the
 tools and their refusals, views, the tunnel, and the CAD tools over the tasks: a verb answered as the command
 answers it, a picture carried as an image, a task that outlasts a call waited for, MCP's own tasks), tasks
@@ -1539,7 +1551,7 @@ homepage, the earlier addresses, what the bucket has no file for) by `tests/pyth
 [cli.md](cli.md), **The account**) speak the service's routes: `POST /oauth/device` (with the computer's
 name and `cad <version>`, for the page that approves the sign-in to show) and the device
 grant of `POST /oauth/token` (RFC 8628, client `cad-cli`), its refresh grant, which rotates the pair, `POST
-/oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "identities"}`: no plan, limits or
+/oauth/revoke` (RFC 7009) and `GET /v1/account` (`{"id", "email", "name", "username", "identities"}`: no plan, limits or
 usage yet). Their tests run against a stand-in for
 those routes (`tests/python/packages/cad/remote_stub.py`) and against the service itself, in process
 (`remote_service.py`, below), with a keychain in memory.

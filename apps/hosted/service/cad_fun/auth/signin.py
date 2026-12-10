@@ -2,13 +2,22 @@
 the person came from), signing out, and the three ways.
 
 **GitHub** (its OAuth app's web flow with PKCE, scope ``read:user user:email``; the identity ``github:<numeric id>``,
-its address the account's primary one, which GitHub must have verified) and **Google** (OpenID Connect's code flow,
-scope ``openid email profile``, with PKCE and a nonce; ``google:<sub>``, its address the ID token's ``email``, which
-``email_verified`` must vouch for). A round trip through either is bound to the browser that started it: its
-``state`` is random, the browser holds it in the cookie ``cad_signin`` (10 minutes, sent only under /signin), and the
-``oauth`` table keeps what the second half needs under its SHA-256, read once. An account the provider vouches for no
-address of goes on by an email code. Google's ID token comes straight from its token endpoint over TLS, so its claims
-are read without checking its signature (OpenID Connect Core 3.1.3.7); its issuer, audience, expiry and nonce are.
+its addresses every one ``/user/emails`` says GitHub verified, but its ``users.noreply.github.com`` ones, the primary
+first, its name the profile's ``name`` and its login kept beside) and **Google** (OpenID Connect's code flow, scope
+``openid email profile``, with PKCE and a nonce; ``google:<sub>``, its address the ID token's ``email``, which
+``email_verified`` must vouch for, its name the token's ``name``). Which account that signs in to is ``accounts.py``'s.
+A round trip through either is bound to the browser that started it: its ``state`` is random, the browser holds it in
+the cookie ``cad_signin`` (10 minutes, sent only under /signin), and the ``oauth`` table keeps what the second half
+needs under its SHA-256, read once. An account the provider vouches for no address of goes on by an email code.
+Google's ID token comes straight from its token endpoint over TLS, so its claims are read without checking its
+signature (OpenID Connect Core 3.1.3.7); its issuer, audience, expiry and nonce are.
+
+**Connecting** a provider to the account signed in (the account page's Sign-in methods) is the same round trip,
+started by ``GET /signin/<provider>?connect=<proof>``: the proof is a digest of the browser's session token
+(``sessions.connect_proof``), which only the account page of that session shows, so another site's link or form starts
+none. The trip keeps the account and the session's digest, and its callback connects the identity only where the
+browser is still signed in by that same session (a sign-out, or a sign-in as someone else, in between ends it), then
+answers on the account page; an identity another account holds is refused, and nothing changes (``Accounts.connect``).
 
 **An email code**: ``POST /signin/email {email}`` mails an 8-digit code, good for 10 minutes and 5 tries, and sets the
 cookie ``cad_email`` (``<code id>.<secret>``, sent only under /signin/email); ``POST /signin/email/verify {code}``
@@ -46,7 +55,7 @@ from . import pages
 from .accounts import Accounts, Identity, normal_email, plausible_email
 from .basics import (challenge, client_address, cookie, escape, fields, new_id, next_path, redirect, same,
                      same_origin, secret, sha256)
-from .sessions import Sessions, session_cookie
+from .sessions import Sessions, connect_proof, session_cookie
 from .settings import Http, Mailer, Settings
 from .store import Kv, Table, count, peek
 
@@ -87,6 +96,13 @@ _GITHUB_API = "https://api.github.com"
 _GOOGLE_AUTHORIZE = "https://accounts.google.com/o/oauth2/v2/auth"
 _GOOGLE_TOKEN = "https://oauth2.googleapis.com/token"
 _GOOGLE_ISSUERS = ("https://accounts.google.com", "accounts.google.com")
+# GitHub's own address for a person's commits, which it lists as verified: no mail reaches a person there.
+_NOREPLY = "@users.noreply.github.com"
+_LABELS = {"github": "GitHub", "google": "Google"}
+# Where a connection ends: the account page's Sign-in methods.
+CONNECTED = "/account"
+_NOT_BOUND = ("This link to connect a sign-in method was not made for this browser's session: start again from your "
+              "account page.")
 
 
 def code_mail(code: str, email: str) -> tuple[str, str, str]:
@@ -165,6 +181,40 @@ class Signin:
         token = self.sessions.start(account)
         redirect(response, nxt, [*(headers or []), ("set-cookie", session_cookie(token))])
 
+    @staticmethod
+    def failed(response: Any, trip: dict[str, Any], why: str, status: int = 400) -> None:
+        """A provider's round trip that ended with no one: the sign-in page's way back, or the account page's for a
+        trip that connects."""
+        if trip.get("connect"):
+            return pages.connect_failed(response, why, status)
+        return pages.signin_failed(response, why, trip["next"], status)
+
+    def end(self, request: Any, response: Any, trip: dict[str, Any], identity: Identity) -> None:
+        """A provider's round trip ended as ``identity``: signed in, or connected where the trip connects."""
+        if not trip.get("connect"):
+            return self.finish(response, identity, trip["next"])
+        label = _LABELS.get(identity.provider, identity.provider)
+        session = self.sessions.signed_in(request)
+        if not session or session[0] != trip["connect"] or not same(sha256(session[1]), trip.get("session", "")):
+            return pages.connect_failed(response, f"This browser is no longer signed in as the account that asked to "
+                                                  f"connect {label}: nothing was connected. Sign in, then connect it "
+                                                  "again from your account page.", 403)
+        outcome, address = self.accounts.connect(session[0], identity)
+        if outcome in ("connected", "already"):
+            return redirect(response, f"{CONNECTED}?{urlencode({outcome: identity.provider})}#methods")
+        if outcome == "elsewhere":
+            return pages.connect_failed(response, f"This {label} account already signs in to another cad.fun account, "
+                                                  "so nothing was connected here. To have it here instead, sign in with "
+                                                  f"{label}, delete that account (or remove {label} from it, where it "
+                                                  "has another way to sign in), then connect it here again.", 409)
+        if outcome == "address":
+            return pages.connect_failed(response, f"{label} vouches for {address}, the address of another cad.fun "
+                                                  f"account, and signing in with {label} signs in to that one, so "
+                                                  "nothing was connected here. To have one account, sign in to the "
+                                                  f"other one (with {label}, or an email code to {address}), delete "
+                                                  f"it, then connect {label} here again.", 409)
+        return pages.connect_failed(response, "This account no longer exists: nothing was connected.", 410)
+
     def signout_route(self, request: Any, response: Any) -> None:
         """``POST /signout``, from the service's own page: the session ends, here and in the browser, and on to the
         sign-in page (with the form's ``next``), which says "Signed out." where a session was ended."""
@@ -180,10 +230,14 @@ class Signin:
                                           f"Max-Age={_OUT_SECONDS}"))
         redirect(response, f"/signin?next={quote(nxt, safe='')}" if nxt else "/signin", headers)
 
-    def email_step(self, response: Any, provider: str, named: str, nxt: str) -> None:
+    def email_step(self, response: Any, provider: str, named: str, trip: dict[str, Any]) -> None:
         """A provider signed someone in but vouches for no address of theirs: the email step alone, saying why, the
-        address it named (unverified) filled in, and on to ``nxt`` once a code confirms it; where no code is mailed
-        here, no sign-in, and why."""
+        address it named (unverified) filled in, and on to the trip's ``next`` once a code confirms it; where no code
+        is mailed here, no sign-in, and why. A connection ends here: only a verified address joins an account."""
+        nxt = trip["next"]
+        if trip.get("connect"):
+            return pages.connect_failed(response, f"{provider} has no verified email address for this account, so it "
+                                                  f"was not connected: verify one at {provider}, then connect it again.")
         if not self.mails(self.settings()):
             return pages.signin_failed(response, f"{provider} has no verified email address for this account, and "
                                                  "signing in by email is not set up here.", nxt)
@@ -212,35 +266,50 @@ class Signin:
         self.kv.delete(key)
         return trip
 
-    def github_start(self, request: Any, response: Any, origin: str) -> None:
-        """``GET /signin/github``: on to GitHub."""
-        nxt = next_path(request.query.get("next"), SIGNED_IN)
-        settings = self.settings()
-        if not settings.github:
-            return pages.signin_failed(response, "Signing in with GitHub is not set up here.", nxt, 404)
-        if not self.allowed(request):
-            return pages.signin_failed(response, _TOO_MANY, nxt, 429, [("retry-after", str(_MINUTE))])
-        verifier = secret()
-        state, held = self.begin_trip({"provider": "github", "next": nxt, "verifier": verifier})
-        query = urlencode({"client_id": settings.github_id, "redirect_uri": f"{origin}/signin/github/callback",
-                           "scope": "read:user user:email", "state": state, "code_challenge": challenge(verifier),
-                           "code_challenge_method": "S256", "allow_signup": "true"})
-        redirect(response, f"{_GITHUB_AUTHORIZE}?{query}", [("set-cookie", held)])
+    def binding(self, request: Any) -> dict[str, str] | None:
+        """What binds a round trip that connects a method to the account signed in: the account and its session's
+        digest, where the request's ``connect`` is that session's proof (see the module); else None."""
+        session = self.sessions.signed_in(request)
+        proof = request.query.get("connect") or ""
+        if not session or not same(proof, connect_proof(session[1])):
+            return None
+        return {"connect": session[0], "session": sha256(session[1])}
 
-    def google_start(self, request: Any, response: Any, origin: str) -> None:
-        """``GET /signin/google``: on to Google."""
-        nxt = next_path(request.query.get("next"), SIGNED_IN)
+    def start(self, request: Any, response: Any, origin: str, provider: str) -> None:
+        """``GET /signin/<provider>``: on to the provider, to sign in, or with ``connect`` to connect it to the account
+        signed in."""
+        connecting = request.query.get("connect") is not None
+        nxt = CONNECTED if connecting else next_path(request.query.get("next"), SIGNED_IN)
+
+        def failed(why: str, status: int, headers: list | None = None) -> None:
+            if connecting:
+                return pages.connect_failed(response, why, status, headers)
+            return pages.signin_failed(response, why, nxt, status, headers)
+
         settings = self.settings()
-        if not settings.google:
-            return pages.signin_failed(response, "Signing in with Google is not set up here.", nxt, 404)
+        if not (settings.github if provider == "github" else settings.google):
+            return failed(f"Signing in with {_LABELS[provider]} is not set up here.", 404)
+        trip: dict[str, Any] = {"provider": provider, "next": nxt, "verifier": secret()}
+        if connecting:
+            bound = self.binding(request)
+            if bound is None:
+                return failed(_NOT_BOUND, 403)
+            trip.update(bound)
         if not self.allowed(request):
-            return pages.signin_failed(response, _TOO_MANY, nxt, 429, [("retry-after", str(_MINUTE))])
-        verifier, nonce = secret(), secret()
-        state, held = self.begin_trip({"provider": "google", "next": nxt, "verifier": verifier, "nonce": nonce})
+            return failed(_TOO_MANY, 429, [("retry-after", str(_MINUTE))])
+        if provider == "github":
+            state, held = self.begin_trip(trip)
+            query = urlencode({"client_id": settings.github_id, "redirect_uri": f"{origin}/signin/github/callback",
+                               "scope": "read:user user:email", "state": state,
+                               "code_challenge": challenge(trip["verifier"]), "code_challenge_method": "S256",
+                               "allow_signup": "true"})
+            return redirect(response, f"{_GITHUB_AUTHORIZE}?{query}", [("set-cookie", held)])
+        trip["nonce"] = secret()
+        state, held = self.begin_trip(trip)
         query = urlencode({"client_id": settings.google_id, "redirect_uri": f"{origin}/signin/google/callback",
-                           "response_type": "code", "scope": "openid email profile", "state": state, "nonce": nonce,
-                           "code_challenge": challenge(verifier), "code_challenge_method": "S256",
-                           "prompt": "select_account"})
+                           "response_type": "code", "scope": "openid email profile", "state": state,
+                           "nonce": trip["nonce"], "code_challenge": challenge(trip["verifier"]),
+                           "code_challenge_method": "S256", "prompt": "select_account"})
         redirect(response, f"{_GOOGLE_AUTHORIZE}?{query}", [("set-cookie", held)])
 
     def callback(self, request: Any, response: Any, origin: str, provider: str) -> None:
@@ -275,7 +344,7 @@ class Signin:
     def _github(self, request: Any, response: Any, origin: str, trip: dict[str, Any]) -> None:
         code = request.query.get("code")
         if not code:
-            return pages.signin_failed(response, "GitHub did not sign you in.", trip["next"])
+            return self.failed(response, trip, "GitHub did not sign you in.")
         settings = self.settings()
         traded = self._post_form(_GITHUB_TOKEN, {"client_id": settings.github_id or "",
                                                  "client_secret": settings.github_secret or "", "code": code,
@@ -283,22 +352,27 @@ class Signin:
                                                  "code_verifier": trip.get("verifier", "")})
         token = traded.get("access_token") if isinstance(traded, dict) else None
         if not token:
-            return pages.signin_failed(response, "GitHub did not sign you in.", trip["next"], 502)
+            return self.failed(response, trip, "GitHub did not sign you in.", 502)
         user = self._github_api("/user", token)
         emails = self._github_api("/user/emails", token)
         if not isinstance(user, dict) or not isinstance(user.get("id"), int) or not isinstance(emails, list):
-            return pages.signin_failed(response, "GitHub did not say who you are.", trip["next"], 502)
-        primary = next((each for each in emails if each.get("primary") and each.get("verified")), None)
-        if not primary:
-            named = next((each.get("email", "") for each in emails if each.get("primary")), "")
-            return self.email_step(response, "GitHub", named or "", trip["next"])
-        self.finish(response, Identity("github", str(user["id"]), primary["email"], user.get("name") or user.get("login") or ""),
-                    trip["next"])
+            return self.failed(response, trip, "GitHub did not say who you are.", 502)
+        listed = [each for each in emails if isinstance(each, dict) and isinstance(each.get("email"), str)
+                  and not normal_email(each["email"]).endswith(_NOREPLY)]
+        verified = [each["email"] for each in listed if each.get("verified") is True]
+        if not verified:
+            named = next((each["email"] for each in listed if each.get("primary")), "")
+            return self.email_step(response, "GitHub", named, trip)
+        primary = next((each["email"] for each in listed if each.get("primary") and each.get("verified") is True),
+                       sorted(verified, key=normal_email)[0])
+        login = user.get("login") if isinstance(user.get("login"), str) else ""
+        name = user.get("name") if isinstance(user.get("name"), str) else ""
+        self.end(request, response, trip, Identity("github", str(user["id"]), primary, name, tuple(verified), login))
 
     def _google(self, request: Any, response: Any, origin: str, trip: dict[str, Any]) -> None:
         code = request.query.get("code")
         if not code:
-            return pages.signin_failed(response, "Google did not sign you in.", trip["next"])
+            return self.failed(response, trip, "Google did not sign you in.")
         settings = self.settings()
         traded = self._post_form(_GOOGLE_TOKEN, {"grant_type": "authorization_code", "code": code,
                                                  "client_id": settings.google_id or "",
@@ -312,10 +386,11 @@ class Signin:
                 or not isinstance(said.get("exp"), (int, float)) or said["exp"] < self.clock()
                 or said.get("nonce") != trip.get("nonce") or not isinstance(said.get("sub"), str)
                 or not isinstance(said.get("email"), str)):
-            return pages.signin_failed(response, "Google did not say who you are.", trip["next"], 502)
+            return self.failed(response, trip, "Google did not say who you are.", 502)
         if said.get("email_verified") not in (True, "true"):
-            return self.email_step(response, "Google", said["email"], trip["next"])
-        self.finish(response, Identity("google", said["sub"], said["email"], said.get("name") or ""), trip["next"])
+            return self.email_step(response, "Google", said["email"], trip)
+        name = said.get("name") if isinstance(said.get("name"), str) else ""
+        self.end(request, response, trip, Identity("google", said["sub"], said["email"], name))
 
     # --- an email code -------------------------------------------------------------------------------------------
 

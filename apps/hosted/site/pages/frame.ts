@@ -86,7 +86,8 @@ border-radius:calc(var(--radius) - 2px)}
 .rows li>div>:first-child{font-weight:500}
 .rows .muted{font-size:.8125rem}
 .site-text .rows form{flex:none;margin:0}
-.site-text .rows button{height:2rem;padding:0 .75rem;font-size:.8125rem}
+.site-text .rows :is(button,a.btn){height:2rem;padding:0 .75rem;font-size:.8125rem}
+.rows a.btn{flex:none}
 .site-text form.make{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.75rem 1rem;margin:1.25rem 0 0}
 .site-text :is(.make,.sure) label:not(.check){flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:.25rem;
 font-size:.875rem;font-weight:500}
