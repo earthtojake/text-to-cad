@@ -1,7 +1,7 @@
 name: Deploy API
 
-# Deploys api.texttocad.dev -- cad's version feed and its telemetry receiver (apps/api) -- as its own
-# Cloudflare Worker, whenever main changes it. Nothing about it is tied to a release: the feed reads
+# Deploys api.texttocad.dev -- cad's version feed, its telemetry receiver and the feedback people send (apps/api) --
+# as its own Cloudflare Worker, whenever main changes it. Nothing about it is tied to a release: the feed reads
 # PyPI and names a release once every file of it there is an hour old, unless the Worker holds it back
 # (CAD_HELD_RELEASES; apps/api/README.md), and the receiver reads every schema any release
 # sends. A dispatch redeploys the ref it runs on.
@@ -11,7 +11,9 @@ name: Deploy API
 # the custom domain wrangler.jsonc names, which the deploy attaches), which the check after the deploy asks. The
 # Worker's PostHog settings are secrets of the Worker alone, so the deploy checks /v1/health, which answers
 # 503 while one is missing or PostHog refuses its keys, the version feed's two addresses, /v1/releases and
-# /v1/versions, which answer 503 while PyPI cannot be read, and the notices, /v1/notices.
+# /v1/versions, which answer 503 while PyPI cannot be read, and the notices, /v1/notices. Before the Worker, the
+# feedback database's migrations (apps/api/migrations) are applied, so the new version never runs on tables older than
+# it reads; a migration only adds, so the version still running reads the new tables too.
 
 on:
   push:
@@ -71,6 +73,13 @@ jobs:
 
       - name: Run the API Worker's tests
         run: scripts/test/test-api-worker.sh
+
+      - name: Apply the feedback database's migrations
+        working-directory: apps/api
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4.167.0 d1 migrations apply texttocad-feedback --remote
 
       - name: Deploy the Worker
         working-directory: apps/api
