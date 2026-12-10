@@ -493,7 +493,7 @@ and no `capture`, and its answer asks no `capture`. Neither side needs what the 
 reads neither from a page that sends them, and a page takes only the shows its sync brings.
 Protocol 11 replaces protocol 10: a launch names no `recents`, `projects`, `pick`, `pickAny`, `reveal`, `cadUpdate` or
 `platform`; the viewer service's description rides in the result's `_meta["dev.texttocad/server"]` (what the page does is its
-`capabilities`, as data) and the home's first read in `_meta["dev.texttocad/home"]`; every request the page sends
+`features`, as data) and the home's first read in `_meta["dev.texttocad/home"]`; every request the page sends
 through `cad_http` is under `/api`. A page of an earlier
 build says CAD was updated.
 Protocol 10 replaced protocol 9: a launch that shows a document carries its read (`document`, from the result's

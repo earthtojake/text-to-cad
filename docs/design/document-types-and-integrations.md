@@ -24,6 +24,16 @@ the service an account's documents are pushed to, keeps `xbf`, `step`, `stl`, `t
 `keeps(backend, type)` and carried in the generated data: what a remote takes, what `cad push` refuses and the
 formats the hosted tools name are each read from it, and no type's entry or method says it.
 
+**What is supported** is answered by one function, `supported(surface, backend, document_type, operation)`
+(`cad._service.support`): yes, or the sentence that refuses it. Four things decide it, each said once in the code:
+the type implements the operation (its implementation, below), the backend has the feature the operation needs
+there (its feature members, which `GET /api/server` names), the backend keeps the type (`KEPT`), and the surface
+(the CLI, the MCP tools, the CAD app, the viewer) offers the operation on that backend (the function's own
+catalogue, `OPERATIONS`). The verbs a link is run by on the remote, the refusal of one that is not and of a push of
+a file the remote keeps none of, and the tools each MCP server lists are read from it; a page offers what the
+service's features and a document's read say, which are the same members and methods. The
+[support matrix](support-matrix.generated.md) is the function written out, generated and held current by a test.
+
 **A type's implementation.** The registry says what a type is, as data; what cad does of a file of it is the
 methods of one interface, `cad._documents.Type` (`base.py`), grouped by what they are of: the document's source
 code, the document (its files, what a remote would take of it, its parameters), its render artifacts (the pieces

@@ -1,7 +1,8 @@
 """What a peer without the engine's token can make the listener spend: a request's line and headers
 come in within REQUEST_TIMEOUT_SECONDS, all of them, and its body within that and the time its bytes
 take at MIN_BODY_BYTES_PER_SECOND, however it is trickled; at most MAX_CONNECTIONS are served at once
-(one more is closed as it is accepted), and a request refused at the Host or token gate neither keeps
+(one more is closed as it is accepted), a burst of connections up to that waits to be accepted, none
+dropped or reset (ACCEPT_BACKLOG), and a request refused at the Host or token gate neither keeps
 the engine from retiring nor counts as an active client."""
 
 from __future__ import annotations
@@ -110,6 +111,61 @@ class ListenerBoundsTest(unittest.TestCase):
         self.assertTrue(until(lambda: fixture.server._slots._value == 2), "slots come back as connections end")
         status, _headers, _body = fixture.request("GET", "/api/server", headers={"Host": "localhost"})
         self.assertEqual(status, 200)
+
+
+    def test_a_burst_of_connections_waits_to_be_accepted_and_every_one_is_answered(self) -> None:
+        # A page asks for an assembly's parts on several connections at once, and several pages and views do so
+        # together, while the process is busy serving the ones before. Past the listening socket's backlog the
+        # system drops a connection's first packet: its client connects only when it sends again, a second
+        # later (then three), or is reset. So the backlog is as large as the most served at once.
+        self.assertGreaterEqual(handler_module.CadHTTPServer.request_queue_size, handler_module.MAX_CONNECTIONS)
+        fixture = self.fixture()
+        accepting = threading.Event()
+        accept = fixture.server.get_request
+
+        def held():  # the accept loop busy: nothing is accepted until the whole burst has arrived
+            accepting.wait(30)
+            return accept()
+
+        fixture.server.get_request = held
+        self.addCleanup(accepting.set)
+        burst = 64  # under the least a system caps a backlog at (macOS: 128)
+        connected: list[socket.socket] = []
+        refused: list[BaseException] = []
+        lock = threading.Lock()
+
+        def connect() -> None:
+            try:
+                # Two seconds: more than a connection taken at once needs, less than one whose first packet was
+                # dropped and sent again needs where every place before it is still waiting.
+                sock = socket.create_connection(("127.0.0.1", fixture.port), timeout=2)
+            except OSError as error:
+                with lock:
+                    refused.append(error)
+                return
+            with lock:
+                connected.append(sock)
+
+        threads = [threading.Thread(target=connect) for _ in range(burst)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        for sock in connected:
+            self.addCleanup(sock.close)
+        self.assertEqual((len(connected), refused), (burst, []), "every connection of the burst waits to be accepted")
+        for sock in connected:
+            sock.sendall(b"GET /assets/app.js HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n")
+        accepting.set()
+        for sock in connected:
+            sock.settimeout(30)
+            answer = b""
+            while True:
+                chunk = sock.recv(65536)  # a reset raises here
+                if not chunk:
+                    break
+                answer += chunk
+            self.assertTrue(answer.startswith(b"HTTP/1.1 200") and answer.endswith(b"export const x = 1;\n"), answer[:80])
 
 
 class GateOrderTest(unittest.TestCase):

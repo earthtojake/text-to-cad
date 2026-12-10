@@ -44,7 +44,7 @@ import hashlib
 import json
 from typing import Any, Iterable
 
-from cad.hosted import ApiError, is_id, wire
+from cad.hosted import ids, wire
 
 from .storage import item, plain
 from .who import Asker
@@ -119,7 +119,7 @@ class Reader:
         wanted = [ident for ident in dict.fromkeys(idents) if ident not in self._records]
         for ident in wanted:
             self._records[ident] = None
-        wanted = [ident for ident in wanted if is_id(ident)]
+        wanted = [ident for ident in wanted if ids.is_id(ident)]
         for start in range(0, len(wanted), _TOGETHER):
             keys = [item({"id": ident}) for ident in wanted[start:start + _TOGETHER]]
             while keys:  # what one call did not read (an answer is of at most 16 MB) is asked again
@@ -150,7 +150,7 @@ class Reader:
             try:
                 read = self.app.home_read(Asker(self.account, "events"), place, "", origin)
                 self._revisions[key] = read["revision"]
-            except ApiError:  # a place that names nothing
+            except wire.ApiError:  # a place that names nothing
                 self._revisions[key] = None
         return {"event": "home", "data": {"place": place, "revision": self._revisions[key]}}
 

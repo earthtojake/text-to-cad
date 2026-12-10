@@ -83,7 +83,7 @@ def _files_opened(parsed):
     from cad._cli.errors import Failure
     from cad._cli.locate import Here, There, locate
 
-    found = [locate(name, command="cad viewer") for name in parsed.files]
+    found = [locate(name) for name in parsed.files]
     parsed.links = [each.link for each in found if isinstance(each, There)]
     parsed.files = [each.path for each in found if isinstance(each, Here)]
     here = _here()

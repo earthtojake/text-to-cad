@@ -30,7 +30,7 @@ from typing import Any
 
 from urllib.parse import urlsplit
 
-from cad.hosted import PAGE_PREFIX, ApiError, document_types, is_id, sharing
+from cad.hosted import PAGE_PREFIX, document_types, ids, sharing, wire
 
 from .storage import DOCUMENT_FILES, FILE_BYTES, UPLOAD_SECONDS, OverBudget, Store, _sha
 
@@ -50,8 +50,8 @@ HOSTS = ("cad.fun", "www.cad.fun")
 def type_of(kind: Any) -> str:
     """A kind as a commit gives it (its type's id, or the read's) as its type's id; ``ValueError`` for one the service
     does not keep."""
-    for type_id, wire in TYPES.items():
-        if kind in (type_id, wire):
+    for type_id, said in TYPES.items():
+        if kind in (type_id, said):
             return type_id
     raise ValueError(f"a document's kind is one of {', '.join(TYPES)}")
 
@@ -68,7 +68,7 @@ def uploads(store: Store, account: str, payload: Any) -> dict[str, Any]:
         raise ValueError("an upload is {\"files\": [{\"sha256\", \"size\", \"name\"?}]}")
     files = payload["files"]
     if len(files) > DOCUMENT_FILES:
-        raise ApiError(413, f"an upload names at most {DOCUMENT_FILES} files", "send them in several")
+        raise wire.ApiError(413, f"an upload names at most {DOCUMENT_FILES} files", "send them in several")
     sizes: dict[str, int] = {}
     for each in files:
         if type(each) is not dict or not {"sha256", "size"} <= set(each) <= {"sha256", "size", "name"}:
@@ -83,7 +83,7 @@ def uploads(store: Store, account: str, payload: Any) -> dict[str, Any]:
     try:
         store.signing(account, sum(sizes[sha] for sha, size in held.items() if size is None))
     except OverBudget as over:
-        raise ApiError(413, str(over), "delete documents the account no longer needs, then send it again") from None
+        raise wire.ApiError(413, str(over), "delete documents the account no longer needs, then send it again") from None
     links = [store.upload(account, sha, sizes[sha]) for sha, size in held.items() if size is None]
     if links:
         store.dirty(account)  # bytes the links write are named by nothing until a commit names them
@@ -137,7 +137,7 @@ def checked_commit(payload: Any) -> dict[str, Any]:
                              "loader runs unread")
     names = [name for name, _sha256, _size in files + source]
     if len(names) > DOCUMENT_FILES:
-        raise ApiError(413, f"a document has at most {DOCUMENT_FILES} files, its source with them",
+        raise wire.ApiError(413, f"a document has at most {DOCUMENT_FILES} files, its source with them",
                        "commit a document of fewer files")
     seen: dict[str, str] = {}
     for name in names:
@@ -189,12 +189,12 @@ def named(app: Any, account: str, source: str, origin: str, *, own: bool = False
                 or "/" in path[len(PAGE_PREFIX):]:
             raise ValueError(f"{source} is no document's link: a cad.fun page, https://cad.fun/p/<id>")
         ident = path[len(PAGE_PREFIX):]
-    elif is_id(source):
+    elif ids.is_id(source):
         ident = source
     else:
         location = source.strip().lstrip("/")
         ident = app.store.claimed(account, location) if sharing.sharable(location) else None
-    record = app.store.document(ident) if ident and is_id(ident) else None
+    record = app.store.document(ident) if ident and ids.is_id(ident) else None
     if record is not None and record.get("account") != account and (own or not app._open_to_all(record)):
         return None
     return record

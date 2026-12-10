@@ -473,7 +473,7 @@ class TheRevision(HomeTestCase):
             _name, data = self.events.until(lambda name, data: name == "home" and data["place"] == self.folder)
             self.assertIsNone(data["revision"], "a place that names nothing now")
 
-    def test_what_a_command_has_the_viewer_forget_leaves_every_place_at_once(self) -> None:
+    def test_what_a_command_has_the_viewer_delete_leaves_every_place_at_once(self) -> None:
         part = self.work / "part.step"
         self.change("star", part)
         self.moved("recents", "starred", self.folder)
@@ -481,16 +481,22 @@ class TheRevision(HomeTestCase):
         # The watcher states nothing from now on: what it says, it says because the answer told it.
         with mock.patch.object(watcher_module, "LOOK", 3600.0):
             watcher.poke()
-            answer = home_module.answer({"op": "forget", "path": str(part)}, watcher)  # the viewer's, to ``cad delete``
-            self.assertEqual((answer["ok"], answer["forgotten"]["row"]["starred"]), (True, True))
+            looked = home_module.answer({"op": "delete", "path": str(part), "look": True}, watcher)
+            self.assertEqual((looked["ok"], looked["named"]["what"], part.read_bytes()), (True, "file", b"part.step"),
+                             "a look changes nothing")
+            answer = home_module.answer({"op": "delete", "path": str(part)}, watcher)  # the viewer's, to ``cad delete``
+            self.assertEqual((answer["ok"], answer["removed"]["deleted"], answer["removed"]["row"]["starred"]),
+                             (True, "file", True))
             self.moved("recents", "starred", self.folder)
             self.assertEqual((self.read("recents")["rows"], self.read("starred")["rows"]), ([], []))
-            listed = self.row(self.read(self.folder), "part.step")
-            self.assertEqual((listed["starred"], listed["opened"]), (False, None), "its folder lists it, as the disk is")
-            self.assertEqual(part.read_bytes(), b"part.step")
-            # Its project, by its own folder: every place says its projects again, and its folder names nothing.
-            self.assertEqual(home_module.answer({"op": "forget", "path": str(self.work)}, watcher)["forgotten"],
+            self.assertNotIn("part.step", [row["name"] for row in self.read(self.folder)["rows"]])
+            self.assertFalse(part.exists(), "the file is deleted")
+            # Its project, by its own folder: un-listed, nothing in it changed. Every place says its projects again,
+            # and its folder names nothing.
+            kept = sorted(each.name for each in self.work.iterdir())
+            self.assertEqual(home_module.answer({"op": "delete", "path": str(self.work)}, watcher)["removed"],
                              {"forgot": "project", "project": mock.ANY})
+            self.assertEqual(sorted(each.name for each in self.work.iterdir()), kept)
             _name, data = self.events.until(lambda name, data: name == "home" and data["place"] == self.folder)
             self.assertIsNone(data["revision"], "a place that names nothing now")
             self.assertEqual(self.read("projects")["projects"], [])

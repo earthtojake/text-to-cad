@@ -16,8 +16,7 @@ from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
 from .core import Core, session, transport
-from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR
-from .protocol import PROTOCOL_VERSIONS as _PROTOCOL_VERSIONS
+from .protocol import INVALID_REQUEST, INVALID_PARAMS, PARSE_ERROR, PROTOCOL_VERSIONS
 
 IDLE = 3600.0
 # The tools a CAD page calls of its own, never an agent: an update's drain does not wait for them.
@@ -110,7 +109,7 @@ class Sessions:
             if 'application/json' not in accept or 'text/event-stream' not in accept:
                 return response.send_json(406, {'error': 'accept application/json and text/event-stream'})
             version = request.header('mcp-protocol-version')
-            if version and version not in _PROTOCOL_VERSIONS:
+            if version and version not in PROTOCOL_VERSIONS:
                 return response.send_json(400, {'error': 'unsupported MCP protocol version'})
             try:
                 message = json.loads(request.body())

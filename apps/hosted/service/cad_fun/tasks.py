@@ -120,8 +120,7 @@ import uuid
 from dataclasses import dataclass
 from typing import Any, Callable
 
-from cad.hosted import (ApiError, content_type_for_path, document_page, file_kind, is_id, parameters_record,
-                        parameters_recorded, send_json)
+from cad.hosted import content_type_for_path, document_page, ids, kinds, parameters_record, parameters_recorded, wire
 
 from . import documents
 from .auth.basics import origin_of
@@ -240,7 +239,7 @@ class Functions:
     read: str
 
 
-class Busy(ApiError):
+class Busy(wire.ApiError):
     """A making not started because the account's makings that have not ended are as many as it has at once: what
     asked for it asks again in a moment (a page's read answers that its pieces are still to come)."""
 
@@ -376,7 +375,7 @@ class Tasks:
         if left < LEAST_SECONDS:
             ends = max(1, math.ceil(3600 - now % 3600))
             what = "builds" if function == "build" else "reads"
-            raise ApiError(429, f"this account's {what} have run {budget} seconds this hour, which "
+            raise wire.ApiError(429, f"this account's {what} have run {budget} seconds this hour, which "
                            f"is what an account's {what} have in one",
                            f"the hour ends in {ends} seconds: send it again then; cad on a computer has no such "
                            "limit", [("retry-after", str(ends))], seconds=budget)
@@ -553,7 +552,7 @@ class Tasks:
         commit path's (``documents.commit``, which waits on a sweep of the account and is refused for an account
         being deleted), its refusals the task's."""
         sha, copy = kept
-        kind = file_kind(location)
+        kind = kinds.file_kind(location)
         payload: dict[str, Any] = {"name": location, "kind": kind,
                                    "files": [{"name": location.rsplit("/", 1)[-1], "sha256": sha}]}
         if source and kind == "xbf":  # only a model has a source
@@ -570,7 +569,7 @@ class Tasks:
                     raise
                 copy()  # a sweep took the file between its copy and this commit: it is still under the task's prefix
                 committed = documents.commit(self.store, account, given)
-        except (ValueError, ApiError, Missing, Conflict, TooLarge, Withheld) as refused:
+        except (ValueError, wire.ApiError, Missing, Conflict, TooLarge, Withheld) as refused:
             words = str(refused) if not isinstance(refused, Missing) else "the account no longer holds its bytes"
             reason = "too_large" if isinstance(refused, TooLarge) else "taken_down" if isinstance(refused, Withheld) \
                 else "failed"
@@ -586,7 +585,7 @@ class Tasks:
             name = _name(built.get("name"))
         except ValueError:
             raise _Unread("a build names the document it made") from None
-        if file_kind(name) is None or name == request["name"]:
+        if kinds.file_kind(name) is None or name == request["name"]:
             raise _Unread(f"{name} is no document")
         if not builds(request, name):
             raise _Refused({"reason": "failed", "message": f"{request['name']} built {name}: a build commits its "
@@ -684,7 +683,7 @@ class Tasks:
             if len(running) >= ACCOUNT_TASKS or (kind == BUILD and builds >= ACCOUNT_BUILDS):
                 most = (f"{ACCOUNT_BUILDS} builds" if kind == BUILD and builds >= ACCOUNT_BUILDS
                         else f"{ACCOUNT_TASKS} tasks")
-                raise ApiError(429, f"this account runs {most} at once, and that many have not ended",
+                raise wire.ApiError(429, f"this account runs {most} at once, and that many have not ended",
                                "wait for one to end (GET /api/tasks/<id>?wait=20), or cancel one (DELETE "
                                "/api/tasks/<id>)", [("retry-after", "10")],
                                running=[each["sk"][len("run:"):] for each in running])
@@ -702,7 +701,7 @@ class Tasks:
             if not self.table.put(lock, "attribute_not_exists(#sk) OR #until < :now", {"#sk": "sk", "#until": "until"},
                                   {":now": now}):
                 held = self.table.get(account=account, sk=lock["sk"]) or {}
-                raise ApiError(409, f"{request['name']} is being built now: one build at a time for a document",
+                raise wire.ApiError(409, f"{request['name']} is being built now: one build at a time for a document",
                                "wait for that build to end (GET /api/tasks/<id>?wait=20), or cancel it "
                                "(DELETE /api/tasks/<id>)", task=held.get("task"))
         self.table.put(task)
@@ -718,9 +717,9 @@ class Tasks:
             self._ended(task, "failed", was="queued",
                         error={"reason": "not_started", "message": "the task's function could not be asked to run it"})
             if error_code(error) == "ResourceNotFoundException":  # a stack deployed without the CAD functions' image
-                raise ApiError(501, f"a {kind} is not offered by this deployment: it has no CAD functions",
+                raise wire.ApiError(501, f"a {kind} is not offered by this deployment: it has no CAD functions",
                                "nothing to send again: the deployment runs no builds and no reads") from error
-            raise ApiError(503, f"the {kind} could not be started ({type(error).__name__})",
+            raise wire.ApiError(503, f"the {kind} could not be started ({type(error).__name__})",
                            "send it again in a moment", [("retry-after", "5")]) from error
         return task
 
@@ -819,7 +818,7 @@ class Tasks:
                 _name(out)
             except ValueError:
                 raise ValueError('"out" is the document the build makes, by its name in the account') from None
-            if file_kind(out) is None or any(part.startswith(".") for part in out.split("/")):
+            if kinds.file_kind(out) is None or any(part.startswith(".") for part in out.split("/")):
                 raise ValueError(f'"out" names a document the build makes ("parts/plate.xbf"), and {out} is none')
         if not isinstance(name, str) or not name.endswith(".py"):
             raise ValueError('a build names its module, a .py file: "name": "arm.py" (in a folder: "robots/arm.py")')
@@ -857,10 +856,10 @@ class Tasks:
         if dst is not None:
             if kind != "export":
                 raise ValueError(f"cad {kind} writes no document: only an export takes dst, a name in the account")
-            if not isinstance(dst, str) or file_kind(dst) != verbs.kind_of(arguments["format"]):
+            if not isinstance(dst, str) or kinds.file_kind(dst) != verbs.kind_of(arguments["format"]):
                 raise ValueError(f'"dst" is the exported document\'s name in the account, a {arguments["format"]} '
                                  f"file's (exports/part.{arguments['format']})")
-            documents.checked_commit({"name": dst, "kind": file_kind(dst),
+            documents.checked_commit({"name": dst, "kind": kinds.file_kind(dst),
                                       "files": [{"name": dst.rsplit("/", 1)[-1], "sha256": "0" * 64}]})
         files = record["files"]
         size = sum(int(each.get("size") or 0) for each in files)
@@ -886,7 +885,7 @@ def of(app: Any) -> Tasks:
     """The app's tasks (``app.tasks``); 501 where the deployment has no CAD functions."""
     held = getattr(app, "tasks", None)
     if held is None:
-        raise ApiError(501, "tasks are not offered by this deployment: it has no CAD functions",
+        raise wire.ApiError(501, "tasks are not offered by this deployment: it has no CAD functions",
                        "nothing to send again: the deployment runs no builds and no reads")
     return held
 
@@ -928,7 +927,7 @@ def settled(tasks: Tasks, event: dict[str, Any]) -> dict[str, Any]:
     (``key``), which the API made for that invocation: another task's cannot be named with it."""
     sent = event.get("requestPayload") if isinstance(event.get("requestPayload"), dict) else {}
     account, ident, word = sent.get("account"), sent.get("task"), sent.get("key")
-    if not (isinstance(account, str) and isinstance(ident, str) and is_id(ident) and isinstance(word, str)):
+    if not (isinstance(account, str) and isinstance(ident, str) and ids.is_id(ident) and isinstance(word, str)):
         return {"settled": False, "why": "the record names no task"}
     task = tasks.table.get(account=account, sk=f"task:{ident}")
     if task is None or not hmac.compare_digest(str(task.get("key")),
@@ -1011,7 +1010,7 @@ def start(app: Any, request: Any, response: Any) -> None:
                              "its name in the account (parts/bracket.xbf)")
         record = documents.named(app, asker.account, source.strip(), origin_of(request))
         if record is None:
-            raise ApiError(404, f"no document {source} is here",
+            raise wire.ApiError(404, f"no document {source} is here",
                            "name a document of the account by its id, its link or its name in the account, or a "
                            "share by its link")
         asked, files = tasks.read_request(asker.account, kind, given, record, dst)
@@ -1019,15 +1018,15 @@ def start(app: Any, request: Any, response: Any) -> None:
     if seconds:
         ended = tasks.wait(asker.account, task["id"], seconds)
         if ended is not None and ended["state"] in ENDED:
-            return send_json(response, 200, tasks.shown(ended, origin_of(request)))
+            return wire.send_json(response, 200, tasks.shown(ended, origin_of(request)))
         task = ended or task
-    send_json(response, 202, {"id": task["id"], "state": task["state"]})
+    wire.send_json(response, 202, {"id": task["id"], "state": task["state"]})
 
 
 def _owned(tasks: Tasks, account: str, ident: str) -> dict[str, Any]:
-    found = tasks.get(account, ident) if is_id(ident) else None
+    found = tasks.get(account, ident) if ids.is_id(ident) else None
     if found is None:
-        raise ApiError(404, f"no task {ident} is here", "a task is read by the account that started it, for a day")
+        raise wire.ApiError(404, f"no task {ident} is here", "a task is read by the account that started it, for a day")
     return found
 
 
@@ -1039,7 +1038,7 @@ def read(app: Any, request: Any, response: Any, ident: str) -> None:
     task = _owned(tasks, asker.account, ident)
     if seconds and task["state"] not in ENDED:
         task = tasks.wait(asker.account, ident, seconds) or task
-    send_json(response, 200, tasks.shown(task, origin_of(request)))
+    wire.send_json(response, 200, tasks.shown(task, origin_of(request)))
 
 
 def cancel(app: Any, request: Any, response: Any, ident: str) -> None:
@@ -1050,7 +1049,7 @@ def cancel(app: Any, request: Any, response: Any, ident: str) -> None:
     if task["scope"] != "cad:read":
         app._asker(request, task["scope"])  # what started it stops it
     if task["state"] in ENDED:
-        raise ApiError(409, f"task {ident} has ended ({task['state']})", "GET /api/tasks/<id> reads how it ended")
+        raise wire.ApiError(409, f"task {ident} has ended ({task['state']})", "GET /api/tasks/<id> reads how it ended")
     task = tasks.cancel(asker.account, ident) or task
-    send_json(response, 202, {"id": task["id"], "state": task["state"],
+    wire.send_json(response, 202, {"id": task["id"], "state": task["state"],
                               **({"cancel": True} if task["state"] not in ENDED else {})})

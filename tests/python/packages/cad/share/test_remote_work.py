@@ -752,6 +752,7 @@ class VerbTest(_Remote):
     def test_the_options_sent_are_the_catalogues_arguments_and_the_ones_refused_its_local_ones(self) -> None:
         from cad._cli import remote, verbs
         from cad._mcp import catalog
+        from cad._service import support
 
         for verb in remote.VERBS:
             with self.subTest(verb=verb):
@@ -759,8 +760,8 @@ class VerbTest(_Remote):
                 self.assertIn("hosted", entry["servers"])
                 hosted = {each["flag"]: each["name"] for each in entry["arguments"]
                           if "flag" in each and "hosted" in each["servers"]}
-                here = set(remote._HERE.get(verb, ()))  # noqa: SLF001 - the command's own tables
-                local = set(remote._LOCAL.get(verb, {}))  # noqa: SLF001
+                here = set(support.HERE.get(verb, ()))
+                local = set(remote._LOCAL.get(verb, {}))  # noqa: SLF001 - the command's own table
                 self.assertEqual(here | local, set(catalog._LOCAL_ONLY[verb]))  # noqa: SLF001
                 for action in verbs.build_parser(verb)._actions:  # noqa: SLF001 - argparse exposes no public view
                     flags = [flag for flag in action.option_strings if flag.startswith("--")]

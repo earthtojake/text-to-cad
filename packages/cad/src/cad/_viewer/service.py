@@ -540,7 +540,7 @@ SERVING = frozenset({"serve", "viewer", "http", "warm"})
 # these, any request marked ``internal`` (what one server asks another) and an ``http`` that names a port (an updater
 # handing the pages' port on, 0.11.10's among them) are not counted either.
 UNCOUNTED = frozenset({"pid", "token", "hold", "auto_update", "plugin_auto_update", "update", "share", "delete",
-                       "forget", "page"})
+                       "page"})
 
 
 # --- the viewer service ----------------------------------------------------------------------------------------
@@ -852,10 +852,10 @@ class Service:
             from cad._share import sharing
 
             send(sharing.answer(request))
-        elif op in ("delete", "forget"):
+        elif op == "delete":
             # What ``cad delete`` deletes -- a file the home lists, with its entry of the library and what the cache
             # keeps of it -- or un-lists, a project, done for it, as a push is kept for ``cad push``, and said to
-            # every page at once (``forget``: what a release before this asks).
+            # every page at once.
             from .home import answer as deleted
 
             send(deleted(request, getattr(self.server, "watcher", None)))

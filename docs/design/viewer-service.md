@@ -52,7 +52,9 @@ cad/
                          #   change to the home and of the settings checked, what a service says it does,
                          #   the ways bytes are answered), the service (app: Service, the one route table
                          #   and its refusals, and the handlers written once), and the functions a backend
-                         #   implements for it (backend: Protocols; a computer's is _viewer/local.py)
+                         #   implements for it (backend: Protocols; a computer's is _viewer/local.py); and
+                         #   what is supported, answered once (support: a surface, a backend, a document
+                         #   type and an operation, yes or the sentence that refuses it)
   _mcp/                  # the CAD app's MCP: its JSON-RPC vocabulary (protocol), the core
                          #   that answers a connection's messages with no transport (core),
                          #   the viewer's /mcp route for earlier releases' relays (http),

@@ -63,7 +63,7 @@ alone: its script stays, and running it writes the model again. A project is nev
 it, and nothing in its folder changes. A command names what it deletes by a path (``named`` says what that is, and
 changes nothing, so the command can ask first; ``remove`` does it): a project's own folder is the project
 un-listed, a file the home lists is deleted, and one that is gone already is forgotten. The viewer that runs does
-both for the command (``answer``: ``{"op": "delete"}``, and ``{"op": "forget"}`` for a release before it), as it
+both for the command (``answer``: ``{"op": "delete"}``), as it
 does every write a command asks of the library, and says every place again at once; with none, the command does
 it, and a viewer started later reads the library as it then is.
 
@@ -496,21 +496,19 @@ def answer(request: dict[str, Any], watcher: Any = None) -> dict[str, Any]:
 
     ``{"op": "delete", "path": <an absolute path>}``: ``remove`` made for the command, ``{"ok": true, "removed":
     <remove's answer, or null>}``; with ``"look": true``, ``named`` and nothing changed, ``{"ok": true, "named":
-    <named's answer, or null>}``. ``{"op": "forget", "path"}``, what a release before this asks: ``forget``,
-    ``{"ok": true, "forgotten": <forget's answer, or null>}``. ``{"failed"}`` in one line where it could not."""
+    <named's answer, or null>}``. ``{"failed"}`` in one line where it could not."""
     path = request.get("path")
-    deleting = request.get("op") == "delete"
     if not isinstance(path, str) or not os.path.isabs(path):
-        return {"failed": f"what is {'deleted' if deleting else 'forgotten'} is named by its absolute path"}
-    if deleting and request.get("look") is True:
+        return {"failed": "what is deleted is named by its absolute path"}
+    if request.get("look") is True:
         try:
             return {"ok": True, "named": named(State(), path)}
         except OSError as error:
             return {"failed": f"could not read it: {error.strerror or error}"}
     try:
-        done = remove(State(), path) if deleting else forget(State(), path)
+        done = remove(State(), path)
     except OSError as error:
-        return {"failed": f"could not {'delete' if deleting else 'forget'} it: {error.strerror or error}"}
+        return {"failed": f"could not delete it: {error.strerror or error}"}
     if done is not None and watcher is not None:
         watcher.refresh_home()
-    return {"ok": True, "removed" if deleting else "forgotten": done}
+    return {"ok": True, "removed": done}

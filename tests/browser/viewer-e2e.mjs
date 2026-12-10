@@ -1604,6 +1604,13 @@ async function liveGate() {
     await painted(page);
     const back = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
     if (back < 0.01) failures.push(`live: nothing drawn once the engine was back (${back.toFixed(4)})`);
+    // The engine's absence went on until its new start answered, so the browser logged it until then too: a try of
+    // the socket refused after the count above, and the page's one plain read of why it never opened, which an
+    // engine that has just started answers as it answers any (426: the events are a WebSocket). Neither is the
+    // page's error; anything else heard since is.
+    const since = errors.splice(heard + own.length)
+      .filter(error => !/ERR_CONNECTION_REFUSED|status of 426 \(Upgrade Required\) at \S*\/api\/events/.test(error));
+    errors.push(...since);
     if (errors.length) failures.push(`live: ${errors.slice(0, 3).join("; ")}`);
     console.log("  live: smoke.stl kept and turned with the engine stopped, marked not live, Copy link said it needs CAD, live again once it started");
   } finally {

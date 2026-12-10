@@ -7,8 +7,8 @@ are answered (``Stream``, ``Blob``, ``Link``) and the headers that go with them,
 (``limit``, and ``body``, which reads its JSON), a change to the home and a change of the settings as
 each is checked before either service acts on it (``home_change``, ``settings_change``), the settings a service has
 not, refused (``absent_setting``), the event socket's handshake, its messages and its batches (``event_handshake``,
-``socket_said``, ``Names``, ``batch``), the names of the features a service says it has (``FEATURES``) and the status of a
-preview refused (``PARAMETER_STATUS``). ``docs/design/wire-format.md`` is the prose of it.
+``socket_said``, ``Names``, ``batch``), the features a service may have, as it names them (``FEATURES``), and the
+status of a preview refused (``PARAMETER_STATUS``). ``docs/design/wire-format.md`` is the prose of it.
 
 A check here is of a request's shape alone: it reads no file and no store, so it answers the same on every service.
 What a service then does with a request that passed, and what it refuses because of what it holds, is that
@@ -71,9 +71,18 @@ _ABSENT_SETTINGS = {"auto_update": ("this cad does not update itself", "it is up
 # run, a build of it running, a build at those values that failed.
 PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
                     "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
-# The features a backend may have, as ``GET /api/server``'s ``features`` names them: one key for each it has, its
-# descriptor the feature's own (``backend.Feature.offers``); a key that is not there is a feature it has none of.
-FEATURES = ("computer", "openIn", "projects", "previews", "update", "usage", "account", "tasks")
+# The features a backend may have, by the backend's member of each (``backend.Backend``), the one list of them. First,
+# the key ``GET /api/server``'s ``features`` names it by: one for each the backend has, its descriptor the feature's
+# own (``backend.Feature.offers``); a key that is not there is a feature it has none of. Then what a route of it is
+# said to be of, where the backend has none (``app.absent``).
+FEATURES = {"computer": ("computer", "a computer's own files, file manager, clipboard and chooser"),
+            "open_in": ("openIn", "the apps a computer opens a document's files in"),
+            "projects": ("projects", "folders opened as projects"),
+            "previews": ("previews", "a model built at other values of its parameters"),
+            "update": ("update", "an update cad runs of itself"),
+            "usage": ("usage", "usage counted"),
+            "account": ("account", "an account's documents, sent to it and shared from it"),
+            "tasks": ("tasks", "CAD work run as tasks")}
 
 
 def send_json(response, status: int, payload, headers=()) -> None:

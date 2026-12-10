@@ -20,8 +20,7 @@ from __future__ import annotations
 
 from typing import Any, Callable
 
-from cad.hosted import (ApiError, background, community, dismissed_notices, language, navigation, seen_releases,
-                        theme, whats_new, wire)
+from cad.hosted import background, community, dismissed_notices, language, navigation, theme, whats_new, wire
 
 from .storage import Store, error_code, item, plain
 
@@ -68,7 +67,7 @@ class Preferences:
             kept = change(dict(prior or {}))
             if kept == prior or self._keep(account, prior, kept):
                 return kept
-        raise ApiError(409, "the account's settings changed while this change was made", "make it again")
+        raise wire.ApiError(409, "the account's settings changed while this change was made", "make it again")
 
     def _release(self) -> str | None:
         return whats_new.minor(self.release())
@@ -100,7 +99,7 @@ class Preferences:
                 kept["language"] = {"locale": payload["language"]["locale"]}
             if "whats_new" in payload:
                 before = (kept.get("whats_new") or {}).get("seen") if isinstance(kept.get("whats_new"), dict) else None
-                kept["whats_new"] = {"seen": seen_releases(seen_releases(before) + payload["whats_new"]["seen"])}
+                kept["whats_new"] = {"seen": whats_new.seen_releases(whats_new.seen_releases(before) + payload["whats_new"]["seen"])}
             if "notices" in payload:
                 before = (kept.get("notices") or {}).get("dismissed") if isinstance(kept.get("notices"), dict) else None
                 dismissed = dismissed_notices(before) + payload["notices"]["dismissed"]
@@ -137,6 +136,6 @@ def answer(kept: dict[str, Any], release: str | None) -> dict[str, Any]:
             "navigation": {"gizmo": gizmo if gizmo in navigation.GIZMOS else navigation.GIZMOS[0]},
             "theme": {"mode": chosen if chosen in theme.MODES else None},
             "telemetry": None, "auto_update": None, "share": None,
-            "whats_new": {"seen": seen_releases(seen) if isinstance(seen, list) else ([release] if release else []),
+            "whats_new": {"seen": whats_new.seen_releases(seen) if isinstance(seen, list) else ([release] if release else []),
                           "release": release},
             "notices": {"dismissed": dismissed_notices(section("notices").get("dismissed"))}}

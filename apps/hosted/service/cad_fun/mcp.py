@@ -61,7 +61,8 @@ import traceback
 from collections.abc import Callable
 from typing import Any
 
-from cad.hosted import PAGE_PREFIX, ApiError, is_id, mcp_protocol, parse_place, request_pathname, sharing
+from cad.hosted import PAGE_PREFIX, home, ids, request_pathname, sharing, wire
+from cad.hosted import mcp_protocol as protocol
 
 from . import documents, events
 from .auth.basics import origin_of, said_length
@@ -72,16 +73,10 @@ from .tunnel import Page, Tunnel
 from .views import POLL_SECONDS, Views
 from .who import Asker
 
-__all__ = ["ANSWER_BYTES", "INLINE_BYTES", "MESSAGE_BYTES", "PROTOCOL", "PROTOCOL_VERSIONS", "McpServer"]
+__all__ = ["ANSWER_BYTES", "INLINE_BYTES", "MESSAGE_BYTES", "McpServer"]
 
-# MCP as every server of the CAD app answers it (``cad._mcp.protocol``): the launch/view protocol its page speaks, the
-# MCP revisions served and those whose clients send batches, the request loop and the shapes. The local server's.
-TITLE = mcp_protocol.TITLE
-ICON = mcp_protocol.ICON
-PROTOCOL = mcp_protocol.PROTOCOL
-PROTOCOL_VERSIONS = mcp_protocol.PROTOCOL_VERSIONS
-BATCHED = mcp_protocol.BATCHED
-RpcError = mcp_protocol.RpcError
+# MCP is what every server of the CAD app answers (``protocol``, ``cad._mcp.protocol``): the launch/view protocol its
+# page speaks, the MCP revisions served and those whose clients send batches, the request loop and the shapes.
 # The most one message carries (its whole body): a function is given 6 MB at most, and the largest honest call,
 # cad_push with INLINE_BYTES as base64 and its envelope, is about 4.2 MB.
 MESSAGE_BYTES = 5 * 1024 * 1024
@@ -92,9 +87,6 @@ ANSWER_BYTES = 6_000_000
 INLINE_BYTES = 3 * 1024 * 1024
 # The most text of a clone's scripts its answer carries.
 _CLONED_CODE = 256 * 1024
-_PARSE_ERROR, _INVALID_REQUEST, _METHOD_NOT_FOUND, _INVALID_PARAMS, _INTERNAL = (
-    mcp_protocol.PARSE_ERROR, mcp_protocol.INVALID_REQUEST, mcp_protocol.METHOD_NOT_FOUND,
-    mcp_protocol.INVALID_PARAMS, mcp_protocol.INTERNAL_ERROR)
 FORMATS = ", ".join(each.entry.title for each in documents.KEPT)
 INSTRUCTIONS = (
     f"CAD shows the CAD documents of your cad.fun account ({FORMATS}) in a viewer tab beside the chat. To show one, "
@@ -112,15 +104,6 @@ UNPROVEN = "Until a CAD tab opens in this thread, give the user this link too, t
 _HOSTED_SOURCE = ("The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your "
                   "own document's or a share's).")
 _SOURCE = {"type": "string", "description": _HOSTED_SOURCE}
-_READ_ONLY = mcp_protocol.READ_ONLY
-_APP_TOKEN_META = mcp_protocol.APP_TOKEN_META
-_APP_TOKEN_HEADER = mcp_protocol.APP_TOKEN_HEADER
-_APP_TOKEN_ARGUMENT = mcp_protocol.APP_TOKEN_ARGUMENT
-_DOCUMENT_META = mcp_protocol.DOCUMENT_META
-_SERVER_META = mcp_protocol.SERVER_META
-_AGENT_TOOLS = mcp_protocol.AGENT_TOOLS
-_SURFACES = mcp_protocol.SURFACES
-_APP_CODE = mcp_protocol.APP_CODE
 _JSON = "application/json; charset=utf-8"
 _NO_CACHE = (("cache-control", "no-store"),)
 # The scope each of the server's own tools needs (the CAD tools': ``Tools.scope``).
@@ -129,7 +112,6 @@ SCOPE = {"cad_open": "cad:read", "cad_show": "cad:read", "cad_sync": "cad:read",
          "cad_list": "cad:read", "cad_push": "cad:build", "cad_clone": "cad:build", "cad_delete": "cad:build"}
 
 
-_object = mcp_protocol.schema
 
 
 class ToolFailed(Exception):
@@ -149,7 +131,6 @@ class Insufficient(Exception):
         self.scope = scope
 
 
-_text = mcp_protocol.text
 
 
 def _data(structured: dict[str, Any]) -> dict[str, Any]:
@@ -159,7 +140,7 @@ def _data(structured: dict[str, Any]) -> dict[str, Any]:
 
 def _answered(answer: dict[str, Any]) -> dict[str, Any]:
     """A command's JSON as its tool answers it: the text and the structured content."""
-    return _text(json.dumps(answer, ensure_ascii=False), answer)
+    return protocol.text(json.dumps(answer, ensure_ascii=False), answer)
 
 
 def _sent(payload: Any) -> bytes:
@@ -171,7 +152,6 @@ def _carried(payload: Any) -> int:
     return len(json.dumps(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))).encode("utf-8"))
 
 
-_rpc_error = mcp_protocol.error
 
 
 def _kind(name: str) -> str | None:
@@ -211,28 +191,28 @@ class McpServer:
                               "hint": "This MCP server is stateless: POST each message; it opens no stream."},
                         (("allow", "POST"),))
         if request.header("content-type").split(";")[0].strip().lower() != "application/json":
-            return send(415, _rpc_error(None, _INVALID_REQUEST, "Content-Type is application/json."))
+            return send(415, protocol.error(None, protocol.INVALID_REQUEST, "Content-Type is application/json."))
         accept = request.header("accept")
         if accept and not any(each in accept.lower() for each in ("application/json", "*/*", "application/*")):
-            return send(406, _rpc_error(None, _INVALID_REQUEST, "Accept application/json: every answer is JSON."))
+            return send(406, protocol.error(None, protocol.INVALID_REQUEST, "Accept application/json: every answer is JSON."))
         version = request.header("mcp-protocol-version") or None
-        if version is not None and version not in PROTOCOL_VERSIONS:
-            return send(400, _rpc_error(None, _INVALID_REQUEST, f"MCP-Protocol-Version {version} is not served: "
-                                                                f"{', '.join(PROTOCOL_VERSIONS)}"))
+        if version is not None and version not in protocol.PROTOCOL_VERSIONS:
+            return send(400, protocol.error(None, protocol.INVALID_REQUEST, f"MCP-Protocol-Version {version} is not served: "
+                                                                f"{', '.join(protocol.PROTOCOL_VERSIONS)}"))
         said = said_length(request)
         if said is None:
-            return send(400, _rpc_error(None, _INVALID_REQUEST, "The request's Content-Length is not a number."))
+            return send(400, protocol.error(None, protocol.INVALID_REQUEST, "The request's Content-Length is not a number."))
         if said > MESSAGE_BYTES or len(request.body() or b"") > MESSAGE_BYTES:
-            return send(413, _rpc_error(None, _INVALID_REQUEST, (
+            return send(413, protocol.error(None, protocol.INVALID_REQUEST, (
                 f"A message to this server carries {MESSAGE_BYTES // 2 ** 20} MiB at most (its whole body): put a "
                 "larger file in the account by the upload link cad_push answers when called with its sha256 and size.")))
         try:
             message = json.loads(request.body() or b"")
         except (ValueError, UnicodeDecodeError):
-            return send(400, _rpc_error(None, _PARSE_ERROR, "The body is not JSON."))
+            return send(400, protocol.error(None, protocol.PARSE_ERROR, "The body is not JSON."))
         batch = isinstance(message, list)
-        if batch and (not message or (version is not None and version not in BATCHED)):
-            return send(400, _rpc_error(None, _INVALID_REQUEST, "A batch is taken from a client of 2025-03-26 alone, "
+        if batch and (not message or (version is not None and version not in protocol.BATCHED)):
+            return send(400, protocol.error(None, protocol.INVALID_REQUEST, "A batch is taken from a client of 2025-03-26 alone, "
                                                                 "and holds at least one message."))
         try:
             answers = [answer for each in (message if batch else [message])
@@ -251,7 +231,7 @@ class McpServer:
             traceback.print_exception(error, file=sys.stderr)
             return f"The MCP server failed to answer ({type(error).__name__})."
 
-        answer = mcp_protocol.answer(
+        answer = protocol.answer(
             message, lambda method, params, _context: self._dispatch(method, params, asker, request),
             failed=failed, passing=(Insufficient,))
         if answer is None or "result" not in answer:
@@ -260,8 +240,8 @@ class McpServer:
         if _carried(answer) > ANSWER_BYTES:
             said = f"The answer is past the {ANSWER_BYTES:,} bytes one answer of this server carries."
             if method == "tools/call":
-                return {"jsonrpc": "2.0", "id": ident, "result": _text(said + " Ask for less of it.", error=True)}
-            return _rpc_error(ident, _INTERNAL, said)
+                return {"jsonrpc": "2.0", "id": ident, "result": protocol.text(said + " Ask for less of it.", error=True)}
+            return protocol.error(ident, protocol.INTERNAL_ERROR, said)
         return answer
 
     # --- the methods -----------------------------------------------------------------------------------------------
@@ -275,16 +255,16 @@ class McpServer:
             return {"tools": self.tools()}
         if method == "tools/call":
             return self._call(params, asker, request)
-        found = mcp_protocol.resources(method, params, self.page)
+        found = protocol.resources(method, params, self.page)
         if found is not None:
             return found
         if self.work is not None and method in ("tasks/get", "tasks/result", "tasks/cancel"):
             return self._task(method, params, asker)
-        raise RpcError(_METHOD_NOT_FOUND, f"{method} is not supported")
+        raise protocol.RpcError(protocol.METHOD_NOT_FOUND, f"{method} is not supported")
 
     def _initialize(self, params: dict[str, Any]) -> dict[str, Any]:
         tasks = {"tasks": {"cancel": {}, "requests": {"tools": {"call": {}}}}} if self.work is not None else None
-        return mcp_protocol.initialized(params.get("protocolVersion"), version=self.app.facts.release,
+        return protocol.initialized(params.get("protocolVersion"), version=self.app.facts.release,
                                         instructions=INSTRUCTIONS + (WORK if self.work is not None else ""),
                                         capabilities=tasks)
 
@@ -293,19 +273,19 @@ class McpServer:
     def tools(self) -> list[dict[str, Any]]:
         uri = self.page.uri
         listed = [
-            *mcp_protocol.agent_tools(uri, source=_SOURCE, opens=(
+            *protocol.agent_tools(uri, source=_SOURCE, opens=(
                 f"Open a NEW CAD viewer tab beside the chat showing a document of your account or a "
                 f"share ({FORMATS}). Every call opens another tab, so call it only when cad_show reports "
                 "that no viewer is open, and never again after a change: open viewers refresh by "
                 "themselves.")),
             *(self.work.listed() if self.work is not None else ()),
-            {"name": "cad_list", "title": "cad list", "annotations": {**_READ_ONLY, "idempotentHint": True},
+            {"name": "cad_list", "title": "cad list", "annotations": {**protocol.READ_ONLY, "idempotentHint": True},
              "description": ("List what the home shows of your account, a place at a time: recents (its documents, "
                              "starred first, then the latest changed) or starred. Answers the home's own read of the "
                              "place, as `cad list --json` does: its rows (each a document's: its id, kind, name, "
                              "link, path in your account, version, size, when it changed, whether it is starred and "
                              "shared), and whether the place held more than it lists (truncated)."),
-             "inputSchema": _object({
+             "inputSchema": protocol.schema({
                  "place": {"type": "string", "description": "recents (the default) or starred; projects lists none."},
                  "search": {"type": "string", "description": "Only the place's documents whose name or path holds "
                                                              "every word, whatever its case."}}),
@@ -319,7 +299,7 @@ class McpServer:
                              "link (https://cad.fun/p/<id>). For a larger file, call it with the file's sha256 and "
                              "size instead: it answers a link to PUT the bytes to (with the headers it names, within "
                              "15 minutes); then call it again with the same three, and it answers the same."),
-             "inputSchema": _object({
+             "inputSchema": protocol.schema({
                  "name": {"type": "string", "description": "Its path in your account, with its kind's suffix: "
                                                            "parts/motor.step."},
                  "text": {"type": "string", "description": "The file's text, as UTF-8."},
@@ -333,7 +313,7 @@ class McpServer:
              "description": ("Copy a share (https://cad.fun/p/<id>) into your account: its document, and its source "
                              "where it was shared with it, in one folder, the share's name by default. Answers the "
                              "new document's read and link, and its scripts' text, to edit and build."),
-             "inputSchema": _object({
+             "inputSchema": protocol.schema({
                  "link": {"type": "string", "description": "The share's link: https://cad.fun/p/<id>."},
                  "folder": {"type": "string", "description": "The folder of your account it goes in."}}, ["link"]),
              "outputSchema": {"type": "object"}},
@@ -346,7 +326,7 @@ class McpServer:
                              "is refused (confirmation_required), naming the document: ask the person, naming it, "
                              "and pass yes true only once they have agreed. Answers what it deleted (its row as "
                              "the home listed it)."),
-             "inputSchema": _object({
+             "inputSchema": protocol.schema({
                  "source": {"type": "string", "description": (
                      "The document: its path in your account (parts/bracket.xbf) or its link (https://cad.fun/p/<id>).")},
                  "yes": {"type": "boolean", "description": "The person's yes to deleting it: true only once they "
@@ -359,7 +339,7 @@ class McpServer:
 
     @staticmethod
     def _page_tools() -> list[dict[str, Any]]:
-        return mcp_protocol.page_tools(every="every few seconds", routes="the CAD service's routes")
+        return protocol.page_tools(every="every few seconds", routes="the CAD service's routes")
 
     # --- calls ---------------------------------------------------------------------------------------------------
 
@@ -367,29 +347,29 @@ class McpServer:
         name = params.get("name")
         arguments = params.get("arguments") if params.get("arguments") is not None else {}
         if not isinstance(arguments, dict):
-            raise RpcError(_INVALID_PARAMS, "arguments must be an object")
+            raise protocol.RpcError(protocol.INVALID_PARAMS, "arguments must be an object")
         scope = SCOPE.get(name) if isinstance(name, str) else None
         if scope is None and self.work is not None and isinstance(name, str):
             scope = self.work.scope(name)
         if scope is None:
-            raise RpcError(_INVALID_PARAMS, f"unknown tool {name!r}")
+            raise protocol.RpcError(protocol.INVALID_PARAMS, f"unknown tool {name!r}")
         if scope not in asker.scopes:
             raise Insufficient(scope, name)
         meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
         thread = meta.get("threadId") if isinstance(meta.get("threadId"), str) else None
         tasked = params.get("task") is not None
         if tasked and (self.work is None or not self.work.tasked(name)):
-            raise RpcError(_METHOD_NOT_FOUND, f"{name} is not run as a task")
+            raise protocol.RpcError(protocol.METHOD_NOT_FOUND, f"{name} is not run as a task")
         try:
             if name in SCOPE:
-                if name in _AGENT_TOOLS:
+                if name in protocol.AGENT_TOOLS:
                     self._arguments(name, arguments)
                 return getattr(self, f"_tool_{name}")(arguments, asker, request, thread)
             return self._work(name, arguments, asker, tasked)
         except ToolFailed as failure:
             if failure.command:
                 return _answered({"ok": False, "error": str(failure), "reason": failure.reason}) | {"isError": True}
-            return _text(str(failure), {"refused": failure.refused} if failure.refused else None, error=True)
+            return protocol.text(str(failure), {"refused": failure.refused} if failure.refused else None, error=True)
         except Failed as failure:
             return _answered({"ok": False, "error": str(failure), "reason": failure.reason}) | {"isError": True}
 
@@ -397,7 +377,7 @@ class McpServer:
         """An agent tool's arguments against its schema: one it does not take refused in words (the local
         ``_arguments``)."""
         takes = next(tool["inputSchema"] for tool in self.tools() if tool["name"] == name)
-        refused = mcp_protocol.unknown_arguments(name, arguments, takes, "a document's path in your account or a link")
+        refused = protocol.unknown_arguments(name, arguments, takes, "a document's path in your account or a link")
         if refused is not None and refused[1]:
             raise ToolFailed(refused[0], "no_path")
         if refused is not None:
@@ -437,7 +417,7 @@ class McpServer:
         from .app import owned_read, read
 
         link = self._origin + PAGE_PREFIX + record["id"]
-        launch = {"protocol": PROTOCOL, "page": "viewer", "model": record["id"], "surface": "agent",
+        launch = {"protocol": protocol.PROTOCOL, "page": "viewer", "model": record["id"], "surface": "agent",
                   "browser": link, "version": self.app.facts.release}
         return launch, owned_read(record, self._origin) if owner else read(record)
 
@@ -452,17 +432,17 @@ class McpServer:
         named = self._named(record, owner, arguments["source"])
         self.views.opened(asker.account)
         if self.views.live(asker.account):
-            result = _text(f"{named} is open in a new CAD tab. From now on, use cad_show to show models in it.",
+            result = protocol.text(f"{named} is open in a new CAD tab. From now on, use cad_show to show models in it.",
                            {"launch": launch})
         else:  # no view of the account's has synced: whether this app shows CAD tabs is not known
-            result = _text(f"Where this app shows CAD tabs, {named} opens in a new CAD tab with this answer. Do not "
+            result = protocol.text(f"Where this app shows CAD tabs, {named} opens in a new CAD tab with this answer. Do not "
                            "tell the user a tab opened. Use cad_show next: it says where a model went.",
                            {"launch": launch})
             result["content"].append({"type": "text", "text": UNPROVEN.format(link=launch["browser"])})
-        result["_meta"] = {_DOCUMENT_META: read, _SERVER_META: self.app.server_read()}
+        result["_meta"] = {protocol.DOCUMENT_META: read, protocol.SERVER_META: self.app.server_read()}
         capability = self._capability(asker.account)
         if capability is not None:
-            result["_meta"][_APP_TOKEN_META] = capability
+            result["_meta"][protocol.APP_TOKEN_META] = capability
         return result
 
     def _document(self, asker: Asker, source: Any, *, own: bool = False) -> dict[str, Any]:
@@ -499,24 +479,24 @@ class McpServer:
                 raise ToolFailed(self._not_open(asker.account, thread, view_id, opening), "no_view")
             if opening:
                 self.views.hold(asker.account, record["id"], shown)
-                return _text(f"The CAD tab cad_open opened is still opening; it shows {named} once it opens.\n"
+                return protocol.text(f"The CAD tab cad_open opened is still opening; it shows {named} once it opens.\n"
                              + UNPROVEN.format(link=launch["browser"]), {"delivered": 0, "opening": True})
             if any(each.surface == "file" for each in self.views.live(asker.account, thread)):
-                return _text("No CAD tab is open in this thread, only the app's own view of a file, which shows that "
+                return protocol.text("No CAD tab is open in this thread, only the app's own view of a file, which shows that "
                              "file alone. Call cad_open to open a CAD tab.", {"delivered": 0})
-            return _text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
+            return protocol.text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
         if view.surface == "file":
             if view.model == record["id"]:
-                return _text(f"That view already shows {named}, and shows each new version by itself.",
+                return protocol.text(f"That view already shows {named}, and shows each new version by itself.",
                              {"delivered": 0, "view": view.id})
             raise ToolFailed(f"That view is the app's own view of {view.model or 'a file'}, and shows that file alone. "
                              "Call cad_show without a view to show a model in this thread's CAD tab.", "wrong_view")
         if not self.views.post(asker.account, view.id, {"type": "show", "launch": shown}):
-            return _text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
+            return protocol.text("No CAD viewer is open in this thread. Call cad_open to open one.", {"delivered": 0})
         if view.hidden:
-            return _text(f"Sent {named} to the CAD view, which is not in sight now: it shows the model when someone "
+            return protocol.text(f"Sent {named} to the CAD view, which is not in sight now: it shows the model when someone "
                          "looks at it.", {"delivered": 1, "view": view.id, "seen": False})
-        return _text(f"Showing {named} in CAD.", {"delivered": 1, "view": view.id})
+        return protocol.text(f"Showing {named} in CAD.", {"delivered": 1, "view": view.id})
 
     # --- the page's tools ----------------------------------------------------------------------------------------
 
@@ -539,34 +519,34 @@ class McpServer:
         where the asker reads the document still (its own, or a share's). A document it no longer reads is launched
         as it was named: its view says it is not there. It opens nothing and marks no tab as opening."""
         surface = arguments.get("surface")
-        launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "home", "model": None, "browser": self._origin + "/",
+        launch: dict[str, Any] = {"protocol": protocol.PROTOCOL, "page": "home", "model": None, "browser": self._origin + "/",
                                   "version": self.app.facts.release}
-        if isinstance(surface, str) and surface in _SURFACES:
+        if isinstance(surface, str) and surface in protocol.SURFACES:
             launch["surface"] = surface
-        meta: dict[str, Any] = {_SERVER_META: self.app.server_read()}
+        meta: dict[str, Any] = {protocol.SERVER_META: self.app.server_read()}
         model = arguments.get("model")
         if arguments.get("page") == "viewer" and model is not None:
-            if not isinstance(model, str) or not is_id(model):
+            if not isinstance(model, str) or not ids.is_id(model):
                 raise ToolFailed("cad_resume: model is the document's id its launch named.", "bad_request")
             launch.update(page="viewer", model=model, browser=self._origin + PAGE_PREFIX + model)
             record = documents.named(self.app, asker.account, model, self._origin)
             if record is not None:
                 from .app import owned_read, read
 
-                meta[_DOCUMENT_META] = owned_read(record, self._origin) if record["account"] == asker.account \
+                meta[protocol.DOCUMENT_META] = owned_read(record, self._origin) if record["account"] == asker.account \
                     else read(record)
         capability = self._capability(asker.account)
         if capability is not None:
-            meta[_APP_TOKEN_META] = capability
+            meta[protocol.APP_TOKEN_META] = capability
         return _data({"launch": launch}) | {"_meta": meta}
 
     def _tool_cad_sync(self, arguments, asker, request, thread):
         """A view's sync (the local ``_tool_cad_sync``): the events of what it watches first, then the view said and
         its requests taken (``Views.sync``), so a sync that failed before that has taken nothing from its queue."""
-        self._app_only(asker, arguments.get(_APP_TOKEN_ARGUMENT))
+        self._app_only(asker, arguments.get(protocol.APP_TOKEN_ARGUMENT))
         view_id, surface = arguments.get("view"), arguments.get("surface")
         if not isinstance(view_id, str) or not view_id or not isinstance(surface, str):
-            raise RpcError(_INVALID_PARAMS, "view and surface are required")
+            raise protocol.RpcError(protocol.INVALID_PARAMS, "view and surface are required")
         model = arguments.get("model") if isinstance(arguments.get("model"), str) else None
         answer: dict[str, Any] = {}
         watch = arguments.get("watch")
@@ -605,8 +585,8 @@ class McpServer:
         given = arguments.get("headers") if isinstance(arguments.get("headers"), dict) else {}
         headers = {str(name).lower(): str(value) for name, value in given.items()}
         method, url = str(arguments.get("method") or "GET"), str(arguments.get("url") or "")
-        token = headers.pop(_APP_TOKEN_HEADER, None)
-        if not (method.upper() == "GET" and request_pathname(url) == _APP_CODE):
+        token = headers.pop(protocol.APP_TOKEN_HEADER, None)
+        if not (method.upper() == "GET" and request_pathname(url) == protocol.APP_CODE):
             self._app_only(asker, token)
         return _data(self.tunnel.serve(request, asker, method=method, url=url, headers=headers, body=body))
 
@@ -619,13 +599,13 @@ class McpServer:
             raise ToolFailed(str(failure), failure.reason, command=True) from None
         place = arguments.get("place") or "recents"
         try:
-            parse_place(place)
+            home.parse_place(place)
         except ValueError:
             raise ToolFailed(f"{place} is no place of the home: cad_list takes recents or starred", "not_found",
                              command=True) from None
         try:
             answer = self.app.home_read(asker, place, arguments.get("search") or "", self._origin)
-        except ApiError as refusal:
+        except wire.ApiError as refusal:
             raise ToolFailed(f"{place} is no place of the home: cad_list takes recents or starred", "not_found",
                              command=True) from refusal
         except ValueError as error:
@@ -691,7 +671,7 @@ class McpServer:
                 self.store.dirty(asker.account)
                 headers = " ".join(f"-H '{key}: {value}'" for key, value in upload["headers"].items()
                                    if key != "content-length")
-                return _text(f"PUT the bytes of {name} to this link once, within 15 minutes (curl -T FILE {headers} "
+                return protocol.text(f"PUT the bytes of {name} to this link once, within 15 minutes (curl -T FILE {headers} "
                              f"'{upload['url']}'), then call cad_push again with the same name, sha256 and size.",
                              {"name": name, "upload": upload})
             if held != size:
@@ -710,7 +690,7 @@ class McpServer:
             sha, size = self.store.put_blob(asker.account, data), len(data)
         record = self._commit(asker, name, kind, [{"name": name.rsplit("/", 1)[-1], "sha256": sha, "size": size}])
         read = owned_read(record, self._origin)
-        return _text(f"{name} is in your account, version {record['version']}: {read['link']}", read)
+        return protocol.text(f"{name} is in your account, version {record['version']}: {read['link']}", read)
 
     def _commit(self, asker: Asker, location: str, kind: str, files: list[dict[str, Any]],
                 source: list[dict[str, Any]] | None = None, expect_new: bool = False) -> dict[str, Any]:
@@ -719,7 +699,7 @@ class McpServer:
             payload["source"] = source
         try:
             given = documents.checked_commit(payload)
-        except (ValueError, ApiError) as error:
+        except (ValueError, wire.ApiError) as error:
             raise ToolFailed(str(error), "bad_request") from None
         if expect_new and self.store.claimed(asker.account, given["location"]) is not None:
             raise ToolFailed(f"{given['location']} is a document of your account already: name another folder.",
@@ -766,7 +746,7 @@ class McpServer:
                     scripts.append({"name": each["name"], "code": found["body"].decode("utf-8", "replace")})
                     left -= each["size"]
         read = owned_read(made, self._origin)
-        return _text(f"Cloned into {location}: {read['link']}", {**read, "scripts": scripts})
+        return protocol.text(f"Cloned into {location}: {read['link']}", {**read, "scripts": scripts})
 
     # --- the CAD work --------------------------------------------------------------------------------------------
 
@@ -792,7 +772,7 @@ class McpServer:
         try:
             found = self.work.waited(asker, params.get("taskId"), None if method == "tasks/result" else 0)
         except Failed:
-            raise RpcError(_INVALID_PARAMS, "Failed to retrieve task: Task not found") from None
+            raise protocol.RpcError(protocol.INVALID_PARAMS, "Failed to retrieve task: Task not found") from None
         if method == "tasks/cancel":
             if found["scope"] not in asker.scopes:
                 raise Insufficient(found["scope"], method)
@@ -800,7 +780,7 @@ class McpServer:
         if method == "tasks/get":
             return task_of(found)
         if found["state"] not in ENDED:
-            raise RpcError(-32000, f"Task {found['id']} is still working after {self.work.wait_seconds:.0f} s: poll "
+            raise protocol.RpcError(-32000, f"Task {found['id']} is still working after {self.work.wait_seconds:.0f} s: poll "
                                    "tasks/get and ask for its result once it has ended.")
         result = self.work.answer(found, self._origin, ANSWER_BYTES - 64 * 1024)
         result["_meta"] = {RELATED_TASK: {"taskId": found["id"]}}

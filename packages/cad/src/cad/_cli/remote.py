@@ -58,17 +58,21 @@ from pathlib import Path
 from typing import Any
 
 from cad._cli.errors import REASONS, Failure
+from cad._cli.locate import there
 from cad._documents import Table, local_options
+from cad import registry
 from cad.registry import DOCUMENT_TYPES, KEPT
+from cad._service.support import HERE, OPERATIONS, supported
 
-__all__ = ["Remote", "build", "here", "job_link", "names", "verb", "write"]
+__all__ = ["Remote", "build", "job_link", "verb", "write"]
 
-#: The verbs a link is run by on the remote: the ones its catalogue offers hosted.
-VERBS = ("inspect", "snapshot", "export", "dfm")
-# The options of a verb that this computer's side of a remote run takes, and never the remote: where it writes.
-_HERE = {"snapshot": ("--out",), "export": ("--as",)}
-# The options the remote takes none of, since only a computer's own run does, and why. With ``_HERE``, these are the
-# ones the tools' catalogue offers locally alone; every other option is the remote's argument of its name.
+#: The verbs a link is run by on the remote: the verbs on a file that the command line does of the hosted
+#: service's documents (``cad._service.support``).
+VERBS = tuple(name for name in OPERATIONS if name in registry.VERBS and supported("cli", "hosted", None, name))
+# The options the remote takes none of, since only a computer's own run does, and why. With the ones this
+# computer's side of a remote run takes, and never the remote (``cad._service.support.HERE``: where it writes),
+# these are the ones the tools' catalogue offers locally alone; every other option is the remote's argument of its
+# name.
 # Read from the document types (``cad._documents.local_options``): an option a type says names something of this
 # computer's, or a check only a run here makes; and an option that only types the remote keeps none of take
 # (``cad.registry.KEPT``: a GSL model's own are none of the remote's). Made when a verb's row is first read.
@@ -112,37 +116,19 @@ def write(failure: Failure, *, prog: str, as_json: bool) -> int:
     return failure.status
 
 
-# --- what names the remote -----------------------------------------------------------------------------------------
-
-
-def names(text: object) -> bool:
-    """Whether ``text`` is a document's link, with or without a ``#<selector>`` after it: what runs on the
-    remote (``cad._cli.locate.there``)."""
-    from cad._cli import locate as where
-
-    return where.there(text) is not None
-
-
-def here(text: str, command: str, takes: str) -> Failure:
-    """The refusal of a document's link by a command that works on a file of this computer's (``command``, which
-    ``takes`` what): a link is on the remote, and ``cad clone`` writes its files here (``locate.There.refused``)."""
-    from cad._cli import locate as where
-
-    return where.there(text).refused(command, takes)
+# --- what names the remote (``cad._cli.locate.there``) --------------------------------------------------------------
 
 
 def job_link(job: Any) -> str | None:
     """The one document's link a job's inputs name (a packet's, a job's, each of a list's), where they name one:
     what a ``cad snapshot --job`` given no SRC draws on the remote. None where none is a link. A job that names a
     link and anything else is refused: a run is on this computer or on the remote, of one document there."""
-    from cad._share import sharing
-
     rows = job if isinstance(job, list) else [job, *(job.get("jobs") or [] if isinstance(job, dict) else [])]
     inputs = [row["input"] for row in rows if isinstance(row, dict) and isinstance(row.get("input"), str)]
-    links = {sharing.document_link(text)[0].view for text in inputs if names(text)}
+    links = {found.link.view for found in map(there, inputs) if found is not None}
     if not links:
         return None
-    if len(links) > 1 or len([text for text in inputs if names(text)]) != len(inputs):
+    if len(links) > 1 or any(there(text) is None for text in inputs):
         raise Failure("--job names a document's link among its inputs, and another input beside it: a job drawn on "
                       "the remote draws one document, its link each input's (or the command's SRC)",
                       "invalid_argument")
@@ -399,7 +385,7 @@ def _build(args: argparse.Namespace, prog: str) -> int:
         script, model = address(args.target)
     except ValueError as error:
         raise Failure(str(error), "usage") from None
-    if names(script):
+    if there(script) is not None:
         raise Failure(f"{script} is a document on {host}, which is built already: --remote builds a script of this "
                       "computer's there (FILE.py::MODEL)", "wrong_type")
     if not os.path.isfile(script):
@@ -582,7 +568,7 @@ def _arguments(name: str, args: argparse.Namespace, host: str, link: str) -> dic
             continue
         flag = max(action.option_strings, key=lambda text: (text.startswith("--"), len(text)))
         value = getattr(args, action.dest, None)
-        if value is None or value is False or value == [] or value == action.default or flag in _HERE.get(name, ()):
+        if value is None or value is False or value == [] or value == action.default or flag in HERE.get(name, ()):
             continue
         if flag in local:
             raise Failure(f"cad {name} of a link runs on {host}, which takes no {flag} ({local[flag]}): `cad clone "
@@ -648,7 +634,7 @@ def _run(name: str, args: argparse.Namespace, source: str, prog: str, as_json: b
     outputs: list[str | None] = []
     if name == "inspect":
         ref = getattr(args, "ref", None)
-        if ref is not None and names(ref):
+        if ref is not None and there(ref) is not None:
             other, its = sharing.document_link(ref)
             if other != link or its is None:
                 raise Failure(f"{ref} is no ref into {link.view}: a ref names elements of the document inspected "
@@ -692,8 +678,8 @@ def _run(name: str, args: argparse.Namespace, source: str, prog: str, as_json: b
                               "usage")
             if args.out is None:
                 raise Failure("the following arguments are required: SRC, OUT.png (or --job PACKET)", "usage")
-            if names(args.out):
-                raise here(args.out, "cad snapshot", "a path of this computer's for the picture it writes")
+            if there(args.out) is not None:
+                raise there(args.out).refused("cad snapshot", "a path of this computer's for the picture it writes")
             try:
                 snapshot.names_a_folder(args.out)
             except snapshot.SnapshotRefused as error:
@@ -705,9 +691,9 @@ def _run(name: str, args: argparse.Namespace, source: str, prog: str, as_json: b
         if len(args.destinations) != 1:
             raise Failure(f"cad export writes one destination, not {len(args.destinations)}", "usage")
         destination, kind = args.destinations[0], getattr(args, "as_", None)
-        if names(destination):
-            raise here(destination, "cad export", "a path of this computer's for the file it writes (`cad push` "
-                       "puts a file in the account)")
+        if there(destination) is not None:
+            raise there(destination).refused("cad export", "a path of this computer's for the file it writes "
+                                             "(`cad push` puts a file in the account)")
         hosted = sorted(set(FORMATS.values()))
         if kind is not None and (kind not in MODEL_KINDS or kind not in hosted):
             raise Failure(f"--as {kind}: an export on {host} writes {', '.join(hosted)}; `cad clone {link.view}` "

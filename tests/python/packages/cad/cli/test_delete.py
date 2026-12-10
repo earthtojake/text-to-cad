@@ -382,11 +382,8 @@ class WithNoViewer(DeleteCase):
         with mock.patch.object(os, "remove", side_effect=PermissionError(13, "Permission denied")):
             self.assertEqual(home.answer({"op": "delete", "path": str(self.arm)}, watcher),
                              {"failed": "could not delete it: Permission denied"})
-        # What a release before this asks is answered as it was: forgotten, and no file touched.
-        self.assertEqual(home.answer({"op": "forget", "path": "arm.stl"}, watcher),
-                         {"failed": "what is forgotten is named by its absolute path"})
-        answer = home.answer({"op": "forget", "path": str(self.arm)}, watcher)
-        self.assertEqual((answer["forgotten"]["forgot"], self.arm.exists()), ("file", True))
+        self.assertEqual(home.answer({"op": "delete", "path": "arm.stl"}, watcher),
+                         {"failed": "what is deleted is named by its absolute path"})
 
 
 class WithAViewerRunning(DeleteCase):

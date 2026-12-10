@@ -58,9 +58,9 @@ _LENGTH = struct.Struct("<I")
 def maker(name: str) -> str:
     """What decides the bytes of the pieces made here of the file ``name`` (``cad_fun.pieces.maker`` is the same):
     this program's number and what its type says its pieces' bytes follow (``made_by``)."""
-    from cad.hosted import document_types, file_kind
+    from cad.hosted import document_types, kinds
 
-    kind = file_kind(name)
+    kind = kinds.file_kind(name)
     named = [MADE, *(document_types.of(kind).made_by() if kind is not None else ())]
     return hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
 
@@ -91,18 +91,18 @@ def _job(path: Path, stamp: str, what: str) -> Any:
 def _pieces(path: Path, stamp: str, version: str, what: str, job: Any) -> Any:
     """Each piece of ``what`` the job made, ``(kind, the name a page of the service asks for it by, its bytes)``, read
     where the reader kept it by the name a computer's page asks for it by: its type's to list (``pieces``)."""
-    from cad.hosted import derived, document_types, file_kind
+    from cad.hosted import derived, document_types, kinds
 
-    return document_types.of(file_kind(path)).pieces(document_types.Source(path, stamp), version, job.said, what,
+    return document_types.of(kinds.file_kind(path)).pieces(document_types.Source(path, stamp), version, job.said, what,
                                                      derived.Store())
 
 
 def _made(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
-    from cad.hosted import stamp as stamp_of
+    from cad.hosted import ids
 
     what, version = asked["what"], asked["version"]
     began = time.monotonic()
-    stamp = stamp_of(os.stat(path))
+    stamp = ids.stamp(os.stat(path))
     job = _job(path, stamp, what)
     if job.state == "failed":
         _refuse("unreadable", *job.failure)
@@ -126,12 +126,11 @@ def _made(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
 
 
 def _exported(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
-    from cad.hosted import exporting
-    from cad.hosted import stamp as stamp_of
+    from cad.hosted import exporting, ids
 
     began = time.monotonic()
     try:
-        kept, data = exporting.export(str(asked["document"]), path, str(asked["format"]), stamp_of(os.stat(path)))
+        kept, data = exporting.export(str(asked["document"]), path, str(asked["format"]), ids.stamp(os.stat(path)))
     except exporting.Refused as refused:
         _refuse("unreadable", refused.error, refused.hint)
     except exporting.Moved:
@@ -149,7 +148,7 @@ def _exported(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
 def _drawn(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
     """The file's picture, as a computer's viewer has one drawn where the file has no reader: by its type
     (``picture``), asked of a process that reads it once."""
-    from cad.hosted import document_types, file_kind, making
+    from cad.hosted import document_types, kinds, making
 
     began = time.monotonic()
     answer: dict[str, Any] = {}
@@ -159,7 +158,7 @@ def _drawn(path: Path, asked: dict[str, Any], out: Path) -> dict[str, Any]:
         answer.update(found[0])
         return found
 
-    kind = file_kind(path.name)
+    kind = kinds.file_kind(path.name)
     png = None if kind is None else document_types.of(kind).picture(document_types.Source(path), asking)
     if png is None:
         said = (str(answer.get("failed") or "").strip().splitlines() or [f"no picture of {path.name} was drawn"])[-1]
@@ -174,11 +173,11 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python -P pieces.py FILE REQUEST (a CAD function's own, run for a task)", file=sys.stderr)
         return 2
-    from cad.hosted import document_types, file_kind
+    from cad.hosted import document_types, kinds
 
     path, asked = Path(argv[0]).resolve(), json.loads(argv[1])
     what = asked.get("what")
-    kind = file_kind(path.name)
+    kind = kinds.file_kind(path.name)
     made = () if kind is None else document_types.of(kind).artifacts()
     makings = ("draw", *(each.kind for each in made if each.asked))  # its pieces: what a page draws, and each kind asked
     if what not in (*makings, *OTHERS) or not isinstance(asked.get("version"), str):

@@ -115,7 +115,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from cad.hosted import ApiError, Held, Stale, derived, document_types, exporting, file_kind, making, pictures, wire
+from cad.hosted import Held, Stale, derived, document_types, exporting, kinds, making, pictures, wire
 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
@@ -174,7 +174,7 @@ def maker(name: str) -> str:
     is the same, and one of another build's makes nothing): this module's number and what its type says its pieces'
     bytes follow (``made_by``: a mesh's, a structure's and an element table's numbers; of a DXF's drawing, which no
     number of its own names, the release of cad). An export and a file's pieces are kept by it alike."""
-    kind = file_kind(name)
+    kind = kinds.file_kind(name)
     named = [MADE, *(document_types.of(kind).made_by() if kind is not None else ())]
     return hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
 
@@ -187,7 +187,7 @@ def _makers() -> frozenset[str]:
 def _artifacts(name: str) -> tuple[Any, ...]:
     """What is made of the file ``name`` for its page, as a computer's viewer makes it (its type's ``artifacts``);
     nothing of a file of no type, of a type whose page reads its files alone, or of one this service keeps none of."""
-    kind = file_kind(name)
+    kind = kinds.file_kind(name)
     type_ = None if kind is None else document_types.of(kind)
     return type_.artifacts() if type_ is not None and type_ in document_types.kept("hosted") else ()
 
@@ -383,7 +383,7 @@ def begin(tasks: Any, record: dict[str, Any], what: str, fresh: bool = False) ->
     try:
         tasks.store.making(account, 0, _said(what, own["name"]))
     except OverMade as over:
-        raise ApiError(413, str(over), _ELSEWHERE, code="too_large") from None
+        raise wire.ApiError(413, str(over), _ELSEWHERE, code="too_large") from None
     ident, now = tasks.new_id(), tasks.clock()
     row = {"account": account, "sk": sk, "task": ident, "document": record["id"], "expires": int(now) + TASK_SECONDS}
     if not (tasks.table.put(row, "attribute_not_exists(#sk)", {"#sk": "sk"}) if held is None else
@@ -414,7 +414,7 @@ def _made_of(record: dict[str, Any]) -> tuple[str, ...]:
     """What is made of the document at its commit: what its page draws, then its picture, which is the first to
     wait where the account's makings at once are taken."""
     own = record["files"][0]
-    kind = file_kind(own["name"])
+    kind = kinds.file_kind(own["name"])
     if kind is None or document_types.of(kind).pictured() != document_types.BACKEND \
             or int(own.get("size") or 0) > MAX_SOURCE:
         return _drawn(record)
@@ -458,7 +458,7 @@ def _count(tasks: Any, account: str, sha: str, name: str) -> tuple[bool, int | N
     if where is None or where[1] > STRUCTURE_BYTES:
         return True, None
     try:
-        return True, document_types.of(file_kind(name)).count(
+        return True, document_types.of(kinds.file_kind(name)).count(
             _ranged(tasks.store, folder(account, sha, name) + "draw.pack", *where))
     except _Gone:
         return False, None
@@ -508,7 +508,7 @@ def shown(tasks: Any, record: dict[str, Any], owner: bool) -> dict[str, Any]:
             if found == "none":
                 try:
                     begin(tasks, record, PICTURE, fresh=not owner)
-                except ApiError as refused:  # the account's makings at once, its hour's seconds, its budget
+                except wire.ApiError as refused:  # the account's makings at once, its hour's seconds, its budget
                     print(f"no picture started of {record['id']}: {refused.error}", file=sys.stderr, flush=True)
         return noted(tasks, record, drawn)
     except Exception:  # noqa: BLE001
@@ -541,7 +541,7 @@ def committed(tasks: Any, record: dict[str, Any]) -> None:
         started: list[str] = []
         try:
             ensure(tasks, record, started)
-        except ApiError as refused:  # as many makings as the account has at once, or its hour's seconds spent
+        except wire.ApiError as refused:  # as many makings as the account has at once, or its hour's seconds spent
             print(f"{'not all' if started else 'nothing'} made at the commit of {record['id']}: {refused.error}",
                   file=sys.stderr, flush=True)
         if started or last is not None:
@@ -796,10 +796,10 @@ class _View:
         name, size = PurePosixPath(self.own["name"]).name, int(self.own.get("size") or 0)
         if not self.owner:
             if not self._visited(asked):
-                raise ApiError(501, f"{name} is not drawn here yet: its owner's page draws it", _ELSEWHERE)
+                raise wire.ApiError(501, f"{name} is not drawn here yet: its owner's page draws it", _ELSEWHERE)
             return
         if size > MAX_SOURCE:
-            raise ApiError(422, f"{name} is {size} bytes: the hosted service draws a document of {MAX_SOURCE} bytes "
+            raise wire.ApiError(422, f"{name} is {size} bytes: the hosted service draws a document of {MAX_SOURCE} bytes "
                            "at most", _ELSEWHERE)
         try:
             ensure(self.tasks, self.record)
@@ -818,7 +818,7 @@ class _View:
                 continue
             try:
                 begin(self.tasks, self.record, what, fresh=True)  # nothing where a row of it is there
-            except ApiError:
+            except wire.ApiError:
                 break
         self.states.clear()
         return self.state(asked)[0] != "none"
@@ -868,7 +868,7 @@ def _composed(store: Store, pack: str, offset: int, length: int, after: int) -> 
 
 def _tasks(app: Any, what: str) -> Any:
     if app.tasks is None:
-        raise ApiError(501, f"{what} is not offered by this deployment: it has no CAD functions",
+        raise wire.ApiError(501, f"{what} is not offered by this deployment: it has no CAD functions",
                        "nothing to ask again: the deployment makes no pieces of a document")
     return app.tasks
 
@@ -930,10 +930,10 @@ class Pieces:
             found, value = state(tasks, account, own["version"], own["name"], what)
             if found == "none":
                 if not held.owner:
-                    raise ApiError(403, f"{name} is not written as {format} here yet: its owner's page has it written",
+                    raise wire.ApiError(403, f"{name} is not written as {format} here yet: its owner's page has it written",
                                    "download the file as it is, or ask its owner")
                 if int(own.get("size") or 0) > MAX_SOURCE:
-                    raise ApiError(422, f"{name} is {own['size']} bytes: the hosted service writes a document of "
+                    raise wire.ApiError(422, f"{name} is {own['size']} bytes: the hosted service writes a document of "
                                    f"{MAX_SOURCE} bytes at most as another", _ELSEWHERE)
                 found, value = "making", begin(tasks, record, what)
                 if value is None:  # another asking began it meanwhile
@@ -942,9 +942,9 @@ class Pieces:
                 tasks.wait(account, value["id"], EXPORT_WAIT)
                 found, value = state(tasks, account, own["version"], own["name"], what)
             if found == "failed":
-                raise ApiError(422, value[0], value[1])
+                raise wire.ApiError(422, value[0], value[1])
             if found != "done":
-                raise ApiError(503, f"{name} is still being written as {format}", "ask again in a moment",
+                raise wire.ApiError(503, f"{name} is still being written as {format}", "ask again in a moment",
                                [("retry-after", "2")])
             key = value
         if app.inline is not None:

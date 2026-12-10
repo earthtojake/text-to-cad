@@ -14,9 +14,9 @@ ordinary Python scripts call decorated models explicitly.
 SRC and DOC are a file or a link: an on-disk CAD file's path, its type by its suffix (``cad._cli.verbs``), a
 model's the ``.xbf`` file it is saved as, which ``cad run SCRIPT.py`` prints; or a link. A script is never a
 source: no verb imports or builds one. A path is on this computer, and so is a page of this computer's viewer, which
-is the file it shows (``linked``); a cad.fun page is a document on cad.fun, and a verb given one runs there
+is the file it shows (``locate.here``); a cad.fun page is a document on cad.fun, and a verb given one runs there
 (``cad._cli.remote``, which ``cad._cli.verbs`` hands it to before any verb here reads it): no file of this
-computer's stands in for it, and a verb here that is handed one all the same refuses it (``linked``).
+computer's stands in for it, and a verb here that is handed one all the same refuses it (``locate.here``).
 
 The ``cad`` command runs each verb by its name (``parser_for``, ``run``); the engine's own entry,
 ``python -m cad._cli.engine_verbs VERB ...``, takes the same verbs as subcommands (``main``). A verb's failure
@@ -38,8 +38,9 @@ from typing import Any, Callable
 
 from cad._engine import said as _said
 from cad._cli.errors import Failure
+from cad._cli.locate import REF, here
 
-__all__ = ["VERBS", "Failed", "answered", "build_parser", "linked", "main", "parser_for", "run",
+__all__ = ["VERBS", "Failed", "answered", "build_parser", "main", "parser_for", "run",
            "inspect_main", "inspect_parser"]
 
 
@@ -152,7 +153,7 @@ def _inspect_arguments(parser: argparse.ArgumentParser, document_type: str | Non
 
 
 # What every verb that takes a document says of it, after the files it takes, in these words alone: a file or a
-# link (``linked``).
+# link (``locate.here``).
 _OWN_PAGE = "; or a link to a page of this computer's viewer (the link cad viewer prints): the file it shows"
 _LINKED = (_OWN_PAGE + "; or a document's link (https://cad.fun/p/<id>): the document on cad.fun, where the command "
            "then runs, as the signed-in account (cad login), and answers here")
@@ -254,7 +255,7 @@ def _snapshot(args: argparse.Namespace, prog: str = "cad snapshot") -> int:
     from cad._engine import snapshot
 
     _standard_input(args)
-    args.document = linked(args.document, command=prog)
+    args.document = here(args.document, command=prog)
     if args.job is not None:
         return _snapshot_job(args, prog)
     if getattr(args, "out_folder", None) is not None:
@@ -332,27 +333,13 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
     return 0
 
 
-def linked(text: str | None, *, ref: bool = False, command: str = "this command") -> str | None:
-    """``text`` -- a document's name, or with ``ref`` a ref's -- as the file of this computer's it names
-    (``cad._cli.locate.here``): a link to a page of this server, the page ``cad viewer`` prints, is the file it shows,
-    a ``#<selector>`` after it kept. A document's link (a cad.fun page) names no file of this computer's: it is
-    refused in one line that says so, with the clone that writes its files here (``command`` the one it names) --
-    the verbs that run on the remote take one before this is asked (``cad._cli.verbs``). Any other text, and None,
-    as it is."""
-    if text is None:
-        return None
-    from cad._cli import locate as where
-
-    return where.here(str(text), command=command, takes="a ref into the file it reads" if ref else where.FILE)
-
-
 def _linked_inputs(found: Any) -> Any:
     """A packet, a job or a list of jobs (``snapshot.parse_job``) with its input, and each job's, that is a link to a
-    page of this computer's viewer named by the file it shows (``linked``)."""
+    page of this computer's viewer named by the file it shows (``locate.here``)."""
 
     def named(item: Any) -> Any:
         if isinstance(item, dict) and isinstance(item.get("input"), str):
-            return {**item, "input": linked(item["input"])}
+            return {**item, "input": here(item["input"])}
         return item
 
     if isinstance(found, list):
@@ -598,7 +585,7 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
     from cad._engine.addresses import parts
 
     # A page of this computer's viewer, as DOC or as a ref's FILE: the file it shows, a selector after it the same.
-    args.document, args.ref = linked(args.document, command=prog), linked(args.ref, ref=True, command=prog)
+    args.document, args.ref = here(args.document, command=prog), here(args.ref, command=prog, takes=REF)
     referred = args.ref is not None or parts(str(args.document))[1] is not None  # REF, or a FILE#REF's
     query = args.query or (None if referred else "summary")
     try:

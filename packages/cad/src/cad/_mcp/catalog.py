@@ -49,21 +49,28 @@ import json
 import sys
 from typing import Any
 
+from cad import registry
 from cad._documents import Table, local_options
 from cad.registry import DOCUMENT_TYPES, KEPT
+from cad._service.support import HERE, OPERATIONS, supported
 
 __all__ = ["HOSTED_FORMATS", "IMAGES", "LOCAL_ONLY", "Refused", "SERVERS", "VERBS", "as_json", "catalog",
            "command_line", "listed", "tool"]
 
 #: The servers that offer the verb tools: the ``cad mcp`` an agent app starts, and the remote's.
 SERVERS = ("local", "hosted")
-#: The commands that are tools, in the order a server lists them. ``cad fea`` is none: a study's solve writes a folder
-#: of results on the computer that runs it.
-VERBS = ("build", "inspect", "snapshot", "export", "dfm", "list", "delete", "push", "clone")
-#: The tools only the local server offers, with every argument: ``cad build`` builds a script of the computer's, ``cad
-#: list`` reads the home of the computer's viewer and ``cad delete`` deletes a file of it or un-lists a project, and ``cad
-#: push`` and ``cad clone`` move a document between the computer and the account.
-LOCAL_ONLY = frozenset({"build", "list", "delete", "push", "clone"})
+#: The commands that are tools, in the order a server lists them: the ones the MCP tools do on some backend
+#: (``cad._service.support``). ``cad fea`` is none: a study's solve writes a folder of results on the computer that
+#: runs it.
+VERBS = tuple(name for name, found in OPERATIONS.items()
+              if found.command and any(supported("mcp", server, None, name) for server in SERVERS))
+#: The tools only the local server offers, with every argument: each that is no verb on a document, of which the
+#: hosted server has a tool of its own, its account's. ``cad build`` builds a script of the computer's, ``cad list``
+#: reads the home of the computer's viewer and ``cad delete`` deletes a file of it or un-lists a project, and ``cad
+#: push`` and ``cad clone`` move a document between the computer and the account. A verb on a document is both
+#: servers' wherever the MCP tools do it of the hosted service's documents.
+LOCAL_ONLY = frozenset(name for name in VERBS
+                       if name not in registry.VERBS or not supported("mcp", "hosted", None, name))
 #: The kinds a hosted export writes: the document kinds an account keeps (``cad.registry.KEPT``), of ``--as``'s.
 HOSTED_FORMATS = tuple(DOCUMENT_TYPES[kept].wire for kept in KEPT["hosted"])
 #: The pictures a tool's result carries as image content beside its JSON (see the module): ``cad_snapshot``'s, each a
@@ -81,12 +88,11 @@ _POSITIONALS = {"document": "source", "source": "source", "target": "source", "f
 # folder, and a call has none.
 _REQUIRED = frozenset({("clone", "dst")})
 # The options a tool offers locally alone: where a verb writes on the computer that runs it, or a KiCad file's kind
-# (``_HERE``); and each option the hosted server takes none of, read from the document types
+# (``cad._service.support.HERE``); and each option the hosted server takes none of, read from the document types
 # (``cad._documents.local_options``): one that names a path of the computer's or a check only a run there makes, and
 # one that only types the account keeps none of take (a GSL model's own, ``cad.registry.KEPT``). The remote takes none
 # of them (``cad._cli.remote``). Made when a verb's row is first read, never by importing this module.
-_HERE = {"snapshot": frozenset({"--out"}), "export": frozenset({"--as"})}
-_LOCAL_ONLY = Table(VERBS, lambda verb: frozenset({*_HERE.get(verb, ()), *local_options(verb, "hosted")}))
+_LOCAL_ONLY = Table(VERBS, lambda verb: frozenset({*HERE.get(verb, ()), *local_options(verb, "hosted")}))
 # What a source is to each server, said after (locally) or in place of (hosted) the parser's own words.
 _LOCAL_SOURCE = "A path is absolute."
 _LOCAL_SCRIPT = "The script by its absolute path, then ::MODEL (/work/bracket.py::bracket)."
@@ -102,13 +108,13 @@ _JOB_FOLDER = "each output at its path or, naming none, in --out"
 _JOB_FOLDER_SAID = {"local": "each output at its path or, naming none, in out",
                     "hosted": "each output answered as an image"}
 # What each tool does, by server: locally an export and a snapshot write the file their ``dst`` names, replacing one
-# that is there; a list reads, the computer's home or, asked, the account's on the remote; a delete of a path changes
-# what cad keeps of a file and destroys nothing of the person's, and of a link deletes the account's document, which
-# cannot be undone; a push replaces the account's document of the file's name with the file as it is now, and may
-# make it readable by anyone; a clone writes a folder that is not there yet, never over a file. Every local one but
-# a list of the computer's own reaches the remote where it is asked to -- a verb given a document's link runs there,
-# a build with ``remote`` builds there -- and says so (``openWorldHint``). Hosted every verb tool only reads the
-# account's files.
+# that is there; a list reads, the computer's home or, asked, the account's on the remote; a delete of a path deletes
+# the file the home lists, with what cad keeps of it (a project's folder is only un-listed), and of a link deletes
+# the account's document, neither of which can be undone; a push replaces the account's document of the file's name
+# with the file as it is now, and may make it readable by anyone; a clone writes a folder that is not there yet,
+# never over a file. Every local one but a list of the computer's own reaches the remote where it is asked to -- a
+# verb given a document's link runs there, a build with ``remote`` builds there -- and says so (``openWorldHint``).
+# Hosted every verb tool only reads the account's files.
 _READS = {"readOnlyHint": True, "destructiveHint": False, "idempotentHint": True, "openWorldHint": False}
 _READS_ANY = {**_READS, "openWorldHint": True}
 _WRITES = {"readOnlyHint": False, "destructiveHint": True, "idempotentHint": True, "openWorldHint": True}

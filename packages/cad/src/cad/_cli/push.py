@@ -139,15 +139,17 @@ def _target(target: str) -> tuple[str, str]:
     """What FILE names, as ``(the file's canonical path, its type's id)``: a link to a page of this computer's viewer
     the file it shows (``locate.here``), else a path read from this folder. A document's link is refused: it
     is in the account already, and a push takes a file of this computer's. Refused by the failure contract, as
-    ``cad viewer`` refuses a FILE, where it is no file the remote keeps: a model's script (its ``.xbf`` is, which running it writes), a path that is not there, a folder, a
-    file of no document type, and a file of a type the remote keeps none of (``cad.registry.keeps``: a robot
-    description, a KiCad file and a GSL model), each by its type's noun."""
+    ``cad viewer`` refuses a FILE, where it is no file the remote keeps: a model's script (its ``.xbf`` is, which
+    running it writes), a path that is not there, a folder, a file of no document type, and a file of a type the
+    remote keeps none of (``cad._service.support``, by ``cad.registry.KEPT``: a robot description, a KiCad file and a
+    GSL model), each by its type's noun."""
     from cad._engine.ids import canonical
-    from cad.registry import keeps, type_of
+    from cad.registry import type_of
+    from cad._service.support import supported
     from cad._cli.errors import Failure
-    from cad._cli import locate as where
+    from cad._cli.locate import here
 
-    target = where.here(target, command="cad push", takes="a file of this computer's, and makes it the document's "
+    target = here(target, command="cad push", takes="a file of this computer's, and makes it the document's "
                         "next version by its name (--name)")
     script = target.partition("::")[0]
     if script.lower().endswith(".py"):
@@ -172,9 +174,9 @@ def _target(target: str) -> tuple[str, str]:
         named = found.noun.split(" ", 1)[1]
         raise Failure(f"{target} is a link to a file that is no {named}: push the file it names, by its own name",
                       "wrong_type")
-    if not keeps("hosted", found.id):
-        raise Failure(f"{target} is {found.noun}, which stays on this computer: the remote keeps {_kept('and')}",
-                      "wrong_type")
+    asked = supported("cli", "hosted", found.id, "push")
+    if not asked:  # a type the remote keeps none of
+        raise Failure(f"{target} is {found.noun}, which {asked.clause}", "wrong_type")
     return real, found.id
 
 

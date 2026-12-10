@@ -30,7 +30,7 @@ from . import wire
 from .backend import Backend, Bytes, Held, Pieces, Stale
 from .wire import ApiError, send_json
 
-__all__ = ["FEATURES", "ROUTES", "ROUTES_HINT", "Route", "Service", "absent", "export", "no_route", "read_pieces"]
+__all__ = ["ROUTES", "ROUTES_HINT", "Route", "Service", "absent", "export", "no_route", "read_pieces"]
 
 _PIECES = "application/octet-stream"
 # How often a read is made again from a new view, where what it read from moved meanwhile.
@@ -143,15 +143,6 @@ def export(pieces: Pieces, request, response, ident: str, *, find: Callable[[str
 
 # --- the service ------------------------------------------------------------------------------------------------
 
-# A backend's features, each by what a route of it is said to be of where the backend has none (``absent``).
-FEATURES = {"computer": "a computer's own files, file manager, clipboard and chooser",
-            "open_in": "the apps a computer opens a document's files in",
-            "projects": "folders opened as projects",
-            "previews": "a model built at other values of its parameters",
-            "update": "an update cad runs of itself",
-            "usage": "usage counted",
-            "account": "an account's documents, sent to it and shared from it",
-            "tasks": "CAD work run as tasks"}
 _WRONG_HINT = "fix the request as the error says"
 
 
@@ -261,8 +252,8 @@ class Service:
         document in, projects, previews, cad's update of itself, usage counted, an account's
         documents and the addresses its page reaches the account at, tasks. One it has none of is not named: a
         page shows nothing of it, and its routes answer the one refusal (``absent``)."""
-        return {wired: getattr(self.backend, feature).offers()
-                for feature, wired in zip(FEATURES, wire.FEATURES) if self.has(feature)}
+        return {key: getattr(self.backend, feature).offers()
+                for feature, (key, _of) in wire.FEATURES.items() if self.has(feature)}
 
     def _server(self, request, response) -> None:
         send_json(response, 200, self.server())
@@ -510,8 +501,8 @@ def no_route(path: str) -> ApiError:
 
 
 def absent(path: str, feature: str | None) -> ApiError:
-    """The refusal of a route of a ``feature`` the backend has none of (``FEATURES``): the one place, the one
+    """The refusal of a route of a ``feature`` the backend has none of (``wire.FEATURES``): the one place, the one
     sentence, wherever the service is."""
     return ApiError(501, f"{path} is not offered by this service",
-                    f"it is of {FEATURES[feature]}, which this service has none of: GET /api/server's features "
+                    f"it is of {wire.FEATURES[feature][1]}, which this service has none of: GET /api/server's features "
                     "say what it does", code="absent")
