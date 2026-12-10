@@ -318,8 +318,9 @@ and no second begins beside it. It waits in the phase
 change of the record is of the record read under that lock, never of a copy read before (the claim, the trigger's own
 once uv has built the release, the update helper's beat and outcome), so an ask that lands during the build is kept. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
-`auto_update.SAID`, and `worker`, the release whose update helper ran, and `left` or `stayed` where it was started in
-a systemd service's control group. The release that began the attempt reads the record its
+`auto_update.SAID`, and `worker`, the release whose update helper ran, and, where systemd runs the viewer service,
+`supervised` (what systemd said of its service) and `left` or `stayed` (its control group left, or not). The release
+that began the attempt reads the record its
 update helper writes, so the record only gains fields. Each file is replaced whole, and every process, the update helper too,
 reads it and the update's other state files through `atomic_replace.read_text_atomic`: on Windows a read that meets
 another process renaming over the file is refused for that moment, so it is read again for about a second, never taken
@@ -338,16 +339,28 @@ record's keys, which the older release reads, are never removed). uv deletes the
 files one by one, in the order of the package's `RECORD`, and stops at the first it cannot delete, with nothing put
 back; on Windows a file a running process holds cannot be deleted, so the update helper makes the upgrade safe and repairs it
 where it fails anyway. uv prepares the release before it changes anything, so a download that fails leaves cad as it
-was. First, where it runs in a systemd service's control group (Linux, `/proc/self/cgroup`: a viewer service a service
-manager runs, which a detached start does not leave), it leaves it (`leave`): the supervisor ends every process of
-that group the moment the viewer service it stops exits (`KillMode=control-group`, a service's default), before uv
-runs. It starts itself again in a scope of the person's service manager (`systemd-run --user --scope`), told the
-service it left (`left`), and ends once that copy runs outside the group; the copy is the update helper. An older
-release starts it the same way: this is the release it updates to. Where it cannot leave (no `systemd-run`, no
-manager of the person's it can reach, as from a system service, an error) it says why (`stayed`) and, off Windows,
-upgrades before it stops the viewer service: the supervisor that ends it then starts the release installed, and that
-viewer service, as it starts, keeps the attempt `installed` (`auto_update.settle`: still `switching`, its lock let go,
-the release it was for installed and running), so a `cad update` that waits on it ends at once. In order:
+was. First it asks whether systemd runs the viewer service (`supervisor`, Linux alone): where it runs in a systemd
+service's control group (`/proc/self/cgroup`; a detached start does not leave it), one `systemctl show` of that
+service says whether its main process is the viewer service that answers or one it runs under (a wrapper shell), and
+how it starts a stopped one again (`Restart`, `RestartUSec`); where systemd cannot be asked (no `systemctl`, no bus),
+it is taken as running it. Where it does not -- a viewer service started by hand, or by an app, inside some other
+service (a terminal multiplexer's, an editor's, a CI runner's), as everywhere else -- nothing that follows in this
+paragraph happens, and nothing new is in the record. Where it does, the supervisor ends every process of that group
+the moment the viewer service the update helper stops exits (`KillMode=control-group`, a service's default), before uv
+would run, and starts the viewer service again by its own policy. So the update helper starts itself again in a scope
+of the person's service manager (`systemd-run --user --scope`), told what systemd said and the service it left
+(`left`), and ends once that copy runs outside the group; the copy is the update helper. An older release starts it
+the same way: this is the release it updates to. Where it cannot leave (no `systemd-run`, no manager of the person's it
+can reach, as from a system service, an error) it says why (`stayed`). Either way, off Windows, it upgrades before it
+stops the viewer service, so the supervisor's next start is of the release installed: the viewer service ends up
+inside its service, supervised, after one restart. The copy that left awaits that start where the policy makes one
+(`always`, `on-success`: a stopped viewer service exits 0), as long as the service's restart delay and 20 seconds
+more, and joins it (`restarted`): a viewer service of its own, started first, would be found by each of the
+supervisor's starts, which end and are started again until systemd's start limit stops the service. Where the policy
+makes none, it starts one at once, in its scope. One that stayed is ended at the stop; the viewer service the
+supervisor starts keeps the attempt `installed` as it starts (`auto_update.settle`: still `switching`, its lock let
+go, the release it was for installed and running; `current` where it had only replaced an older viewer service), so a
+`cad update` that waits on it ends at once. In order:
 
 1. **Quiet** (the record's `phase` is `waiting`, and `quiet` says what for: `pages`, then `commands`; `quiet`). On
    Windows inside an app package: refused, cause `packaged`. Where uv's record of the install asks for a range
@@ -365,8 +378,8 @@ the release it was for installed and running), so a `cad update` that waits on i
    the lock's file cannot be opened at all it goes on without it, and the log says so. Build workers are neither
    waited for nor stopped. Where the record is no longer this attempt's by then, it switches nothing.
    **Switch** (the record's `phase` is `switching`: a viewer service of the release being left starts none, `leaving`). The
-   viewer that answers is stopped at once, as `cad stop` stops it (where the update helper `stayed`, off Windows, once
-   uv has installed another release, and not where it has not). On Windows, uv's bin `cad.exe` is
+   viewer that answers is stopped at once, as `cad stop` stops it (where systemd runs it, off Windows, once uv has
+   installed another release, and not where it has not). On Windows, uv's bin `cad.exe` is
    moved aside, and the environment's own `Scripts\cad.exe` too: a command it spares may run it (the MCP transport
    starts the viewer service by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
    every other process of the environment stopped but those it spares, until none is left (by the Win32 API, else
@@ -377,7 +390,10 @@ the release it was for installed and running), so a `cad update` that waits on i
    `cad --version` naming it.
 3. **Back**, where uv or the check failed: where uv failed and left the environment whole, the release it holds, as
    it is; where the release installed and did not run, the release before, by the same safe `uv tool upgrade
-   "cad==<before>"`. Cause `start_failed` where the release did not start
+   "cad==<before>"` (where systemd runs the viewer service, a viewer service of the failed release stopped only
+   once the release before is installed, which the update helper then starts in its own scope: systemd's start limit
+   has failed the service by then, and while the attempt switches a start of the release before stands aside).
+   Cause `start_failed` where the release did not start
    and the one before runs again; where uv was refused a file and a process of the environment could not be stopped,
    `cad_running`; the detail is uv's first error, never its rollback's after it.
 4. **Repair**, in one step, where no cad runs after that (or uv left a `*.dist-info` without its `RECORD`, which every
