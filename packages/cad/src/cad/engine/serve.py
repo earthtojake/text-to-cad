@@ -72,7 +72,8 @@ waits) -- and nothing once the document is in, or what failed.
 
 Meshing runs off the request's thread (``Mesher``): by default on a pool of processes
 started as an inspection's facts need them (never by a build alone), or all at once with the
-first page or mesh (``warm``), and kept warm, each handed one part's shape bytes; or ``inline``
+first page or mesh (``warm``), and kept warm until it has held no job for ``MESH_LINGER``
+seconds, each handed one part's shape bytes; or ``inline``
 (``CAD_ENGINE_MESH=inline``, or ``?mode=inline``), one part after another on one thread,
 each spread over the kernel's own threads. A document's parts go to the pool largest
 first, by their shape bytes (of face count, bounding diagonal and bytes, the bytes
@@ -474,9 +475,10 @@ class NotHeld(ValueError):
 # threads mesh no faster than one), so parts are meshed in parallel two ways: ``inline``,
 # one part after another, each call spreading that part's faces over the kernel's own
 # threads; or ``processes``, a pool started on its first job or ``Server.warm`` -- never
-# with the server, which every build starts -- and kept warm, each job one
-# part's shape handed over as the kernel's binary shape bytes -- no process reads a
-# document, so a large document costs its parts' bytes, not one read per process.
+# with the server, which every build starts -- and kept warm until it has held no job for
+# ``MESH_LINGER`` seconds (``Mesher._retire``), each job one part's shape handed over as
+# the kernel's binary shape bytes -- no process reads a document, so a large document
+# costs its parts' bytes, not one read per process.
 
 
 class KernelProcessesUnavailable(RuntimeError):
@@ -648,6 +650,9 @@ WINDOWS_POOL = 61
 # A free process takes a fact before any queued mesh, an inspected document's measurement after its build too.
 # At most one job per process is handed over, so facts can wait for running meshes only.
 FACT, MESH = 0, 1
+# How long the meshing pool stays once it holds no job, in seconds: a person's edits and picks on a page come
+# well within it and find the pool warm, while an engine nobody uses gives its kernels' memory back.
+MESH_LINGER = 300.0
 
 
 class _Job:
@@ -678,6 +683,10 @@ class Mesher:
         self._wake = threading.Condition()
         self._dispatcher: threading.Thread | None = None
         self._stopped = False
+        # The pool's end once it holds no job (``_linger``), set when it starts processes and when its last
+        # job settles, under a lock of its own taken last: a job's settling can run inside ``lock``.
+        self._idle: threading.Timer | None = None
+        self._idle_lock = threading.Lock()
 
     def processes(self, warm: bool = True) -> concurrent.futures.ProcessPoolExecutor:
         """The pool, started on its first use: a build serves its document with no page open,
@@ -687,7 +696,8 @@ class Mesher:
         starts the few its batches take. A pool whose processes died is replaced, and one whose
         processes die as it starts them (``BrokenProcessPool`` as it is handed their first jobs) is
         replaced once: a second that breaks so is ``KernelProcessesUnavailable`` (``broken``), and the
-        next use tries a new one."""
+        next use tries a new one. A pool that holds no job for ``MESH_LINGER`` seconds goes (``_retire``),
+        and the next use starts a new one."""
         with self.lock:
             broke: BaseException | None = None
             for _ in range(2):
@@ -697,6 +707,7 @@ class Mesher:
                 if self._processes is None:
                     self._processes = _process_pool(self.workers, initializer=exit_with_parent)
                     self._warm = False
+                    self._linger()
                 if not warm or self._warm:
                     return self._processes
                 try:
@@ -708,6 +719,7 @@ class Mesher:
                     self._processes = None
                     continue
                 self._warm = True
+                self._linger()
                 return self._processes
             raise KernelProcessesUnavailable(
                 "The CAD engine's kernel processes exited as they started, in a new pool too "
@@ -770,6 +782,8 @@ class Mesher:
         with self._wake:
             self._running -= 1
             self._wake.notify_all()
+            if not self._stopped and not self._running and not any(self._queued.values()):
+                self._linger()
         if done is not None and done.cancelled():
             error = concurrent.futures.CancelledError()
         elif done is not None:
@@ -795,6 +809,31 @@ class Mesher:
         self._inline.shutdown(wait=False, cancel_futures=True)
         if self._processes is not None:
             _end(self._processes)  # shut down, its queued jobs cancelled, and each process ended
+        with self._idle_lock:
+            if self._idle is not None:
+                self._idle.cancel()
+
+    def _linger(self) -> None:
+        """The pool's end set ``MESH_LINGER`` seconds from now, in place of any set before."""
+        with self._idle_lock:
+            if self._idle is not None:
+                self._idle.cancel()
+            idle = self._idle = threading.Timer(MESH_LINGER, lambda: self._retire(idle))
+            idle.daemon = True
+            idle.start()
+
+    def _retire(self, idle: threading.Timer) -> None:
+        """The pool ended once its linger runs out (``idle``, the end last set) with no job running or
+        waiting: a job handed over meanwhile keeps it, and the end its settling sets takes over."""
+        with self._wake:
+            if self._stopped or self._running or any(self._queued.values()):
+                return
+            with self.lock, self._idle_lock:
+                if self._idle is not idle:
+                    return
+                pool, self._processes, self._warm, self._idle = self._processes, None, False, None
+        if pool is not None:
+            pool.shutdown(wait=False, cancel_futures=True)
 
 
 def _triangles(data: bytes) -> int:
