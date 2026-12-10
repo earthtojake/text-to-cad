@@ -191,6 +191,10 @@ function FileMenu({ platform = "linux", capabilities = NO_CAPABILITIES, sourceMi
       <Ellipsis className={more ? "size-4" : "size-3.5"} aria-hidden="true" />
     </button></DropdownMenuTrigger>
     <DropdownMenuContent align={more ? "end" : "start"} sideOffset={6} collisionPadding={8}>
+      {more?.view?.length ? <>
+        {more.view.map(row => <DropdownMenuItem key={row.id} disabled={row.disabled} onSelect={row.onSelect} data-more-row={row.id}>{row.icon}{row.label}</DropdownMenuItem>)}
+        {own || more.feedback || more.settings || more.links?.discord || more.links?.donate ? <DropdownMenuSeparator /> : null}
+      </> : null}
       {copy ? <DropdownMenuItem onSelect={() => perform("copy-path")}>{t("file.copyPath")}</DropdownMenuItem> : null}
       {copyLink ? <DropdownMenuItem onSelect={() => perform("copy-link")}>{t("file.copyLink")}</DropdownMenuItem> : null}
       {openIn.length ? <DropdownMenuSub>
@@ -217,6 +221,7 @@ function FileMenu({ platform = "linux", capabilities = NO_CAPABILITIES, sourceMi
 }
 
 const NO_CAPABILITIES = Object.freeze(new Set());
+const NO_ROWS = Object.freeze([]);
 
 /**
  * What a desktop's row shows at its right and a phone's has no room for, as a phone's ⋯ menu's last rows, each with
@@ -241,12 +246,14 @@ function AppRows({ feedback, settings, links }) {
 }
 
 /**
- * A phone's ⋯, at the row's right end (only the update button, while it shows, is past it): the file's ⋯ moved there (`FileMenu`, the file's actions as on a desktop), then
+ * A phone's ⋯, at the row's right end (only the update button, while it shows, is past it): first the view's controls
+ * the row has no room for (`view`: Preview, where the view has it), then the file's ⋯ moved there (`FileMenu`, the
+ * file's actions as on a desktop), then
  * a rule and what the desktop's row has at its right (`AppRows`); over the home, those alone. One ⋯ on the row, never
  * two. Settings and Feedback open from it as from their buttons, their dialogs kept here, the focus going back to the ⋯
  * as they close, and Settings' key opens Settings here too.
  */
-function PhoneMenu({ fileMenu, menu }) {
+function PhoneMenu({ fileMenu, menu, view }) {
   const trigger = useRef(null);
   const usage = useControlUsage();
   const feedback = useFeedbackOpener();
@@ -255,8 +262,8 @@ function PhoneMenu({ fileMenu, menu }) {
   const openSettings = () => { usage.used("settings"); setSettings(true); };
   useSettingsShortcut({ anchor: trigger, mac, onOpen: menu ? openSettings : () => {} });
   const links = menu?.links ?? null;
-  const rows = { feedback: feedback.sends ? () => feedback.start(trigger.current) : null, settings: menu ? openSettings : null, links };
-  const more = rows.feedback || rows.settings || links?.discord || links?.donate ? rows : null;
+  const rows = { view, feedback: feedback.sends ? () => feedback.start(trigger.current) : null, settings: menu ? openSettings : null, links };
+  const more = view.length || rows.feedback || rows.settings || links?.discord || links?.donate ? rows : null;
   return <>
     <FileMenu {...fileMenu} more={more} triggerRef={trigger} />
     {menu ? <SettingsDialog {...menu} open={settings} onOpenChange={setSettings} returnFocus={trigger} /> : null}
@@ -367,9 +374,11 @@ function PanelToggleButton({ toggle }) {
  *   The view's panel toggle, where it has a panel (`../panelToggles.js`).
  * @param {((element: HTMLElement | null) => void) | null} [props.viewSlot] Over a file: where its view puts its view settings
  *   (`../navbarSlots.js`'s `NavbarViewSlotContext`).
+ * @param {readonly import("../navbarSlots.js").NavbarViewRow[]} [props.viewRows] Over a file on a phone: its view's
+ *   controls, as the ⋯'s first rows (`NavbarViewRowsContext`).
  * @param {string} [props.className]
  */
-export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, fileMenu = null, trailing = null, actions = null, update = null, panels = null, homeSlots = null, viewSlot = null, className }) {
+export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, fileMenu = null, trailing = null, actions = null, update = null, viewRows = NO_ROWS, panels = null, homeSlots = null, viewSlot = null, className }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const onHome = goHome ? () => { usage.used("home"); goHome(); } : goHome;
@@ -419,7 +428,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
         {file && viewSlot ? <div ref={viewSlot} className={cn(NAVBAR_CONTROLS_CLASS, "empty:hidden")} data-navbar-view="" /> : null}
         {actions}
         {/* A phone's ⋯: the row's last control but the update button, which keeps the corner. */}
-        {mobile ? <PhoneMenu fileMenu={file ? fileMenu : null} menu={menu} /> : null}
+        {mobile ? <PhoneMenu fileMenu={file ? fileMenu : null} menu={menu} view={file ? viewRows : NO_ROWS} /> : null}
         {update}
       </div>
     </header>

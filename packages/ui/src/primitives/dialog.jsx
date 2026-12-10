@@ -54,15 +54,19 @@ function DialogOverlay({
   )
 }
 
-/** @param {React.ComponentProps<typeof DialogPrimitive.Content>} props */
+/**
+ * `overlayClassName`: the overlay's own classes, for a dialog that stands aside a moment, overlay and all.
+ * @param {React.ComponentProps<typeof DialogPrimitive.Content> & { overlayClassName?: string }} props
+ */
 function DialogContent({
   className,
+  overlayClassName,
   children,
   ...props
 }) {
   return (
     <DialogPortal>
-      <DialogOverlay />
+      <DialogOverlay className={overlayClassName} />
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(

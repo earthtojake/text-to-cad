@@ -48,7 +48,8 @@ function BarControl({ label, active = undefined, disabled = false, onClick, chil
  *   (`usePreviewIdle` over `hostElement`).
  * - **Preview's view**, the frame's underlay: `View` (`PreviewView.jsx`, or a view's own around it) mounted while
  *   Preview is up, handed `view`, the scene to draw (`desired`), `viewRef` and the Orbit.
- * - **The Preview button**, a play triangle (`PreviewIcon.jsx`): the navbar's (`navbarButton`, its view control).
+ * - **The Preview button**, a play triangle (`PreviewIcon.jsx`): the navbar's (`navbarButton`, its view control), and a
+ *   phone's ⋯ menu's first row (`navbarRow`).
  *
  * @param {object} options
  * @param {boolean} options.previewing  The one presentation state.
@@ -196,10 +197,12 @@ export function usePreviewFrame({ previewing, setPreviewing, modelKey, fileView,
   const navbarButton = <ToolbarButton label={t("preview.label")} tooltipSide="bottom" tooltip={!mobile} disabled={disabled} onClick={enter} className={NAVBAR_VIEW_PLACE.className} data-view-preview="">
     <PreviewIcon />
   </ToolbarButton>;
+  // The same, as a phone's ⋯ menu's row (`NavbarViewControls.jsx`'s `rows`).
+  const navbarRow = { id: "preview", label: t("preview.label"), icon: <PreviewIcon />, onSelect: enter, disabled: Boolean(disabled) };
   return {
     previewing, enter, leave, idle, scheme,
     // `ViewFrame.jsx`'s props.
     frame: { previewing, preview, underlay, overlays },
-    navbarButton
+    navbarButton, navbarRow
   };
 }

@@ -205,7 +205,11 @@ for (const phone of [true, false]) {
     await page.getByRole('menuitem', { name: 'Note the press', exact: true }).click();
     await pane.locator('[data-quick-edit-box] [data-quick-edit-context]').waitFor();
     await walk('Quick Edit with an attachment');
-    await press(pane.locator('[data-view-preview]'));
+    // Preview: a desktop's navbar button, a phone's ⋯ row.
+    if (phone) {
+      await press(pane.locator('[data-viewer-navbar] [data-testid="file-actions"]'));
+      await press(page.locator('[role=menu] [data-more-row="preview"]'));
+    } else await press(pane.locator('[data-view-preview]'));
     await pane.locator('[data-preview-bar]').waitFor();
     // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a press waits for it.
     // The cover lifted and faded out (it fades over the bar as it goes).
@@ -275,7 +279,9 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   }
   await pane.locator('[data-navbar-panel="left"]').tap();
   await page.locator('[data-panel-sheet]').waitFor({ state: 'detached' });
-  await pane.locator('[data-view-preview]').tap();
+  // Preview, a phone's ⋯'s first row.
+  await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').tap();
+  await page.locator('[role=menu] [data-more-row="preview"]').tap();
   // Preview's cover holds over its bar until its first frame is drawn (slow on a software GPU): a tap waits for it.
   // The cover lifted and faded out (it fades over the bar as it goes).
   await pane.locator('[data-preview-cover]').waitFor({ state: 'detached' });
@@ -378,7 +384,9 @@ test('a finger on a phone: the navbar\'s menus stay open, a held press opens the
   // Fitted again: the zoom the view opened at (from the direction it is looked at now, as Zoom to fit does).
   assert.ok(Math.abs(turned[6] - opened[6]) > 1e-3 && Math.abs(fitted[6] - opened[6]) < 1e-3, `the double tap fitted the view again: ${JSON.stringify({ opened, turned, fitted })}`);
   // Preview: its bar goes when idle; a tap brings it back, and the lift of that finger leaves it up.
-  await pane.locator('[data-view-preview]').tap();
+  // Preview, a phone's ⋯'s first row.
+  await pane.locator('[data-viewer-navbar] [data-testid="file-actions"]').tap();
+  await page.locator('[role=menu] [data-more-row="preview"]').tap();
   const bar = pane.locator('[data-preview-bar]');
   await bar.waitFor();
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-preview-bar]')?.getAttribute('data-state') === 'hidden');

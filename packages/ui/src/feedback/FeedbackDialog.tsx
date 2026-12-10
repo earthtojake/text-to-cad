@@ -1,6 +1,6 @@
-import { useCallback, useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import type { ChangeEvent, ClipboardEvent as ReactClipboardEvent, ComponentType, DragEvent, FormEvent, KeyboardEvent, ReactNode, RefObject } from "react";
-import { Camera, Check, Copy, ImagePlus, Plus, X } from "lucide-react";
+import { Camera, Check, Copy, ImagePlus, X } from "lucide-react";
 import type { CadFeedbackAlert, CadFeedbackError, CadFeedbackReport } from "@cad/core/client";
 
 import { Button } from "../primitives/button.jsx";
@@ -18,7 +18,6 @@ import type { FeedbackPort } from "../host/types.js";
 import { MAX_SCREENSHOTS, SCREENSHOT_TYPES, ScreenshotRefused, ViewCaptureContext, remadeScreenshot, screenshotData } from "./screenshots.js";
 import type { Screenshot } from "./screenshots.js";
 import { takePageShot } from "./pageShot.js";
-import type { PageShot } from "./pageShot.js";
 import { ScreenshotEditor } from "./ScreenshotEditor.js";
 
 // The two plain-JS primitives this file uses with props their inferred types miss.
@@ -26,33 +25,8 @@ const ScrollArea = ScrollAreaJsx as ComponentType<{ className?: string; viewport
 const Checkbox = CheckboxJsx as unknown as ComponentType<{ id: string; checked: boolean; disabled?: boolean; onCheckedChange(checked: boolean | "indeterminate"): void }>;
 
 export type FeedbackKind = CadFeedbackReport["kind"];
-/**
- * Where the dialog was opened from: an error's Report bug names `bug` and hands its card (`alertReport`); Settings,
- * nothing. `shot`: the page's picture, taken as the dialog was asked for (`useFeedbackShot`), before it covered the page.
- */
-export interface FeedbackRequest { kind?: FeedbackKind; alert?: CadFeedbackAlert | null; shot?: PageShot | null }
-
-// How long an opening waits for the page to be read before the dialog covers it: the dialog leaves itself out of the
-// picture, so one opened sooner only shows a spinner a moment longer.
-const SHOT_WAIT_MS = 300;
-
-/**
- * What each way into the dialog calls before it opens it: a picture of the page as the person sees it (`takePageShot`,
- * the view's own capture put in where there is one), resolved once the page has been read, so the dialog opens on top
- * of a picture already taken; it is drawn while the dialog opens. `given`: the view's capture where the caller knows
- * better than the nearest `ViewCaptureContext` (an alert card over a file that did not open has none).
- */
-export function useFeedbackShot(given?: (() => Promise<Blob>) | null) {
-  const near = useContext(ViewCaptureContext);
-  const view = given === undefined ? near : given;
-  return useCallback(async () => {
-    let shot: PageShot;
-    try { shot = takePageShot({ view }); } catch { return null; }
-    shot.picture.catch(() => {});
-    await Promise.race([shot.taken, new Promise(resolve => setTimeout(resolve, SHOT_WAIT_MS))]);
-    return shot;
-  }, [view]);
-}
+/** Where the dialog was opened from: an error's Report bug names `bug` and hands its card (`alertReport`); Settings, nothing. */
+export interface FeedbackRequest { kind?: FeedbackKind; alert?: CadFeedbackAlert | null }
 
 const KINDS: readonly FeedbackKind[] = ["bug", "idea", "other"];
 /** The most a message holds: the API's limit. Its count shows from `COUNT_FROM` on. */
@@ -94,9 +68,10 @@ export function feedbackReference(id: string) {
  * host (`ViewerHost.feedback`), opened by Settings' About's Send feedback and by an alert card's Report bug, each
  * mounting it beside its trigger as Settings is beside the cog, and by the navbar's Feedback. Its type (Bug, Idea,
  * Other), what happened or what they would like (up to 5000 characters: required, but where a bug carries its error
- * card, which is then the report), an email only for a reply, up to three screenshots: the page's, taken as the dialog
- * was opened (`request.shot`, `useFeedbackShot`), which a bug sends and an idea offers, and their own (added from a
- * file, pasted or dropped on the dialog), each marked up and cropped with a press on it (`ScreenshotEditor`),
+ * card, which is then the report), an email only for a reply, up to three screenshots: the page's, taken with Take
+ * screenshot (the dialog stands aside while the page is read, `takePageShot`) and opened straight in the editor, and
+ * their own (added from a file, pasted or dropped on the dialog), each marked up and cropped with a press on it
+ * (`ScreenshotEditor`),
  * and whether diagnostics go with it: the version, platform, agent app and language, and a bug's error card, each
  * shown under What's sent before it goes. Send (⌘/Ctrl+Enter too) waits for the report's reference, which it then
  * shows; a refusal is said in the dialog, with what was written kept. What is written and added is kept for the page's
@@ -112,8 +87,6 @@ export function FeedbackDialog({ open, onOpenChange, request }: { open: boolean;
 }
 
 type Phase = { state: "writing" } | { state: "sending" } | { state: "sent"; reference: string };
-// The page's picture: being drawn, drawn (and made afresh, as an added one is), or not to be had.
-type Page = { state: "taking" } | { state: "ready"; shot: Screenshot } | { state: "failed" } | null;
 
 function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request: FeedbackRequest; onClose(): void }) {
   const { t, locale } = useI18n();
@@ -133,32 +106,19 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
   const [making, setMaking] = useState(0);
   const [shotNote, setShotNote] = useState("");
   const [dragging, setDragging] = useState(false);
-  // The page's picture, and whether it goes: a bug's does, an idea's or another's does not, unless the person chose.
-  const [page, setPage] = useState<Page>(request.shot ? { state: "taking" } : null);
-  const [pageChosen, setPageChosen] = useState<boolean | null>(null);
-  // The screenshot being marked up: the page's, or an added one by its place.
-  const [editing, setEditing] = useState<"page" | number | null>(null);
-  const taking = useRef(0);
+  // The page's picture being taken: `aside` while the page is read (the dialog out of sight), then while it is drawn.
+  const [taking, setTaking] = useState<"aside" | "drawing" | null>(null);
+  // The screenshot being marked up.
+  const [editing, setEditing] = useState<Screenshot | null>(null);
   const messageRef = useRef<HTMLTextAreaElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const pickerRef = useRef<HTMLInputElement | null>(null);
-  const attached = page?.state === "ready" && (pageChosen ?? kind === "bug");
   // How many screenshots there are and are being made, read by an add that resolves later.
   const room = useRef({ held: screenshots.length, making: 0 });
-  room.current.held = screenshots.length + (attached ? 1 : 0);
+  room.current.held = screenshots.length;
   const mounted = useRef(true);
   useEffect(() => () => { mounted.current = false; }, []);
   useEffect(() => { void addedBy(port).then(found => { if (mounted.current) setContext(found); }); }, [port]);
-  // The page's picture, as it comes: the one taken as the dialog opened, then a retake's.
-  const receive = useCallback((shot: PageShot | null | undefined) => {
-    if (!shot) return;
-    const turn = ++taking.current;
-    setPage({ state: "taking" });
-    shot.picture.then(remadeScreenshot).then(made => {
-      if (mounted.current && turn === taking.current) setPage({ state: "ready", shot: made });
-    }, () => { if (mounted.current && turn === taking.current) setPage({ state: "failed" }); });
-  }, []);
-  useEffect(() => { receive(request.shot); }, [receive, request.shot]);
   // Every change is kept, until the report is sent.
   useEffect(() => {
     if (phase.state !== "sent") draft = { kind, message, email, diagnostics, screenshots };
@@ -173,7 +133,7 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
   const alert = kind === "bug" ? request.alert ?? null : null;
   // A bug that carries its error card is reported by the card: the message is then theirs to add, or not.
   const carried = Boolean(alert) && diagnostics;
-  const canSend = (written !== "" || carried) && !sending && making === 0;
+  const canSend = (written !== "" || carried) && !sending && making === 0 && !taking;
   const environment = host?.environment;
   const shown = {
     version: context?.version || host?.links?.version || "",
@@ -205,23 +165,37 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
     }
   };
   const remove = (index: number) => { setShotNote(""); setScreenshots(held => held.filter((_, at) => at !== index)); };
-  // The page again, as it is under the dialog (the dialog itself is left out of it), which then goes.
-  const retake = () => {
-    if (sending || page?.state === "taking") return;
+  // Take screenshot: the dialog stands aside, overlay and all, while the page is read, as the person sees it (the view's
+  // own capture put in, `takePageShot`, and no path of the machine in it); it comes back as the picture is drawn, which
+  // is then added and opened straight in the editor. Done keeps what was marked; Cancel keeps it as taken.
+  const take = async () => {
+    if (sending || taking || room.current.held + room.current.making >= MAX_SCREENSHOTS) return;
     setShotNote("");
-    setPageChosen(true);
-    let shot: PageShot | null = null;
-    try { shot = takePageShot({ view: capture }); } catch { setPage({ state: "failed" }); return; }
-    receive(shot);
+    room.current.making += 1;
+    setTaking("aside");
+    // Two frames, for the dialog to be out of sight before the page is read.
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    try {
+      const shot = takePageShot({ view: capture });
+      void shot.taken.then(() => { if (mounted.current) setTaking("drawing"); });
+      const made = await remadeScreenshot(await shot.picture);
+      if (!mounted.current) return;
+      setScreenshots(held => [...held, made].slice(0, MAX_SCREENSHOTS));
+      setEditing(made);
+    } catch {
+      if (mounted.current) setShotNote(t("feedback.screenshots.takeFailed"));
+    } finally {
+      room.current.making -= 1;
+      if (mounted.current) setTaking(null);
+    }
   };
   // A screenshot marked up and cropped (`ScreenshotEditor`) takes its place, made afresh as an added one is.
-  const edited = async (which: "page" | number, image: Blob) => {
+  const edited = async (which: Screenshot, image: Blob) => {
     setEditing(null);
     try {
       const shot = await remadeScreenshot(image);
       if (!mounted.current) return;
-      if (which === "page") setPage({ state: "ready", shot });
-      else setScreenshots(held => held.map((old, at) => (at === which ? shot : old)));
+      setScreenshots(held => held.map(old => (old === which ? shot : old)));
     } catch (error) {
       const reason = error instanceof ScreenshotRefused ? error.reason : "unreadable";
       if (mounted.current) setShotNote(t(`feedback.screenshots.${reason === "large" ? "tooLarge" : "unreadable"}`));
@@ -258,7 +232,7 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
     setFailure("");
     setPhase({ state: "sending" });
     try {
-      const shots = await Promise.all([...(attached && page?.state === "ready" ? [page.shot] : []), ...screenshots].map(screenshotData));
+      const shots = await Promise.all(screenshots.map(screenshotData));
       const report: CadFeedbackReport = { kind, ...(written ? { message: written } : {}), include_context: diagnostics,
         ...(address ? { email: address } : {}), ...(diagnostics ? { language: locale } : {}), ...(diagnostics && alert ? { alert } : {}),
         ...(shots.length ? { screenshots: shots } : {}) };
@@ -279,10 +253,12 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
     void send();
   };
   const full = room.current.held + making >= MAX_SCREENSHOTS;
-  const editedShot = editing === "page" ? (page?.state === "ready" ? page.shot : null) : editing === null ? null : screenshots[editing] ?? null;
+  const editedShot = editing && screenshots.includes(editing) ? editing : null;
+  // Out of sight while the page is read, and not to be pressed.
+  const aside = taking === "aside" && "pointer-events-none opacity-0 duration-0";
 
   return <DialogContent className={cn("flex max-h-[calc(100dvh-2rem)] flex-col gap-0 p-0 motion-reduce:data-[state=closed]:animate-none motion-reduce:data-[state=open]:animate-none",
-    dragging && "ring-2 ring-ring", editedShot && "max-w-[min(48rem,calc(100%-2rem))]")}
+    dragging && "ring-2 ring-ring", editedShot && "max-w-[min(48rem,calc(100%-2rem))]", aside)} overlayClassName={aside || undefined}
     onEscapeKeyDown={event => { if (editedShot) { event.preventDefault(); setEditing(null); } }}
     data-feedback-dialog="" data-escape-owner="" aria-describedby={`${ids}-about`}
     onOpenAutoFocus={event => { event.preventDefault(); messageRef.current?.focus(); }}
@@ -290,7 +266,7 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
     onDrop={phase.state === "sent" ? undefined : onDrop}>
     {phase.state === "sent"
       ? <Sent reference={phase.reference} onClose={onClose} closeRef={closeRef} describedId={`${ids}-about`} />
-      : editedShot ? <ScreenshotEditor image={editedShot.blob} onCancel={() => setEditing(null)} onDone={image => { void edited(editing!, image); }} />
+      : editedShot ? <ScreenshotEditor image={editedShot.blob} onCancel={() => setEditing(null)} onDone={image => { void edited(editedShot, image); }} />
       : <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} aria-busy={sending} className="flex min-h-0 flex-col" data-feedback-form="">
         <DialogHeader className="px-6 pt-6 pb-4">
           <DialogTitle>{t("feedback.title")}</DialogTitle>
@@ -315,41 +291,28 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
             </Field>
             <div className="flex flex-col gap-1.5" role="group" aria-labelledby={`${ids}-shots`} data-feedback-screenshots="">
               <span id={`${ids}-shots`} className="font-normal text-muted-foreground" data-field-label="">{t("feedback.screenshots")}</span>
-              {page || screenshots.length || making ? <ul className="flex flex-wrap gap-2" data-feedback-thumbnails="">
-                {page?.state === "taking" ? <li className="grid h-16 w-24 place-items-center rounded-md border bg-muted" data-feedback-page="taking">
-                  <Spinner className="text-muted-foreground" aria-label={t("feedback.screenshots.taking")} /></li> : null}
-                {page?.state === "ready" && attached ? <Thumbnail shot={page.shot} label={t("feedback.screenshots.page")} disabled={sending}
-                  onEdit={() => setEditing("page")} onRemove={() => { setShotNote(""); setPageChosen(false); }} page /> : null}
-                {page?.state === "ready" && !attached ? <li data-feedback-page="left-out">
-                  <button type="button" disabled={full || sending} onClick={() => setPageChosen(true)} data-feedback-include-page=""
-                    className="group/include flex items-center gap-2 rounded-md text-left text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/45 disabled:pointer-events-none disabled:opacity-50">
-                    <span className="relative grid h-16 w-24 shrink-0 place-items-center overflow-hidden rounded-md border border-dashed bg-muted">
-                      <PageImage shot={page.shot} className="absolute inset-0 size-full object-cover opacity-40" />
-                      <span className="relative grid size-6 place-items-center rounded-full bg-background shadow-xs"><Plus className="size-3.5" aria-hidden="true" /></span>
-                    </span>
-                    <span className="max-w-36">{t("feedback.screenshots.include")}</span>
-                  </button>
-                </li> : null}
-                {screenshots.map((shot, index) => <Thumbnail key={index} shot={shot} label={t("feedback.screenshots.alt", { number: index + 1 + (attached ? 1 : 0) })}
-                  disabled={sending} onEdit={() => setEditing(index)} onRemove={() => remove(index)} />)}
+              {screenshots.length || making ? <ul className="flex flex-wrap gap-2" data-feedback-thumbnails="">
+                {screenshots.map((shot, index) => <Thumbnail key={index} shot={shot} label={t("feedback.screenshots.alt", { number: index + 1 })}
+                  disabled={sending} onEdit={() => setEditing(shot)} onRemove={() => remove(index)} />)}
                 {Array.from({ length: making }, (_, index) => <li key={`making-${index}`} className="grid h-16 w-24 place-items-center rounded-md border bg-muted" data-feedback-making="">
                   <Spinner className="text-muted-foreground" /></li>)}
               </ul> : null}
               <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="control" disabled={full || sending || Boolean(taking)} onClick={() => { void take(); }}
+                  aria-busy={taking ? true : undefined} data-feedback-take="">
+                  {taking ? <Spinner aria-hidden="true" role={undefined} aria-label={undefined} /> : <Camera aria-hidden="true" />}{t("feedback.screenshots.take")}
+                </Button>
                 <Button type="button" variant="outline" size="control" disabled={full || sending} onClick={() => pickerRef.current?.click()} data-feedback-add="">
                   <ImagePlus aria-hidden="true" />{t("feedback.screenshots.add")}
-                </Button>
-                <Button type="button" variant="outline" size="control" disabled={sending || page?.state === "taking" || (full && !attached)} onClick={retake} data-feedback-retake="">
-                  <Camera aria-hidden="true" />{t("feedback.screenshots.retake")}
                 </Button>
                 {/* The picker: on a phone, its photos. */}
                 <input ref={pickerRef} type="file" accept={SCREENSHOT_TYPES.join(",")} multiple hidden tabIndex={-1} aria-hidden="true"
                   onChange={event => { const files = [...(event.target.files ?? [])]; event.target.value = ""; void add(files); }} data-feedback-picker="" />
               </div>
-              <p className={cn("text-xs", shotNote || page?.state === "failed" ? "text-destructive" : "text-muted-foreground")} role={shotNote || page?.state === "failed" ? "alert" : undefined} data-feedback-shot-note="">
-                {shotNote || (page?.state === "failed" ? t("feedback.screenshots.pageFailed") : t("feedback.screenshots.hint"))}</p>
+              <p className={cn("text-xs", shotNote ? "text-destructive" : "text-muted-foreground")} role={shotNote ? "alert" : undefined} data-feedback-shot-note="">
+                {shotNote || t("feedback.screenshots.hint")}</p>
             </div>
-            <Diagnostics on={diagnostics} onChange={setDiagnostics} shown={shown} alert={alert} screenshots={screenshots.length + (attached ? 1 : 0)} disabled={sending} />
+            <Diagnostics on={diagnostics} onChange={setDiagnostics} shown={shown} alert={alert} screenshots={screenshots.length} disabled={sending} />
             {failure ? <p role="alert" className="text-xs text-destructive" data-feedback-failure="">{failure}</p> : null}
           </div>
         </ScrollArea>
@@ -385,7 +348,7 @@ function Field({ id, label, hint, error, after, children }: { id: string; label:
 }
 
 /** A screenshot's picture, by an object URL that goes with it. */
-function PageImage({ shot, className, alt = "" }: { shot: Screenshot; className?: string; alt?: string }) {
+function ShotImage({ shot, className, alt = "" }: { shot: Screenshot; className?: string; alt?: string }) {
   const [url, setUrl] = useState("");
   useEffect(() => {
     const made = URL.createObjectURL(shot.blob);
@@ -397,14 +360,14 @@ function PageImage({ shot, className, alt = "" }: { shot: Screenshot; className?
 
 /**
  * One screenshot that goes: its picture, a press on which opens it to be marked up (`ScreenshotEditor`), and its Remove
- * in the corner. `page`: the page's own, first.
+ * in the corner.
  */
-function Thumbnail({ shot, label, disabled, onEdit, onRemove, page = false }: { shot: Screenshot; label: string; disabled: boolean; onEdit(): void; onRemove(): void; page?: boolean }) {
+function Thumbnail({ shot, label, disabled, onEdit, onRemove }: { shot: Screenshot; label: string; disabled: boolean; onEdit(): void; onRemove(): void }) {
   const { t } = useI18n();
-  return <li className="relative h-16 w-24 overflow-hidden rounded-md border bg-muted" data-feedback-thumbnail="" data-feedback-page={page ? "attached" : undefined}>
+  return <li className="relative h-16 w-24 overflow-hidden rounded-md border bg-muted" data-feedback-thumbnail="">
     <button type="button" disabled={disabled} onClick={onEdit} aria-label={t("feedback.screenshots.edit", { name: label })}
       className="block size-full outline-none focus-visible:ring-2 focus-visible:ring-ring/45 focus-visible:ring-inset" data-feedback-edit="">
-      <PageImage shot={shot} alt={label} className="size-full object-cover" />
+      <ShotImage shot={shot} alt={label} className="size-full object-cover" />
     </button>
     {/* A small mark in the corner, a phone's 36px to press round it (`.cad-hit`, which positions the button itself:
         its wrapper places it). */}

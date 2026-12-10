@@ -11,7 +11,7 @@ import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { hasOpenPopup, ownsEscape } from "../../../lib/popups.js";
 import { isEditableTarget } from "../viewport/dom.js";
 import { ViewerHostContext } from "../../../host/context.js";
-import { FeedbackDialog, useFeedbackShot } from "../../../feedback/FeedbackDialog.js";
+import { FeedbackDialog } from "../../../feedback/FeedbackDialog.js";
 import { ViewCaptureContext } from "../../../feedback/screenshots.js";
 import { alertReport } from "./bugReport.js";
 
@@ -181,11 +181,8 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
   const { t } = useI18n();
   const follow = useFollow(host?.links);
   const [reporting, setReporting] = useState(false);
-  // The page's picture, taken as Report bug is pressed, before the dialog covers the card.
-  const [reportShot, setReportShot] = useState(null);
   // A view to picture for the report only where the model is on screen under the card: a file that did not open has none.
   const capture = useContext(ViewCaptureContext);
-  const shoot = useFeedbackShot(hasContent ? capture : null);
   const dismissible = Boolean(shown) && !dismissed && Boolean(onDismiss) && alertDismissible(shown, hasContent);
   const escape = useRef(onDismiss);
   escape.current = onDismiss;
@@ -252,7 +249,7 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
                 ) : null}
                 {report ? (
                   <Button type="button" variant="outline" size="xs" aria-haspopup="dialog" aria-expanded={reporting}
-                    onClick={() => { void shoot().then(shot => { setReportShot(shot); setReporting(true); }); }} data-report-bug="">{t("alert.reportBug")}</Button>
+                    onClick={() => setReporting(true)} data-report-bug="">{t("alert.reportBug")}</Button>
                 ) : null}
                 {shown.link ? (
                   <Button asChild variant="outline" size="xs">
@@ -268,7 +265,7 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
         </ScrollArea>
       </div>
       {report ? <ViewCaptureContext.Provider value={hasContent ? capture : null}>
-        <FeedbackDialog open={reporting} onOpenChange={setReporting} request={{ kind: "bug", alert: report, shot: reportShot }} />
+        <FeedbackDialog open={reporting} onOpenChange={setReporting} request={{ kind: "bug", alert: report }} />
       </ViewCaptureContext.Provider> : null}
     </div>
   );

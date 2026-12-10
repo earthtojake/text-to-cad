@@ -199,7 +199,7 @@ it('keeps the draft, whatever it was opened from, until it is sent; ⌘/Ctrl+Ent
 
 it('adds screenshots picked, each made afresh, up to three, each with its Remove; they go whatever diagnostics say', async () => {
   const { send } = show();
-  expect(note()).toBe('Select a screenshot to mark it up or crop it. A dimmed one isn’t sent.');
+  expect(note()).toBe('Select a screenshot to mark it up or crop it.');
   const picker = dialog().querySelector<HTMLInputElement>('[data-feedback-picker]')!;
   expect([picker.accept, picker.multiple]).toEqual(['image/png,image/jpeg,image/webp', true]);
   await pick(png('a.png'), new File([new Uint8Array([0xff, 0xd8, 0xff])], 'b.webp', { type: 'image/webp' }));
@@ -247,72 +247,85 @@ it('adds a pasted image, but leaves a paste of text into a field to the field; a
   expect(thumbnails()).toEqual(['Screenshot 1', 'Screenshot 2', 'Screenshot 3']);
 });
 
-const page = () => dialog().querySelector('[data-feedback-page]')?.getAttribute('data-feedback-page') ?? null;
 const pressKind = (name: string) => act(async () => { fireEvent.click(within(dialog()).getByRole('button', { name, exact: true })); });
-
-it('the page\'s picture, taken as it opened, goes with a bug: first, with its Remove; an idea\'s or another\'s is dimmed until included', async () => {
-  const { send } = show({ request: { ...BUG, shot: pageShot([0x89, 0x50, 0x4e]) } });
-  await waitFor(() => expect(thumbnails()).toEqual(['Screenshot of this page']));
-  expect(page()).toBe('attached');
-  expect(sent('screenshots')).toBe('1 screenshot');
-  // Another type leaves it out, dimmed, with Include; back on Bug it goes again.
-  await pressKind('Idea');
-  expect([page(), thumbnails(), sent('screenshots')]).toEqual(['left-out', [], null]);
-  await pressKind('Bug');
-  expect(page()).toBe('attached');
-  // Removed, it stays out whatever the type; included, it stays in.
-  await press('Remove Screenshot of this page');
-  expect(page()).toBe('left-out');
-  await pressKind('Other');
-  await pressKind('Bug');
-  expect(page()).toBe('left-out');
-  await press('Include a screenshot of this page');
-  await pressKind('Idea');
-  expect(page()).toBe('attached');
-  // It goes first, before those added.
-  await pick(png('a.png', [0xff]));
-  write('The edge is wrong.');
-  await press('Send');
-  expect((send as ReturnType<typeof vi.fn>).mock.calls[0][0].screenshots).toEqual([{ type: 'image/png', data: 'iVBO' }, { type: 'image/png', data: '/w==' }]);
-});
-
-it('Retake screenshot takes the page again, the dialog left out, and it then goes; one that fails is said', async () => {
-  const capture = vi.fn(async () => new Blob([new Uint8Array([1])], { type: 'image/png' }));
-  show({ request: { shot: pageShot() }, capture });
-  await waitFor(() => expect(page()).toBe('left-out'));
-  vi.mocked(takePageShot).mockReturnValueOnce(pageShot([0x89, 0x50, 0x4e, 0x47, 0x0d]));
-  await press('Retake screenshot');
-  await waitFor(() => expect(page()).toBe('attached'));
-  // With the view's own capture, to put in its place.
-  expect(vi.mocked(takePageShot).mock.calls.at(-1)![0]).toEqual({ view: capture });
-  vi.mocked(takePageShot).mockReturnValueOnce(pageShot([], true));
-  await press('Retake screenshot');
-  await waitFor(() => expect(note()).toBe('Couldn’t take a screenshot of this page.'));
-  expect(page()).toBeNull();
-  // While it is being taken, a spinner holds its place.
-  let done!: (blob: Blob) => void;
-  vi.mocked(takePageShot).mockReturnValueOnce({ taken: Promise.resolve(), picture: new Promise<Blob>(resolve => { done = resolve; }) });
-  await press('Retake screenshot');
-  expect([page(), within(dialog()).getByRole('button', { name: 'Retake screenshot' }).hasAttribute('disabled')]).toEqual(['taking', true]);
-  await act(async () => { done(new Blob([new Uint8Array([2])], { type: 'image/png' })); });
-  expect(page()).toBe('attached');
-});
-
-it('a screenshot pressed opens it to be marked up in the dialog; Cancel and Escape go back to the form, the report kept', async () => {
-  // The picture as the page reads it (jsdom draws none: what it holds is the browser test's, `ScreenshotEditor.browser.test.mjs`).
+const take = () => within(dialog()).getByRole('button', { name: 'Take screenshot' });
+const aside = () => [dialog(), document.querySelector('[data-slot="dialog-overlay"]')!].map(element => element.classList.contains('opacity-0'));
+// The picture as the page reads it (jsdom draws none: what it holds is the browser test's, `ScreenshotEditor.browser.test.mjs`).
+function drawable() {
   vi.stubGlobal('createImageBitmap', async () => ({ width: 40, height: 30, close() {} }));
-  const drawn = vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-  show({ request: { ...BUG, shot: pageShot() } });
-  await waitFor(() => expect(page()).toBe('attached'));
-  write('Look here.');
-  await press('Mark up Screenshot of this page');
-  expect(within(dialog()).getByRole('heading', { name: 'Mark up screenshot' })).toBeTruthy();
+  return vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
+}
+
+it('opens at once with no picture of the page: none is taken until Take screenshot is pressed, whatever it was opened from', async () => {
+  show({ request: BUG });
+  await waitFor(() => expect(document.activeElement).toBe(message()));
+  expect([vi.mocked(takePageShot).mock.calls.length, thumbnails(), aside()]).toEqual([0, [], [false, false]]);
+  expect(within(dialog()).getByRole('button', { name: 'Add screenshot' })).toBeTruthy();
+  expect(take().hasAttribute('disabled')).toBe(false);
+});
+
+it('Take screenshot puts the dialog aside while the page is read, then opens the picture in the editor; Cancel keeps it as taken', async () => {
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => { next(0); return 0; });
+  const drawn = drawable();
+  const capture = vi.fn(async () => new Blob([new Uint8Array([1])], { type: 'image/png' }));
+  const { send } = show({ capture });
+  write('The edge is wrong.');
+  let read!: () => void, done!: (blob: Blob) => void;
+  vi.mocked(takePageShot).mockReturnValueOnce({ taken: new Promise<void>(resolve => { read = resolve; }), picture: new Promise<Blob>(resolve => { done = resolve; }) });
+  await press('Take screenshot');
+  // Out of sight, overlay and all, while the page is read, with the view's own capture to put in its place.
+  expect(aside()).toEqual([true, true]);
+  expect(vi.mocked(takePageShot).mock.calls[0][0]).toEqual({ view: capture });
+  expect([take().getAttribute('aria-busy'), take().hasAttribute('disabled'), sendButton().hasAttribute('disabled')]).toEqual(['true', true, true]);
+  await act(async () => { read(); });
+  expect(aside()).toEqual([false, false]);
+  // Drawn, it is added and opened straight in the editor.
+  await act(async () => { done(new Blob([new Uint8Array([0x89, 0x50, 0x4e])], { type: 'image/png' })); });
+  await waitFor(() => expect(within(dialog()).getByRole('heading', { name: 'Mark up screenshot' })).toBeTruthy());
   expect(within(dialog()).getByRole('group', { name: 'Tool' })).toBeTruthy();
   expect(['Box', 'Pen', 'Crop'].map(name => within(dialog()).getByRole('button', { name }).getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false']);
   expect(within(dialog()).getByRole('button', { name: 'Undo' }).hasAttribute('disabled')).toBe(true);
   await press('Cancel');
-  expect(message().value).toBe('Look here.');
-  await press('Mark up Screenshot of this page');
+  expect([thumbnails(), message().value, sent('screenshots')]).toEqual([['Screenshot 1'], 'The edge is wrong.', '1 screenshot']);
+  // The type has nothing to do with it: it goes as Idea too.
+  await pressKind('Idea');
+  expect(thumbnails()).toEqual(['Screenshot 1']);
+  await press('Send');
+  expect((send as ReturnType<typeof vi.fn>).mock.calls[0][0].screenshots).toEqual([{ type: 'image/png', data: 'iVBO' }]);
+  drawn.mockRestore();
+});
+
+it('Take screenshot adds another each time, up to three with those added; one that cannot be taken is said', async () => {
+  vi.stubGlobal('requestAnimationFrame', (next: FrameRequestCallback) => { next(0); return 0; });
+  const drawn = drawable();
+  show();
+  await pick(png('a.png'));
+  for (const expected of [['Screenshot 1', 'Screenshot 2'], ['Screenshot 1', 'Screenshot 2', 'Screenshot 3']]) {
+    await press('Take screenshot');
+    await waitFor(() => expect(within(dialog()).getByRole('heading', { name: 'Mark up screenshot' })).toBeTruthy());
+    await press('Cancel');
+    expect(thumbnails()).toEqual(expected);
+  }
+  expect([take().hasAttribute('disabled'), within(dialog()).getByRole('button', { name: 'Add screenshot' }).hasAttribute('disabled')]).toEqual([true, true]);
+  expect(vi.mocked(takePageShot)).toHaveBeenCalledTimes(2);
+  await press('Remove Screenshot 3');
+  vi.mocked(takePageShot).mockReturnValueOnce(pageShot([], true));
+  await press('Take screenshot');
+  await waitFor(() => expect(note()).toBe('Couldn’t take a screenshot of this page.'));
+  expect([thumbnails().length, aside(), take().hasAttribute('disabled')]).toEqual([2, [false, false], false]);
+  drawn.mockRestore();
+});
+
+it('a screenshot pressed opens it to be marked up in the dialog; Cancel and Escape go back to the form, the report kept', async () => {
+  const drawn = drawable();
+  show({ request: BUG });
+  await pick(png('a.png'));
+  write('Look here.');
+  await press('Mark up Screenshot 1');
+  expect(within(dialog()).getByRole('heading', { name: 'Mark up screenshot' })).toBeTruthy();
+  await press('Cancel');
+  expect([message().value, thumbnails()]).toEqual(['Look here.', ['Screenshot 1']]);
+  await press('Mark up Screenshot 1');
   fireEvent.keyDown(document.activeElement ?? dialog(), { key: 'Escape' });
   await waitFor(() => expect(dialog().querySelector('[data-feedback-form]')).toBeTruthy());
   expect([screen.getAllByRole('dialog').length, message().value]).toEqual([1, 'Look here.']);
