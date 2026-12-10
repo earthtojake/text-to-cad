@@ -94,6 +94,7 @@ class Package {
     if (count > MAX_ENTRIES)
       throw Refused(name + " lists more than " + std::to_string(MAX_ENTRIES) + " entries: more than a 3MF reader opens");
     size_t at = (size_t)std::min<uint64_t>(directory, size);
+    std::vector<std::pair<std::string, Entry>> backslashed;  // by the forward-slash names they stand for, in order
     for (size_t k = 0; k < count; ++k) {
       if (size - at < 46 || u32(data + at) != 0x02014b50) throw Refused(not_zip("Bad magic number for central directory"));
       Entry e;
@@ -107,9 +108,17 @@ class Package {
       e.name.assign(reinterpret_cast<const char*>(data + at + 46), length);
       widened(e, data + at + 46 + length, extra);
       entries_[e.name] = e;
+      if (e.name.find('\\') != std::string::npos) {
+        backslashed.emplace_back(e.name, e);
+        std::replace(backslashed.back().first.begin(), backslashed.back().first.end(), '\\', '/');
+      }
       at += 46 + length + extra;
       at += std::min<size_t>(comment, size - at);
     }
+    // A package zipped by hand on Windows can name its entries with backslashes (3D\3dmodel.model): each is found
+    // by the forward-slash name it stands for too, and an entry named both ways is read by its forward-slash name
+    // (threemf._Unpacked's rule).
+    for (const auto& [forward, e] : backslashed) entries_.emplace(forward, e);
   }
 
   bool holds(const std::string& part) const { return entries_.count(part) > 0; }

@@ -6,7 +6,8 @@ The fixtures are libcad's (``packages/libcad/tools/mesh_fixtures.py``): binary a
 triangles a crease is computed for, 3MFs of named, coloured, repeated, inch-sized and triangle-painted parts with display
 properties and rotated components, and GLBs of named meshes in two materials, of normals and a textured material, and
 of a rotated, scaled node tree with a strip and an animation. A GLB's textures and animations are carried by neither.
-A file the reference refuses, the core refuses in the same words."""
+A file the reference refuses, the core refuses in the same words; a 3MF whose zip entries are named with backslashes
+it reads as the reference does."""
 
 from __future__ import annotations
 
@@ -15,6 +16,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 import cad._libcad
@@ -169,6 +171,57 @@ class RefusalsAreTheReferences(ConversionTestCase):
                 expected, got = self.written(solid, to)
                 self.assertTrue(got == expected and got == self.written(same, to)[1])
 
+
+class BackslashedEntries(ConversionTestCase):
+    """A package zipped by hand on Windows names its entries with backslashes (``3D\\3dmodel.model``): each is read by
+    the forward-slash name it stands for, as the engine's reader reads it, and an entry named both ways by its
+    forward-slash name."""
+
+    @staticmethod
+    def rezipped(path: Path, entries: list[tuple[str, bytes]]) -> Path:
+        """A package of ``entries`` (each its name and bytes), each named exactly so: zipfile turns a backslash in a
+        name it is given into a forward slash on Windows, but not in a ``ZipInfo``'s name set after it is made."""
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with zipfile.ZipFile(path, "w") as package:
+            for name, data in entries:
+                info = zipfile.ZipInfo()
+                info.filename, info.compress_type = name, zipfile.ZIP_DEFLATED
+                package.writestr(info, data)
+        return path
+
+    def test_a_package_named_with_backslashes_is_read_as_its_forward_slash_twin(self) -> None:
+        made = self.folder / "backslashed"
+        (made / "twin").mkdir(parents=True)
+        twin = fixtures.parts_3mf(made / "twin" / "parts.3mf")
+        with zipfile.ZipFile(twin) as package:
+            entries = [(info.filename.replace("/", "\\"), package.read(info)) for info in package.infolist()]
+        backslashed = self.rezipped(made / "parts.3mf", entries)
+        self.assertIn(b"3D\\3dmodel.model", backslashed.read_bytes())
+        for to in ("stl", "glb"):
+            with self.subTest(to=to):
+                expected, got = self.written(backslashed, to)
+                self.assertTrue(got == expected, "the core's bytes differ from the reference's")
+                self.assertTrue(got == self.written(twin, to)[1], "the twin's bytes differ")
+
+    def test_an_entry_named_both_ways_is_read_by_its_forward_slash_name(self) -> None:
+        # The entry named with backslashes holds a model of no triangles, which the core would refuse were it read.
+        # Held to the forward-slash package alone: on Windows zipfile reads both entries by one name, the later.
+        made = self.folder / "both"
+        (made / "twin").mkdir(parents=True)
+        twin = fixtures.parts_3mf(made / "twin" / "parts.3mf")
+        model = "3D/3dmodel.model"
+        with zipfile.ZipFile(twin) as package:
+            types, whole = package.read("[Content_Types].xml"), package.read(model)
+        nothing = (fixtures.HEAD.format(unit="millimeter") + "<resources/><build/></model>").encode()
+        for order in ("backslash first", "forward first"):
+            with self.subTest(order=order):
+                forward, backslash = (model, whole), (model.replace("/", "\\"), nothing)
+                both = self.rezipped(made / order.replace(" ", "-") / "parts.3mf", [
+                    ("[Content_Types].xml", types),
+                    *((backslash, forward) if order == "backslash first" else (forward, backslash))])
+                for to in ("stl", "glb"):
+                    got = cad._libcad.convert(both.read_bytes(), "3mf", to, name=both.name)
+                    self.assertTrue(got == self.written(twin, to)[1], "the core read the backslashed entry")
 
 if __name__ == "__main__":
     unittest.main()
