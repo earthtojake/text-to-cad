@@ -11,7 +11,6 @@ import dataclasses
 import hashlib
 import io
 import json
-import re
 import stat
 import sys
 import time
@@ -19,7 +18,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlparse
 
-from tests.python.hosted.aws_fakes import ClientError
+from tests.python.hosted.aws_fakes import ClientError, with_forms
 from tests.python.hosted.aws_service import BUCKET, Service, payload
 
 from cad._engine.mesh_format import TESSELLATION  # noqa: E402
@@ -41,87 +40,6 @@ class Context:
 
     def get_remaining_time_in_millis(self) -> int:
         return int(self.seconds * 1000)
-
-
-def _with_forms(s3: Any) -> None:
-    """The stand-in bucket given what a task's links and their settling ask of S3 beside the rest: a form signed
-    (``generate_presigned_post``), an object's checksum where it was written with one, and a copy."""
-    head = s3.head_object
-
-    def generate_presigned_post(*, Bucket: str, Key: str, Fields: dict[str, str], Conditions: list[Any],
-                                ExpiresIn: int) -> dict[str, Any]:
-        assert Key.endswith("${filename}"), Key
-        policy = {"expires-at": time.time() + ExpiresIn,
-                  "conditions": [*Conditions, {"bucket": Bucket}, ["starts-with", "$key", Key[:-len("${filename}")]]]}
-        return {"url": f"https://{Bucket}.s3.example/", "fields": {**Fields, "key": Key, "policy": json.dumps(policy)}}
-
-    def head_object(*, Bucket: str, Key: str, ChecksumMode: str | None = None) -> dict[str, Any]:
-        found = head(Bucket=Bucket, Key=Key)
-        held = s3.objects[(Bucket, Key)]
-        if ChecksumMode == "ENABLED" and held.get("Checksum"):
-            found.update({"ChecksumSHA256": held["Checksum"], "ChecksumType": "FULL_OBJECT"})
-        return found
-
-    def copy_object(*, Bucket: str, Key: str, CopySource: dict[str, str], ContentType: str, MetadataDirective: str,
-                    CopySourceIfMatch: str | None = None, ChecksumAlgorithm: str | None = None) -> dict[str, Any]:
-        assert MetadataDirective == "REPLACE" and ChecksumAlgorithm in (None, "SHA256")
-        source = s3._object(CopySource["Bucket"], CopySource["Key"], "NoSuchKey")
-        # What a task's form can write (``tmp/tasks/<account>/<task>/...``) is copied as it was when it was read,
-        # which S3 holds a copy to by the ETag it is told.
-        if re.match(r"tmp/tasks/[^/]+/[^/.]+/", CopySource["Key"]):
-            assert CopySourceIfMatch, "a file a form can write is copied by the ETag it was read with"
-        if CopySourceIfMatch is not None and CopySourceIfMatch != head(Bucket=CopySource["Bucket"],
-                                                                         Key=CopySource["Key"])["ETag"]:
-            raise ClientError("PreconditionFailed", "At least one of the pre-conditions you specified did not hold")
-        body = source["Body"]
-        s3.objects[(Bucket, Key)] = {"Body": body, "ContentType": ContentType, "LastModified": s3.clock()}
-        answer = {"ETag": head(Bucket=Bucket, Key=Key)["ETag"]}
-        if ChecksumAlgorithm or source.get("Checksum"):  # S3's own SHA-256 of the copy, as it answers one
-            checksum = base64.b64encode(hashlib.sha256(body).digest()).decode()
-            s3.objects[(Bucket, Key)]["Checksum"] = checksum
-            answer.update({"ChecksumSHA256": checksum, "ChecksumType": "FULL_OBJECT"})
-        return {"CopyObjectResult": answer}
-
-    # An object written in parts, as a read's long answer is (``cad_fun.pieces``): a part copied out of another
-    # object, by its range, must be 5 MiB at least unless it is the last, as S3 has it.
-    uploads: dict[str, dict[str, Any]] = {}
-
-    def create_multipart_upload(*, Bucket: str, Key: str, ContentType: str) -> dict[str, Any]:
-        ident = f"upload-{len(uploads) + 1}"
-        uploads[ident] = {"at": (Bucket, Key), "type": ContentType, "parts": {}}
-        return {"UploadId": ident}
-
-    def upload_part_copy(*, Bucket: str, Key: str, UploadId: str, PartNumber: int, CopySource: dict[str, str],
-                         CopySourceRange: str) -> dict[str, Any]:
-        first, last = (int(each) for each in CopySourceRange.removeprefix("bytes=").split("-"))
-        body = s3._object(CopySource["Bucket"], CopySource["Key"], "NoSuchKey")["Body"]
-        assert last < len(body), (last, len(body))
-        uploads[UploadId]["parts"][PartNumber] = body[first:last + 1]
-        return {"CopyPartResult": {"ETag": f'"part-{PartNumber}"'}}
-
-    def upload_part(*, Bucket: str, Key: str, UploadId: str, PartNumber: int, Body: bytes) -> dict[str, Any]:
-        uploads[UploadId]["parts"][PartNumber] = bytes(Body)
-        return {"ETag": f'"part-{PartNumber}"'}
-
-    def complete_multipart_upload(*, Bucket: str, Key: str, UploadId: str,
-                                  MultipartUpload: dict[str, Any]) -> dict[str, Any]:
-        held = uploads.pop(UploadId)
-        numbers = [each["PartNumber"] for each in MultipartUpload["Parts"]]
-        assert numbers == sorted(held["parts"]) and held["at"] == (Bucket, Key), (numbers, held["at"])
-        if any(len(held["parts"][number]) < 5 * 2**20 for number in numbers[:-1]):
-            raise ClientError("EntityTooSmall", "Your proposed upload is smaller than the minimum allowed size")
-        s3.objects[(Bucket, Key)] = {"Body": b"".join(held["parts"][number] for number in numbers),
-                                     "ContentType": held["type"], "LastModified": s3.clock()}
-        return {}
-
-    def abort_multipart_upload(*, Bucket: str, Key: str, UploadId: str) -> dict[str, Any]:
-        uploads.pop(UploadId, None)
-        return {}
-
-    s3.generate_presigned_post, s3.head_object, s3.copy_object = generate_presigned_post, head_object, copy_object
-    s3.create_multipart_upload, s3.upload_part_copy, s3.upload_part = create_multipart_upload, upload_part_copy, upload_part
-    s3.complete_multipart_upload, s3.abort_multipart_upload = complete_multipart_upload, abort_multipart_upload
-    s3.uploads = uploads
 
 
 class FakeCarry:
@@ -175,7 +93,7 @@ class TaskService(Service):
         self.tasks = self.app.tasks
         # An account's deletion takes its tasks: the sweeper is told their table, as the stack tells it.
         self.sweeper.names = dataclasses.replace(self.sweeper.names, tasks=TASKS)
-        _with_forms(self.s3)
+        with_forms(self.s3)
         self.carry = FakeCarry(self.s3)
         self.dynamodb.schemas[TASKS] = {"key": ("account", "sk")}
         self.dynamodb.items[TASKS] = {}

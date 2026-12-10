@@ -1,6 +1,8 @@
 """The hosted service's function package (scripts/deploy/hosted_aws.py's ``package``) and its stack's template
-(apps/hosted/template.yaml): the package answers every route, and its event socket a watch and a change, with
-nothing beside it, and the template's tables are the ones the service's storage, sign-in and event socket read."""
+(apps/hosted/template.yaml): the package answers every route, a piece of each kind of document it keeps that is not
+made yet among them, and its event socket a watch and a change, with nothing beside it; what a module of it imports
+only as it runs is carried, or named with why no function of the package runs it; and the template's tables are the
+ones the service's storage, sign-in and event socket read."""
 
 from __future__ import annotations
 
@@ -23,9 +25,9 @@ FAKES = Path(__file__).resolve().parent
 
 # Run in a process of its own with the package and the stand-ins alone on its path (no site-packages: -S).
 SERVE = """
-import json, sys, sysconfig
+import base64, json, sys, sysconfig
 sys.path[:0] = sys.argv[1:3]
-from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSockets
+from aws_fakes import FakeDynamoDB, FakeHttp, FakeS3, FakeSockets, with_forms
 from cad_fun.app import Facts, HostedApp
 from cad_fun.auth.routes import Auth
 from cad_fun.auth.settings import Settings
@@ -68,7 +70,10 @@ statuses = [call("GET", "/api/server"), call("GET", "/api/home", "place=recents"
             call("POST", "/api/documents", body=json.dumps({"name": "parts/arm.step", "kind": "step", "files": [
                 {"name": "arm.step", "sha256": record["files"][0]["version"]}]})),
             call("POST", f"/api/documents/{ident}/share", body=json.dumps({"shared": True})),
-            call("POST", "/api/home", body=json.dumps({"action": "star", "id": ident}))]
+            call("POST", "/api/home", body=json.dumps({"action": "star", "id": ident})),
+            call("PUT", "/api/settings", body=json.dumps({"theme": {"mode": "dark"}, "grid": {"show": False}}),
+                 content_type="application/json"),
+            call("GET", "/api/look/environment")]
 # The event socket: a handshake, a watch, and the document's next version said by the publisher.
 sockets = FakeSockets()
 connections = Connections(dynamodb, "n")
@@ -95,12 +100,33 @@ app = HostedApp(store, auth, Facts("i", "d", __version__), auth=auth, views=View
                 work=Tasks(store, "k", Functions("build", "read"), lambda *sent: None))
 worked = [each["name"] for each in rpc("tools/list", {})["tools"]]
 verbs = [each["name"] for each in verbs.listed()]
+# What a page draws of each type the service keeps whose pieces are made (its artifacts), committed and asked for
+# before any is: each piece is coming, as a making is started for its owner, whatever the type's code imports.
+# Each by the name a page gives it (packages/core/src/lib/xbf/derived-wire.json).
+from cad.hosted import derived, document_types, mesh_format
+dynamodb.schemas["k"], dynamodb.items["k"] = {"key": ("account", "sk")}, {}
+with_forms(s3)
+named = {"structure": lambda type_, version: f"{'xbf' if type_ == 'xbf' else 'step'}:{version}:part",
+         "drawing": lambda type_, version: f"dxf:{version}:part",
+         "mesh": lambda type_, version: f"k@{mesh_format.TESSELLATION}",
+         "elements": lambda type_, version: f"k@{mesh_format.TESSELLATION}"}
+drawn = {}
+for type_ in document_types.kept("hosted"):
+    name = f"part{type_.entry.suffix}"
+    made = store.commit(alice, [(name, store.put_blob(alice, f"{name} {type_.entry.id}".encode()))])
+    for artifact in type_.artifacts():
+        answered = call("GET", "/api/derived", f"kind={artifact.kind}&doc={made['id']}&id="
+                        + named[artifact.kind](type_.entry.id, made["files"][0]["version"]), whole=True)
+        body = base64.b64decode(answered["body"]) if answered.get("isBase64Encoded") else answered["body"].encode()
+        piece = {derived.LATER: "later", derived.NONE: "none"}.get(int.from_bytes(body[:4], "little"), body[4:].decode()) \
+            if answered["statusCode"] == 200 else answered["body"]
+        drawn[f"{type_.entry.id} {artifact.kind}"] = [answered["statusCode"], piece]
 stdlib = (sysconfig.get_paths()["stdlib"], sysconfig.get_paths()["platstdlib"])
 outside = sorted(m.__file__ for m in list(sys.modules.values()) if getattr(m, "__file__", None)
                  and not m.__file__.startswith((*sys.argv[1:3], *stdlib)))
 print(json.dumps({"statuses": statuses, "said": said, "release": __version__, "outside": outside,
                   "numpy": "numpy" in sys.modules, "tools": tools, "pushed": pushed["structuredContent"]["location"],
-                  "verbs": verbs, "worked": worked}))
+                  "verbs": verbs, "worked": worked, "drawn": drawn}))
 """
 
 
@@ -140,6 +166,9 @@ class PackageTest(unittest.TestCase):
         self.assertFalse([name for name in names if name.startswith(("cad/_libcad", "cad/_static", "cad_fun/work"))
                           or name.endswith(".json")])
         self.assertTrue(any(name.endswith(".pyc") for name in names))  # compiled: a start reads no source
+        # What a route imports only as it runs (a settings change's grid, the look), and what it reads beside it.
+        self.assertLessEqual({"cad/_state/grid.py", "cad/_engine/render/look.py", "cad/_engine/render/studio.hdr"},
+                             names)
         # Small, so an instance starts quickly: the service and the cad it imports, about 2 MiB compressed.
         self.assertLess(self.zip.stat().st_size, 3 * 2**20)
         again, digest = self.script.package(self.out / "again", python=sys.executable)
@@ -151,7 +180,7 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(served.returncode, 0, served.stderr)
         answered = json.loads(served.stdout)
         self.assertEqual(answered["statuses"], [200, 200, 200, 307, 404, 409, 426, 200, 200, 200, 200, 200,
-                                                200, 200, 201, 200, 200, 200])
+                                                200, 200, 201, 200, 200, 200, 200, 200])
         self.assertEqual(answered["said"], [["engine", "document", "home"], ["document", "home"]])
         self.assertEqual(answered["outside"], [])
         self.assertFalse(answered["numpy"])
@@ -163,6 +192,52 @@ class PackageTest(unittest.TestCase):
         self.assertEqual(answered["worked"], ["cad_open", "cad_show", "cad_build", *answered["verbs"], "cad_wait",
                                               "cad_list", "cad_push", "cad_clone", "cad_delete", "cad_resume", "cad_sync",
                                               "cad_http"])
+        # Every piece of every kept type that pieces are made of, asked before it is made: coming, not a failure.
+        self.assertEqual(answered["drawn"], {"xbf structure": [200, "later"], "xbf mesh": [200, "later"],
+                                             "xbf elements": [200, "later"], "step structure": [200, "later"],
+                                             "step mesh": [200, "later"], "step elements": [200, "later"],
+                                             "dxf drawing": [200, "later"]})
+
+    def test_what_a_module_imports_as_it_runs_is_carried_or_said_to_run_elsewhere(self) -> None:
+        """An import inside a function, or a branch, of a module the package carries names a module it carries too,
+        or one ``RUN_ELSEWHERE`` names, with why, for the module that imports it; and that list names nothing the
+        package now carries or no module of it imports any more."""
+        files = {name: self.tree / name for name in zipfile.ZipFile(self.zip).namelist() if name.endswith(".py")}
+        found = self.script.later(files)
+        listed = {(importer, module): why for importer, (why, modules) in self.script.RUN_ELSEWHERE.items()
+                  for module in modules}
+        self.assertEqual(sorted(f"{importer}:{line} imports {module}" for importer, line, module in found
+                                if (importer, module) not in listed), [])
+        self.assertEqual(sorted(set(listed) - {(importer, module) for importer, _line, module in found}), [])
+        self.assertTrue(all(listed.values()))
+
+    def test_an_import_made_later_is_found_however_it_is_written(self) -> None:
+        """``later`` finds an import in a function, a method, a nested function and a branch, by its name or relative
+        to its package, and a module named after ``from``; not one at a module's or a class's top, of a module held,
+        or under ``if TYPE_CHECKING``, which never runs."""
+        with temporary_directory(prefix="cad-hosted-later-") as folder:
+            package = Path(folder, "cad_fun")
+            package.mkdir()
+            (package / "__init__.py").write_text("", encoding="utf-8")
+            (package / "planted.py").write_text("""from cad._engine import ids
+import typing
+if typing.TYPE_CHECKING:
+    from cad._engine import giving
+class Held:
+    from cad._viewer import derived
+    def method(self):
+        import cad._engine.render.stills
+def function():
+    def inner():
+        from cad._engine import giving
+    from . import planted, storage
+if ids:
+    from cad._viewer.live import Live
+""", encoding="utf-8")
+            found = self.script.later({f"cad_fun/{each.name}": each for each in package.iterdir()})
+        self.assertEqual(found, [("cad_fun.planted", 8, "cad._engine.render.stills"),
+                                 ("cad_fun.planted", 11, "cad._engine"), ("cad_fun.planted", 11, "cad._engine.giving"),
+                                 ("cad_fun.planted", 12, "cad_fun.storage"), ("cad_fun.planted", 14, "cad._viewer.live")])
 
 
 class TemplateTest(unittest.TestCase):
