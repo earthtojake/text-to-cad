@@ -19,6 +19,7 @@ from __future__ import annotations
 import argparse
 import os
 import shlex
+import subprocess
 import sys
 from collections.abc import Sequence
 
@@ -47,9 +48,10 @@ def interactive(as_json: bool = False) -> bool:
 
 
 def retry(prog: str, argv: Sequence[str]) -> str:
-    """The command line that was run, with ``--yes``: what a person runs to go on."""
+    """The command line that was run, with ``--yes``: what a person runs to go on, quoted as this platform's shell
+    reads it (a Windows path's backslashes are not quoted as a POSIX shell would)."""
     words = [*prog.split(), *[word for word in argv if word not in ("-y", "--yes")], "--yes"]
-    return shlex.join(words)
+    return subprocess.list2cmdline(words) if os.name == "nt" else shlex.join(words)
 
 
 def confirm(action: str, question: str, *, yes: bool, as_json: bool, command: str,

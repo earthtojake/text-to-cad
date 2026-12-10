@@ -195,7 +195,14 @@ class Consent(unittest.TestCase):
     def test_a_yes_a_question_or_the_command_that_says_yes(self) -> None:
         from cad._cli import consent
 
-        self.assertEqual(consent.retry("cad server", ["a b", "--yes", "--json"]), "cad server 'a b' --json --yes")
+        # Quoted as the platform's own shell reads it: a POSIX shell's single quotes, Windows' double ones.
+        quoted = '"a b"' if os.name == "nt" else "'a b'"
+        self.assertEqual(consent.retry("cad delete", ["a b", "--yes", "--json"]), f"cad delete {quoted} --json --yes")
+        with mock.patch.object(consent.os, "name", "nt"):
+            self.assertEqual(consent.retry("cad delete", [r"C:\Users\a\plate.xbf"]),
+                             r"cad delete C:\Users\a\plate.xbf --yes")
+            self.assertEqual(consent.retry("cad delete", [r"C:\My Files\plate.xbf"]),
+                             r'cad delete "C:\My Files\plate.xbf" --yes')
         consent.confirm("replacing the page token", "Replace it?", yes=True, as_json=True, command="unused")
         with mock.patch.object(consent, "interactive", return_value=False), self.assertRaises(Failure) as asked:
             consent.confirm("replacing the page token", "Replace it?", yes=False, as_json=False,
