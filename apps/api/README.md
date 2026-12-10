@@ -23,7 +23,7 @@ the feedback forms of the viewer and the CAD app, through the local cad server.
 ```
 src/worker.mjs  # the Worker's entry: every path but robots.txt, through the handler
 src/            # the handler, the receiver (events.mjs), a failed install's report (install.mjs), a person's feedback and its store, D1's and R2's (feedback.mjs), the drop list (noise.mjs), PostHog's store, the feed, the limits, the feed's cache at each location; their tests
-migrations/     # the feedback database's tables (D1), applied by hand before the deploy that needs them
+migrations/     # the feedback database's tables (D1), which each deploy applies before the Worker
 test/           # the Worker's entry and the feedback database, tested in workerd
 scripts/        # check-deployed.mjs: the deploy's last step, asking the deployed API
 public/         # the Worker's static assets: robots.txt alone
@@ -39,8 +39,8 @@ Every path that is no file of `public/` reaches the Worker, which hands it to th
 with or without a trailing slash. Wrangler bundles `src/worker.mjs` with what it imports: there is no build.
 
 Deployment is Cloudflare's Workers Builds, connected to this repository: nothing about it lives in GitHub, no
-workflow, secret or variable. A push to `main` that changes `apps/api` builds it: its tests, then
-`wrangler deploy`, then a check of the deployed API; a step that fails fails the build,
+workflow, secret or variable. A push to `main` that changes `apps/api` builds it: its tests, then the
+database's migrations, then `wrangler deploy`, then a check of the deployed API; a step that fails fails the build,
 and Cloudflare shows it (Workers & Pages, `texttocad-api`, Deployments, and a commit status on GitHub). A retry
 there, or Workers Builds' own trigger, redeploys. Nothing about it follows a release. A migration only adds (a table,
 a column, an index), so the version still running reads the tables the next one made.
@@ -53,11 +53,12 @@ The build's settings, in the dashboard (Workers & Pages, `texttocad-api`, Settin
 | Root directory | `apps/api` |
 | Build watch paths | include `apps/api/*` |
 | Build command | `npm ci --workspace texttocad-api && npm test && npm run test:worker` |
-| Deploy command | `npx wrangler deploy && npm run check:deployed` |
+| Deploy command | `npx wrangler d1 migrations apply texttocad-feedback --remote && npx wrangler deploy && npm run check:deployed` |
 | Non-production branch builds | off |
 
 The build command installs this workspace alone, from the root lockfile, and runs both suites. The deploy command
-runs the Wrangler this workspace pins (`devDependencies`, which the build command installed), deploys,
+runs the Wrangler this workspace pins (`devDependencies`, which the build command installed): it applies the
+feedback database's migrations not yet applied (none, most deploys), deploys the Worker only once they are,
 and asks the deployed origin (`scripts/check-deployed.mjs`): `/v1/health`, `/v1/releases`, `/v1/versions` and
 `/v1/notices`, each until it answers `200`, a few seconds apart for at most a minute, since a new version reaches every
 location within moments, not at once. Branch builds stay off: a preview version would be bound to the production
@@ -78,13 +79,12 @@ Set-up, once:
 3. The feedback database, a D1 database named `texttocad-feedback` (`npx wrangler d1 create texttocad-feedback`, or
    the dashboard: Storage & Databases, D1), its id in `wrangler.jsonc` (`d1_databases`), and the R2 bucket of the same
    name for its screenshots (`npx wrangler r2 bucket create texttocad-feedback`), left private: no public access, no
-   custom domain. Neither holds a secret. Its migrations are applied by hand (below), never by a deploy.
+   custom domain. Neither holds a secret. Each deploy applies its migrations.
 4. Delete any record named `api.texttocad.dev` an earlier host left in the zone (a CNAME): a custom domain is
    not made over one.
 5. Connect the Worker to this repository (Workers & Pages, `texttocad-api`, Settings, Build, Connect: the Cloudflare
    GitHub app, given this repository alone) with the settings above. Its build token, which Workers Builds makes and
-   keeps, must be able to edit Workers on the account and the Workers routes of the zone `texttocad.dev`; it needs no
-   right on D1 or R2, whose bindings are names. Then retry the latest build, or push to `apps/api`:
+   keeps, must be able to edit Workers and D1 on the account and the Workers routes of the zone `texttocad.dev`. Then retry the latest build, or push to `apps/api`:
    `wrangler deploy` attaches the custom domain `wrangler.jsonc` names, `api.texttocad.dev`, and Cloudflare makes its
    DNS record and certificate; the check after it asks that domain.
 
@@ -347,9 +347,8 @@ A person who asks for theirs to be deleted, quoting their reference, is answered
 `DELETE FROM feedback WHERE id = '...'`, and each of its screenshots with
 `npx wrangler r2 object delete texttocad-feedback/<key> --remote`.
 
-A new column is a new migration, `migrations/0002_<what>.sql`, that only adds, applied by hand before the merge whose Worker writes it
-(`npx wrangler d1 migrations apply texttocad-feedback --remote` in `apps/api`, by someone whose token may edit D1):
-the deploy holds no right on the database.
+A new column is a new migration, `migrations/0002_<what>.sql`, that only adds, merged with the Worker that writes it:
+the deploy applies it first, and deploys nothing if it fails.
 
 ## Holding a release
 

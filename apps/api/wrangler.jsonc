@@ -35,8 +35,8 @@
     { "name": "LIMIT_FEEDBACK", "namespace_id": "47403", "simple": { "limit": 5, "period": 60 } }
   ],
 
-  // applied by hand before the deploy that needs them (`wrangler d1 migrations apply`; README.md, "Routes" and below).
-  // which each deploy applies before the Worker (`wrangler d1 migrations apply`; README.md, "Build and deploy").
+  // The feedback database; its tables are migrations/, which each deploy applies before the Worker
+  // (`wrangler d1 migrations apply`; README.md, "Deploy").
   "d1_databases": [
     {
       "binding": "FEEDBACK_DB",
