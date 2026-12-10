@@ -213,6 +213,9 @@ export interface ViewerShell {
   community?: ViewerCommunity;
 }
 
+/** cad's update of itself, where the service runs one (`Workspace.update`); refused in a sentence where it runs none. */
+const updateOf = async (workspace: Workspace) => workspace.update ?? Promise.reject(new Error('This service does not update cad.'));
+
 export function useViewerShell({ workspace, tabStore, system, preferred, settings: handed = null, clipboard, origin = null, update: updates }: {
   workspace: Workspace;
   tabStore: TabStore;
@@ -277,7 +280,7 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   useEffect(() => { updates.followed?.forget(); }, []);
   const [server, setServer] = useState(() => (updates.described === false ? null : workspace.server));
   const calls = useMemo<UpdateCalls>(() => ({ read: () => workspace.engine.read().then(read => { setServer(read); return read; }),
-    start: () => workspace.engine.update(), dismiss: at => workspace.engine.dismissUpdate(at),
+    start: () => updateOf(workspace).then(update => update.run()), dismiss: at => updateOf(workspace).then(update => update.dismiss(at)),
     changes: onReply => workspace.watch({}, change => { if (change.type === 'engine') onReply(change.engine); }) }), [workspace]);
   const [initial] = useState(() => server);
   const updater = useUpdate(calls, initial, { instance: initial?.instance, followed, notices,
@@ -296,11 +299,11 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   // used, counted where the engine counts usage; made again once the engine's description is.
   const host = useMemo<ShellHost>(() => ({
     fileActions: createCadFileActions({ workspace, clipboard, origin }),
-    usage: { used: feature => { if (feature === 'quickEdit') workspace.activity({ quickEdit: true }); },
-      controls: counts => workspace.activity({ controls: counts }) },
+    usage: { used: feature => { if (feature === 'quickEdit') workspace.usage?.activity({ quickEdit: true }); },
+      controls: counts => workspace.usage?.activity({ controls: counts }) },
   }), [workspace, clipboard, origin, server]);
   const updating = updater.phase.phase !== 'idle';
-  const offered = updates.button !== false;
+  const offered = updates.button !== false && workspace.update !== null;
   const button = useMemo(() => (offered && updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),
     [offered, updater.shown, updater.state, updater.phase, updater.update]);
   const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert, display, community,

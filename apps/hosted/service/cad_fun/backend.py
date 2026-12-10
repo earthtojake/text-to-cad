@@ -32,6 +32,11 @@ class _Part:
     def __init__(self, app: Any) -> None:
         self.app = app
 
+    def offers(self) -> dict:
+        """What a feature says of itself in ``GET /api/server``'s ``features``: nothing more than that it is here,
+        but where a part says otherwise."""
+        return {}
+
 
 class Who(_Part):
     def guard(self, request, response) -> bool:
@@ -165,6 +170,17 @@ class Pages(_Part):
 
 
 class Account(_Part):
+    def offers(self) -> dict:
+        """The addresses a page of this service reaches the account at, each a path of this origin but the one a
+        person writes to: the account's home, its own page, signing in and out, the account as the navbar shows it
+        (``read``), the report form, the guide to connecting an agent and the page on installing one."""
+        from . import page, reports
+        from .auth.accounts import ABUSE_ADDRESS
+
+        return {"home": page.HOME, "manage": "/account", "read": "/v1/account", "signin": "/signin",
+                "signout": "/signout", "report": reports.PATH, "contact": ABUSE_ADDRESS,
+                "guide": "/site/connect.json", "install": "/install"}
+
     def uploads(self, request, response) -> None:
         send_json(response, 200, documents.uploads(self.app.store, self.app._asker(request).account,
                                                    wire.body(request, documents.BODY_LIMIT)))

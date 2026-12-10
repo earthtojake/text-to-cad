@@ -133,6 +133,11 @@ class _Part:
     def __init__(self, app) -> None:
         self.app = app
 
+    def offers(self) -> dict:
+        """What a feature says of itself in ``GET /api/server``'s ``features``: nothing more than that it is here,
+        but where a part says otherwise."""
+        return {}
+
 
 class Who(_Part):
     def guard(self, request, response) -> bool:

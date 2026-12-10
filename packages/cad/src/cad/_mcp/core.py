@@ -22,8 +22,9 @@ from cad._viewer.http_app import Caller
 from cad._viewer.scanner import to_posix_path
 
 from .capability import users
-from .protocol import INTERNAL_ERROR, INVALID_ID, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError, valid_id
-from .server import BATCHED, Server
+from . import protocol
+from .protocol import BATCHED, INVALID_PARAMS, INVALID_REQUEST, RequestContext, RpcError
+from .server import Server
 from .ui import AppPage
 
 LOG = logging.getLogger("cad._mcp")
@@ -37,10 +38,6 @@ INTERNAL = "internal MCP request failure"
 TRANSPORT = "dev.texttocad/transport"
 
 
-def _error(ident: Any, code: int, message: str) -> dict[str, Any]:
-    return {"jsonrpc": "2.0", "id": ident, "error": {"code": code, "message": message}}
-
-
 class Core:
     """One MCP connection: the session ``opened(params)`` makes at its ``initialize``, and every message after it."""
 
@@ -52,36 +49,21 @@ class Core:
     def handle(self, message: Any) -> list[dict[str, Any]]:
         """The messages that answer ``message``: one response to a request, nothing for a notification or a
         response. Never raises."""
-        if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-            return [_error(None, INVALID_REQUEST, "expected one JSON-RPC 2.0 object")]
-        if "method" not in message:
-            return []  # a response: cad asks the client nothing
-        request = "id" in message
-        ident = message.get("id")
-        if not valid_id(ident):
-            return [_error(None, INVALID_REQUEST, INVALID_ID)]  # an object, a list, a boolean: no request's id
-        method = message.get("method")
-        params = message.get("params")
-        params = {} if params is None else params
-        if not isinstance(method, str) or not isinstance(params, dict):
-            return [_error(ident, INVALID_PARAMS, "method and object params required")] if request else []
-        if not request:
-            server = self.server
-            if server is not None:
-                try:
-                    server.notify(method, params)
-                except Exception:  # noqa: BLE001 - a notification is answered with nothing, whatever it meets
-                    LOG.exception("notification %s failed", method)
-            return []
-        meta = params.get("_meta") if isinstance(params.get("_meta"), dict) else {}
-        try:
-            result = self._answer(method, params, RequestContext(ident, meta))
-        except RpcError as error:
-            return [{"jsonrpc": "2.0", "id": ident, "error": error.payload()}]
-        except Exception:  # noqa: BLE001 - every request gets an answer
-            LOG.exception("request %s failed", method)
-            return [_error(ident, INTERNAL_ERROR, INTERNAL)]
-        return [{"jsonrpc": "2.0", "id": ident, "result": {} if result is None else result}]
+        answered = protocol.answer(message, self._answer, failed=self._failed, notify=self._notify)
+        return [] if answered is None else [answered]
+
+    def _notify(self, method: str, params: dict[str, Any]) -> None:
+        """A notification, handed to the session's server where one is open (``Server.notify``)."""
+        server = self.server
+        if server is not None:
+            server.notify(method, params)
+
+    @staticmethod
+    def _failed(method: str, error: BaseException) -> str:
+        """A request, or a notification, that failed for no reason its client gave: logged whole, and said in
+        cad's own words."""
+        LOG.error("%s failed", method, exc_info=error)
+        return INTERNAL
 
     def _answer(self, method: str, params: dict[str, Any], context: RequestContext) -> Any:
         if method == "ping":
@@ -103,7 +85,7 @@ class Core:
 
     def batches(self) -> bool:
         """Whether this connection takes JSON-RPC batches now: once its initialize settled a revision whose
-        servers must receive them (``server.BATCHED``)."""
+        servers must receive them (``protocol.BATCHED``)."""
         server = self.server
         return server is not None and server.protocol in BATCHED
 

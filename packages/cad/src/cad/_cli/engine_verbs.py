@@ -333,67 +333,17 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
 
 
 def linked(text: str | None, *, ref: bool = False, command: str = "this command") -> str | None:
-    """``text`` -- a document's name, or with ``ref`` a ref's -- as the file of this computer's it names: a link to a
-    page of this server, the page ``cad viewer`` prints, is the file it shows (``_own_page``), a ``#<selector>`` after
-    it kept. A document's link (a cad.fun page) names no file of this computer's: it is refused in one line that says
-    so, with the clone that writes its files here (``remote.here``; ``command`` the one it names) -- the verbs that
-    run on the remote take one before this is asked (``cad._cli.verbs``). Any other text, and None, as it is."""
+    """``text`` -- a document's name, or with ``ref`` a ref's -- as the file of this computer's it names
+    (``cad._cli.locate.here``): a link to a page of this server, the page ``cad viewer`` prints, is the file it shows,
+    a ``#<selector>`` after it kept. A document's link (a cad.fun page) names no file of this computer's: it is
+    refused in one line that says so, with the clone that writes its files here (``command`` the one it names) --
+    the verbs that run on the remote take one before this is asked (``cad._cli.verbs``). Any other text, and None,
+    as it is."""
     if text is None:
         return None
-    if "://" not in str(text):  # no link of either kind: a name, as it is
-        return str(text)
-    from cad._cli import remote
+    from cad._cli import locate as where
 
-    if remote.names(str(text)):
-        raise remote.here(str(text), command, "a ref into the file it reads" if ref else
-                          "a file of this computer's")
-    return _own_page(str(text))
-
-
-def _own_page(text: str) -> str:
-    """``text`` as the file it shows where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/p/<id>?token=...``,
-    the page ``cad viewer`` prints, or the ``/<id>`` of a release before it, which the server sends there -- with a
-    ``#<selector>`` kept; any other text, and any other link, as it is. The page's id is where the file is found
-    (``_located``), else the file this server was named by it (``cad viewer FILE`` with no page opened yet: its
-    status's ``documents``), and a page of no file this computer knows is refused (``not_found``). The link's token is never
-    read, kept or said. The server is asked its address only of a link of this computer's loopback with a document's
-    page for its path, and never started for one: with none running, the link is no page of it."""
-    from urllib.parse import urlsplit
-
-    from cad._viewer.pages import document_of_page
-
-    head, hashed, selector = text.strip().partition("#")
-    try:
-        parts = urlsplit(head)
-        port = parts.port
-    except ValueError:
-        return text
-    ident = document_of_page(parts.path)
-    if parts.scheme not in ("http", "https") or parts.hostname not in ("127.0.0.1", "localhost", "::1") or port is None \
-            or ident is None:
-        return text
-    from cad._engine.client import request
-
-    try:
-        answer = request({"op": "http"}, start=False)
-    except OSError:  # no server answering, or one of another release: no page of it, and the verb says which
-        return text
-    served = urlsplit(str((answer or {}).get("url") or ""))
-    if (served.scheme, served.port) != (parts.scheme, port):
-        return text
-    found = _located(ident)
-    if found is None:  # a file this server was named whose page no browser opened yet, which the library has not
-        try:
-            listed = ((request({"op": "status"}, start=False) or {}).get("serving") or {}).get("documents") or []
-        except OSError:
-            listed = []
-        found = next((str(row["path"]) for row in listed if isinstance(row, dict) and row.get("id") == ident
-                      and os.path.isfile(str(row.get("path")))), None)
-    if found is None:
-        from cad._cli.errors import Failure
-
-        raise Failure(f"{parts.scheme}://{parts.netloc}{parts.path} is a page of no file this computer holds", "not_found")
-    return f"{found}#{selector}" if hashed else found
+    return where.here(str(text), command=command, takes="a ref into the file it reads" if ref else where.FILE)
 
 
 def _linked_inputs(found: Any) -> Any:

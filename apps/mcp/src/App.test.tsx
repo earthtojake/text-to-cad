@@ -53,8 +53,8 @@ class Status { constructor(readonly status: number, readonly body: unknown) {} }
 
 /** What the engine says of itself to this session (`GET /api/server`), as a launch carries it, with `more`. */
 const facts = (more: Record<string, unknown> = {}) => ({ instance: 'first', identityToken: 't1', release: version, update: null,
-  notices: [], platform: 'darwin', capabilities: { pick: true, pickAny: false, reveal: true, link: true,
-    activity: true, account: false, projects: true, openIn: true }, ...more });
+  notices: [], platform: 'darwin', features: { computer: { pick: true, pickAny: false, reveal: true, link: true },
+    openIn: {}, projects: {}, update: {}, usage: {} }, ...more });
 /** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, as `readLaunch` puts them. */
 // Each file's document id, as the engine derives it, made up here once per path.
 const ids = new Map<string, string>();
@@ -123,7 +123,7 @@ it('a tab host gets the page down to its bottom: the home, with no card to size'
   const { bridge, server } = host({ displayMode: 'fullscreen', safeAreaInsets: { top: 4, bottom: 72 } });
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);
   // The home is the viewer with nothing open, at Recents, over an engine with this computer's chooser.
-  expect([step(), viewer.props!.home, viewer.props!.workspace!.server.capabilities.pick]).toEqual([{ document: '', place: { view: 'recents' } }, true, true]);
+  expect([step(), viewer.props!.home, viewer.props!.workspace!.server.features.computer!.pick]).toEqual([{ document: '', place: { view: 'recents' } }, true, true]);
   expect(sized(bridge.notify)).toEqual([]);
   // The host's composer floats over the page's bottom: no strip is kept for it, and lists scroll
   // clear of it.
@@ -154,7 +154,7 @@ it("the home's first read and the engine's facts came with its launch: nothing i
     truncated: false, revision: 'r1' } }} />);
   const workspace = viewer.props!.workspace!;
   // The engine as the launch said it is: its platform, what it can do here.
-  expect([workspace.server.platform, workspace.server.capabilities.reveal]).toEqual(['darwin', true]);
+  expect([workspace.server.platform, workspace.server.features.computer!.reveal]).toEqual(['darwin', true]);
   // The launch's read of Recents is the home's first; the next is the engine's.
   expect((await workspace.home('recents')).rows).toEqual([expect.objectContaining({ id: ID, kind: 'step', picture: 'a.png' })]);
   expect(server.asked('/api/home')).toEqual([]);
@@ -194,9 +194,9 @@ it("what the view shows is the agent's to know, and the host's links and file ac
 it('every view has the home, but the host\'s file handler shows its file alone', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'home', model: null, surface: 'tab',
-    server: facts({ capabilities: { pick: false, reveal: true } }) })} />);
+    server: facts({ features: { computer: { pick: false, reveal: true } } }) })} />);
   // A thread's empty tab is the home; a computer with no chooser has no Import.
-  expect([step().document, viewer.props!.home, viewer.props!.workspace!.server.capabilities.pick]).toEqual(['', true, false]);
+  expect([step().document, viewer.props!.home, viewer.props!.workspace!.computer!.pick]).toEqual(['', true, null]);
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', surface: 'file' })} />);
   // No home, and so no project: a file handler's own file tree is its navigation.
@@ -204,7 +204,7 @@ it('every view has the home, but the host\'s file handler shows its file alone',
   cleanup();
   // A computer with no file manager to open (a Linux without xdg-open: the engine's `reveal`) is offered none.
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', surface: 'file',
-    server: facts({ capabilities: { reveal: false } }) })} />);
+    server: facts({ features: { computer: { reveal: false } } }) })} />);
   expect(Object.keys(viewer.props!.host.fileActions!.perform!).sort()).toEqual(['copy-path']);
 });
 
@@ -397,7 +397,7 @@ it('a Quick Edit that reached its destination, and the controls a person used, a
   // An engine that counts nothing is told nothing.
   const quiet = host({ displayMode: 'fullscreen' });
   render(<App bridge={quiet.bridge as any} server={quiet.server as any} launch={launchOf({ page: 'viewer', model: '/work/part.stl',
-    server: facts({ capabilities: { activity: false } }) })} />);
+    server: facts({ features: { computer: { pick: true } } }) })} />);
   viewer.props!.host.usage.used('quickEdit');
   await act(async () => {});
   expect(quiet.server.asked('/api/local/activity')).toEqual([]);
@@ -518,9 +518,9 @@ it('a failed update the launch carries is the viewer\'s alert, put away through 
 
 it("a launch that carried no description of the engine has the page read it once, and the page is what the engine says it is", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  server.answers['/api/server'] = () => facts({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: false, activity: false, projects: true, openIn: true } });
+  server.answers['/api/server'] = () => facts({ platform: 'darwin', features: { computer: { pick: true, pickAny: true, reveal: true, link: false }, projects: {}, openIn: {} } });
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, server: undefined }} />);
-  await waitFor(() => expect(viewer.props!.workspace!.server.capabilities.pickAny).toBe(true));
+  await waitFor(() => expect(viewer.props!.workspace!.computer?.pickAny).toBe(true));
   expect([viewer.props!.host.fileActions!.platform, Object.keys(viewer.props!.host.fileActions!.perform!).sort()]).toEqual(['darwin', ['copy-path', 'reveal']]);
   await act(async () => {});
   expect(server.asked('/api/server')).toEqual([null]);

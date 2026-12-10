@@ -169,11 +169,12 @@ cad list [--remote] [PLACE] [-q WORDS] [--json]
                                              the read's own JSON, what GET /api/home answers; --remote: the
                                              signed-in account's documents on the remote, read and printed
                                              the same, each row's place its link (The home's commands)
-cad delete PATH [--json]                     what this computer keeps of a file the home lists, or of a
-                                             project by its own folder, forgotten: its entry of the library
-                                             (its star, where it was pushed), what the cache kept of it, the
-                                             project alone; no file and no folder touched; a path it knows
-                                             nothing of refused (The home's commands)
+cad delete PATH [--yes] [--json]             a file the home lists deleted from this computer's disk, the
+                                             one file where it really is (a model's .xbf alone), with what
+                                             cad keeps of it, asked first by that path: nothing without
+                                             --yes where no one can be asked; a project by its own folder
+                                             un-listed, no file and no folder touched; a path the home
+                                             lists nothing of refused (The home's commands)
 cad delete LINK [--yes] [--json]             the account's document the link names deleted on the remote,
                                              with its link, asked first: nothing without --yes where no one
                                              can be asked; no file of this computer's touched, and its
@@ -285,25 +286,39 @@ the place. It asks no viewer and starts none, and a viewer that runs answers the
 folder, a folder in no project, a project forgotten and a folder gone are `not_found`, a search of the projects
 `invalid_argument` (exit 2).
 
-`cad delete PATH` forgets and deletes nothing (`home.forget`; document-lifetime.md's **Forgetting**). Of a file the
-library knows, there or gone: the ids its builds said (`record.ids_forget`), its entry (`Library.forget`: its star,
-when it was opened, this computer's record of what it is on a remote and of the link a clone took it from) and the
-cache's folder of it (`Notes.forget`: `documents/<id>/`, its picture and count, its kept checks, a board's kept
-exports, a page's kept downloads (`exports/`)). It leaves Recents and Starred; its project's folder lists it still,
-as the disk is; a page that opens it, a star or a run makes it known again. What the cache keeps by a part's geometry
-or a file's bytes (`parts/`) is no one file's and stays for `cad cache prune`. Of a project's own folder it is the
-home's Remove from CAD (`Projects.remove`): the project alone, its files in Recents as before. One line says what it
-forgot and that the file is untouched (`forgot /home/ada/loose/plate.stl: off Recents and Starred, what the cache
-kept of it dropped; the file itself is untouched`); `--json`: `{"ok": true, "forgot": "file", "row": <its row as the
-home listed it>, "cache": <whether the cache kept a folder of it>, "remote"?, "origin"?}` or `{"ok": true, "forgot":
-"project", "project"}`. A path the library has no entry of, and a folder that is no project's own, name nothing it
-knows (`not_found`, exit 2). It asks nothing, for it destroys nothing: what the remote keeps of the file stays, and
-the line says so, with the `cad delete LINK` that deletes the account's document, which is the command's other form
-(a document's link, `<origin>/p/<id>`: **Sharing**, **Listing and deleting**; it asks first, by **Consent**, and
-`--yes` with a path is `usage`). Any other text with `://` in it is no link it takes (`invalid_argument`). The viewer that runs forgets for the command (the door's `{"op": "forget",
-"path"}`, as it keeps a push for `cad push`): a shell whose sandbox may not write cad's folders needs no permission,
-and that viewer's pages hear every place again at once; where none answers, or one of a release before the request,
-the command does it itself and starts none, and a viewer's pages hear it at their watcher's next look.
+`cad delete PATH` deletes a file the home lists (`home.named`, `home.remove`; document-lifetime.md's **Deleting**),
+by the function the page's Delete runs (`home.delete`). Of a file the library knows, or one a project's folder
+holds, that is there: the one file removed from the disk, where it really is (a file reached through a linked
+folder is the file that folder holds) and not moved to the trash, and with it what cad keeps of it: the ids its
+builds said (`record.ids_forget`), its entry (`Library.forget`: its star, when it was opened, this computer's record
+of what it is on a remote and of the link a clone took it from) and the cache's folder of it (`Notes.forget`:
+`documents/<id>/`, its picture and count, its kept checks, a board's kept exports, a page's kept downloads
+(`exports/`)). No other file is touched: a model built from code is its `.xbf` alone, its script stays, and running
+it writes the model again. What the cache keeps by a part's geometry or a file's bytes (`parts/`) is no one file's
+and stays for `cad cache prune`. It cannot be undone, so it asks first, by **Consent**: the plan names the real path
+that goes (`/home/ada/loose/plate.stl will be removed from this computer's disk. It is not moved to the trash, and
+this cannot be undone.`; a path that reached it through a link is said beside it; a model, that its script stays; a
+file that was pushed, that its document on the remote stays, with the `cad delete LINK` that deletes that), then the
+question, and where no one can be asked nothing happens without `--yes`. A file that is gone already (a starred
+one, which the home lists still) is forgotten, and nothing is asked. Of a project's own folder it is the home's
+Remove from CAD (`Projects.remove`): the project un-listed, never deleted, nothing in its folder changed and its
+files in Recents as before, and nothing asked. One line says what was done, the file by the path that was removed
+(`deleted /home/ada/loose/plate.stl: the file is removed from this computer's disk, and off Recents and Starred,
+what the cache kept of it dropped`; `un-listed the project work (/home/ada/work): a project's folder is never
+deleted, nothing in it changed, and its files stay in Recents`); `--json`: `{"ok": true, "deleted": "file", "path":
+<the path removed>, "row": <its row as the home listed it>, "cache": <whether the cache kept a folder of it>,
+"remote"?, "origin"?}`, `{"ok": true, "forgot": "file", "row", "cache", ...}` for one that was gone, or `{"ok": true,
+"forgot": "project", "project"}`. A file the home lists nowhere (the library has no entry of it and no project's
+folder holds it) and a folder that is no project's own are not the command's to delete (`not_found`, exit 2,
+nothing changed): such a file is deleted where it is. A file that cannot be removed fails (exit 1), nothing of it
+forgotten. What the remote keeps of a pushed file stays: `cad delete LINK` deletes the account's document, the
+command's other form (a document's link, `<origin>/p/<id>`: **Sharing**, **Listing and deleting**; it asks first
+the same way). Which form a text is, is `locate`'s to say (`cad._cli.locate`, **Work on the remote**); any other
+text with `://` in it is no link it takes (`invalid_argument`). The viewer that runs does a path's for the command
+(the door's `{"op": "delete", "path"}`, with `"look": true` what it names and nothing changed; as it keeps a push
+for `cad push`): a shell whose sandbox may not write cad's folders needs no permission, and that viewer's pages
+hear every place again at once; where none answers, or one of a release before the request, the command does it
+itself and starts none, and a viewer's pages hear it at their watcher's next look.
 
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
 `cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad gsl validate` (0.11.24's,
@@ -341,7 +356,7 @@ the help on stdout and exits 0, and does nothing else: it moves no earlier relea
 and says no telemetry notice. Nor does a command whose answer is JSON say the notice: it waits for a run a
 person reads, and nothing is sent by default until it is said.
 
-**Consent.** A command that destroys -- `cad server --rotate-token`, `cad delete LINK` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
+**Consent.** A command that destroys -- `cad server --rotate-token`, `cad delete PATH` of a file, `cad delete LINK` -- says its plan first, what it removes, and then asks: at a terminal, `... (y/N)` on stderr, anything but `y` or `yes` changing
 nothing (`declined`, exit 1); where no one can be asked (no terminal, or CI), it changes nothing
 without `-y`/`--yes`, failing `confirmation_required` (exit 2) with the exact command with `--yes`
 (`cad._cli.consent`). `--yes` answers that question and no other. `cad setup` asks nothing:
@@ -383,7 +398,11 @@ second line says sharing's setting (`sharing   on; the first share asks the pers
 this computer`, or `off on this computer`), and `--json` adds `"sharing": {"on", "agreed"}`.
 
 **Work on the remote** (`cad._cli.remote`, over `cad._share.tasks`). A path is on this computer; a document's link
-(`https://cad.fun/p/<id>`, or the configured remote's) is on the remote. So `cad inspect`, `cad snapshot`, `cad
+(`https://cad.fun/p/<id>`, or the configured remote's) is on the remote. One function says which an argument is,
+for every command (`cad._cli.locate.locate`: `Here`, a file of this computer's, a link to a page of this computer's
+viewer being the file it shows, or `There`, a document on the remote with the `#selector` after its link), so no
+command reads a link for itself: one that works on a file alone (`cad fea`, `cad push`) refuses a `There` in one
+line that names the clone. So `cad inspect`, `cad snapshot`, `cad
 export` and `cad dfm` given a link run there, on the document as the account holds it now, and nothing of this
 computer's is read in its place; `cad build --remote` sends one script's text and builds it there. Each is a task of
 the signed-in account ([hosted.md](hosted.md), **Tasks**): `POST /api/tasks?wait=0`, which answers its id at once,

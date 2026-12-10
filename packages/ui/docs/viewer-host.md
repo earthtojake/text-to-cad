@@ -34,13 +34,14 @@ axis balls, view cube or Quick Edit — and FileViewer draws no navbar.
 
 `fileActions` is what the host can do with the document on screen, each a capability the file
 menu (the navbar's ⋯) offers only where it is given: `copy-path` and `reveal` act on its file on
-disk, and `browser` opens the document's page in the person's
+disk (so `createCadFileActions` gives them, and `copy-link`, only where the service is a computer of the
+asker's: `workspace.computer`), and `browser` opens the document's page in the person's
 browser (its path or a model's id; the CAD app's, where a launch carried the web viewer's page).
 The ⋯ draws them as Copy path, Copy link and Open in › Browser and the file manager by its name; a home
 card's ⋯ offers Copy path, Copy link and Reveal (a model's card, Copy link alone). `copy-link` copies
 the document's page with its link, `<engine origin>/p/<document id>?token=<link>`; an entry may carry
 its document's `id` (a home card's does). `createCadFileActions({ workspace, clipboard, origin })` makes it from
-the workspace's `link()` (`GET /api/local/link`), where the engine says it can (`capabilities.link`) and the host
+the workspace's `computer.link()` (`GET /api/local/link`), where the engine gives one (the member is not null) and the host
 names the origin: the web viewer hands its page's origin, the CAD app the engine's origin from its launch (never its
 tunnel's), its link asked through the tunnel. A host that cannot make a link offers no Copy link. A host that can open the document's files in this
 computer's apps adds `apps(entry, { signal })` — the files (`source`, a model's `export:<format>`s),
@@ -50,7 +51,7 @@ a KiCad older than the file's format, is drawn disabled with the reason, and a t
 leaves out Default app) — and
 `openApp(entry, target, app)`, which opens one in an app or in `"default"`, the OS's own: both or
 neither, the entry named by its document's id. `createCadFileActions` makes both from the workspace (`openIn.apps`,
-`openIn.open`), and Reveal where the engine has a file manager to open (`capabilities.reveal`); both apps take them
+`openIn.open`, where the workspace has an `openIn`), and Reveal where the engine has a file manager to open (`computer.reveal`); both apps take them
 from the shared shell (`@cad/ui/shell`). A host with neither shows Open in without apps.
 CAD is a separate registration supplied with a
 `CadService`; the generic FileViewer does not import CAD. The HTTP CAD
@@ -81,7 +82,7 @@ are for reading and maintaining the contracts.
 | `ViewerHost`, `ClipboardPort`, `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
 | `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
-| `CadService` (`createCadClient` (`{ origin, fetch, events, store, given, derived }`): `documents`, where a renderer opens a document, `CadDocuments`, each with its exports and, for a kernel document or a drawing, what its backend makes of it for the page), `Workspace` (`createWorkspace` (`{ origin, fetch, server, events, inline, given }`): everything else the engine holds, over its `/api` routes -- its description and `capabilities`, the home's places, the projects, Import, Reveal, Open in, the page's link, the person's settings, cad's update), `isMissingFileError` | [CAD service types](../../core/src/client/types.ts), [workspace services](../../core/docs/workspace-services.md) | `@cad/core/client` |
+| `CadService` (`createCadClient` (`{ origin, fetch, events, store, given, derived }`): `documents`, where a renderer opens a document, `CadDocuments`, each with its exports and, for a kernel document or a drawing, what its backend makes of it for the page), `Workspace` (`createWorkspace` (`{ origin, fetch, server, events, inline, given }`): everything else the engine holds, over its `/api` routes -- its description and `features`, the home's places, a document deleted, the person's settings, and a member for each feature, null where the service has none of it: a computer's Import, Reveal and link, Open in, the projects, cad's update, usage, an account), `isMissingFileError` | [CAD service types](../../core/src/client/types.ts), [workspace services](../../core/docs/workspace-services.md) | `@cad/core/client` |
 | `CadDocuments`, `CadDocument` (one document, whatever holds it: its files, `read`, `watch`, its extras), `CadEventsPort` (how a host hears its engine's events), `CadFileStore` (a host's store of file bytes behind the page's memory of them), `createEventSocket` (the web's port: one WebSocket per tab), `createEventFeed` (the one applier of the engine's events, whichever port carried them) | [Documents](../../core/docs/documents.md) | `@cad/core/client` |
 | `useViewerShell`, `useAppearance`, `ShellHost`, `ViewerShell`, `FollowedUpdateNote` (what every page with an engine does alike, over its `Workspace`: the person's settings as ONE state (`settings`, and `write(change)`, shown at once and kept by the engine; replaced only by the answer of the request started last, a `settings` event a reason to read them again, never a value), Settings' rows, What's new and the project's notices read from it; cad's update; the appearance; the host's ports the engine answers: `host.fileActions`, `host.usage`; and `viewer`, what `CadViewer`'s `shell` takes: `appSettings`, `colorScheme`, `language`, `update` (the button), `alert`, `whatsNew` (`{ entry, onDismiss }`, none while an update runs)) | [Shell](../src/shell/index.ts) | `@cad/ui/shell` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
@@ -275,10 +276,11 @@ file name and file version). What each host gives:
 
 A hosted service's page is the engine's page, unchanged (`apps/web`: the home at `/home`, a document at `/p/<id>`;
 [apps/web](../../../apps/web/README.md#on-a-hosted-service)): `CadViewer` over the same `Workspace`, read over the
-same wire, whose `server.capabilities` say what the service offers (`account`, its documents an account's; no
-`projects`, no `openIn`, no `link`). What the account adds lives in the host alone: the home's rows' own `actions` and
+same wire, whose `server.features` name what the service has: the workspace's `account` is there (its documents an
+account's) and its `computer`, `projects`, `openIn`, `update` and `usage` are null, and that is all that differs.
+What the account adds the host makes from that member: the home's rows' own `actions` and
 `note` (`library`, a `LibraryOptions`: a row that says it is an account's, carrying `shared`, has Share, Copy share
-link, Stop sharing and Delete), its `welcome`, which stands for the whole home while the account has nothing (no title,
+link and Stop sharing, before the home's own Delete), its `welcome`, which stands for the whole home while the account has nothing (no title,
 no search and no controls over it; the service's is its Get started screen, `apps/web/src/GetStarted.tsx`, the guide
 to connecting an agent it reads from the service's static site), the account in the navbar, just before Settings (`account`),
 and its prompts' subject (`promptSubject`): a document's link, `<origin>/p/<id>`, so a prompt says

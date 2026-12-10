@@ -299,14 +299,16 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     };
   }, [projectRef?.id, projectRef?.name, projectRef?.root, projectRef?.folder, folderRead, sort, locale, hrefOf, home, file, shownPath, shownName]);
   // A document in no project: its ⋯'s Import its folder as a project, the chooser starting at its folder, so the person
-  // picks the level; the document is read again, to say the project it is in now.
-  const onImportFolder = useMemo(() => (homed && workspace && shownPath && knownDocument ? () => {
-    void importer(workspace, () => {}).folder(folderOf(shownPath)).then(async imported => {
+  // picks the level; the document is read again, to say the project it is in now. Where the service has a chooser of
+  // folders and keeps projects (`importer`'s `folder`), and nowhere else.
+  const chooseFolder = useMemo(() => (workspace ? importer(workspace, () => {})?.folder ?? null : null), [workspace]);
+  const onImportFolder = useMemo(() => (homed && chooseFolder && shownPath && knownDocument ? () => {
+    void chooseFolder(folderOf(shownPath)).then(async imported => {
       if (!imported) return;
       const again = await client.documents.open(knownDocument.id);
       setOpened(current => (current?.document.id === again.id ? { ...current, document: again } : current));
     }).catch(error => onError(error instanceof Error ? error : new Error(String(error))));
-  } : null), [homed, workspace, shownPath, knownDocument, client, onError]);
+  } : null), [homed, chooseFolder, shownPath, knownDocument, client, onError]);
 
   // The home's layout and its order, the tab's (`tab-store`): kept as the person leaves the home and comes back; and
   // its sidebar as they left it (open or closed, its width), kept there too, as a file's panel is kept in its view.

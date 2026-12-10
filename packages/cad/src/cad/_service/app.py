@@ -251,20 +251,18 @@ class Service:
     def server(self) -> dict:
         """``GET /api/server``: who the service is -- the facts its event socket says (``Server.facts``:
         ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
-        (``platform``; null where it is no computer of the asker's) -- and what it does here for whoever asks
-        (``capabilities``)."""
-        return {**self.backend.server.facts(), "platform": self.backend.server.platform,
-                "capabilities": self.capabilities()}
+        (``platform``; null where it is no computer of the asker's) -- and the features it has here for whoever
+        asks (``features``)."""
+        return {**self.backend.server.facts(), "platform": self.backend.server.platform, "features": self.features()}
 
-    def capabilities(self) -> dict:
-        """What the service does for the caller asking, as data (``wire.CAPABILITIES``), each said by the feature
-        of the backend it is of: a computer's chooser, file manager and link (``Computer.offers``), usage counted
-        (``activity``), documents that are a signed-in account's (``account``), ``projects`` and a document's files
-        opened in a computer's apps (``openIn``)."""
-        backend = self.backend
-        return wire.capabilities(**(backend.computer.offers() if backend.computer is not None else {}),
-                                 activity=backend.usage is not None, account=backend.account is not None,
-                                 projects=backend.projects is not None, openIn=backend.open_in is not None)
+    def features(self) -> dict:
+        """The features the backend has for the caller asking (``wire.FEATURES``), each with what it says of itself
+        (``backend.Feature.offers``): a computer's own actions and which of them it has, the apps it opens a
+        document in, projects, previews, cad's update of itself, usage counted, an account's
+        documents and the addresses its page reaches the account at, tasks. One it has none of is not named: a
+        page shows nothing of it, and its routes answer the one refusal (``absent``)."""
+        return {wired: getattr(self.backend, feature).offers()
+                for feature, wired in zip(FEATURES, wire.FEATURES) if self.has(feature)}
 
     def _server(self, request, response) -> None:
         send_json(response, 200, self.server())
@@ -515,5 +513,5 @@ def absent(path: str, feature: str | None) -> ApiError:
     """The refusal of a route of a ``feature`` the backend has none of (``FEATURES``): the one place, the one
     sentence, wherever the service is."""
     return ApiError(501, f"{path} is not offered by this service",
-                    f"it is of {FEATURES[feature]}, which this service has none of: GET /api/server's capabilities "
+                    f"it is of {FEATURES[feature]}, which this service has none of: GET /api/server's features "
                     "say what it does", code="absent")

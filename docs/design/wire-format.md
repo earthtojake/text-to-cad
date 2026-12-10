@@ -30,8 +30,8 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 credential (the session cookie a link gives, or the token) and the same gates; none answers with `Access-Control-*`.
 
 **The hosted service** answers the same API from an account's documents ([hosted.md](hosted.md)): a document's read has no `local`, a file's bytes are a `307` to a short-lived link that reads them (its
-`x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and its `capabilities`
-(the local keys) false, and a route of a feature it has none of (`/api/projects`, `/api/local/...`) is refused in
+`x-cad-version` the file's version, its SHA-256), `GET /api/server` answers `platform` null and names the features it has (`features`: an account's, and tasks; none
+of a computer's), and a route of a feature it has none of (`/api/projects`, `/api/local/...`) is refused in
 the API's one sentence for that (501, `code` `absent`: `<path> is not offered by this service`), as a computer's
 service refuses a route of an account's (`/api/uploads`, `/api/tasks`). What a
 page draws (`/api/derived`) and a document's export are answered there as here, below; a row of its home says a
@@ -324,11 +324,14 @@ Everything the read answers is in files -- the library, the cache's notes, the i
 reads a place with no viewer: `cad list [PLACE] [-q WORDS]` calls the same read over the same files (`home.State`) and
 prints it, with `--json` the object above unchanged; a project's folder is named there by its path (`home.place_of`)
 or as the place is. It asks no viewer and starts none, and a viewer that runs answers the same ([cli.md](cli.md)'s
-**The home's commands**). A file or a project forgotten is no route of the page's: `cad delete PATH` forgets it
-(`home.forget`: a file's entry of the library with the ids its builds said and the cache's folder of it; a project
-as `DELETE /api/projects/<id>` does), through the viewer service's door where one runs (`{"op": "forget", "path":
-<an absolute path>}`: `{"ok": true, "forgotten": {"forgot": "file", "row", "cache"} | {"forgot": "project",
-"project"} | null}`, null where the path names nothing it knows), which then says every place again at once, and
+**The home's commands**). `cad delete PATH` does by a path what the page's routes do by an id (`home.remove`: a
+file the home lists deleted as `DELETE /api/documents/<id>` deletes one, a project un-listed as `DELETE
+/api/projects/<id>` does), through the viewer service's door where one runs (`{"op": "delete", "path": <an absolute
+path>}`: `{"ok": true, "removed": {"deleted": "file", "path", "row", "cache"} | {"forgot": "file", "row", "cache"} |
+{"forgot": "project", "project"} | null}`, null where the path names nothing the home lists; with `"look": true`
+nothing is changed and it answers `{"ok": true, "named": {"what": "file", "path", "there", "row"} | {"what":
+"project", "project"} | null}`, what the command says before it asks; `{"op": "forget", "path"}`, which a release
+before this asks, forgets and touches no file), which then says every place again at once, and
 else in the command's own process, which a viewer hears at its next look at the library's file.
 
 What a place's revision is looked at by (`_viewer/watcher.py`): it is the place's read again, made only when what the
@@ -351,30 +354,34 @@ the folder and up to 256 for its files (and its library's files below it, of a t
 or reads a file; the read made again when one moved lists the place's folder, one `scandir` and a `stat` a file,
 within the bounds `truncated` says. A read that fails says nothing new and is made again at the next look.
 
-`GET /api/server` is who this viewer service is and what it does for who asks:
+`GET /api/server` is who this viewer service is and the features it has for who asks:
 
 ```json
 {"instance": "<this start's token>", "identityToken": "<its code's>", "release": "0.12.0", "update": null,
  "notices": [], "platform": "darwin | win32 | linux",
- "capabilities": {"pick": true, "pickAny": true, "reveal": true, "link": true, "activity": true, "account": false,
-                  "projects": true, "openIn": true}}
+ "features": {"computer": {"pick": true, "pickAny": true, "reveal": true, "link": true}, "openIn": {},
+              "projects": {}, "previews": {}, "update": {}, "usage": {}}}
 ```
 
 `instance` (a random token of this start of it: a page that sees another reloads), `identityToken` (its code's and
 its page's), `release`, `update` (what the update button shows, null where cad cannot update itself) and `notices`
 (the project's notices for this cad, `[{"id", "text", "url"?}]`) are the viewer service's facts, what the `engine` event says;
-`platform` the system whose file manager Reveal opens. `capabilities` says, as data, what a page would otherwise find out by trying: a chooser for the
-home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens
-(`reveal`), the page's link (`link`, `GET /api/local/link`) and usage counted (`activity`, `POST
-/api/local/activity`). Three say what kind of service it is, which nothing else a page reads says:
+`platform` the system whose file manager Reveal opens. `features` says, as data, what a page would otherwise find
+out by trying: one key for each feature the service has for who asks, its value what the feature says of itself
+(`{}` for one that says nothing more), and no key for a feature it has none of. A page shows nothing of a feature
+that is not named, and a route of one is refused in the API's one sentence (501, `code` `absent`). Whatever
+differs between a computer's service and a hosted one is a key here, and nothing else a page reads says which it is:
 
-| Key | A computer's | A hosted service's | What it says of the service |
+| Key | A computer's | A hosted service's | What the service has, and what the key says |
 | --- | --- | --- | --- |
-| `account` | false | true | its documents are a signed-in account's: its home is that account's (at `/home`, where `/` is the service's own front page), a caller it does not know is answered 401, and its event socket admits the account alone, so a visitor of a shared document is refused it |
-| `projects` | true | false | it keeps projects, folders opened as one (`GET /api/home?place=projects`, `/api/projects`) |
-| `openIn` | true | false | it opens a document's files in the computer's apps (`GET`, `POST /api/local/open-in`) |
-
-Every key is said by both services; a page reads a key it is not given as false, so none is left unsaid.
+| `computer` | `{"pick", "pickAny", "reveal", "link"}` | not named | a computer's own actions, each true where this computer has it: a chooser for the home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens (`reveal`), the page's link (`link`, `GET /api/local/link`); a document's read says the file it is (`local`) |
+| `openIn` | `{}` | not named | it opens a document's files in the computer's apps (`GET`, `POST /api/local/open-in`) |
+| `projects` | `{}` | not named | it keeps projects, folders opened as one (`GET /api/home?place=projects`, `/api/projects`) |
+| `previews` | `{}` where a viewer service's engine builds them | not named | a model built at other values of its parameters (`POST /api/documents/<id>/preview`) |
+| `update` | `{}` | not named | cad updates itself (`POST /api/local/update`) |
+| `usage` | `{}` where whoever asks has a recorder | not named | usage counted (`POST /api/local/activity`) |
+| `account` | not named | `{"home", "manage", "read", "signin", "signout", "report", "contact", "guide", "install"}` | its documents are a signed-in account's: a caller it does not know is answered 401, and its event socket admits the account alone, so a visitor of a shared document is refused it. The key says the addresses a page reaches the account at, each a path of the service's origin but `contact`: the account's home (`home`: `/home`, where `/` is the service's own front page), its own page (`manage`), the account as a navbar shows it (`read`: `GET /v1/account`), signing in and out, the report form, the address a person writes to (`contact`), the guide to connecting an agent and the page on installing one |
+| `tasks` | not named | `{}` where the stack has CAD functions | CAD work run as tasks (`/api/tasks`) |
 
 **The CAD app's sync.** The CAD app's page holds no socket: it reads the same events on the one call it makes each
 second while anyone can see it, `cad_sync` (`cad/_mcp/server.py`), which also carries the agent's shows for the view.
@@ -431,7 +438,7 @@ launch is an earlier protocol's, asks for its launch again with `cad_resume` (`{
 
 | Route | What it answers |
 | --- | --- |
-| `POST /api/local/reveal` | `{"path"}`: the file shown in the desktop's file manager: 204; 501 where there is none (`capabilities.reveal`: on Linux, the session bus's `org.freedesktop.FileManager1`, or `xdg-open` with a display) or it fails to open, 404 for a file not there |
+| `POST /api/local/reveal` | `{"path"}`: the file shown in the desktop's file manager: 204; 501 where there is none (`features.computer.reveal`: on Linux, the session bus's `org.freedesktop.FileManager1`, or `xdg-open` with a display) or it fails to open, 404 for a file not there |
 | `POST /api/local/clipboard` | a PNG of the view, put on this computer's clipboard: 204; 501 where it has none the viewer can put one on (Windows; a Linux with neither `wl-copy` nor `xclip`, or no display), and the page copies it with the browser's own clipboard |
 | `POST /api/local/pick` | the desktop's own chooser: `{}` a CAD file, `{"path"}`; `{"folder": true, "start"?}` a folder; `{"any": true}` either, where `pickAny` says one chooser takes both, `{"path", "folder"}`, a 400 with `folder` or on a computer whose choosers take one or the other; `{"cancelled": true}` when the person cancels |
 | `POST /api/local/activity` | what a page counted (its controls, a Quick Edit, a crash), for the viewer service's usage stats where it keeps them: 204 |

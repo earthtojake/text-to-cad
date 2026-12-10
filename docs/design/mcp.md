@@ -10,6 +10,16 @@ reads through it, by its card's call (`cad_http`), the documents' bytes, what th
 the models live workers hold, from the record they keep. Two of these processes at once (an app starts one per
 conversation) share what must be shared through files: the record, the library.
 
+**MCP, written once.** What is MCP's and the CAD app's, and no one server's, is in one module both servers of the
+app use, this one and the hosted service's (`cad._mcp.protocol`): the launch/view protocol's number, the MCP
+revisions served and the ones that batch, the request loop (one JSON-RPC message in, its answer out: the error
+codes, an id's shape, a notification and a response answered with nothing, a handler's error as it is), the
+`initialize` answer, the three resource methods over a server's page, and the shapes (a tool's schema and text
+result, the page's type and what its frame may reach, the names a launch's metadata carries, `cad_open` and
+`cad_show`, the page's own `cad_resume`, `cad_sync` and `cad_http`, and an agent tool's arguments checked against
+its schema). A server gives its own words for what it shows; what it shows, its verb tools' runner, its views and
+its tunnel stay its own.
+
 **Its views' capability.** Every launch hands its page, in the result's UI-only metadata, the capability the page's
 own tools take (`cad._mcp.capability`). It is the user's, not this process's: the first `cad mcp` makes a random key
 and writes it, whole and once (`Folder.create`, `0600`), to `mcp/capability` in cad's state folder, a file only that
@@ -81,12 +91,16 @@ the build committed (`document`: its id, name, version and link) and its `task`.
 home's read of a place of this computer (`place`, Recents where none is named; `search`, its `-q`), answered as the
 read's own JSON, what the viewer's `GET /api/home` answers; it reads, and starts no viewer; with `remote` true it
 is `cad list --remote`, the signed-in account's documents on the remote by the same read, each row's `path` its
-link. `cad_delete` is `cad delete`: what this computer keeps of the file or the project `source` names forgotten,
-and nothing deleted; or, where `source` is a document's link, the account's document deleted on the remote, which
-cannot be undone: without `yes` the call changes nothing and is refused (`confirmation_required`), the agent's cue
-to ask the person, and `yes` true says they agreed. So it is annotated by the most it does, no read (`readOnlyHint`
-false) and destructive (`destructiveHint` true), and its description says each thing it forgets and what a link
-deletes. `cad_push` is `cad push` of one file (`source`, with `name`, `share`, `no_source` and `yes`): the file
+link. `cad_delete` is `cad delete`: the file of this computer's `source` names, one the home lists, removed from
+the disk with what cad keeps of it, or a project un-listed and nothing in its folder changed; or, where `source` is
+a document's link, the account's document deleted on the remote. Deleting cannot be undone, and the command asks
+first, so the tool does too, by the one confirmation a call can carry: without `yes` the call changes nothing and
+is refused (`confirmation_required`), in words that name the exact path (or the document) that would go, the
+agent's cue to ask the person, and `yes` true says they agreed. The server asks its client nothing (no
+elicitation: the stdio transport and the hosted server's stateless one send no request of their own), so that
+argument is the guard, with the annotation a host reads to ask its own question before the call: no read
+(`readOnlyHint` false) and destructive (`destructiveHint` true). Its description says that it removes the file
+from the disk, what goes with it, and what a link deletes. The hosted server's `cad_delete` asks the same way. `cad_push` is `cad push` of one file (`source`, with `name`, `share`, `no_source` and `yes`): the file
 uploaded to the signed-in account as its document's next version, or a new document, its answer the command's JSON
 (the document's id, version and link, whether it is shared, what went); it replaces what the account's document
 held and may make it readable by anyone (`destructiveHint` true), and the first share on a computer is refused with

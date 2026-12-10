@@ -49,7 +49,7 @@ async function until(check) {
 const ONE = '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', TWO = '6f1c2a4e-1b2c-5d3e-8f4a-000000000002';
 /** What the engine says of itself (`GET /api/server`), with `more`. */
 const serverRead = (more = {}) => ({ instance: 'first', identityToken: 't1', release: '0.9.0', update: null, notices: [], platform: 'linux',
-  capabilities: { pick: true, pickAny: false, reveal: false, link: true, activity: true, projects: true, openIn: true }, ...more });
+  features: { computer: { pick: true, pickAny: false, reveal: false, link: true }, openIn: {}, projects: {}, update: {}, usage: {} }, ...more });
 /** The tab's one socket of the engine's events, as the page's port hears it: what a test says (`say`) is heard. */
 function eventsPort() {
   const hearing = new Set();
@@ -101,7 +101,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
   let elsewhere = null;
   const { fetch, calls } = engineFetch((url, init) => (url === '/api/settings' && !init.body && elsewhere ? elsewhere : undefined));
   const events = eventsPort();
-  const { client, workspace } = engineOver(fetch, events, serverRead({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: true, activity: true, projects: true, openIn: true } }));
+  const { client, workspace } = engineOver(fetch, events, serverRead({ platform: 'darwin', features: { computer: { pick: true, pickAny: true, reveal: true, link: true }, openIn: {}, projects: {}, update: {}, usage: {} } }));
   const history = createAddressHistory(window);
   const root = createRoot(window.document.getElementById('root'));
   const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
@@ -125,7 +125,7 @@ test('the web host hands the viewer its documents, its workspace and the browser
     await viewer().host.fileActions.perform.reveal({ path: '/m/one.step' });
     assert.deepEqual(calls.filter(([url]) => url === '/api/local/reveal').map(([, , body]) => body), [{ path: '/m/one.step' }]);
     // An engine with no file manager to open (a Linux without xdg-open) is offered none.
-    const linux = engineOver(engineFetch().fetch, eventsPort(), serverRead({ capabilities: { link: true } }));
+    const linux = engineOver(engineFetch().fetch, eventsPort(), serverRead({ features: { computer: { link: true } } }));
     await act(() => root.render(createElement(App, { client: linux.client, workspace: linux.workspace, history, tabStore })));
     assert.deepEqual(Object.keys(viewer().host.fileActions.perform).sort(), ['copy-link', 'copy-path']);
     await act(() => root.render(createElement(App, { client, workspace, history, tabStore })));
@@ -278,7 +278,8 @@ test('on a service whose documents are an account\'s: the project\'s own logo, t
   const saved = globalThis.fetch;
   globalThis.fetch = fetch;
   const events = eventsPort();
-  const server = serverRead({ platform: null, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: true, projects: false, openIn: false } });
+  const server = serverRead({ platform: null, features: { account: { home: '/home', manage: '/account', read: '/v1/account', signin: '/signin', signout: '/signout',
+    report: '/report', contact: 'contact@cad.example', guide: '/site/connect.json', install: '/install' } } });
   const { client, workspace } = engineOver(fetch, events, server);
   const root = createRoot(window.document.getElementById('root'));
   let closed = 0;
@@ -293,15 +294,15 @@ test('on a service whose documents are an account\'s: the project\'s own logo, t
     assert.deepEqual(host.promptSubject, { resource: { kind: 'url', url: `https://cad.example/p/${ONE}` } }, 'a prompt names the document by its link');
     // The home's rows: an account's (it carries `shared`) has its own items; any other none.
     const row = { id: TWO, name: 'arm.step', path: `https://cad.example/p/${TWO}`, shared: false };
-    assert.deepEqual(library.actions(row).map(action => action.id), ['share', 'delete']);
-    assert.deepEqual(library.actions({ ...row, shared: true }).map(action => action.id), ['copy-link', 'unshare', 'delete']);
+    // (Delete is the home's own item, on every service: `@cad/ui/library`.)
+    assert.deepEqual(library.actions(row).map(action => action.id), ['share']);
+    assert.deepEqual(library.actions({ ...row, shared: true }).map(action => action.id), ['copy-link', 'unshare']);
     assert.deepEqual(library.actions({ id: TWO, name: 'arm.step', path: '/a/arm.step' }), []);
     assert.equal(library.note({ ...row, shared: true }) !== null && library.note(row) === null, true);
-    // Stopping a share and deleting are changes of this origin, each carrying the header every change carries.
+    // Stopping a share is a change of this origin, carrying the header every change carries.
     await library.actions({ ...row, shared: true }).find(action => action.id === 'unshare').perform();
-    await library.actions(row).find(action => action.id === 'delete').perform();
     assert.deepEqual(calls.filter(([url, method]) => method !== 'GET' && url.startsWith(`/api/documents/${TWO}`)),
-      [[`/api/documents/${TWO}/share`, 'POST', { shared: false }, '1'], [`/api/documents/${TWO}`, 'DELETE', null, '1']]);
+      [[`/api/documents/${TWO}/share`, 'POST', { shared: false }, '1']]);
     // A document of its own on screen (it has a watch) is live; another account's share (none: read once) is not,
     // though the socket is open; the home again is.
     await act(() => snapshot().onShown({ document: { id: ONE, name: 'arm.step', watch: () => () => {} } }));

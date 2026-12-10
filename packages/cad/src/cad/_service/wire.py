@@ -7,7 +7,7 @@ are answered (``Stream``, ``Blob``, ``Link``) and the headers that go with them,
 (``limit``, and ``body``, which reads its JSON), a change to the home and a change of the settings as
 each is checked before either service acts on it (``home_change``, ``settings_change``), the settings a service has
 not, refused (``absent_setting``), the event socket's handshake, its messages and its batches (``event_handshake``,
-``socket_said``, ``Names``, ``batch``), what a service says it does for who asks (``capabilities``) and the status of a
+``socket_said``, ``Names``, ``batch``), the names of the features a service says it has (``FEATURES``) and the status of a
 preview refused (``PARAMETER_STATUS``). ``docs/design/wire-format.md`` is the prose of it.
 
 A check here is of a request's shape alone: it reads no file and no store, so it answers the same on every service.
@@ -23,10 +23,10 @@ import re
 from dataclasses import dataclass, field
 from typing import Any, Callable, Iterable
 
-__all__ = ["CAPABILITIES", "CHANGING_METHODS", "HOME_ACTIONS", "HOME_BODY_LIMIT", "PARAMETER_STATUS",
+__all__ = ["CHANGING_METHODS", "FEATURES", "HOME_ACTIONS", "HOME_BODY_LIMIT", "PARAMETER_STATUS",
            "POST_GUARD_HEADER", "PREVIEW_TOKEN", "RAW_FILE_HEADERS", "SETTINGS_BODY_LIMIT", "SETTINGS_SECTIONS",
            "SOCKET_SAYS", "VERSION_HEADER", "WEBSOCKET_VERSION", "ApiError", "Blob", "HomeChange", "Link", "Names",
-           "Said", "SettingsChange", "Stream", "absent_setting", "asks_upgrade", "batch", "body", "capabilities",
+           "Said", "SettingsChange", "Stream", "absent_setting", "asks_upgrade", "batch", "body",
            "event_handshake", "handshake_refusal", "home_change", "limit", "no_socket", "not_upgraded", "read_of",
            "same_origin", "send_json", "settings_change", "socket_said", "unguarded", "unread"]
 
@@ -71,11 +71,9 @@ _ABSENT_SETTINGS = {"auto_update": ("this cad does not update itself", "it is up
 # run, a build of it running, a build at those values that failed.
 PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
                     "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
-# What a service says it does for who asks (``GET /api/server``'s ``capabilities``), each true or false: a chooser for
-# the home's Import (``pick``), one that takes a file or a folder at once (``pickAny``), a file manager Reveal opens
-# (``reveal``), the page's link (``link``), usage counted (``activity``), documents that are a signed-in account's
-# (``account``), projects (``projects``) and a document's files opened in this computer's apps (``openIn``).
-CAPABILITIES = ("pick", "pickAny", "reveal", "link", "activity", "account", "projects", "openIn")
+# The features a backend may have, as ``GET /api/server``'s ``features`` names them: one key for each it has, its
+# descriptor the feature's own (``backend.Feature.offers``); a key that is not there is a feature it has none of.
+FEATURES = ("computer", "openIn", "projects", "previews", "update", "usage", "account", "tasks")
 
 
 def send_json(response, status: int, payload, headers=()) -> None:
@@ -179,15 +177,6 @@ def body(request, most: int) -> Any:
     """The request's JSON body, of ``most`` bytes at most (``limit``); ``{}`` where it sent none."""
     limit(request, most)
     return json.loads(request.body() or b"{}")
-
-
-def capabilities(**has: bool) -> dict[str, bool]:
-    """``GET /api/server``'s ``capabilities``: every key (``CAPABILITIES``), true for those ``has`` says, so a
-    service says each one and no service says another."""
-    unknown = sorted(set(has) - set(CAPABILITIES))
-    if unknown:
-        raise ValueError(f"no capability {', '.join(unknown)}: they are {', '.join(CAPABILITIES)}")
-    return {name: bool(has.get(name, False)) for name in CAPABILITIES}
 
 
 @dataclass(frozen=True)

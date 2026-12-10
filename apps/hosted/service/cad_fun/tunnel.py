@@ -40,7 +40,7 @@ import hashlib
 import re
 from typing import Any
 
-from cad.hosted import Captured, Request, Response, request_pathname, request_query
+from cad.hosted import Captured, Request, Response, mcp_protocol, request_pathname, request_query
 
 from .storage import SITE, Store
 
@@ -73,14 +73,7 @@ _CREDENTIALS = ("authorization", "cookie")
 # The page in the static site, and what the frame may reach (the computer's: ``cad/_mcp/ui.py``).
 SHELL = "mcp/shell.html"
 APP = "mcp/app.js"
-MIME = "text/html;profile=mcp-app"
-RESOURCE_META = {
-    "ui": {
-        "prefersBorder": False,
-        "csp": {"connectDomains": ["data:", "blob:"], "resourceDomains": ["data:", "blob:"]},
-        "permissions": {"clipboardWrite": {}},
-    },
-}
+MIME, RESOURCE_META = mcp_protocol.MIME, mcp_protocol.RESOURCE_META
 _PREFIX, _SUFFIX = "ui://cad/", "/app.html"
 _MISSING = ("<!doctype html><meta charset=utf-8><title>CAD</title><body style=\"font:14px system-ui;margin:24px;"
             "color:#888\"><p><b>CAD's app is not deployed with this service.</b></p>")

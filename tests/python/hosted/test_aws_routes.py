@@ -14,7 +14,6 @@ import unittest
 from tests.python.hosted.aws_service import FACTS, HOST, ORIGIN, Service, payload
 from tests.python.support.tmp_root import temporary_directory
 
-from cad._service import wire
 from cad._viewer.home import row as local_row
 from cad_fun.function import request_of
 from cad_fun.storage import item
@@ -35,8 +34,11 @@ class ServerTest(unittest.TestCase):
                          {"instance": FACTS.instance, "identityToken": FACTS.identity, "release": FACTS.release,
                           "update": None, "notices": []})
         self.assertIsNone(server["platform"])
-        # The local service's keys and no others, each said: none of a computer's, and its documents an account's.
-        self.assertEqual(server["capabilities"], wire.capabilities(account=True))
+        # The features it has: an account's documents, with the addresses its page reaches the account at; none of
+        # a computer's, and no tasks where no function runs them.
+        self.assertEqual(server["features"], {"account": {
+            "home": "/home", "manage": "/account", "read": "/v1/account", "signin": "/signin", "signout": "/signout",
+            "report": "/report", "contact": "contact@cad.fun", "guide": "/site/connect.json", "install": "/install"}})
 
     def test_the_families_it_lacks_say_so_and_others_are_no_route(self) -> None:
         service = Service()

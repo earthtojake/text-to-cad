@@ -210,18 +210,21 @@ inert, and neither asks anything on a timer: what changes is heard on the events
 (`client/exports.js`) asks the session's epoch, submits idempotent jobs, follows their status on the events port
 where it has one and names a ready job's file URL (`fileUrl`). It starts no download; the host hands that URL to the
 browser. The workspace carries what every CAD view asks of its engine, so each host reaches it the same way: who the
-engine is and what it does here, as data (`server`, its `capabilities`: `GET /api/server`), the home (`home(place, { q
+engine is and the features it has here, as data (`server`, its `features`: `GET /api/server`), the home (`home(place, { q
 })`: `GET /api/home`, one read of a place -- its rows, the project's leading files below it in `recent`, the projects,
 whether it is `truncated`, and its `revision` -- and `star`, `opened`, `keepPicture`: `POST /api/home`, the engine
 drawing an opened document's picture and counting its parts itself, but a board's or a schematic's picture, which the
 page draws and keeps by the version of the document's own file), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
-`inline`), the projects (`projects.add(folder)`: the project it already is, or is inside, where it is;
-`projects.remove(id)`), Import (`pick('file' | 'folder' | 'any', { start })`: a folder's chooser opening in `start`;
-either where `capabilities.pickAny` says one chooser takes both), Reveal (`reveal(path)`), Open in
-(`openIn.apps(id)`, `openIn.open(id, target, app)`), the page's link (`link()`), the person's settings
-(`settings.read()`, `settings.write(change)`, each asked as it is called), cad's update
-(`engine.read()`, `engine.update()`, `engine.dismissUpdate(at)`) and what the page did for telemetry
-(`activity(...)`, where `capabilities.activity`); `watch({ places }, onChange)` tells every revision of the places it
+`inline`), a document deleted (`remove(id)`: `DELETE /api/documents/<id>`, a refusal thrown with its `code`), the
+person's settings (`settings.read()`, `settings.write(change)`, each asked as it is called), the service read again
+(`engine.read()`), and a member for each feature a service may have, null where this one has none of it: a
+computer's own actions (`computer`: Import's `pick('file' | 'folder' | 'any', { start })`, a folder's chooser
+opening in `start`, either where `pickAny`; `reveal(path)`; the page's `link()`; each null where this computer has
+none of it; and `file(id)`, the file a document is), Open in (`openIn.apps(id)`, `openIn.open(id, target, app)`),
+the projects (`projects.add(folder)`: the project it already is, or is inside, where it is; `projects.remove(id)`),
+cad's update (`update.run()`, `update.dismiss(at)`), what the page did for telemetry (`usage.activity(...)`) and an
+account (`account`: `who()`, `signOut()`, `share(id, shared)`, `guide()`, and its addresses: `home`, `manage`,
+`contact`, `install`, `signin(next)`, `report(id, origin)`); `watch({ places }, onChange)` tells every revision of the places it
 names as the engine says it (the watcher compares it with the read it shows: the workspace keeps nothing of a place),
 the engine's facts, the settings and the connection as the events port says them, and nothing to a watch once it is
 stopped. Every change carries the viewer's

@@ -1066,7 +1066,7 @@
   },
   {
    "command": "cad delete",
-   "summary": "forget a file or a project here, the file untouched; a link: delete that cad.fun document",
+   "summary": "delete a file the home lists, asked first; un-list a project; a link: delete that cad.fun document",
    "usage": "cad delete [--yes] [--json] PATH|LINK",
    "description": 108,
    "arguments": [
@@ -1613,10 +1613,10 @@
   "a document's link: your own, or one shared with you",
   "where its files go: a folder not there yet, or an empty one (default: ./<its file's name, less its suffix>)",
   "answer in one JSON object",
-  "Forget what this computer keeps of a file or of a project, and delete nothing: the file, and every file in a project's folder, stays exactly as it is. A file leaves the home's Recents and Starred, with its star and this computer's record of where it was pushed, and what the cache kept of it (its picture and count, its kept checks) is dropped; a project's folder is forgotten as a project, its files in Recents as before. Given a document's link (https://cad.fun/p/<id>, as cad push and cad list --remote print it), it deletes that document of your account's on cad.fun instead, with its link, for anyone it was shared with too: that cannot be undone, so it asks first, and where nobody can be asked it does nothing without --yes. No file of this computer's is touched by either.",
-  "a file the home lists (cad list), there or gone, or a project's own folder; or a document's link, to delete it from your account",
-  "delete the account's document a LINK names without asking; where nobody can be asked (an agent, a pipe, --json) the command does nothing without it",
-  "what was forgotten (or the failure) as one JSON object",
+  "Delete a file the home lists from this computer's disk: the one file, where it really is, removed and not moved to the trash, with what cad keeps of it (its place in Recents and Starred, its star, this computer's record of where it was pushed, its picture and kept checks). No other file is touched: a model built from code is its .xbf alone, and running its script writes it again. That cannot be undone, so it says exactly which file goes and asks first, and where nobody can be asked it does nothing without --yes. A project's folder is never deleted: the project is un-listed, and nothing in its folder changes. Given a document's link (https://cad.fun/p/<id>, as cad push and cad list --remote print it), it deletes that document of your account's on cad.fun instead, with its link, for anyone it was shared with too, asked first the same way; no file of this computer's is touched by that.",
+  "a file the home lists (cad list), or a project's own folder; or a document's link, to delete it from your account",
+  "delete the file a PATH names, or the account's document a LINK names, without asking; where nobody can be asked (an agent, a pipe, --json) the command does nothing without it",
+  "what was deleted (or the failure) as one JSON object",
   "Report this cad: its release, its data and cache folders and what `cad cache prune` would free, the CAD kernel environment and the integrations', and the viewer. It changes nothing. Exit 1 when the CAD kernel is installed and does not load.",
   "the same report",
   "the report as one JSON document: each check's name, status (ok, info, warning, failed), detail and the lines under it",

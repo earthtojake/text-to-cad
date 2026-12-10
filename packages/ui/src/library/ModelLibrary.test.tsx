@@ -1,7 +1,7 @@
 import { useMemo, useState, type ComponentProps } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 // The built module: its Settings is the renderer kit's, whose JSX lives in .js files this runner does not compile.
 import { ModelLibrary as Library } from '../../dist/library/ModelLibrary.js';
 import { activityLabel, ageLabel, lastActivity } from '../../dist/lib/age.js';
@@ -15,7 +15,7 @@ import { ViewerMobileContext } from '../../dist/file-viewer/responsive.js';
 import { below, filterModels, formatLabel, sortDocuments } from '../../dist/library/ModelLibrary.js';
 import type { HomeProject, HomeRead, HomeRow } from '@cad/core/client';
 import { ViewerRequestError } from '@cad/core/client';
-import { fakeWorkspace, homeRead, homeRow, type FakeWorkspace } from '../../dist/host/testing/workspace.js';
+import { FAKE_ACCOUNT, fakeWorkspace, homeRead, homeRow, type FakeWorkspace } from '../../dist/host/testing/workspace.js';
 import type { LibraryNavigation } from './ModelLibrary.js';
 
 // The home over ONE fake workspace (`host/testing/workspace.ts`), which tells a watch no more than the real one: each
@@ -63,7 +63,7 @@ function workspaceOf(home: Home): FakeWorkspace {
       recent: !q && !rest.length && top ? recentOf(rows, top) : [] });
   };
   return fakeWorkspace({ read, picture: row => home.picture(row), star: home.star, add: home.add, forget: home.forget,
-    capabilities: { pick: Boolean(home.chooseFile || home.chooseFolder), pickAny: Boolean(home.chooseAny) },
+    features: { computer: { pick: Boolean(home.chooseFile || home.chooseFolder || home.chooseAny), pickAny: Boolean(home.chooseAny) } },
     pick: async (what, start) => (what === 'file' ? home.chooseFile?.() : what === 'folder' ? home.chooseFolder?.(start) : home.chooseAny?.()) ?? null });
 }
 /** The home over a test's home, as `CadViewer` mounts it. */
@@ -262,7 +262,7 @@ it('opens and stars through the host, and with nothing yet says how a file gets 
   cleanup();
   render(<ModelLibrary library={library([model('b.stl', { starred: true })])} />);
   await screen.findByRole('button', { name: 'Open b.stl' });
-  expect(items(await menu('b.stl'))).toEqual(['Open', 'Unstar']);
+  expect(items(await menu('b.stl'))).toEqual(['Open', 'Unstar', 'Delete…']);
 });
 
 it('stands placeholders where the models will be while the list is read, and opens one at a time with a spinner over it', async () => {
@@ -345,7 +345,7 @@ it('lists rows under a Name, Type, Last viewed and Last edited header: each its 
   expect(within(row).getAllByRole('button').map(button => button.getAttribute('aria-label'))).toEqual(['Open plate.step', 'Star', 'Actions for plate.step']);
 });
 
-it('gives each card one menu: Open, Copy path, Copy link and Reveal where the host can, then Star, and nothing that forgets a file', async () => {
+it('gives each card one menu: Open, Copy path, Copy link and Reveal where the host can, then Star, and Delete after a rule', async () => {
   const copied: string[] = [], revealed: string[] = [], linked: unknown[] = [];
   const fileActions = { platform: 'darwin' as const, perform: { 'copy-path': ({ path }: { path: string }) => { copied.push(path); },
     'copy-link': (entry: unknown) => { linked.push(entry); }, reveal: ({ path }: { path: string }) => { revealed.push(path); } } };
@@ -357,8 +357,10 @@ it('gives each card one menu: Open, Copy path, Copy link and Reveal where the ho
     return menu('bracket.step');
   };
   let open = await shown();
-  // No Remove from Recents, as Figma's and Drive's file browsers have none: no rule, nothing that forgets the file.
-  expect([items(open), open.querySelector('[role=separator]'), document.body.textContent]).toEqual([['Open', 'Copy path', 'Copy link', 'Reveal in Finder', 'Star'], null, expect.not.stringMatching(/remove|delete/i)]);
+  // No Remove from Recents, as Figma's and Drive's file browsers have none: nothing forgets a file and leaves it. Its
+  // one item that takes something away is Delete, the last, after the menu's one rule.
+  expect([items(open), open.querySelectorAll('[role=separator]').length, document.body.textContent]).toEqual([['Open', 'Copy path', 'Copy link', 'Reveal in Finder', 'Star', 'Delete…'], 1, expect.not.stringMatching(/remove/i)]);
+  expect(open.querySelector('[role=separator]')!.nextElementSibling!.textContent).toBe('Delete…');
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Copy path' })); });
   expect(copied).toEqual(['/work/parts/bracket.step']);
   open = await shown();
@@ -374,7 +376,7 @@ it('gives each card one menu: Open, Copy path, Copy link and Reveal where the ho
   // A host that can do nothing with a file on disk offers neither.
   render(<ModelLibrary library={library([model('bracket.step')])} />);
   await screen.findByRole('button', { name: 'Open bracket.step' });
-  expect(items(await menu('bracket.step'))).toEqual(['Open', 'Star']);
+  expect(items(await menu('bracket.step'))).toEqual(['Open', 'Star', 'Delete…']);
 });
 
 it('gives a card no glyph, and has no kind tabs: every document of a place is listed, whatever its kind', async () => {
@@ -763,7 +765,7 @@ it("a project's page lists its folders first, then its files, and its heading le
   expect(places).toEqual([{ view: 'project', project: 'p1' }, { view: 'project', project: 'p1', path: 'housing' }]);
   // A file of the folder has its star and its menu.
   expect(within(screen.getByRole('button', { name: 'Open lid.step' }).closest('li')!).getByRole('button', { name: 'Star' })).toBeTruthy();
-  expect(items(await menu('lid.step'))).toEqual(['Open', 'Star']);
+  expect(items(await menu('lid.step'))).toEqual(['Open', 'Star', 'Delete…']);
   // In a list a folder is a row, its glyph where a picture is and its Type "Folder" and a dash in each time, first.
   view.rerender(page('housing/v3', 'list'));
   const row = within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[0];
@@ -933,7 +935,7 @@ it("lists every file of a folder, the documents first; a press on one that is no
   answers['arm.xbf'] = { target: 'source', kind: 'model', name: 'arm.py', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }], default: false };
   open = await menuOf('arm.xbf', 'arm');
   await within(open).findByRole('menuitem', { name: 'Open in' });
-  expect(items(open)).toEqual(['Open', 'Open in new tab', 'Open in', 'Copy path', 'Copy link', 'Reveal in Finder', 'Star']);
+  expect(items(open)).toEqual(['Open', 'Open in new tab', 'Open in', 'Copy path', 'Copy link', 'Reveal in Finder', 'Star', 'Delete…']);
   view.unmount();
   // Each open handed to an app is counted, a refused one too; never which app.
   expect(reported(reports)).toMatchObject({ file_open_app: 11, home_reveal: 1 });
@@ -1301,7 +1303,7 @@ it("offers Open in new tab in every document's menu, directly after Open, and fi
   let view = home(tab, { view: 'recents' });
   await screen.findByRole('button', { name: 'Open bracket.step' });
   let open = await menu('bracket.step');
-  expect(items(open)).toEqual(['Open', 'Open in new tab', 'Star']);
+  expect(items(open)).toEqual(['Open', 'Open in new tab', 'Star', 'Delete…']);
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Open in new tab' })); });
   view.unmount();
   cleanup();
@@ -1309,7 +1311,7 @@ it("offers Open in new tab in every document's menu, directly after Open, and fi
   view = home(tab);
   await screen.findByRole('button', { name: 'Open part_0.stl' });
   open = await menu('part_0.stl');
-  expect(items(open)).toEqual(['Open', 'Open in new tab', 'Star']);
+  expect(items(open)).toEqual(['Open', 'Open in new tab', 'Star', 'Delete…']);
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Open in new tab' })); });
   view.unmount();
   cleanup();
@@ -1340,7 +1342,7 @@ it("offers Open in new tab in every document's menu, directly after Open, and fi
   // A host that cannot: no such item (the first tests' menus).
   render(<ModelLibrary library={source} />);
   await screen.findByRole('button', { name: 'Open bracket.step' });
-  expect(items(await menu('bracket.step'))).toEqual(['Open', 'Star']);
+  expect(items(await menu('bracket.step'))).toEqual(['Open', 'Star', 'Delete…']);
 });
 
 it('says why Open in new tab failed where the library shows it', async () => {
@@ -1760,9 +1762,9 @@ it("lists a starred file that is gone as unavailable, which can be unstarred; an
 it("takes the host's own actions after its own, a document's note, and the host's welcome", async () => {
   const performed: string[] = [];
   const action = (id: string, extra: Record<string, unknown> = {}) => ({ id, label: id, perform: vi.fn(async () => { performed.push(id); }), ...extra });
-  const remove = action('Delete…', { destructive: true, confirm: { title: 'Delete it?', description: 'It goes for good.', action: 'Delete' } });
+  const unshare = action('Stop sharing…', { destructive: true, confirm: { title: 'Stop sharing it?', description: 'Its link stops working.', action: 'Stop sharing' } });
   const copy = action('Copy share link');
-  const options = { actions: (row: HomeRow) => (row.id === 'id-shared.stl' ? [copy, remove] : [remove]),
+  const options = { actions: (row: HomeRow) => (row.id === 'id-shared.stl' ? [copy, unshare] : [unshare]),
     note: (row: HomeRow) => (row.id === 'id-shared.stl' ? 'Shared' : null), welcome: <p data-host-welcome="">Connect an agent</p> };
   // A menu a render, as a second menu opened in one jsdom render stays shut (`menu`).
   const shown = async (name: string) => {
@@ -1772,27 +1774,28 @@ it("takes the host's own actions after its own, a document's note, and the host'
     return menu(name);
   };
   let open = await shown('shared.stl');
-  // The home's own places and items, the host's actions after them, a destructive one after a separator.
+  // The home's own places and items, the host's actions after them, the destructive ones after a separator, the
+  // home's own Delete the last.
   expect([...screen.getByRole('navigation', { name: 'Places' }).querySelectorAll('[data-place]')].map(row => row.textContent)).toEqual(['Recents', 'Starred']);
   expect(document.body.textContent).toContain('Shared');
-  expect(items(open)).toEqual(['Open', 'Star', 'Copy share link', 'Delete…']);
+  expect(items(open)).toEqual(['Open', 'Star', 'Copy share link', 'Stop sharing…', 'Delete…']);
   expect(open.querySelectorAll('[role=separator]').length).toBe(1);
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Copy share link' })); });
   expect(performed).toEqual(['Copy share link']);
   // One that asks first does nothing until its dialog is answered: Cancel does nothing, its action does it.
   open = await shown('plain.step');
-  expect(items(open)).toEqual(['Open', 'Star', 'Delete…']);
-  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Delete…' })); });
+  expect(items(open)).toEqual(['Open', 'Star', 'Stop sharing…', 'Delete…']);
+  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Stop sharing…' })); });
   let dialog = await screen.findByRole('alertdialog');
-  expect(within(dialog).getByText('It goes for good.')).toBeTruthy();
+  expect(within(dialog).getByText('Its link stops working.')).toBeTruthy();
   await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
   await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
   expect(performed).toEqual(['Copy share link']);
   open = await shown('plain.step');
-  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Delete…' })); });
+  await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Stop sharing…' })); });
   dialog = await screen.findByRole('alertdialog');
-  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
-  await waitFor(() => expect(performed).toEqual(['Copy share link', 'Delete…']));
+  await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Stop sharing' })); });
+  await waitFor(() => expect(performed).toEqual(['Copy share link', 'Stop sharing…']));
   cleanup();
   // With nothing yet, the host's welcome in place of the home's.
   render(<ModelLibrary library={library([])} options={options} />);
@@ -1804,6 +1807,71 @@ it("takes the host's own actions after its own, a document's note, and the host'
   // The engine's home, with no options, keeps its star and its places.
   render(<ModelLibrary library={library([model('plain.step')])} />);
   await screen.findByRole('button', { name: 'Open plain.step' });
-  expect(items(await menu('plain.step'))).toEqual(['Open', 'Star']);
+  expect(items(await menu('plain.step'))).toEqual(['Open', 'Star', 'Delete…']);
   expect([...screen.getByRole('navigation', { name: 'Places' }).querySelectorAll('[data-place]')].map(row => row.textContent)).toEqual(['Recents', 'Starred']);
+});
+
+// Delete, every document's last item on every service: asked first, in a dialog that names what goes.
+describe('Delete', () => {
+  const rows = () => [homeRow('/work/parts/bracket.step'), homeRow('/work/parts/arm.xbf'), homeRow('/work/parts/gone.step', { gone: true, starred: true })];
+  const shownOver = async (workspace: FakeWorkspace, label: string) => {
+    cleanup();
+    render(<Library workspace={workspace} onOpen={async () => {}} />);
+    await screen.findByRole('button', { name: `Open ${label}` });
+    return menu(label);
+  };
+  const ask = async (workspace: FakeWorkspace, label: string) => {
+    const open = await shownOver(workspace, label);
+    await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Delete…' })); });
+    return screen.findByRole('alertdialog');
+  };
+
+  it('on a computer names the file that goes by where it really is, deletes it once confirmed, and says so; Cancel deletes nothing', async () => {
+    // The row was reached through a linked folder: what goes is the file where it is, as the service says it.
+    const workspace = fakeWorkspace({ read: async place => homeRead(place, rows()), file: async () => '/real/parts/bracket.step' });
+    let dialog = await ask(workspace, 'bracket.step');
+    expect(within(dialog).getByRole('heading').textContent).toBe('Delete bracket.step?');
+    expect(dialog.querySelector('[data-library-confirm-detail]')!.textContent).toBe('/real/parts/bracket.step');
+    expect(dialog.textContent).toContain("This removes the file from this computer's disk. It is not moved to the trash, and this cannot be undone.");
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' })); });
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    expect(workspace.changed).toEqual([]);
+    dialog = await ask(workspace, 'bracket.step');
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+    await waitFor(() => expect(workspace.changed).toEqual([['remove', 'id-/work/parts/bracket.step']]));
+    // Its row leaves at once, and the place says what was done.
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Open bracket.step' })).toBeNull());
+    expect(document.querySelector('[data-library-note]')!.textContent).toBe('bracket.step deleted.');
+  });
+
+  it('says of a model that it is the model alone, which its script makes again; a file that is gone has nothing to delete', async () => {
+    const workspace = fakeWorkspace({ read: async place => homeRead(place, rows()) });
+    const dialog = await ask(workspace, 'arm');
+    expect(dialog.querySelector('[data-library-confirm-detail]')!.textContent).toBe('/work/parts/arm.xbf');
+    expect(dialog.textContent).toContain('A script that built it stays, and running it makes the model again.');
+    expect(items(await shownOver(workspace, 'gone.step'))).toEqual(['Open', 'Unstar']);
+  });
+
+  it('on an account names no file: every revision and its share go', async () => {
+    const workspace = fakeWorkspace({ read: async place => homeRead(place, [homeRow('https://service.test/p/arm', { name: 'arm.step', kind: 'step', shared: false })]),
+      features: { computer: null, openIn: null, projects: null, update: null, account: FAKE_ACCOUNT } });
+    const dialog = await ask(workspace, 'arm.step');
+    expect(dialog.querySelector('[data-library-confirm-detail]')).toBeNull();
+    expect(dialog.textContent).toContain('Every revision of it, and its share, are deleted at once. This cannot be undone.');
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+    await waitFor(() => expect(workspace.changed).toEqual([['remove', 'id-https://service.test/p/arm']]));
+  });
+
+  it("says a refusal in the place's line, by its code where the service gives one, the row staying", async () => {
+    for (const [code, said] of [['not_listed', 'bracket.step is not a file the home lists, so it was not deleted. Delete the file where it is.'],
+      ['undeletable', 'bracket.step could not be deleted. Close the program that holds it, or check that you may change its folder.'],
+      ['', 'no document is here']] as const) {
+      const workspace = fakeWorkspace({ read: async place => homeRead(place, rows()),
+        remove: async () => { throw Object.assign(new Error('no document is here'), code ? { code } : {}); } });
+      const dialog = await ask(workspace, 'bracket.step');
+      await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' })); });
+      await waitFor(() => expect(document.querySelector('[data-library-error]')?.textContent).toBe(said));
+      expect(screen.getByRole('button', { name: 'Open bracket.step' })).toBeTruthy();
+    }
+  });
 });

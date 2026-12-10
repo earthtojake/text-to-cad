@@ -124,7 +124,7 @@ async function read(place: string, q: string): Promise<HomeRead> {
     .sort((a, b) => Math.max(b.opened ?? 0, b.updated ?? 0) - Math.max(a.opened ?? 0, a.updated ?? 0)) : [];
   return answer(rows, { recent: leads, truncated });
 }
-const workspace = fakeWorkspace({ read, capabilities: { pick: true, pickAny: params.get("chooser") === "one" },
+const workspace = fakeWorkspace({ read, features: { computer: { pick: true, pickAny: params.get("chooser") === "one" } },
   picture: async () => OLD_PICTURE ? oldPicture() : null, pick: async what => chose(what) });
 const open = async () => { if (state === "failing") throw new Error("The file could not be opened."); };
 // A host with addresses: a document's page by its id, a place's on the home.

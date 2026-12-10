@@ -1,5 +1,6 @@
-// A local engine's workspace: the home read a place at a time with one row, its changes by `POST /api/home`, the
-// projects, this computer's actions, the settings and the engine -- each at its `/api` route -- and what changes,
+// A service's workspace: the home read a place at a time with one row, its changes by `POST /api/home`, a document
+// deleted, the settings and the service itself, and a member for each feature it has (a computer's actions, Open in,
+// the projects, the update, usage, an account), null for each it has not -- each at its route -- and what changes,
 // heard on the host's events port and never asked on a timer: every revision of a place is told to whoever watches it,
 // the workspace keeping nothing of a place. Against a stand-in engine (a fetch) and a stand-in events port.
 import assert from 'node:assert/strict';
@@ -10,7 +11,10 @@ const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 const ROW = { id: ID, kind: 'step', name: 'bracket.step', path: 'C:/work/bracket.step', project: { id: 'p1', path: 'bracket.step' },
   folder: false, gone: false, version: 'v1', size: 10, updated: 5, opened: 6, starred: false, picture: '77', parts: 3 };
 const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'win32',
-  capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true, account: false, projects: true, openIn: true } };
+  features: { computer: { pick: true, pickAny: false, reveal: true, link: true }, openIn: {}, projects: {}, previews: {}, update: {}, usage: {} } };
+const ACCOUNT = { home: '/home', manage: '/account', read: '/v1/account', signin: '/signin', signout: '/signout', report: '/report',
+  contact: 'contact@service.test', guide: '/site/connect.json', install: '/install' };
+const HOSTED = { ...SERVER, platform: null, features: { account: ACCOUNT, tasks: {} } };
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
 function engine(answer) {
@@ -33,15 +37,38 @@ function port() {
   };
 }
 
-test('what the engine does for who asks is the data it said, false for what it did not say', () => {
+test('the features the service has are the data it said, null for each it did not name; a member is null where its feature is', () => {
   const workspace = createWorkspace({ server: SERVER, fetch: async () => { throw new Error('nothing is asked'); } });
-  assert.deepEqual({ ...workspace.server.capabilities }, SERVER.capabilities);
+  assert.deepEqual(JSON.parse(JSON.stringify(workspace.server.features)), { ...SERVER.features, account: null, tasks: null });
   assert.equal(workspace.server.platform, 'win32');
-  assert.deepEqual(Object.keys(workspace.server).sort(), ['capabilities', 'identityToken', 'instance', 'notices', 'platform', 'release',
+  assert.deepEqual(Object.keys(workspace.server).sort(), ['features', 'identityToken', 'instance', 'notices', 'platform', 'release',
     'update'], 'what the page reads of the engine, and nothing else');
-  assert.deepEqual({ ...createWorkspace({ server: { capabilities: { pickAny: true } } }).server.capabilities },
-    { pick: false, pickAny: false, reveal: false, link: false, activity: false, account: false, projects: false, openIn: false },
-    'no chooser: no chooser of either, and nothing it did not say');
+  assert.deepEqual([workspace.computer, workspace.openIn, workspace.projects, workspace.update, workspace.usage].map(Boolean), [true, true, true, true, true]);
+  assert.equal(workspace.account, null);
+  assert.equal(workspace.computer, workspace.computer, 'a member is one object while the service says the same');
+  // A computer says which of its actions it has: one it has not is null, and no chooser is no chooser of either.
+  const bare = createWorkspace({ server: { features: { computer: { pickAny: true } } } });
+  assert.deepEqual({ ...bare.server.features.computer }, { pick: false, pickAny: false, reveal: false, link: false });
+  assert.deepEqual([bare.computer.pick, bare.computer.pickAny, bare.computer.reveal, bare.computer.link], [null, false, null, null]);
+  assert.deepEqual([bare.openIn, bare.projects, bare.update, bare.usage, bare.account], [null, null, null, null, null]);
+  // A hosted service: an account and nothing of a computer's; a service that says nothing has no feature.
+  const hosted = createWorkspace({ server: HOSTED });
+  assert.deepEqual([hosted.computer, hosted.openIn, hosted.projects, hosted.update, hosted.usage], [null, null, null, null, null]);
+  assert.deepEqual([hosted.account.home, hosted.account.manage, hosted.account.contact, hosted.account.install],
+    ['/home', '/account', 'contact@service.test', '/install']);
+  assert.deepEqual(Object.values(createWorkspace({ server: null }).server.features), Array(8).fill(null));
+});
+
+test('what the service has is read again: a member comes and goes with its feature', async () => {
+  let said = HOSTED;
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: async () => Response.json(said) });
+  assert.equal(workspace.account, null, 'nothing said yet');
+  await workspace.engine.read();
+  assert.equal(workspace.account.home, '/home');
+  assert.equal(workspace.computer, null);
+  said = SERVER;
+  await workspace.engine.read();
+  assert.deepEqual([workspace.account, typeof workspace.computer.pick], [null, 'function']);
 });
 
 test('a place is one read with the engine\'s row; a search sends its words and answers no revision', async () => {
@@ -94,16 +121,17 @@ test('the projects, the chooser, Reveal, Open in and the link are the engine\'s 
   const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER });
   assert.deepEqual(await workspace.projects.add('C:/work'), { project: { id: 'p1', name: 'work', root: 'C:/work', created: null, opened: null, missing: false }, made: true });
   assert.deepEqual(await workspace.projects.remove('p1'), []);
-  assert.equal(await workspace.pick('file'), 'C:/work/a.step');
-  assert.equal(await workspace.pick('folder', { start: 'C:/' }), 'C:/work/a.step');
-  assert.deepEqual(await workspace.pick('any'), { path: 'C:/work', folder: true });
-  await workspace.reveal('C:/work/a.step');
+  const { computer } = workspace;
+  assert.equal(await computer.pick('file'), 'C:/work/a.step');
+  assert.equal(await computer.pick('folder', { start: 'C:/' }), 'C:/work/a.step');
+  assert.deepEqual(await computer.pick('any'), { path: 'C:/work', folder: true });
+  await computer.reveal('C:/work/a.step');
   // A refusal says the engine's words and what it says to do, as Open in's does.
-  await assert.rejects(workspace.reveal('C:/work/b.step'),
+  await assert.rejects(computer.reveal('C:/work/b.step'),
     { message: 'No file manager can be opened on this computer. copy the file\'s path and open its folder another way' });
   assert.deepEqual(await workspace.openIn.apps(ID), { targets: [] });
   await assert.rejects(workspace.openIn.open(ID, 'source', 'x'), /no such app; install it/);
-  assert.deepEqual(await workspace.link(), { link: '9.abc', expires: 9 });
+  assert.deepEqual(await computer.link(), { link: '9.abc', expires: 9 });
   assert.deepEqual(asked.map(([method, path, body]) => [method, path, body]), [
     ['POST', '/api/projects', { path: 'C:/work' }], ['DELETE', '/api/projects/p1', null],
     ['POST', '/api/local/pick', {}], ['POST', '/api/local/pick', { folder: true, start: 'C:/' }], ['POST', '/api/local/pick', { any: true }],
@@ -271,13 +299,63 @@ test('a watch that names nothing subscribes the port with nothing named, and sti
 test('the engine\'s update and its dismissal answer its facts; usage is sent only where the engine counts it', async () => {
   const { asked, fetch } = engine(() => Response.json({ release: '0.12.0', instance: 'i1', identityToken: 't', update: { version: '0.12.0', latest: '0.12.1', state: 'working' }, notices: [] }, { status: 202 }));
   const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER });
-  assert.equal((await workspace.engine.update()).update.state, 'working');
-  await workspace.engine.dismissUpdate(5);
-  workspace.activity({ touched: true });
-  createWorkspace({ origin: 'http://one.test', fetch, server: { ...SERVER, capabilities: { ...SERVER.capabilities, activity: false } } }).activity({ touched: true });
+  assert.equal((await workspace.update.run()).update.state, 'working');
+  await workspace.update.dismiss(5);
+  workspace.usage.activity({ touched: true });
+  const { usage: _usage, ...uncounted } = SERVER.features;
+  createWorkspace({ origin: 'http://one.test', fetch, server: { ...SERVER, features: uncounted } }).usage?.activity({ touched: true });
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.deepEqual(asked.map(([method, path, body]) => [method, path, body]), [['POST', '/api/local/update', {}],
     ['POST', '/api/local/update', { dismiss: 5 }], ['POST', '/api/local/activity', { touched: true }]]);
+});
+
+test('a document is deleted by its id, guarded; a refusal is the service\'s words with its code; a computer says the file it is', async () => {
+  const { asked, fetch } = engine((address, options) => {
+    if (options.method !== 'DELETE') return Response.json({ id: ID, local: { path: '/real/place/bracket.step', project: null } });
+    if (address.pathname.endsWith('/listed')) return Response.json({ id: 'listed', gone: true });
+    if (address.pathname.endsWith('/unlisted')) return Response.json({ error: 'a.step is not a file the home lists: it is not deleted from here',
+      hint: 'open it in the viewer first, or delete the file where it is', code: 'not_listed' }, { status: 403 });
+    return Response.json({ error: '/work/a.step cannot be deleted: permission denied', hint: 'close the program that holds it', code: 'undeletable' }, { status: 403 });
+  });
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER });
+  assert.equal(await workspace.remove('listed'), undefined);
+  await assert.rejects(workspace.remove('unlisted'), { code: 'not_listed', status: 403,
+    message: 'a.step is not a file the home lists: it is not deleted from here; open it in the viewer first, or delete the file where it is' });
+  await assert.rejects(workspace.remove('held'), { code: 'undeletable', status: 403, message: /cannot be deleted: permission denied; close the program/ });
+  // What deleting it removes: the file where it really is, as the document's read says it.
+  assert.equal(await workspace.computer.file(ID), '/real/place/bracket.step');
+  assert.deepEqual(asked.map(([method, path, , guard]) => [method, path, guard]), [['DELETE', '/api/documents/listed', '1'],
+    ['DELETE', '/api/documents/unlisted', '1'], ['DELETE', '/api/documents/held', '1'], ['GET', `/api/documents/${ID}`, null]]);
+});
+
+test('an account: who is signed in, its addresses, a document\'s share, signing out and the guide, each at the address the service said', async () => {
+  const asked = [];
+  let account = { id: 'a', email: 'me@example.com', name: 'Me' };
+  const fetch = async (url, init = {}) => {
+    const address = new URL(url);
+    asked.push([init.method || 'GET', address.pathname, init.headers?.['x-cad-viewer'] ?? null, init.body ?? null]);
+    if (address.pathname === '/v1/account') return account ? Response.json(account) : Response.json({ error: 'sign in' }, { status: 401 });
+    if (address.pathname.endsWith('/share')) return Response.json({ id: 'x', shared: JSON.parse(init.body).shared, link: 'https://cad.example/p/x' });
+    if (address.pathname === '/site/connect.json') return new Response('{"apps":[]}');
+    return new Response(null, { status: 200 });
+  };
+  const { account: of } = createWorkspace({ origin: 'http://one.test', fetch, server: HOSTED });
+  assert.deepEqual(await of.who(), { name: 'Me', email: 'me@example.com', manage: '/account' });
+  account = { email: 'e', usage: { builder_seconds: 5, stored_bytes: 7 }, limits: { builder_seconds: 10, stored_bytes: 9 } };
+  assert.deepEqual((await of.who()).usage, [{ id: 'time', used: 5, limit: 10 }, { id: 'storage', used: 7, limit: 9 }]);
+  account = null;
+  assert.equal(await of.who(), null, 'a visitor: signed in to no one');
+  assert.deepEqual(await of.share('x', true), { link: 'https://cad.example/p/x', shared: true });
+  assert.equal(await of.signOut(), '/signin', 'where the browser goes next');
+  assert.equal(await of.guide(), '{"apps":[]}');
+  assert.equal(of.signin('/p/x?view=pinned'), '/signin?next=%2Fp%2Fx%3Fview%3Dpinned');
+  assert.equal(of.report('0e5a2c4e-9d7c-4a1e-8f0b-2b3c4d5e6f70', 'https://cad.example'),
+    '/report?link=https%3A%2F%2Fcad.example%2Fp%2F0e5a2c4e-9d7c-4a1e-8f0b-2b3c4d5e6f70');
+  assert.deepEqual(asked, [['GET', '/v1/account', null, null], ['GET', '/v1/account', null, null], ['GET', '/v1/account', null, null],
+    ['POST', '/api/documents/x/share', '1', '{"shared":true}'], ['POST', '/signout', '1', ''], ['GET', '/site/connect.json', null, null]]);
+  await assert.rejects(createWorkspace({ origin: 'http://one.test', server: HOSTED,
+    fetch: async () => Response.json({ error: 'down', hint: 'try later' }, { status: 500 }) }).account.who(), /down; try later/);
+  assert.equal(await createWorkspace({ origin: 'http://one.test', server: HOSTED, fetch: async () => new Response('', { status: 404 }) }).account.guide(), null);
 });
 
 test('a read its host holds already (a launch carried it) answers the first read of its place, the engine not asked', async () => {

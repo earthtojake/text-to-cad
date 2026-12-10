@@ -133,7 +133,7 @@ class PackageTest(unittest.TestCase):
                               "cad/_share/sharing.py", "cad/_viewer/http_app.py", "cad/_viewer/response.py",
                               "cad/_engine/parameters.py", "cad_fun/mcp.py", "cad_fun/views.py", "cad_fun/tunnel.py",
                               "cad_fun/tasks.py", "cad_fun/verbs.py", "cad_fun/tools.py", "cad/_mcp/catalog.py",
-                              "cad_fun/sweeper.py"}, names)
+                              "cad/_mcp/protocol.py", "cad_fun/sweeper.py"}, names)
         # Not the kernel's side, the page, or the CAD functions' own code (the command's parsers are there: a task's
         # arguments and the MCP server's verb tools are read off them, cad_fun/verbs.py), and no copy of the
         # catalogue beside them.

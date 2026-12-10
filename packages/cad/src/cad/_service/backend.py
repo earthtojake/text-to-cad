@@ -253,11 +253,18 @@ class Pages(Protocol):
 # --- features: None where a backend has none of it --------------------------------------------------------------
 
 
-class Computer(Protocol):
-    """A computer's own: files by their paths, a file manager, a clipboard, a chooser, the page's link."""
+class Feature(Protocol):
+    """What every feature is: there or not (the backend's member is None), and, where it is, what it says of
+    itself to a page."""
 
-    def offers(self) -> dict[str, bool]:
-        """Which of these this computer has: ``pick``, ``pickAny``, ``reveal``, ``link``."""
+    def offers(self) -> dict:
+        """The feature's descriptor in ``GET /api/server``'s ``features``, for whoever asks now: ``{}`` for one
+        that is there and says nothing more."""
+
+
+class Computer(Feature, Protocol):
+    """A computer's own: files by their paths, a file manager, a clipboard, a chooser, the page's link. It says
+    which of these it has (``offers``): ``pick``, ``pickAny``, ``reveal``, ``link``."""
 
     def by_path(self, path: str) -> Held:
         """The document the file at ``path`` is, known by its id from now on (``GET /api/documents?path=``); an
@@ -276,7 +283,7 @@ class Computer(Protocol):
         """``GET /api/local/link``."""
 
 
-class OpenIn(Protocol):
+class OpenIn(Feature, Protocol):
     """A document's files opened in the apps a computer has."""
 
     def apps(self, request, response) -> None:
@@ -286,7 +293,7 @@ class OpenIn(Protocol):
         """``POST /api/local/open``."""
 
 
-class Projects(Protocol):
+class Projects(Feature, Protocol):
     """Folders opened as projects."""
 
     def add(self, request, response) -> None:
@@ -296,7 +303,7 @@ class Projects(Protocol):
         """``DELETE /api/projects/<id>``."""
 
 
-class Previews(Protocol):
+class Previews(Feature, Protocol):
     """A model built at other values of its parameters, for one page."""
 
     def preview(self, held: Held, values: dict, page: str) -> dict:
@@ -305,22 +312,25 @@ class Previews(Protocol):
         ``ApiError`` with its ``code`` where it is refused (``wire.PARAMETER_STATUS``)."""
 
 
-class Update(Protocol):
+class Update(Feature, Protocol):
     """cad's update of itself."""
 
     def run(self, request, response) -> None:
         """``POST /api/local/update``."""
 
 
-class Usage(Protocol):
+class Usage(Feature, Protocol):
     """Usage counted."""
 
     def activity(self, request, response) -> None:
         """``POST /api/local/activity``."""
 
 
-class Account(Protocol):
-    """Documents an account keeps: sent, committed, shared."""
+class Account(Feature, Protocol):
+    """Documents an account keeps: sent, committed, shared. It says the addresses a page of its service reaches the
+    account at (``offers``): its ``home``, its own page (``manage``), ``signin`` and ``signout``, the ``report``
+    form, the address a person writes to (``contact``), the ``guide`` to connecting an agent and where one is
+    installed (``install``)."""
 
     def uploads(self, request, response) -> None:
         """``POST /api/uploads``."""
@@ -332,7 +342,7 @@ class Account(Protocol):
         """``POST /api/documents/<id>/share``."""
 
 
-class Tasks(Protocol):
+class Tasks(Feature, Protocol):
     """CAD work as tasks."""
 
     def start(self, request, response) -> None:

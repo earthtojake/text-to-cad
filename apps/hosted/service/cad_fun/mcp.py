@@ -34,8 +34,9 @@ past it is answered as the tool's error, saying so; any other answer, as JSON-RP
   stage's secret was changed since its launch) or its launch is another build's. It takes no capability and hands one
   over where every launch does, in the result's UI-only ``_meta``, to an asker with the scope to read.
 * ``cad_list {place?, search?}``: the home's read of a place (``GET /api/home``'s), as ``cad list --json`` answers it;
-  ``cad_delete {source}``: the account's document deleted, with its name and link (destructive: the local tool forgets
-  a file and deletes nothing); ``cad_push {name, text? | content? | sha256 + size}``: a file put in the account as
+  ``cad_delete {source, yes?}``: the account's document deleted, with its name and link, once the person has said
+  yes (destructive, and asked first as the command asks: without ``yes`` true nothing changes and the call is
+  refused, ``confirmation_required``, naming the document; the local tool deletes a file the same way); ``cad_push {name, text? | content? | sha256 + size}``: a file put in the account as
   the next version of its document of that name; ``cad_clone {link, folder?}``: a share copied into the account.
 * With the task mechanism (``tasks.Tasks``: a deployment with the CAD functions), the CAD tools: ``cad_build``, the
   catalogue's verb tools and ``cad_wait`` (``tools.py``), and MCP's tasks (``tasks/get``, ``tasks/result``,
@@ -60,26 +61,27 @@ import traceback
 from collections.abc import Callable
 from typing import Any
 
-from cad.hosted import PAGE_PREFIX, ApiError, is_id, parse_place, request_pathname, sharing
+from cad.hosted import PAGE_PREFIX, ApiError, is_id, mcp_protocol, parse_place, request_pathname, sharing
 
 from . import documents, events
 from .auth.basics import origin_of, said_length
 from .auth.provider import cors
 from .storage import Conflict, Missing, TooLarge, Withheld, blob_key
 from .tools import ENDED, RELATED_TASK, WAIT_SECONDS, Failed, Tools, checked, task_of
-from .tunnel import MIME, RESOURCE_META, Page, Tunnel
+from .tunnel import Page, Tunnel
 from .views import POLL_SECONDS, Views
 from .who import Asker
 
 __all__ = ["ANSWER_BYTES", "INLINE_BYTES", "MESSAGE_BYTES", "PROTOCOL", "PROTOCOL_VERSIONS", "McpServer"]
 
-NAME = "cad"
-TITLE = "CAD"
-# The launch/view protocol the CAD app's page speaks (the local server's ``PROTOCOL``).
-PROTOCOL = 11
-# The MCP revisions this server speaks, newest first, and those whose clients send batches: the local server's.
-PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
-BATCHED = frozenset({"2025-03-26"})
+# MCP as every server of the CAD app answers it (``cad._mcp.protocol``): the launch/view protocol its page speaks, the
+# MCP revisions served and those whose clients send batches, the request loop and the shapes. The local server's.
+TITLE = mcp_protocol.TITLE
+ICON = mcp_protocol.ICON
+PROTOCOL = mcp_protocol.PROTOCOL
+PROTOCOL_VERSIONS = mcp_protocol.PROTOCOL_VERSIONS
+BATCHED = mcp_protocol.BATCHED
+RpcError = mcp_protocol.RpcError
 # The most one message carries (its whole body): a function is given 6 MB at most, and the largest honest call,
 # cad_push with INLINE_BYTES as base64 and its envelope, is about 4.2 MB.
 MESSAGE_BYTES = 5 * 1024 * 1024
@@ -90,17 +92,9 @@ ANSWER_BYTES = 6_000_000
 INLINE_BYTES = 3 * 1024 * 1024
 # The most text of a clone's scripts its answer carries.
 _CLONED_CODE = 256 * 1024
-_PARSE_ERROR, _INVALID_REQUEST, _METHOD_NOT_FOUND, _INVALID_PARAMS, _INTERNAL = -32700, -32600, -32601, -32602, -32603
-_RESOURCE_NOT_FOUND = -32002
-_ICON_SVG = (
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.86 -1.2 5.56 5.56" fill="currentColor">'
-    '<path d="M0 0H3V1.5H1.5V2.5H3V4H0Z"/>'
-    '<path opacity=".55" d="M0 0L.84-.84H3.84L3 0ZM1.5 2.5L2.34 1.66H3.84L3 2.5Z"/>'
-    '<path opacity=".3" d="M3 0L3.84-.84V.66L3 1.5ZM3 2.5L3.84 1.66V3.16L3 4ZM1.5 1.5L2.34.66V1.66L1.5 2.5Z"/>'
-    "</svg>"
-)
-ICON = {"src": "data:image/svg+xml;base64," + base64.b64encode(_ICON_SVG.encode("utf-8")).decode("ascii"),
-        "mimeType": "image/svg+xml", "sizes": ["any"]}
+_PARSE_ERROR, _INVALID_REQUEST, _METHOD_NOT_FOUND, _INVALID_PARAMS, _INTERNAL = (
+    mcp_protocol.PARSE_ERROR, mcp_protocol.INVALID_REQUEST, mcp_protocol.METHOD_NOT_FOUND,
+    mcp_protocol.INVALID_PARAMS, mcp_protocol.INTERNAL_ERROR)
 FORMATS = ", ".join(each.entry.title for each in documents.KEPT)
 INSTRUCTIONS = (
     f"CAD shows the CAD documents of your cad.fun account ({FORMATS}) in a viewer tab beside the chat. To show one, "
@@ -118,19 +112,15 @@ UNPROVEN = "Until a CAD tab opens in this thread, give the user this link too, t
 _HOSTED_SOURCE = ("The document: its path in your account (parts/bracket.xbf) or a link (https://cad.fun/p/<id>: your "
                   "own document's or a share's).")
 _SOURCE = {"type": "string", "description": _HOSTED_SOURCE}
-_VIEW = {"type": "string", "description": "A view id from an earlier cad_show; defaults to the most recently used viewer."}
-_READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
-_APP_TOKEN_META = "dev.texttocad/httpToken"
-_APP_TOKEN_HEADER = "x-cad-app"
-_APP_TOKEN_ARGUMENT = "app"
-_APP_TOKEN_SCHEMA = {"type": "string", "description": "The view's capability, from its launch's metadata."}
-_DOCUMENT_META = "dev.texttocad/document"
-_SERVER_META = "dev.texttocad/server"
-_AGENT_TOOLS = ("cad_open", "cad_show")
-_PAGE_TOOLS = ("cad_resume", "cad_sync", "cad_http")
-_SURFACES = ("sidebar", "tab", "agent", "file")
-# The app's own code, answered whatever capability the call carries (the local ``_APP_CODE``).
-_APP_CODE = "/app"
+_READ_ONLY = mcp_protocol.READ_ONLY
+_APP_TOKEN_META = mcp_protocol.APP_TOKEN_META
+_APP_TOKEN_HEADER = mcp_protocol.APP_TOKEN_HEADER
+_APP_TOKEN_ARGUMENT = mcp_protocol.APP_TOKEN_ARGUMENT
+_DOCUMENT_META = mcp_protocol.DOCUMENT_META
+_SERVER_META = mcp_protocol.SERVER_META
+_AGENT_TOOLS = mcp_protocol.AGENT_TOOLS
+_SURFACES = mcp_protocol.SURFACES
+_APP_CODE = mcp_protocol.APP_CODE
 _JSON = "application/json; charset=utf-8"
 _NO_CACHE = (("cache-control", "no-store"),)
 # The scope each of the server's own tools needs (the CAD tools': ``Tools.scope``).
@@ -139,22 +129,7 @@ SCOPE = {"cad_open": "cad:read", "cad_show": "cad:read", "cad_sync": "cad:read",
          "cad_list": "cad:read", "cad_push": "cad:build", "cad_clone": "cad:build", "cad_delete": "cad:build"}
 
 
-def _object(properties: dict[str, Any] | None = None, required: list[str] | None = None) -> dict[str, Any]:
-    schema: dict[str, Any] = {"type": "object", "properties": properties or {}, "additionalProperties": False}
-    if required:
-        schema["required"] = required
-    return schema
-
-
-_WATCH = _object({"documents": {"type": "array", "items": {"type": "string"}},
-                  "places": {"type": "array", "items": {"type": "string"}},
-                  "exports": {"type": "array", "items": {"type": "string"}}})
-
-
-class RpcError(Exception):
-    def __init__(self, code: int, message: str, data: Any = None) -> None:
-        super().__init__(message)
-        self.code, self.data = code, data
+_object = mcp_protocol.schema
 
 
 class ToolFailed(Exception):
@@ -174,13 +149,7 @@ class Insufficient(Exception):
         self.scope = scope
 
 
-def _text(text: str, structured: dict[str, Any] | None = None, *, error: bool = False) -> dict[str, Any]:
-    result: dict[str, Any] = {"content": [{"type": "text", "text": text}]}
-    if structured is not None:
-        result["structuredContent"] = structured
-    if error:
-        result["isError"] = True
-    return result
+_text = mcp_protocol.text
 
 
 def _data(structured: dict[str, Any]) -> dict[str, Any]:
@@ -202,11 +171,7 @@ def _carried(payload: Any) -> int:
     return len(json.dumps(json.dumps(payload, ensure_ascii=False, separators=(",", ":"))).encode("utf-8"))
 
 
-def _rpc_error(ident: Any, code: int, message: str, data: Any = None) -> dict[str, Any]:
-    error: dict[str, Any] = {"code": code, "message": message}
-    if data is not None:
-        error["data"] = data
-    return {"jsonrpc": "2.0", "id": ident, "error": error}
+_rpc_error = mcp_protocol.error
 
 
 def _kind(name: str) -> str | None:
@@ -282,27 +247,16 @@ class McpServer:
 
     def _message(self, message: Any, asker: Asker, request: Any) -> dict[str, Any] | None:
         """One JSON-RPC message's answer; None for a notification or a response, which are answered nothing."""
-        if not isinstance(message, dict) or message.get("jsonrpc") != "2.0":
-            return _rpc_error(None, _INVALID_REQUEST, "A message is one JSON-RPC 2.0 object.")
-        method = message.get("method")
-        if not isinstance(method, str) or "id" not in message:
-            return None
-        ident = message["id"]
-        if not isinstance(ident, (str, int)) or isinstance(ident, bool):
-            return _rpc_error(None, _INVALID_REQUEST, "A request's id is a string or a number.")
-        params = message.get("params") if message.get("params") is not None else {}
-        if not isinstance(params, dict):
-            return _rpc_error(ident, _INVALID_PARAMS, "params is an object.")
-        try:
-            result = self._dispatch(method, params, asker, request)
-        except RpcError as error:
-            return _rpc_error(ident, error.code, str(error), error.data)
-        except Insufficient:
-            raise
-        except Exception as error:  # noqa: BLE001 -- a mistake of ours: logged whole, said by its kind alone
-            traceback.print_exc(file=sys.stderr)
-            return _rpc_error(ident, _INTERNAL, f"The MCP server failed to answer ({type(error).__name__}).")
-        answer = {"jsonrpc": "2.0", "id": ident, "result": result}
+        def failed(method: str, error: BaseException) -> str:  # a mistake of ours: logged whole, said by its kind
+            traceback.print_exception(error, file=sys.stderr)
+            return f"The MCP server failed to answer ({type(error).__name__})."
+
+        answer = mcp_protocol.answer(
+            message, lambda method, params, _context: self._dispatch(method, params, asker, request),
+            failed=failed, passing=(Insufficient,))
+        if answer is None or "result" not in answer:
+            return answer
+        ident, method = answer["id"], message["method"]
         if _carried(answer) > ANSWER_BYTES:
             said = f"The answer is past the {ANSWER_BYTES:,} bytes one answer of this server carries."
             if method == "tools/call":
@@ -321,50 +275,29 @@ class McpServer:
             return {"tools": self.tools()}
         if method == "tools/call":
             return self._call(params, asker, request)
-        if method == "resources/list":
-            return {"resources": [{"uri": self.page.uri, "name": "CAD", "title": TITLE, "mimeType": MIME,
-                                   "_meta": RESOURCE_META}]}
-        if method == "resources/templates/list":
-            return {"resourceTemplates": []}
-        if method == "resources/read":
-            uri = params.get("uri")
-            if not self.page.owns(uri):
-                raise RpcError(_RESOURCE_NOT_FOUND, f"no resource {uri}")
-            return {"contents": [{"uri": uri, "mimeType": MIME, "text": self.page.html(), "_meta": RESOURCE_META}]}
+        found = mcp_protocol.resources(method, params, self.page)
+        if found is not None:
+            return found
         if self.work is not None and method in ("tasks/get", "tasks/result", "tasks/cancel"):
             return self._task(method, params, asker)
         raise RpcError(_METHOD_NOT_FOUND, f"{method} is not supported")
 
     def _initialize(self, params: dict[str, Any]) -> dict[str, Any]:
-        requested = params.get("protocolVersion")
-        capabilities: dict[str, Any] = {"tools": {"listChanged": False}, "resources": {"listChanged": False}}
-        if self.work is not None:
-            capabilities["tasks"] = {"cancel": {}, "requests": {"tools": {"call": {}}}}
-        return {
-            "protocolVersion": requested if requested in PROTOCOL_VERSIONS else PROTOCOL_VERSIONS[0],
-            "capabilities": capabilities,
-            "serverInfo": {"name": NAME, "title": TITLE, "version": self.app.facts.release, "icons": [ICON]},
-            "instructions": INSTRUCTIONS + (WORK if self.work is not None else ""),
-        }
+        tasks = {"tasks": {"cancel": {}, "requests": {"tools": {"call": {}}}}} if self.work is not None else None
+        return mcp_protocol.initialized(params.get("protocolVersion"), version=self.app.facts.release,
+                                        instructions=INSTRUCTIONS + (WORK if self.work is not None else ""),
+                                        capabilities=tasks)
 
     # --- the catalogue -------------------------------------------------------------------------------------------
 
     def tools(self) -> list[dict[str, Any]]:
         uri = self.page.uri
-        agent_open = {"ui": {"resourceUri": uri}, "openai/iconStyle": "monochrome",
-                      "openai/ui": {"preferredModelDisplayMode": "fullscreen"}}
         listed = [
-            {"name": "cad_open", "title": TITLE, "icons": [ICON], "annotations": _READ_ONLY, "_meta": agent_open,
-             "description": (f"Open a NEW CAD viewer tab beside the chat showing a document of your account or a "
-                             f"share ({FORMATS}). Every call opens another tab, so call it only when cad_show reports "
-                             "that no viewer is open, and never again after a change: open viewers refresh by "
-                             "themselves."),
-             "inputSchema": _object({"source": _SOURCE}, ["source"])},
-            {"name": "cad_show", "title": "Show in CAD", "icons": [ICON], "annotations": _READ_ONLY,
-             "description": ("Show a model in the CAD viewer already open in this thread, switching it if another "
-                             "model is showing. Never opens a tab. Reports whether a viewer took it; if none is open, "
-                             "call cad_open."),
-             "inputSchema": _object({"source": _SOURCE, "view": _VIEW}, ["source"])},
+            *mcp_protocol.agent_tools(uri, source=_SOURCE, opens=(
+                f"Open a NEW CAD viewer tab beside the chat showing a document of your account or a "
+                f"share ({FORMATS}). Every call opens another tab, so call it only when cad_show reports "
+                "that no viewer is open, and never again after a change: open viewers refresh by "
+                "themselves.")),
             *(self.work.listed() if self.work is not None else ()),
             {"name": "cad_list", "title": "cad list", "annotations": {**_READ_ONLY, "idempotentHint": True},
              "description": ("List what the home shows of your account, a place at a time: recents (its documents, "
@@ -409,9 +342,15 @@ class McpServer:
                              "openWorldHint": False},
              "description": ("Delete a document of your account, by its path there or its link: every version of "
                              "it, its name and its link, which stops working for anyone it was shared with. It "
-                             "cannot be undone. Answers what it deleted (its row as the home listed it)."),
-             "inputSchema": _object({"source": {"type": "string", "description": (
-                 "The document: its path in your account (parts/bracket.xbf) or its link (https://cad.fun/p/<id>).")}},
+                             "cannot be undone, so, as `cad delete` asks first, without yes it changes nothing and "
+                             "is refused (confirmation_required), naming the document: ask the person, naming it, "
+                             "and pass yes true only once they have agreed. Answers what it deleted (its row as "
+                             "the home listed it)."),
+             "inputSchema": _object({
+                 "source": {"type": "string", "description": (
+                     "The document: its path in your account (parts/bracket.xbf) or its link (https://cad.fun/p/<id>).")},
+                 "yes": {"type": "boolean", "description": "The person's yes to deleting it: true only once they "
+                                                           "have agreed, the document named to them."}},
                  ["source"]),
              "outputSchema": {"type": "object"}},
             *self._page_tools(),
@@ -420,29 +359,7 @@ class McpServer:
 
     @staticmethod
     def _page_tools() -> list[dict[str, Any]]:
-        def app(name: str, title: str, description: str, schema: dict[str, Any],
-                annotations: dict[str, Any] = _READ_ONLY) -> dict[str, Any]:
-            return {"name": name, "title": title, "description": description, "inputSchema": schema,
-                    "annotations": annotations, "_meta": {"ui": {"visibility": ["app"]}}}
-
-        return [
-            app("cad_resume", "CAD resume", "This view's launch, issued again: what it was opened to show, for a "
-                "view drawn again from a result its chat kept.",
-                _object({"page": {"type": "string", "enum": ["home", "viewer"]}, "model": {"type": ["string", "null"]},
-                         "surface": {"type": "string"}}, ["page"])),
-            app("cad_sync", "CAD sync", "This view's one call every few seconds: what it shows and watches, and what "
-                "is waiting for it and what changed since its cursor.",
-                _object({"view": {"type": "string"}, "surface": {"type": "string"},
-                         "model": {"type": ["string", "null"]}, "focused": {"type": "boolean"},
-                         "seen": {"type": "boolean"}, "watch": _WATCH, "cursor": {"type": "string"},
-                         _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA}, ["view", "surface", _APP_TOKEN_ARGUMENT])),
-            app("cad_http", "CAD HTTP request", "This view's request of one of the CAD service's routes; the reply is "
-                "its HTTP status, headers and base64 body.",
-                _object({"method": {"type": "string"}, "url": {"type": "string"},
-                         "headers": {"type": "object", "additionalProperties": {"type": "string"}},
-                         "body": {"type": "string", "description": "Base64-encoded request body."}}, ["method", "url"]),
-                {"readOnlyHint": False, "destructiveHint": False, "idempotentHint": False, "openWorldHint": True}),
-        ]
+        return mcp_protocol.page_tools(every="every few seconds", routes="the CAD service's routes")
 
     # --- calls ---------------------------------------------------------------------------------------------------
 
@@ -479,18 +396,12 @@ class McpServer:
     def _arguments(self, name: str, arguments: dict[str, Any]) -> None:
         """An agent tool's arguments against its schema: one it does not take refused in words (the local
         ``_arguments``)."""
-        schema = next(tool["inputSchema"] for tool in self.tools() if tool["name"] == name)
-        unknown = sorted(key for key in arguments if key not in schema["properties"])
-        if not unknown:
-            return
-        required = schema.get("required", [])
-        missing = [key for key in required if key not in arguments]
-        optional = [key for key in schema["properties"] if key not in required]
-        takes = (f"{name} takes {' and '.join(required) or 'nothing'}"
-                 + (f", optionally {' and '.join(optional)}" if optional else "")
-                 + "; source is a document's path in your account or a link.")
-        said = ([f"missing {', '.join(missing)}"] if missing else []) + [f"unknown {', '.join(unknown)}"]
-        raise ToolFailed(f"{name}: {'; '.join(said)}. {takes}", "no_path" if "source" in missing else "bad_request")
+        takes = next(tool["inputSchema"] for tool in self.tools() if tool["name"] == name)
+        refused = mcp_protocol.unknown_arguments(name, arguments, takes, "a document's path in your account or a link")
+        if refused is not None and refused[1]:
+            raise ToolFailed(refused[0], "no_path")
+        if refused is not None:
+            raise ToolFailed(refused[0], "bad_request")
 
     # --- what a source names -------------------------------------------------------------------------------------
 
@@ -732,6 +643,15 @@ class McpServer:
         except Failed as failure:
             raise ToolFailed(str(failure), failure.reason, command=True) from None
         listed = row(record, self._origin)
+        if arguments.get("yes") is not True:
+            # As the command asks first (``cad._cli.consent``): nothing without the person's yes, and what would go.
+            shared = ", shared: its link stops working for everyone it was shared with" if listed.get("shared") else ""
+            return _answered({
+                "ok": False, "reason": "confirmation_required", "userActionRequired": True,
+                "error": (f"deleting {listed['location'] or listed['name']} ({listed['path']}{shared}) from your "
+                          "account, which cannot be undone, needs the person's yes: nothing was changed. Ask them, "
+                          "naming the document, and "
+                          "call cad_delete again with yes true once they agree")}) | {"isError": True}
         try:
             self.store.delete(asker.account, record["id"])
         except LookupError:

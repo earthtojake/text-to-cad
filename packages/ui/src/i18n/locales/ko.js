@@ -193,10 +193,6 @@ export default {
   "hosted.home.unshareTitle": "{name} 공유를 중지할까요?",
   "hosted.home.unshareBody": "링크를 가진 모든 사람에게 링크가 즉시 작동하지 않게 됩니다. 다시 공유하면 새 링크가 만들어집니다.",
   "hosted.home.unshareAction": "공유 중지",
-  "hosted.home.delete": "삭제…",
-  "hosted.home.deleteTitle": "{name}을(를) 삭제할까요?",
-  "hosted.home.deleteBody": "모든 리비전과 공유가 즉시 삭제됩니다. 되돌릴 수 없습니다.",
-  "hosted.home.deleteAction": "삭제",
   "hosted.home.takenDown": "게시 중단됨",
   "hosted.home.whyTakenDown": "게시 중단 사유…",
   "hosted.home.takenDownTitle": "{name} 게시가 중단되었습니다",
@@ -370,6 +366,15 @@ export default {
 
 
   "home.projectRemoved": "{name}을(를) 제거했습니다. 디스크의 내용은 바뀌지 않았습니다.",
+  "home.delete": "삭제…",
+  "home.deleteTitle": "{name}을(를) 삭제할까요?",
+  "home.deleteFileBody": "이 컴퓨터의 디스크에서 파일을 제거합니다. 휴지통으로 이동되지 않으며 되돌릴 수 없습니다.",
+  "home.deleteModelBody": "이 컴퓨터의 디스크에서 모델 파일을 제거합니다. 휴지통으로 이동되지 않습니다. 모델을 만든 스크립트는 그대로 남으며, 다시 실행하면 모델이 다시 만들어집니다.",
+  "home.deleteDocumentBody": "모든 리비전과 공유가 즉시 삭제됩니다. 되돌릴 수 없습니다.",
+  "home.deleteAction": "삭제",
+  "home.deleted": "{name}을(를) 삭제했습니다.",
+  "home.deleteNotListed": "{name}은(는) 홈에 표시된 파일이 아니어서 삭제되지 않았습니다. 파일이 있는 위치에서 삭제하세요.",
+  "home.deleteUndeletable": "{name}을(를) 삭제할 수 없습니다. 파일을 사용 중인 프로그램을 닫거나 해당 폴더를 변경할 권한이 있는지 확인하세요.",
 
 
   "home.projectMade": "{name}이(가) 이제 프로젝트입니다. 폴더에는 아무것도 쓰지 않았습니다.",

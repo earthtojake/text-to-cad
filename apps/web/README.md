@@ -72,8 +72,8 @@ and assets, so the app does not scan another package's source.
 - **Loud failure**: a missing entry, an unresolvable ref, or a file the engine
   cannot read surfaces as an alert — never a silently wrong scene.
 - **The viewer is read-only**: it never changes a design. It writes no
-  document's content and no file of one (an export downloads a new file, and
-  nothing in the viewer deletes a file). Changing a design belongs to the agent and the code; every viewer tool
+  document's content and no file of one (an export downloads a new file). The
+  one thing it takes away is a document a person deletes from the home, asked first. Changing a design belongs to the agent and the code; every viewer tool
   (Select, Measure, Draw, Quick Edit, the filters and displays) exists to
   show the person the design and to give the agent feedback.
 
@@ -177,23 +177,26 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 A hosted service (`apps/hosted`, [hosted.md](../../docs/design/hosted.md)) serves this same page at its `/home`
 and a document's `/p/<id>` (with `<base href="/">`, as the engine gives a document's page), and answers it on the same
 wire: `/api/server`, the home, the documents, the settings, the event socket at `/api/events`. What it is, the page
-reads from `/api/server` as it reads an engine's ([wire-format.md](../../docs/design/wire-format.md)): no chooser, no
-file manager, no link, no usage counted, no projects (`projects`: the home is Recents and Starred), no Open in
-(`openIn`), no update (`update` null); and `account`, its documents a signed-in account's. There (`main.tsx`,
-`App.tsx`, `src/host/account.js`, `src/host/useAccount.tsx`):
+reads from `/api/server`'s `features` as it reads an engine's ([wire-format.md](../../docs/design/wire-format.md)),
+and each is a member of the page's `Workspace` that is null: no `computer` (no chooser, no file manager, no link),
+no `usage` counted, no `projects` (the home is Recents and Starred), no `openIn`, no `update`; and `account`, its
+documents a signed-in account's, whose addresses the service says. Nothing in the page asks which service it is on:
+what differs is a member that is null. There (`main.tsx`, `App.tsx`, `src/host/account.js`,
+`src/host/useAccount.tsx`, over the workspace's `account`):
 
-- The home is the account's, at `/home` (`createAddressHistory`'s `home`): the service's `/` is its own front page.
+- The home is the account's, at its `home` (`/home`; `createAddressHistory`'s `home`): the service's `/` is its own front page.
 - A read of the home or of a document the service answers 401 sends the browser to sign in, and back to where it was
   (`signinOnRefusal`): the answer decides, not the page. The service itself sends a browser signed in to no one from
   `/home` to sign in, and answers `/p/<id>` of a document it may not see with one "nothing is here" page.
-- The navbar has the account just before the Settings cog (`GET /v1/account`): its page, `/account`, and Sign out (`POST
-  /signout`, then the sign-in page). The navbar's logo and the tab's icon are the project's, as on a computer's page.
+- The navbar has the account just before the Settings cog (`account.who()`: `GET /v1/account`): its page (`manage`),
+  and Sign out (`account.signOut()`: `POST /signout`, then the sign-in page). The navbar's logo and the tab's icon are the project's, as on a computer's page.
 - A row of the home that says it is an account's (it carries `shared`) has its own items: Share and copy link (the copy
-  begun in the press, filled in with the link the share answers), Copy share link, Stop sharing and Delete, each
-  change asked first where it is past undoing (`POST /api/documents/<id>/share`, `DELETE /api/documents/<id>`, each
-  with `x-cad-viewer`, from this origin, with the session's cookie). What they change comes back on the event socket,
-  as every change does. With nothing in it, the home is the guide to connecting an agent (`/site/connect.json`, the
-  static site's: `AccountWelcome`).
+  begun in the press, filled in with the link the share answers), Copy share link and Stop sharing, each change asked
+  first where it is past undoing (`account.share`: `POST /api/documents/<id>/share`, with `x-cad-viewer`, from this
+  origin, with the session's cookie). Delete is the home's own item on every service (`DELETE /api/documents/<id>`):
+  here its dialog says every revision and the share go. What they change comes back on the event socket, as every
+  change does. With nothing in it, the home is the guide to connecting an agent (`account.guide()`: the static
+  site's `/site/connect.json`; `AccountWelcome`).
 - A prompt names the document by its page's link (the host's `promptSubject`), which an agent signed in to the service
   reads; on a computer it names the file.
 - The socket refused (the handshake admits the account alone) is a visitor's of a shared document: the page closes it
@@ -444,11 +447,11 @@ Nothing is written, and no image is rendered.
 
 The bare URL is the home: the projects and the library every CAD view shares (`@cad/ui/library`),
 and nothing else, one place at a time ([the home](../../packages/ui/docs/viewer-ux.md#the-home)). The navbar holds,
-at its right, the search and, where the server's computer has a chooser (`capabilities.pick` in its description), **Import**: File…, which opens
+at its right, the search and, where the server's computer has a chooser (`features.computer.pick` in its description), **Import**: File…, which opens
 the desktop's own chooser (`POST /api/local/pick`, `cad._viewer.picker`) and shows the file picked, and
 Folder…, which opens it for a folder and opens that folder as a project (`POST /api/projects`), whose page is
 shown with a line saying what came of it ("heart-tag is now a project. Nothing was written to the folder.", or that
-the folder is inside a project already, which is the one opened). Where one chooser takes either (`capabilities.pickAny`: a Mac's
+the folder is inside a project already, which is the one opened). Where one chooser takes either (`features.computer.pickAny`: a Mac's
 open panel, as VS Code's "Open…" is there), Import is one button opening it (`{any: true}`): a file chosen is shown,
 a folder opened as a project, as File… and Folder… do.
 
@@ -495,8 +498,8 @@ over rows the control + 16 tall (44px), each a document's small picture and name
 those two ages with no verb; a folder's row has its glyph, "Folder" and a dash for each time, and any value not known is a dash. Every file is a card (or a tile)
 and a row of its own, a model's `.xbf` among them. The star and the ⋯ appear on hover (at a card's picture's corner,
 at a tile's or a row's end); a starred one keeps its star, filled. The ⋯ menu holds Open, Open in new tab, Open in (the apps the server lists
-for its files), Copy path, Copy link and Reveal, then Star or Unstar (`POST /api/home`'s `star` and `unstar`);
-nothing on the home deletes or forgets a file. From a file, the navbar's C logo leads back to it: a link to `/` (Recents), so a
+for its files), Copy path, Copy link and Reveal, then Star or Unstar (`POST /api/home`'s `star` and `unstar`), and
+last Delete…, which asks first by the file's real path (`DELETE /api/documents/<id>`); nothing on the home forgets a file and leaves it. From a file, the navbar's C logo leads back to it: a link to `/` (Recents), so a
 plain click goes home in this tab and ⌘ or Ctrl and a click opens the home in a new one. The home has the same
 navbar and the same C logo (one 16px mark on every page), which there goes to Recents; Donate, Discord and Settings
 are at the navbar's right end, on the home and over a file.
@@ -586,7 +589,7 @@ The view's `FileSource` is `CadViewer`'s own (`createCadFileSource` over the CAD
 app's view uses): a document's ONE read, with no writes or native filesystem mutations, and no folder read. Native
 path copying and file reveal are the host's file actions (the shared shell's `createCadFileActions`), which the
 navbar's ⋯ shows. Path copying uses the clipboard port. Reveal is the workspace's guarded `POST /api/local/reveal`
-with the file's absolute path, where the engine has a file manager to open (`capabilities.reveal`); the backend opens
+with the file's absolute path, where the engine has a file manager to open (the workspace's `computer.reveal`); the backend opens
 the native file manager without a shell. The menu uses the engine's platform (`GET /api/server`) to label Finder,
 Explorer, or the Linux file manager. Path copies form the first menu section. Reference copying belongs to the
 renderer's selection action, rather than the file menu.

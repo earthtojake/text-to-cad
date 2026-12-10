@@ -12,7 +12,7 @@ afterEach(() => { cleanup(); document.documentElement.classList.remove('dark'); 
 
 const settle = () => new Promise(resolve => setTimeout(resolve, 0));
 const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'darwin',
-  capabilities: { pick: true, pickAny: false, reveal: true, link: false, activity: true, account: false, projects: true, openIn: true } };
+  features: { computer: { pick: true, pickAny: false, reveal: true, link: false }, openIn: {}, projects: {}, update: {}, usage: {} } };
 
 /** The engine: its settings as it keeps them (`kept`), each request noted, a read held back while `hold` is set. */
 function engine() {
@@ -174,7 +174,8 @@ it('a host with no description of the engine has it read once, and its file menu
   const engineReads = engine();
   const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port() });
   const { result } = shellOver(workspace, { described: false });
-  expect(Object.keys(result.current.host.fileActions.perform ?? {})).toEqual(['copy-path']);
+  // Until the service says what it is, it is no computer of the asker's: nothing of a file on a disk is offered.
+  expect(Object.keys(result.current.host.fileActions.perform ?? {})).toEqual([]);
   await act(settle);
   expect(engineReads.asked.filter(([, path]) => path === '/api/server')).toHaveLength(1);
   expect([result.current.host.fileActions.platform, Object.keys(result.current.host.fileActions.perform ?? {}).sort()]).toEqual(['darwin', ['copy-path', 'reveal']]);

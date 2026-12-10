@@ -47,12 +47,14 @@ Where the viewer carried them, `cad status` says what it did in one line while i
 - **A run starts no viewer and prints no page link**: it builds, writes each model's `.xbf` and prints its path.
   `cad viewer FILE` starts the viewer where none runs and opens that model's page. A model's
   handle has no page either: its `url` is `None`.
-- **`cad delete` deletes nothing.** 0.11's `cad delete <id>` deleted cad's own copy of a document. cad has no copy
-  of a document now, so there is none to delete: to be rid of a document, delete its file. `cad delete PATH` forgets
-  what this computer keeps of a file -- its place in Recents and Starred, and what the cache kept of it -- or of a
-  project, by its folder, and leaves every file as it is. It takes a path, never an id, and asks nothing: `--dry-run`
-  is gone with what it guarded, and `--yes` with a path is refused. (`cad delete LINK` is new and another thing: it
-  deletes a document of the signed-in account's on `cad.fun`, by its link, asked first; `--yes` is its.)
+- **`cad delete` deletes your file.** 0.11's `cad delete <id>` deleted cad's own copy of a document. cad has no copy
+  of a document now: a document is its file, so `cad delete PATH` deletes that file from the disk -- the one file,
+  where it really is, not moved to the trash; a model's `.xbf` alone, its script stays -- with what this computer
+  keeps of it (its place in Recents and Starred, what the cache kept of it), and only a file the home lists. It
+  says exactly which file goes and asks first; where nobody can be asked it does nothing without `--yes`. A
+  project's folder is never deleted: `cad delete` of it un-lists the project and changes nothing in it. It takes a
+  path, never an id, and `--dry-run` is gone. (`cad delete LINK` is new and another thing: it deletes a document
+  of the signed-in account's on `cad.fun`, by its link, asked first the same way.)
 - **A run takes a model from its `.xbf` whenever the file holds the model's key**, whoever wrote
   the file last. 0.11 built again when the file was not the one the server had written.
 - **A script moved to another folder is a new document**, its `.xbf` there, with that file's page. Moved
@@ -177,7 +179,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
-| `cad delete <id> [--yes] [--dry-run]`: cad's own copy of a document deleted, asked first | `cad delete PATH`: what this computer keeps of the file (or of the project whose folder it is) forgotten, no file touched and nothing asked. An id is no path, and is refused as a path this computer keeps nothing of; `--dry-run` is an unrecognized argument, and `--yes` with a path is refused in one line (it is `cad delete LINK`'s, which deletes an account's document on `cad.fun`) |
+| `cad delete <id> [--yes] [--dry-run]`: cad's own copy of a document deleted, asked first | `cad delete PATH [--yes]`: the file the home lists deleted from the disk, asked first by its real path, with what this computer keeps of it; a project's own folder un-listed and nothing in it changed. An id is no path, and is refused as a path the home lists nothing of; `--dry-run` is an unrecognized argument (`cad delete LINK` deletes an account's document on `cad.fun`, asked first the same way) |
 | none: the home's lists were the page's alone | `cad list [recents\|starred\|projects\|FOLDER] [-q WORDS] [--json]`: what the viewer's home lists, read with no viewer running; `--remote`: the signed-in account's documents on `cad.fun` |
 | none: every build and every read ran on this computer | `cad build --remote FILE.py[::MODEL] [--name NAME] [--out NAME]`: one script built on `cad.fun`, its document (named as the script or as `::MODEL`, or `--out`'s) committed to the signed-in account and its link printed; and `cad inspect\|snapshot\|export\|dfm LINK ...`: the command run on `cad.fun` for the document the link names, its answer and its files here. Ctrl-C cancels either there |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step`: a bare id is refused as any word that is no file is |
@@ -354,7 +356,7 @@ It never signs in. `cad_view` and `cad_screenshot` are gone.
 | No tool ran CAD work anywhere but on this computer | `cad_inspect`, `cad_snapshot`, `cad_export` and `cad_dfm` given a document's link as `source` run on `cad.fun`, as their commands do; `dst` stays a path of this computer's |
 | No manufacturing check | `cad_dfm {"source"}` with `cad dfm`'s options (`process`, `material`, `strict` and each process's) |
 | No tool listed what the home shows | `cad_list {"place"?, "search"?, "remote"?}`, which is `cad list`: Recents, Starred, the projects or a project's folder, as the home reads it; with `remote`, the signed-in account's documents |
-| No tool forgot a file | `cad_delete {"source"}`, which is `cad delete`: what this computer keeps of the file or the project forgotten; it deletes no file. Given a document's link and `yes`, it deletes that document of the account's instead, so its annotations say the most it does (`destructiveHint` true) |
+| No tool deleted a file | `cad_delete {"source", "yes"}`, which is `cad delete`: the file the home lists removed from the disk, with what this computer keeps of it, or a project un-listed. Without `yes` true it changes nothing and is refused (`confirmation_required`), naming the path that would go, so the agent asks the person first. Given a document's link, it deletes that document of the account's instead, asked the same way; its annotations say the most it does (`destructiveHint` true) |
 | No tool reached an account | `cad_push {"source", "name"?, "share"?, "no_source"?, "yes"?}` and `cad_clone {"link", "dst"}`, which are `cad push` and `cad clone`: a file uploaded to the signed-in account, and a document's files written into a new folder |
 | `cad_view`: the models open in the thread's CAD views, what the person had selected and the camera | What the person means comes with their message: the references they copy from the view or send with Quick Edit, each read with `cad_inspect` or `cad inspect FILE '<ref>'` |
 | `cad_screenshot`: a PNG of what a CAD view showed | `cad_snapshot` or `cad snapshot FILE OUT.png`, of a model (its `.xbf`) or any CAD file, and `cad snapshot --job '<packet>'`, each view of a Quick Edit's snapshot packet with what the person drew on it |
@@ -505,7 +507,7 @@ release and reloads into its page. A program that read the viewer service's rout
 
 | 0.11 | 0.12 |
 | --- | --- |
-| `GET /api/v1/server` | `GET /api/server`: `instance`, `identityToken`, `release`, `update` (0.11's `cadUpdate`), `notices` (0.11's `cadNotices`), `platform` and `capabilities` (`pick`, `pickAny`, `reveal`, `link`, `activity`). No `app`, `user`, `port`, `pid` or `kinds`: what a document exports is its read's `exports`. The engine's facts are said again on the event socket (`engine`) as they change |
+| `GET /api/v1/server` | `GET /api/server`: `instance`, `identityToken`, `release`, `update` (0.11's `cadUpdate`), `notices` (0.11's `cadNotices`), `platform` and `features` (one key for each feature the service has: `computer` with `pick`, `pickAny`, `reveal` and `link`, `openIn`, `projects`, `previews`, `update`, `usage`). No `app`, `user`, `port`, `pid` or `kinds`: what a document exports is its read's `exports`. The engine's facts are said again on the event socket (`engine`) as they change |
 | `GET /api/v1/documents` (Recents), `GET /api/v1/projects`, `GET /api/v1/projects/<id>?path=&q=` | `GET /api/home?place=recents`, `starred`, `projects`, `project/<id>[/<path>]` (`&q=` a search): one read of a place, its rows, the projects and its `revision`, which the event socket's `home` event says again as it moves. A row is starred (0.11's `pinned`), and a file that is gone is listed `gone` |
 | `PATCH /api/v1/documents` | `POST /api/home` with `{"action", "id"}`: `star`, `unstar` (0.11's `pin`, `unpin`), `opened`, `picture` (0.11's `thumbnail`, with the `version` it was read at) and `count`. `remove` is gone: nothing a page asks forgets a file that is there |
 | `POST /api/v1/documents`, `GET /api/v1/documents?path=`, `GET /api/v1/documents/<id>` | `GET /api/documents?path=<absolute path>`, `GET /api/documents/<id>`: a document's one read for every type -- its files, each with its size and version, its build, a model's parameters with whether a preview may set them, its `exports` and what this computer knows of it -- in place of the envelope. A 404 is `{"error", "hint", "path"?}` |

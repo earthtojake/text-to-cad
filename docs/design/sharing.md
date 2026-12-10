@@ -387,9 +387,9 @@ account's -- none, or another account's shared one, which is its owner's to dele
 this computer's is touched. What this computer kept of a push as that document goes with it: the `remote` record of
 its id is dropped from each entry of the library that holds one (the entry itself stays, with its star), and the
 files are said (`--json`: `forgot`), so a push of such a file then makes a new document, by the file's own name.
-`cad delete PATH` is the other half and never reaches the remote: it forgets this computer's record of the push, the
-document stays, and, since one name is one document, a later push of the file under the same name is that
-document's next version; the line it prints says so, with the `cad delete LINK` that deletes it.
+`cad delete PATH` is the other half and never reaches the remote: it deletes the file of this computer's, asked
+first, and this computer's record of the push with it, and the document stays; what it says before it asks, and
+the line it prints, say so, with the `cad delete LINK` that deletes it.
 
 Nothing in the commands stops sharing a document while keeping it: that is its page's.
 

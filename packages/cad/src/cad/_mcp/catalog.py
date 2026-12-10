@@ -6,8 +6,8 @@ offer them -- ``local``, the ``cad mcp`` an agent app starts (``server.py``), an
 -- so neither describes a tool by hand and neither can drift from the command it runs. Five are local alone
 (``LOCAL_ONLY``): ``cad_build`` builds a script of the computer's in the environment ``cad run`` makes for it there
 (or, with ``remote``, sends its text to be built on the remote),
-``cad_list`` reads what the viewer's home lists of the computer (or, asked, of the account), ``cad_delete`` forgets
-a file or a project of it (or, given a link, deletes the account's document), and ``cad_push`` and ``cad_clone``
+``cad_list`` reads what the viewer's home lists of the computer (or, asked, of the account), ``cad_delete`` deletes
+a file of it from the disk or un-lists a project (or, given a link, deletes the account's document), and ``cad_push`` and ``cad_clone``
 move a document between the computer and the account, one way each, which only the computer's side can do. The
 hosted service has tools of its own by some of those names, an account's, which are no command's, so the catalogue
 it takes holds the tools it offers alone (``as_json``).
@@ -61,7 +61,7 @@ SERVERS = ("local", "hosted")
 #: of results on the computer that runs it.
 VERBS = ("build", "inspect", "snapshot", "export", "dfm", "list", "delete", "push", "clone")
 #: The tools only the local server offers, with every argument: ``cad build`` builds a script of the computer's, ``cad
-#: list`` reads the home of the computer's viewer and ``cad delete`` forgets a file or a project of it, and ``cad
+#: list`` reads the home of the computer's viewer and ``cad delete`` deletes a file of it or un-lists a project, and ``cad
 #: push`` and ``cad clone`` move a document between the computer and the account.
 LOCAL_ONLY = frozenset({"build", "list", "delete", "push", "clone"})
 #: The kinds a hosted export writes: the document kinds an account keeps (``cad.registry.KEPT``), of ``--as``'s.
@@ -275,21 +275,23 @@ def _description(verb: str) -> str:
                 "with its name in the account (location) and whether anyone with the link reads it (shared). Its "
                 "form: cad list [--remote] [PLACE] [-q WORDS]; --search is search.")
     if verb == "delete":
-        return ("Forget what this computer keeps of a file or of a project, and delete nothing: the file, and every "
-                "file in a project's folder, stays exactly as it is. Of a file the home lists (cad_list), there or "
-                "gone, it forgets its entry of the library -- so the file leaves Recents and Starred, with its star, "
-                "when it was opened, and this computer's record of where it was pushed or cloned from (the remote "
-                "keeps its own) -- and what the cache kept of it: its picture and count of parts, its kept checks, a "
-                "board's kept exports, the downloads a page asked of it. A file in a project's folder is listed there "
-                "still, and opening, starring or building it makes it known again. Of a project's own folder it "
-                "forgets the project: nothing in the folder changes, and its files stay in Recents. Runs `cad delete` with --json and answers its JSON: "
-                "what it forgot, a file (its row as the home listed it) or a project. A path this computer keeps "
-                "nothing of is refused (not_found). Given a document's link (https://cad.fun/p/<id>, as cad_push and "
-                "cad_list with remote answer it) in place of a path, it deletes that document of the signed-in "
-                "account's on cad.fun instead, with its link, for anyone it was shared with too. That cannot be "
-                "undone: without yes it changes nothing and is refused (confirmation_required), so ask the person "
-                "first, naming the document, and pass yes true only once they have agreed. No file of this "
-                "computer's is touched. Its forms: cad delete PATH; cad delete LINK [--yes].")
+        return ("Delete a file from this computer's disk: the file the home lists (cad_list) that source names is "
+                "removed where it really is, not moved to the trash, and it cannot be undone. Only that one file: a "
+                "model built from code is its .xbf alone, its script stays, and running the script writes the model "
+                "again. What cad keeps of the file goes with it: its place in Recents and Starred, its star, this "
+                "computer's record of where it was pushed or cloned from (the remote keeps its own document), and "
+                "what the cache kept of it (its picture and count of parts, its kept checks, a board's kept exports). "
+                "Without yes it changes nothing and is refused (confirmation_required), and the refusal names the "
+                "exact path that would be removed: ask the person first, naming that path, and pass yes true only "
+                "once they have agreed. A file that is gone already is only forgotten, and a project's own folder is "
+                "never deleted: the project is un-listed, nothing in the folder changes, and its files stay in "
+                "Recents (neither needs yes). A file the home lists nowhere, and a folder that is no project's own, "
+                "are refused (not_found) and nothing is deleted. Runs `cad delete` with --json and answers its JSON: "
+                "what it deleted (the path removed, and the file's row as the home listed it) or un-listed. Given a "
+                "document's link (https://cad.fun/p/<id>, as cad_push and cad_list with remote answer it) in place "
+                "of a path, it deletes that document of the signed-in account's on cad.fun instead, with its link, "
+                "for anyone it was shared with too, asked first the same way, and no file of this computer's is "
+                "touched. Its forms: cad delete PATH [--yes]; cad delete LINK [--yes].")
     if verb == "push":
         return ("Upload a file of this computer's to the signed-in cad.fun account: a model's .xbf, a STEP, an STL, "
                 "a 3MF, a GLB or a DXF (build a model's script first, cad_build, and push the .xbf it writes). It "

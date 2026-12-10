@@ -117,22 +117,18 @@ def write(failure: Failure, *, prog: str, as_json: bool) -> int:
 
 def names(text: object) -> bool:
     """Whether ``text`` is a document's link, with or without a ``#<selector>`` after it: what runs on the
-    remote."""
-    from cad._share import sharing
+    remote (``cad._cli.locate.there``)."""
+    from cad._cli import locate as where
 
-    return isinstance(text, str) and "://" in text and sharing.document_link(text) is not None
+    return where.there(text) is not None
 
 
 def here(text: str, command: str, takes: str) -> Failure:
     """The refusal of a document's link by a command that works on a file of this computer's (``command``, which
-    ``takes`` what): a link is on the remote, and ``cad clone`` writes its files here."""
-    from cad._account import client
-    from cad._share import sharing
+    ``takes`` what): a link is on the remote, and ``cad clone`` writes its files here (``locate.There.refused``)."""
+    from cad._cli import locate as where
 
-    link = sharing.document_link(text)[0]
-    clone = f"cad clone {link.view}"
-    return Failure(f"{link.view} is a document on {client.host(link.origin)}, not a file of this computer's: "
-                   f"{command} takes {takes}. `{clone}` writes its files here", "wrong_type", next=(clone,))
+    return where.there(text).refused(command, takes)
 
 
 def job_link(job: Any) -> str | None:

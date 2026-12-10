@@ -1,5 +1,5 @@
 {
- "about": "cad_delete runs `cad delete SOURCE --json`: what was forgotten, or its refusal. (What it answers once it forgot is held by the test beside this data: a call that forgets answers another thing the second time.) Given a document's link it deletes the signed-in account's document: here no account is signed in, and what it answers is held where a remote answers it (tests/python/packages/cad/share).",
+ "about": "cad_delete runs `cad delete SOURCE --json`: what was deleted or un-listed, or its refusal; a path the home lists nothing of is refused with yes or without. (What it answers once it deleted, and that it deletes nothing without yes, is held by the test beside this data: a call that deletes answers another thing the second time.) Given a document's link it deletes the signed-in account's document: here no account is signed in, and what it answers is held where a remote answers it (tests/python/packages/cad/share).",
  "files": {
   "notes.txt": "no document\n"
  },
@@ -90,7 +90,7 @@
    "structuredContent": {
     "ok": false,
     "error": "<string>",
-    "reason": "usage"
+    "reason": "not_found"
    }
   }
  ]

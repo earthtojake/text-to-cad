@@ -239,7 +239,7 @@ it syncs. Launch results carry the app capability (the user's, from a file in ca
 structured content or the resource. The page sends it in `x-cad-app`; the session's tool server checks it before dispatch and strips
 it, and refuses a call without it, before any route is answered, but the app's own code (`GET /app`), which carries
 nothing of the person's. This is an MCP host/model boundary, not a sandbox
-against the local authenticated host, which already has the installation's file authority. Page protocol 10 and later (11 now, `cad._mcp.server.PROTOCOL`)
+against the local authenticated host, which already has the installation's file authority. Page protocol 10 and later (11 now, `cad._mcp.protocol.PROTOCOL`)
 require the capability, on `cad_http` and on the page's own `cad_sync`; a page whose capability is refused, or whose
 launch is an earlier protocol's, asks for its launch again (`cad_resume`) and reopens only where none comes. Every view,
 the sidebar's among them, is its session's alone.

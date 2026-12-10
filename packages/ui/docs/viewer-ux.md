@@ -424,13 +424,20 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
     viewed** (when a page last opened the file, the age the card's "Viewed …" says, with no verb) and **Last edited**
     (the file's modified time, the card's "Edited …"), then the star and ⋯. The same four columns in a folder's page,
     a project's top Recent, Recents, Starred and a search. A value that is not known is a dash.
-  - Each has a star and a ⋯ (Open, Open in new tab, Open in ▸, Copy path, Copy link, Reveal, then Star or Unstar),
+  - Each has a star and a ⋯ (Open, Open in new tab, Open in ▸, Copy path, Copy link, Reveal, then Star or Unstar,
+    then, after a rule, Delete…),
     shown on hover or focus and always on touch; a starred document keeps its star, filled in the foreground. The star
     says "Star" or "Unstar" in its hint and its name. Open in is the navbar's: the apps the host lists for the
-    document's files and Default app, looked up as the menu opens, and there only where it lists one. Nothing on the
-    home deletes a file or forgets one: there is no Delete and no Remove from Recents. Why: a document is its file,
-    and removing a file is the person's own act, in their file manager; the list of what was opened needs no pruning
-    by hand, and the item was one more line in every card's menu for a chore nobody asked for. A starred document is not
+    document's files and Default app, looked up as the menu opens, and there only where it lists one. **Delete…**
+    deletes the document, on every service, and asks first in a dialog that names what goes: on a computer the
+    document's file, by the path where it really is (a file reached through a linked folder is removed where it
+    is), removed from the disk and not moved to the trash, and of a model that it is the model's file alone, which
+    a script that built it makes again; on an account, every revision of the document and its share. Cancel and
+    Escape delete nothing. Once deleted its row leaves and the place says so ("bracket.step deleted."); a refusal
+    is said in the place's line (a file the home does not list; a file the computer would not remove). A file that
+    is gone has no Delete: there is nothing of it to remove. Nothing on the home forgets a file and leaves it:
+    there is no Remove from Recents. Why: a document is its file, so deleting the document is deleting the file,
+    said plainly, and the list of what was opened needs no pruning by hand. A starred document is not
     listed first: Starred is its own place, its own read, its placeholders while it is read. A starred file that is not
     there any more stays listed, said unavailable ("File unavailable"), with no picture and no star to press until it
     is back; so is one in Recents. Starred is Figma's, Drive's and Dropbox's word; the place's address keeps the word
@@ -1301,8 +1308,8 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **Pictures drawn out of sight for cards.** The home read and drew files nobody had opened, on a timer. A card shows
   the picture of its file drawn when a page showed it (by the engine, or by the page of a board or a schematic), or its
 format's tile.
-- **Delete on a card, and Remove from Recents.** A viewer that reads files never deletes one, and the list of what was
-  opened needs no pruning by hand: the item was one more line in every card's menu.
+- **Remove from Recents.** The list of what was opened needs no pruning by hand: the item was one more line in every
+  card's menu. (Delete is there: it deletes the document, its file with it, asked first.)
 - **A place of the documents in no project (Standalone).** Drive has no place of files in no folder: such a document is
   in Recents, Starred when starred, and the search.
 - **Counts in the sidebar.** Figma's and Drive's have none: a count is a number nobody acts on.

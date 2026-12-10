@@ -286,7 +286,7 @@ it('draws the view\'s panel toggle in the navbar right after the logo: the same 
 it('draws the home\'s own controls at its navbar\'s right end: the search and Import, and no name of the home\'s after the logo; the layout in a row of the place\'s own', async () => {
   const user = userEvent.setup();
   const models = [homeRow('/work/a.step', { opened: 1, updated: 1 }), homeRow('/work/bracket.xbf', { opened: 1, updated: 1 })];
-  const workspace = fakeWorkspace({ read: async place => homeRead(place, models), capabilities: { pick: true } });
+  const workspace = fakeWorkspace({ read: async place => homeRead(place, models), features: { computer: { pick: true } } });
   // A 1440px row.
   const boxes = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const width = this.hasAttribute('data-viewer-navbar') ? 1440 : this.matches('nav') ? 36 : 0;

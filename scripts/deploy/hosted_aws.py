@@ -38,8 +38,8 @@ sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`
 ``SweepGraceSeconds``: a day unless a trial shortens it, kept as it was where not given). ``--api-concurrency`` is the
 API function's reserved concurrency (the stack's ``ApiConcurrency``: 50 unless given, 0 for none, kept as it was where
 not given), from which the function counts the waits it holds (``cad_fun/limits.py``). ``--account-bytes`` is what
-an account's documents may hold together (the stack's ``AccountBytes``: 5 GiB unless given, kept as it was where not
-given; ``cad_fun/storage.py``). ``--reports-to`` is the
+an account's documents may hold together (the stack's ``AccountBytes``: no ceiling unless one is given, which 0
+says too, kept as it was where not given; ``cad_fun/storage.py``). ``--reports-to`` is the
 address a new report is mailed to (the stack's ``ReportsTo``: SNS asks it once to confirm; kept as it was where not
 given). ``--domain`` puts the stage on its own host (the stack's ``Domain`` and ``CertificateArn``: CloudFront's alias
 and certificate), its origin ``https://<host>`` unless ``--origin`` says another: the host's certificate must be
@@ -1058,7 +1058,8 @@ def main(argv: list[str] | None = None) -> int:
             command.add_argument("--api-concurrency", type=int, metavar="N",
                                  help="the API function's reserved concurrency (50 by default; 0 reserves none)")
             command.add_argument("--account-bytes", type=int, metavar="N",
-                                 help="what an account's documents may hold together, in bytes (5 GiB by default)")
+                                 help="what an account's documents may hold together, in bytes (no ceiling by "
+                                      "default, which 0 says too)")
             command.add_argument("--reports-to", metavar="ADDRESS", help="the address a new report is mailed to")
             placed = command.add_mutually_exclusive_group()
             placed.add_argument("--domain", type=_host, metavar="HOST",

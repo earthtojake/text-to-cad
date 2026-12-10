@@ -359,7 +359,7 @@ test("each step's address and the host's Open in new tab reach the home, the pro
 
 test("a document in no project offers to import its folder as a project, the chooser starting at its folder, and is read again to say its project, which is no new opening", async () => {
   const client = cadClient([documentOf(A, '/models/parts/a.step')]);
-  const workspace = fakeWorkspace({ capabilities: { pick: true }, pick: async () => '/models/parts' });
+  const workspace = fakeWorkspace({ features: { computer: { pick: true } }, pick: async () => '/models/parts' });
   const shown: unknown[] = [];
   render(<CadViewer client={client as never} workspace={workspace} history={createMemoryHistory({ document: A, place: RECENTS })} host={ports()}
     tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} onShown={next => shown.push(next)} />);

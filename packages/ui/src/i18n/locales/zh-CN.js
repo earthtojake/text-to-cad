@@ -194,10 +194,6 @@ export default {
   "hosted.home.unshareTitle": "停止共享 {name}？",
   "hosted.home.unshareBody": "它的链接会立即对所有持有者失效。再次共享会生成新的链接。",
   "hosted.home.unshareAction": "停止共享",
-  "hosted.home.delete": "删除…",
-  "hosted.home.deleteTitle": "删除 {name}？",
-  "hosted.home.deleteBody": "它的所有修订版本及其共享会立即删除。此操作无法撤销。",
-  "hosted.home.deleteAction": "删除",
   "hosted.home.takenDown": "已下架",
   "hosted.home.whyTakenDown": "下架原因…",
   "hosted.home.takenDownTitle": "{name} 已被下架",
@@ -371,6 +367,15 @@ export default {
 
 
   "home.projectRemoved": "已移除 {name}。磁盘上的内容没有改变。",
+  "home.delete": "删除…",
+  "home.deleteTitle": "删除 {name}？",
+  "home.deleteFileBody": "这会从这台电脑的磁盘中移除该文件。文件不会移到废纸篓，此操作无法撤销。",
+  "home.deleteModelBody": "这会从这台电脑的磁盘中移除该模型的文件。文件不会移到废纸篓。生成它的脚本会保留，重新运行即可再次生成模型。",
+  "home.deleteDocumentBody": "它的所有修订版本及其共享会立即删除。此操作无法撤销。",
+  "home.deleteAction": "删除",
+  "home.deleted": "已删除 {name}。",
+  "home.deleteNotListed": "{name} 不是主页列出的文件，因此未被删除。请在文件所在位置删除它。",
+  "home.deleteUndeletable": "无法删除 {name}。请关闭正在使用它的程序，或检查你是否有权更改其所在文件夹。",
 
 
   "home.projectMade": "{name} 现在是一个项目。没有向该文件夹写入任何内容。",

@@ -34,21 +34,11 @@ from cad._viewer.assets import cad_app_code as app_code
 from cad._viewer.assets import cad_app_dir as app_dir
 from cad._viewer.assets import runtime_build_hint
 
-from .host import MIME  # the page's type, which a host that renders MCP Apps lists
+# The page's type, which a host that renders MCP Apps lists, and what the page needs from its sandbox.
+from .protocol import MIME, RESOURCE_META
 
 _PREFIX, _SUFFIX = "ui://cad/", "/app.html"
 __all__ = ["APP", "MIME", "RESOURCE_META", "SHELL", "AppPage", "app_code", "app_dir"]
-
-# What the page needs from its sandbox: blob workers and modules (the bundle
-# inlines its workers) and data URIs (its fonts and images). No network origin.
-RESOURCE_META = {
-    "ui": {
-        "prefersBorder": False,
-        "csp": {"connectDomains": ["data:", "blob:"], "resourceDomains": ["data:", "blob:"]},
-        "permissions": {"clipboardWrite": {}},
-    },
-}
-
 
 def _missing_page(reason: str) -> str:
     return (

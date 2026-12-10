@@ -1,9 +1,10 @@
-// A local engine's workspace (`Workspace`): what a page with an engine behind it reads and changes beside its
-// documents -- the home, a place at a time (`GET /api/home?place=`, one row for every list, its revision), what a
-// person does to it (`POST /api/home`, the projects opened and forgotten), this computer's own actions (Import's
-// chooser, Reveal, Open in, the page's link), the person's settings, and the engine itself (who it is, what it does
-// for who asks, its update) -- with the fetch the host sends every request with (the CAD app's goes through its
-// tunnel). What changes is heard on the host's events port (`CadEventsPort`: the web's stream, the CAD app's sync),
+// A service's workspace (`Workspace`): what a page with a service behind it reads and changes beside its documents --
+// the home, a place at a time (`GET /api/home?place=`, one row for every list, its revision), what a person does to it
+// (`POST /api/home`, a document deleted), the person's settings, the service itself (who it is, the features it has),
+// and a member for each feature a service may have, null where this one has none of it (`GET /api/server`'s
+// `features`): a computer's own actions (Import's chooser, Reveal, the page's link, the file a document is), Open in,
+// projects, cad's update of itself, usage counted, an account (who is signed in, its addresses, a document's share) --
+// with the fetch the host sends every request with (the CAD app's goes through its tunnel). What changes is heard on the host's events port (`CadEventsPort`: the web's stream, the CAD app's sync),
 // never asked again on a timer: every revision of a place the engine says is told to whoever watches that place (who
 // compares it with the read it shows: `@cad/ui`'s `usePlace`), and the engine's facts and the settings come as they
 // change. The workspace keeps nothing of a place. A page with no engine (a share's, files in hand) has no workspace,
@@ -13,6 +14,7 @@ import { encodeBase64 } from './base64.js';
 import { READ_TIMEOUT_MS } from './engineDocuments.js';
 import { fetchViewer, requestViewerJson } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
+import { documentPage } from '../lib/documentPages.js';
 import { normalizeViewportBackground } from '../lib/viewportTheme.js';
 import { normalizeNavigationGizmo } from '../lib/navigationGizmo.js';
 
@@ -32,15 +34,28 @@ const numberOrNull = value => (typeof value === 'number' && Number.isFinite(valu
 async function refusal(response, otherwise) {
   const said = await response.json().catch(() => null);
   const parts = [said?.error, said?.hint].filter(part => typeof part === 'string' && part);
-  return new Error(parts.reduce((whole, part) => `${whole}${/[.!?:;]$/.test(whole) ? ' ' : '; '}${part}`, parts.shift() ?? '') || otherwise);
+  return Object.assign(new Error(parts.reduce((whole, part) => `${whole}${/[.!?:;]$/.test(whole) ? ' ' : '; '}${part}`, parts.shift() ?? '') || otherwise),
+    { status: response.status, ...(typeof said?.code === 'string' ? { code: said.code } : {}) });
 }
 
-/** What the engine does for who asks, as `GET /api/server` says it: false for anything it does not say. */
-function capabilitiesOf(value) {
+// The features a service may have, as `GET /api/server`'s `features` names them (`cad._service.wire.FEATURES`).
+const FEATURES = Object.freeze(['computer', 'openIn', 'projects', 'previews', 'update', 'usage', 'account', 'tasks']);
+// What an account's feature says: the addresses a page reaches the account at.
+const ACCOUNT_SAYS = Object.freeze(['home', 'manage', 'read', 'signin', 'signout', 'report', 'contact', 'guide', 'install']);
+
+/**
+ * The features the service has for who asks, as `GET /api/server` says them: each named is there, with what it says
+ * of itself (a computer's which of its actions it has, an account's its addresses), and each not named is null.
+ */
+function featuresOf(value) {
   const said = record(value) || {};
-  return Object.freeze({ pick: said.pick === true, pickAny: said.pick === true && said.pickAny === true, reveal: said.reveal === true,
-    link: said.link === true, activity: said.activity === true, account: said.account === true, projects: said.projects === true,
-    openIn: said.openIn === true });
+  const features = Object.fromEntries(FEATURES.map(name => [name, record(said[name]) ? Object.freeze({}) : null]));
+  const computer = record(said.computer);
+  if (computer) features.computer = Object.freeze({ pick: computer.pick === true, pickAny: computer.pick === true && computer.pickAny === true,
+    reveal: computer.reveal === true, link: computer.link === true });
+  const account = record(said.account);
+  if (account) features.account = Object.freeze(Object.fromEntries(ACCOUNT_SAYS.map(name => [name, text(account[name])])));
+  return Object.freeze(features);
 }
 
 /** The engine's own facts, as its `engine` event and `GET /api/server` say them (`instance`, `release`, `update`, `notices`). */
@@ -50,11 +65,11 @@ function engineOf(value) {
     update: record(said.update), notices: Array.isArray(said.notices) ? said.notices.filter(notice => typeof notice?.id === 'string') : [] });
 }
 
-/** `GET /api/server`, as a page keeps it: the engine's facts, the system, what it does for who asks. */
+/** `GET /api/server`, as a page keeps it: the engine's facts, the system, the features it has for who asks. */
 function serverOf(value) {
   const said = record(value) || {};
   const platform = ['darwin', 'win32', 'linux'].includes(said.platform) ? said.platform : 'linux';
-  return Object.freeze({ ...engineOf(said), platform, capabilities: capabilitiesOf(said.capabilities) });
+  return Object.freeze({ ...engineOf(said), platform, features: featuresOf(said.features) });
 }
 
 /** One row of the home, as the engine lists it in every list (`docs/wire-format.md`, "The home"). */
@@ -132,8 +147,8 @@ function settingsOf(value) {
 
 /**
  * The workspace of the engine at `origin`, each request made with `fetch`. `server`: the engine's `GET /api/server`
- * as the host read it (the web's boot) or was handed it (the CAD app's launch): what the engine does for who asks
- * (`capabilities`) is that, as data. `events`: the host's events port, without which nothing is watched. `inline`: a
+ * as the host read it (the web's boot) or was handed it (the CAD app's launch): the features it has for who asks
+ * (`features`) are that, as data, and a feature's member here is null while the service names none of it. `events`: the host's events port, without which nothing is watched. `inline`: a
  * picture is answered as its bytes in a `data:` address, for a page that cannot load the engine's addresses itself
  * (the CAD app's frame); else as its address. `given`: reads of places the host holds already (the CAD app's home
  * launch carries Recents'), each answering the first read of its place instead of asking the engine.
@@ -154,6 +169,78 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
   const change = (body) => json(HOME, { method: 'POST', body, operation: 'home' }).then(answer => rowOf(answer?.row));
   // The update button's change: answered with the engine's facts as they are now, as its `engine` event says them.
   const engineChange = (body) => json('/api/local/update', { method: 'POST', body, operation: 'update' }).then(engineOf);
+
+  // --- the features: each member made once, and answered only while the service names its feature ---
+  const computer = Object.freeze({
+    pick(what = 'file', { start = null } = {}) {
+      const body = what === 'any' ? { any: true } : what === 'folder' ? { folder: true, ...(start ? { start } : {}) } : {};
+      return json('/api/local/pick', { method: 'POST', body, operation: 'pick' })
+        .then(answer => (!answer?.path ? null : what === 'any' ? { path: answer.path, folder: answer.folder === true } : answer.path));
+    },
+    async reveal(path) {
+      const response = await fetchViewer(fetchImpl, at('/api/local/reveal'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ path }) }, 'reveal');
+      if (!response.ok) throw await refusal(response, 'Could not reveal this file in the file manager.');
+    },
+    link: () => json('/api/local/link', { operation: 'link' }),
+    file: (id, { signal } = {}) => json(`/api/documents/${encodeURIComponent(id)}`, { signal, operation: 'document' })
+      .then(read => text(record(read?.local)?.path)),
+  });
+  // A computer's actions, each there where this computer has it (`features.computer`): no chooser, no Import; no file
+  // manager, no Reveal; no link given, none kept.
+  const computerOf = offers => Object.freeze({ pick: offers.pick ? computer.pick : null, pickAny: offers.pickAny, reveal: offers.reveal ? computer.reveal : null,
+    link: offers.link ? computer.link : null, file: computer.file });
+  let computerFor = null, computerNow = null;
+  const openIn = Object.freeze({
+    apps: (id, { signal } = {}) => json(`/api/local/open-in?${new URLSearchParams({ id })}`, { signal, operation: 'open-in' }),
+    async open(id, target, app) {
+      const response = await fetchViewer(fetchImpl, at('/api/local/open'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ id, target, app }) }, 'open-in');
+      if (response.ok) return;
+      throw await refusal(response, 'Could not open this file.');
+    },
+  });
+  const projects = Object.freeze({
+    add: folder => json('/api/projects', { method: 'POST', body: { path: folder }, operation: 'projects' })
+      .then(answer => ({ project: projectOf(answer?.project), made: answer?.made === true })),
+    remove: id => json(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE', operation: 'projects' })
+      .then(answer => (Array.isArray(answer?.projects) ? answer.projects.map(projectOf) : [])),
+  });
+  const update = Object.freeze({ run: () => engineChange({}), dismiss: at => engineChange({ dismiss: at }) });
+  const usage = Object.freeze({
+    activity(activity) {
+      void Promise.resolve(fetchImpl(at('/api/local/activity'), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
+    },
+  });
+  // The account's own requests: the page's origin's, with its session's cookie, never a referrer past this origin.
+  const accountOf = said => Object.freeze({
+    home: said.home, manage: said.manage, contact: said.contact, install: said.install,
+    signin: next => `${said.signin}?${new URLSearchParams({ next })}`,
+    report: (id, origin = '') => `${said.report}?${new URLSearchParams({ link: `${origin}${documentPage(id)}` })}`,
+    async who({ signal } = {}) {
+      const response = await fetchViewer(fetchImpl, at(said.read), { credentials: 'same-origin', cache: 'no-store', referrerPolicy: 'no-referrer', signal }, 'account');
+      if (response.status === 401) return null;
+      if (!response.ok) throw await refusal(response, 'The account could not be read.');
+      const account = await response.json();
+      const used = record(account?.usage), limits = record(account?.limits);
+      return { name: text(account?.name), email: String(account?.email ?? ''), manage: said.manage,
+        ...(used && limits ? { usage: [{ id: 'time', used: Number(used.builder_seconds) || 0, limit: Number(limits.builder_seconds) || 0 },
+          { id: 'storage', used: Number(used.stored_bytes) || 0, limit: Number(limits.stored_bytes) || 0 }] } : {}) };
+    },
+    async signOut() {
+      const response = await fetchViewer(fetchImpl, at(said.signout), { method: 'POST', credentials: 'same-origin', referrerPolicy: 'same-origin',
+        headers: { 'content-type': 'application/x-www-form-urlencoded', 'x-cad-viewer': '1' }, body: '' }, 'signout');
+      if (!response.ok && !response.redirected) throw await refusal(response, 'Could not sign out.');
+      return said.signin;
+    },
+    async share(id, shared) {
+      const read = await json(`/api/documents/${encodeURIComponent(id)}/share`, { method: 'POST', body: { shared }, operation: 'share' });
+      return { link: text(read?.link), shared: read?.shared === true };
+    },
+    async guide({ signal } = {}) {
+      const response = await fetchViewer(fetchImpl, at(said.guide), { credentials: 'same-origin', signal }, 'guide');
+      return response.ok ? response.text() : null;
+    },
+  });
+  let accountFor = null, accountNow = null;
 
   return {
     get server() { return known; },
@@ -181,30 +268,10 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     async keepPicture(id, png, version) {
       return change({ action: 'picture', id, png: encodeBase64(new Uint8Array(await png.arrayBuffer())), version });
     },
-    projects: Object.freeze({
-      add: folder => json('/api/projects', { method: 'POST', body: { path: folder }, operation: 'projects' })
-        .then(answer => ({ project: projectOf(answer?.project), made: answer?.made === true })),
-      remove: id => json(`/api/projects/${encodeURIComponent(id)}`, { method: 'DELETE', operation: 'projects' })
-        .then(answer => (Array.isArray(answer?.projects) ? answer.projects.map(projectOf) : [])),
-    }),
-    pick(what = 'file', { start = null } = {}) {
-      const body = what === 'any' ? { any: true } : what === 'folder' ? { folder: true, ...(start ? { start } : {}) } : {};
-      return json('/api/local/pick', { method: 'POST', body, operation: 'pick' })
-        .then(answer => (!answer?.path ? null : what === 'any' ? { path: answer.path, folder: answer.folder === true } : answer.path));
+    async remove(id) {
+      const response = await fetchViewer(fetchImpl, at(`/api/documents/${encodeURIComponent(id)}`), { method: 'DELETE', headers: { 'x-cad-viewer': '1' } }, 'delete');
+      if (!response.ok) throw await refusal(response, 'Could not delete this document.');
     },
-    async reveal(path) {
-      const response = await fetchViewer(fetchImpl, at('/api/local/reveal'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ path }) }, 'reveal');
-      if (!response.ok) throw await refusal(response, 'Could not reveal this file in the file manager.');
-    },
-    openIn: Object.freeze({
-      apps: (id, { signal } = {}) => json(`/api/local/open-in?${new URLSearchParams({ id })}`, { signal, operation: 'open-in' }),
-      async open(id, target, app) {
-        const response = await fetchViewer(fetchImpl, at('/api/local/open'), { method: 'POST', headers: JSON_POST, body: JSON.stringify({ id, target, app }) }, 'open-in');
-        if (response.ok) return;
-        throw await refusal(response, 'Could not open this file.');
-      },
-    }),
-    link: () => json('/api/local/link', { operation: 'link' }),
     // The person's settings, read and written as asked: the one who holds them (`@cad/ui/shell`) keeps them.
     settings: Object.freeze({
       read: () => json('/api/settings', { operation: 'settings' }).then(settingsOf),
@@ -215,12 +282,20 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
         known = serverOf(await json('/api/server', { signal, operation: 'server' }));
         return known;
       },
-      update: () => engineChange({}),
-      dismissUpdate: at => engineChange({ dismiss: at }),
     }),
-    activity(activity) {
-      if (!known.capabilities.activity) return;
-      void Promise.resolve(fetchImpl(at('/api/local/activity'), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
+    get computer() {
+      const offers = known.features.computer;
+      if (offers !== computerFor) { computerFor = offers; computerNow = offers ? computerOf(offers) : null; }
+      return computerNow;
+    },
+    get openIn() { return known.features.openIn ? openIn : null; },
+    get projects() { return known.features.projects ? projects : null; },
+    get update() { return known.features.update ? update : null; },
+    get usage() { return known.features.usage ? usage : null; },
+    get account() {
+      const said = known.features.account;
+      if (said !== accountFor) { accountFor = said; accountNow = said ? accountOf(said) : null; }
+      return accountNow;
     },
     // Every revision of a place it names, as the engine says it (the read that one shows is the watcher's to compare
     // with), the engine's facts, the settings and the connection; nothing to a watch once it is stopped, even by an

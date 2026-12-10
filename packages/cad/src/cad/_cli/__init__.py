@@ -6,7 +6,7 @@ robot.urdf``), each running what the file's type does for it (``cad.registry.VER
 operations on its files: ``cad <integration> <operation> FILE`` (``cad._cli.integrations``: ``cad kicad drc
 board.kicad_pcb``, ``cad mujoco check robot.xml``), only for the integrations the registry gives operations. And the
 commands that are no file's: ``viewer`` (a file or a folder on the viewer's page), the home's (``list``, what it
-shows of this computer, and ``delete``, a file or a project of it forgotten), ``build`` (a model of a script),
+shows of this computer, and ``delete``, a file of it deleted or a project un-listed), ``build`` (a model of a script),
 ``run`` (a program, unlisted), the remote's (``login``,
 ``logout``, ``push`` and ``clone``),
 the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent app starts (``mcp``), and the
@@ -87,10 +87,10 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "fea": ("cad._cli.fea", "a linear static stress study of a part or a bonded assembly"),
     # A page of the viewer's, which it starts where it is not running; the launcher exits.
     "viewer": ("cad._cli.viewer", "open a viewer page, starting the viewer where it is not running"),
-    # The viewer's home, with no viewer: what it lists of this computer, read as the home reads it; and a file or a
-    # project of it forgotten, no file touched.
+    # The viewer's home, with no viewer: what it lists of this computer, read as the home reads it; and a file of it
+    # deleted, asked first, or a project un-listed, no file of it touched.
     "list": ("cad._cli.list_", "what the viewer's home lists of this computer; --remote: of your cad.fun account"),
-    "delete": ("cad._cli.delete", "forget a file or a project here, the file untouched; a link: delete that "
+    "delete": ("cad._cli.delete", "delete a file the home lists, asked first; un-list a project; a link: delete that "
                                   "cad.fun document"),
     # What runs (the viewer, each script's worker and each document's reader), and stopping it.
     "status": ("cad._cli.status", "what runs: the viewer, each script's worker and each document's reader; who is signed in to cad.fun"),
@@ -158,7 +158,7 @@ _GONE: dict[str, str] = {
                   "and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read"}
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``). (`cad delete`, which 0.11 deleted cad's own copy of
-# a document by, is a command again, which forgets a file by its path and deletes nothing.)
+# a document by, is a command again, which deletes a file the home lists by its path, asked first.)
 _REMOVED = frozenset({"serve"})
 # A document type's operations as the command spelled them (``cad <type> <operation>``, ``cad model <operation>``),
 # each with the verb that does it now.

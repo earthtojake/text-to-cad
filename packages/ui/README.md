@@ -18,7 +18,7 @@ that chrome changes them first. The CAD app's surrounding host controls
 remain its own.
 
 **The viewer is read-only.** It writes no document's content and no file of one (an export is a download of a new
-file, and nothing in the viewer deletes a file). Changing a design belongs to the agent and the code, and every
+file). The one thing it takes away is a document a person deletes from the home, asked first. Changing a design belongs to the agent and the code, and every
 viewer tool (Select, Measure, Draw, Quick Edit, the filters and displays, a pose of the Joints, the Params tab) exists
 to show the person the design and to give the agent feedback. A model's **Params** tab
 ([Parameters](docs/viewer-ux.md#parameters)) draws the model at other values of the named numbers its script declares
@@ -383,8 +383,8 @@ sidebar of places (Recents, Starred, each project), which is the viewer's panel
 over the home (pinned, collapsed, peeking, a phone's sheet), and the place on screen (a project's: one folder of it,
 its subfolders then its files, under the folder's path), its
 documents as Figma-style tiles with their pictures or as a table of rows, shown, sorted and laid
-out from its heading row, each with its star and a ⋯ menu (Open, Open in new tab, ending in Star or Unstar; nothing
-deletes or forgets a file); a card is a real link where the host gives documents an address
+out from its heading row, each with its star and a ⋯ menu (Open, Open in new tab, Star or Unstar, ending in Delete…, asked first; nothing
+forgets a file and leaves it); a card is a real link where the host gives documents an address
 ([the home](docs/viewer-ux.md#the-home)). A file that
 does not exist shows "File does not exist" and its path, and any other failure to open
 "Could not open that file" and why, each with Go home where the host has a home; a file that goes while it is shown

@@ -122,7 +122,7 @@ command waiting on a build that writes nothing for minutes is interrupted at onc
   memory ceiling (**The workers and the viewer**).
 - **An id's path.** `ids.jsonl` in the same folder lists each id with its file's path, a JSON line each,
   appended under `ids.lock` (`record.ids_append`); the last line for an id says its path (`record.ids_lookup`).
-  A file a person forgets (`cad delete`) has its id's lines taken out, under the same lock, the file landed whole
+  A file a person deletes or forgets (`cad delete`, the home's Delete) has its id's lines taken out, under the same lock, the file landed whole
   and every other line as it was (`record.ids_forget`): the id names no path until a build says it again.
 
 **Starting the viewer service.** Outside a sandbox a client starts the viewer as before and waits for its
