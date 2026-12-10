@@ -9,6 +9,9 @@ export interface AnalyticsConsent {
   /** Why: `environment` (DO_NOT_TRACK or CAD_TELEMETRY decided, and no click changes it), `choice`,
    * `default` (releases before opt-in only), `untold` (no answer yet: nothing sent), `unavailable`. */
   reason?: "environment" | "choice" | "default" | "untold" | "unavailable";
+  /** Whether to put the question to the person (`ConsentCard`): nobody has answered, and the server may ask here --
+   * never in CI or from a development install, the same gate as the first `cad` command's line. */
+  ask?: boolean;
   /** The privacy policy. */
   policy: string;
 }
@@ -17,7 +20,8 @@ export interface AnalyticsConsent {
  * Settings' Telemetry switch, from the host's server (`consent()` reads, `consent(share)`
  * answers): read once, read again whenever the person comes back to the page (another view, the agent or
  * the CLI may have changed it meanwhile), and changed by a click. Telemetry is opt-in: it is off until the
- * person turns it on. Where nobody has answered (`untold`), `ask` is the question to put to them (`ConsentCard`),
+ * person turns it on. Where the server says to ask (`ask`: nobody has answered, and not in CI or a development
+ * install), `ask` is the question to put to them (`ConsentCard`),
  * with the privacy policy: `answer` keeps their yes or no, and either one ends the question for every CAD view.
  * A choice the environment made, or one already kept, asks nothing. Each read and answer takes a number and only the latest
  * one's reply is kept, so a read sent just before a click (the click's own focus) can never undo it. An
@@ -48,7 +52,7 @@ export function useAnalyticsConsent(consent: (share?: boolean) => Promise<Analyt
     read(share);
   }, [read]);
   const ask = useMemo(() => ({
-    open: state?.reason === "untold" && !settled,
+    open: state?.ask === true && !settled,
     policy: state?.policy,
     answer,
   }), [state, settled, answer]);

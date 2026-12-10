@@ -271,7 +271,7 @@ class OneAnswerTest(_Tmp):
 class ServerCountsTest(_Tmp):
     def test_a_yes_sends_use_files_counted_and_metadata_and_nothing_the_person_made(self) -> None:
         server, sent = self.serve()
-        self.assertNotIn("ask", self.consent(server))  # nothing in a CAD app asks: a command tells
+        self.assertTrue(self.consent(server)["ask"])  # the card asks until the person answers
         self.consent(server, True)
         secret, plate = self.tmp / "secret-bracket.step", self.tmp / "secret-plate.STL"
         secret.write_text("ISO-10303-21;", encoding="utf-8")
@@ -633,17 +633,17 @@ class ServerCountsTest(_Tmp):
     def test_counts_go_from_a_yes_on_without_a_restart(self) -> None:
         server, sent = self.serve()
         self.call(server, "cad_show", {"source": "a.step"})
-        self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "policy": PRIVACY_URL})
+        self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "ask": True, "policy": PRIVACY_URL})
         self.assertFalse(server.analytics.flush())
         self.call(server, "cad_view")  # noted before anyone was told
         self.assertTrue(notify(io.StringIO(), path=self.path))  # a skill's first `cad` command
         # Told is not a yes: still nothing.
-        self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "policy": PRIVACY_URL})
+        self.assertEqual(self.consent(server), {"share": False, "reason": "untold", "ask": True, "policy": PRIVACY_URL})
         self.assertFalse(server.analytics.flush())
         self.call(server, "cad_view")  # noted before the person's yes
         choose(True, by="cli", path=self.path)  # `cad telemetry on`, in another process
         # The running CAD app sends from the yes on, with no restart -- and never what it noted before.
-        self.assertEqual(self.consent(server), {"share": True, "reason": "choice", "policy": PRIVACY_URL})
+        self.assertEqual(self.consent(server), {"share": True, "reason": "choice", "ask": False, "policy": PRIVACY_URL})
         self.assertFalse(server.analytics.flush())
         self.assertEqual(sent, [])
         model = self.tmp / "bracket.step"
@@ -1048,6 +1048,45 @@ class NoticeTest(_Tmp):
         choose(True, by="cli", path=self.path)
         mine = json.loads(self.path.read_text(encoding="utf-8"))["telemetry"]["id"]
         self.assertEqual(status(path=self.path)["id"], mine)
+
+    def test_an_install_id_made_with_telemetry_forced_on_is_kept(self) -> None:
+        # CAD_TELEMETRY=1 with no choice saved: one install, one id, however many reads -- not a new one each time.
+        with mock.patch.dict("os.environ", {"CAD_TELEMETRY": "1"}):
+            ids = [status(path=self.path)["id"] for _ in range(3)]
+        self.assertTrue(ids[0])
+        self.assertEqual(ids, [ids[0]] * 3)
+        # Read without the variable it is not the old default's: kept for the next forced run, and sent under by no one.
+        self.assertEqual(status(path=self.path), {"sharing": False, "reason": "untold", "id": None})
+        notify(io.StringIO(), path=self.path)
+        with mock.patch.dict("os.environ", {"CAD_TELEMETRY": "1"}):
+            self.assertEqual(status(path=self.path)["id"], ids[0])
+        # The old default's id is not deleted while telemetry is forced on: that run sends under it. The first read
+        # without the variable deletes it.
+        self.path.write_text(json.dumps({"telemetry": {"notifiedAt": 1763500000.5, "notice": 1, "id": "kept"}}),
+                             encoding="utf-8")
+        with mock.patch.dict("os.environ", {"CAD_TELEMETRY": "1"}):
+            self.assertEqual([status(path=self.path)["id"] for _ in range(3)], ["kept"] * 3)
+        status(path=self.path)
+        self.assertNotIn("id", json.loads(self.path.read_text(encoding="utf-8"))["telemetry"])
+
+    def test_the_card_asks_only_where_the_line_is_said(self) -> None:
+        # One gate for the viewer's card and the terminal's line (``may_ask``): neither in CI nor from a development
+        # install, where nobody would answer -- there the card would sit over the view, in a test's way.
+        server, _ = self.serve()
+        self.assertEqual({key: self.consent(server)[key] for key in ("share", "reason", "ask")},
+                         {"share": False, "reason": "untold", "ask": True})
+        for name, value in (("CI", "true"), *DEVELOPMENT.items()):
+            with self.subTest(name=name), mock.patch.dict("os.environ", {name: value}):
+                self.assertEqual({key: self.consent(server)[key] for key in ("share", "reason", "ask")},
+                                 {"share": False, "reason": "untold", "ask": False})
+                self.assertFalse(notify(io.StringIO(), path=self.path))
+        # Where the environment decided, or the person did, nothing is asked either.
+        for name, value in (("CAD_TELEMETRY", "1"), ("DO_NOT_TRACK", "1")):
+            with self.subTest(name=name), mock.patch.dict("os.environ", {name: value}):
+                self.assertFalse(self.consent(server)["ask"])
+        self.assertTrue(self.consent(server)["ask"])
+        self.assertFalse(self.consent(server, share=False)["ask"])
+        self.assertFalse(self.consent(server)["ask"])
 
     def test_nothing_is_said_where_nothing_would_be_sent_by_default(self) -> None:
         for name, value in (("CI", "true"), *DEVELOPMENT.items(), ("DO_NOT_TRACK", "1"),

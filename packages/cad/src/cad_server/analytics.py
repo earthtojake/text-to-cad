@@ -131,8 +131,8 @@ It is opt-in: nothing is sent until the person says yes, and nothing after their
    The CAD views ask with a card until the person answers (``@cad/ui/consent``'s ``ConsentCard``), and
    Settings' switch changes the answer. (Through 0.11.22 the default was on from that line, ``NOTICE`` 1;
    those told then hear the new line once, send nothing until they say yes, and the install id made for
-   them then is deleted.) Nothing is said in CI or from a development install (``_here``),
-   where nobody would read it.
+   them then is deleted, though never while ``CAD_TELEMETRY=1`` sends under it.) Neither the card nor the line is
+   put in CI or from a development install, or where the environment decided (``asks``): nobody there would answer.
 
 A no is kept and never undone: not by a restart, an update, or more being sent. When more is
 sent, a yes to less (``DISCLOSURE``) counts as no answer, and nothing is sent under it until the
@@ -898,6 +898,14 @@ def _here(env: Any = None) -> bool:
     return not _in_ci(env) and not development()
 
 
+def asks(env: Any = None) -> bool:
+    """Whether anyone here is asked about telemetry, or told it is off: the one gate for the CAD views' card (the
+    settings' ``ask``, ``viewer/http_app.py``) and the first command's line (``notify``). Not where the environment
+    decided, and never in CI or from a development install (``_here``): nobody there would answer, and a card would
+    sit over the view in a test's way."""
+    return _environment(env) is None and _here(env)
+
+
 def _decide(kept: dict[str, Any], forced: bool | None, here: bool = True) -> tuple[bool, str | None]:
     """Whether to share, and why (``None``: the person has not said yes or no, so nothing is sent).
     Telemetry is opt-in: only the environment or the person's own yes turns it on. ``here`` is kept for
@@ -962,19 +970,23 @@ def _can_keep(path: Path) -> bool:
     return True
 
 
-def _stale(kept: dict[str, Any]) -> bool:
-    """Whether ``kept`` holds an install id with no yes behind it: one a release before opt-in made for a person
-    who was told and never asked (``NOTICE`` 1). A yes keeps its id, even one to less than is sent now; a no has none."""
-    return _identified(kept) and kept.get("choice") != "on"
+def _stale(kept: dict[str, Any], forced: bool | None = None) -> bool:
+    """Whether ``kept`` holds the install id a release before opt-in made for a person who was told of the old default
+    (a ``notice`` below ``NOTICE``) and never said yes. A yes keeps its id, even one to less than is sent now; a no has
+    none; an id made while ``CAD_TELEMETRY=1`` forced telemetry on has no old telling behind it, and is kept for the
+    next such run. None is stale while telemetry is forced on (``forced``): that run sends under it."""
+    notice = kept.get("notice")
+    return (forced is not True and _identified(kept) and kept.get("choice") != "on"
+            and isinstance(kept.get("notifiedAt"), (int, float)) and isinstance(notice, int) and notice < NOTICE)
 
 
-def _drop_stale(path: Path, kept: dict[str, Any]) -> dict[str, Any] | None:
+def _drop_stale(path: Path, kept: dict[str, Any], forced: bool | None = None) -> dict[str, Any] | None:
     """``kept`` with a stale id (``_stale``) deleted from the settings, under the lock; as it was when there is none.
     ``None`` when it could not be written."""
-    if not _stale(kept):
+    if not _stale(kept, forced):
         return kept
     return _update(path, lambda section: {key: value for key, value in section.items() if key != "id"}
-                   if _stale(section) else section)
+                   if _stale(section, forced) else section)
 
 
 def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
@@ -983,7 +995,7 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
     environment, or by ``env``, the one of the person a count is for (the daemon's builds: its asker's).
 
     ``reason`` is ``environment``, ``choice``, ``default`` (the person was told and chose nothing),
-    ``untold`` (nothing is sent: nobody has been told yet, or not here -- ``_here``) or
+    ``untold`` (nothing is sent: nobody has answered -- asked only where ``asks``) or
     ``unavailable`` (nothing is sent, and nothing said: no answer could be kept). Sharing makes the
     install's id where it is missing -- but with ``keep`` false (``cad doctor --check``, which writes
     nothing), which says the id as it is, none. ``probe=False`` takes no answer that could be kept for
@@ -995,8 +1007,8 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
     kept = _read(path)
     if kept is None:  # there, but unreadable now: neither sent under nor said
         return {"sharing": False, "reason": "environment", "id": None} if forced is False else dict(UNAVAILABLE)
-    if keep and _stale(kept):  # an id made under the old default, deleted on the first read after the upgrade
-        kept = _drop_stale(path, kept)
+    if keep and _stale(kept, forced):  # an id made under the old default, deleted on the first read after the upgrade
+        kept = _drop_stale(path, kept, forced)
         if kept is None:
             return dict(UNAVAILABLE)
     here = _here(env)
@@ -1096,12 +1108,12 @@ def notify(stream: Any = None, *, path: Path | None = None) -> bool:
     on (``notice_text``), from the first ``cadgen`` command that may say it, kept as said (``notifiedAt``) so it is not
     said again. It never asks and never reads: an agent running ``cad`` in a pseudo-terminal looks like a person at a
     terminal, and a question would hang its first command. It sends nothing and turns nothing on. Nothing is said
-    where there is no one to tell: where the environment or the person decided, in CI or from a development install
-    (``_here``), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be kept as said --
+    where there is no one to tell: where the person decided, where the card would not ask either (``asks``: the
+    environment decided, CI, a development install), from a launch whose output reaches nobody (``NOTICE_ENV``), or where it could not be kept as said --
     it would be said on every command. An install id kept under the old default is deleted (``_drop_stale``).
     ``True`` when it was said. Never raises: the command it rides on comes first."""
     try:
-        if _environment() is not None or os.environ.get(NOTICE_ENV) == "0" or not _here():
+        if not asks() or os.environ.get(NOTICE_ENV) == "0":
             return False
         path = path or settings_path()
         kept = _read(path)
