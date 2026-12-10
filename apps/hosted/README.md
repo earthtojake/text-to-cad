@@ -30,9 +30,9 @@ files, which are answered in place for good ([A stage on its own domain](#a-stag
 the site's pages alone is deployed by `Deploy Docs`; `Deploy Hosted (AWS)` builds and puts all of it.
 
 **MAY DEPEND ON** — for the service: the `cad` package's source (`packages/cad/src`), through `cad.hosted` alone (and
-the root's `__version__`), which names what it uses of the local service's code (its request and answer, its
-refusals, its document version, its home's places and revision, a model's parameters, the command's catalogue of
-verbs); the Python standard library; and, in the API's functions alone, boto3, which Lambda's Python runtime carries.
+the root's `__version__`), which names what it depends on in cad and nothing twice: the API's wire, handlers and
+what a backend holds, the document types, MCP's protocol and the command's catalogue of verbs, sharing's rules, a
+request and its answer, and the viewer service's own functions its backend calls; the Python standard library; and, in the API's functions alone, boto3, which Lambda's Python runtime carries.
 The CAD functions' image holds the `cad` package itself, as its wheel, with its `build123d` and `trimesh` extras, and
 no AWS SDK. For `site/` and `site.mjs`: the docs site's static export (`apps/docs/out`, built by `npm run
 build:docs` for the stage's origin), which is the project's site as the stage serves it, its logo and icons among

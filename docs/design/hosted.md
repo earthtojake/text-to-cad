@@ -47,8 +47,13 @@ implements `_service/backend.py`'s Protocols as the local service's `_viewer/loc
 place's revision (`_viewer/home.py`), a document's page address (`_viewer/pages.py`), a file's content type, a
 document id's shape (`_engine/ids.is_id`) and a model's parameters as a page reads them with no worker
 (`_engine/parameters.served`). It imports all of it, and what its pieces, settings, sharing and verbs use of cad
-besides, through one module, `cad.hosted`, which names each thing the service uses and keeps it where the local
-service has it; no module of the service imports a private package of cad (`cad._viewer`, `cad._engine`, ...), and a
+besides, through one module, `cad.hosted`, which is the whole of what the service depends on in cad, by six
+groups: the API (`wire`, the service's handlers, what a backend holds and answers), the document types and which a
+backend keeps, MCP as both servers answer it with the catalogue of verbs, sharing's rules, a request and its
+answer, and the viewer service's own functions the hosted backend calls, a module of them where it calls several
+(`home`, `kinds`, `ids`, `mesh_format`). It names nothing twice (what `wire` holds is `wire.ApiError`, never a
+second name beside it) and keeps each thing where the local service has it; no module of the service imports a
+private package of cad (`cad._viewer`, `cad._engine`, ...), and a
 policy test holds it to that. What is the computer's -- its folders, projects, library, settings, workers and
 watcher -- is the local backend's, and none of it is imported.
 

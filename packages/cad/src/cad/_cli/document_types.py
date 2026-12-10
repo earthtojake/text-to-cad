@@ -1001,10 +1001,10 @@ def signature_parser(document_type: str, operation: str, prog: str) -> argparse.
 def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[str], None], *,
                  documents: bool = True) -> argparse.ArgumentParser:
     """``parser`` reading its source (``named``) as it was typed, then, where its files are a document type's
-    (``documents``), as the file a link to a page of this computer's viewer shows (``engine_verbs.linked``, which
+    (``documents``), as the file a link to a page of this computer's viewer shows (``locate.here``, which
     refuses a document's link: it names no file here): ``refuse`` is given it as a refusal says it, never by a link's
     query (``web_link``), and the operation the path."""
-    from cad._cli.engine_verbs import linked
+    from cad._cli.locate import here
     from cad._engine.addresses import web_link
 
     given = next((action for action in parser._actions if action.dest == named), None)  # noqa: SLF001
@@ -1014,7 +1014,7 @@ def linked_check(parser: argparse.ArgumentParser, named: str, refuse: Callable[[
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, named, None)
         if source is not None:
-            source = str(linked(str(source), command=parser.prog) if documents else source)
+            source = str(here(str(source), command=parser.prog) if documents else source)
             refuse(web_link(source) or source)
             setattr(parsed, named, Path(source))
 
@@ -1045,16 +1045,16 @@ def _typed(parser: argparse.ArgumentParser, document_type: str, operation: str, 
     as ``attribute`` is the type's and is there (``_refuse_other_type``): a source of another type, and a file
     that is not there, are the command line's failures, said the same for every type before anything runs. A source
     that is a link to a page of this computer's viewer is the file it shows from then on; a document's link, which
-    names no file here, is refused (``engine_verbs.linked``)."""
+    names no file here, is refused (``locate.here``)."""
 
     def check(parsed: argparse.Namespace) -> None:
         source = getattr(parsed, attribute, None)
-        from cad._cli.engine_verbs import linked
+        from cad._cli.locate import here
         from cad._engine.addresses import web_link
 
         if isinstance(source, str):
-            # A page of this computer's viewer: the file it shows (``engine_verbs.linked``).
-            source = linked(source, command=parser.prog)
+            # A page of this computer's viewer: the file it shows (``locate.here``).
+            source = here(source, command=parser.prog)
             setattr(parsed, attribute, source)
         if source is not None:
             _refuse_other_type(document_type, operation, web_link(str(source)) or str(source))

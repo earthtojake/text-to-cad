@@ -18,7 +18,7 @@ from tests.python.hosted.aws_tasks import PNG, TaskService, stub_python
 from tests.python.support.tmp_root import temporary_directory
 
 from cad._engine.mesh_format import TESSELLATION
-from cad._mcp import catalog
+from cad._mcp import catalog, protocol
 from cad_fun import mcp, tunnel, views  # noqa: E402 -- the service is on the path once aws_service is imported
 from cad_fun.auth.settings import secrets_of, settings_of  # noqa: E402
 from cad_fun.storage import blob_key  # noqa: E402
@@ -128,7 +128,7 @@ class TransportTest(unittest.TestCase):
                 self.assertEqual(said["protocolVersion"], given)
         self.assertEqual(said["capabilities"], {"tools": {"listChanged": False}, "resources": {"listChanged": False}})
         self.assertEqual({key: said["serverInfo"][key] for key in ("name", "title")}, {"name": "cad", "title": "CAD"})
-        self.assertEqual(said["serverInfo"]["icons"], [mcp.ICON])
+        self.assertEqual(said["serverInfo"]["icons"], [protocol.ICON])
         self.assertNotIn("cad_build", said["instructions"])
 
     def test_a_tool_needs_its_scope(self) -> None:
@@ -186,7 +186,7 @@ class CatalogueTest(unittest.TestCase):
         resources = self.agent.result("resources/list")["resources"]
         build = hashlib.sha256(SHELL).hexdigest()[:16]
         self.assertEqual(resources, [{"uri": f"ui://cad/{build}/app.html", "name": "CAD", "title": "CAD",
-                                      "mimeType": "text/html;profile=mcp-app", "_meta": tunnel.RESOURCE_META}])
+                                      "mimeType": "text/html;profile=mcp-app", "_meta": protocol.RESOURCE_META}])
         self.assertEqual(self.tools["cad_open"]["_meta"]["ui"], {"resourceUri": resources[0]["uri"]})
         read = self.agent.result("resources/read", {"uri": "ui://cad/0123/app.html"})["contents"][0]
         self.assertEqual((read["uri"], read["text"]), ("ui://cad/0123/app.html", SHELL.decode()))
@@ -300,7 +300,7 @@ class ViewsTest(unittest.TestCase):
     def test_cad_open_answers_the_launch_and_what_the_page_starts_on(self) -> None:
         result, app = self.alice.opened("parts/motor.step")
         launch = result["structuredContent"]["launch"]
-        self.assertEqual(launch, {"protocol": mcp.PROTOCOL, "page": "viewer", "model": self.made["id"],
+        self.assertEqual(launch, {"protocol": protocol.PROTOCOL, "page": "viewer", "model": self.made["id"],
                                   "surface": "agent", "browser": self.made["link"], "version": "0.0.0-test"})
         self.assertEqual(result["_meta"]["dev.texttocad/document"]["id"], self.made["id"])
         self.assertNotIn("computer", result["_meta"]["dev.texttocad/server"]["features"])

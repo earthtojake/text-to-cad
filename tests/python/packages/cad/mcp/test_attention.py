@@ -101,7 +101,7 @@ class ChannelTest(Case):
         server = self.server()
         block = "cad needs attention:\n- " + mcp.attention()[0]
         self.assertEqual(self.greet(server)["instructions"], mcp.INSTRUCTIONS + "\n\n" + block)
-        with mock.patch.object(mcp.Server, "_tool_cad_show", lambda *_: mcp._text("seen")):
+        with mock.patch.object(mcp.Server, "_tool_cad_show", lambda *_: mcp.protocol.text("seen")):
             self.assertEqual(self.call(server, "cad_show"), ["seen", block])
             self.assertEqual(self.call(server, "cad_show"), ["seen"], "once a session")
             self.assertEqual(self.call(self.server(), "cad_show"), ["seen", block], "a new session: again")
@@ -111,7 +111,7 @@ class ChannelTest(Case):
         self.failed()
         server = self.server()
         self.assertEqual(self.greet(server)["instructions"], mcp.INSTRUCTIONS)
-        with mock.patch.object(mcp.Server, "_tool_cad_show", lambda *_: mcp._text("seen")):
+        with mock.patch.object(mcp.Server, "_tool_cad_show", lambda *_: mcp.protocol.text("seen")):
             self.assertEqual(self.call(server, "cad_show"), ["seen"])
 
 

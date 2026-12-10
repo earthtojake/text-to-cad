@@ -196,7 +196,7 @@ def _type_of(verb: str, source: str) -> str:
                       f"model, writes its .xbf and prints its path, which cad {verb} takes", "wrong_type")
     from cad._engine.addresses import web_link
 
-    shown = web_link(named)  # a link that ``linked`` left as it was: no document's, and no page of this server's
+    shown = web_link(named)  # a link that ``locate.here`` left as it was: no document's, and no page of this server's
     if shown is not None:
         takes = ("a page of this computer's viewer" if verb == "fea" else
                  "a document's, https://cad.fun/p/<id>, or a page of this computer's viewer")
@@ -219,7 +219,7 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     none (``wrong_type``) and a command line with no source (``usage``)."""
     from cad.registry import operation_for, removed
     from cad._cli.errors import Failure
-    from cad._cli.engine_verbs import linked
+    from cad._cli.locate import here
     from cad._documents import of
     from cad._internal.verbs import article
 
@@ -227,7 +227,7 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     source = _source(verb, argv)
     if source is None:
         raise Failure(f"cad {verb} needs a file: {USAGES[verb][0]}", "usage")
-    document_type = _type_of(verb, str(linked(source, command=f"cad {verb}")))
+    document_type = _type_of(verb, str(here(source, command=f"cad {verb}")))
     operation = operation_for(verb, document_type, mode)
     if operation is None:
         other = of(document_type).lacks(verb)
@@ -357,7 +357,7 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
         return answered(VERBS["snapshot"][2], parser_for("snapshot", prog).parse_args(argv), prog)
     try:
         at = _source_at(verb, argv)
-        found = locate(argv[at], command=prog) if at is not None else None
+        found = locate(argv[at]) if at is not None else None
         if isinstance(found, There):
             # A document on the remote: the verb runs there, where the remote runs it.
             from cad._cli import remote

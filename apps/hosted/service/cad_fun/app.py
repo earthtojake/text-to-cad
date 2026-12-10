@@ -63,8 +63,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any
 
-from cad.hosted import (CHANGING_METHODS, HOME_LIMIT, PAGE_PREFIX, ApiError, Held, Listed, document_page, file_kind,
-                        holds_words, is_id, parameters_served, place_answered, place_asked, send_json, service, wire,
+from cad.hosted import (Held, Listed, PAGE_PREFIX, document_page, home, ids, kinds, parameters_served, service, wire,
                         with_page_base)
 
 from . import documents, page, pieces, tasks
@@ -149,13 +148,13 @@ class HostedApp:
         path = request.path
         if path.startswith(PAGE_PREFIX) and path != PAGE_PREFIX and "/" not in path[len(PAGE_PREFIX):]:
             if request.method != "GET":
-                raise ApiError.method(request.method, path, ("GET",))
+                raise wire.ApiError.method(request.method, path, ("GET",))
             return self._document_page(request, response, path[len(PAGE_PREFIX):])
         if path == page.HOME:
             if request.method != "GET":
-                raise ApiError.method(request.method, path, ("GET",))
+                raise wire.ApiError.method(request.method, path, ("GET",))
             return self._home_page(request, response)
-        raise ApiError(404, f"no route {request.method} {path}", service.ROUTES_HINT)
+        raise wire.ApiError(404, f"no route {request.method} {path}", service.ROUTES_HINT)
 
     def _asker(self, request, scope: str | None = None) -> Asker:
         """Who asks, with the scope the request needs: ``scope`` where the route says it (a task's), else
@@ -168,14 +167,14 @@ class HostedApp:
         limit."""
         if asker is None:
             name, login = signing_in(origin_of(request))
-            raise ApiError(401, f"{request.path} is an account's: no credential came with the request",
+            raise wire.ApiError(401, f"{request.path} is an account's: no credential came with the request",
                            f"sign in to {name} first: {login}, or a token in CAD_TOKEN (Authorization: Bearer "
                            "<token>)", [("www-authenticate", "Bearer")])
         if asker.suspended is not None:
-            raise ApiError(403, asker.suspended, "write to the address the line names")
-        scope = scope or ("cad:build" if request.method in CHANGING_METHODS else "cad:read")
+            raise wire.ApiError(403, asker.suspended, "write to the address the line names")
+        scope = scope or ("cad:build" if request.method in wire.CHANGING_METHODS else "cad:read")
         if scope not in asker.scopes:
-            raise ApiError(403, f"this needs the {scope} scope, which this credential does not carry",
+            raise wire.ApiError(403, f"this needs the {scope} scope, which this credential does not carry",
                            f"sign in again asking for {scope}, or use a token made with it")
         wait = self.limits.account(asker.account) if self.limits is not None else None
         if wait is not None:
@@ -218,31 +217,31 @@ class HostedApp:
         are no projects, so ``projects`` lists none and a project's place names nothing (404)."""
         if not place:
             raise ValueError("the home is read a place at a time: ?place=recents, starred, projects or project/<id>[/<path>]")
-        what, project, _parts, words = place_asked(place, q)
+        what, project, _parts, words = home.asked(place, q)
         if what == "project":
-            raise ApiError(404, f"no project {project}", "GET /api/home?place=projects lists the projects")
+            raise wire.ApiError(404, f"no project {project}", "GET /api/home?place=projects lists the projects")
         rows: list[dict[str, Any]] = []
         truncated = False
         if what in ("recents", "starred"):
-            found, truncated = self.store.documents(asker.account, HOME_LIMIT)
+            found, truncated = self.store.documents(asker.account, home.LIMIT)
             needles = words.casefold().split()
             for record in found:
                 listed = row(record, origin)
-                if (what == "recents" or listed["starred"]) and holds_words(needles, listed["name"], listed["path"],
+                if (what == "recents" or listed["starred"]) and home.holds_words(needles, listed["name"], listed["path"],
                                                                             listed["location"] or ""):
                     rows.append(listed)
             rows.sort(key=lambda listed: (what == "recents" and not listed["starred"], -listed["updated"]))
-        return place_answered(place, words, rows, [], [], truncated)
+        return home.answered(place, words, rows, [], [], truncated)
 
     # --- a document --------------------------------------------------------------------------------------------
 
     @staticmethod
-    def _absent(ident: str) -> ApiError:
-        return ApiError(404, f"no document {ident} is here", "check its link, or sign in as the account that holds it")
+    def _absent(ident: str) -> wire.ApiError:
+        return wire.ApiError(404, f"no document {ident} is here", "check its link, or sign in as the account that holds it")
 
     def _mine(self, asker: Asker, ident: str) -> dict[str, Any]:
         """``asker``'s document ``ident``; 404 for one that is not there or is another account's."""
-        record = self.store.document(ident) if is_id(ident) else None
+        record = self.store.document(ident) if ids.is_id(ident) else None
         if record is None or record.get("account") != asker.account:
             raise self._absent(ident)
         return record
@@ -252,7 +251,7 @@ class HostedApp:
         document**): its owner's with a credential of its account; anyone's where it is shared and its account is not
         suspended; else refused as one that is not there (401 with no credential, 404 with another account's)."""
         asker = self.who.ask(request)
-        record = self.store.document(ident) if is_id(ident) else None
+        record = self.store.document(ident) if ids.is_id(ident) else None
         if record is not None and asker is not None and record.get("account") == asker.account:
             self._checked(request, asker)
             return record, True
@@ -289,19 +288,19 @@ class HostedApp:
         try:
             record = documents.commit(self.store, asker.account, given)
         except Missing as missing:
-            raise ApiError(409, f"the account does not hold the bytes of {len(missing.shas)} of these files",
+            raise wire.ApiError(409, f"the account does not hold the bytes of {len(missing.shas)} of these files",
                            "upload them first: POST /api/uploads", code="missing", missing=missing.shas) from None
         except Conflict as conflict:
-            raise ApiError(409, str(conflict), "read the document again and commit onto its version",
+            raise wire.ApiError(409, str(conflict), "read the document again and commit onto its version",
                            code="conflict") from None
         except OverBudget as over:
-            raise ApiError(413, str(over), "delete documents the account no longer needs, then commit it again") \
+            raise wire.ApiError(413, str(over), "delete documents the account no longer needs, then commit it again") \
                 from None
         except TooLarge as large:
-            raise ApiError(413, str(large), "commit a smaller document") from None
+            raise wire.ApiError(413, str(large), "commit a smaller document") from None
         except Withheld as withheld:
             raise _withheld(withheld) from None
-        send_json(response, 201 if record["created"] == record["updated"] else 200,
+        wire.send_json(response, 201 if record["created"] == record["updated"] else 200,
                   owned_read(record, origin_of(request)))
 
     def _share(self, request, ident: str) -> dict[str, Any]:
@@ -333,7 +332,7 @@ class HostedApp:
         where it is shared and its account is not suspended); else one page that shows nothing, the same for an id
         that is no document's as for another account's, so it never says a document is there."""
         asker = self.who.ask(request)
-        record = self.store.document(ident) if is_id(ident) else None
+        record = self.store.document(ident) if ids.is_id(ident) else None
         mine = record is not None and asker is not None and record.get("account") == asker.account
         if mine or (record is not None and self._open_to_all(record)):
             if not mine and self.limits is not None and self.limits.visitor(request) is not None:
@@ -352,13 +351,13 @@ class HostedApp:
                             page.headers(served, origin_of(request), self.store.bucket_origin()))
 
 
-def _too_many(wait: int, who: str) -> ApiError:
-    return ApiError(429, f"too many requests from {who}: wait {wait} seconds", "slow down, then ask again",
+def _too_many(wait: int, who: str) -> wire.ApiError:
+    return wire.ApiError(429, f"too many requests from {who}: wait {wait} seconds", "slow down, then ask again",
                     [("retry-after", str(wait))], code="rate_limited")
 
 
-def _withheld(withheld: Withheld) -> ApiError:
-    return ApiError(403, str(withheld), "keep it unshared, or write to contact@cad.fun", code="taken_down")
+def _withheld(withheld: Withheld) -> wire.ApiError:
+    return wire.ApiError(403, str(withheld), "keep it unshared, or write to contact@cad.fun", code="taken_down")
 
 
 def _entries(listed: Any) -> list[dict[str, Any]]:
@@ -369,7 +368,7 @@ def held(record: dict[str, Any], owner: bool = True) -> Held:
     """``record`` as the API's handlers hold a document (``Held``): its own file's kind and name, the version that
     file is in, whether whoever asks owns it, and the record its handle."""
     own = record["files"][0]
-    return Held(record["id"], file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
+    return Held(record["id"], kinds.file_kind(own["name"]), PurePosixPath(own["name"]).name, own["version"], owner, record)
 
 
 def listed(record: dict[str, Any], origin: str | None = None) -> Listed:

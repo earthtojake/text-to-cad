@@ -28,7 +28,7 @@ from collections.abc import Callable
 from typing import Any
 from urllib.parse import unquote, urlsplit
 
-from cad.hosted import is_id
+from cad.hosted import ids
 
 from .auth.accounts import plausible_email
 from .auth.basics import escape, form_pairs, origin_of, said_length, send
@@ -59,7 +59,7 @@ _BARE = ("<!doctype html><title>Report</title>{{notice}}<form method=post action
 def document_of(link: str) -> str | None:
     """The id of the document a link names (its path ``/p/<id>``), or None."""
     found = _DOCUMENT.search(urlsplit(link.strip()).path if "://" in link else unquote(link.strip()))
-    return found.group(1) if found and is_id(found.group(1)) else None
+    return found.group(1) if found and ids.is_id(found.group(1)) else None
 
 
 def _printable(text: str, lines: bool = False) -> str:

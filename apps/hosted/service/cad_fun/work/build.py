@@ -44,7 +44,7 @@ import tomllib
 from pathlib import Path
 from typing import Any, Callable
 
-from cad.hosted import file_kind
+from cad.hosted import kinds
 
 from .carry import OUT, Grant
 from .runs import Ran, Scratch, tail
@@ -212,8 +212,8 @@ def run(scratch: Scratch, carry: Any, grant: Grant, request: dict[str, Any], *, 
     began = time.monotonic()
     declared = [found for found in (scratch.named(path) for path in report.get("files") or {}) if found]
     xbf = (report.get("source") or {}).get("xbf")
-    own = scratch.named(xbf) if xbf else next((found for found in declared if file_kind(found)), None)
-    if own is None or not (work / own).is_file() or file_kind(own) is None:
+    own = scratch.named(xbf) if xbf else next((found for found in declared if kinds.file_kind(found)), None)
+    if own is None or not (work / own).is_file() or kinds.file_kind(own) is None:
         return "failed", None, {"reason": "failed", "message": f"{name} built, and wrote no document in the build's "
                                 "folder: a model's file is named beside its module (out=\"arm.xbf\"), never by an "
                                 "absolute path", "stdout": tail(ran.stdout), "stderr": tail(ran.stderr)}
@@ -223,7 +223,7 @@ def run(scratch: Scratch, carry: Any, grant: Grant, request: dict[str, Any], *, 
                                 f"document of {MAX_DOCUMENT} bytes at most"}
     carry.upload(grant.upload, OUT + own, work / own)
     left_out = sorted({found for found in work.rglob("*") if found.is_file()
-                       and file_kind(found.name) and scratch.named(found) not in (own, name)},
+                       and kinds.file_kind(found.name) and scratch.named(found) not in (own, name)},
                       key=lambda found: found.as_posix())
     timings["keep"] = round(time.monotonic() - began, 3)
     return "done", {

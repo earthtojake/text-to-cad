@@ -60,7 +60,7 @@ import traceback
 from collections import deque
 from typing import Any, Callable
 
-from cad.hosted import ApiError, Captured, Query, Request, Response, wire
+from cad.hosted import Captured, Query, Request, Response, wire
 
 from . import events
 from .auth.basics import origin_of
@@ -278,11 +278,11 @@ class EventSocket:
             asker = admit(self.app, request)
             self.connections.open(connection, asker, origin_of(request))
             return {"statusCode": 200}
-        except ApiError as refusal:
+        except wire.ApiError as refusal:
             refusal.send(Response(captured))
         except Exception as error:  # noqa: BLE001 -- a mistake of ours: logged whole, said by its kind alone
             traceback.print_exc(file=sys.stderr)
-            ApiError(500, f"the hosted service failed to answer ({type(error).__name__})",
+            wire.ApiError(500, f"the hosted service failed to answer ({type(error).__name__})",
                      "this is a bug in the hosted service: report it with the request").send(Response(captured))
         finally:
             self.app.renewal(request, {}, [])  # a handshake's answer renews no session: forget it was due

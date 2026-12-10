@@ -67,9 +67,10 @@ viewer service; its connections' pipes are in the `clients/` folder beside them.
   `"opening": true` once a browser was opened on it: `{"ok": true, "shown"}`), by `cad mcp`.
 - **A command's writes.** What a command changes in the state folder or the cache, the viewer service that runs
   writes for it, so a shell whose sandbox may write neither needs no permission: the update switch (`{"op":
-  "auto_update"}`), a push kept (`{"op": "share"}`), and a file or a project of the home forgotten (`{"op":
-  "forget", "path": <an absolute path>}`: `{"ok": true, "forgotten"}`, `home.answer`, after which every place a
-  socket watches is said again at once). With none answering, or one of a release that does not know the request,
+  "auto_update"}`), a push kept (`{"op": "share"}`), and a file of the home deleted or a project un-listed (`{"op":
+  "delete", "path": <an absolute path>}`: `{"ok": true, "removed"}`, or with `"look": true` what the path names
+  and nothing changed, `{"ok": true, "named"}`: `home.answer`, after which every place a socket watches is said
+  again at once). With none answering, or one of a release that does not know the request,
   the command writes it itself.
 - **Trust.** The door changes no boundary: the runtime folder is the user's own and closed to
   everyone else (`places.folder_refusal`), `clients/` is made `0700`, and every pipe is `0600`, so

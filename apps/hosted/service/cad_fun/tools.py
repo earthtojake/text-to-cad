@@ -33,7 +33,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from cad.hosted import ApiError
+from cad.hosted import wire
 
 from . import verbs
 from .tasks import BUILD as BUILD_KIND
@@ -201,7 +201,7 @@ class Tools:
             rest = {key: value for key, value in arguments.items() if key != "source"}
             asked, files = self.tasks.read_request(asker.account, kind, rest, record)
             return self.tasks.start(asker.account, kind, asked, "cad:read", files)
-        except ApiError as refused:
+        except wire.ApiError as refused:
             hint = refused.hint
             if refused.status == 429:  # the limit's hint is the API's: a tool waits with cad_wait
                 hint = "wait for one to end with cad_wait: " + ", ".join(refused.extra.get("running", []))

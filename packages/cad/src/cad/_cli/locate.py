@@ -26,9 +26,12 @@ from cad._cli.errors import Failure
 if TYPE_CHECKING:
     from cad._share.sharing import Link
 
-__all__ = ["Here", "There", "here", "locate", "there"]
+__all__ = ["FILE", "REF", "Here", "There", "here", "locate", "there"]
 
+#: What a command that works on a file of this computer's takes, as its refusal of a document's link says it: a
+#: file, or a ref into the file it reads.
 FILE = "a file of this computer's"
+REF = "a ref into the file it reads"
 
 
 @dataclass(frozen=True)
@@ -69,21 +72,22 @@ def there(text: object) -> There | None:
     return There(link, selector, client.host(link.origin))
 
 
-def locate(text: str, *, command: str = "this command") -> Here | There:
+def locate(text: str) -> Here | There:
     """Where ``text`` is (the module). A link to a page of this computer's viewer that shows no file this computer
-    holds is refused (``not_found``); any other text that is no document's link is a path, as it is. ``command`` is
-    the one a refusal names."""
-    del command  # a page's refusal names the page alone; kept so every caller says who asks
+    holds is refused (``not_found``); any other text that is no document's link is a path, as it is."""
     found = there(text)
     if found is not None:
         return found
     return Here(str(text) if "://" not in str(text) else _own_page(str(text)))
 
 
-def here(text: str, *, command: str = "this command", takes: str = FILE) -> str:
+def here(text: str | None, *, command: str = "this command", takes: str = FILE) -> str | None:
     """``text`` as the file of this computer's it names (``Here.path``), for a command that works on one alone: a
-    document's link is refused (``There.refused``, naming ``command`` and what it ``takes``)."""
-    found = locate(text, command=command)
+    document's link is refused (``There.refused``, naming ``command`` and what it ``takes``, ``FILE`` or ``REF``).
+    None, an argument that was not given, as it is."""
+    if text is None:
+        return None
+    found = locate(str(text))
     if isinstance(found, There):
         raise found.refused(command, takes)
     return found.path

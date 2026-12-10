@@ -294,7 +294,7 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     words = list(sys.argv[1:] if argv is None else argv)
     args = build_parser(prog).parse_args(words)
     try:
-        found = locate(args.source, command=prog)
+        found = locate(args.source)
         if isinstance(found, There) or "://" in found.path:
             # A document on a remote (a link of any origin an account is signed in to): the account's, deleted there.
             done = document(args.source, yes=args.yes, as_json=args.json, command=retry(prog, words))

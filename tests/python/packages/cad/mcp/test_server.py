@@ -22,7 +22,8 @@ from cad._viewer.picker import FilePicker
 from cad._viewer import reveal
 from cad._mcp.stdio.transport import initialize_params
 from cad._mcp.protocol import RequestContext, RpcError
-from cad._mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
+from cad._mcp.protocol import AGENT_TOOLS
+from cad._mcp.server import NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad._mcp.tunnel import MAX_REPLY_BYTES
 from cad._mcp import views
 from cad._viewer.http_app import Caller
@@ -1053,7 +1054,7 @@ class ToolArgumentsTest(unittest.TestCase):
             server = self.served(catalog)
             for tool in server.handle("tools/list", {}, None)["tools"]:
                 name, schema = tool["name"], tool["inputSchema"]
-                if name in _AGENT_TOOLS:
+                if name in AGENT_TOOLS:
                     base = {need: self.sample(need, schema["properties"][need]) for need in schema.get("required", [])}
                     for key, property_schema in schema["properties"].items():
                         with self.subTest(catalog=catalog, tool=name, argument=key):

@@ -37,7 +37,7 @@ def operations_of(integration: str) -> tuple[str, ...]:
 
 def build_parser(integration: str, operation: str, prog: str | None = None) -> argparse.ArgumentParser:
     """The parser of ``cad <integration> <operation>``: its options, exactly as the command parses them. An operation
-    on a document type's files (KiCad's checks) takes a link to one too, as every verb does (``linked``)."""
+    on a document type's files (KiCad's checks) takes a link to one too, as every verb does (``locate.here``)."""
     from cad._cli.document_types import linked_source
     from cad._cli.from_function import generated_parser
 

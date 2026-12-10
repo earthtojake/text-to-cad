@@ -13,7 +13,7 @@ from __future__ import annotations
 import posixpath
 from typing import Any
 
-from cad.hosted import FILE_KINDS, catalog
+from cad.hosted import catalog, kinds
 
 __all__ = ["FORMATS", "OUT", "Refused", "VERBS", "images", "kind_of", "listed", "words"]
 
@@ -43,7 +43,7 @@ def images(verb: str) -> dict[str, Any] | None:
 
 def kind_of(format_: str) -> str | None:
     """The document kind a file exported as ``format_`` is, or None for a format that is none."""
-    return FILE_KINDS.get(f".{format_}")
+    return kinds.FILE_KINDS.get(f".{format_}")
 
 
 def operand(placed: str) -> str:

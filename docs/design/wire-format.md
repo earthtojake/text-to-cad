@@ -323,8 +323,7 @@ file the home lists deleted as `DELETE /api/documents/<id>` deletes one, a proje
 path>}`: `{"ok": true, "removed": {"deleted": "file", "path", "row", "cache"} | {"forgot": "file", "row", "cache"} |
 {"forgot": "project", "project"} | null}`, null where the path names nothing the home lists; with `"look": true`
 nothing is changed and it answers `{"ok": true, "named": {"what": "file", "path", "there", "row"} | {"what":
-"project", "project"} | null}`, what the command says before it asks; `{"op": "forget", "path"}`, which a release
-before this asks, forgets and touches no file), which then says every place again at once, and
+"project", "project"} | null}`, what the command says before it asks), which then says every place again at once, and
 else in the command's own process, which a viewer hears at its next look at the library's file.
 
 What a place's revision is looked at by (`_viewer/watcher.py`): it is the place's read again, made only when what the

@@ -96,7 +96,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable
 
-from cad.hosted import file_kind, files_version, is_id
+from cad.hosted import files_version, ids, kinds
 
 __all__ = ["ACCOUNT_BYTES", "Conflict", "DOCUMENT_FILES", "FEED_DAYS", "FILE_BYTES", "Missing", "OverBudget",
            "OverMade", "RECORD_BYTES", "SWEEP_GRACE", "SWEEP_QUEUE", "Store", "Tables", "TooLarge", "UPLOAD_SECONDS",
@@ -548,7 +548,7 @@ class Store:
 
     def document(self, ident: str) -> dict[str, Any] | None:
         """The document of id ``ident``, any account's, or None."""
-        if not is_id(ident):
+        if not ids.is_id(ident):
             return None
         found = self.dynamodb.get_item(TableName=self.tables.documents, Key=item({"id": ident}), ConsistentRead=True)
         return plain(found.get("Item"))
@@ -655,7 +655,7 @@ class Store:
             raise ValueError("a document names each of its files once")
         if len(named) > DOCUMENT_FILES:
             raise TooLarge(f"a document has at most {DOCUMENT_FILES} files, its source with them")
-        kind = file_kind(listed[0][0])
+        kind = kinds.file_kind(listed[0][0])
         if kind is None:
             raise ValueError(f"{listed[0][0]} is no document CAD opens")
         if location is not None:

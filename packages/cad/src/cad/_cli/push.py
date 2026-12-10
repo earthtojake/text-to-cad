@@ -145,9 +145,9 @@ def _target(target: str) -> tuple[str, str]:
     from cad._engine.ids import canonical
     from cad.registry import keeps, type_of
     from cad._cli.errors import Failure
-    from cad._cli import locate as where
+    from cad._cli.locate import here
 
-    target = where.here(target, command="cad push", takes="a file of this computer's, and makes it the document's "
+    target = here(target, command="cad push", takes="a file of this computer's, and makes it the document's "
                         "next version by its name (--name)")
     script = target.partition("::")[0]
     if script.lower().endswith(".py"):

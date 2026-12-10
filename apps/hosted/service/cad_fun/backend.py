@@ -17,7 +17,7 @@ import sys
 import traceback
 from typing import Any
 
-from cad.hosted import ApiError, Held, Listed, content_type_for_path, send_json, wire
+from cad.hosted import Held, Listed, content_type_for_path, wire
 
 from . import documents, pieces, tasks
 from .auth.basics import origin_of
@@ -62,12 +62,12 @@ class Server(_Part):
     def handover(self) -> None:
         return None  # no page of an earlier release reads a deployment: its page is deployed with it
 
-    def failed(self, error: Exception) -> ApiError:
+    def failed(self, error: Exception) -> wire.ApiError:
         """A mistake of ours: logged whole, said by its kind alone (what a backend's error says, its resources'
         names, is not the caller's)."""
         if not isinstance(error, (ValueError, TypeError)):
             traceback.print_exception(type(error), error, error.__traceback__, file=sys.stderr)
-        return ApiError(500, f"the hosted service failed to answer ({type(error).__name__})",
+        return wire.ApiError(500, f"the hosted service failed to answer ({type(error).__name__})",
                         "this is a bug in the hosted service: report it with the request")
 
 
@@ -182,14 +182,14 @@ class Account(_Part):
                 "guide": "/site/connect.json", "install": "/install"}
 
     def uploads(self, request, response) -> None:
-        send_json(response, 200, documents.uploads(self.app.store, self.app._asker(request).account,
+        wire.send_json(response, 200, documents.uploads(self.app.store, self.app._asker(request).account,
                                                    wire.body(request, documents.BODY_LIMIT)))
 
     def commit(self, request, response) -> None:
         self.app._commit(request, response)
 
     def share(self, request, response, ident: str) -> None:
-        send_json(response, 200, self.app._share(request, ident))
+        wire.send_json(response, 200, self.app._share(request, ident))
 
 
 class Tasks(_Part):

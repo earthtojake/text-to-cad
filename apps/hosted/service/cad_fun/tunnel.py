@@ -12,7 +12,7 @@ rest a range at a time as the page asks. The resource's URI is the computer's fo
 its build the first 16 hex of the shell's SHA-256, and any build's URI reads as the current shell. Where the bucket
 has no shell, the page says the app is not deployed here.
 
-**What the frame may reach** (``RESOURCE_META``) is what the computer's declares: ``data:`` and ``blob:`` alone, no
+**What the frame may reach** (``mcp_protocol.RESOURCE_META``) is what the computer's declares: ``data:`` and ``blob:`` alone, no
 network origin. Every byte the page reads comes through ``cad_http``, a tool call on the token the app holds, so no
 cookie, no CORS and no credential is in the frame, and this origin needs no place in ``connectDomains``.
 
@@ -48,8 +48,6 @@ __all__ = [
     "GZIP_JSON_MIN_BYTES",
     "GZIP_SAVING",
     "MAX_REPLY_BYTES",
-    "MIME",
-    "RESOURCE_META",
     "Page",
     "Tunnel",
     "reply",
@@ -73,7 +71,6 @@ _CREDENTIALS = ("authorization", "cookie")
 # The page in the static site, and what the frame may reach (the computer's: ``cad/_mcp/ui.py``).
 SHELL = "mcp/shell.html"
 APP = "mcp/app.js"
-MIME, RESOURCE_META = mcp_protocol.MIME, mcp_protocol.RESOURCE_META
 _PREFIX, _SUFFIX = "ui://cad/", "/app.html"
 _MISSING = ("<!doctype html><meta charset=utf-8><title>CAD</title><body style=\"font:14px system-ui;margin:24px;"
             "color:#888\"><p><b>CAD's app is not deployed with this service.</b></p>")
