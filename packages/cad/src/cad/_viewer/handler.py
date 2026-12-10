@@ -50,6 +50,12 @@ REQUEST_TIMEOUT_SECONDS = 30.0
 MIN_BODY_BYTES_PER_SECOND = 64 * 1024
 # The most connections served at once; one more is closed as it is accepted, not queued behind them.
 MAX_CONNECTIONS = 256
+# The connections that may wait to be accepted (the listening socket's backlog; the system caps it at its own
+# most). A page opens several connections at once, and several pages and views do so together: where fewer may
+# wait than arrive in one burst, the system drops the rest's first packets, and each is connected only when its
+# client sends again, a second later, then three (or is reset, where the wait outlasts the system's patience).
+# So a burst as large as the most served at once is taken whole; past that the cap above closes them.
+ACCEPT_BACKLOG = MAX_CONNECTIONS
 
 
 class _Reads(io.RawIOBase):
@@ -96,6 +102,8 @@ class _Reads(io.RawIOBase):
 
 class CadHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
+    # Not socketserver's 5: a burst of a page's parallel requests waits to be accepted, none dropped (ACCEPT_BACKLOG).
+    request_queue_size = ACCEPT_BACKLOG
 
     # socketserver sets this to 1 unconditionally. On Windows SO_REUSEADDR
     # permits binding a port another process is actively LISTENING on, which
