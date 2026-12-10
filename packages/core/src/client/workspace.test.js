@@ -341,6 +341,8 @@ test('an account: who is signed in, its addresses, a document\'s share, signing 
   };
   const { account: of } = createWorkspace({ origin: 'http://one.test', fetch, server: HOSTED });
   assert.deepEqual(await of.who(), { name: 'Me', email: 'me@example.com', manage: '/account' });
+  account = { id: 'a', email: 'me@example.com', name: 'Me', username: 'me-too' };
+  assert.deepEqual(await of.who(), { name: 'Me', email: 'me@example.com', username: 'me-too', manage: '/account' });
   account = { email: 'e', usage: { builder_seconds: 5, stored_bytes: 7 }, limits: { builder_seconds: 10, stored_bytes: 9 } };
   assert.deepEqual((await of.who()).usage, [{ id: 'time', used: 5, limit: 10 }, { id: 'storage', used: 7, limit: 9 }]);
   account = null;
@@ -352,6 +354,7 @@ test('an account: who is signed in, its addresses, a document\'s share, signing 
   assert.equal(of.report('0e5a2c4e-9d7c-4a1e-8f0b-2b3c4d5e6f70', 'https://cad.example'),
     '/report?link=https%3A%2F%2Fcad.example%2Fp%2F0e5a2c4e-9d7c-4a1e-8f0b-2b3c4d5e6f70');
   assert.deepEqual(asked, [['GET', '/v1/account', null, null], ['GET', '/v1/account', null, null], ['GET', '/v1/account', null, null],
+    ['GET', '/v1/account', null, null],
     ['POST', '/api/documents/x/share', '1', '{"shared":true}'], ['POST', '/signout', '1', ''], ['GET', '/site/connect.json', null, null]]);
   await assert.rejects(createWorkspace({ origin: 'http://one.test', server: HOSTED,
     fetch: async () => Response.json({ error: 'down', hint: 'try later' }, { status: 500 }) }).account.who(), /down; try later/);

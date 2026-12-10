@@ -66,9 +66,10 @@ export interface AccountUsage { id: 'time' | 'storage'; used: number; limit: num
  * home and over a document; a host with no account (an engine's page, a share opened by anyone) has none.
  */
 export interface AccountPort {
-  /** Its name, where it has one ("" for none), and its email. */
+  /** Its name, where it has one ("" for none), its email, and its username where the host gives one. */
   name: string;
   email: string;
+  username?: string;
   usage?: readonly AccountUsage[];
   /** The account's own page, an address of the host's: its tokens, files and shares, and deleting it. */
   manage?: string | null;

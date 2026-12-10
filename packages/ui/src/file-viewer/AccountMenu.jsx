@@ -35,8 +35,8 @@ export function usageAmount(id, value, locale) {
 
 /**
  * The account's tile and its menu: a round mark of the account's first letter, in a control-sized tile, whose hint
- * (below it, none on a phone) and name say whose it is. Its menu, under the tile at the row's end: who is signed in (the name over
- * the email), what the account used this month against what its plan allows (each a line and a thin bar), then the
+ * (below it, none on a phone) and name say whose it is. Its menu, under the tile at the row's end: who is signed in (the name, then
+ * the username, then the email, each where the host gives it), what the account used this month against what its plan allows (each a line and a thin bar), then the
  * account's own page (`manage`, a link) and Sign out, which signs out as the host does; a failure to sign out is said in
  * the menu, which stays open.
  *
@@ -47,7 +47,7 @@ export function AccountMenu({ account, tile = ACCOUNT_TILE_CLASS }) {
   const mobile = useViewerMobile();
   const [failed, setFailed] = useState("");
   const [open, setOpen] = useState(false);
-  const label = account.name || account.email;
+  const label = account.name || (account.username ? `@${account.username}` : "") || account.email;
   const initial = (label.trim()[0] ?? "?").toLocaleUpperCase(locale);
   const usage = account.usage ?? [];
   const signOut = event => {
@@ -66,6 +66,7 @@ export function AccountMenu({ account, tile = ACCOUNT_TILE_CLASS }) {
     <DropdownMenuContent side="bottom" align="end" sideOffset={6} collisionPadding={8} className="w-64" data-app-account-menu="">
       <div className="flex min-w-0 flex-col px-pad py-1.5" data-account-who="">
         {account.name ? <span className="truncate font-medium text-foreground">{account.name}</span> : null}
+        {account.username ? <span className={account.name ? "truncate text-muted-foreground" : "truncate font-medium text-foreground"} data-account-username="">@{account.username}</span> : null}
         <span className="truncate text-muted-foreground">{account.email}</span>
       </div>
       {usage.length ? <>

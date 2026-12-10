@@ -434,6 +434,8 @@ export interface WorkspaceComputer {
 export interface WorkspaceAccountRead {
   name: string;
   email: string;
+  /** Its username, unique on the service, where the service says one. */
+  username?: string;
   /** Its own page's address. */
   manage: string;
   /** What it used against its limits, where the service says them. */

@@ -120,7 +120,7 @@ it("says what an account keeps in the largest unit it fills, and under a kilobyt
 it("puts the account the host's pages are signed in to in the navbar, just before the Settings cog: who, what it used, its page and Sign out", async () => {
   const ID = '906f6bff-80e7-5331-b842-dd377b720a7b';
   let signOut = vi.fn(async () => {});
-  const account = () => ({ name: 'Ada Lovelace', email: 'ada@example.com', manage: '/account', signOut,
+  const account = () => ({ name: 'Ada Lovelace', email: 'ada@example.com', username: 'ada', manage: '/account', signOut,
     usage: [{ id: 'time' as const, used: 1800, limit: 18000 }, { id: 'storage' as const, used: 950 * 1024 ** 2, limit: 1024 ** 3 }] });
   const pending = { ...host, links: viewerLinks({ version: '0.7.4' }), files: { id: 'slow', stat: () => new Promise(() => {}) }, navigation: { openFile() {}, home() {} } };
   const row = () => navbar() as HTMLElement;
@@ -132,7 +132,7 @@ it("puts the account the host's pages are signed in to in the navbar, just befor
   const user = userEvent.setup();
   await user.click(entry);
   const menu = await screen.findByRole('menu');
-  expect(menu.querySelector('[data-account-who]')!.textContent).toBe('Ada Lovelaceada@example.com');
+  expect(menu.querySelector('[data-account-who]')!.textContent).toBe('Ada Lovelace@adaada@example.com');
   // What it used this month against its plan, each a line and a meter, the one near its limit drawn as a warning.
   const meters = within(menu).getAllByRole('meter');
   expect(meters.map(meter => [meter.getAttribute('aria-label'), meter.getAttribute('aria-valuetext')]))
