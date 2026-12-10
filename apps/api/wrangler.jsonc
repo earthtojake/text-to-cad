@@ -36,7 +36,7 @@
   ],
 
   // The feedback database; its tables are migrations/, which each deploy applies before the Worker
-  // (`wrangler d1 migrations apply`; README.md, "Deploy").
+  // (`wrangler d1 migrations apply`; README.md, "Build and deploy").
   "d1_databases": [
     {
       "binding": "FEEDBACK_DB",
