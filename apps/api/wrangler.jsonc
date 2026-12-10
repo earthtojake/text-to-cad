@@ -35,7 +35,7 @@
     { "name": "LIMIT_FEEDBACK", "namespace_id": "47403", "simple": { "limit": 5, "period": 60 } }
   ],
 
-  // The feedback people send (feedback.mjs), one row each, kept here and nowhere else. Its tables are migrations/,
+  // applied by hand before the deploy that needs them (`wrangler d1 migrations apply`; README.md, "Routes" and below).
   // which each deploy applies before the Worker (`wrangler d1 migrations apply`; README.md, "Build and deploy").
   "d1_databases": [
     {
