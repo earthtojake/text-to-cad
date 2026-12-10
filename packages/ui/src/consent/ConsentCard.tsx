@@ -5,8 +5,8 @@ import { PANEL_PEEK_ELEVATION_CLASS } from "../file-viewer/panelPeek.js";
 import { useI18n } from "../i18n/index.js";
 
 /**
- * The telemetry question, asked of everyone until they answer (`useAnalyticsConsent`'s `ask`, while the reason is
- * `untold`): one yes or no for usage counts, crash reports and the installer's failure report. Allow is the yes; No
+ * The telemetry question, asked of everyone until they answer (`useAnalyticsConsent`'s `ask`, while the server says
+ * to: nobody has answered, and not in CI or a development install): one yes or no for usage counts, crash reports and the installer's failure report. Allow is the yes; No
  * thanks and the X are both a no, and either answer ends the question for every CAD view. Settings' Telemetry switch
  * changes it later. It is a card, not a dialog: nothing waits on it. `CadViewer` draws it, top-right under the navbar,
  * over every layer of the view (the design system's Layering). The privacy policy is a link to a new tab, or the

@@ -452,12 +452,36 @@ it("the controls a person used reach the CAD app's server as the shared viewer c
   await vi.waitFor(() => expect(server.asked('/api/v1/local/activity')).toEqual([{ controls: [{ control: 'measure', count: 1, seconds: 42 }] }]));
 });
 
-it('nothing asks about usage stats: Settings shows the answer, and its switch changes it', async () => {
+it("the card asks where the server says to (`ask`), in a tab and inline alike, until an answer; never where it does not", async () => {
+  const inline: Launch = { ...home, surface: 'inline', view: 'cad-1-a', order: { createdAt: 1, seq: 1 } };
+  for (const [presentation, launch] of [['tabs', home], ['inline', inline]] as const) {
+    for (const ask of [true, false]) {
+      const { bridge, server } = host(presentation === 'tabs' ? { displayMode: 'fullscreen' } : { displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
+      // Untold, as in CI or a development install too: the server's `ask` is the one gate (`analytics.asks`).
+      server.answers['/api/v1/settings'] = body => ({ language: { locale: null }, telemetry: body?.telemetry
+        ? { share: body.telemetry.share, reason: 'choice', ask: false, policy: POLICY }
+        : { share: false, reason: 'untold', ask, policy: POLICY } });
+      render(<App bridge={bridge as any} server={server as any} presentation={presentation} launch={launch} />);
+      await act(async () => {});
+      expect(Boolean(viewer.props!.consent?.open)).toBe(ask);
+      if (ask) {
+        expect(viewer.props!.consent!.policy).toBe(POLICY);
+        await act(async () => viewer.props!.consent!.onAnswer(false));
+        expect(server.telemetry().at(-1)).toEqual({ share: false });
+        expect(viewer.props!.consent!.open).toBe(false);
+      }
+      cleanup();
+    }
+  }
+});
+
+it('Settings shows the answer, and its switch changes it', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const { queryByRole } = render(<App bridge={bridge as any} server={server as any} launch={home} />);
   await act(async () => {});
-  // text-to-cad's telemetry is on by default once a `cad` command has said so: the page never asks.
+  // A choice already kept: nothing asks.
   expect(queryByRole('dialog')).toBeNull();
+  expect(viewer.props!.consent?.open).toBeFalsy();
   expect(viewer.props!.notice).toBeFalsy();
   // The settings read once, for the language, the consent and What's new together: no answer sent.
   expect(server.telemetry()).toEqual([null]);

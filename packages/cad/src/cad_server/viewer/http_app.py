@@ -684,7 +684,7 @@ class CadApp:
         if payload.get("telemetry") is not None:
             telemetry = payload["telemetry"]
             if type(telemetry) is not dict or not isinstance(telemetry.get("share"), bool) \
-                    or not set(telemetry) <= {"share", "reason", "policy", "saved"}:
+                    or not set(telemetry) <= {"share", "reason", "ask", "policy", "saved"}:
                 raise ValueError("a telemetry change is {\"share\": true or false}")
             if self.analytics is None:
                 raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
@@ -1392,13 +1392,16 @@ class CadApp:
 
     def _consent(self, share=None) -> dict:
         """Settings' Telemetry switch: whether usage stats are shared (``share``,
-        the key a change names too) and why, and, from the person's click, their answer, which changes it whenever. Nothing asks: telemetry is on by default once a
-        ``cadgen`` command has said so (``cad_server/analytics.py``)."""
-        from cad_server.analytics import PRIVACY_URL
+        the key a change names too) and why, and, from the person's click, their answer, which changes it whenever.
+        ``ask``: whether the views put the question to the person (``ConsentCard``): only while nobody has answered,
+        and only where the first command's line is said too (``analytics.asks``) -- never in CI or a development
+        install. Telemetry is opt-in (``cad_server/analytics.py``)."""
+        from cad_server.analytics import PRIVACY_URL, asks
 
         changed = self.analytics.choose(share, by=self.consent_by) if isinstance(share, bool) else None
         found = self.analytics.status()
-        return {"share": found["sharing"], "reason": found["reason"], "policy": PRIVACY_URL,
+        return {"share": found["sharing"], "reason": found["reason"], "ask": found["reason"] == "untold" and asks(),
+                "policy": PRIVACY_URL,
                 **({"saved": bool(changed.get("saved"))} if changed is not None else {})}
 
     def _version(self) -> dict:

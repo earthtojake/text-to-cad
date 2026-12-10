@@ -11,11 +11,12 @@ function Host({ call, follow }: { call: (share?: boolean) => Promise<AnalyticsCo
 }
 
 /** The server's telemetry setting: a read, or an answer kept as the person's choice. */
-function server(reason: AnalyticsConsent['reason'], share = false) {
+function server(reason: AnalyticsConsent['reason'], share = false, here = true) {
   const kept = { share, reason };
   const call = vi.fn(async (answer?: boolean) => {
     if (answer !== undefined) Object.assign(kept, { share: answer, reason: 'choice' as const });
-    return { ...kept, policy: POLICY };
+    // `ask`: untold, where the server may ask (never in CI or a development install: `analytics.asks`).
+    return { ...kept, ask: kept.reason === 'untold' && here, policy: POLICY };
   });
   return { call, kept };
 }
@@ -71,4 +72,13 @@ it('a choice already kept, or one the environment made, asks nothing', async () 
     expect(await shown(call)).toBeNull();
     cleanup();
   }
+});
+
+it("where the server says not to ask (CI, a development install), nobody has answered and nothing is asked", async () => {
+  const { call } = server('untold', false, false);
+  expect(await shown(call)).toBeNull();
+  // A server from before `ask` (it says only `untold`) asks nothing either: the card never guesses.
+  const old = vi.fn(async () => ({ share: false, reason: 'untold' as const, policy: POLICY }));
+  cleanup();
+  expect(await shown(old)).toBeNull();
 });
