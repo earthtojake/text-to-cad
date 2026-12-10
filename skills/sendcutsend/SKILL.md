@@ -24,9 +24,9 @@ sources. Where either is missing or uncertain, the row says so instead of passin
 
 ## Setup
 
-Written for `cad==0.11.24`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.24`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad

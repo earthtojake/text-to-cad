@@ -40,9 +40,9 @@ There are two routes to one:
 
 ## Setup
 
-Written for `cad==0.11.24`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
-than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
-`cad update`.
+Written for `cad==0.11.24`. The `cad_*` tools, where your app offers them, need no install. Before your first
+`cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
+run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -236,7 +236,8 @@ opens that folder as a project, so the person reaches its other models and files
 them. Show a page with the first of these you have:
 
 1. `cad_show` among your tools (your host may prefix it): call it with the absolute path of the model's
-   `.xbf` or of the file; its description says the rest.
+   `.xbf` or of the file; its description says the rest. Where it answers that nothing was shown, use
+   the next way.
 2. A tool that opens a page in the app's own browser pane, not in the person's own browser (in the
    Claude desktop app, the Browser pane's `preview_start` with the page's `url`, or its `navigate`):
    open the page there yourself, and give the person the link as well.
