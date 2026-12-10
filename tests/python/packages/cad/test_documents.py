@@ -474,7 +474,7 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
             of("step").make(source, "draw", self.ask, print)
 
     def test_which_names_are_pieces_of_a_version(self) -> None:
-        from cad._engine.giving import drawing_id, structure_id
+        from cad._engine.ids import drawing_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
 
         step, kernel, mesh = Source(Path("part.step"), "v1"), of("step"), f"a@{TESSELLATION}"
@@ -531,7 +531,7 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
             store.get("plot", "f")
 
     def test_what_a_backend_that_packs_them_lists(self) -> None:
-        from cad._engine.giving import drawing_id, mesh_id, structure_id
+        from cad._engine.ids import drawing_id, mesh_id, structure_id
         from cad._engine.mesh_format import TESSELLATION
 
         step, made = Source(Path("part.step"), "stamp"), Made(frozenset({"a", "b", "c"}), {"a": "a~1"})

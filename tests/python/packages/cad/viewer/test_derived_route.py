@@ -205,7 +205,7 @@ class DerivedRouteTestCase(unittest.TestCase):
         self.assertEqual(set(json.loads(body)), {"error", "hint"})
 
     def test_the_names_the_worker_and_a_reader_keep_pieces_by_are_the_page_s(self) -> None:
-        from cad._engine.giving import mesh_id, structure_id
+        from cad._engine.ids import mesh_id, structure_id
 
         wire = json.loads(repo_path("packages/core/src/lib/xbf/derived-wire.json").read_text(encoding="utf-8"))
         for entry in wire["names"]["structure"]:

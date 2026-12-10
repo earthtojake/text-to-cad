@@ -1435,6 +1435,14 @@ the operator's `secrets`, `token`, `seed`, its `--document` a document's next ve
 built for the stage and put in the bucket (**The static site**), `end`, a session or personal token a file holds ended and the file deleted,
 and, on any stage but production, `session`, a browser's cookie for a test where no provider is set up).
 
+**The function's package** (`package`) is the service and the modules of cad it imports, found by importing it, and
+each module one of those imports only inside a function or a branch, with what that imports in turn: such a line runs
+only when a request reaches it, so importing the entries alone would leave its module out. The script's
+`RUN_ELSEWHERE` names each such import that no function of the package runs (the command's, a computer's viewer's,
+the engine's and the CAD functions' code), with why, and those stay out; a file a carried module reads beside itself
+goes with it (`BESIDE`: the look's environment image). `test_aws_package.py` holds that list to the code: an import
+neither carried nor named fails, and so does a name the package now carries or no module imports any more.
+
 *From GitHub*, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
 environment `hosted-<stage>` alone: no AWS key is stored. **What builds holds no credential, and what holds one
@@ -1537,7 +1545,8 @@ against the calls it makes), and the package, over stand-ins for S3, DynamoDB, S
 the providers and the WebSocket API's management client written for them (`aws_fakes.py`: the calls the service
 makes, as boto3's low-level clients take them, with the conditions, updates and transactions it writes, a table's
 stream and what each connection was told), the standard library and cad's source alone; the package answers every
-route, a watch and a change in a process with nothing but itself and the stand-ins on its path. No test reaches AWS.
+route (a piece of each type it keeps that pieces are made of, asked before it is made, among them), a watch and a
+change in a process with nothing but itself and the stand-ins on its path. No test reaches AWS.
 The service's pages and the site are held by `apps/hosted/site/render.test.mjs` (the guide to connecting an agent as
 a deploy makes it, the palette and the logo the frame wears) and
 `apps/hosted/site.test.mjs` (a stage's site as its deploy writes it around the docs site's export: each page at its

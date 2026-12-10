@@ -463,7 +463,8 @@ class Previews:
             return
         import shutil
 
-        from cad._engine.giving import kept_structure, structure_id
+        from cad._engine.giving import kept_structure
+        from cad._engine.ids import structure_id
 
         self.server.drop_previews(dropped)
         freed = []

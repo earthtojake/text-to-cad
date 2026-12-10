@@ -620,7 +620,8 @@ def drawn(path: str, request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
     "version"}}``); a file libcad does not read as a DXF is refused in its words."""
     import cad._libcad
     from cad._engine.atomic_replace import open_read
-    from cad._engine.giving import drawing_id, kept_drawing
+    from cad._engine.giving import kept_drawing
+    from cad._engine.ids import drawing_id
     from cad._engine.ids import stamp
     from cad._engine.render.kept import Parts
 

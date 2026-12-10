@@ -29,9 +29,13 @@
 imports, found by importing it, compiled for the function's Python (``RUNTIME``, which uv finds or fetches) and
 written as a zip whose bytes depend on its contents alone (the verb tools' catalogue is cad's own module, read off
 the command's parsers, which the package carries as it imports it); it is then imported with nothing beside it, so a module it
-needs and does not carry fails here, not in the function. ``deploy`` makes the stack ``cad-fun-<stage>`` from
-``apps/hosted/template.yaml``: its bucket first where there is no stack yet, then the package uploaded to the
-bucket's ``deploy/`` and the whole stack made or changed, and prints its addresses. The service's origin (the stack's
+needs and does not carry fails here, not in the function. A module imported only inside a function, or a branch, of
+a carried one is carried too (``later``), and what it imports with it, unless ``RUN_ELSEWHERE`` names that import
+and why no function of the stack runs it; a file a carried module reads beside itself is ``BESIDE``.
+
+``deploy`` makes the stack ``cad-fun-<stage>`` from ``apps/hosted/template.yaml``: its bucket first where there is no
+stack yet, then the package uploaded to the bucket's ``deploy/`` and the whole stack made or changed, and prints its
+addresses. The service's origin (the stack's
 ``Origin``: the authorization server's issuer) is ``--origin``, else CloudFront's address: a stack made new is
 deployed once more with it, as CloudFront's address is known only once it is made. ``--mail-from`` is the address
 sign-in codes are mailed from (kept as it was where not given). ``--sweep-grace`` is the sweeper's grace (the stack's
@@ -133,6 +137,7 @@ Nothing here names an account: each resource is found by the stack's name.
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import os
@@ -155,13 +160,14 @@ TEMPLATE = ROOT / "apps" / "hosted" / "template.yaml"
 CAD = ROOT / "packages" / "cad" / "src"
 # The function's runtime's Python (template.yaml's Runtime), which the package is compiled for.
 RUNTIME = "3.13"
-# What the function imports: everything its package carries is what these import.
 # The static site's build (Node), which writes the files and their list.
 SITE_BUILD = ROOT / "apps" / "hosted" / "site.mjs"
 # The project's site, the docs site's static export (`npm run build:docs`), and the variable that names the origin
 # it is built for.
 DOCS_EXPORT = ROOT / "apps" / "docs" / "out"
 DOCS_ORIGIN = "NEXT_PUBLIC_SITE_URL"
+# What the functions of the package import (template.yaml's handlers, and what they reach): the package carries what
+# these import, and what a module of it imports later (``later``) but where ``RUN_ELSEWHERE`` says why not.
 ENTRIES = ("cad_fun.function", "cad_fun.app", "cad_fun.storage", "cad_fun.who", "cad_fun.auth.routes", "cad_fun.events",
            "cad_fun.event_socket", "cad_fun.publisher", "cad_fun.mcp", "cad_fun.sweeper", "cad_fun.tasks",
            "cad_fun.verbs")
@@ -180,6 +186,121 @@ TEMPLATE_BYTES = 51_200
 WARM_TENANT = "warm"
 # A zip entry's time: fixed, so the package's bytes are its contents'.
 _EPOCH = (1980, 1, 1, 0, 0, 0)
+
+# What a carried module imports only as it runs and the package does not carry, by the module that imports it: each
+# a line only a computer runs, or the CAD functions, whose image holds cad whole (cad_fun/work), and never one of the
+# functions this package is (template.yaml: the API, the event socket, the publisher, the sweeper and the finisher).
+# Why, in a few words, then the modules. A module that one of those functions does reach is carried instead, so a
+# name here is a judgement, held to the code by tests/python/hosted/test_aws_package.py: every import that is not
+# carried is here, and nothing here is carried or no longer imported.
+_COMMAND = "the command's own run on a computer: the function reads its parsers alone (cad._mcp.catalog)"
+_ENGINE = "the engine's own run, on a computer or in the CAD functions' image"
+_VIEWER = "a computer's viewer service; the function answers from its own backend (cad_fun/backend.py)"
+_STATE = "cad's state folder on a computer (places); the service keeps an account's settings itself"
+_CHECK = "a type's own check, run by the command in its integration's environment"
+RUN_ELSEWHERE: dict[str, tuple[str, tuple[str, ...]]] = {
+    "cad._cli": (_COMMAND, ("cad._cli.integrations", "cad._engine.facts", "cad._engine.previous", "cad._envs",
+                            "cad._envs.base", "cad._internal.streams", "cad._state.places", "cad._telemetry.recorder",
+                            "cad._update.auto", "cad._update.check", "cad._update.in_use", "cad._update.launch",
+                            "cad._update.plugin_catch_up")),
+    "cad._cli.build": (_COMMAND, ("cad._cli.remote", "cad._cli.run", "cad._engine.workers", "cad._envs",
+                                  "cad._envs.base")),
+    "cad._cli.clone": (_COMMAND, ("cad._account", "cad._account.client", "cad._engine.previous")),
+    "cad._cli.delete": (_COMMAND, ("cad._account", "cad._account.client", "cad._engine.client")),
+    "cad._cli.document_types": (_COMMAND, ("cad._engine.addresses", "cad._engine.api", "cad._engine.readers",
+                                           "cad._envs", "cad._envs.integration_env", "cad._internal.fea.operation",
+                                           "cad.kicad._destination")),
+    "cad._cli.engine_verbs": (_COMMAND, ("cad._account.client", "cad._cli.remote", "cad._cli.status",
+                                         "cad._engine.addresses", "cad._engine.api", "cad._engine.client",
+                                         "cad._engine.document", "cad._engine.previous", "cad._engine.progress",
+                                         "cad._engine.readers", "cad._engine.record", "cad._engine.worker",
+                                         "cad._engine.workers", "cad._envs", "cad._envs.base", "cad._state.places",
+                                         "cad._update.launch", "cad._viewer.live")),
+    "cad._cli.errors": (_COMMAND, ("cad._engine.client", "cad._envs.kernel_load_hint", "cad._update.auto")),
+    "cad._cli.from_function": (_COMMAND, ("cad._telemetry.recorder",)),
+    "cad._cli.list_": (_COMMAND, ("cad._account", "cad._account.client", "cad._state.services")),
+    "cad._cli.locate": (_COMMAND, ("cad._account", "cad._account.client", "cad._engine.client")),
+    "cad._cli.push": (_COMMAND, ("cad._account", "cad._account.client", "cad._engine.api", "cad._engine.document",
+                                 "cad._engine.previous", "cad._state.services")),
+    "cad._cli.reference": ("the docs site's reference (as_docs), never the catalogue's", ("cad._cli.integrations",)),
+    "cad._cli.verbs": (_COMMAND, ("cad._cli.remote", "cad._engine.addresses")),
+    "cad._documents.drawing": ("a drawing kept in a reader's folder (kept): a computer's, or the image's",
+                               ("cad._engine.giving",)),
+    "cad._documents.engine": ("an engine verb's operation, run by the command", ("cad._engine.api",)),
+    "cad._documents.gsl": ("a GSL model's field, made on a computer: the service keeps no GSL",
+                           ("cad._documents.field", "cad.omega._mesh", "cad.omega._shader")),
+    "cad._documents.kernel": ("a piece kept in a reader's folder (kept: a computer's, or the image's), and an "
+                              "operation run by the command", ("cad._engine.giving", "cad._internal.fea.operation",
+                                                               "cad._internal.interference")),
+    "cad._documents.kicad": ("a KiCad project's files, listed on a computer: the service keeps no board",
+                             ("cad._viewer.kicad_project",)),
+    "cad._documents.mesh": ("a GLB's files beside it, listed on a computer for a share", ("cad._engine.export.glb",)),
+    "cad._documents.robot": ("a robot's files, listed on a computer: the service keeps no robot",
+                             ("cad._viewer.robot_files",)),
+    "cad._engine": ("a model's names and a script run as the main module: a model's process",
+                    ("cad._engine.model", "cad._engine.reader")),
+    "cad._engine.export": (_ENGINE, ("cad._engine.build", "cad._engine.colors", "cad._engine.document",
+                                     "cad._engine.export.tree", "cad._engine.mechanism", "cad._engine.mesh",
+                                     "cad._engine.previous", "cad._engine.render.stills", "cad._engine.serve",
+                                     "cad._libcad")),
+    "cad._engine.said": (_ENGINE, ("cad._engine.profiling", "cad._engine.refs", "cad._engine.weights")),
+    "cad._engine.snapshot": (_ENGINE, ("cad._engine.addresses", "cad._engine.document", "cad._engine.formats",
+                                       "cad._engine.progress", "cad._engine.readers", "cad._engine.refs",
+                                       "cad._engine.render.drawing", "cad._engine.render.service",
+                                       "cad._engine.render.stills")),
+    "cad._internal.document_type": ("a model's call of a type's namespace: a model's process", ("cad._engine.model",)),
+    "cad._internal.manufacturing": (_ENGINE, ("cad._engine.api", "cad._engine.checks", "cad._engine.worker",
+                                              "cad._internal.dfm.processes", "cad._internal.integrations",
+                                              "cad._internal.xml_common", "cad._state.places",
+                                              "cad.build123d._dfm_check", "cad.build123d._dfm_dxf",
+                                              "cad.trimesh._check")),
+    "cad._internal.ranges": (_ENGINE, ("cad._engine.describe", "cad._engine.ranges", "cad._internal.integrations")),
+    "cad._internal.verbs": ("the library's export and save, called by a model's script", ("cad._engine.api",)),
+    "cad._share.sharing": ("a share made or read on a computer (cad push, cad clone); the service takes its rules "
+                           "alone", ("cad._account", "cad._account.client", "cad._engine.client",
+                                     "cad._engine.mesh_uri", "cad._engine.previous", "cad._engine.robot_model",
+                                     "cad._engine.urdf_source", "cad._share.ignored", "cad._state.places",
+                                     "cad._state.services", "cad.kicad._files", "cad.kicad._models3d",
+                                     "cad.srdf._validation")),
+    "cad._state.folder": (_STATE, ("cad._state.places",)),
+    "cad._state.library": (_STATE, ("cad._state.places",)),
+    "cad._state.settings": (_STATE, ("cad._state.places",)),
+    "cad._telemetry.observers": ("the usage stats a computer's command and engine count",
+                                 ("cad._compat.env", "cad._engine.facts", "cad._engine.record", "cad._envs.base",
+                                  "cad._telemetry.recorder", "cad._telemetry.send")),
+    "cad._update.notices": ("the notices a computer has read and shows", ("cad._state.places", "cad._update.newest")),
+    "cad._viewer.derived": ("a reader's folder, read by a computer's viewer and by the image (cad_fun/work/pieces.py)",
+                            ("cad._engine.render.kept",)),
+    "cad._viewer.exporting": (_VIEWER, ("cad._state.places",)),
+    "cad._viewer.home": (_VIEWER, ("cad._engine.record", "cad._viewer.live")),
+    "cad._viewer.http_app": (_VIEWER, ("cad._telemetry.recorder", "cad._update.auto", "cad._update.launch",
+                                       "cad._update.newest", "cad._viewer.assets", "cad._viewer.clipboard",
+                                       "cad._viewer.live", "cad._viewer.open_in", "cad._viewer.picker",
+                                       "cad._viewer.reveal", "cad._viewer.watcher", "cad._viewer.websocket")),
+    "cad._viewer.local": (_VIEWER, ("cad._update.auto", "cad._viewer.live")),
+    "cad._viewer.making": ("a reader asked for a job: a computer's, or the image's (making.once)",
+                           ("cad._engine.frames", "cad._engine.readers")),
+    "cad._viewer.projects": (_VIEWER, ("cad._viewer.live",)),
+    "cad._viewer.response": ("a connection upgraded to a WebSocket: a function upgrades none",
+                             ("cad._viewer.websocket",)),
+    "cad._viewer.whats_new": ("the releases installed on a computer",
+                              ("cad._compat.bridge", "cad._compat.bridge.installations", "cad._telemetry.recorder",
+                               "cad._update.started")),
+    "cad.dxf._check": (_CHECK, ("cad._engine.export.dxf", "cad._internal.findings", "cad._internal.validation_door",
+                                "cad._internal.xml_common")),
+    "cad.gsl._check": (_CHECK, ("cad._engine.api", "cad._internal.validation_door", "cad._internal.xml_common",
+                                "cad.omega._check", "cad.omega._mesh")),
+    "cad.kicad._export": (_CHECK, ("cad.kicad._models3d",)),
+    "cad.kicad._program": (_CHECK, ("cad.kicad._models3d",)),
+    "cad.kicad._schematic": (_CHECK, ("cad._internal.validation_door", "cad._internal.xml_common", "cad.kicad._files")),
+    "cad.registry": ("a model's producers and an engine's check, in a model's process or a worker",
+                     ("cad.build123d._producers",)),
+    "cad.results": ("an FEA result's lines, printed by the command", ("cad._internal.fea.checks",)),
+    "cad.srdf._check": (_CHECK, ("cad._internal.validation_door", "cad.srdf._source", "cad.srdf._validation")),
+}
+# The files a carried module reads beside itself, by the module: the look's environment image, which GET
+# /api/look/environment answers. (The viewer's collation table is read by the folder walker alone, a computer's.)
+BESIDE = {"cad._engine.render.look": ("studio.hdr",)}
 
 _IMPORTS = """
 import importlib, json, sys
@@ -207,15 +328,80 @@ def _environment(**more: str) -> dict[str, str]:
     return {**{key: value for key, value in os.environ.items() if not key.startswith("PYTHON")}, **more}
 
 
-def _imported(python: str, path: list[Path]) -> list[Path]:
-    """Every module file the entries import, run in ``python`` with ``path`` alone beside the standard library (and
-    writing no bytecode beside them)."""
+def _imported(python: str, path: list[Path], names: tuple[str, ...] = ENTRIES) -> list[Path]:
+    """Every module file the modules ``names`` import, run in ``python`` with ``path`` alone beside the standard library
+    (and writing no bytecode beside them)."""
     environment = _environment(PYTHONPATH=os.pathsep.join(str(each) for each in path), PYTHONDONTWRITEBYTECODE="1")
-    found = subprocess.run([python, "-c", _IMPORTS, *ENTRIES], capture_output=True, text=True, env=environment,
+    found = subprocess.run([python, "-c", _IMPORTS, *names], capture_output=True, text=True, env=environment,
                            cwd=tempfile.gettempdir())
     if found.returncode != 0:
         raise SystemExit(f"the function's modules do not import:\n{found.stderr}")
     return [Path(each) for each in json.loads(found.stdout)]
+
+
+def _module(name: str) -> str:
+    """The dotted name of the module at ``name``, a ``.py`` file's path below its source root."""
+    dotted = name.removesuffix(".py").replace("/", ".")
+    return dotted.removesuffix(".__init__")
+
+
+def _source(module: str) -> bool:
+    """Whether ``module`` is a module of the service's or of cad's source."""
+    path = module.replace(".", "/")
+    return any((root / f"{path}.py").is_file() or (root / path / "__init__.py").is_file() for root in (SERVICE, CAD))
+
+
+def later(files: dict[str, Path]) -> list[tuple[str, int, str]]:
+    """Every import of a module of cad's or the service's that a module of ``files`` (its module files, by their path
+    below their source root) makes only as it runs -- inside a function, or a branch, ``if TYPE_CHECKING`` apart,
+    which never runs -- of a module ``files`` does not hold: ``(importer, line, module)``."""
+    held = {_module(name) for name in files if name.endswith(".py")}
+    found: list[tuple[str, int, str]] = []
+    for name, path in sorted(files.items()):
+        if not name.endswith(".py"):
+            continue
+        importer = _module(name)
+        package = importer if name.endswith("__init__.py") else importer.rpartition(".")[0]
+
+        def walk(node: ast.AST, inside: bool) -> None:
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, ast.If) and ast.unparse(child.test).endswith("TYPE_CHECKING"):
+                    continue
+                deferred = inside or not isinstance(node, (ast.Module, ast.ClassDef))
+                if deferred and isinstance(child, ast.Import):
+                    named = [alias.name for alias in child.names]
+                elif deferred and isinstance(child, ast.ImportFrom):
+                    base = child.module or ""
+                    if child.level:
+                        parts = package.split(".")[:len(package.split(".")) - child.level + 1]
+                        base = ".".join([*parts, *([child.module] if child.module else [])])
+                    named = [base, *(f"{base}.{alias.name}" for alias in child.names
+                                     if _source(f"{base}.{alias.name}"))]
+                else:
+                    named = []
+                found.extend((importer, child.lineno, module) for module in named
+                             if module.partition(".")[0] in ("cad", "cad_fun") and module not in held)
+                walk(child, deferred)
+
+        walk(ast.parse(path.read_bytes(), name), False)
+    return found
+
+
+def _carried(python: str) -> tuple[tuple[str, ...], dict[str, Path]]:
+    """What the package carries: the modules it imports first (``ENTRIES``, and each module a carried one imports
+    later but where ``RUN_ELSEWHERE`` says why not), and the files of what that imports, by their path below their
+    source root."""
+    names = ENTRIES
+    while True:
+        files = {module.relative_to(root).as_posix(): module for module in _imported(python, [SERVICE, CAD], names)
+                 for root in (SERVICE, CAD) if module.is_relative_to(root)}
+        wanted = sorted({module for importer, _line, module in later(files)
+                         if module not in RUN_ELSEWHERE.get(importer, ("", ()))[1]})
+        if not wanted:
+            return names, files
+        if set(wanted) & set(names):
+            raise SystemExit(f"imported, these are still no module file the package can carry: {wanted}")
+        names = (*names, *wanted)
 
 
 def _version() -> str:
@@ -226,11 +412,11 @@ def _version() -> str:
 def package(out: Path, *, python: str | None = None) -> tuple[Path, str]:
     """The function's package, written in ``out`` as ``function.zip``: its path and SHA-256."""
     python = python or runtime_python()
-    files: dict[str, bytes] = {}
-    for module in _imported(python, [SERVICE, CAD]):
-        for root in (SERVICE, CAD):
-            if module.is_relative_to(root):
-                files[module.relative_to(root).as_posix()] = module.read_bytes()
+    names, carried = _carried(python)
+    files = {name: path.read_bytes() for name, path in carried.items()}
+    for name, path in carried.items():
+        for beside in BESIDE.get(_module(name), ()):
+            files[f"{name.rpartition('/')[0]}/{beside}"] = (path.parent / beside).read_bytes()
     if not any(name.startswith("cad/") for name in files):
         raise SystemExit("the function imports no module of cad: its package would not be the service")
     version = _version()
@@ -244,7 +430,12 @@ def package(out: Path, *, python: str | None = None) -> tuple[Path, str]:
         # Compiled for the function's Python, checked by nothing at a start: a start reads no source to load one.
         subprocess.run([python, "-m", "compileall", "-q", "--invalidation-mode", "unchecked-hash", "-d", ".",
                         str(tree)], check=True, capture_output=True, env=_environment())
-        _imported(python, [tree])  # it imports with nothing beside it
+        try:
+            _imported(python, [tree], names)  # it imports with nothing beside it
+        except SystemExit as failed:
+            later_ones = ", ".join(names[len(ENTRIES):]) or "none"
+            raise SystemExit(f"{failed}\ncarried as modules of it import them later: {later_ones} (an import no "
+                             "function of the stack runs is named in RUN_ELSEWHERE instead)") from None
         out.mkdir(parents=True, exist_ok=True)
         target = out / "function.zip"
         with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:

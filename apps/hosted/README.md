@@ -154,6 +154,11 @@ $operator site --stage staging                           # the static site built
 scripts/deploy/hosted_aws.py delete --stage staging      # its bucket and image repository emptied, the stack and its origin secret deleted
 ```
 
+`package` carries the service, the modules of cad it imports, and each module one of those imports only inside a
+function or a branch, unless the script's `RUN_ELSEWHERE` names that import and why no function of the package runs
+it (the command's, a computer's viewer's, the engine's and the CAD functions' code); a file such a module reads beside
+itself goes with it (`BESIDE`). `tests/python/hosted/test_aws_package.py` holds the list to the code.
+
 The API function's reserved concurrency is one number, the stack's `ApiConcurrency` (50; `--api-concurrency`, kept
 as it was where not given): the function is given it too (`API_CONCURRENCY`) and counts from it how many waits for a
 task's end may hold an instance, 60% of it at most (`cad_fun/limits.py`), so the rest always answers. `0` reserves

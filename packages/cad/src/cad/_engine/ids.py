@@ -20,6 +20,11 @@ asked again until the answer stands -- a canonical path is its own canonical spe
 the path that does not exist keeps the spelling it was given below the deepest part that does.
 Ids hash the canonical path exactly, with no case folding.
 
+A piece a page draws of a document is named here too, by what it is of: a document's structure by its file's version and
+stem (``structure_id``), a DXF's drawing alike (``drawing_id``) and a part's mesh by its geometry key and tessellation
+(``mesh_id``). A page asks for each by that name, a computer's viewer service and the hosted one answer it, and a
+reader and a script's worker keep each piece under it, so every one of them says it from here.
+
 Nothing here reads, builds or persists a document, and nothing imports the kernel.
 """
 from __future__ import annotations
@@ -28,9 +33,11 @@ import os
 import re
 import sys
 import uuid
+from pathlib import PurePath
 from typing import Any
 
-__all__ = ["NAMESPACE", "canonical", "check_name", "derived_id", "file_id", "is_id", "stamp"]
+__all__ = ["NAMESPACE", "canonical", "check_name", "derived_id", "drawing_id", "file_id", "is_id", "mesh_id", "stamp",
+           "structure_id"]
 
 # cad's namespace for derived ids: written once, never changed.
 NAMESPACE = uuid.UUID("ad198b15-841c-4d1f-81be-6aa78d2737c0")
@@ -131,6 +138,26 @@ def check_name(name: object, what: str = "name") -> str:
 def is_id(text: object) -> bool:
     """Whether ``text`` is a document id: a lower-case canonical UUID string."""
     return isinstance(text, str) and _ID.fullmatch(text) is not None
+
+
+def structure_id(path: str | os.PathLike, version: str) -> str:
+    """What a page names the structure of the document at ``path`` (an ``.xbf``, a STEP) by, the file in state
+    ``version`` (its ``CadDocumentFile.version``: here ``stamp``, as the viewer says it; on the hosted service the
+    SHA-256 of its bytes): ``<format>:<version>:<stem>``, its format ``xbf`` or ``step``, the stem the name it is read
+    under."""
+    format_ = "xbf" if PurePath(path).suffix.lower() == ".xbf" else "step"
+    return f"{format_}:{version}:{PurePath(path).stem}"
+
+
+def drawing_id(path: str | os.PathLike, version: str) -> str:
+    """What a page names the drawing of the DXF at ``path`` by, the file in state ``version``: ``dxf:<version>:<stem>``,
+    as it names a document's structure (``structure_id``)."""
+    return f"dxf:{version}:{PurePath(path).stem}"
+
+
+def mesh_id(key: str, tessellation: str) -> str:
+    """What a page names a part's mesh by: its geometry key and the tessellation it was made at."""
+    return f"{key}@{tessellation}"
 
 
 def stamp(found: os.stat_result) -> str:
