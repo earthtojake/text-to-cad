@@ -410,7 +410,8 @@ export interface LibraryListing { project: string; path: string; documents: read
  * the host gives the document an address (it is named by its `id`; a row with none by its `path`), a button
  * otherwise. Each has a star and one ⋯ menu (`FileMenu`): Open, Open in new tab (or Open in browser:
  * `navigation.openBeside`), Open in (the host's apps for its files, looked up as the menu opens), Copy path, Copy link
- * and Reveal where the host can, then Star or Unstar. Nothing on the home deletes a file or forgets one.
+ * and Reveal where the host can, Star or Unstar, and last Delete…, which asks first. Nothing on the home forgets a
+ * file and leaves it.
  *
  * The search narrows the place on screen: Recents and Starred by the rows in hand; a project's page asks the host for
  * every file below the folder on screen (`library.folder` with `q`), the one place its levels are flattened.

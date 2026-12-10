@@ -23,8 +23,8 @@ version this computer pushed last); whether it is shared is the account's to say
 owns, its document's id and its file's name, which a push of it commits to again. ``cad._share.sharing`` keeps
 both. Nothing else is kept of a document: it is its file, and everything said of it is read from the file or worked
 out from its path. An entry goes with any write once its file is gone, unless it is pinned: a pinned file comes back
-with its file; and it goes, whole, when a person forgets the file (``Library.forget``: ``cad delete``), which touches
-no file. The file is this user's alone to read or write (0600 where the system has modes).
+with its file; and it goes, whole, with a file a person deletes through cad, or one gone already that they have it
+forget (``Library.forget``, which touches no file: ``cad delete`` and the home's Delete remove the file first). The file is this user's alone to read or write (0600 where the system has modes).
 
 ``<cache>/documents/<id>/note.json`` (``places.cache_dir``) is what was last seen of the file of that id, with
 ``picture.png`` beside it::

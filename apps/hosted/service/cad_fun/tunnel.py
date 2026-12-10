@@ -4,7 +4,7 @@
 
 **The page** is the CAD app's own (``apps/mcp``): its shell (``shell.html``), which greets the host, takes the
 launch and loads the app through ``cad_http`` (``GET /app``), and the app it loads (``app.js``), the one the
-computer's ``cad mcp`` serves, which speaks the local service's routes (``/api/*``) as this service answers them. Both
+computer's ``cad mcp`` serves, which speaks the one API (``/api/*``) as this service answers it. Both
 are in the bucket's static site (``SITE``: ``mcp/shell.html``, ``mcp/app.js``), put there by the deploy
 (``scripts/deploy/hosted_aws.py site``): about 2 MB together, which the function's package (under 1 MB, imported
 at each cold start) does not carry. The shell is read once an instance, the first time it is listed or read; the
