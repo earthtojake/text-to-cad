@@ -28,7 +28,7 @@ describe('feedback, kept in D1', () => {
     const row = await env.FEEDBACK_DB.prepare('SELECT * FROM feedback WHERE id = ?').bind(id).first();
     expect({ ...row, created_at: undefined }).toEqual({
       id, created_at: undefined, kind: 'bug', message: BUG.message, email: 'someone@example.com', source: 'viewer',
-      version: '0.11.24', platform: 'linux', app: 'codex', language: 'en', page: null, alert: JSON.stringify(BUG.alert),
+      version: '0.11.24', platform: 'linux', app: 'codex', language: 'en', alert: JSON.stringify(BUG.alert),
       screenshots: null, country: 'NZ', status: 'new',
     });
     expect(Date.parse(row.created_at)).toBeGreaterThan(Date.now() - 60_000);
@@ -49,18 +49,10 @@ describe('feedback, kept in D1', () => {
     expect(JSON.parse(row.screenshots)).toEqual([{ key: `${id}/1.png`, type: 'image/png', size: bytes.length }]);
   });
 
-  it("answers the docs site's preflight and post with CORS, and keeps nothing from a bot's or another page's", async () => {
-    const site = 'https://www.texttocad.dev';
-    const preflight = await exports.default.fetch(new Request(`${ORIGIN}/v1/feedback`, { method: 'OPTIONS',
-      headers: { origin: site, 'access-control-request-method': 'POST', 'access-control-request-headers': 'content-type' } }));
-    expect([preflight.status, preflight.headers.get('access-control-allow-origin'), preflight.headers.get('access-control-allow-methods')])
-      .toEqual([204, site, 'POST']);
-    const idea = { schema: 1, kind: 'idea', message: 'Plugin request: Zed', source: 'docs', page: '/docs/install', website: '' };
-    const kept = await send(idea, { address: '203.0.113.21', headers: { origin: site } });
-    expect([kept.status, kept.headers.get('access-control-allow-origin')]).toEqual([201, site]);
+  it('refuses a browser, keeping nothing', async () => {
     const before = await env.FEEDBACK_DB.prepare('SELECT COUNT(*) AS n FROM feedback').first('n');
-    expect((await send({ ...idea, website: 'spam' }, { address: '203.0.113.22' })).status).toBe(201);
-    expect((await send(idea, { address: '203.0.113.23', headers: { origin: 'https://example.com' } })).status).toBe(403);
+    const page = await send(BUG, { address: '203.0.113.21', headers: { origin: 'https://texttocad.dev' } });
+    expect([page.status, page.headers.get('access-control-allow-origin')]).toEqual([403, null]);
     expect(await env.FEEDBACK_DB.prepare('SELECT COUNT(*) AS n FROM feedback').first('n')).toBe(before);
   });
 

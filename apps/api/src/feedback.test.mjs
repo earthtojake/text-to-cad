@@ -6,7 +6,6 @@ import { COLUMNS, feedbackStore, MAX_FEEDBACK_BYTES, MAX_SCREENSHOT_BYTES } from
 import { handle } from './handler.mjs';
 import { rateLimiter } from './limit.mjs';
 
-const SITE = 'https://texttocad.dev';
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // A bug the viewer sends, with the error card it showed, its paths already taken out...
 const BUG = {
@@ -15,8 +14,8 @@ const BUG = {
   alert: { title: 'Could not draw the model', message: 'The model could not be drawn.', reason: 'render_error',
     details: 'TypeError: x is undefined\n    at draw (viewer.js:10:4)', file: 'bracket.step' },
 };
-// ...and an idea from the docs site, with nothing but what a person types and the page.
-const IDEA = { schema: 1, kind: 'idea', message: 'Plugin request: Zed', source: 'docs', page: '/docs/install', website: '' };
+// ...and an idea from the CAD app, with nothing but what a person types.
+const IDEA = { schema: 1, kind: 'idea', message: 'A plugin for Zed, please.', source: 'app' };
 
 // Images as a browser's canvas writes them, their first bytes alone: what the receiver checks.
 const PNG = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
@@ -60,9 +59,9 @@ function database({ failing = false } = {}) {
   };
 }
 
-const post = (body, { headers = {}, db = database(), files = bucket(), limiter, client = '203.0.113.7', country = 'DE', method = 'POST' } = {}) =>
+const post = (body, { headers = {}, db = database(), files = bucket(), limiter, client = '203.0.113.7', country = 'DE' } = {}) =>
   handle(new Request('https://api.texttocad.dev/v1/feedback', {
-    method,
+    method: 'POST',
     headers: { 'content-type': 'application/json', 'cf-connecting-ip': client ?? '', ...headers },
     body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
   }), {}, { feedback: db && feedbackStore(db, files), feedbackLimiter: limiter, client, country });
@@ -85,7 +84,7 @@ test("a bug is one row: what the person wrote, the form's context, the error car
   const [row] = db.rows;
   assert.deepEqual({ ...row, created_at: undefined }, {
     id, created_at: undefined, kind: 'bug', message: 'The part vanished when I turned on Clip.', email: 'someone@example.com',
-    source: 'viewer', version: '0.11.24', platform: 'darwin', app: 'claude-code', language: 'en', page: null,
+    source: 'viewer', version: '0.11.24', platform: 'darwin', app: 'claude-code', language: 'en',
     alert: JSON.stringify(BUG.alert), screenshots: null, country: 'DE',
   });
   assert.ok(Math.abs(Date.parse(row.created_at) - Date.now()) < 5000 && row.created_at.endsWith('Z'));
@@ -94,14 +93,14 @@ test("a bug is one row: what the person wrote, the form's context, the error car
   assert.deepEqual(db.statements, [`INSERT INTO feedback (${COLUMNS.join(', ')}) VALUES (${COLUMNS.map(() => '?').join(', ')})`]);
 });
 
-test('an idea from the docs site keeps its page; a field not given, or given empty or null, is null', async () => {
+test('an idea from the CAD app: a field not given, or given empty or null, is null', async () => {
   const db = database();
   const reply = await post({ ...IDEA, email: '', version: null }, { db, country: null });
   assert.equal(reply.status, 201);
   assert.equal(db.rows[0].id, (await reply.json()).id);
   assert.deepEqual({ ...db.rows[0], id: undefined, created_at: undefined }, {
-    id: undefined, created_at: undefined, kind: 'idea', message: 'Plugin request: Zed', email: null, source: 'docs', version: null,
-    platform: null, app: null, language: null, page: '/docs/install', alert: null, screenshots: null, country: null,
+    id: undefined, created_at: undefined, kind: 'idea', message: 'A plugin for Zed, please.', email: null, source: 'app', version: null,
+    platform: null, app: null, language: null, alert: null, screenshots: null, country: null,
   });
   // Each report is a row of its own, under an id of its own.
   assert.equal((await post({ ...IDEA, kind: 'other', message: 'Thanks!' }, { db })).status, 201);
@@ -124,8 +123,9 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     [{ ...BUG, email: 'someone@example' }, 'email is not an address'],
     [{ ...BUG, email: 'a@b@example.com' }, 'email is not an address'],
     [{ ...BUG, email: `${'a'.repeat(250)}@example.com` }, 'email is longer than 254 characters'],
-    [{ ...BUG, source: 'cli' }, 'source is not one of viewer, app, docs'],
-    [{ ...BUG, source: undefined }, 'source is not one of viewer, app, docs'],
+    [{ ...BUG, source: 'cli' }, 'source is not one of viewer, app'],
+    [{ ...BUG, source: 'docs' }, 'source is not one of viewer, app'],
+    [{ ...BUG, source: undefined }, 'source is not one of viewer, app'],
     [{ ...BUG, version: '0.11.24 beta' }, 'version is not one'],
     [{ ...BUG, version: '1'.repeat(65) }, 'version is not one'],
     [{ ...BUG, platform: 'Mac OS' }, 'platform is not one'],
@@ -134,9 +134,7 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     [{ ...BUG, app: 'a'.repeat(41) }, 'app is not one'],
     [{ ...BUG, language: 'english please' }, 'language is not one'],
     [{ ...BUG, language: 'en-aaaaaaaa-bbbbbbbb' }, 'language is not one'],
-    [{ ...IDEA, page: 'docs/install' }, 'page is not one'],
-    [{ ...IDEA, page: `/${'p'.repeat(200)}` }, 'page is not one'],
-    [{ ...BUG, page: '/docs' }, 'page: only the docs site sends one'],
+    [{ ...BUG, page: '/docs/install' }, 'the feedback has an unknown field page'],
     [{ ...IDEA, alert: { title: 'Oops' } }, 'alert: only a bug has one'],
     [{ ...BUG, alert: 'Oops' }, 'alert is not an object'],
     [{ ...BUG, alert: [] }, 'alert is not an object'],
@@ -151,7 +149,7 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     [{ ...BUG, alert: { title: 'Oops', file: '/Users/someone/bracket.step' } }, 'alert.file is a path, not a name'],
     [{ ...BUG, alert: { title: 'Oops', file: 'C:\\parts\\bracket.step' } }, 'alert.file is a path, not a name'],
     [{ ...BUG, alert: { title: 'Oops', details: 7 } }, 'alert.details is not text'],
-    [{ ...BUG, website: 7 }, 'website is not text'],
+    [{ ...BUG, website: '' }, 'the feedback has an unknown field website'],
     [{ ...BUG, ip: '203.0.113.7' }, 'the feedback has an unknown field ip'],
     [{ ...BUG, screenshots: shot('image/png', PNG) }, 'screenshots is a list of at most 3'],
     [{ ...BUG, screenshots: Array(4).fill(shot('image/png', PNG)) }, 'screenshots is a list of at most 3'],
@@ -185,20 +183,6 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
   // Logged by the rule alone, never a value: the address in the unknown field's report is the field's name.
   assert.ok(lines.warn.every(line => line.startsWith('telemetry /v1/feedback refused 400: ') && !line.includes('203.0.113.7')
     && !line.includes('someone')));
-});
-
-test("a report that filled in the form's hidden field is answered as kept, and nothing is", async () => {
-  const db = database();
-  let reply;
-  const lines = await quietly(async () => { reply = await post({ ...IDEA, website: 'https://spam.example' }, { db }); });
-  assert.equal(reply.status, 201);
-  assert.match((await reply.json()).id, ID);
-  assert.deepEqual(db.rows, []);
-  assert.deepEqual(lines.info, ["feedback dropped: a bot's, by its hidden field"]);
-  // Even one that would be refused: a bot is told nothing.
-  await quietly(async () => { reply = await post({ website: 'x', kind: 'spam' }, { db }); });
-  assert.equal(reply.status, 201);
-  assert.deepEqual(db.rows, []);
 });
 
 test('a body past 24 MiB is 413, by its length or its size; one that is not JSON is 415', async () => {
@@ -298,46 +282,21 @@ test('without its database, or when the insert fails, it is 503: logged by name,
   await quietly(async () => assert.equal((await post({ ...BUG, kind: 'x' }, { db: null })).status, 400));
 });
 
-test('the docs site, at either address, may post from a browser and read every answer; no other page may', async () => {
-  for (const origin of [SITE, 'https://www.texttocad.dev']) {
-    const preflight = await post(undefined, { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'POST',
-      'access-control-request-headers': 'content-type' } });
-    assert.equal(preflight.status, 204);
-    assert.deepEqual(['access-control-allow-origin', 'access-control-allow-methods', 'access-control-allow-headers',
-      'access-control-max-age', 'vary'].map(name => preflight.headers.get(name)), [origin, 'POST', 'Content-Type', '86400', 'Origin']);
-    const kept = await post(IDEA, { headers: { origin } });
-    assert.deepEqual([kept.status, kept.headers.get('access-control-allow-origin'), kept.headers.get('vary')], [201, origin, 'Origin']);
-    // A refusal, the limit's included, is the page's to read too, so it can say what went wrong.
-    await quietly(async () => {
-      const refused = await post({ ...IDEA, kind: 'x' }, { headers: { origin } });
-      assert.deepEqual([refused.status, refused.headers.get('access-control-allow-origin')], [400, origin]);
-      const limiter = rateLimiter({ limit: 1 });
-      limiter.take('address 203.0.113.7');
-      const limited = await post(IDEA, { headers: { origin }, limiter });
-      assert.deepEqual([limited.status, limited.headers.get('access-control-allow-origin'),
-        limited.headers.get('access-control-expose-headers')], [429, origin, 'Retry-After']);
-    });
-  }
+test('a browser may not post, whatever page it is on: 403, nothing kept and no CORS; the cad server needs none', async () => {
   const db = database();
   await quietly(async () => {
-    for (const origin of ['https://example.com', 'http://texttocad.dev', 'https://texttocad.dev.example.com', 'null']) {
-      const preflight = await post(undefined, { method: 'OPTIONS', headers: { origin } });
-      assert.deepEqual([preflight.status, preflight.headers.get('access-control-allow-origin')], [403, null], origin);
-      const page = await post(IDEA, { db, headers: { origin } });
+    for (const origin of ['https://texttocad.dev', 'https://example.com', 'null']) {
+      const page = await post(BUG, { db, headers: { origin } });
       assert.deepEqual([page.status, page.headers.get('access-control-allow-origin'), await page.json()],
-        [403, null, { error: 'not from the site' }], origin);
+        [403, null, { error: 'not from a browser' }], origin);
     }
+    const preflight = await handle(new Request('https://api.texttocad.dev/v1/feedback', { method: 'OPTIONS',
+      headers: { origin: 'https://texttocad.dev', 'access-control-request-method': 'POST' } }), {}, { feedback: feedbackStore(db) });
+    assert.deepEqual([preflight.status, preflight.headers.get('access-control-allow-origin')], [404, null]);
   });
   assert.deepEqual(db.rows, []);
-  // The local cad server posts with no Origin, and needs no CORS: none is sent.
-  const server = await post(BUG);
+  const server = await post(BUG, { db });
   assert.deepEqual([server.status, server.headers.get('access-control-allow-origin')], [201, null]);
-  // The other routes still refuse every browser, the site's pages too.
-  await quietly(async () => {
-    const events = await handle(new Request('https://api.texttocad.dev/v1/install', { method: 'POST',
-      headers: { 'content-type': 'application/json', origin: SITE }, body: '{}' }), {}, {});
-    assert.deepEqual([events.status, events.headers.get('access-control-allow-origin')], [403, null]);
-  });
 });
 
 test('with a trailing slash it is the same route; any other method is not found', async () => {

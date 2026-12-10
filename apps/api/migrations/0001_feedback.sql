@@ -13,7 +13,6 @@ CREATE TABLE feedback (
   platform TEXT,
   app TEXT,
   language TEXT,
-  page TEXT,
   alert TEXT,
   screenshots TEXT,
   country TEXT,
