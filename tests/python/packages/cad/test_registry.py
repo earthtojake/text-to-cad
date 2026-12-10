@@ -53,6 +53,19 @@ class TheTableIsTheSource(unittest.TestCase):
         self.assertEqual("3mf", registry.DOCUMENT_TYPES["threemf"].wire)
         self.assertIsNone(registry.type_of("model.py"))
 
+    def test_each_type_s_media_type_is_the_one_registered_for_its_format(self) -> None:
+        # IANA's registry of media types (https://www.iana.org/assignments/media-types/) lists one for a STEP
+        # (model/step: application/step is not in it), an STL, a 3MF, a binary glTF and a DXF (image/vnd.dxf:
+        # application/dxf is not in it); an .xbf, which has none, is bytes, and the formats that are XML or text with
+        # no type of their own are sent as that. A file of a type is sent as this wherever it is sent: a document's own
+        # file, and an export written as the type.
+        self.assertEqual({entry.id: entry.mime for entry in registry.DOCUMENT_TYPES.values()}, {
+            "xbf": "application/octet-stream", "step": "model/step", "stl": "model/stl", "glb": "model/gltf-binary",
+            "threemf": "model/3mf", "dxf": "image/vnd.dxf",
+            "urdf": "application/xml; charset=utf-8", "srdf": "application/xml; charset=utf-8",
+            "kicad_pcb": "text/plain; charset=utf-8", "kicad_sch": "text/plain; charset=utf-8",
+            "gsl": "text/plain; charset=utf-8"})
+
     def test_xbf_is_one_type_whose_file_is_its_xbf_and_model_an_alias_of_it(self) -> None:
         # One type: a model held by the engine, or saved as its .xbf, which names it. ``model``, the earlier id of
         # the document, is looked up as xbf everywhere a type is found by its id, and no listing shows it.

@@ -8,7 +8,9 @@ kinds. The viewer's own process reads no document: a document's file answers wha
 ``xbf``, a STEP's ``step``), and the rest is written by the document's reader (``holding``'s ``export``), else, where
 none can be had -- and for a mesh file, which no reader holds -- by a process of its own that reads the file once
 (``making.ask``: ``reading --once``). Each is of the version of the file the page holds (``version``, its
-``ids.stamp``): a file in another version now is ``Moved``, and nothing is written of it.
+``ids.stamp``): a file in another version now is ``Moved``, and nothing is written of it. A format is the id of the
+document type it is written as (``cad.registry``): the suffix of the file it is saved as and the media type it is sent
+as are that type's (``suffix``, ``mime``), read there by whoever answers one, and this module keeps no table of them.
 
 **Kept** in the document's folder of the cache (``documents/<id>/exports/``, beside its note and picture: ``cad
 delete`` drops it with the folder, and ``cad cache prune`` once the file is gone; the next asking writes it again),
@@ -29,12 +31,8 @@ from urllib.parse import quote
 from cad._documents import Refused, Source, of
 from cad._viewer.making import JOBS
 
-__all__ = ["Moved", "Refused", "SUFFIXES", "TYPES", "disposition", "export"]
+__all__ = ["Moved", "Refused", "disposition", "export"]
 
-#: Each format's file suffix and media type.
-SUFFIXES = {"step": ".step", "stl": ".stl", "threemf": ".3mf", "glb": ".glb", "xbf": ".xbf"}
-TYPES = {"step": "model/step", "stl": "model/stl", "threemf": "model/3mf", "glb": "model/gltf-binary",
-         "xbf": "application/octet-stream"}
 # The folder of a document's exports in its folder of the cache.
 EXPORTS = "exports"
 # A file's version (``ids.stamp``): hexadecimal parts, the change time's but on Windows. Nothing else names a kept file.
@@ -92,17 +90,17 @@ def export(ident: str, path: Path, format: str, version: str,  # noqa: A002
            folder: Path | None = None) -> tuple[Path | None, bytes]:
     """Document ``ident`` (its file at ``path``) exported as ``format``, of its file's ``version``: the kept file and
     no bytes, or, where the cache folder refused it, no file and the bytes. Kept in ``folder`` where one is given (a
-    preview's, which goes with it), else in the document's (``folder_of``). ``Moved`` for a file in another version,
+    preview's, which goes with it), else in the document's (``folder_of``). A ``ValueError`` for a format that is no
+    type's, or one the document's type is not written as (its ``export``'s); ``Moved`` for a file in another version,
     ``Refused`` for an export its reader will not write; anything else the reader fails at is raised
     (``RuntimeError``)."""
     from cad._engine.atomic_replace import put
 
-    if format not in SUFFIXES:
-        raise ValueError(f"no export {format!r}: {', '.join(SUFFIXES)}")
+    written = of(format).entry  # a format is the id of the type it is written as: its file's suffix is that type's
     if not _VERSION.fullmatch(version):
         raise Moved(_version(path))
     folder = folder_of(ident) if folder is None else folder
-    kept = folder / f"{format}-{version}{SUFFIXES[format]}"
+    kept = folder / f"{format}-{version}{written.suffix}"
     if kept.is_file():  # read as it is: a range of it names the file as the first did (its etag), so nothing touches it
         return kept, b""
     with _lock(ident, format):

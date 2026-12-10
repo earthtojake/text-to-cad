@@ -63,7 +63,7 @@ test('it writes the formats its document\'s read says, and the one that is its o
     const names = [];
     for (const format of ['original', 'threemf', 'step']) names.push((await kernel.create({ requestId: format, format })).filename);
     assert.deepEqual(names, ['export.xbf', 'export.3mf', 'export.step']);
-    assert.deepEqual(blobs, ['application/octet-stream', 'model/3mf', 'application/step']);
+    assert.deepEqual(blobs, ['application/octet-stream', 'model/3mf', 'model/step']);
     assert.deepEqual(asked, ['/x?format=xbf&version=v1', '/x?format=threemf&version=v1', '/x?format=step&version=v1']);
     kernel.dispose();
     // A document none of whose formats is its own file has no `original`; a format its read does not say is refused.

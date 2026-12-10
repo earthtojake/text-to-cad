@@ -615,7 +615,7 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
     if what.startswith("export-"):
         source, size, etag = left("export", MAX_DOCUMENT)
         room(size)
-        keep(source, etag, base, exporting.TYPES[what.partition("-")[2]], size)
+        keep(source, etag, base, document_types.of(what.partition("-")[2]).entry.mime, size)
         tasks.store.count_made(account, counted[0])
         return {"what": what, "bytes": size}
     pack, size, etag = left(f"{what}.pack", max(PACK_LEAST, PACK_TIMES * int(request.get("size") or MAX_SOURCE)))
@@ -947,9 +947,10 @@ class Pieces:
                 raise wire.ApiError(503, f"{name} is still being written as {format}", "ask again in a moment",
                                [("retry-after", "2")])
             key = value
+        sent_as = document_types.of(format).entry.mime  # the media type of the type it is written as
         if app.inline is not None:
-            return app.inline(key, exporting.TYPES[format], own["version"])
+            return app.inline(key, sent_as, own["version"])
         link = app.store.s3.generate_presigned_url("get_object", Params={
-            "Bucket": app.store.bucket, "Key": key, "ResponseContentType": exporting.TYPES[format],
+            "Bucket": app.store.bucket, "Key": key, "ResponseContentType": sent_as,
             "ResponseContentDisposition": exporting.disposition(saved)}, ExpiresIn=LINK_SECONDS)
         return wire.Link(link, own["version"])

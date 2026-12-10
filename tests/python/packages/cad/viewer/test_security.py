@@ -136,7 +136,7 @@ class ControlCases(SecurityTestCase):
         status, headers, body = self.fixture.asset(self.fixture.path("ok.step"))
         self.assertEqual(status, 200)
         self.assertEqual(body, b"public step\n")
-        self.assertEqual(headers["content-type"], "application/step")
+        self.assertEqual(headers["content-type"], "model/step")
         self.assertEqual(headers["cache-control"], "no-store")
         # The viewer serves bytes to render, never a save-as: no route attaches.
         self.assertNotIn("content-disposition", {k.lower() for k in headers})

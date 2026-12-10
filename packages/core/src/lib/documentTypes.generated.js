@@ -50,7 +50,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
         ".step",
         ".stp"
       ],
-      "mime": "application/step",
+      "mime": "model/step",
       "view": "document",
       "operations": [
         "export",
@@ -123,7 +123,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "extensions": [
         ".dxf"
       ],
-      "mime": "application/dxf",
+      "mime": "image/vnd.dxf",
       "view": "drawing",
       "operations": [
         "snapshot",

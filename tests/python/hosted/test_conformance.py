@@ -398,7 +398,7 @@ class SameTest(Both):
             self.assertEqual(found.version, made.version)
             return found.data, found.content_type
 
-        self.same(ask, (STEP, "application/step"))
+        self.same(ask, (STEP, "model/step"))
         self.same(lambda service: said(service.call("GET", f"/api/documents/{self.step[service.name].id}/file",
                                                     query={"name": "other.step"})),
                   (404, {"error": "other.step is no file of document <id> now",
