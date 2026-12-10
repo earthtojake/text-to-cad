@@ -154,7 +154,9 @@ class Case(unittest.TestCase):
                       mock.patch.object(updates, "checking", return_value=True),
                       # No command run here starts the hourly check's process (``UpdateCheckTest`` runs it).
                       mock.patch.object(update_check, "begin", return_value=False),
-                      mock.patch.object(auto_update, "build", side_effect=built)):
+                      mock.patch.object(auto_update, "build", side_effect=built),
+                      # The worker runs in no service's control group, wherever the tests run (``helper.leave``).
+                      mock.patch.object(helper, "group", return_value=None)):
             patch.start()
             self.addCleanup(patch.stop)
 
@@ -1601,6 +1603,7 @@ class WorkerTest(unittest.TestCase):
                       # The worker runs from the release in uv's cache, never from the environment it updates.
                       mock.patch.object(sys, "prefix", str(self.tmp / "cache" / "cad")),
                       mock.patch.object(helper.places, "packaged", return_value=False),
+                      mock.patch.object(helper, "group", return_value=None),  # in no service's group (``leave``)
                       mock.patch.object(helper, "UV_SYSTEM", ()), mock.patch.dict(os.environ)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -1761,6 +1764,49 @@ class WorkerTest(unittest.TestCase):
         self.assertTrue(found["started"].startswith("not started: "))
         self.assertEqual(auto_update.advice("broken"), "install cad again: `uv tool install --force cad`")
         self.assertEqual(auto_update.event(found)["reason"], "put_back")
+
+    def ordered(self, command, timeout):
+        """``cad`` (the stand-in run), each upgrade noted among the calls, in its turn with the server's stop."""
+        if command[:3] == ["uv", "tool", "upgrade"]:
+            self.calls.append(("upgrade",))
+        return self.cad(command, timeout)
+
+    def test_a_worker_that_stayed_in_a_supervisor_s_group_upgrades_before_it_stops_the_server(self) -> None:
+        """A worker that could not leave a systemd service's control group (``stayed``: ``helper.leave``) is ended by
+        the supervisor with the server it stops: off Windows it upgrades first, so the supervisor starts the new
+        release; one the supervisor does not end goes on as ever. A worker that stayed in none stops it first."""
+        stayed = "cad.service (systemd-run exited 1: Failed to connect to bus: No medium found)"
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update({**self.told, "stayed": stayed}, run=self.ordered, mark=self.phases.append)
+        self.assertEqual(self.calls, [("upgrade",), ("stop", "0.1.0")])
+        self.assertEqual(self.commands(), ["tool upgrade cad", "server start"])
+        self.assertEqual((found["outcome"], found["stayed"], self.serving), ("installed", stayed, "0.2.0"))
+        self.assertIn(f"could not leave the control group of {stayed}: cad is upgraded before the server is stopped",
+                      Path(self.told["log"]).read_text(encoding="utf-8"))
+        self.calls.clear()
+        self.installed = self.serving = "0.1.0"
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update(self.told, run=self.ordered, mark=self.phases.append)
+        self.assertEqual((self.calls, found["outcome"]), ([("stop", "0.1.0"), ("upgrade",)], "installed"))
+        self.assertNotIn("stayed", found)
+
+    def test_on_windows_the_server_is_stopped_first_wherever_the_worker_runs(self) -> None:
+        """Windows holds a running program's files: the server is stopped before the upgrade, as before."""
+        with mock.patch.object(helper, "WINDOWS", True):
+            found = helper.switch({**self.told, "stayed": "cad.service (no systemd-run)"}, self.ordered,
+                                  helper.Log(None), system=FakeWindows({}))
+        self.assertEqual((self.calls, found["outcome"]), ([("stop", "0.1.0"), ("upgrade",)], "installed"))
+
+    def test_a_worker_that_stayed_leaves_the_server_running_where_the_upgrade_changed_nothing(self) -> None:
+        """Stopped, the server would end the worker with it and come back as the release before, the attempt left
+        underway: where uv failed and the environment is as it was, the server runs on, and the check joins it."""
+        self.upgrade = (2, "error: Failed to fetch: `https://pypi.org/simple/cad/`\n  Caused by: dns error")
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update({**self.told, "stayed": "cad.service (no systemd-run)"}, run=self.ordered,
+                                  mark=self.phases.append)
+        self.assertEqual(self.calls, [("upgrade",)], "never stopped")
+        self.assertEqual((found["outcome"], found["cause"], found["restored"], self.installed),
+                         ("failed", "network", True, "0.1.0"))
 
     def test_a_server_that_came_up_during_the_switch_is_stopped_before_the_new_one_starts(self) -> None:
         upgrade = self.cad
@@ -2148,7 +2194,10 @@ class WorkerTest(unittest.TestCase):
         done = subprocess.run([sys.executable, "-P", "-m", "cad_server._internal.auto_update_helper", json.dumps(told)],
                               capture_output=True, text=True, timeout=120, cwd=str(self.tmp),
                               env={**os.environ, "CAD_STATE_DIR": str(state), "PYTHONPATH": SOURCE_PATH,
-                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine")})
+                                   "CAD_RUNTIME_DIR": str(self.tmp / "engine"),
+                                   # No systemd-run to find: where the tests run in a service's control group, the
+                                   # worker stays in it and this process is the worker (``helper.leave``).
+                                   "PATH": str(self.tmp)})
         self.assertEqual(done.returncode, 0, done.stderr)
         found = json.loads(record.read_text(encoding="utf-8"))
         self.assertEqual((found["outcome"], found["cause"], found["at"]), ("failed", "broken", 1.0))

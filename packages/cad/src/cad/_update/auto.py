@@ -63,8 +63,9 @@ from it, detached (``from_cache``, ``helper_command``). The
 attempt is kept in the state folder (``RECORD``: ``release``, ``wanted``, ``from``,
 ``at``, ``tries``, ``asked`` -- a person's own update --, ``phase``, ``beat``, then the worker's
 ``ended``, ``outcome``,
-``detail``, ``restored``, ``started``, ``worker`` (its own release) and, where it did not install what it was for,
-``cause``: one word of
+``detail``, ``restored``, ``started``, ``worker`` (its own release), ``left`` or ``stayed`` (the systemd service whose
+control group it was started in, left or not: ``auto_update_helper.leave``) and, where it did not install what it was
+for, ``cause``: one word of
 ``auto_update_helper.CAUSES``, said in plain words by ``SAID``, and what to do about it by ``advice``, the one line
 ``cad doctor``, ``cad update`` and ``notice`` give; ``dismissed`` once the person put its failure away), which ``cad
 doctor`` and the viewer's update button (``button``) show, with the worker's log (``LOG``; the attempt before's
@@ -76,7 +77,9 @@ server waits for the next
 (``cad._engine.client.SWITCHING``), and a server of the release being left starts none in its place (``leaving``). A
 worker silent for ``LOST_SECONDS`` is taken for lost, unless its process still holds the attempt's lock (``alive``:
 a computer's sleep holds the beat back, never the lock); should one taken for lost wake, it writes no outcome over
-another attempt's record.
+another attempt's record. One whose worker ended while switching, its lock let go, though the release it was for is
+installed -- a supervisor ended it with the server it stopped -- is kept ``installed`` by the server of that release as
+it starts (``settle``).
 
 **Counted** (``report``), once per attempt that ended, by the server that runs after it -- one that installed a newer
 cad, by a server of that release alone -- (and by a trigger, before a new attempt takes the record's place): one ``update``
@@ -1163,6 +1166,40 @@ def _unheld(folder: Path) -> None:
                 continue
     except Exception:  # noqa: BLE001 - a lock left is an empty file, never a reason for an update not to begin
         pass
+
+
+def settle() -> bool:
+    """The attempt whose worker ended before it wrote how it went, though the release it was for is installed, kept as
+    ``installed``, by a server of that release as it starts (``cad._viewer.service``): an attempt still underway in
+    its ``switching`` phase, for this release (its ``release``, newer than its ``from``), which the environment holds
+    whole (``installed``), whose worker's lock is there and held by none (``alive``: the worker ended, however it
+    ended). A supervisor that ends a worker with the server it stops leaves it so, where that worker could not leave
+    its control group and upgraded first (``auto_update_helper.leave``). Under the state folder's lock, and said in
+    the worker's log. A ``cad update`` that waits on it then ends at once, and it is counted ``installed``
+    (``report``). Whether it settled one. Never raises."""
+    try:
+        from cad._state.file_lock import state
+
+        folder, version = _data(), _version()
+        if not (folder / RECORD).is_file():
+            return False
+        with state(folder):
+            found = last()
+            if found is None or found.get("outcome") != "underway" or found.get("phase") != SWITCHING \
+                    or found.get("release") != version or not newer(version, found.get("from")) \
+                    or not _time(found.get("at")) or installed() != version \
+                    or not alive_lock(found["at"], folder).is_file() or alive(found, folder):
+                return False
+            detail = (f"cad {version} runs, upgraded in place by uv; the worker ended before it said so, and the "
+                      f"server of cad {version} found it installed")
+            _keep(folder / RECORD, {**{name: value for name, value in found.items() if name not in ("phase", "beat")},
+                                    "outcome": "installed", "ended": time.time(), "detail": detail})
+        from cad._update import updater as helper
+
+        helper.Log(str(folder / LOG)).write(f"ended {helper._when(time.time())}: installed; {detail}")  # noqa: SLF001
+        return True
+    except Exception:  # noqa: BLE001 - an attempt left as it is ends as one whose worker died: lost
+        return False
 
 
 def switching(now: float | None = None) -> bool:

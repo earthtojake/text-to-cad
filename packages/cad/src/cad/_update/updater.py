@@ -10,8 +10,21 @@ attempt's file), ``log``, ``from`` (the release that runs), ``at``, ``tries``, `
 end though none runs), ``target`` (the release the update is for: the one uv built, this worker's own; an environment
 that holds it or a newer one is left as it is), ``prefix`` (the environment updated), ``cad`` (its
 own ``cad`` command), ``uv`` (the person's uv, ``base.find_uv``) and ``spare``
-(on Windows, the processes the switch leaves running: ``auto_update.spared``). Every record it writes keeps the fields
-the release that started it reads, and adds ``worker``, its own release.
+(on Windows, the processes the switch leaves running: ``auto_update.spared``). Two keys only a worker adds, for itself:
+``left`` (the service whose control group it left, told to its copy: ``leave``) and ``stayed`` (the service whose group
+it could not leave, and why). Every record it writes keeps the fields the release that started it reads, and adds
+``worker``, its own release, and ``left`` or ``stayed`` where it was started in a service's control group.
+
+**Out of a supervisor's control group** (``leave``), before anything else: where the worker runs in a systemd service's
+control group (``service``, read from ``/proc/self/cgroup``: Linux alone) -- the server's, where a service manager runs
+it, which a detached start does not leave --, the supervisor ends every process of that group the moment the server
+the worker stops exits (``KillMode=control-group``, a service's default): the worker would die before uv runs, the
+attempt left underway. So it starts itself again in a scope of the person's own service manager (``systemd-run
+--user --scope``, ``SCOPE``), with ``told`` and ``left``, and ends once that copy runs in another group; the copy, which
+never leaves again, is the worker. Started from an older release too: this is the release it updates to. Where it
+cannot leave (no ``systemd-run``, no manager of the person's it can reach, as from a system service, an error), it says
+so (``stayed``) and carries on, and off Windows upgrades before it stops the server (b, after d): the supervisor that
+ends it then starts the release installed, whose server settles the attempt (``auto_update.settle``).
 
 uv, which made cad, updates it where it is, to the newest release it takes for ``cad``, with the person's own
 settings: ``uv tool upgrade cad``, its receipt untouched (``installing``). No release is
@@ -35,7 +48,9 @@ repairs it where it fails anyway. In order (``update``):
       outcome ``current``, cause ``held``.
    b. The server that answers stopped at once, as ``cad server stop`` stops it (``stop``), and every document's reader
       asked to go and waited for (``stop_readers``): a reader runs cad's own code from the environment, as the server
-      does, and the next read starts one of the release that runs.
+      does, and the next read starts one of the release that runs. A worker that ``stayed`` in a service's group, off
+      Windows, does this once d has installed a release other than ``from``, and not where it did not: the server
+      ends it, and one stopped for nothing would come back as the release before, the attempt left underway.
    c. On Windows, the installer's bin ``cad.exe`` (``tool_command``) moved aside, so a
       new ``cad`` fails at once rather than open the files being replaced, and the environment's own
       ``Scripts\\cad.exe`` beside it: a process spared that runs it (the starter, where something started the server
@@ -98,6 +113,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tomllib
@@ -198,6 +214,12 @@ def update(told, run=run, mark=unmarked):
     run = log.running(run)
     before, target = release(told["from"]), release(told.get("target"))
     held = release(auto_update.installed(told["prefix"]))
+    if told.get("left"):
+        log.write(f"the worker left the control group of {told['left']}, which ends with the server it stops, for a "
+                  f"scope of its own: {group() or 'unknown'}")
+    if told.get("stayed"):
+        log.write(f"the worker could not leave the control group of {told['stayed']}: cad is upgraded before the "
+                  "server is stopped, so a supervisor that ends this worker with the server starts the new release")
     if held is not None and before is not None and (held >= target if target is not None else held > before):
         found = {"release": named(held), "outcome": "current", "detail": f"cad {named(held)} is installed",
                  **replace(told, run, named(held), log, mark)}
@@ -205,7 +227,7 @@ def update(told, run=run, mark=unmarked):
         found = switch(told, run, log, mark=mark)
     found = {**found, "from": told["from"], "at": told["at"], "tries": told.get("tries", 1), "ended": time.time(),
              "worker": auto_update._version(),  # noqa: SLF001
-             **{name: told[name] for name in ("wanted", "asked") if name in told}}
+             **{name: told[name] for name in ("wanted", "asked", "left", "stayed") if name in told}}
     log.end(found)
     return found
 
@@ -328,9 +350,13 @@ def _switch(told, run, log, system, mark, command):
     target, prefix = told.get("target"), Path(told["prefix"])
     named_ = {"release": target or "latest"}
     server = answering()
-    if server is not None:
-        stop(server, log)
-    stop_readers(log)
+    # In a supervisor's control group that it could not leave (``stayed``: ``leave``), off Windows, the server is
+    # stopped once cad is upgraded: the supervisor ends this worker with it, and starts the release installed.
+    first = not WINDOWS and bool(told.get("stayed"))
+    if not first:
+        if server is not None:
+            stop(server, log)
+        stop_readers(log)
     wanted = server is not None or told.get("start") is True
     code, said, left = upgrade(told, run, installing(told), command, log, system)
     if WINDOWS and code != 0 and not left and classify(code, said) in ("in_use", "denied") \
@@ -355,6 +381,10 @@ def _switch(told, run, log, system, mark, command):
         code = 0
     got = (got if code == 0 else None) or target
     named_ = {"release": got or "latest"}
+    if first and code == 0 and got is not None and got != told["from"]:  # upgraded: now the server
+        if server is not None:
+            stop(server, log)
+        stop_readers(log)
     if code == 0 and got is not None:
         clear(got, log)
         ok, said = runs(told, run, got, wanted)
@@ -1245,6 +1275,86 @@ def life_lock(told, tries=5, pause=0.05):
     return None
 
 
+# --- out of a supervisor's control group ---------------------------------------------------------------------------
+
+# How the worker starts its copy in a scope of the person's own service manager (``leave``): systemd's command, which
+# makes the scope, moves itself into it and becomes the command after ``--``. How long that copy is awaited out of the
+# service's control group, and how often it is looked at.
+SCOPE = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--"]
+LEAVE_SECONDS, LEAVE_LOOK = 30.0, 0.02
+LINUX = sys.platform.startswith("linux")
+
+
+def group(pid="self", linux=LINUX, listed="/proc/{pid}/cgroup"):
+    """The control group process ``pid`` runs in, as Linux lists it (``listed``: the line of the unified hierarchy,
+    ``0::``, else systemd's own, ``name=systemd``), or None: not Linux, or no such process or line."""
+    if not linux:
+        return None
+    try:
+        with open(listed.format(pid=pid), encoding="utf-8") as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return None
+    paths = dict(line.split(":", 2)[1:] for line in lines if line.count(":") >= 2)
+    return paths.get("") or paths.get("name=systemd")
+
+
+def service(path):
+    """The systemd service unit whose control group ``path`` is (``<name>.service``, its last part), or None: a scope,
+    a slice, a session, no systemd. The supervisor of a service ends every process of its group with its main one
+    (``KillMode=control-group``, the default), however detached: the server, and with it this worker."""
+    name = (path or "").rstrip("/").rsplit("/", 1)[-1]
+    return name if name.endswith(".service") else None
+
+
+def leave(told, *, start=None, look=None, sleep=time.sleep, seconds=LEAVE_SECONDS):
+    """Where this worker runs in a systemd service's control group (``service``) -- a supervisor's, which would end it
+    the moment the server it stops exits, before uv runs -- the worker started again out of it, in a scope of the
+    person's service manager (``SCOPE``: ``systemd-run`` makes the scope, moves itself into it and becomes the copy, a
+    child of this process), told the service it left (``left``), and awaited until it runs in another group than this
+    one (measured: a few hundredths of a second), ``seconds`` at most; the copy is then
+    the worker, the one that holds the attempt's lock and writes its record, and this process ends having done
+    neither. Never where ``told`` names ``left``: that is the copy, which never leaves again. ``(the service, None)``
+    where the copy runs out of it (or ran, ending 0: ``systemd-run`` fails nonzero); ``(the service, why)`` where it
+    could not be left (no ``systemd-run``, no service manager it reaches, as from a system service, an error, no scope
+    within the bound): that copy ended, or is ended, and this process is the worker; ``(None, None)`` elsewhere (not
+    Linux, a scope, a session). ``start``, ``look``: ``subprocess.Popen`` and ``group`` (a test's stand-ins). Never
+    raises."""
+    start, look = start or subprocess.Popen, look or group
+    mine = look()
+    unit = service(mine)
+    if unit is None or told.get("left") is not None:
+        return None, None
+    copy = None
+    try:
+        command = [*SCOPE, sys.executable, "-P", "-m", auto_update.HELPER, json.dumps({**told, "left": unit})]
+        with tempfile.TemporaryFile() as said:  # systemd's words where it fails; the copy's stderr, unread, after
+            copy = start(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=said)
+            deadline = time.monotonic() + seconds
+            while True:
+                now = look(copy.pid)
+                if now is not None and now != mine:
+                    return unit, None
+                code = copy.poll()
+                if code == 0:
+                    return unit, None
+                if code is not None:
+                    said.seek(0)
+                    words = last_line(said.read().decode("utf-8", errors="replace"))
+                    return unit, f"{SCOPE[0]} exited {code}" + (f": {words}" if words else "")
+                if time.monotonic() >= deadline:
+                    copy.kill()
+                    copy.wait()
+                    return unit, f"{SCOPE[0]} started no scope within {seconds:g} s"
+                sleep(LEAVE_LOOK)
+    except Exception as error:  # noqa: BLE001 - no systemd-run, or what cannot be told: it carries on where it is
+        if copy is not None:
+            with contextlib.suppress(Exception):
+                copy.kill()
+                copy.wait()
+        return unit, f"{type(error).__name__}: {error}"
+
+
 def crashed(told, error):
     """The record of an attempt whose worker raised: the attempt as the trigger kept it, still ``underway`` (so it holds
     and ends as an attempt whose worker died always has), with ``cause`` ``helper_crash`` and the error as its
@@ -1260,12 +1370,19 @@ def main(told):
     (``ours``), under the state folder's lock, ``asked`` where the record says a person asked since; where the worker
     itself raises, the attempt kept as it was, marked ``helper_crash`` (``crashed``), and the error written to the log.
     Every command it runs is told it is the worker's of this attempt (``auto_update.WORKER_ENV``), so its check of the
-    release being left starts that release's server, which a start meanwhile would not (``auto_update.leaving``)."""
+    release being left starts that release's server, which a start meanwhile would not (``auto_update.leaving``).
+    First, in a systemd service's control group, it leaves it (``leave``): where its copy runs out of it, this process
+    ends, having touched nothing; where it cannot, it says so (``stayed``) and upgrades before it stops the server."""
     os.environ[auto_update.WORKER_ENV] = json.dumps(told.get("at"))
+    unit, why = leave(told)
+    if unit is not None and why is None:
+        return  # its copy, out of the service's control group, is the worker
+    if why is not None:
+        told = {**told, "stayed": f"{unit} ({why})"}
     beat = Beat(told)
     # At once, and waiting: nothing switches until nothing is in use (``quiet``). An earlier release's claim kept it
     # ``switching``, for which its starts stand aside (``auto_update.leaving``): they start the viewer again meanwhile.
-    beat.mark(auto_update.WAITING)
+    beat.mark(auto_update.WAITING, **{name: told[name] for name in ("left", "stayed") if told.get(name)})
     try:
         found = update(told, mark=beat.mark)
     except Exception as error:  # noqa: BLE001 - said in the record, never a silent end

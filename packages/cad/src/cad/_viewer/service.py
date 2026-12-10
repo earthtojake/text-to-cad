@@ -959,7 +959,9 @@ class Service:
 
     def caught_up(self, *, starting: bool = False) -> None:
         """What follows cad's own update, at the server's start and at every tending (``tend``), whatever is in flight
-        -- each part minds only its own: where no attempt is underway, on Windows each ``cad.exe`` an update moved
+        -- each part minds only its own: at the start, an attempt whose worker ended before it said so though the
+        release it was for, this one, is installed, kept as ``installed`` (``auto_update.settle``); where no attempt is
+        underway, on Windows each ``cad.exe`` an update moved
         aside and could not remove then (``auto_update.tidy``), the cache's environments made for another release
         and the release folders of 0.11.11 and earlier, as ``cad cache prune`` removes them, quietly (``base.tidy``,
         ``releases.tidy``: never one a process runs from, never this release's), once for each server: as it starts,
@@ -978,6 +980,8 @@ class Service:
             from cad._envs import base
             from cad._compat.bridge import releases
 
+            if starting:
+                auto_update.settle()
             if not self.tidied and auto_update.underway() is None:
                 self.tidied = True
                 auto_update.tidy()

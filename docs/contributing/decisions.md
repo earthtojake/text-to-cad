@@ -120,7 +120,13 @@ and nothing is installed again in place. That removes the environment, so the wo
 waits for the processes it spared to leave and stops the rest first. Where uv cannot build the new release
 (offline, no such release), the attempt fails with uv's cause and nothing is touched. Inside a Windows
 app's package the update is refused, and the server and the worker are started outside it by Task Scheduler
-([below](#inside-a-windows-apps-package-say-so)).
+([below](#inside-a-windows-apps-package-say-so)). Where a service manager runs the server (a systemd service), the
+worker, however detached, is in the service's control group, which the manager ends with the server: measured under a
+user service (`KillMode=control-group`, `Restart=always`), the worker died the moment it stopped the server, before uv
+ran, and the record stayed underway while the old release ran on. So on Linux the worker first starts itself again in
+a scope of the person's own manager (`systemd-run --user --scope`) and the copy does the update; where that cannot be
+done (a system service reaches no manager of the person's), it upgrades before it stops the server, the manager
+restarts the server onto the new release, and that server keeps the attempt `installed`.
 
 0.11.12 to 0.11.17 update in place too, with none of these steps: that is the failure above. Also built and
 left unreleased: a second copy of each release beside the installed one, switched to by a pointer every `cad`
@@ -129,10 +135,14 @@ replace, a check of each release, a tidying, a `uv` dependency); stopping cad's 
 update safe instead.
 
 **What it costs.** Where a release is held open by a process the worker cannot stop, the update fails (cause
-`cad_running`, or `in_use` for another program's) and is tried again later. A computer without uv, or with one cad cannot find (a Windows batch shim
-alone), does not update itself; `cad doctor` says so. A plain `uv tool install cad` keeps no range, so the
-update takes the newest of all, a new major version included. A computer that 0.11.12
-to 0.11.17 updated keeps the range their update wrote (`cad>=X,<1`), as one the bridge set up does (`cad<1`),
+`cad_running`, or `in_use` for another program's) and is tried again later. Under a service manager, the worker that
+left the service's group stops the server first, and the manager's restarts of the release being left stand aside
+(measured: five in under two seconds, and systemd's start limit stops the unit), so the server the worker starts runs
+in its scope, outside the service, until `cad stop` and a start of the service; one that could not leave skips what
+follows the upgrade (the check, the way back), and a release that does not start is left in place. A computer without
+uv, or with one cad cannot find (a Windows batch shim alone), does not update itself; `cad doctor` says so. A plain
+`uv tool install cad` keeps no range, so the update takes the newest of all, a new major version included. A computer
+that 0.11.12 to 0.11.17 updated keeps the range their update wrote (`cad>=X,<1`), as one the bridge set up does (`cad<1`),
 and where that range alone keeps a newer release out, cad's update installs cad over uv's record in place
 (`uv tool install --upgrade cad`), which replaces the range with `cad` alone
 ([Before the first release of a higher major](releases.md#before-the-first-release-of-a-higher-major)). A

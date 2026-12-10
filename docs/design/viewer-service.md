@@ -318,7 +318,8 @@ and no second begins beside it. It waits in the phase
 change of the record is of the record read under that lock, never of a copy read before (the claim, the trigger's own
 once uv has built the release, the update helper's beat and outcome), so an ask that lands during the build is kept. It ends `installed`, `current` or `failed`, with `detail`, `restored`, `started` and, where it did
 not install what it was for, `cause`, one word of a closed list (`updater.CAUSES`), said in plain words by
-`auto_update.SAID`, and `worker`, the release whose update helper ran. The release that began the attempt reads the record its
+`auto_update.SAID`, and `worker`, the release whose update helper ran, and `left` or `stayed` where it was started in
+a systemd service's control group. The release that began the attempt reads the record its
 update helper writes, so the record only gains fields. Each file is replaced whole, and every process, the update helper too,
 reads it and the update's other state files through `atomic_replace.read_text_atomic`: on Windows a read that meets
 another process renaming over the file is refused for that moment, so it is read again for about a second, never taken
@@ -337,7 +338,16 @@ record's keys, which the older release reads, are never removed). uv deletes the
 files one by one, in the order of the package's `RECORD`, and stops at the first it cannot delete, with nothing put
 back; on Windows a file a running process holds cannot be deleted, so the update helper makes the upgrade safe and repairs it
 where it fails anyway. uv prepares the release before it changes anything, so a download that fails leaves cad as it
-was. In order:
+was. First, where it runs in a systemd service's control group (Linux, `/proc/self/cgroup`: a viewer service a service
+manager runs, which a detached start does not leave), it leaves it (`leave`): the supervisor ends every process of
+that group the moment the viewer service it stops exits (`KillMode=control-group`, a service's default), before uv
+runs. It starts itself again in a scope of the person's service manager (`systemd-run --user --scope`), told the
+service it left (`left`), and ends once that copy runs outside the group; the copy is the update helper. An older
+release starts it the same way: this is the release it updates to. Where it cannot leave (no `systemd-run`, no
+manager of the person's it can reach, as from a system service, an error) it says why (`stayed`) and, off Windows,
+upgrades before it stops the viewer service: the supervisor that ends it then starts the release installed, and that
+viewer service, as it starts, keeps the attempt `installed` (`auto_update.settle`: still `switching`, its lock let go,
+the release it was for installed and running), so a `cad update` that waits on it ends at once. In order:
 
 1. **Quiet** (the record's `phase` is `waiting`, and `quiet` says what for: `pages`, then `commands`; `quiet`). On
    Windows inside an app package: refused, cause `packaged`. Where uv's record of the install asks for a range
@@ -355,7 +365,8 @@ was. In order:
    the lock's file cannot be opened at all it goes on without it, and the log says so. Build workers are neither
    waited for nor stopped. Where the record is no longer this attempt's by then, it switches nothing.
    **Switch** (the record's `phase` is `switching`: a viewer service of the release being left starts none, `leaving`). The
-   viewer that answers is stopped at once, as `cad stop` stops it. On Windows, uv's bin `cad.exe` is
+   viewer that answers is stopped at once, as `cad stop` stops it (where the update helper `stayed`, off Windows, once
+   uv has installed another release, and not where it has not). On Windows, uv's bin `cad.exe` is
    moved aside, and the environment's own `Scripts\cad.exe` too: a command it spares may run it (the MCP transport
    starts the viewer service by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
    every other process of the environment stopped but those it spares, until none is left (by the Win32 API, else
