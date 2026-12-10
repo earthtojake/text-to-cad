@@ -214,6 +214,7 @@ export default {
   "navbar.fullSize": "全尺寸",
   "navbar.feedback": "意見回饋",
   "navbar.feedbackHint": "回報錯誤或提出想法",
+  "navbar.more": "更多",
 
   "file.copyPath": "複製路徑",
   "file.copyLink": "複製連結",

@@ -42,6 +42,7 @@ the phone's. Every primitive and shared class reads them; script that counts pix
 | `--cad-switch-w` × `--cad-switch-h` | 24 × 14 | 36 × 20 | a switch |
 | `--cad-thumb` (`size-thumb`), `--cad-check` | 12, 14 | 20, 20 | a slider's thumb; a checkbox |
 | `--cad-hit` (`.cad-hit`) | 0 | 36 | the least press area round a small mark, invisible and centred on it |
+| (a phone's navbar) | — | 44 | the least press area round each of the navbar's buttons on a phone (`data-navbar-touch`), Apple's least target: the row's controls are 8px apart there so no two overlap |
 | `--cad-card-min` | 288 | min(320px, 100vw − 8px) | a settings card's least width |
 
 The navbar, Preview's bar, the strip and a sub-toolbar are the control + 12 (40; 48 on a phone); the panel's head row
@@ -355,7 +356,7 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | The tool in hand | `ToolbarButton active` | the neutral pressed fill (dark: the foreground at 16%), its glyph `--brand-icon`, no hint |
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
 | Navbar items (logo, Back, Forward, ⋯) and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; the logo the control square, its 16px mark centred, its hint "Home" below (none on a phone); Preview a 16px muted glyph |
-| The navbar's Feedback | `FeedbackButton` | the control tall, an outline button: `bg-background` with a border, its glyph (a speech bubble with a !) 16px muted, and "Feedback" at medium weight; on a phone the glyph alone in the control square, named "Feedback"; `bg-accent` under the pointer and while its dialog is open; its hint "Report a bug or suggest an idea" below (none on a phone) |
+| The navbar's Feedback | `FeedbackButton` | the control tall, an outline button: `bg-background` with a border, its glyph (a speech bubble with a !) 16px muted, and "Feedback" at medium weight; `bg-accent` under the pointer and while its dialog is open; its hint "Report a bug or suggest an idea" below. A phone's row has none: it is a row of the ⋯ there |
 | The navbar's Settings | `SettingsButton`, a `ToolbarButton` | the control square, the cog a 16px muted glyph, the foreground under the pointer, `bg-accent` while Settings is open; its hint "Settings" below (none on a phone) |
 | The desktop navbar's Donate | `CommunityButtons` | the control tall, `rounded-md`, the brand fill (the update button's, its hover too); a glyph (14px) and `text-xs` medium words in white in both themes, `--cad-pad` in at both ends, no X (Settings' Community hides it) |
 | The desktop navbar's Discord | `CommunityButtons` | an icon link the control square, a 16px glyph, its hint "Discord" below, no X: `--discord` under a white glyph |

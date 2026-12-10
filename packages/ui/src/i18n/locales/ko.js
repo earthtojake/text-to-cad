@@ -213,6 +213,7 @@ export default {
   "navbar.fullSize": "전체 크기",
   "navbar.feedback": "피드백",
   "navbar.feedbackHint": "버그 신고 또는 아이디어 제안",
+  "navbar.more": "더 보기",
 
   "file.copyPath": "경로 복사",
   "file.copyLink": "링크 복사",

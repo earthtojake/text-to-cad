@@ -216,6 +216,7 @@ export default {
   "navbar.fullSize": "Tam boyut",
   "navbar.feedback": "Geri bildirim",
   "navbar.feedbackHint": "Bir hata bildirin ya da bir fikir önerin",
+  "navbar.more": "Diğer",
 
   // The file's actions: a home card's ⋯, and the navbar's ⋯ (Copy path, and Open in: Browser, the
   // file manager by its name — Finder, a product's, is the same in every language and no key).

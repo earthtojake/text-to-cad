@@ -84,7 +84,8 @@ const mesh = 'solid triangle\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvert
 // A phone's scale (`globals.css`, `docs/design-system.md`, "Two scales"): the primitives read the tokens, so at the phone
 // breakpoint every control is 36px and every text 2px over the desktop's, from the navbar to the strip (15/20), a menu
 // and the panel's tabs (14/20);
-// the navbar's left controls 4px apart inside the row's inset; a finger's tap leaves no fill or ring behind.
+// the navbar's left controls 8px apart inside the row's inset, its ⋯ last at its right, each taking 44px to press; a
+// finger's tap leaves no fill or ring behind.
 test('a phone\'s scale: the primitives read the tokens (36px controls, each text 2px up), and a tap leaves no fill or ring', async (t) => {
   const origin = await serve(t);
   const context = await browser.newContext({ viewport: { width: 390, height: 700 }, hasTouch: true });
@@ -99,12 +100,17 @@ test('a phone\'s scale: the primitives read the tokens (36px controls, each text
   const row = () => pane.locator('[data-viewer-navbar]').evaluate((bar, selectors) => {
     const top = bar.getBoundingClientRect();
     const boxes = selectors.map(selector => bar.querySelector(selector).getBoundingClientRect());
+    const more = bar.querySelector('[data-testid="file-actions"]');
     return { left: Math.round(boxes[0].left - top.left), heights: boxes.map(box => Math.round(box.height)), widths: [0, 1, 3].map(at => Math.round(boxes[at].width)),
-      gaps: boxes.slice(1).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1) };
+      gaps: boxes.slice(1, 3).map((box, at) => Math.round(box.left - boxes[at].right)), centred: boxes.every(box => Math.abs(box.top + box.height / 2 - (top.top + top.height / 2)) < 1),
+      last: more === bar.lastElementChild.querySelectorAll('button, a')[bar.lastElementChild.querySelectorAll('button, a').length - 1],
+      presses: [0, 1, 3].map(at => { const area = getComputedStyle(bar.querySelector(selectors[at]), '::after'); return `${area.width} ${area.height}`; }) };
   }, SELECTORS);
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [data-viewer-navbar]').getBoundingClientRect().height === 48);
-  // The logo first on the row's 8px, the toggle right after it, the name and its ⋯, all 4px apart.
-  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [4, 4, 4], centred: true }, 'the left end, regular');
+  // The logo first on the row's 8px, the toggle right after it and the name, 8px apart; the ⋯ the row's last control.
+  // Each button takes 44px square to press.
+  assert.deepEqual(await row(), { left: 8, heights: [36, 36, 36, 36], widths: [36, 36, 36], gaps: [8, 8], centred: true, last: true,
+    presses: ['44px 44px', '44px 44px', '44px 44px'] }, 'the row, regular');
   // What each primitive draws at, read off the page: [height, font size / line height].
   const drawn = selector => page.locator(selector).first().evaluate(element => {
     const style = getComputedStyle(element);
@@ -283,7 +289,7 @@ test('a phone: every popup trigger opens on one tap and shuts on a second tap on
   await page.touchscreen.tap(settings.x + settings.width / 2, settings.y + settings.height / 2);
   await page.locator('[data-settings-card-slide="in"] [data-preview-settings-panel]').waitFor();
   await sweep('Preview\'s Settings', '[data-settings-card-slide="in"]');
-  const expected = ['the view: File actions', 'the view: Style: Solid',
+  const expected = ['the view: More', 'the view: Style: Solid',
     ...['Colour source', 'Quality', 'Placement', 'Finish'].map(label => `Preview's Settings: ${label}`)];
   for (const name of expected) assert.ok(tried.includes(name), `missing ${name} among the triggers tried: ${JSON.stringify(tried)}`);
 });

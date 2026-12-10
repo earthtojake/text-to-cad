@@ -219,6 +219,7 @@ export default {
   "navbar.fullSize": "Full size",
   "navbar.feedback": "Feedback",
   "navbar.feedbackHint": "Report a bug or suggest an idea",
+  "navbar.more": "More",
 
   // The file's actions: a home card's ⋯, and the navbar's ⋯ (Copy path, and Open in: Browser, the
   // file manager by its name — Finder, a product's, is the same in every language and no key).

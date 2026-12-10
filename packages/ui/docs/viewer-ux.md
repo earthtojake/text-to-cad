@@ -13,7 +13,7 @@ Display controls sit at the midpoint of the right edge. Settings holds preferenc
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, Feedback, the Settings cog, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, Feedback, the Settings cog, Preview, the host's actions, the update button. On a phone the ⋯ moves to the right end and holds Feedback, Settings, Discord and Donate too | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **Right edge** | Desktop model navigation or a flat view's zoom at the top, file-specific display controls at the midpoint | Editing tools | A person can change the model's appearance while keeping the current tool in reach |
@@ -64,9 +64,9 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   under it, the same over every file and the home (`ViewerNavbar.jsx`, `navbarRow.js`).
 - It is there from the first paint: the web page draws a static bar before its script runs, then `StartingView.tsx`
   draws the real frame, toggle, logo and name included. Why: nothing appears or moves as the app takes over.
-- **Left**, 4px apart: the logo (Home); the panel toggle (over a file that has a panel); Back and Forward where
+- **Left**, 4px apart (a phone's 8px): the logo (Home); the panel toggle (over a file that has a panel); Back and Forward where
   the host keeps the view's history (the CAD app; desktop only, disabled with nowhere to go); the file's name, plain
-  text (no glyph, no menu); its ⋯. Over the home: the logo, then "Recent" and its count. Past the toggle they have no
+  text (no glyph, no menu); its ⋯ (on a phone, at the row's right end). Over the home: the logo, then "Recent" and its count. Past the toggle they have no
   fill at rest, the accent fill on hover and while their menu is open, and no tooltip, since each says what it is.
   Why the logo first: it is where a person looks for the way home, the leftmost thing on every page.
 - **Right**, left to right: the file's own actions, only where it has some (a put-away alert's icon: red for an
@@ -80,6 +80,16 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   4px apart, with 8px padding at the row's sides, every pair alike, with no margin round a group (`lib/navbarRow.js`). The trailing controls keep the row's
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.
+- **On a phone** the row keeps the logo, the toggle and the name (cut short with an ellipsis) at its left, and at its
+  right the file's own actions, Preview, the host's, then one ⋯ ("More"), the row's last control but the update
+  button, which keeps the corner while it shows:
+  the file's ⋯ moved there, its file actions as on a desktop, then a rule, then Feedback, Settings, Discord and Donate,
+  each a row with its icon (over the home, those rows alone). Discord and Donate are rows there even where the person
+  put their buttons away in Settings, which only clears the row. Settings' key opens Settings from there too. The
+  row's controls are 8px apart, each with 44px square to press (Apple's least target), invisibly, centred on its
+  36px tile. Why: a phone's row has room for the name and the view's controls, not for four more buttons; one ⋯ at
+  the edge, as Material's top app bar and Apple's toolbars keep it, holds what does not fit, and two ⋯ side by side
+  would read as one.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
   a 24px brand-blue icon and nothing else, in one look, automatic updates on or off; none where cad cannot
   update itself. While a global install of cad is behind a newer release of its own major, as 0.11.1 had it, a download
@@ -323,9 +333,10 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   never the window, so a narrow desktop window works as a phone. Its sizes are the phone scale
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
-- **The navbar** is 48px tall. It omits Back, Forward, Donate and Discord to leave more room for the file's name
-  and controls. The Settings cog and Preview use 36px tiles without tooltips. Over the home the search
-  folds to its icon. The Community switches in Settings still control the buttons in wider views.
+- **The navbar** is 48px tall. It omits Back and Forward, and its ⋯ at the right end holds the file's actions,
+  Feedback, Settings, Discord and Donate ([The navbar](#the-navbar)). Preview and the ⋯ use 36px tiles without
+  tooltips, each with 44px to press. Over the home the search folds to its icon. The Community switches in Settings
+  control the buttons in wider views.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
   opens.
 - **The panel is a sheet** from the left, under the navbar and over the model: 85% of the width, at most
@@ -602,7 +613,7 @@ not open, CAD not running, a replaced link, a server that does not answer.
 
 ## Feedback
 
-**Send feedback** (`FeedbackDialog.tsx`) is how a person tells us something, from the navbar's Feedback, Settings'
+**Send feedback** (`FeedbackDialog.tsx`) is how a person tells us something, from the navbar's Feedback (a phone's ⋯), Settings'
 About, or an alert card's Report bug, which opens it on Bug with the card attached. It sends the report to the project through the host;
 nothing opens in a browser and no account is asked for.
 
@@ -868,7 +879,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **No hint** where the control says what it is: Back, Forward, the name, the ⋯, Donate, the X on
   a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's logo, Feedback, Settings and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's logo, ⋯ and Preview have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.

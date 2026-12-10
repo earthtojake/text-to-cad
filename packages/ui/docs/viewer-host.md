@@ -566,6 +566,9 @@ the host links to them (`links.donate`, `links.discord`) and the person has not 
 then **Feedback** (`FeedbackButton.jsx`), where the host takes reports (`feedback`, below), which opens the feedback dialog, on Bug while an error's card shows; then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then Preview where supported, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:
 `CadViewer` hands it the host's `fullSize`, the CAD app's Full size); and the update button outermost, while it
 shows. Over the home the same, without the view's: Donate, Discord, Feedback, Settings, Full size, the update.
+On a phone the row has no Donate, Discord, Feedback or Settings: the ⋯ moves to its right end, last but the update button, and holds
+them as rows after the file's actions (Discord and Donate where the host links to them, whatever `community` says);
+over the home it holds those rows alone.
 
 A host with no home and nothing for Settings to show has no logo.
 

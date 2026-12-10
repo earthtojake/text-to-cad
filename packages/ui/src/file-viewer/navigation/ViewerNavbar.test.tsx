@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRef } from 'react';
-import { ViewerElementContext } from '../../../dist/host/context.js';
+import { ViewerElementContext, ViewerHostContext } from '../../../dist/host/context.js';
+import { ViewerMobileContext } from '../../../dist/file-viewer/responsive.js';
 import { ViewerNavbar } from '../../../dist/file-viewer/navigation/ViewerNavbar.js';
 import { ControlUsageProvider } from '../../../dist/usage/controls.js';
 
@@ -162,4 +163,66 @@ it('counts a press of Home, and of Back and Forward', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
   view.unmount();
   expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ home: 1, navbar_back: 1, navbar_forward: 1 });
+});
+
+describe('a phone\'s row', () => {
+  const LINKS = { donate: 'https://donate.example/', discord: 'https://discord.example/' };
+  const HIDDEN = { donate: { value: false, onChange() {} }, discord: { value: false, onChange() {} } };
+  const host = { feedback: { send: async () => ({ id: '3f2a9c1e' }) } };
+  const fileMenu = { platform: 'darwin' as const, capabilities: new Set(['copy-path'] as const), onAction: vi.fn() };
+  function show({ mobile = true, file = FILE as string | null, report = (_: unknown) => {} } = {}) {
+    return render(<ControlUsageProvider report={report}><ViewerHostContext.Provider value={host as never}><ViewerMobileContext.Provider value={mobile}>
+      <ViewerNavbar file={file} onHome={() => {}} menu={{ ...menu, links: LINKS, community: HIDDEN }} fileMenu={file ? fileMenu : null}
+        panels={file ? { left: { open: false, label: 'Show panel', toggle() {} } } : null} homeSlots={{ left() {}, right() {} }}
+        actions={<button type="button" aria-label="Full size" />} />
+    </ViewerMobileContext.Provider></ViewerHostContext.Provider></ControlUsageProvider>);
+  }
+  const right = () => [...document.querySelector('[data-viewer-navbar]')!.lastElementChild!.querySelectorAll('button, a')]
+    .map(node => node.getAttribute('aria-label') ?? node.textContent);
+  const openMore = async () => {
+    await act(async () => { fireEvent.pointerDown(screen.getByRole('button', { name: 'More' }), { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
+    return screen.getByRole('menu');
+  };
+  const rows = (list: HTMLElement) => [...list.querySelectorAll('[role="menuitem"], [role="separator"]')]
+    .map(node => node.getAttribute('role') === 'separator' ? '—' : node.textContent);
+
+  it('keeps the toggle and the name at its left, and at its right one ⋯, last, which holds the file\'s actions, then Feedback, Settings, Discord and Donate', async () => {
+    show();
+    expect(document.querySelector('nav [data-testid="file-actions"]')).toBeNull();
+    expect(document.querySelectorAll('[data-testid="file-actions"]').length).toBe(1);
+    expect(right()).toEqual(['Full size', 'More']);
+    expect(document.querySelector('[data-navbar-feedback], [data-navbar-settings], [data-navbar-community]')).toBeNull();
+    // Discord and Donate are rows even where the person put their buttons away: that only clears the row.
+    expect(rows(await openMore())).toEqual(['Copy path', '—', 'Feedback', 'Settings', 'Discord', 'Donate']);
+    expect([...document.querySelectorAll('[data-more-row] svg')].length).toBe(4);
+    expect(document.querySelector('[data-more-row="discord"]')!.getAttribute('href')).toBe(LINKS.discord);
+  });
+
+  it('opens Feedback and Settings from its rows, each counted, and gives the focus back to the ⋯', async () => {
+    const reports: { control: string; count: number }[][] = [];
+    show({ report: counts => reports.push(counts as { control: string; count: number }[]) });
+    await openMore();
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Feedback' })); });
+    expect(await screen.findByRole('dialog', { name: 'Send feedback' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await openMore();
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Settings' })); });
+    expect(await screen.findByRole('dialog', { name: 'Settings' })).toBeTruthy();
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More' })));
+    cleanup();
+    expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ feedback: 1, settings: 1 });
+  });
+
+  it('over the home has the ⋯ with those rows alone; a desktop\'s row keeps its buttons and the file\'s ⋯ beside the name', async () => {
+    show({ file: null });
+    expect(rows(await openMore())).toEqual(['Feedback', 'Settings', 'Discord', 'Donate']);
+    cleanup();
+    show({ mobile: false });
+    expect(screen.queryByRole('button', { name: 'More' })).toBeNull();
+    expect(document.querySelector('nav [data-testid="file-actions"]')!.getAttribute('aria-label')).toBe('File actions');
+    expect(right()).toEqual(['Feedback', 'Settings', 'Full size']);
+  });
 });

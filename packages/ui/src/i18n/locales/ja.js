@@ -213,6 +213,7 @@ export default {
   "navbar.fullSize": "フルサイズ",
   "navbar.feedback": "フィードバック",
   "navbar.feedbackHint": "バグの報告やアイデアの提案",
+  "navbar.more": "その他",
 
   "file.copyPath": "パスをコピー",
   "file.copyLink": "リンクをコピー",

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Ellipsis } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ellipsis, MessageSquareExclamationPoint, Settings } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@cad/ui/primitives/dropdown-menu";
@@ -12,9 +12,12 @@ import logo from "../../assets/logo-c.svg";
 import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../lib/navbarRow.js";
 import { useViewerMobile } from "../responsive.js";
 
-import { CommunityButtons } from "./CommunityButtons.jsx";
-import { FeedbackButton } from "./FeedbackButton.jsx";
-import { SettingsButton } from "./SettingsButton.jsx";
+import { CommunityButtons, DonateMark } from "./CommunityButtons.jsx";
+import { FeedbackButton, useFeedbackOpener } from "./FeedbackButton.jsx";
+import { SettingsButton, useSettingsShortcut } from "./SettingsButton.jsx";
+import { DiscordMark } from "./brandMarks.jsx";
+import { useFollow } from "./NavbarLinks.jsx";
+import { FeedbackDialog } from "../../feedback/FeedbackDialog.js";
 import { SettingsDialog } from "./SettingsDialog.jsx";
 import { OpenInMark } from "./appMarks.jsx";
 import { openInMenu } from "./entry-menu.js";
@@ -167,7 +170,7 @@ function useOpenInApps(open, apps) {
  * and no ⋯ where it can do none. While the source was moved or deleted, what opens it is drawn
  * disabled with the reason: Open in itself where nothing in it can open, else each such entry.
  */
-function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, onAction, items: hostItems = null }) {
+function FileMenu({ platform = "linux", capabilities = NO_CAPABILITIES, sourceMissing = false, apps = null, onAction = () => {}, items: hostItems = null, more = null, triggerRef = null }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const [open, setOpen] = useState(false);
@@ -176,17 +179,18 @@ function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, 
   // A link to the page needs no source: always there where the host can make one.
   const copyLink = capabilities.has("copy-link");
   const openIn = openInMenu(platform, capabilities, t, { sourceMissing, files });
-  if (!copy && !copyLink && !openIn.length && !hostItems) return null;
+  const own = copy || copyLink || openIn.length > 0 || Boolean(hostItems);
+  if (!own && !more) return null;
   const perform = (action, app) => { if (FILE_ACTION_CONTROLS[action]) usage.used(FILE_ACTION_CONTROLS[action]); onAction(action, app); };
   const openable = openIn.some(item => item.enabled);
   const label = t("file.openIn");
   const trigger = <DropdownMenuSubTrigger data-open-in-menu="" disabled={!openable} className={DISABLED_ROW_CLASS}>{label}</DropdownMenuSubTrigger>;
   return <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-    <DropdownMenuTrigger asChild><button aria-label={t("navbar.fileActions")} data-testid="file-actions" type="button"
-      className={cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-foreground")}>
-      <Ellipsis className="size-3.5" />
+    <DropdownMenuTrigger asChild><button ref={triggerRef} aria-label={more ? t("navbar.more") : t("navbar.fileActions")} data-testid="file-actions" type="button"
+      className={cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-foreground")} data-navbar-more={more ? "" : undefined} data-settings-key={more?.settings ? "" : undefined}>
+      <Ellipsis className={more ? "size-4" : "size-3.5"} aria-hidden="true" />
     </button></DropdownMenuTrigger>
-    <DropdownMenuContent align="start" sideOffset={6}>
+    <DropdownMenuContent align={more ? "end" : "start"} sideOffset={6} collisionPadding={8}>
       {copy ? <DropdownMenuItem onSelect={() => perform("copy-path")}>{t("file.copyPath")}</DropdownMenuItem> : null}
       {copyLink ? <DropdownMenuItem onSelect={() => perform("copy-link")}>{t("file.copyLink")}</DropdownMenuItem> : null}
       {openIn.length ? <DropdownMenuSub>
@@ -204,8 +208,60 @@ function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, 
         </DropdownMenuSubContent>
       </DropdownMenuSub> : null}
       {hostItems}
+      {more ? <>
+        {own ? <DropdownMenuSeparator /> : null}
+        <AppRows {...more} />
+      </> : null}
     </DropdownMenuContent>
   </DropdownMenu>;
+}
+
+const NO_CAPABILITIES = Object.freeze(new Set());
+
+/**
+ * What a desktop's row shows at its right and a phone's has no room for, as a phone's ⋯ menu's last rows, each with
+ * its icon: Feedback (where the host sends reports), Settings, Discord and Donate (where the host links to them, even
+ * where the person put their buttons away: that only clears the row). Feedback and Settings open their dialogs, which
+ * the row keeps (`PhoneMenu`); Discord and Donate follow their links the host's way.
+ */
+function AppRows({ feedback, settings, links }) {
+  const { t } = useI18n();
+  const usage = useControlUsage();
+  const follow = useFollow(links ?? undefined);
+  // A link's row is the link itself, opened in a new tab, or handed to the host where it opens links (`useFollow`).
+  const link = (name, url, children) => <DropdownMenuItem asChild data-more-row={name}>
+    <a href={url} target="_blank" rel="noreferrer" onClick={event => { usage.used(name); follow?.(event); }}>{children}</a>
+  </DropdownMenuItem>;
+  return <>
+    {feedback ? <DropdownMenuItem onSelect={feedback} data-more-row="feedback"><MessageSquareExclamationPoint aria-hidden="true" />{t("navbar.feedback")}</DropdownMenuItem> : null}
+    {settings ? <DropdownMenuItem onSelect={settings} data-more-row="settings"><Settings aria-hidden="true" />{t("menu.settings")}</DropdownMenuItem> : null}
+    {links?.discord ? link("discord", links.discord, <><DiscordMark />Discord</>) : null}
+    {links?.donate ? link("donate", links.donate, <><DonateMark />{t("community.donate")}</>) : null}
+  </>;
+}
+
+/**
+ * A phone's ⋯, at the row's right end (only the update button, while it shows, is past it): the file's ⋯ moved there (`FileMenu`, the file's actions as on a desktop), then
+ * a rule and what the desktop's row has at its right (`AppRows`); over the home, those alone. One ⋯ on the row, never
+ * two. Settings and Feedback open from it as from their buttons, their dialogs kept here, the focus going back to the ⋯
+ * as they close, and Settings' key opens Settings here too.
+ */
+function PhoneMenu({ fileMenu, menu }) {
+  const trigger = useRef(null);
+  const usage = useControlUsage();
+  const feedback = useFeedbackOpener();
+  const [settings, setSettings] = useState(false);
+  const mac = menu?.platform === "darwin";
+  const openSettings = () => { usage.used("settings"); setSettings(true); };
+  useSettingsShortcut({ anchor: trigger, mac, onOpen: menu ? openSettings : () => {} });
+  const links = menu?.links ?? null;
+  const rows = { feedback: feedback.sends ? () => feedback.start(trigger.current) : null, settings: menu ? openSettings : null, links };
+  const more = rows.feedback || rows.settings || links?.discord || links?.donate ? rows : null;
+  return <>
+    <FileMenu {...fileMenu} more={more} triggerRef={trigger} />
+    {menu ? <SettingsDialog {...menu} open={settings} onOpenChange={setSettings} returnFocus={trigger} /> : null}
+    <FeedbackDialog open={feedback.open} onOpenChange={feedback.setOpen} request={feedback.request} />
+  </>;
 }
 
 /**
@@ -323,7 +379,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
   const homeInsets = useHomeColumn(header, trail, homing);
   // The row's controls at THE scale (`globals.css`), one rule on a desktop and a phone: the logo, the toggle, the name
   // and its ⋯, 4px apart, each the control tall, every icon centred in its tile.
-  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center gap-1 overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
+  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center gap-1 overflow-hidden text-sm", mobile && "gap-2", homing ? "shrink-0" : "flex-1")}>
     {/* The logo first, on every page, so the way home never moves; then the panel's toggle where the file has a panel
         (the home has none). */}
     {onHome || menu ? <Logo onHome={onHome} href={homeHref} menu={menu} /> : null}
@@ -332,7 +388,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
     {history && !mobile ? <HistoryButtons viewHistory={history} /> : null}
     {file ? <span className="flex min-w-0 items-center gap-1">
       <FileName path={file} name={name} />
-      {fileMenu ? <FileMenu {...fileMenu} /> : null}
+      {fileMenu && !mobile ? <FileMenu {...fileMenu} /> : null}
     </span> : null}
   </nav>;
   return (
@@ -341,7 +397,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
     // its button's 6px, and the 2px the mark's artwork sits in from its 16px image's edge.
     // On the chrome's colour, a step off the canvas's (`--sidebar`: lighter than white's off-white, a
     // step above the dark canvas), as the panel beside a board or a model is: the frame reads as frame.
-    <header ref={header} className={cn(NAVBAR_ROW_CLASS, "relative border-border bg-sidebar text-foreground", className)} data-viewer-navbar=""
+    <header ref={header} className={cn(NAVBAR_ROW_CLASS, "relative border-border bg-sidebar text-foreground", mobile && "gap-2", className)} data-viewer-navbar="" data-navbar-touch={mobile ? "" : undefined}
       style={homing ? { ...HOME_ROW_STYLE, ...(homeInsets ? { paddingLeft: HOME_ROW_PAD_PX + homeInsets.left } : null) } : undefined}>
       {leadNav}
       {/* Over the home: "Recent" and its count after the logo, the search and Open at the column's right. */}
@@ -350,15 +406,20 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
         <div ref={homeSlots.left} className="flex min-w-0 items-center gap-1" data-navbar-home-left="" />
         <div ref={homeSlots.right} className={NAVBAR_CONTROLS_CLASS} data-navbar-home-right="" />
       </div> : null}
-      <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
+      <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, mobile && "gap-2", homing && "empty:hidden")}>
         {trailing}
-        <CommunityButtons links={menu?.links} community={menu?.community} />
-        <FeedbackButton />
-        {menu ? <SettingsButton menu={menu} /> : null}
+        {/* A phone's row has no room for them: they are its ⋯'s rows (`PhoneMenu`). */}
+        {mobile ? null : <>
+          <CommunityButtons links={menu?.links} community={menu?.community} />
+          <FeedbackButton />
+          {menu ? <SettingsButton menu={menu} /> : null}
+        </>}
         {/* The view's own controls (Preview, where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
         {file && viewSlot ? <div ref={viewSlot} className={cn(NAVBAR_CONTROLS_CLASS, "empty:hidden")} data-navbar-view="" /> : null}
         {actions}
+        {/* A phone's ⋯: the row's last control but the update button, which keeps the corner. */}
+        {mobile ? <PhoneMenu fileMenu={file ? fileMenu : null} menu={menu} /> : null}
         {update}
       </div>
     </header>

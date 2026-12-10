@@ -5,7 +5,6 @@ import { FeedbackButton } from './FeedbackButton.jsx';
 import { forgetFeedbackDraft } from '../../feedback/FeedbackDialog.js';
 import { ViewerHostContext } from '../../host/context.js';
 import { testHost } from '../../host/testing/host.js';
-import { ViewerMobileContext } from '../responsive.js';
 import { ControlUsageProvider } from '../../usage/controls.js';
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
@@ -13,13 +12,13 @@ afterEach(() => { cleanup(); forgetFeedbackDraft(); vi.unstubAllGlobals(); });
 
 const sends = testHost({ feedback: { send: async () => ({ id: '3f2a9c1e-0000-4000-8000-000000000000' }) } });
 /** The button in a viewer, with an alert card on the page (`severity`) or none. */
-function show({ host = sends as object, mobile = false, severity = null as string | null, report = (_: unknown) => {} } = {}) {
-  return render(<ControlUsageProvider report={report}><ViewerHostContext.Provider value={host as never}><ViewerMobileContext.Provider value={mobile}>
+function show({ host = sends as object, severity = null as string | null, report = (_: unknown) => {} } = {}) {
+  return render(<ControlUsageProvider report={report}><ViewerHostContext.Provider value={host as never}>
     <div className="text-to-cad-file-viewer">
       {severity ? <div role="alert" data-viewer-alert-card="" data-alert-severity={severity}>A card</div> : null}
       <FeedbackButton />
     </div>
-  </ViewerMobileContext.Provider></ViewerHostContext.Provider></ControlUsageProvider>);
+  </ViewerHostContext.Provider></ControlUsageProvider>);
 }
 const pressed = (name: string) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
 
@@ -50,11 +49,7 @@ it('opens on Bug while an error\'s card is on the page, not a warning\'s', async
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
-it('on a phone is its glyph alone, named Feedback; a host that sends no reports has none', () => {
-  show({ mobile: true });
-  const button = screen.getByRole('button', { name: 'Feedback' });
-  expect([button.textContent, button.getAttribute('aria-label')]).toEqual(['', 'Feedback']);
-  cleanup();
+it('is not there where the host sends no reports', () => {
   show({ host: testHost() });
   expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
 });
