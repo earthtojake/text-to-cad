@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Regenerate every file generated from the code: the documentation site's references and its copy of the registry,
-and @cad/core's table of document types and copy of the engine's look. `--check` writes nothing and says which are
-stale.
+@cad/core's table of document types and copy of the engine's look, and the design pages' support matrix. `--check`
+writes nothing and says which are stale.
 
 Each file is the text a function of its source's own module returns -- what the test that holds the file to its source
 compares, and but for the look's what `python -m <module> <flag>` prints -- made in a Python of its own that imports
@@ -14,6 +14,7 @@ this checkout's packages (`packages/cad/src`), never an installed cad:
 | `apps/docs/src/lib/docs/registry.generated.json` | `python -m cad.registry --docs` | `test_registry.py` |
 | `packages/core/src/lib/documentTypes.generated.js` | `python -m cad.registry --js` | `test_registry.py` |
 | `packages/core/src/lib/xbf/look.generated.js` | `cad._engine.render.look.as_js()` | `test_look.py` |
+| `docs/design/support-matrix.generated.md` | `python -m cad._service.support --docs` | `test_support.py` |
 
     scripts/generated/regenerate.py           # each file whose text its source makes otherwise now, written
     scripts/generated/regenerate.py --check   # nothing written: exit 1 naming each stale file
@@ -41,6 +42,7 @@ GENERATED = (
     ("apps/docs/src/lib/docs/registry.generated.json", "cad.registry", "as_docs_json"),
     ("packages/core/src/lib/documentTypes.generated.js", "cad.registry", "as_js"),
     ("packages/core/src/lib/xbf/look.generated.js", "cad._engine.render.look", "as_js"),
+    ("docs/design/support-matrix.generated.md", "cad._service.support", "as_markdown"),
 )
 # Run in the child: the module's function, its text written to stdout as UTF-8, untranslated.
 _MAKE = ("import importlib, sys; "

@@ -50,12 +50,14 @@ class There:
     selector: str | None
     host: str
 
-    def refused(self, command: str, takes: str = FILE) -> Failure:
+    def refused(self, command: str, takes: str = FILE, *, said: str | None = None) -> Failure:
         """The refusal of this document by a command that works on a file of this computer's (``command``, which
-        ``takes`` what): it is on the remote, and ``cad clone`` writes its files here."""
+        ``takes`` what; or ``said``, the sentence that refuses it, ``cad._service.support``'s): it is on the remote,
+        and ``cad clone`` writes its files here."""
         clone = f"cad clone {self.link.view}"
         return Failure(f"{self.link.view} is a document on {self.host}, not a file of this computer's: "
-                       f"{command} takes {takes}. `{clone}` writes its files here", "wrong_type", next=(clone,))
+                       f"{said or f'{command} takes {takes}'}. `{clone}` writes its files here", "wrong_type",
+                       next=(clone,))
 
 
 def there(text: object) -> There | None:

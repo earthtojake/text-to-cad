@@ -361,9 +361,11 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
         if isinstance(found, There):
             # A document on the remote: the verb runs there, where the remote runs it.
             from cad._cli import remote
+            from cad._service.support import supported
 
-            if verb not in remote.VERBS:
-                raise found.refused(f"cad {verb}", "a file of this computer's, which it solves here")
+            asked = supported("cli", "hosted", None, verb)
+            if not asked:
+                raise found.refused(f"cad {verb}", said=asked.refusal)
             return remote.verb(verb, argv, at, prog)
         # A file of this computer's, as it is resolved (a page of this server's: the file it shows), for every
         # runner to read alike: a generated parser reads its source as a path, which would mangle a link.

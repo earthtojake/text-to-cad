@@ -35,6 +35,7 @@ from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 
 from cad._service import backend, wire
 from cad._viewer import derived, local, making
+from cad_fun import backend as hosted_backend
 from cad_fun import events as hosted_events
 from cad_fun import pieces, tunnel
 from cad_fun.app import OWNER_ONLY, VISITOR
@@ -965,6 +966,12 @@ class BackendsTest(unittest.TestCase):
                     with self.subTest(service=service.name, part=name):
                         self.assertEqual(lacking(part, protocol), [])
             has[service.name] = sorted(name for name in wire.FEATURES if getattr(held, name) is not None)
+        # The features each backend's class may have, which what is supported is read from (``support.MAY_HAVE``).
+        from cad._service import support
+
+        for kind, held in ((local.Backend, "local"), (hosted_backend.Backend, "hosted")):
+            self.assertEqual({name for name in wire.FEATURES if getattr(kind, name, kind) is not None},
+                             set(support.MAY_HAVE[held]), held)
         # (No viewer service serves the test's router, so nothing builds a preview there either.)
         self.assertEqual(has, {"local": ["computer", "fields", "open_in", "projects", "update"],
                                "hosted": ["account", "tasks"]})
