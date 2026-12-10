@@ -26,7 +26,7 @@
  * a person's feedback: never the address it came from, nor anything finer.
  */
 import { Invalid, isUuid, Later, MAX_BYTES, rowsOf } from './events.mjs';
-import { caught, corsOf, feedbackOf, MAX_FEEDBACK_BYTES } from './feedback.mjs';
+import { caught, corsOf, feedbackOf, MAX_FEEDBACK_BYTES, screenshotsOf } from './feedback.mjs';
 import { MAX_REPORT_BYTES, reportOf } from './install.mjs';
 import { withoutNoise } from './noise.mjs';
 
@@ -119,22 +119,23 @@ async function feedbackAnswer(request, path, { store, limiter, client, country }
   if (Number(request.headers.get('content-length')) > MAX_FEEDBACK_BYTES) return tooLarge();
   const refused = limiter && client ? await limited(limiter, `address ${client}`, path) : null;
   if (refused) return refused;
-  const text = await request.text();
-  if (new TextEncoder().encode(text).length > MAX_FEEDBACK_BYTES) return tooLarge();
+  const bytes = await request.arrayBuffer();
+  if (bytes.byteLength > MAX_FEEDBACK_BYTES) return tooLarge();
   let body;
-  try { body = JSON.parse(text); } catch { throw new Invalid('the body is not JSON'); }
+  try { body = JSON.parse(new TextDecoder().decode(bytes)); } catch { throw new Invalid('the body is not JSON'); }
   if (caught(body)) {
     console.info('feedback dropped: a bot\'s, by its hidden field');
     return reply(201, { id: crypto.randomUUID() });
   }
   const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...feedbackOf(body), country };
+  const screenshots = screenshotsOf(body);
   // Unstored, a report is answered so: the form keeps what the person wrote, for them to send again.
   if (!store) {
     console.error('feedback not stored: no database');
     return reply(503, { error: 'feedback not stored' });
   }
   try {
-    await store.add(row);
+    await store.add(row, screenshots);
   } catch (error) {
     console.error('feedback not stored:', codeOf(error));
     return reply(503, { error: 'feedback not stored' });

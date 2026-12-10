@@ -1,6 +1,6 @@
-// POST /v1/feedback through the Worker's entry (src/worker.mjs) in workerd, into the D1 database wrangler.jsonc binds,
-// local and in memory, its tables made by migrations/ as `Deploy API` makes them: what the handler's own tests
-// (src/feedback.test.mjs) hold over a database in memory, here over D1 itself.
+// POST /v1/feedback through the Worker's entry (src/worker.mjs) in workerd, into the D1 database and the R2 bucket
+// wrangler.jsonc binds, local and in memory, the database's tables made by migrations/ as `Deploy API` makes them: what
+// the handler's own tests (src/feedback.test.mjs) hold over a database and a bucket in memory, here over D1 and R2.
 import { applyD1Migrations } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -29,10 +29,24 @@ describe('feedback, kept in D1', () => {
     expect({ ...row, created_at: undefined }).toEqual({
       id, created_at: undefined, kind: 'bug', message: BUG.message, email: 'someone@example.com', source: 'viewer',
       version: '0.11.24', platform: 'linux', app: 'codex', language: 'en', page: null, alert: JSON.stringify(BUG.alert),
-      country: 'NZ', status: 'new',
+      screenshots: null, country: 'NZ', status: 'new',
     });
     expect(Date.parse(row.created_at)).toBeGreaterThan(Date.now() - 60_000);
     expect(JSON.stringify(row)).not.toContain('203.0.113.20');
+  });
+
+  it('keeps a screenshot as an object of the bucket, its type with it, which the row names', async () => {
+    // A whole PNG of one pixel, as a canvas writes it.
+    const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const bytes = Uint8Array.from(atob(png), char => char.charCodeAt(0));
+    const reply = await send({ ...BUG, screenshots: [{ type: 'image/png', data: png }] }, { address: '203.0.113.30' });
+    expect(reply.status).toBe(201);
+    const { id } = await reply.json();
+    const object = await env.FEEDBACK_FILES.get(`${id}/1.png`);
+    expect(object.httpMetadata.contentType).toBe('image/png');
+    expect(new Uint8Array(await object.arrayBuffer())).toEqual(bytes);
+    const row = await env.FEEDBACK_DB.prepare('SELECT screenshots FROM feedback WHERE id = ?').bind(id).first();
+    expect(JSON.parse(row.screenshots)).toEqual([{ key: `${id}/1.png`, type: 'image/png', size: bytes.length }]);
   });
 
   it("answers the docs site's preflight and post with CORS, and keeps nothing from a bot's or another page's", async () => {

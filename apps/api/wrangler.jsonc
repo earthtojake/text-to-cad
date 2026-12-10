@@ -45,6 +45,11 @@
       "migrations_dir": "migrations"
     }
   ],
+  // The screenshots a person adds to their feedback, an object each under the report's id. Private: no public
+  // address, and no route of the Worker's reads it.
+  "r2_buckets": [
+    { "binding": "FEEDBACK_FILES", "bucket_name": "texttocad-feedback" }
+  ],
 
   // The Worker logs its own lines (a refused batch's rule, a failed read of PyPI), never a request: Cloudflare's own
   // record of each one is off, so no log keeps a path beside the address it came from.
