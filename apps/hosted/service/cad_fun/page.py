@@ -87,9 +87,9 @@ def nothing_here(response: Any, back: str, *, signed_in: bool) -> None:
     """``404``: the page of a link that shows nothing to this browser, the same for every id; to a browser signed in to
     no one, with the way to sign in and come back, which a document's owner takes."""
     if signed_in:
-        body = ("<h1>Nothing is here</h1><p class=\"muted\">No shared document has this link, and no document of "
-                "your account.</p><p><a href=\"/home\">Your models</a></p>")
+        body = ("<h1>Nothing is here</h1><p class=\"lead\">No shared document has this link, and no document of "
+                "your account.</p><div class=\"ways\"><a class=\"btn\" href=\"/home\">Your models</a></div>")
     else:
-        body = ("<h1>Nothing is here</h1><p class=\"muted\">No shared document has this link. If it is your own "
+        body = ("<h1>Nothing is here</h1><p class=\"lead\">No shared document has this link. If it is your own "
                 f"document's, <a href=\"{escape(signin_address(back))}\">sign in</a> to see it.</p>")
-    page(response, "Not found", body, status=404)
+    page(response, "Not found", body, status=404, header="member" if signed_in else "visitor")

@@ -1,16 +1,18 @@
 // What the site's build (../site.mjs) makes from the docs site's source for the service's own part of the site: the
 // guide to connecting an agent, which the viewer's home shows (`connect`, served as /site/connect.json), and the
 // project's palette for the pages the service writes itself (`paletteModule`, pages/palette.ts:
-// `node apps/hosted/site/render.mjs --palette` writes it again). The guide is the one the site's homepage and its
-// /install are drawn from (apps/docs/src/cad-fun/connect-guide.ts), made here from the install guide's routes and
-// the addresses of the stage the site is built for: its MCP server at `<origin>/mcp`, and the command that signs a
-// computer in to it.
+// `node apps/hosted/site/render.mjs --palette` writes it again), and those pages' frame for the ones the function
+// answers with (`frameModule`, the service's cad_fun/auth/frame.py: `--frame` writes it again). The guide is the one
+// the site's homepage and its /install are drawn from (apps/docs/src/cad-fun/connect-guide.ts), made here from the
+// install guide's routes and the addresses of the stage the site is built for: its MCP server at `<origin>/mcp`, and
+// the command that signs a computer in to it.
 //
 // The docs site's modules are compiled by TypeScript and run in Node, each import resolved as the site's build
 // resolves it: the site's own source by `@/`, its packages from its own dependencies, and the guide's reader
 // (`@cad/core/connect`) from its source (no package needs building). An import of Next.js fails, naming it: the guide
 // is made of plain modules.
 
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
@@ -30,6 +32,8 @@ export const INSTALL_GUIDE = resolve(here, "..", "..", "..", "docs", "install.md
 export const PALETTE = resolve(here, "..", "..", "..", "packages", "ui", "src", "styles", "palette.css");
 /** Where the palette is written out for the service's own pages, which carry it in their inline style. */
 export const PALETTE_MODULE = join(here, "pages", "palette.ts");
+/** Where the frame is written out for the pages the function answers with (pages/frame.ts). */
+export const FRAME_MODULE = resolve(here, "..", "service", "cad_fun", "auth", "frame.py");
 /** The service's origin the guide is made with where none is given: production's, cad's own remote. */
 export const ORIGIN = "https://cad.fun";
 
@@ -124,11 +128,53 @@ export function renderSite({ origin = ORIGIN } = {}) {
   return { connect: JSON.stringify(connectGuide({ mcpUrl: mcpUrl(origin), login: loginCommand(origin), routes })) };
 }
 
+/** `text` as a Python expression: its lines, each a string of at most a line of source. */
+function python(text, indent = "    ") {
+  const pieces = text.split(/(?<=\n)/).flatMap((line) => line.match(/[\s\S]{1,100}/g) ?? []);
+  return pieces.length < 2 ? JSON.stringify(text) : `(\n${pieces.map((piece) => `${indent}${JSON.stringify(piece)}`).join("\n")}\n)`;
+}
+
+/** The frame of the pages the function answers with, as the service carries it (cad_fun/auth/frame.py): the site's
+ * one stylesheet and what names it in a page's policy (its SHA-256), the site's header for each reader, its footer,
+ * its icons and the providers' marks, each the text pages/frame.ts gives. */
+export function frameModule() {
+  const made = load(join(here, "pages", "frame.ts")).frame();
+  if (/<\/style/i.test(made.style)) throw new Error("The frame's style ends its own element.");
+  const hash = createHash("sha256").update(made.style).digest("base64");
+  return `"""The frame of the pages the function writes itself: the site's stylesheet, header, footer and icons, and the marks
+of the providers a person signs in with.
+
+Written by \`node apps/hosted/site/render.mjs --frame\` from apps/hosted/site/pages/frame.ts, the frame the site's own
+pages wear (render.mjs's \`frameModule\`; render.test.mjs holds it to that). Not edited by hand.
+"""
+
+__all__ = ["FOOTER", "GITHUB", "GOOGLE", "HEADERS", "ICONS", "STYLE", "STYLE_SOURCE"]
+
+# The one stylesheet, in a page's head.
+STYLE = ${python(made.style)}
+# What names it in a page's content security policy: its SHA-256, so no other style applies.
+STYLE_SOURCE = "'sha256-${hash}'"
+# The site's header, by who reads the page: a visitor, a person signed in, or either (the site's links alone).
+HEADERS = {
+${Object.entries(made.headers).map(([kind, text]) => `    ${JSON.stringify(kind)}: ${python(text, "        ").replace(/\n\)$/, "\n    )")},`).join("\n")}
+}
+# The site's footer.
+FOOTER = ${python(made.footer)}
+# The browser's icons.
+ICONS = ${python(made.icons)}
+# GitHub's mark and Google's, each beside its name on the button that signs in with it.
+GITHUB = ${python(made.github)}
+GOOGLE = ${python(made.google)}
+`;
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.slice(2).join(" ") !== "--palette") {
-    console.error("usage: node apps/hosted/site/render.mjs --palette   # writes pages/palette.ts from the palette again");
+  const written = { "--palette": [PALETTE_MODULE, paletteModule], "--frame": [FRAME_MODULE, frameModule] }[process.argv.slice(2).join(" ")];
+  if (!written) {
+    console.error("usage: node apps/hosted/site/render.mjs --palette   # writes pages/palette.ts from the palette again\n"
+      + "       node apps/hosted/site/render.mjs --frame     # writes the service's cad_fun/auth/frame.py from pages/frame.ts again");
     process.exit(2);
   }
-  writeFileSync(PALETTE_MODULE, paletteModule());
-  console.log(`wrote ${PALETTE_MODULE}`);
+  writeFileSync(written[0], written[1]());
+  console.log(`wrote ${written[0]}`);
 }

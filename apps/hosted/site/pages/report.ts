@@ -38,7 +38,7 @@ ${REASONS.map(([key, label]) => html`<label><input type="radio" name="reason" va
 <textarea id="words" name="words" rows="6" maxlength="2000">${"{{words}}"}</textarea></p>
 <p><label for="address">Your email address, if you want an answer (optional)</label>
 <input id="address" name="address" type="email" maxlength="254" value="${"{{address}}"}"></p>
-<p><button type="submit">Send the report</button></p>
+<p><button type="submit" class="primary">Send the report</button></p>
 </form>
 <p class="muted">A copyright notice needs more than this form asks for: see <a href="/acceptable-use#copyright">what
 it must contain</a>, and send it to ${MAIL}. You can also write to ${MAIL} about anything else.</p>

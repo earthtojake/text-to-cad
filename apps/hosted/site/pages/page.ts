@@ -47,11 +47,14 @@ export const GET_STARTED = "/#connect";
 
 // The header and footer, the site's own (apps/docs/src/components/site-header-client.tsx, site-footer.tsx), then a
 // page's own text. The header's logo is the C mark and the name, top left and leading home; then the site's Shop and
-// Docs, GitHub, and the account's links; a phone's row drops Get started. Then the headings, lists and tables of a
-// long document, and forms. Its colours are the project's one palette (./palette.ts, written from the viewer's),
-// light or dark as the system is; its controls the viewer's: neutral, a field's edge the input's, the focus ring
-// the brand's.
-const STYLE = `:root{color-scheme:light;${LIGHT}}
+// Docs, GitHub, and the account's links; a phone's row drops Get started, and for a member, whose Dashboard is the
+// longer word, GitHub (`site-start`). Then the headings, lists and tables of a long document, and forms. Its colours
+// are the project's one palette (./palette.ts, written from the viewer's), light or dark as the system is; its
+// controls the viewer's: neutral, a field's edge the input's, the focus ring the brand's. A button is the site's
+// outline one; `primary`, its filled one; `danger`, its destructive one; a link drawn as a button is `a.btn`; the
+// focus ring is written after them all, so each kind wears it. A phone's fields are 16px, which its browser does not
+// zoom in to.
+export const STYLE = `:root{color-scheme:light;${LIGHT}}
 @media (prefers-color-scheme:dark){:root{color-scheme:dark;${DARK}}}
 *,::before,::after{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;background:var(--background);color:var(--foreground);
@@ -112,13 +115,21 @@ box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
 .site-text label:has(>input:is([type=checkbox],[type=radio])){flex-wrap:nowrap;align-items:baseline}
 .site-text fieldset{min-width:0;margin:0 0 1rem;padding:.25rem 1rem;border:1px solid var(--border);border-radius:var(--radius)}
 .site-text legend{padding:0 .375rem;font-weight:500}.site-text fieldset p{margin:.5rem 0}
-.site-text :is(button,p>a:only-child[href^="/signin/"]){display:inline-flex;align-items:center;height:2.25rem;
+.site-text :is(button,a.btn){display:inline-flex;align-items:center;justify-content:center;height:2.25rem;
 padding:0 1rem;border:1px solid var(--border);border-radius:calc(var(--radius) - 2px);background:var(--background);
-box-shadow:0 1px 2px 0 rgb(0 0 0 / .05);font-weight:500;cursor:pointer;text-decoration:none}
-.site-text :is(button,p>a:only-child[href^="/signin/"]):hover{background:var(--accent);color:var(--accent-foreground)}
+box-shadow:0 1px 2px 0 rgb(0 0 0 / .05);font-weight:500;white-space:nowrap;cursor:pointer;text-decoration:none}
+.site-text :is(button,a.btn):hover{background:var(--accent);color:var(--accent-foreground)}
+.site-text :is(button,a.btn).primary{border-color:transparent;background:var(--primary);color:var(--primary-foreground)}
+.site-text :is(button,a.btn).primary:hover{background:color-mix(in oklab,var(--primary) 90%,transparent)}
+.site-text :is(button,a.btn).danger{border-color:transparent;box-shadow:none;color:var(--destructive);
+background:color-mix(in oklab,var(--destructive) 12%,transparent)}
+.site-text :is(button,a.btn).danger:hover{background:color-mix(in oklab,var(--destructive) 22%,transparent)}
+.site-text :is(button,a.btn):focus-visible{outline:none;border-color:var(--ring);
+box-shadow:0 0 0 3px color-mix(in oklab,var(--ring) 50%,transparent)}
 .site-text textarea{width:100%;padding:.5rem .75rem;border:1px solid var(--input);border-radius:calc(var(--radius) - 2px);
 background:var(--background)}.site-text>footer{margin-top:2rem;font-size:.875rem}
-.refusal{color:var(--destructive)}.muted{color:var(--muted-foreground)}`;
+.refusal{color:var(--destructive)}.muted{color:var(--muted-foreground)}
+@media (max-width:639.98px){.site-text :is(input:not([type=checkbox],[type=radio]),select,textarea){font-size:1rem}}`;
 
 /** GitHub's mark, as a path of a 24-unit square (`mark`). */
 export const GITHUB_MARK = "M12 .3a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2c-3.3.7-4-1.6-4-1.6-.5-1.3-1.2-1.6-1.2-1.6-1-.7.1-.7.1-.7 "
@@ -129,21 +140,22 @@ export function mark(path: string): Html {
   return html`<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 }
 
-/** Who the header speaks to: a visitor (sign in, get started), or a person signed in (their home). */
-export type Header = "visitor" | "member";
+/** Who the header speaks to: a visitor (sign in, get started), a person signed in (their home), or whoever is on a
+ * page of signing in itself, or one that does not know who reads it (`plain`: the site's links alone). */
+export type Header = "visitor" | "member" | "plain";
 
-function header(kind: Header): Html {
-  const account = kind === "member" ? html`<a class="site-action" href="/home">Dashboard</a>`
+export function header(kind: Header): Html {
+  const account = kind === "member" ? html`<a class="site-action" href="/home">Dashboard</a>` : kind === "plain" ? ""
     : html`<a class="site-link" href="${SIGN_IN}">Sign in</a><a class="site-action site-start" href="${GET_STARTED}">Get started</a>`;
   return html`<header class="site-header"><div class="site-bar">
 <a class="site-home" href="/" aria-label="text-to-cad home">${new Html(siteMark())}</a>
 <nav class="site-nav" aria-label="text-to-cad">
 <a class="site-link" href="/shop">Shop</a><a class="site-link" href="/docs">Docs</a>
-<a class="site-icon" href="${GITHUB_URL}" aria-label="GitHub">${mark(GITHUB_MARK)}</a>
+<a class="site-icon${kind === "member" ? " site-start" : ""}" href="${GITHUB_URL}" aria-label="GitHub">${mark(GITHUB_MARK)}</a>
 ${account}</nav></div></header>`;
 }
 
-const SITE_FOOTER = html`<footer class="site-footer"><nav aria-label="About text-to-cad">
+export const SITE_FOOTER = html`<footer class="site-footer"><nav aria-label="About text-to-cad">
 <a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="/acceptable-use">Acceptable use</a>
 <a href="/privacy-policy">Software privacy notice</a><a href="${GITHUB_URL}">GitHub</a><a href="${DISCORD_URL}">Discord</a>
 <a href="${MADE_BY_URL}">Made by @earthtojake</a>
@@ -164,12 +176,23 @@ export interface PageOptions {
   style?: string;
 }
 
-// The browser's icons for the service's pages: the site's own, the C.
-const ICONS = new Html('<link rel="icon" href="/favicon.ico" type="image/x-icon">'
+/** The browser's icons for the service's pages: the site's own, the C. */
+export const ICONS = new Html('<link rel="icon" href="/favicon.ico" type="image/x-icon">'
   + '<link rel="icon" href="/favicon.png" type="image/png"><link rel="apple-touch-icon" href="/favicon.png">');
 
-/** A page's content security policy: nothing but its own inline style and pictures of its own address, no script. */
-export const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'";
+/** A page's content security policy: nothing but its style and pictures of its own address, no script. `style` is
+ * what its style may be: the one stylesheet in its head, by its hash (`'sha256-…'`: the site's build knows it, and
+ * writes it here, ../../site.mjs), so no other style applies, not one written into the page nor a file's. */
+export function policy(style: string): string {
+  return `default-src 'none'; style-src ${style}; img-src 'self'; base-uri 'none'; form-action 'self'`;
+}
+
+/** The policy a page is rendered with, before the build names its stylesheet. */
+export const POLICY = policy("'unsafe-inline'");
+
+/** What a page's text is written between, so a proxy that rewrites the email addresses of the pages it passes (and
+ * adds a script to show them, which no page of these allows) leaves them as they are written. */
+export const ADDRESSES_KEPT: readonly [string, string] = ["<!--email_off-->", "<!--/email_off-->"];
 
 /** A whole page: never framed, never cached, sending no referrer to another site (a page's address can hold a code).
  * Its referrer policy is `same-origin`, not `no-referrer`: a browser sends `Origin: null` with a form posted from a
@@ -177,7 +200,7 @@ export const POLICY = "default-src 'none'; style-src 'unsafe-inline'; img-src 's
  * header and footer are the site's: the logo, leading home, the site's pages and the project's links. The page
  * carries its policy itself (a `<meta>`, which a file in a bucket keeps where an answer's header is CloudFront's to
  * give: template.yaml's SitePagesHeaders, the looser one the site's scripted pages need), all but framing, which only
- * a header forbids. */
+ * a header forbids; the build then names the page's one stylesheet in it (`policy`). */
 export function page(title: string, body: Html, options: PageOptions = {}): Response {
   const headers = new Headers(options.headers);
   headers.set("Content-Type", "text/html; charset=utf-8");
@@ -190,7 +213,7 @@ export function page(title: string, body: Html, options: PageOptions = {}): Resp
 <html lang="en"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title} · cad.fun</title>${ICONS}<style>${new Html(STYLE + (options.style ?? ""))}</style>
 <body>${header(options.header ?? "visitor")}
-<main class="site-main site-text">${body}</main>
+${new Html(ADDRESSES_KEPT[0])}<main class="site-main site-text">${body}</main>${new Html(ADDRESSES_KEPT[1])}
 ${SITE_FOOTER}</body></html>`;
   return new Response(document.text, { status: options.status ?? 200, headers });
 }
