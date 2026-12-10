@@ -203,7 +203,7 @@ bucket and its repository keep.
 
 From GitHub, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys a stage on dispatch or on a
 push to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, with the role its GitHub environment
-(`hosted-aws-staging`, `hosted-aws-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
+(`hosted-staging`, `hosted-production`) names in its variable `AWS_DEPLOY_ROLE`, beside `AWS_REGION`. The
 role is made once a stage from `deploy-role.yaml` (its head says how); no AWS key is stored. Its jobs that build
 hold no credential, and its jobs that hold the role build nothing: `build` (the tests, the function's package, the
 native library, the CAD functions' image as a file, the viewer's page and the CAD app's page), `deploy` (the role:
@@ -257,8 +257,8 @@ The boundary lets a role of the stage **mail from one address**, the role file's
 stack mails from (`deploy --mail-from`), and change the two together. With none there, the stage's roles mail
 nothing, whatever the stack's own policy says.
 
-So give `hosted-aws-staging` (the GitHub environment) only to people you would let spend the account's money and use
-up its limits, and give `hosted-aws-production` required reviewers and a deployment branch (`deploy/hosted-aws-production`).
+So give `hosted-staging` (the GitHub environment) only to people you would let spend the account's money and use
+up its limits, and give `hosted-production` required reviewers and a deployment branch (`deploy/hosted-aws-production`).
 A second account for production is the stronger wall: nothing here needs the two stages to share one.
 
 `site` builds `site.mjs` for the stage's address (`--origin` names another) from the builds in `apps/web/dist` and

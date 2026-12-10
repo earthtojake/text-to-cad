@@ -337,7 +337,7 @@ class WorkflowTest(unittest.TestCase):
         self.assertIn('api_aws.py package --out "$RUNNER_TEMP/package"', jobs["build"])
         self.assertIn("    needs: build\n", jobs["deploy"])
         self.assertIn("      id-token: write", jobs["deploy"])
-        self.assertIn("    environment: hosted-aws-${{ inputs.environment || 'production' }}\n", jobs["deploy"])
+        self.assertIn("    environment: hosted-${{ inputs.environment || 'production' }}\n", jobs["deploy"])
         self.assertIn('api_aws.py deploy --stage "$TARGET" --package "$RUNNER_TEMP/package/function.zip"', jobs["deploy"])
         self.assertNotRegex(jobs["deploy"], r"\bnpm |\bnpx |\bnode ")
         for path in ("/v1/health", "/v1/releases", "/v1/versions", "/v1/notices"):

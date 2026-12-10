@@ -6,8 +6,8 @@ name: Deploy API
 # hour old, unless the API holds it back (CAD_HELD_RELEASES; apps/api/README.md), and the receiver reads every schema
 # any release sends. A push to main deploys production; a dispatch deploys the ref it runs on, to the stage it names.
 #
-# No AWS key is stored: the job that deploys takes the role its GitHub environment (hosted-aws-staging,
-# hosted-aws-production) names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that
+# No AWS key is stored: the job that deploys takes the role its GitHub environment (hosted-staging,
+# hosted-production) names in its variable AWS_DEPLOY_ROLE, through GitHub's OpenID Connect token, which that
 # role trusts for that environment alone (apps/hosted/deploy-role.yaml); the variable AWS_REGION names the region.
 # What builds holds no credential, and what holds a credential builds nothing: the job build tests the API and
 # writes its package (its own modules alone: it has no dependency to install), and the job deploy takes the role and
@@ -88,7 +88,7 @@ jobs:
     name: Deploy API (${{ inputs.environment || 'production' }})
     needs: build
     runs-on: ubuntu-latest
-    environment: hosted-aws-${{ inputs.environment || 'production' }}
+    environment: hosted-${{ inputs.environment || 'production' }}
     permissions:
       contents: read
       id-token: write  # the OpenID Connect token the role is taken with
@@ -103,7 +103,7 @@ jobs:
         run: |
           for name in AWS_DEPLOY_ROLE AWS_REGION; do
             if [ -z "${!name:-}" ]; then
-              echo "Missing variable of the GitHub environment hosted-aws-$TARGET: $name" >&2
+              echo "Missing variable of the GitHub environment hosted-$TARGET: $name" >&2
               exit 1
             fi
           done

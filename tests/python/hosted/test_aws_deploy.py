@@ -82,7 +82,7 @@ class WorkflowTest(unittest.TestCase):
         for name, job in self.jobs.items():
             with self.subTest(job=name):
                 if name in credentialed:
-                    self.assertRegex(job, r"(?m)^    environment: hosted-aws-")
+                    self.assertRegex(job, r"(?m)^    environment: hosted-")
                     self.assertRegex(job, r"(?m)^      id-token: write")
                     # Nothing installed, built or fetched beside the repository and what the build jobs left.
                     for word in ("npm ", "setup-deps", "setup-uv", "uv ", "pip ", "libcad-", "docker build",

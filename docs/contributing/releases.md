@@ -656,7 +656,7 @@ asks its reviewer first, for a push as for a dispatch.
 `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`) deploys the hosted service (`apps/hosted`) on
 dispatch, to staging or production (`gh workflow run deploy-hosted-aws.yml --ref main -f environment=staging`), or on
 a push of any commit to `deploy/hosted-aws-staging` or `deploy/hosted-aws-production`, each a GitHub environment of
-its own (`hosted-aws-staging`, `hosted-aws-production`, which asks its reviewer first). It follows no release; its
+its own (`hosted-staging`, `hosted-production`, which asks its reviewer first). It follows no release; its
 one-time set-up is in its [README](../../apps/hosted/README.md#deploy).
 
 ## The core in cad's wheels
@@ -840,7 +840,7 @@ What the workflows count on, in GitHub's, PyPI's and AWS's settings and not in t
   branch (or a workflow changed on one) can mint a token PyPI takes. A project PyPI does not have yet
   takes a pending publisher, the same three names, before its first release. No other job of that workflow's own
   asks for `id-token`; its call of `Deploy Docs` is granted one, which that workflow's two jobs in the environment
-  `hosted-aws-production` take the AWS deploy role with, and PyPI takes no token of another environment.
+  `hosted-production` take the AWS deploy role with, and PyPI takes no token of another environment.
 - **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their
@@ -854,7 +854,7 @@ What the workflows count on, in GitHub's, PyPI's and AWS's settings and not in t
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
 - **Everything deployed is on AWS** (`Deploy Hosted (AWS)`, `Deploy Docs`, `Deploy API`), and no key is stored:
-  each GitHub environment (`hosted-aws-staging`, `hosted-aws-production`) has two variables, the role its jobs take
+  each GitHub environment (`hosted-staging`, `hosted-production`) has two variables, the role its jobs take
   through GitHub's OpenID Connect token (`AWS_DEPLOY_ROLE`) and the region (`AWS_REGION`)
   ([its set-up](../../apps/hosted/README.md#deploy)); the one role deploys the hosted service's stack, the site in
   its bucket and the API's stack (`apps/hosted/deploy-role.yaml`). Production's environment has a required reviewer,

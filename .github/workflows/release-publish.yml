@@ -653,7 +653,7 @@ jobs:
   # The docs site is built from the release commit itself: main is the source tree, and
   # apps/docs/package.json carries the stamped version the header reads -- so it follows the
   # branches the install commands it shows name. It is put on AWS with the role the GitHub environment
-  # hosted-aws-production names, taken through an OpenID Connect token: the call may mint one (id-token), which
+  # hosted-production names, taken through an OpenID Connect token: the call may mint one (id-token), which
   # only the called workflow's two jobs in that environment ask for. PyPI takes no such token: its publisher names
   # the environment `release`, the pypi job's alone.
   deploy-docs:

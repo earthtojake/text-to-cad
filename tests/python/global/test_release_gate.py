@@ -342,7 +342,7 @@ class PublishGate(unittest.TestCase):
         asking = [job for job, body in docs.items() if re.search(r"^\s+id-token: write\b", body, re.M)]
         self.assertEqual(asking, ["origin", "publish"])
         for job in asking:
-            self.assertRegex(docs[job], re.compile(r"^    environment: hosted-aws-\$\{\{ inputs\.environment \|\| 'production' \}\}$", re.M))
+            self.assertRegex(docs[job], re.compile(r"^    environment: hosted-\$\{\{ inputs\.environment \|\| 'production' \}\}$", re.M))
             self.assertNotRegex(docs[job], r"npm |npx |uv |pip ")
         self.assertNotIn("environment: release", "".join(docs.values()))
         self.assertNotRegex(WORKFLOW, re.compile(r"^permissions:(?:\n  .*)*\n  id-token", re.M), "no workflow-wide token")

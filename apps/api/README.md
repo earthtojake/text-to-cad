@@ -39,7 +39,7 @@ package is `src/` without its tests, and `public/robots.txt` (`scripts/deploy/ap
 Deployment is the `Deploy API` workflow (`.github/workflows/deploy-api.yml`): a push to `main` that changes
 `apps/api` deploys production with `scripts/deploy/api_aws.py deploy`, after its tests, and a dispatch redeploys, to
 production or to staging. Nothing about it follows a release. It takes the AWS deploy role of the GitHub environment
-`hosted-aws-<stage>` (`apps/hosted/deploy-role.yaml`); no key is stored.
+`hosted-<stage>` (`apps/hosted/deploy-role.yaml`); no key is stored.
 
 ### How it runs
 

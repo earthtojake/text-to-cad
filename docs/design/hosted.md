@@ -1427,7 +1427,7 @@ and, on any stage but production, `session`, a browser's cookie for a test where
 
 *From GitHub*, `Deploy Hosted (AWS)` (`.github/workflows/deploy-hosted-aws.yml`), with the role
 `apps/hosted/deploy-role.yaml` makes, taken through GitHub's OpenID Connect token by the runs of the GitHub
-environment `hosted-aws-<stage>` alone: no AWS key is stored. **What builds holds no credential, and what holds one
+environment `hosted-<stage>` alone: no AWS key is stored. **What builds holds no credential, and what holds one
 builds nothing.** A build runs other people's code (npm's and PyPI's packages, their install scripts, a container's
 base image), and a job that holds the role while it does hands the role to all of it. So the workflow is four jobs:
 `build` (no environment, no token: the tests, the function's package, the native library, the CAD functions' image

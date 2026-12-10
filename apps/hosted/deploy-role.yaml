@@ -1,6 +1,6 @@
 # The role GitHub Actions deploys a stage on AWS with: the hosted service and the site it serves
 # (.github/workflows/deploy-hosted-aws.yml, deploy-docs.yml) and the API (deploy-api.yml). Assumed through GitHub's
-# OpenID Connect provider by the repository's runs in the GitHub environment hosted-aws-<stage> alone, so no AWS key is
+# OpenID Connect provider by the repository's runs in the GitHub environment hosted-<stage> alone, so no AWS key is
 # stored anywhere. It may make and change the stack cad-fun-<stage> and what that stack holds, and the API's stack
 # texttocad-api-<stage> and what that holds (DeployApi, the last policy here: apps/api/template.yaml). Made once a
 # stage by hand, by someone who may make IAM roles:
@@ -173,7 +173,7 @@ Resources:
             Condition:
               StringEquals:
                 "token.actions.githubusercontent.com:aud": sts.amazonaws.com
-                "token.actions.githubusercontent.com:sub": !Sub "repo:${Repository}:environment:hosted-aws-${Stage}"
+                "token.actions.githubusercontent.com:sub": !Sub "repo:${Repository}:environment:hosted-${Stage}"
       # What it may do is four managed policies, made here with it: a role's own policies hold 10,240 characters
       # between them, and these are more; the role may change none of them.
       ManagedPolicyArns: [!Ref DeployStack, !Ref DeployFunctions, !Ref DeployEdge, !Ref DeployCadFunctions, !Ref DeployApi]
@@ -796,7 +796,7 @@ Resources:
 
 Outputs:
   Role:
-    Description: The GitHub environment hosted-aws-<stage>'s variable AWS_DEPLOY_ROLE
+    Description: The GitHub environment hosted-<stage>'s variable AWS_DEPLOY_ROLE
     Value: !GetAtt Role.Arn
   Boundary:
     Description: What every role of the stage's stack is held within (the stack's parameter Boundary)

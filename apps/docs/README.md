@@ -78,7 +78,7 @@ repository (default `main`; a release passes its own commit, and a past release 
 redeployed from its tag) for the stage's origin and puts it in the stage's bucket, the service's own pages and the
 viewer's staying as they are. Its `environment` is production, or staging to look at a branch first. `Deploy Hosted
 (AWS)` builds and puts this site too, with the rest of the stage's. Both take the AWS deploy role of the GitHub
-environment `hosted-aws-<stage>`; there is nothing else to set up ([the hosted service's
+environment `hosted-<stage>`; there is nothing else to set up ([the hosted service's
 README](../hosted/README.md) has the stage's own set-up, its domain and the project's earlier addresses).
 
 The site holds one model, `public/hero/planetary.glb`: the planetary gear model
