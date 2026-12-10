@@ -472,6 +472,19 @@ it('a load the model did not survive leaves only the card saying so, and a faile
 // the midpoint of the view's right edge, aligned on the chrome's inset, Style then Projection, bare
 // buttons; Style's menu opens to its left, its top on the button's, the chosen row's check at its right; Projection
 // is one press (and 5). A phone has the same column and hides the navigation gizmo.
+// A phone's Preview: the navbar's ⋯'s first row (`ViewerNavbar.jsx`), not a button on the row.
+async function phonePreviewRow(within_: HTMLElement | Document = document) {
+  const more = await findByRoleIn(within_, 'More');
+  await act(async () => { fireEvent.pointerDown(more, { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
+  const row = await screen.findByRole('menuitem', { name: 'Preview' });
+  const first = screen.getByRole('menu').querySelector('[role="menuitem"]');
+  fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  return row === first;
+}
+const findByRoleIn = (scope: HTMLElement | Document, name: string) =>
+  scope === document ? screen.findByRole('button', { name }) : within(scope as HTMLElement).findByRole('button', { name });
+
 it("a 3D view's display column: Style (its menu to the left, the check at the right) then Projection (one press, or 5); Preview alone in the navbar; the same on a phone", async () => {
   const user = userEvent.setup({ skipHover: true });
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
@@ -512,16 +525,16 @@ it("a 3D view's display column: Style (its menu to the left, the check at the ri
   cleanup();
   // Phones hide both navigation styles and show the display column.
   render(viewer('mobile'));
-  await screen.findByRole('button', { name: 'Preview' });
+  expect(await phonePreviewRow()).toBe(true);
   expect([right(), viewportProps.current.viewCube, viewportProps.current.navigationGizmo, document.querySelector('[data-zoom-pill]'),
     columnButtons(), column()!.style.right])
-    .toEqual([['Preview'], false, 'axes', null, ['Style', 'Orthographic'], '8px']);
+    .toEqual([[], false, 'axes', null, ['Style', 'Orthographic'], '8px']);
   cleanup();
   // The person's Navigation and Show grid, where the host keeps them, are Settings' alone: never the column's.
   const chose = (gizmo: string) => <FileViewer file="/models/one.harness" host={{ ...host, navigationGizmo: { value: gizmo, onChange: vi.fn() }, showGrid: { value: true, onChange: vi.fn() } } as any}
     renderers={[createHarnessRenderer({ preferences: tabSettings() })]} state={{}} onStateChange={() => {}} layout={'mobile' as any} />;
   render(chose('cube'));
-  await screen.findByRole('button', { name: 'Preview' });
+  await screen.findByRole('button', { name: 'More' });
   expect([viewportProps.current.viewCube, viewportProps.current.navigationGizmo, columnButtons()]).toEqual([false, 'cube', ['Style', 'Orthographic']]);
 });
 

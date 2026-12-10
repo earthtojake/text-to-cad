@@ -8,9 +8,8 @@ import { testHost } from '../../host/testing/host.js';
 import { ControlUsageProvider } from '../../usage/controls.js';
 import { takePageShot } from '../../feedback/pageShot.js';
 
-// The page's picture (`takePageShot`): read at once, drawn never, unless a test holds it.
+// The page's picture (`takePageShot`): never taken as the dialog opens, only with its Take screenshot.
 vi.mock('../../feedback/pageShot.js', () => ({ takePageShot: vi.fn() }));
-beforeEach(() => vi.mocked(takePageShot).mockImplementation(() => ({ taken: Promise.resolve(), picture: new Promise<Blob>(() => {}) })));
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); forgetFeedbackDraft(); vi.unstubAllGlobals(); });
@@ -59,13 +58,9 @@ it('is not there where the host sends no reports', () => {
   expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
 });
 
-it('takes the page\'s picture first, then opens the dialog over it, the picture still being drawn', async () => {
-  let read!: () => void;
-  vi.mocked(takePageShot).mockImplementation(() => ({ taken: new Promise<void>(resolve => { read = resolve; }), picture: new Promise<Blob>(() => {}) }));
+it('opens the dialog at once, with no picture of the page taken', () => {
   show();
-  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Feedback' })); });
-  expect([vi.mocked(takePageShot).mock.calls.length, screen.queryByRole('dialog')]).toEqual([1, null]);
-  await act(async () => { read(); });
+  fireEvent.click(screen.getByRole('button', { name: 'Feedback' }));
   const dialog = screen.getByRole('dialog', { name: 'Send feedback' });
-  expect(dialog.querySelector('[data-feedback-page]')!.getAttribute('data-feedback-page')).toBe('taking');
+  expect([vi.mocked(takePageShot).mock.calls.length, dialog.querySelector('[data-feedback-thumbnail]')]).toEqual([0, null]);
 });

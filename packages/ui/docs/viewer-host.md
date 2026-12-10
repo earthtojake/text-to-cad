@@ -566,8 +566,9 @@ the host links to them (`links.donate`, `links.discord`) and the person has not 
 then **Feedback** (`FeedbackButton.jsx`), where the host takes reports (`feedback`, below), which opens the feedback dialog, on Bug while an error's card shows; then the **Settings** cog (`SettingsButton.jsx`), which opens the person's settings; then Preview where supported, which the view portals into the navbar's view slot (below); then the host's actions (`navbarActions`:
 `CadViewer` hands it the host's `fullSize`, the CAD app's Full size); and the update button outermost, while it
 shows. Over the home the same, without the view's: Donate, Discord, Feedback, Settings, Full size, the update.
-On a phone the row has no Donate, Discord, Feedback or Settings: the ⋯ moves to its right end, last but the update button, and holds
-them as rows after the file's actions (Discord and Donate where the host links to them, whatever `community` says);
+On a phone the row has no Preview, Donate, Discord, Feedback or Settings: the ⋯ moves to its right end, last but the update
+button, and holds them as rows, Preview first (the view hands it over, `navbarSlots.js`'s `NavbarViewRowsContext`), then
+the file's actions, then the rest (Discord and Donate where the host links to them, whatever `community` says);
 over the home it holds those rows alone.
 
 A host with no home and nothing for Settings to show has no logo.
@@ -596,8 +597,9 @@ refused report rejects with a `CadFeedbackError` (`status`, `error`, a 429's `re
 `unreachable`, where the API was not reached). What an alert attaches is `kit/status/bugReport.js`'s `alertReport`:
 its title, message, failure and Details, and the file's name, each cut to the API's limits. No path of the machine
 goes with it: the file's path is its name wherever the card writes it, and a home directory in anything else is
-`~/`. Each way into the dialog takes a picture of the page first (`feedback/pageShot.ts`, with `modern-screenshot`),
-which reads only the page: no font is fetched and an image from another origin is drawn blank, so it works in a
+`~/`. The dialog's Take screenshot takes a picture of the page (`feedback/pageShot.ts`, with `modern-screenshot`), the
+dialog standing aside while it is read (`DialogContent`'s `overlayClassName` hides its overlay with it), and it reads
+only the page: no font is fetched and an image from another origin is drawn blank, so it works in a
 sandboxed frame. Where there is a view on screen, `CadViewer` gives it the view's own picture (`ViewCaptureContext`:
 the live view's `capture`, as a copy of the view makes it), put in where the view's canvas (`data-cad-view`, which
 `useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. Nor does the picture show a

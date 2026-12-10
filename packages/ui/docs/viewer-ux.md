@@ -13,7 +13,7 @@ Display controls sit at the midpoint of the right edge. Settings holds preferenc
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, Feedback, the Settings cog, Preview, the host's actions, the update button. On a phone the ⋯ moves to the right end and holds Feedback, Settings, Discord and Donate too | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, Feedback, the Settings cog, Preview, the host's actions, the update button. On a phone the ⋯ moves to the right end and holds Preview, Feedback, Settings, Discord and Donate too | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **Right edge** | Desktop model navigation or a flat view's zoom at the top, file-specific display controls at the midpoint | Editing tools | A person can change the model's appearance while keeping the current tool in reach |
@@ -81,13 +81,14 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.
 - **On a phone** the row keeps the logo, the toggle and the name (cut short with an ellipsis) at its left, and at its
-  right the file's own actions, Preview, the host's, then one ⋯ ("More"), the row's last control but the update
-  button, which keeps the corner while it shows:
+  right the file's own actions, the host's, then one ⋯ ("More"), the row's last control but the update
+  button, which keeps the corner while it shows. The ⋯ holds first the view's Preview (where the view has it, with
+  its play triangle; it opens Preview, which is no on/off state to show), then a rule,
   the file's ⋯ moved there, its file actions as on a desktop, then a rule, then Feedback, Settings, Discord and Donate,
   each a row with its icon (over the home, those rows alone). Discord and Donate are rows there even where the person
   put their buttons away in Settings, which only clears the row. Settings' key opens Settings from there too. The
   row's controls are 8px apart, each with 44px square to press (Apple's least target), invisibly, centred on its
-  36px tile. Why: a phone's row has room for the name and the view's controls, not for four more buttons; one ⋯ at
+  36px tile. Why: a phone's row has room for the name, not for five more buttons; one ⋯ at
   the edge, as Material's top app bar and Apple's toolbars keep it, holds what does not fit, and two ⋯ side by side
   would read as one.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
@@ -333,9 +334,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   never the window, so a narrow desktop window works as a phone. Its sizes are the phone scale
   ([Two scales](design-system.md#two-scales)); what changes in the layout is below.
 - **The page is pinned** (`fixed inset-0`) and never scrolls.
-- **The navbar** is 48px tall. It omits Back and Forward, and its ⋯ at the right end holds the file's actions,
-  Feedback, Settings, Discord and Donate ([The navbar](#the-navbar)). Preview and the ⋯ use 36px tiles without
-  tooltips, each with 44px to press. Over the home the search folds to its icon. The Community switches in Settings
+- **The navbar** is 48px tall. It omits Back and Forward, and its ⋯ at the right end holds Preview, the file's actions,
+  Feedback, Settings, Discord and Donate ([The navbar](#the-navbar)). The ⋯ uses a 36px tile without
+  a tooltip, with 44px to press. Over the home the search folds to its icon. The Community switches in Settings
   control the buttons in wider views.
 - **Settings** is the whole window, its sections a row under the search, and it does not raise the keyboard as it
   opens.
@@ -625,21 +626,21 @@ nothing opens in a browser and no account is asked for.
   and Include diagnostics. Cancel and Send at its foot, Send the dialog's one filled button, at 50% until there is
   something to send. Why: the
   type keeps bugs, ideas and the rest apart, and nothing but the message is asked for.
-- **A screenshot of the page** is taken as the dialog is opened, from wherever it is opened, before it covers the
-  page: the page as the person sees it, the viewer, its panels and an alert card, on the home and an error's page
-  too, with the 3D view put in from the renderer's own capture (`feedback/pageShot.ts`; a page rasteriser,
-  `modern-screenshot`, reads a WebGL canvas as blank). Dialogs (Settings, the feedback dialog itself), menus and
-  hints are left out. The picture says no more of the machine than the report's words do: an alert card in it reads
-  as the alert the report carries, its file by its name, and any other path is its name too; the page on screen keeps
-  them. The dialog opens once the page has been read, at most 300ms after the press, and a spinner
-  holds the picture's place while it is drawn. A bug's goes, the first thumbnail, with its Remove; an idea's or
-  another's does not, shown dimmed with "Include a screenshot of this page"; a change of type changes which, until
-  the person has chosen. Retake screenshot takes the page again, as it is under the dialog (the dialog left out of
-  it, so nothing flickers), and then it goes. A page's picture that cannot be taken is said under the thumbnails.
-  Why: a bug report is understood from what the person saw, and they should not have to make the picture themselves;
-  an idea seldom needs one, so it is offered, not sent.
+- **Take screenshot** (a camera), the first of Screenshots' two buttons: the dialog opens at once, with no picture
+  taken, and a picture of the page is taken only when this is pressed. The dialog, overlay and all, stands aside
+  while the page is read, so the picture is the page as the person sees it under it: the viewer, its panels and an
+  alert card, on the home and an error's page too, with the 3D view put in from the renderer's own capture
+  (`feedback/pageShot.ts`; a page rasteriser, `modern-screenshot`, reads a WebGL canvas as blank). Other dialogs
+  (Settings), menus and hints are left out. The picture says no more of the machine than the report's words do: an
+  alert card in it reads as the alert the report carries, its file by its name, and any other path is its name too;
+  the page on screen keeps them. The dialog comes back as soon as the page is read, a spinner on the button while the
+  picture is drawn; then it is added and opened straight in the editor (below): Done keeps what was marked, Cancel
+  keeps it as taken. Each press adds another, up to three with the person's own. One that cannot be taken is said
+  under the thumbnails. The type has no say in any of it. Why: the person decides when the picture is taken and
+  sees what they send; the dialog stands aside so it is not in the picture, and goes from capture to crop as the
+  reports people know do.
 - **Screenshots of their own** are added with Add screenshot (on a phone, its photos), pasted (an image; a paste of
-  text into a field stays the field's), or dropped on the dialog: three at most, the page's among them. Each is drawn
+  text into a field stays the field's), or dropped on the dialog: three at most, those taken with Take screenshot among them. Each is drawn
   again in the page, which leaves what its file said beside its pixels (where and when a photo was taken) behind,
   at most 2560px on its longest side; a PNG stays a PNG, anything else is a JPEG. A fourth, one over 5 MB, or one
   that is no PNG, JPEG or WebP is said under them, and not added.
@@ -896,7 +897,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **No hint** where the control says what it is: Back, Forward, the name, the ⋯, Donate, the X on
   a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's logo, ⋯ and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's logo and ⋯ have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.

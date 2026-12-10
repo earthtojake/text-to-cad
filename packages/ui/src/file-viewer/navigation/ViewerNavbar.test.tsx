@@ -5,6 +5,8 @@ import { ViewerElementContext, ViewerHostContext } from '../../../dist/host/cont
 import { ViewerMobileContext } from '../../../dist/file-viewer/responsive.js';
 import { ViewerNavbar } from '../../../dist/file-viewer/navigation/ViewerNavbar.js';
 import { ControlUsageProvider } from '../../../dist/usage/controls.js';
+import { NavbarViewRowsContext } from '../../../dist/file-viewer/navbarSlots.js';
+import NavbarViewControls from '../../../dist/renderers/kit/shell/NavbarViewControls.js';
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
@@ -170,9 +172,9 @@ describe('a phone\'s row', () => {
   const HIDDEN = { donate: { value: false, onChange() {} }, discord: { value: false, onChange() {} } };
   const host = { feedback: { send: async () => ({ id: '3f2a9c1e' }) } };
   const fileMenu = { platform: 'darwin' as const, capabilities: new Set(['copy-path'] as const), onAction: vi.fn() };
-  function show({ mobile = true, file = FILE as string | null, report = (_: unknown) => {} } = {}) {
+  function show({ mobile = true, file = FILE as string | null, report = (_: unknown) => {}, viewRows = undefined as unknown[] | undefined } = {}) {
     return render(<ControlUsageProvider report={report}><ViewerHostContext.Provider value={host as never}><ViewerMobileContext.Provider value={mobile}>
-      <ViewerNavbar file={file} onHome={() => {}} menu={{ ...menu, links: LINKS, community: HIDDEN }} fileMenu={file ? fileMenu : null}
+      <ViewerNavbar file={file} onHome={() => {}} menu={{ ...menu, links: LINKS, community: HIDDEN }} fileMenu={file ? fileMenu : null} viewRows={viewRows as never}
         panels={file ? { left: { open: false, label: 'Show panel', toggle() {} } } : null} homeSlots={{ left() {}, right() {} }}
         actions={<button type="button" aria-label="Full size" />} />
     </ViewerMobileContext.Provider></ViewerHostContext.Provider></ControlUsageProvider>);
@@ -214,6 +216,36 @@ describe('a phone\'s row', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'More' })));
     cleanup();
     expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ feedback: 1, settings: 1 });
+  });
+
+  it('has the view\'s Preview as the ⋯\'s first row, with its icon, where the view has it, and does what its button does', async () => {
+    const enter = vi.fn();
+    show({ viewRows: [{ id: 'preview', label: 'Preview', icon: <svg data-preview-icon="" />, onSelect: enter }] });
+    expect(right()).toEqual(['Full size', 'More']);
+    expect(rows(await openMore())).toEqual(['Preview', '—', 'Copy path', '—', 'Feedback', 'Settings', 'Discord', 'Donate']);
+    expect(document.querySelector('[data-more-row="preview"] [data-preview-icon]')).toBeTruthy();
+    await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'Preview' })); });
+    expect(enter).toHaveBeenCalledOnce();
+    cleanup();
+    // Where Preview cannot be had now, its row says so.
+    show({ viewRows: [{ id: 'preview', label: 'Preview', icon: null, onSelect: enter, disabled: true }] });
+    await openMore();
+    expect(screen.getByRole('menuitem', { name: 'Preview' }).getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('is where a phone\'s view hands its controls as rows, for as long as it is on screen, its buttons drawn nowhere', () => {
+    const handed: unknown[][] = [];
+    const enter = vi.fn();
+    const view = (mobile: boolean) => <ViewerMobileContext.Provider value={mobile}><NavbarViewRowsContext.Provider value={(rows: unknown[]) => handed.push(rows)}>
+      <NavbarViewControls rows={[{ id: 'preview', label: 'Preview', icon: null, onSelect: enter }]}><button type="button">Preview button</button></NavbarViewControls>
+    </NavbarViewRowsContext.Provider></ViewerMobileContext.Provider>;
+    const shown = render(view(true));
+    expect(screen.queryByRole('button', { name: 'Preview button' })).toBeNull();
+    expect(handed.at(-1)!.map(row => (row as { label: string }).label)).toEqual(['Preview']);
+    (handed.at(-1)![0] as { onSelect(): void }).onSelect();
+    expect(enter).toHaveBeenCalledOnce();
+    shown.unmount();
+    expect(handed.at(-1)).toEqual([]);
   });
 
   it('over the home has the ⋯ with those rows alone; a desktop\'s row keeps its buttons and the file\'s ⋯ beside the name', async () => {
