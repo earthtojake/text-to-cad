@@ -11,7 +11,7 @@ import { SegmentedControl } from "../../primitives/segmented-control.jsx";
 import { Switch } from "../../primitives/switch.jsx";
 import { ValueDropdown } from "../../primitives/value-dropdown.jsx";
 
-import { FeedbackDialog } from "../../feedback/FeedbackDialog.js";
+import { FeedbackDialog, useFeedbackShot } from "../../feedback/FeedbackDialog.js";
 import { ViewerHostContext } from "../../host/context.js";
 import { useViewerMobile } from "../responsive.js";
 import { useControlUsage } from "../../usage/controls.js";
@@ -58,7 +58,10 @@ function SettingsCard({ menu, returnFocus }) {
   // About's Send feedback opens its dialog over this one, where the host sends reports; closing it comes back here.
   const sends = Boolean(useContext(ViewerHostContext)?.feedback);
   const [writing, setWriting] = useState(false);
-  const feedback = useMemo(() => (sends ? { open: writing, onOpen: () => setWriting(true) } : null), [sends, writing]);
+  // The page's picture, taken as Send feedback is pressed: the page under Settings, which it leaves out.
+  const [shot, setShot] = useState(null);
+  const shoot = useFeedbackShot();
+  const feedback = useMemo(() => (sends ? { open: writing, onOpen: () => { void shoot().then(taken => { setShot(taken); setWriting(true); }); } } : null), [sends, writing, shoot]);
   const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback }), [menu, t, follow, usage, feedback]);
   const sections = groups.flat();
   const [chosen, setChosen] = useState(sections[0]?.id ?? null);
@@ -139,7 +142,7 @@ function SettingsCard({ menu, returnFocus }) {
       </ScrollArea>
     </div>
     <DialogDescription className="sr-only">{t("settings.description")}</DialogDescription>
-    {sends ? <FeedbackDialog open={writing} onOpenChange={setWriting} /> : null}
+    {sends ? <FeedbackDialog open={writing} onOpenChange={setWriting} request={shot ? { shot } : undefined} /> : null}
   </DialogContent>;
 }
 

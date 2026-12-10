@@ -42,7 +42,8 @@ Detail defaults to Balanced and can also be changed in Preview's settings.
 
 ## Ownership and dependencies
 
-UI may import `@cad/core` and browser-safe React dependencies. It must not
+UI may import `@cad/core` and browser-safe React dependencies (the feedback dialog's picture of the page is
+`modern-screenshot`'s, MIT, which reads only the page). It must not
 import an application, Node services, desktop IPC schemas, app stores,
 or `window.textToCad`. Hosts inject file access, capabilities, navigation,
 persistence, appearance and CAD services. Importing a package starts no polling,

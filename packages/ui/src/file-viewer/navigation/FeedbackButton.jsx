@@ -5,7 +5,7 @@ import { useI18n } from "@cad/ui/i18n";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { cn } from "@cad/ui/utils";
 
-import { FeedbackDialog } from "../../feedback/FeedbackDialog.js";
+import { FeedbackDialog, useFeedbackShot } from "../../feedback/FeedbackDialog.js";
 import { ViewerElementContext, ViewerHostContext } from "../../host/context.js";
 import { useControlUsage } from "../../usage/controls.js";
 
@@ -18,8 +18,8 @@ const FEEDBACK_CLASS = "flex h-control shrink-0 items-center justify-center gap-
 /**
  * What opens the feedback dialog from the navbar, its Feedback button or a phone's ⋯ menu's row: whether it is open,
  * where from (`request`), and `start`, which opens it on Bug where an error's card is on the page (looked for from
- * `from`, an element in the viewer), else on the person's own choice, and counts the press as Settings' Send feedback
- * is (`feedback`). `sends`: whether the host takes reports at all (`ViewerHost.feedback`).
+ * `from`, an element in the viewer), else on the person's own choice, with a picture of the page taken just before
+ * (`useFeedbackShot`), and counts the press as Settings' Send feedback is (`feedback`). `sends`: whether the host takes reports at all (`ViewerHost.feedback`).
  */
 export function useFeedbackOpener() {
   const usage = useControlUsage();
@@ -27,12 +27,16 @@ export function useFeedbackOpener() {
   const viewer = useContext(ViewerElementContext);
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState(undefined);
+  const shoot = useFeedbackShot();
   const start = from => {
     const root = viewer?.current ?? from?.closest?.(".text-to-cad-file-viewer") ?? from?.ownerDocument ?? null;
     const error = root?.querySelector?.('[data-viewer-alert-card][data-alert-severity="error"]');
     usage.used("feedback");
-    setRequest(error ? { kind: "bug" } : undefined);
-    setOpen(true);
+    // The page's picture first, then the dialog over it.
+    void shoot().then(shot => {
+      setRequest({ ...(error ? { kind: "bug" } : null), shot });
+      setOpen(true);
+    });
   };
   return { sends: Boolean(host?.feedback), open, setOpen, request, start };
 }

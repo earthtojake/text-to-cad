@@ -596,8 +596,11 @@ refused report rejects with a `CadFeedbackError` (`status`, `error`, a 429's `re
 `unreachable`, where the API was not reached). What an alert attaches is `kit/status/bugReport.js`'s `alertReport`:
 its title, message, failure and Details, and the file's name, each cut to the API's limits. No path of the machine
 goes with it: the file's path is its name wherever the card writes it, and a home directory in anything else is
-`~/`. Where there is a view on screen, `CadViewer` gives the dialog its picture (`ViewCaptureContext`: the live view's
-`capture`, as a copy of the view makes it), for Screenshot the view. What the person sees and does is
+`~/`. Each way into the dialog takes a picture of the page first (`feedback/pageShot.ts`, with `modern-screenshot`),
+which reads only the page: no font is fetched and an image from another origin is drawn blank, so it works in a
+sandboxed frame. Where there is a view on screen, `CadViewer` gives it the view's own picture (`ViewCaptureContext`:
+the live view's `capture`, as a copy of the view makes it), put in where the view's canvas (`data-cad-view`, which
+`useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. What the person sees and does is
 [viewer-ux.md](viewer-ux.md#feedback)'s. A link opens the ordinary way unless the host supplies
 `links.open` (a page in a sandboxed frame hands it to its host), which every link of the
 menu, of Settings and of the navbar follows. The colour scheme is Settings' Theme (`colorScheme`, a `CadViewer`

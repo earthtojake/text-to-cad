@@ -20,8 +20,8 @@ export class ScreenshotRefused extends Error {
 
 /**
  * The picture of what the view on screen shows, where there is a view (`CadViewer` gives its renderer's `capture`,
- * the same picture a copy of the view makes): the feedback dialog's Screenshot the view. Null where nothing can be
- * pictured (the home, a file still loading, a view drawn out of sight).
+ * the same picture a copy of the view makes): what a picture of the page puts where the view's canvas is
+ * (`pageShot.ts`). Null where nothing can be pictured (the home, a file still loading, a view drawn out of sight).
  */
 export const ViewCaptureContext = createContext<(() => Promise<Blob>) | null>(null);
 

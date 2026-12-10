@@ -266,6 +266,9 @@ export function useViewerRuntime({
       renderer.setSize(width, height);
       renderer.domElement.style.width = "100%";
       renderer.domElement.style.height = "100%";
+      // A view's picture, which a page's screenshot (`feedback/pageShot.ts`) takes from the view's own capture: a page
+      // rasteriser reads a WebGL canvas as blank.
+      renderer.domElement.dataset.cadView = "";
       const viewportBuffer = createViewportBuffer(renderer, {
         width, height, pixelRatio: renderer.getPixelRatio(),
       });

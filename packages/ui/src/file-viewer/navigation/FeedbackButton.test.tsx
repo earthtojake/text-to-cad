@@ -6,6 +6,11 @@ import { forgetFeedbackDraft } from '../../feedback/FeedbackDialog.js';
 import { ViewerHostContext } from '../../host/context.js';
 import { testHost } from '../../host/testing/host.js';
 import { ControlUsageProvider } from '../../usage/controls.js';
+import { takePageShot } from '../../feedback/pageShot.js';
+
+// The page's picture (`takePageShot`): read at once, drawn never, unless a test holds it.
+vi.mock('../../feedback/pageShot.js', () => ({ takePageShot: vi.fn() }));
+beforeEach(() => vi.mocked(takePageShot).mockImplementation(() => ({ taken: Promise.resolve(), picture: new Promise<Blob>(() => {}) })));
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); forgetFeedbackDraft(); vi.unstubAllGlobals(); });
@@ -52,4 +57,15 @@ it('opens on Bug while an error\'s card is on the page, not a warning\'s', async
 it('is not there where the host sends no reports', () => {
   show({ host: testHost() });
   expect(screen.queryByRole('button', { name: 'Feedback' })).toBeNull();
+});
+
+it('takes the page\'s picture first, then opens the dialog over it, the picture still being drawn', async () => {
+  let read!: () => void;
+  vi.mocked(takePageShot).mockImplementation(() => ({ taken: new Promise<void>(resolve => { read = resolve; }), picture: new Promise<Blob>(() => {}) }));
+  show();
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Feedback' })); });
+  expect([vi.mocked(takePageShot).mock.calls.length, screen.queryByRole('dialog')]).toEqual([1, null]);
+  await act(async () => { read(); });
+  const dialog = screen.getByRole('dialog', { name: 'Send feedback' });
+  expect(dialog.querySelector('[data-feedback-page]')!.getAttribute('data-feedback-page')).toBe('taking');
 });

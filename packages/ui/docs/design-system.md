@@ -337,6 +337,7 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 | The navbar's Donate and Discord | `CommunityButtons` | `file-viewer/navigation/CommunityButtons.jsx` |
 | The navbar's Feedback | `FeedbackButton` | `file-viewer/navigation/FeedbackButton.jsx` |
 | A report to the project (Send feedback, Report bug); a form's longer text | `FeedbackDialog`; `Textarea` | `feedback/FeedbackDialog.tsx`, `primitives/textarea.jsx` |
+| A screenshot marked up and cropped, in the feedback dialog | `ScreenshotEditor` | `feedback/ScreenshotEditor.tsx` |
 
 - **Label and value.** A control's label is `FieldLabel`: muted, regular, the size of where it stands, truncating.
   Its value is the foreground. No control styles its own label. Why: Figma's rule; the eye finds values by colour.

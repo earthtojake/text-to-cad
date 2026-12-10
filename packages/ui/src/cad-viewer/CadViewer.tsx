@@ -199,7 +199,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // (past the loading page), never a file that would not open.
   const viewing = useSyncExternalStore(live.subscribe, live.current, live.current);
   const onScreen = !path || Boolean(viewing);
-  // The feedback dialog's Screenshot the view: the renderer's own picture of what it shows, where a file's view is up.
+  // The view's own picture, which a picture of the page for a report puts in the view's place (`feedback/pageShot.ts`).
   const captureView = useMemo(() => (path && viewing ? () => viewing.capture() : null), [path, viewing]);
 
   // A file the viewer asks for — a renderer's link — is shown by the host.

@@ -625,13 +625,28 @@ nothing opens in a browser and no account is asked for.
   and Include diagnostics. Cancel and Send at its foot, Send the dialog's one filled button, at 50% until there is
   something to send. Why: the
   type keeps bugs, ideas and the rest apart, and nothing but the message is asked for.
-- **Screenshots** are the person's, and go only if they add them: up to three, from Add screenshot (on a phone, its
-  photos), pasted (an image; a paste of text into a field stays the field's), dropped on the dialog, or, where a view
-  is on screen, Screenshot the view (the view alone, as a copy of it makes it, never the dialog). Each is drawn
+- **A screenshot of the page** is taken as the dialog is opened, from wherever it is opened, before it covers the
+  page: the page as the person sees it, the viewer, its panels and an alert card, on the home and an error's page
+  too, with the 3D view put in from the renderer's own capture (`feedback/pageShot.ts`; a page rasteriser,
+  `modern-screenshot`, reads a WebGL canvas as blank). Dialogs (Settings, the feedback dialog itself), menus and
+  hints are left out. The dialog opens once the page has been read, at most 300ms after the press, and a spinner
+  holds the picture's place while it is drawn. A bug's goes, the first thumbnail, with its Remove; an idea's or
+  another's does not, shown dimmed with "Include a screenshot of this page"; a change of type changes which, until
+  the person has chosen. Retake screenshot takes the page again, as it is under the dialog (the dialog left out of
+  it, so nothing flickers), and then it goes. A page's picture that cannot be taken is said under the thumbnails.
+  Why: a bug report is understood from what the person saw, and they should not have to make the picture themselves;
+  an idea seldom needs one, so it is offered, not sent.
+- **Screenshots of their own** are added with Add screenshot (on a phone, its photos), pasted (an image; a paste of
+  text into a field stays the field's), or dropped on the dialog: three at most, the page's among them. Each is drawn
   again in the page, which leaves what its file said beside its pixels (where and when a photo was taken) behind,
-  at most 2560px on its longest side; a PNG stays a PNG, anything else is a JPEG. Each shows as a thumbnail with its
-  Remove. A fourth, one over 5 MB, or one that is no PNG, JPEG or WebP is said under them, and not added; a view's
-  picture that fails hides Screenshot the view, said the same way.
+  at most 2560px on its longest side; a PNG stays a PNG, anything else is a JPEG. A fourth, one over 5 MB, or one
+  that is no PNG, JPEG or WebP is said under them, and not added.
+- **Marking one up**: a press on a thumbnail opens it in the dialog (`ScreenshotEditor.tsx`), 48rem wide at most,
+  the picture fitted to it with Done always in sight: Box (a rectangle round what matters), Pen (a line by hand) and
+  Crop (what is cut away dimmed), in one red that reads on light and dark, Undo (⌘/Ctrl+Z), then Cancel or Done,
+  which draws the marks into the picture sent (made afresh, as an added one is). A finger draws as a mouse does. From
+  the keyboard, on the picture, Enter adds a box (or a crop) in the middle, the arrows move it and Shift with them
+  resizes it; Escape goes back to the form, the report as it was.
 - **What's sent**, under Include diagnostics (on), shows each value as it will go before it goes: the version, the
   platform, the agent app and the language, and for a bug the card's title, message, reason, file name and Details,
   with no path of the computer (a file is its name, a home `~/`). Off, only what they write and add goes. The

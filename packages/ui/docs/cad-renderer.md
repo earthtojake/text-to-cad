@@ -1684,7 +1684,8 @@ view's canvas once (`transferToImageBitmap` to `transferFromImageBitmap`, a micr
 frame, or as soon as another view draws), so geometry, textures and programs are uploaded once
 however many views draw them. Pixels read back right after drawing (a screenshot, core's
 `screenshotCapture.js`; a thumbnail, `kit/viewport/thumbnail.js`) come from the handle's
-`drawingCanvas`, the device's buffer. A released view that drew last shrinks that buffer to
+`drawingCanvas`, the device's buffer. A view's canvas is marked `data-cad-view`, where a page's picture for a report
+(`feedback/pageShot.ts`) puts the view's own capture. A released view that drew last shrinks that buffer to
 1×1, and the next view to draw sizes it. A lost device context is dispatched to every view's
 canvas. A context lost again as it is restored is no restoration (WebKit's, its GPU process short of
 memory): a listener ahead of three's own, which would throw on it, stops it until the next. Render's environment cache is the device's (`look/studioEnvironmentCache.js`,
