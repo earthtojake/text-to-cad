@@ -49,6 +49,14 @@ describe('feedback, kept in D1', () => {
     expect(JSON.parse(row.screenshots)).toEqual([{ key: `${id}/1.png`, type: 'image/png', size: bytes.length }]);
   });
 
+  it("keeps a bug sent from the error card alone, its message NULL", async () => {
+    const reply = await send({ ...BUG, message: undefined }, { address: '203.0.113.24' });
+    expect(reply.status).toBe(201);
+    const { id } = await reply.json();
+    const row = await env.FEEDBACK_DB.prepare('SELECT message, alert FROM feedback WHERE id = ?').bind(id).first();
+    expect(row).toEqual({ message: null, alert: JSON.stringify(BUG.alert) });
+  });
+
   it('refuses a browser, keeping nothing', async () => {
     const before = await env.FEEDBACK_DB.prepare('SELECT COUNT(*) AS n FROM feedback').first('n');
     const page = await send(BUG, { address: '203.0.113.21', headers: { origin: 'https://texttocad.dev' } });

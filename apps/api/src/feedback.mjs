@@ -4,7 +4,7 @@
  * table (migrations/), where someone reads it.
  *
  * A report says what kind it is (`KINDS`), what the person wrote (`message`), where to reply if they want one
- * (`email`, never required), and which form sent it (`SOURCES`). The form adds what the person does not type, and
+ * (`email`, never required; `message` too, on a bug that carries its error card), and which form sent it (`SOURCES`). The form adds what the person does not type, and
  * shows it to them before they send: cad's version, the platform, the agent app and the page's language; for a bug,
  * the error card the viewer showed (`alert`), from which it has already taken out every path. The host adds the
  * country it places the request in. Never an IP address or a user agent.
@@ -114,9 +114,10 @@ export function feedbackOf(body) {
   only(body, FIELDS, 'the feedback');
   if (body.schema !== SCHEMA) fail(`schema is not ${SCHEMA}`);
   const kind = oneOf(body.kind, KINDS, 'kind');
-  const message = text(body.message ?? '', 'message', Infinity).trim();
-  if (!message) fail('message is empty');
-  if (message.length > MAX_MESSAGE) fail(`message is longer than ${MAX_MESSAGE} characters`);
+  // A bug sent from the viewer's error card may say nothing more: the error is the report. Any other needs words.
+  const message = text(body.message ?? '', 'message', Infinity).trim() || null;
+  if (!message && !given(body.alert)) fail('message is empty');
+  if (message && message.length > MAX_MESSAGE) fail(`message is longer than ${MAX_MESSAGE} characters`);
   const source = oneOf(body.source, SOURCES, 'source');
   const row = { kind, message, email: null, source, version: null, platform: null, app: null, language: null, alert: null };
   if (given(body.email)) {

@@ -109,15 +109,29 @@ test('an idea from the CAD app: a field not given, or given empty or null, is nu
   assert.equal((await post({ ...BUG, version: '0.11.24-dev.abc', language: 'zh-CN' }, { db })).status, 201);
 });
 
+test("a bug sent from the viewer's error card may say nothing more: its message is null", async () => {
+  const db = database();
+  for (const message of [undefined, null, '', '  \n ']) {
+    assert.equal((await post({ ...BUG, message }, { db })).status, 201, String(message));
+  }
+  assert.deepEqual(db.rows.map(row => [row.message, row.alert]), Array(4).fill([null, JSON.stringify(BUG.alert)]));
+  assert.equal((await post({ ...BUG, message: ' Clip did it. ' }, { db })).status, 201);
+  assert.equal(db.rows.at(-1).message, 'Clip did it.');
+});
+
 test('anything outside the contract is refused by its rule, and nothing is kept', async () => {
   const refusals = [
     [{ ...BUG, schema: 2 }, 'schema is not 1'],
     [{ ...BUG, schema: undefined }, 'schema is not 1'],
     [{ ...BUG, kind: 'complaint' }, 'kind is not one of bug, idea, other'],
-    [{ ...BUG, message: undefined }, 'message is empty'],
-    [{ ...BUG, message: ' \n\t ' }, 'message is empty'],
+    [{ ...BUG, message: undefined, alert: undefined }, 'message is empty'],
+    [{ ...BUG, message: ' \n\t ', alert: undefined }, 'message is empty'],
+    [{ ...BUG, message: null, alert: null }, 'message is empty'],
+    [{ ...IDEA, message: '' }, 'message is empty'],
     [{ ...BUG, message: 42 }, 'message is not text'],
     [{ ...BUG, message: 'x'.repeat(5001) }, 'message is longer than 5000 characters'],
+    [{ ...BUG, message: 7 }, 'message is not text'],
+    [{ ...IDEA, message: undefined, alert: { title: 'Oops' } }, 'alert: only a bug has one'],
     [{ ...BUG, email: 'someone' }, 'email is not an address'],
     [{ ...BUG, email: 'some one@example.com' }, 'email is not an address'],
     [{ ...BUG, email: 'someone@example' }, 'email is not an address'],
