@@ -13,7 +13,8 @@
 //     page shown where nothing is (`404.html`) and its redirects (`redirects.json`), both the function's to answer
 //     with (cad_fun/function.py). Each page carries a content security policy of its own, which allows its inline
 //     scripts by their hashes and no other;
-//   * the service's own pages, in the site's header and footer (site/pages/page.ts): the terms (`terms`), the
+//   * the service's own pages, in the site's header and footer (site/pages/page.ts), each with a content security
+//     policy that allows its one stylesheet, by its hash, and no script: the terms (`terms`), the
 //     privacy policy (`privacy`), the rules (`acceptable-use`), the report form (`report`, which the function serves
 //     at /report, filling it in) and its answer (`report-sent`), from their own text (site/legal/, site/pages/); and
 //     the guide to connecting an agent as JSON (`site/connect.json`, site/render.mjs), which the viewer's home shows:
@@ -118,7 +119,17 @@ export function withPolicy(html) {
 function pages() {
   const loaded = new Map();
   return { legal: load(join(PAGES, "legal.ts"), loaded), rules: load(join(PAGES, "rules.ts"), loaded),
-    report: load(join(PAGES, "report.ts"), loaded) };
+    report: load(join(PAGES, "report.ts"), loaded), frame: load(join(PAGES, "page.ts"), loaded) };
+}
+
+/** A page of the service's own with its one stylesheet named in its policy: by its SHA-256, in place of any inline
+ * style at all, so the style in its head applies and no other (`frame`: pages/page.ts, whose `page` wrote it). */
+export function withStyleNamed(html, frame) {
+  const style = /<style>([\s\S]*?)<\/style>/.exec(html);
+  const [before, after, more] = html.split(frame.escape(frame.POLICY));
+  if (!style || after === undefined || more !== undefined) throw new Error("A page of the service's own does not carry the frame's policy and its one style.");
+  const named = frame.policy(`'sha256-${createHash("sha256").update(style[1]).digest("base64")}'`);
+  return `${before}${frame.escape(named)}${after}`;
 }
 
 const walk = (folder) => readdirSync(folder).flatMap((name) => {
@@ -174,10 +185,10 @@ export async function buildSite({ origin, out, viewer, app, docs, only }) {
   if (whole) {
     // The service's own pages, in the site's frame; the report form's marks are the function's to fill in
     // (cad_fun/reports.py). And the guide the viewer's home shows, naming this stage.
-    const { legal, rules, report } = pages();
+    const { legal, rules, report, frame } = pages();
     for (const [path, made] of [["terms", legal.termsPage()], ["privacy", legal.privacyPage()],
       ["acceptable-use", rules.rulesPage()], ["report", report.reportPage()], ["report-sent", report.reportSentPage()]]) {
-      write(path, await made.text(), `${path}.html`);
+      write(path, withStyleNamed(await made.text(), frame), `${path}.html`);
     }
     write("site/connect.json", renderSite({ origin }).connect);
 

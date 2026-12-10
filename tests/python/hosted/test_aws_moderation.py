@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import base64
 import contextlib
+import hashlib
 import importlib.util
 import io
 import os
@@ -53,6 +54,24 @@ class Reporting(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", opened["headers"]["content-security-policy"])
         self.assertIn('value=""', self.service.call("GET", "/report", query={"link": "https://x.example/"})["body"])
         self.assertEqual(self.service.call("DELETE", "/report")["statusCode"], 405)
+
+    def test_the_forms_policy_allows_the_pages_one_stylesheet_by_its_hash_and_no_other_style(self) -> None:
+        # The site's page is not deployed here: the bare form has no style, and its policy allows none.
+        bare = self.service.call("GET", "/report")["headers"]["content-security-policy"]
+        self.assertEqual(bare, "default-src 'none'; style-src 'none'; img-src 'self'; frame-ancestors 'none'; "
+                               "base-uri 'none'; form-action 'self'")
+        # The site's page, filled in: the stylesheet in its head is named by its SHA-256, whatever was typed.
+        style = "body{margin:0}\n.refusal{color:red}"
+        page = f"<!doctype html><title>Report</title><style>{style}</style>" + "".join(MARKS)
+        self.service.s3.put_object(Bucket=BUCKET, Key="site/report", Body=page.encode(), ContentType="text/html")
+        digest = base64.b64encode(hashlib.sha256(style.encode()).digest()).decode()
+        for answered in (self.service.call("GET", "/report"),
+                         self.report(link="https://x.example/", words="<style>*{display:none}</style>")):
+            with self.subTest(status=answered["statusCode"]):
+                self.assertEqual(answered["headers"]["content-security-policy"], bare.replace(
+                    "style-src 'none'", f"style-src 'sha256-{digest}'"))
+                self.assertNotIn("unsafe-inline", answered["headers"]["content-security-policy"])
+                self.assertEqual(answered["body"].count("<style>"), 1)
 
     def test_a_report_is_kept_told_and_answered_alike_whatever_the_link_names(self) -> None:
         answers = []

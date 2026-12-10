@@ -21,6 +21,8 @@ notices, the mailbox's guard, the last of which says so. The notice names the do
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import re
 import sys
 import traceback
@@ -44,11 +46,10 @@ BODY = 16 * 1024
 MARKS = ("{{notice}}", "{{link}}", "{{words}}", "{{address}}", *(f"{{{{reason:{key}}}}}" for key in REASONS))
 _PAGE = "report"
 _DOCUMENT = re.compile(r"/p/([0-9a-f-]{36})(?:[/?#]|$)")
-# A page of the service's own: its own files and pictures, inline styles, no script; never framed; forms to itself.
-_HEADERS = (("content-security-policy", "default-src 'none'; style-src 'self' 'unsafe-inline'; img-src 'self'; "
-                                        "frame-ancestors 'none'; base-uri 'none'; form-action 'self'"),
-            ("x-frame-options", "DENY"), ("referrer-policy", "same-origin"), ("x-content-type-options", "nosniff"),
+# A page of the service's own: never framed, never kept, no referrer to another site. Its policy is ``_policy``'s.
+_HEADERS = (("x-frame-options", "DENY"), ("referrer-policy", "same-origin"), ("x-content-type-options", "nosniff"),
             ("cache-control", "no-store"))
+_STYLE = re.compile(r"<style>(.*?)</style>", re.DOTALL)
 # The form where the site's page is not deployed (a test's, or a stage's before its site): its marks and fields alone.
 _BARE = ("<!doctype html><title>Report</title>{{notice}}<form method=post action=/report>"
          "<input name=link value=\"{{link}}\">"
@@ -60,6 +61,17 @@ def document_of(link: str) -> str | None:
     """The id of the document a link names (its path ``/p/<id>``), or None."""
     found = _DOCUMENT.search(urlsplit(link.strip()).path if "://" in link else unquote(link.strip()))
     return found.group(1) if found and ids.is_id(found.group(1)) else None
+
+
+def _policy(page: str) -> str:
+    """The form's content security policy: pictures of the service's own, no script, never framed, its form posting
+    to the service; and the one stylesheet in the page's head as its only style, by its SHA-256, as the page's own
+    policy names it (the site's build's, ``apps/hosted/site.mjs``): no style at all where the page has none."""
+    found = _STYLE.search(page)
+    style = "'none'" if found is None else (
+        "'sha256-" + base64.b64encode(hashlib.sha256(found.group(1).encode("utf-8")).digest()).decode("ascii") + "'")
+    return (f"default-src 'none'; style-src {style}; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+            "form-action 'self'")
 
 
 def _printable(text: str, lines: bool = False) -> str:
@@ -108,7 +120,8 @@ class Reports:
         filled.update({f"{{{{reason:{key}}}}}": "checked" if key == reason else "" for key in REASONS})
         for mark, value in filled.items():
             page = page.replace(mark, value)
-        send(response, status, page.encode("utf-8"), "text/html; charset=utf-8", [*_HEADERS, *headers])
+        send(response, status, page.encode("utf-8"), "text/html; charset=utf-8",
+             [("content-security-policy", _policy(page)), *_HEADERS, *headers])
 
     def _take(self, request: Any, response: Any) -> None:
         said = said_length(request)
