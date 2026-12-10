@@ -51,9 +51,11 @@ class TheCopyIsTheCommand(unittest.TestCase):
         answered = {f"cad {name}" for name in set(cli._COMMANDS) - cli._UNLISTED} | {
             f"cad {owner} {operation}" for owner, operation in INTEGRATION_OPERATIONS}
         self.assertLessEqual(answered, listed)
-        # No spelling the command had is listed.
+        # No spelling the command had is listed: a type's operations, serve, and an integration's operations it has
+        # no more (``cli._GONE``).
         self.assertFalse({command for command in listed if command.split()[1] in
-                          ("xbf", "step", "urdf", "kicad_pcb", "orcaslicer", "serve")})
+                          ("xbf", "step", "urdf", "kicad_pcb", "serve")})
+        self.assertFalse(listed & {f"cad {owner} {operation}" for owner, operation in cli._GONE})
         # What else is there is a command's subcommand, after it: `cad server start` follows `cad server`.
         for command in sorted(listed - answered):
             self.assertIn(command.rsplit(" ", 1)[0], listed, command)

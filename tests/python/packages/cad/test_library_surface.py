@@ -54,6 +54,7 @@ MODULES = {
     "cad.calculix": (),
     "cad.blender": ("load", "Model", "Clip"),
     "cad.omega": (),
+    "cad.orcaslicer": (),
     "cad.eng_drawing": ("eng_drawing", "Sheet", "View", "SHEET_SIZES"),
     "cad.results": (),
 }
@@ -75,7 +76,8 @@ REMOVED = {
 }
 
 # What is done to a file, under any name the library ever gave it: no public name of the library's is one.
-OPERATIONS = {"inspect", "snapshot", "dfm", "fea", "check", "validate", "interference", "ranges", "solve", "drc", "erc"}
+OPERATIONS = {"inspect", "snapshot", "dfm", "fea", "check", "validate", "interference", "ranges", "solve", "drc", "erc",
+              "thumbnails"}
 
 
 class LibrarySurface(unittest.TestCase):

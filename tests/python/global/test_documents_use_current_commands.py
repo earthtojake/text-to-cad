@@ -72,7 +72,8 @@ ALLOWED: dict[str, frozenset[str] | None] = {
         {"cad xbf export", "cad model ...", "cad step solve", "cad urdf validate", "cad kicad_pcb drc",
          "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad orcaslicer",
          "cad gsl validate"}),
-    "docs/design/document-types-and-integrations.md": frozenset({"cad <type> <operation>", "cad model ..."}),
+    "docs/design/document-types-and-integrations.md": frozenset(
+        {"cad <type> <operation>", "cad model ...", "cad orcaslicer"}),
     # This test's own examples.
     "tests/python/global/test_documents_use_current_commands.py": None,
 }
@@ -222,14 +223,14 @@ class DocumentsUseCurrentCommands(unittest.TestCase):
         for text in ("`cad xbf export a.xbf a.step`", "``cad step\n    inspect DOC REF``",
                      "(cad <type> export, exports.py)", "`cad\n  model snapshot` draws",
                      "# `cad kicad_pcb\n#  snapshot`", "`cad dxf` has no",
-                     "`cad server --port N`", "`cad orcaslicer`", "`cad serve DOC`",
+                     "`cad server --port N`", "`cad orcaslicer presets`", "`cad serve DOC`",
                      "`cad help step export`", '"$COMMAND_PATH" xbf export a.xbf a.step \\\n  >log',
                      'fail "$COMMAND step dfm --process $process"',
                      '"$VENV/bin/cad" kicad_pcb drc b.kicad_pcb', '& "$tool\\cad.exe" serve a.xbf'):
             with self.subTest(text=text):
                 self.assertTrue(held(text))
         for text in ("`cad export a.xbf a.step`", "`cad inspect FILE --interference`", "`cad kicad drc BOARD`",
-                     "`cad mujoco check`", "`cad kicad`", "`cad server`", "`cad status`", "``cad stop``",
+                     "`cad mujoco check`", "`cad orcaslicer thumbnails`", "`cad kicad`", "`cad server`", "`cad status`", "``cad stop``",
                      '"cad status --json"', "& $cad status", '"${CAD}" stop', "`cad server start --port 0`",
                      "`cad server --rotate-token --port 3245 --yes`", "`cad viewer arm.xbf`", "`cad help kicad drc`",
                      "`cad <verb> --help`", "`cad --version`", "`cad list starred`", "`cad delete arm.stl`", "`cad[build123d]`", "``cad.export``",

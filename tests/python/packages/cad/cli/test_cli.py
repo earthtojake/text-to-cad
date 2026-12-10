@@ -214,9 +214,13 @@ class Dispatch(unittest.TestCase):
                 code, out, err = self._run([*argv, "--json"])
                 self.assertEqual((code, err), (2, ""))
                 self.assertEqual(json.loads(out), {"ok": False, "reason": "usage", "error": line})
-        code, _out, err = self._run(["orcaslicer", "presets", "machine"])
-        self.assertEqual(code, 2)
-        self.assertTrue(err.startswith("cad: 'cad orcaslicer' is no command now: OrcaSlicer's own command line"), err)
+        # The orcaslicer integration's operations it has no more answer with what to do instead, and run nothing.
+        for operation in ("presets", "complete"):
+            with self.subTest(operation=operation):
+                code, _out, err = self._run(["orcaslicer", operation, "machine"])
+                self.assertEqual(code, 2)
+                self.assertTrue(err.startswith(f"cad: 'cad orcaslicer {operation}' is no command now: OrcaSlicer's own "
+                                               "command line"), err)
         # Bare `cad server`, which ran the server in its own process, runs nothing: the server's command asks the same
         # table, and starts, stops and rotates nothing.
         from cad._engine import client

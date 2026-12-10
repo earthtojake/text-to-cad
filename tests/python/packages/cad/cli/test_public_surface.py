@@ -58,6 +58,9 @@ MIRRORS: dict[str, tuple[str, str]] = {
     # kicad integration's, run by its kicad-cli.
     "kicad drc": ("kicad", "drc"),
     "kicad erc": ("kicad", "erc"),
+    # The thumbnails the orcaslicer integration writes into a G-code OrcaSlicer's command line wrote: the standard
+    # library and Pillow alone, so always run here.
+    "orcaslicer thumbnails": ("orcaslicer", "thumbnails"),
     "inspect srdf": ("srdf", "validate"),
     # A GSL model's check of its mesh against its field, and its mesh written on request: the omega integration's
     # gsl, run here or in cad[omega]'s environment (``cad._cli.document_types``).
@@ -244,7 +247,8 @@ class Manifest(unittest.TestCase):
                         "urdf check", "sdf check", "srdf check", "stl check", "xbf check", "kicad_pcb check",
                         "kicad_sch check", "pcb drc", "mjcf validate", "mjcf snapshot", "mjcf", "uninstall",
                         "sdf", "sdf validate", "sdf snapshot", "xbf export", "step export", "urdf validate",
-                        "kicad_pcb drc", "kicad_sch erc", "model export", "orcaslicer presets"):
+                        "kicad_pcb drc", "kicad_sch erc", "model export", "orcaslicer presets",
+                        "orcaslicer complete"):
             self.assertNotIn(command, _commands())
         for module in ("cad._engine.shape_input", "cad._cli.step_build", "cad._cli.step_snapshot", "cad._cli.stl_build",
                        "cad._cli.where", "cad._cli.store", "cad._cli.daemon", "cad._cli.daemon_status", "cadgen.store", "cadgen.daemon",
@@ -253,8 +257,7 @@ class Manifest(unittest.TestCase):
                        "cad._cli.mjcf", "cad.mjcf", "cad._engine.mjcf_source", "cad._cli.retired",
                        "cad_server._internal.leftovers", "cad._cli.sdf", "cad.sdf", "cad._engine.sdf_source",
                        "cad._cli.xbf", "cad._cli.step", "cad._cli.urdf", "cad._cli.model",
-                       "cad._cli.serve",
-                       "cad._cli.orcaslicer", "cad.orcaslicer"):
+                       "cad._cli.serve"):
             with self.subTest(module=module), self.assertRaises(ModuleNotFoundError), warnings.catch_warnings():
                 warnings.simplefilter("ignore", FutureWarning)  # cad's deprecation, not this test's subject
                 importlib.import_module(module)

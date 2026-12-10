@@ -71,7 +71,8 @@ del _install_font_guard
 _TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch", "gsl")
 
 # The integrations' namespaces (``cad.registry.INTEGRATIONS``): our helpers that take each tool's objects.
-_INTEGRATIONS = ("build123d", "kicad", "trimesh", "mujoco", "coacd", "netgen", "calculix", "blender", "omega")
+_INTEGRATIONS = ("build123d", "kicad", "trimesh", "mujoco", "coacd", "netgen", "calculix", "blender", "omega",
+                 "orcaslicer")
 
 # The verbs on what a program holds (``_internal/verbs.py``): a shape or a model's handle written to a file, a shape
 # saved as a model.

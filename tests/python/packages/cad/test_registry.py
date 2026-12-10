@@ -130,17 +130,18 @@ class TheTableIsTheSource(unittest.TestCase):
         self.assertEqual(("build123d", "kicad"), registry.integrations_of(["build123d.topology", "kicode", "os"]))
         # An integration has operations of its own on its tool's own files: a MuJoCo model's, which is no document type
         # and which mujoco checks; a KiCad board's and schematic's, document types whose own checks are KiCad's, by its
-        # name (drc, erc). A name is a type's or an integration's, and an operation lives in one place: a type has
-        # none an integration has. A GSL model is a type, shown as a field, whose operations are its own, and omega is
-        # the tool behind them, with none of its own.
+        # name (drc, erc); and OrcaSlicer's G-code, no document type either, which orcaslicer writes thumbnails into.
+        # A name is a type's or an integration's, and an operation lives in one place: a type has none an integration
+        # has. A GSL model is a type, shown as a field, whose operations are its own, and omega is the tool behind
+        # them, with none of its own.
         self.assertEqual({"kicad": (("drc", "erc"), (".kicad_pcb", ".kicad_sch")),
-                          "mujoco": (("check",), (".xml", ".mjcf"))},
+                          "mujoco": (("check",), (".xml", ".mjcf")), "orcaslicer": (("thumbnails",), (".gcode",))},
                          {name: (found.operation_names, found.files)
                           for name, found in registry.INTEGRATIONS.items() if found.operations})
         self.assertEqual({"drc": (".kicad_pcb",), "erc": (".kicad_sch",)},
                          {name: registry.INTEGRATIONS["kicad"].files_of(name) for name in ("drc", "erc")})
-        self.assertEqual(("check", "drc", "erc"), registry.INTEGRATION_OPERATIONS)
-        self.assertEqual(("check", "drc", "erc"), registry.FILE_OPERATIONS)
+        self.assertEqual(("check", "drc", "erc", "thumbnails"), registry.INTEGRATION_OPERATIONS)
+        self.assertEqual(("check", "drc", "erc", "thumbnails"), registry.FILE_OPERATIONS)
         self.assertFalse(set(registry.INTEGRATIONS) & set(registry.DOCUMENT_TYPES))
         self.assertFalse(set(registry.VERBS) & (set(registry.INTEGRATIONS) | set(registry.DOCUMENT_TYPES)),
                          "a name is a type's, an integration's or a verb's, never two (law 26)")
@@ -157,6 +158,8 @@ class TheTableIsTheSource(unittest.TestCase):
         self.assertIsNone(registry.type_of("robot.xml"))
         self.assertIn("operations (on .xml, .mjcf):\n  check  ", registry.integration_help("mujoco"))
         self.assertIn("operations: none of its own", registry.integration_help("trimesh"))
+        self.assertIn("extra: none (a program the person installs)\noperations (on .gcode):\n  thumbnails  ",
+                      registry.integration_help("orcaslicer"))
         with self.assertRaisesRegex(ValueError, "'validate' is not an integration's operation"):
             registry.Integration("tool", "a tool", "tool", "in-process",
                                  operations=(registry.Operation("validate", "check it"),), files=(".tool",))

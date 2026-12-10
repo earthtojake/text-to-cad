@@ -27,7 +27,7 @@ Three questions decide most of it.
    of what we write. If nothing is missing, the skill teaches the tool as it is and there is no
    integration to add. Check what the tool itself does before writing code around its files:
    the orcaslicer integration completed presets from OrcaSlicer's own folders, could not once
-   OrcaSlicer kept them in binary caches, and was removed.
+   OrcaSlicer kept them in binary caches, and lost those operations (`presets`, `complete`).
 
 What those answers gave so far:
 
@@ -40,6 +40,7 @@ What those answers gave so far:
 | `coacd` | convex decomposition of a mesh | nothing a person calls: it backs `cad.mujoco.decompose`, run in a process of its own, its hulls kept in the cache |
 | `blender` | all of Blender as a Python module, `bpy` | one helper, `cad.blender.load`: a GLB cad wrote, in Blender's scene, with each node's object by its name and its clips to play. The framing, the lights and the render are `bpy`'s own, in the script. No document type and no command |
 | `mujoco` | a compiler, a simulator, `MjSpec`, MuJoCo Studio | a document as an `MjSpec`, a part's collision chosen by its label path, a spec saved as a folder that travels, and one operation on a file that is no document type, `cad mujoco check`. No reader, no viewer and no still of an MJCF: Studio shows one |
+| `orcaslicer` | a slicer's command line, which writes a G-code that names its printer-screen thumbnails and holds none (its app draws them from its 3D view) | one operation on a file that is no document type, `cad orcaslicer thumbnails`: a picture written into a G-code at the sizes and in the formats it names, QOI included, which Pillow cannot write. The slice is OrcaSlicer's own command line |
 
 An integration that makes or checks a document type is added with that type: the type's guide has a
 [walkthrough](adding-a-document-type.md#walkthrough-a-type-and-its-integration-together-kicad) of
@@ -94,14 +95,15 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
       - `commands`, the tool's own command lines its extra installs;
       - for an external program, its `Probe`;
       - only for the tool's own checks of its files (KiCad's `drc` of a board, MuJoCo's `check` of a
-        model's file, which is no document type), `operations` and the `files` those that take one file
-        take (`FILE_OPERATIONS`).
+        model's file, which is no document type) or what we write into one (OrcaSlicer's G-code's
+        `thumbnails`), `operations` and the `files` those that take one file take (`FILE_OPERATIONS`).
 
       `python -m cad.registry <name>` prints the entry's help. `cad run`'s choice of extra and
       `cad doctor`'s line for the integration come from the entry, with nothing more to write.
-- [ ] **An operation of its own**, only for such a check: a function `cad.<name>.<operation>` that is
-      fully annotated and answers its operation's one result (a check's findings), named from the
-      closed set (`cad.registry.INTEGRATION_OPERATIONS`), and its command
+- [ ] **An operation of its own**, only for such a check or write: a function in the integration's
+      package (`cad.mujoco._check.check`), named in `cad._internal.verbs`' table and by no public name
+      (law 20), that is fully annotated and answers its operation's one result (a check's findings),
+      named from the closed set (`cad.registry.INTEGRATION_OPERATIONS`), and its command
       `cad <name> <operation> [FILE]`, generated from the function (`cad/_cli/integrations.py`).
       Its module, `cad/_cli/<name>.py`, is a copy of `_cli/mujoco.py` with the name changed. Pin
       both in `tests/python/packages/cad/test_registry.py` and, under

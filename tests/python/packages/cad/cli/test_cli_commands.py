@@ -441,7 +441,7 @@ class MujocoCheck(unittest.TestCase):
         self.model.write_text(_MJCF, encoding="utf-8")
 
     def test_the_command_table_names_the_integration_apart_from_the_types(self) -> None:
-        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco"},
+        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco", "orcaslicer": "cad._cli.orcaslicer"},
                          cli.INTEGRATION_COMMANDS)
         self.assertFalse(set(cli.INTEGRATION_COMMANDS) & set(DOCUMENT_TYPES), "a name is a type's or an integration's")
         self.assertEqual(("mujoco check", ["arm.xml"]), cli.resolve(["mujoco", "check", "arm.xml"]))
@@ -450,10 +450,12 @@ class MujocoCheck(unittest.TestCase):
         code, said, _ = _run(["--help"])
         self.assertEqual(0, code)
         self.assertIn("integrations, a tool's own operations on its files (cad <integration> <operation> FILE):\n"
-                      "  kicad   drc, erc  KiCad's design rule check of a board (.kicad_pcb); KiCad's electrical rules "
-                      "check of a schematic (.kicad_sch)\n  mujoco  check     compile a MuJoCo model", said)
-        # A command no more is listed nowhere: `cad orcaslicer` answers with what to do instead (test_cli).
-        self.assertNotIn("orcaslicer", said.split("integrations, a tool's own operations", 1)[1])
+                      "  kicad       drc, erc    KiCad's design rule check of a board (.kicad_pcb); KiCad's electrical "
+                      "rules check of a schematic (.kicad_sch)\n  mujoco      check       compile a MuJoCo model", said)
+        self.assertIn("\n  orcaslicer  thumbnails  write the thumbnails a printer's screen shows into a G-code (.gcode)\n",
+                      said)
+        # An operation no more is listed nowhere: `cad orcaslicer presets` answers with what to do instead (test_cli).
+        self.assertNotIn("presets", said.split("integrations, a tool's own operations", 1)[1])
         code, said, _ = _run(["mujoco", "--help"])
         self.assertEqual(0, code)
         self.assertIn("usage: cad mujoco <operation> FILE [options]", said)
@@ -517,6 +519,79 @@ class MujocoCheck(unittest.TestCase):
         self.assertEqual([("/env/mujoco/python", "mujoco", "check", [str(self.model.resolve())], {"strict": True})], calls)
 
 
+# What `cad orcaslicer ...` runs, in a process of its own: it says what it loaded of a CAD kernel's.
+_ORCASLICER = """
+import json, sys
+before = set(sys.modules)
+import cad._cli as cli
+code = cli.main(sys.argv[1:])
+loaded = sorted(name for name in set(sys.modules) - before if name.split(".")[0] in ("OCP", "build123d")
+                or name.startswith("cad._libcad"))
+print(json.dumps({"code": code, "loaded": loaded}), file=sys.stderr)
+"""
+
+
+class OrcaslicerThumbnails(unittest.TestCase):
+    """``cad orcaslicer thumbnails``: an integration's operation on its tool's own file, a G-code, which is no
+    document type. The integration has no extra, so it runs in the command's own process: no kernel, no environment
+    made."""
+
+    def test_thumbnails_are_written_into_a_g_code_in_the_command_s_own_process(self) -> None:
+        import os
+        import subprocess
+        import sys
+
+        from PIL import Image
+
+        from tests.python.support.paths import SOURCE_PATH
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            gcode = root / "plate_1.gcode"
+            gcode.write_text("; HEADER_BLOCK_START\n; HEADER_BLOCK_END\n\nG28\n; thumbnails = 96x96/PNG, 16x16/QOI\n",
+                             encoding="utf-8")
+            Image.new("RGBA", (64, 64), (40, 90, 200, 255)).save(root / "part.png")
+            (root / "home").mkdir()
+            env = {key: value for key, value in os.environ.items() if key not in ("APPDATA", "XDG_CONFIG_HOME")}
+            env.update(PYTHONPATH=SOURCE_PATH, HOME=str(root / "home"), USERPROFILE=str(root / "home"),
+                       CAD_RUNTIME_DIR=str(root / "runtime"), CAD_STATE_DIR=str(root / "state"),
+                       CAD_CACHE_DIR=str(root / "cache"), CAD_UPDATE_CHECK="0", CAD_API_URL="http://127.0.0.1:9")
+
+            def cad(*argv: str) -> tuple[str, str, dict]:
+                done = subprocess.run([sys.executable, "-c", _ORCASLICER, "orcaslicer", *argv],
+                                      capture_output=True, text=True, encoding="utf-8", env=env, cwd=root, timeout=60)
+                *said, last = done.stderr.strip().splitlines() or [""]
+                if not last.startswith("{"):  # the parser's refusal exits before the harness says what it loaded
+                    return done.stdout, done.stderr, {"code": done.returncode}
+                return done.stdout, "\n".join(said), json.loads(last)
+
+            out, err, ran = cad("thumbnails", "plate_1.gcode", "--image", "part.png", "--json")
+            self.assertEqual(({"code": 0, "loaded": []}, ""), (ran, err))
+            self.assertEqual({"path": str(gcode.resolve()), "sizes": ["96x96/PNG", "16x16/QOI"], "replaced": 0},
+                             json.loads(out))
+            text = gcode.read_text(encoding="utf-8")
+            self.assertIn("; thumbnail begin 96x96 ", text)
+            self.assertIn("; thumbnail_QOI begin 16x16 ", text)
+            out, _, ran = cad("thumbnails", "plate_1.gcode", "--image", "part.png", "--size", "32x32/JPG")
+            self.assertEqual((0, f"{gcode.resolve()}: 32x32/JPG (in place of 2 held before)\n"), (ran["code"], out))
+            # Another file is refused by name before anything runs, and a size it does not write as the command
+            # line's mistake.
+            _, err, ran = cad("thumbnails", "part.png", "--image", "part.png")
+            self.assertEqual(2, ran["code"])
+            self.assertIn("part.png is not a file cad orcaslicer thumbnails takes: it takes .gcode", err)
+            _, err, ran = cad("thumbnails", "plate_1.gcode", "--image", "part.png", "--size", "9x9/BTT_TFT")
+            self.assertEqual(2, ran["code"])
+            self.assertIn("'9x9/BTT_TFT' is in BTT_TFT, which is not written", err)
+
+    def test_the_integration_s_usage_is_its_one_operation(self) -> None:
+        code, said, _ = _run(["orcaslicer", "--help"])
+        self.assertEqual(0, code)
+        self.assertIn("usage: cad orcaslicer <operation> FILE [options]", said)
+        self.assertIn("operations (on .gcode):\n  thumbnails  ", said)
+        self.assertNotIn("presets", said)
+        code, _, err = _run(["orcaslicer"])
+        self.assertEqual(2, code)
+        self.assertTrue(err.startswith("cad orcaslicer: cad orcaslicer needs an operation\n\nusage: cad orcaslicer"), err)
 
 
 class GslModels(unittest.TestCase):

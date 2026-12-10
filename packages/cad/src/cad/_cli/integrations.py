@@ -154,7 +154,12 @@ def integration_main(integration: str, argv: Sequence[str] | None = None, prog: 
     operation, rest = argv[0], argv[1:]
     run = OPERATIONS.get((integration, operation))
     if run is None:
+        from cad._cli import _earlier, _hint
         from cad._cli.parser import suggest
+
+        hint = _hint([integration, *argv])  # an operation it had and has no more (``_GONE``): what to do instead
+        if hint is not None:
+            return _earlier(hint, rest)
 
         close = suggest(operation, operations_of(integration))
         return write(Failure(f"cad {integration} has no operation {operation!r}"

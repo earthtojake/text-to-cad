@@ -623,6 +623,11 @@
      "doc": 95
     }
    ]
+  },
+  {
+   "name": "orcaslicer",
+   "module": "cad.orcaslicer",
+   "doc": 96
   }
  ],
  "texts": [
@@ -721,6 +726,7 @@
   "The imported model. ``root`` is the object of the scene's first root node (``roots``: of each, in the\nfile's order; for a root that is a skin's joint, the objects nearest it below). ``objects`` is each node's\nobject by the node's name (in a GLB cad wrote, its path below the root, ``arm/head/pin_1``); a node with\nno name by the name Blender gave its object (``Mesh_0``, ``Node_3``); a name given twice, the last.\n``nodes`` is each by its index in the file, which tells two of one name apart. Both hold every node\nBlender made an object of: a skin's joints are bones (the module). ``clips`` by name, ``box`` the world\nbox (low, high corners in metres) of the pose the file was written in, ``fps`` the scene's frame rate\n(``fps_base`` 1), and ``clip`` the one playing.",
   "Play the clip ``name`` (None: no clip, every part where the file places it), the scene at its\nframe 0. The scene's range is the clip's, frames 0 to its duration at the model's fps.",
   "The world box (low, high corners in metres) of every mesh at the scene's current frame.",
-  "Import the GLB at ``path`` into the current scene and play ``clip`` (None: stand still). The scene's\nframe rate is set to ``fps`` (``render.fps``, with ``render.fps_base`` 1) before the import, which keys\neach clip's seconds at it. ``ValueError`` for a file that is no GLB, or one with no node; Blender's own\n``RuntimeError`` for one its importer cannot read, once everything the import made is removed."
+  "Import the GLB at ``path`` into the current scene and play ``clip`` (None: stand still). The scene's\nframe rate is set to ``fps`` (``render.fps``, with ``render.fps_base`` 1) before the import, which keys\neach clip's seconds at it. ``ValueError`` for a file that is no GLB, or one with no node; Blender's own\n``RuntimeError`` for one its importer cannot read, once everything the import made is removed.",
+  "``cad.orcaslicer``: the orcaslicer integration -- the printer-screen thumbnails OrcaSlicer's command line leaves\nout of the G-code it writes.\n\nOrcaSlicer's app draws a G-code's thumbnails from its 3D view, and its command line, which has none, writes the\nsizes its printer profile asks for (``; thumbnails = 96x96/PNG, 300x300/PNG``) and no picture, so the printer's\nfile list shows a blank preview. ``cad orcaslicer thumbnails PLATE.gcode --image PICTURE.png`` writes a picture,\na snapshot of the model it sliced, into the G-code at those sizes and in those formats (PNG, JPG, QOI): the\nintegration's one operation in ``cad.registry``, which the ``cad`` command runs (``_thumbnails``); the library has\nno function for it.\n\nEverything else is OrcaSlicer's own: the slice is its command line, run as it is, and its app opens a model for\nthe person. Nothing here runs OrcaSlicer, needs the engine or the CAD kernel, or reaches the network: it writes\nG-code with the standard library and Pillow (a dependency of cad itself), so the integration has no extra."
  ]
 }

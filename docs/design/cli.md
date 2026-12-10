@@ -154,6 +154,12 @@ cad mujoco check FILE [--strict] [--verbose] [--json]
                                              refuses or warns of, the model-health checks, what collides
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
+cad orcaslicer thumbnails FILE --image PNG [--size WxH/FORMAT ...] [--json]
+                                             a picture written into an OrcaSlicer G-code as the
+                                             thumbnails its printer's screen shows, at the sizes and
+                                             formats (PNG, JPG, QOI) its own thumbnails setting names
+                                             or --size gives, after the header block, in place of any
+                                             it held; always in this process
 cad viewer [FILE|FOLDER ...] [--port N] [--host HOST] [--json] [--no-open]
                                              the viewer's page, the viewer started where none runs: each
                                              file's, a folder opened as a project, or the home (The viewer
@@ -253,8 +259,8 @@ snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that
 (removed in 0.12); KiCad's own plot of a board is cad run kicad-cli pcb export png ...`; `wrong_type`,
 `cad.registry.removed`), as `cad dfm` of one names KiCad's own check. `cad <verb>
 FILE --help` gives that file's type's options, `cad <verb> --help` every form. An integration's own operations on
-its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `cad kicad erc`, `cad mujoco check`:
-`cad._cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
+its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `cad kicad erc`, `cad mujoco check`,
+`cad orcaslicer thumbnails`: `cad._cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb reads
 the file, and `inspect` says the file's state, lists its parameters read-only and reads `made_by` from the file. An argument is that file where its suffix is `.xbf`, in
 any case, which no document id ends in. The commands are the commands' side's (`cad._cli.verbs`, over each type's
 runner, `cad._cli.document_types`), each verb's its own module (`python -m cad._cli.export ...`);
@@ -325,7 +331,8 @@ A spelling the command had runs nothing (law 14's first tier): `cad xbf export a
 as its `export` and `snapshot`) and bare `cad server` are
 each answered in one line with the spelling the command has now, exit 2 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
-(`cad.registry.INSTEAD`); `cad orcaslicer` with what to do instead, OrcaSlicer's own command line. One table
+(`cad.registry.INSTEAD`); `cad orcaslicer presets` and `cad orcaslicer complete` with what to do instead,
+OrcaSlicer's own command line. One table
 holds them (`cad._cli._hint`: `_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`,
 and `_GONE`).
 

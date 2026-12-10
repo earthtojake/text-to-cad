@@ -74,11 +74,12 @@ VERBS: Mapping[str, tuple[str, ...]] = MappingProxyType({
 MODES: Mapping[str, str] = MappingProxyType({"interference": "interference", "ranges": "ranges"})
 #: What an integration does to its tool's own files: a closed set too. ``check`` takes one file and answers
 #: findings, as a type's check does (``cad.results.CheckResult``), as do ``drc`` and ``erc``, KiCad's own checks
-#: of a board and of a schematic, named as KiCad names them.
-INTEGRATION_OPERATIONS = ("check", "drc", "erc")
+#: of a board and of a schematic, named as KiCad names them; ``thumbnails`` writes a picture into one file as the
+#: previews its printer's screen shows (the orcaslicer integration's, on a G-code).
+INTEGRATION_OPERATIONS = ("check", "drc", "erc", "thumbnails")
 #: The integration operations that take a file of the tool's (``cad <integration> <operation> FILE``), whose
 #: suffixes the operation names (``Operation.files``), else the integration (``files``).
-FILE_OPERATIONS = ("check", "drc", "erc")
+FILE_OPERATIONS = ("check", "drc", "erc", "thumbnails")
 #: How a type is viewed: an engine document (a B-rep scene the engine serves), a triangle mesh, a 2D
 #: drawing, a robot description, a plot, a field (an implicit model the page marches itself, with no mesh of it).
 VIEWS = ("document", "mesh", "drawing", "robot", "plot", "field")
@@ -610,6 +611,16 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                "BLENDER_USER_EXTENSIONS"),
         # PyPI's wheels with what they need: 262 MB on macOS arm64, 356 on Windows x86-64, 429 on Linux x86-64.
         holds="Blender as a Python module", download_mb=430),
+    "orcaslicer": Integration(
+        "orcaslicer", "OrcaSlicer, the slicer, whose command line writes a G-code with no picture for the printer's "
+                      "screen: `cad orcaslicer thumbnails plate_1.gcode --image part.png` writes a picture into it as "
+                      "the thumbnails its printer profile asks for, as OrcaSlicer's app does",
+        # The person's own OrcaSlicer: our code never runs it (so no probe), and writes into its G-code with the
+        # standard library and Pillow, cad's own dependency (so no extra), in the process that calls it.
+        extra=None, process="in-process", files=(".gcode",),
+        operations=(Operation("thumbnails", "write the thumbnails a printer's screen shows into a G-code: a "
+                                            "picture, at the sizes and in the formats its thumbnails setting names",
+                              "orcaslicer"),)),
 })
 
 _BY_EXTENSION = MappingProxyType({extension: entry for entry in _TYPES for extension in entry.extensions})

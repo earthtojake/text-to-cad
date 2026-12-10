@@ -10,9 +10,10 @@ The words are those of [the laws](laws.md) (**Definitions**, laws 22 to 27); thi
 words) and `implementation`, the name of what does what cad does of its files, below) and `INTEGRATIONS` (each
 an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs, for an external program
 its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
--- and its `operations`, its tool's own checks of its files, with the `files` those on one file take
-(`FILE_OPERATIONS`): `kicad`'s `drc` on `.kicad_pcb` and `erc` on `.kicad_sch`, `mujoco`'s `check` on `.xml`
-and `.mjcf`, which is no document type's). `by_extension` and
+-- and its `operations`, its tool's own checks of its files and what it writes into one, with the `files` those
+on one file take (`FILE_OPERATIONS`): `kicad`'s `drc` on `.kicad_pcb` and `erc` on `.kicad_sch`, `mujoco`'s
+`check` on `.xml` and `.mjcf` and `orcaslicer`'s `thumbnails` on `.gcode`, which are no document type's).
+`by_extension` and
 `type_of` map a file to its type. Every layer reads it: the viewer's file kinds, the content types its
 file route sends, the extensions a page opens, the formats each kind
 exports, the CAD app's list of formats, the analytics kinds, and the format tables of the @cad/core
@@ -304,6 +305,22 @@ stand at `qpos0` (`mj_geomDistance`). It runs in the command's own process where
 in the environment of `cad[mujoco]` at the installation's release, made once by the command (`mujoco-core`
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
+
+**A G-code's thumbnails.** OrcaSlicer's app draws the pictures a printer's screen shows in its file list from
+its 3D view; its command line has none, so a G-code it writes names them (`; thumbnails = 96x96/PNG,
+300x300/PNG`, from the printer profile) and holds none. `cad orcaslicer thumbnails PLATE.gcode --image
+PICTURE.png [--size WxH/FORMAT]`, the `orcaslicer` integration's one operation, writes the picture, a snapshot of
+the sliced model, at each size the setting names (or each `--size`), scaled to fit and centred on a transparent
+canvas, in the format named: PNG and JPG through Pillow, QOI, which Prusa's firmware reads, through our own
+encoder, as Pillow reads QOI and does not write it (`cad.orcaslicer._thumbnails`). The blocks are laid out as
+OrcaSlicer's app lays them out, each between `; THUMBNAIL_BLOCK_START` and `; THUMBNAIL_BLOCK_END` after the
+header block, in place of any the file held, and the file is replaced whole. A format OrcaSlicer writes for one
+firmware in a layout of its own (`BTT_TFT`, `ColPic`) is refused by name. The integration has no extra: its code
+is the standard library and Pillow, a dependency of cad itself, so the command runs it in its own process,
+asking nothing of a viewer or the kernel, and OrcaSlicer itself is never run. Its `presets` and `complete`,
+which completed OrcaSlicer's presets for its command line, are gone with nothing in their place (from OrcaSlicer
+2.5 the built-in presets are binary caches): `cad orcaslicer presets` answers in one line that a project saved
+from the app slices on OrcaSlicer's own command line as it is (`cad._cli._GONE`).
 
 **A GSL model.** A `.gsl` is a document type (`gsl`, its view `field`) though it is text an agent writes, and its
 operations are the `omega` integration's: omega-core's `gsl` (`cad.omega`: its `Probe`, `gsl` 0.2.0 or the one

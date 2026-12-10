@@ -177,7 +177,7 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad server start` | `cad viewer` to open a page; `cad server start` is kept, and starts the viewer alone (`--foreground` runs it in that process) |
 | bare `cad server` | `cad viewer`, `cad status` or `cad stop`, which its one line names |
 | `python -m cad_server.cli.<type> <operation> ...` | `python -m cad._cli.export ...`, `python -m cad._cli.inspect_ ...`, `python -m cad._cli.snapshot ...`, `python -m cad._cli.dfm ...`, `python -m cad._cli.fea ...`, as `cad <verb>`; there is no module of a type's. The 0.11 spelling runs nothing: it says its module is gone, then the one line above that `cad` gives the same spelling, and exits 2 |
-| `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
+| `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is; `cad orcaslicer` keeps one operation, `thumbnails` |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad delete <id> [--yes] [--dry-run]`: cad's own copy of a document deleted, asked first | `cad delete PATH [--yes]`: the file the home lists deleted from the disk, asked first by its real path, with what this computer keeps of it; a project's own folder un-listed and nothing in it changed. An id is no path, and is refused as a path the home lists nothing of; `--dry-run` is an unrecognized argument (`cad delete LINK` deletes an account's document on `cad.fun`, asked first the same way) |
 | none: the home's lists were the page's alone | `cad list [recents\|starred\|projects\|FOLDER] [-q WORDS] [--json]`: what the viewer's home lists, read with no viewer running; `--remote`: the signed-in account's documents on `cad.fun` |
@@ -253,7 +253,8 @@ The earlier names that nothing of cad's used are removed, and each now fails as 
 - the six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned
   from 0.11.16 alone;
 - `CheckResult.issues` and `CheckFinding.element`, the names a check's findings and a finding's place had before the
-  checks shared one shape, `cad.orcaslicer` (below), and `cad.engine.places.earlier_cache_dir()`, which never warned.
+  checks shared one shape, `cad.orcaslicer.presets` and `complete` (below), and `cad.engine.places.earlier_cache_dir()`,
+  which never warned.
 
 
 | 0.12 writes | Removed |
@@ -284,9 +285,10 @@ The earlier names that nothing of cad's used are removed, and each now fails as 
 | OrcaSlicer's own command line on a project saved from its app (File > Save Project), which slices as it is | `cad.orcaslicer.presets(kind)` |
 | the same | `cad.orcaslicer.complete(...)` |
 
-`cad.orcaslicer`, the library behind `cad orcaslicer`, warned of nothing: its command said from 0.11.16 that it was
-deprecated, and the library goes with it, for from OrcaSlicer 2.5 the built-in presets it completed are binary
-caches it cannot read.
+`cad.orcaslicer.presets` and `complete`, the library behind `cad orcaslicer presets` and `complete`, warned of
+nothing: those commands said from 0.11.16 that they were deprecated, and the library's names go with them, for from
+OrcaSlicer 2.5 the built-in presets they completed are binary caches they cannot read. `cad.orcaslicer` itself stays,
+with no name of its own: its one operation is the command's, `cad orcaslicer thumbnails`.
 
 The drawing checks a DXF export runs are `cad inspect plate.dxf` on any DXF on disk, whoever wrote it: its findings
 (each a `severity`, `code` and `message`), none for a clean drawing. The engine's own
@@ -423,9 +425,9 @@ lists them). These changes of 0.12 end without that release, because what they a
 - `cad.build123d.leaves` (the same table): build123d 0.14 places a tree's leaf itself, on the tree's own B-rep;
 - the names [The library](#the-library-tier-2) removes that warned for less than a minor release or not at all: the
   six flattening helpers on `cad.build123d` and `cad.mujoco.compile_model` and `compile_findings`, which warned from
-  0.11.16, and `CheckResult.issues`, `CheckFinding.element`, `cad.orcaslicer` and
+  0.11.16, and `CheckResult.issues`, `CheckFinding.element`, `cad.orcaslicer.presets` and `complete` and
   `cad.engine.places.earlier_cache_dir()`, which never did: nothing of cad's used them, and each is the tool's own
-  call, a name cad has kept, or, for `cad.orcaslicer` and `earlier_cache_dir`, nothing cad can still do.
+  call, a name cad has kept, or, for `cad.orcaslicer`'s and `earlier_cache_dir`, nothing cad can still do.
 
 Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
 before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.

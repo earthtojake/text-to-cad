@@ -14,8 +14,8 @@ installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``
 cad's own switch, and ``plugin``). ``cad --help`` lists them all but ``_UNLISTED``'s.
 
 A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``,
-``cad orcaslicer``) runs nothing: it is answered in one line with the spelling it has now, or what to do instead, exit
-2 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW``, ``_KICAD_EXPORT`` and ``_GONE``).
+``cad orcaslicer presets``) runs nothing: it is answered in one line with the spelling it has now, or what to do
+instead, exit 2 (``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW``, ``_KICAD_EXPORT`` and ``_GONE``).
 
 A command that reaches the server holds it to its own release (``cad._engine.client.RELEASE``): one of another
 release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
@@ -150,12 +150,14 @@ _RENAMED: dict[str, str] = {}
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad._cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
     "server": ("cad viewer", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
-# The commands the command had that nothing in cad replaces, each with what to do instead: answered in one line,
-# nothing run (``_hint``): `cad orcaslicer`, which releases 0.11.12 to 0.11.22 ran (from 0.11.16 unlisted, saying
-# it was deprecated), for OrcaSlicer's own command line slices a project saved from its app.
-_GONE: dict[str, str] = {
-    "orcaslicer": "OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as it is, "
-                  "and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read"}
+# An integration's operations the command had that nothing in cad replaces, each with what to do instead: answered
+# in one line, nothing run (``_hint``): `cad orcaslicer presets` and `complete`, which releases 0.11.12 to 0.11.22
+# ran (from 0.11.16 unlisted, saying they were deprecated), for OrcaSlicer's own command line slices a project saved
+# from its app.
+_GONE: dict[tuple[str, str], str] = {
+    ("orcaslicer", operation): "OrcaSlicer's own command line slices a project saved from the app (File > Save "
+                               "Project) as it is, and from OrcaSlicer 2.5 the built-in presets are binary caches "
+                               "this command cannot read" for operation in ("presets", "complete")}
 # The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
 # with no command named, for none is what they did (``_unknown``). (`cad delete`, which 0.11 deleted cad's own copy of
 # a document by, is a command again, which deletes a file the home lists by its path, asked first.)
@@ -286,8 +288,9 @@ def _hint(argv: list[str]) -> str | None:
             return f"'cad {word} {operation}' is '{now}' now; 'cad {verb} --help' says its options"
         return (f"'cad {word}' is no command now: a verb takes the file, its type by its suffix (cad export, cad "
                 "inspect, cad snapshot, cad dfm, cad fea); 'cad --help' lists them")
-    if word in _GONE:
-        return f"'cad {word}' is no command now: {_GONE[word]}"
+    gone = _GONE.get((word, argv[1] if len(argv) > 1 else ""))
+    if gone is not None:
+        return f"'cad {word} {argv[1]}' is no command now: {gone}"
     return None
 
 

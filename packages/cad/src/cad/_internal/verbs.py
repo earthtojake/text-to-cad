@@ -37,7 +37,8 @@ MODEL_KINDS = {"step": "step", "glb": "glb", "stl": "stl", "3mf": "threemf", "dx
 #: An integration's operations on its tool's own files (``cad.registry``: an integration's ``operations``), each the
 #: function that does it: what ``cad <integration> <operation>`` is made from and runs.
 _OF_INTEGRATIONS = {("kicad", "drc"): ("cad.kicad._check", "check"), ("kicad", "erc"): ("cad.kicad._schematic", "check"),
-                    ("mujoco", "check"): ("cad.mujoco._check", "check")}
+                    ("mujoco", "check"): ("cad.mujoco._check", "check"),
+                    ("orcaslicer", "thumbnails"): ("cad.orcaslicer._thumbnails", "thumbnails")}
 
 _MADE: dict[tuple[str, str], Callable[..., Any]] = {}
 

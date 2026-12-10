@@ -34,7 +34,8 @@
   "integrationOperations": [
     "check",
     "drc",
-    "erc"
+    "erc",
+    "thumbnails"
   ],
   "views": [
     "document",
@@ -979,6 +980,33 @@
         "Windows x86-64",
         "Windows arm64"
       ],
+      "program": null
+    },
+    {
+      "name": "orcaslicer",
+      "summary": "OrcaSlicer, the slicer, whose command line writes a G-code with no picture for the printer's screen: `cad orcaslicer thumbnails plate_1.gcode --image part.png` writes a picture into it as the thumbnails its printer profile asks for, as OrcaSlicer's app does",
+      "extra": null,
+      "process": "in-process",
+      "operations": [
+        {
+          "name": "thumbnails",
+          "summary": "write the thumbnails a printer's screen shows into a G-code: a picture, at the sizes and in the formats its thumbnails setting names",
+          "integration": "orcaslicer",
+          "engine": false,
+          "files": []
+        }
+      ],
+      "files": [
+        ".gcode"
+      ],
+      "modules": [],
+      "distributions": [],
+      "commands": [],
+      "holds": "",
+      "downloadMb": 0,
+      "alongside": [],
+      "python": null,
+      "platforms": [],
       "program": null
     }
   ]

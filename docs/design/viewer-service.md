@@ -256,7 +256,7 @@ installer, an earlier release's updater, an agent app's launch -- is removed bef
 A command or an option the skills used is replaced, not kept: its old spelling runs nothing and answers in one
 line with the spelling the command has now, exit 2 (`usage`), from one table (`_cli/__init__.py`'s `_hint`):
 `cad xbf export a.xbf a.step` and every other `cad <type> <operation>`, `cad model <operation>` (the skill text
-of releases up to 0.12), bare `cad server` and `cad orcaslicer`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
+of releases up to 0.12), bare `cad server` and `cad orcaslicer presets`: `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its
 options`.
 
 On Windows, what a command writes to a pipe or a file is UTF-8, and so is what the program `cad run` runs
