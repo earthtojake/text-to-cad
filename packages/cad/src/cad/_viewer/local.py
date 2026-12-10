@@ -84,20 +84,21 @@ class Pieces:
 
     def export(self, held: Held, format: str, version: str, saved: str) -> Bytes:  # noqa: A002 - the route's word
         path = Path(held.handle)
+        sent_as = of(format).entry.mime  # the media type of the type it is written as, the registry's
         if of(held.kind).own(format):
             with _readable(held.handle):
                 found = os.stat(path)
             if stamp(found) != version:
                 raise exporting.Moved(stamp(found))
-            return _Opened(wire.Stream(held.handle, exporting.TYPES[format], stamped=stamp), held.handle)
+            return _Opened(wire.Stream(held.handle, sent_as, stamped=stamp), held.handle)
         # A preview's are kept beside the file it is written to, and go with it.
         with _readable(held.handle):
             kept, data = exporting.export(held.id, path, format, version,
                                           path.parent / exporting.EXPORTS if PREVIEW_MARK in held.id else None)
         if kept is None:
-            return wire.Blob(data, exporting.TYPES[format], version,
+            return wire.Blob(data, sent_as, version,
                              f'"{hashlib.blake2b(data, digest_size=16).hexdigest()}"')
-        return wire.Stream(kept, exporting.TYPES[format], version)
+        return wire.Stream(kept, sent_as, version)
 
 
 @contextmanager

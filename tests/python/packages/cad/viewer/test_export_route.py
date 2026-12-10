@@ -61,7 +61,15 @@ class ExportRouteTestCase(unittest.TestCase):
         _status, headers, _body = self.export(ident, "stl", version)
         self.assertEqual(headers["content-disposition"], "attachment; filename=\"plate.stl\"; "
                                                          "filename*=UTF-8''plate.stl")
-        self.assertEqual(headers["content-type"], "model/stl")
+        # Each is sent as the media type of the type it is written as, and named by that type's suffix: the
+        # registry's, the one table of them.
+        sent = {format: self.export(ident, format, version)[1] for format in (*expected, "xbf")}
+        self.assertEqual({format: headers["content-type"] for format, headers in sent.items()},
+                         {"step": "model/step", "stl": "model/stl", "threemf": "model/3mf", "glb": "model/gltf-binary",
+                          "xbf": "application/octet-stream"})
+        self.assertEqual({format: headers["content-disposition"].split('"')[1] for format, headers in sent.items()},
+                         {"step": "plate.step", "stl": "plate.stl", "threemf": "plate.3mf", "glb": "plate.glb",
+                          "xbf": "plate.xbf"})
         # An .xbf's own: its file, as it is.
         self.assertEqual(self.written(ident, "xbf", version), path.read_bytes())
         kept = sorted(each.name for each in (self.served.cache / "documents" / ident / "exports").iterdir())
@@ -128,6 +136,9 @@ class ExportRouteTestCase(unittest.TestCase):
             self.assertEqual(self.written(ident, "xbf", version), expected,
                              "the .xbf cad export plate.step plate.xbf writes")
         self.assertEqual(self.written(ident, "step", version), step)
+        # Its own file is sent as a STEP written of an .xbf is, by the registry's type: IANA's model/step.
+        self.assertEqual({format: self.export(ident, format, version)[1]["content-type"] for format in ("step", "xbf")},
+                         {"step": "model/step", "xbf": "application/octet-stream"})
 
     def test_a_mesh_file_is_exported_as_the_other_mesh_kinds(self) -> None:
         import cad._libcad

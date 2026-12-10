@@ -299,7 +299,7 @@ class ReadTest(Stubbed):
         task = self.verb({"kind": "export", "source": self.document["id"], "format": "step"})
         [file] = task["result"]["files"]
         self.assertEqual(file["name"], "bracket.step")
-        self.assertEqual(self.service.s3.fetch(file["url"]), (STEP, "application/step"))
+        self.assertEqual(self.service.s3.fetch(file["url"]), (STEP, "model/step"))
         self.assertNotIn("document", task["result"])
         kept = self.verb({"kind": "export", "source": self.document["id"], "format": "step",
                           "dst": "exports/bracket.step"})

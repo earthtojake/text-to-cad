@@ -211,7 +211,7 @@ class DocumentTest(unittest.TestCase):
         self.assertEqual(answered["statusCode"], 307)
         self.assertEqual(answered["headers"]["cache-control"], "no-store")
         self.assertEqual(answered["headers"]["x-cad-version"], hashlib.sha256(STEP + b"2").hexdigest())
-        self.assertEqual(self.service.s3.fetch(answered["headers"]["location"]), (STEP + b"2", "application/step"))
+        self.assertEqual(self.service.s3.fetch(answered["headers"]["location"]), (STEP + b"2", "model/step"))
         self.assertEqual(self.get(f"/api/documents/{self.model['id']}/file", name="other.step")["statusCode"], 404)
         answered = self.get(f"/api/documents/{self.model['id']}/file")
         self.assertEqual(answered["statusCode"], 400)

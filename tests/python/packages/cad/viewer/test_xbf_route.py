@@ -340,7 +340,7 @@ finally:
         status, headers, data = self.file(served)
         stat = self.step.stat()
         self.assertEqual((status, data, headers["x-cad-version"], headers["content-type"]),
-                         (200, self.step.read_bytes(), stamp(stat), "application/step"))
+                         (200, self.step.read_bytes(), stamp(stat), "model/step"))
         structure = self.inspected(self.step)
         by_name = {prototype["name"]: prototype for prototype in structure["prototypes"]}
         self.assertEqual(set(by_name), {"plate", "peg"})

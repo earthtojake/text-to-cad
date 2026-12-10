@@ -128,7 +128,7 @@ def export(pieces: Pieces, request, response, ident: str, *, find: Callable[[str
         raise ApiError(400, f"a {held.kind} is exported as {known}, not {format or 'nothing'}", "ask for one of those")
     if not version:
         raise ValueError("an export names the version of the file it is of: ?version=<version>")
-    saved = f"{PurePosixPath(held.name).stem}{exporting.SUFFIXES[format]}"
+    saved = f"{PurePosixPath(held.name).stem}{of(format).entry.suffix}"
     try:
         if held.version is not None and version != held.version:
             raise exporting.Moved(held.version)

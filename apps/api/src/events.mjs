@@ -235,7 +235,9 @@ export const CONTROLS = new Set([
   // Settings opened, and the navbar's Donate and Discord: a press, the X that hides Donate, and Settings'
   // Community switches.
   'settings', 'donate', 'discord', 'community_donate', 'community_discord',
-  // Export, by format.
+  // Export, by the format its file is written as, a model's own `.xbf` taken as it is `export_original`. A flat
+  // document's DXF and a KiCad file's own (`export_dxf`, `export_gerbers` to `export_pdf`): no view sends them now,
+  // but older releases do.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',
   // The home: `home_pick` is Import's File (its Open,

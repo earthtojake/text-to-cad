@@ -232,7 +232,9 @@ class Edit:
 @dataclass(frozen=True)
 class DocumentTypeEntry:
     """One document type: its id, its name as people write it, its extensions (the first the one a
-    written file takes), its MIME type, how it is viewed, the content it carries,
+    written file takes), its MIME type (the one IANA's registry of media types lists for the format where it lists
+    one, else the plain type of what the file is: bytes, XML or text; a file of the type is sent as it, a
+    document's own and an export written as the type alike), how it is viewed, the content it carries,
     its operations, whether it has a decorator (``@<id>("out.<ext>")``) and a reader (``<id>.read``), and
     whether its file is a model's own document (``held``: ``xbf``'s alone), which every run of the model writes and
     which is the build a live worker holds while that file is the one the build wrote.
@@ -370,7 +372,7 @@ _TYPES = (
         noun="a model"),
     DocumentTypeEntry(
         "step", "STEP", "an ISO 10303 (AP242) exchange file of exact geometry", (".step", ".stp"),
-        "application/step", "document", _STEP_CONTENT,
+        "model/step", "document", _STEP_CONTENT,
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True, reader=True,
         reader_integration=_KERNEL, implementation="cad._documents.kernel:Kernel", noun="a STEP"),
     DocumentTypeEntry(
@@ -388,7 +390,7 @@ _TYPES = (
         (_EXPORT_MESH, _SNAPSHOT, _DFM_MESH), decorator=True, wire="3mf",
         implementation="cad._documents.mesh:MeshFile", noun="a 3MF"),
     DocumentTypeEntry(
-        "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "application/dxf", "drawing",
+        "dxf", "DXF", "a 2D drawing of a planar document", (".dxf",), "image/vnd.dxf", "drawing",
         ("2D geometry", "layers"),
         (Operation("validate", "check it as a drawing: its units set, nothing of no length or drawn twice, every "
                                "cut profile closed", _KERNEL), _SNAPSHOT, _DFM_CUT), decorator=True,

@@ -12,7 +12,7 @@ header, [wire-format.md](wire-format.md)), which the page reads into a blob of i
 written as STEP, STL, 3MF and GLB at the default mesh and as an `.xbf` (a STEP's
 as `cad export part.step part.xbf` writes it, by libcad, its writer record the viewer's release); the one of them
 that is the document's own file (the read's `own`: an `.xbf`'s XBF, a STEP's STEP) is its own bytes, which the page
-asks for as the file itself (`original`). A mesh file is written as the other two mesh kinds. Its source is the version of the file the page shows, nothing else: no part, no pose, and
+asks for as the file itself (`original`). A mesh file is written as the other two mesh kinds. A format is the id of the document type its file is written as, and the file is that type's in all but its bytes: sent as its media type, named by its suffix and offered by its name (`cad.registry`'s `mime`, `extensions` and `title`: a STEP `model/step`, an STL `model/stl`, a 3MF `model/3mf`, a GLB `model/gltf-binary`, as IANA registers them, and an `.xbf`, which it registers none for, `application/octet-stream`), the page's blob of it too; nothing keeps a second table of them. Its source is the version of the file the page shows, nothing else: no part, no pose, and
 nothing of the view -- selection, visibility, Clip, Explode, Preview -- is an input; a file in another version now
 is refused (409, `code` `moved`), and the page asks again from the version it shows. A posed or partial file is a
 function in the model's code. The viewer's own process writes nothing of it: the document's reader does (its

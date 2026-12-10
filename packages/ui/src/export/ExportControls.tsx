@@ -110,7 +110,7 @@ export function ExportControls({ downloads, file, children }: {
   const usage = useControlUsage();
   const begin = useCallback((choice: ExportChoice) => {
     if (!displayed || !jobs || !downloads) return;
-    usage.used(`export_${choice.format}`);
+    usage.used(choice.control);
     // The document as its code built it, at the revision on screen: never a selection or a pose.
     // The local viewer also runs on HTTP origins where randomUUID is unavailable.
     const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
