@@ -123,11 +123,12 @@ export function ExportControls({ downloads, file, children }: {
   }, [displayed, jobs, downloads, usage]);
   const enabled = Boolean(downloads);
   const label = t('export.button');
-  // The file menu's Export: a submenu of the formats, a choice closing the menu and starting that export.
+  // The file menu's Export: a submenu of the formats, each item named by the format its file is written as, a choice
+  // closing the menu and starting that export.
   const menu = enabled && choices.length ? <DropdownMenuSub>
     <DropdownMenuSubTrigger data-export-menu="">{label}</DropdownMenuSubTrigger>
     <DropdownMenuSubContent aria-label={label}>
-      {choices.map(choice => <DropdownMenuItem key={choice.format} onSelect={() => begin(choice)} data-export-format={choice.format}>{choice.label}</DropdownMenuItem>)}
+      {choices.map(choice => <DropdownMenuItem key={choice.written} onSelect={() => begin(choice)} data-export-format={choice.written}>{choice.label}</DropdownMenuItem>)}
     </DropdownMenuSubContent>
   </DropdownMenuSub> : null;
   // The toasts stay while the page does, so an export under way is heard from whatever is shown next.

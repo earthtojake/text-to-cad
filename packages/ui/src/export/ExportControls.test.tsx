@@ -151,6 +151,9 @@ it("the format that is the document's own file is offered as the file itself, a 
   mount(view('/bracket.step', exports));
   const user = userEvent.setup({ skipHover: true });
   await openExport(user);
+  // Each item is named by the format its file is written as, the document's own too.
+  expect([...menu()!.querySelectorAll<HTMLElement>('[data-export-format]')].map(item => item.dataset.exportFormat))
+    .toEqual(['step', 'stl', 'threemf', 'glb', 'xbf']);
   await user.click(within(menu()!).getByRole('menuitem', { name: 'STEP' }));
   await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(1));
   expect(exports.create.mock.calls[0][0].format).toBe('original');
