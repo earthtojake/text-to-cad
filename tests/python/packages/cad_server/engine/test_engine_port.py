@@ -200,6 +200,17 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(self.launch()["port"], self.default)  # the test's stand-in for 3245, free
         self.assertIn(f"serving http://127.0.0.1:{self.default} (the default port)", self.cli("status").stdout)
 
+    def test_a_viewer_url_that_is_no_page_address_is_refused_before_anything_listens(self) -> None:
+        from cad_server.engine import daemon
+
+        with self.assertRaisesRegex(ValueError, r"^CAD_VIEWER_URL='cad\.example\.com' is not an http\(s\) address "
+                                                r"with an optional path: it must start with http:// or https://$"):
+            self.bound(free_port(), CAD_VIEWER_URL="cad.example.com")
+        self.assertFalse(listening(self.default), "a value refused before anything listens takes no port")
+        # The setting is no port: an address it takes leaves the engine on the port it would have had.
+        server, where = self.bound(self.default, CAD_VIEWER_URL="https://cad.example.com/cad-viewer")
+        self.assertEqual((server.port, where["source"]), (self.default, "default"))
+
     def test_a_port_another_program_holds_is_refused_by_name_and_leaves_no_engine(self) -> None:
         port = held_port(self)
         done = self.started(CAD_ENGINE_PORT=str(port))
