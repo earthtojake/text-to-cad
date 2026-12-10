@@ -4,7 +4,7 @@ import { defineConfig } from 'vitest/config';
 
 // The Worker's entry (src/worker.mjs) in workerd, every binding of wrangler.jsonc local and in memory: no account and
 // no network. PostHog's settings are placeholders, and PostHog and PyPI are answered by the tests' own fetch. The
-// feedback database starts empty: a test applies migrations/ to it, as `Deploy API` does (`FEEDBACK_MIGRATIONS`).
+// feedback database starts empty: a test applies migrations/ to it, as each deploy does (`FEEDBACK_MIGRATIONS`).
 const migrations = await readD1Migrations(fileURLToPath(new URL('./migrations', import.meta.url)));
 
 export default defineConfig({

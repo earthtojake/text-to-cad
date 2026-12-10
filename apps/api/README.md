@@ -25,6 +25,7 @@ src/worker.mjs  # the Worker's entry: every path but robots.txt, through the han
 src/            # the handler, the receiver (events.mjs), a failed install's report (install.mjs), a person's feedback and its store, D1's and R2's (feedback.mjs), the drop list (noise.mjs), PostHog's store, the feed, the limits, the feed's cache at each location; their tests
 migrations/     # the feedback database's tables (D1), applied by each deploy
 test/           # the Worker's entry and the feedback database, tested in workerd
+scripts/        # check-deployed.mjs: the deploy's last step, asking the deployed API
 public/         # the Worker's static assets: robots.txt alone
 wrangler.jsonc  # the Worker: its entry, assets, limits, database, bucket and logs; no build
 ```
@@ -37,11 +38,31 @@ npm --prefix apps/api run test:worker    # the Worker's, in workerd (scripts/tes
 Every path that is no file of `public/` reaches the Worker, which hands it to the handler; the handler routes it,
 with or without a trailing slash. Wrangler bundles `src/worker.mjs` with what it imports: there is no build.
 
-Deployment is the `Deploy API` workflow only (`.github/workflows/deploy-api.yml`): a
-push to `main` that changes `apps/api` deploys it with `wrangler deploy`, after its tests and after applying the
-feedback database's migrations (`wrangler d1 migrations apply texttocad-feedback --remote`), and a dispatch
-redeploys. Nothing about it follows a release. A migration only adds (a table, a column, an index), so the version
-still running reads the tables the next one made.
+Deployment is Cloudflare's Workers Builds, connected to this repository: nothing about it lives in GitHub, no
+workflow, secret or variable. A push to `main` that changes `apps/api` builds it: its tests, then the feedback
+database's migrations, then `wrangler deploy`, then a check of the deployed API; a step that fails fails the build,
+and Cloudflare shows it (Workers & Pages, `texttocad-api`, Deployments, and a commit status on GitHub). A retry
+there, or Workers Builds' own trigger, redeploys. Nothing about it follows a release. A migration only adds (a table,
+a column, an index), so the version still running reads the tables the next one made.
+
+The build's settings, in the dashboard (Workers & Pages, `texttocad-api`, Settings, Build):
+
+| Setting | Value |
+| --- | --- |
+| Git repository | this repository, production branch `main` |
+| Root directory | `apps/api` |
+| Build watch paths | include `apps/api/*` |
+| Build command | `npm ci --workspace texttocad-api && npm test && npm run test:worker` |
+| Deploy command | `npx wrangler d1 migrations apply texttocad-feedback --remote && npx wrangler deploy && npm run check:deployed` |
+| Non-production branch builds | off |
+
+The build command installs this workspace alone, from the root lockfile, and runs both suites. The deploy command
+runs the Wrangler this workspace pins (`devDependencies`, which the build command installed), applies the migrations Wrangler has not applied yet, deploys,
+and asks the deployed origin (`scripts/check-deployed.mjs`): `/v1/health`, `/v1/releases`, `/v1/versions` and
+`/v1/notices`, each until it answers `200`, a few seconds apart for at most a minute, since a new version reaches every
+location within moments, not at once. Branch builds stay off: a preview version would be bound to the production
+database and bucket. A pull request's tests are CI's (`test.yml`: `scripts/test/test-api.sh` in its static job,
+`scripts/test/test-api-worker.sh` in its `api` job).
 
 Set-up, once:
 
@@ -54,22 +75,23 @@ Set-up, once:
    `project:read`, which health checks the project with; scope it to this project alone), and
    `POSTHOG_PROJECT_ID`. The failed installs (`install_failed`) go to that same
    project, under the same key. Nothing in GitHub holds them, and a deploy keeps them.
-3. In GitHub: the secrets `CLOUDFLARE_API_TOKEN` (a token that may edit Workers on the account, the Workers
-   routes of the zone `texttocad.dev`, and D1, which the feedback database's migrations need) and
-   `CLOUDFLARE_ACCOUNT_ID`, which the other deploys take too (and R2, where the account asks it of a Worker bound to
-   a bucket), and the repository variable `API_ORIGIN`,
-   `https://api.texttocad.dev`.
-4. The feedback database, a D1 database named `texttocad-feedback` (`npx wrangler d1 create texttocad-feedback`, or
+3. The feedback database, a D1 database named `texttocad-feedback` (`npx wrangler d1 create texttocad-feedback`, or
    the dashboard: Storage & Databases, D1), its id in `wrangler.jsonc` (`d1_databases`), and the R2 bucket of the same
    name for its screenshots (`npx wrangler r2 bucket create texttocad-feedback`), left private: no public access, no
    custom domain. Each deploy applies the database's migrations; neither holds a secret.
-5. Delete any record named `api.texttocad.dev` an earlier host left in the zone (a CNAME): a custom domain is
-   not made over one. Then run `Deploy API`: `wrangler deploy` attaches the custom domain `wrangler.jsonc` names,
-   `api.texttocad.dev`, and Cloudflare makes its DNS record and certificate; the check after it asks that domain.
+4. Delete any record named `api.texttocad.dev` an earlier host left in the zone (a CNAME): a custom domain is
+   not made over one.
+5. Connect the Worker to this repository (Workers & Pages, `texttocad-api`, Settings, Build, Connect: the Cloudflare
+   GitHub app, given this repository alone) with the settings above. Its build token, which Workers Builds makes and
+   keeps, must be able to edit Workers on the account and the Workers routes of the zone `texttocad.dev`, D1 (Edit:
+   the migrations) and R2 (the bucket the Worker is bound to). Then retry the latest build, or push to `apps/api`:
+   `wrangler deploy` attaches the custom domain `wrangler.jsonc` names, `api.texttocad.dev`, and Cloudflare makes its
+   DNS record and certificate; the check after it asks that domain.
 
-A changed secret makes a new version of the Worker at once, and `Deploy API` checks `$API_ORIGIN/v1/health`,
-which answers `503` while any is missing, PostHog refuses the personal key, or the project key is another project's:
-the deploy is where the settings are checked, since a secret cannot be read back.
+A changed secret makes a new version of the Worker at once, and each deploy's check asks `/v1/health`, which answers
+`503` while any is missing, PostHog refuses the personal key, or the project key is another project's: the deploy is
+where the settings are checked, since a secret cannot be read back. After changing one, run the check by hand
+(`npm --prefix apps/api run check:deployed`).
 
 ## Routes
 
@@ -91,7 +113,7 @@ viewer or the CAD app ([Reading feedback](#reading-feedback)). Clients know only
 | `POST /v1/forget` | `{install}`: deletes the install's person in PostHog and every event sent under its id → `204` once PostHog has queued it (it deletes in the background). `cad telemetry off` calls it (`cadgen telemetry off` before 0.10); the random id is the only authority needed. The id rides in the body because a host's request logs keep each path beside the caller's IP. Each deletion spends the personal key, so each Cloudflare location allows one a minute per client address (`cf-connecting-ip`, which Cloudflare sets) and per install id, counted by the Worker's Rate Limiting binding (`LIMIT_FORGET`) under a hash of the key salted with the Worker's version, never the address itself (`src/limit.mjs`); past that it is `429` with `Retry-After: 60`, nothing queued, which a client takes as a deletion it still owes. |
 | `POST /v1/install` | One report of a run of the install command that failed with no working cad to count it (`src/install.mjs`): `{schema: 1, run, at, stage, outcome, code, platform, arch, by, uv, type?, frames?}` → `204`, once PostHog has taken it. A run that ends with a cad that works sends nothing here: that cad counts the plugin's install itself (`install`, `install_failure` above). `run` is a random UUID made for that run alone and kept nowhere on the computer (read in either case, kept in lower case), and `at` when the report was made (whole seconds, the sender's clock). `stage` is where the run failed: `uv` (uv could not be installed, or is too old), `fetch` (`install.py` could not be downloaded), `python` (uv could not run it), `cad` (cad could not be installed), `plugin` (no cad could run the plugin's step) or `script` (`install.py` crashed). `outcome` is `failed` or `crashed`, `code` an exit status (0 to 255), `platform` one of `darwin`, `linux`, `win32`, `other`, `arch` a short token as a batch's (at most 16 characters), `by` who ran the command (`person` or `cad`), and `uv` uv's version (`X.Y.Z`) or `none`. A `crashed` report alone says more: `type`, the error type's name (as an `exception` row's), which it always names, and `frames`, up to 10 of `{function, line?}` in `install.py`, never a file's name, a path or a message. Anything else is `400` and passes nothing on: an unknown field, a word outside a vocabulary, a `type` or `frames` on a report that is no crash, or a body past 4 KiB. It becomes one PostHog event, `install_failed`, with the run's id as its distinct id and no person made of it (`$process_person_profile: false`), the report's own fields as properties, the country as for a batch and PostHog's own location lookup off; under an id made of the run and the stage and at the report's own time, so a report sent again is the same event. It is captured in the same project as the counts. Nothing is kept under an id that lasts, so there is nothing for `/v1/forget` to delete. Each Cloudflare location allows 30 a minute per client address, counted as `/v1/forget`'s are and apart from them (`LIMIT_INSTALL`); past that it is `429` with `Retry-After: 60`, nothing passed on. The install command sends a report once and never again, whatever the answer. |
 | `POST /v1/feedback` | What a person sent from the viewer's or the CAD app's feedback form, when they pressed Send, which the local cad server posts on (`src/feedback.mjs`): `{schema: 1, kind, message, email?, source, version?, platform?, app?, language?, alert?, screenshots?}` → `201 {"id": "<uuid>"}`, once it is kept; the form shows the id's first 8 characters, in capitals, as the person's reference. `kind` is `bug`, `idea` or `other`; `message` what they wrote, 1 to 5000 characters once the space around it is taken off (kept so), which a report with an `alert` may leave out (absent, `null` or blank: kept as `NULL`), the error card being the report; `email` an address to reply to, only if they gave one (at most 254 characters, one `@`, a dot in the domain, no spaces); `source` the form, `viewer` (the browser viewer) or `app` (the CAD app in an agent app). The form adds what the person does not type, and shows it to them: `version` cad's version (at most 64 characters, as cad names itself: `0.11.24`, `0.11.24-dev.abc`), `platform` a token of at most 32 characters, `app` the agent app (a batch's `app`'s shape), `language` the page's language tag (at most 16 characters: `en`, `zh-CN`), and on a bug alone `alert`, the error card the viewer showed, its paths already taken out: `{title, message?, reason?, details?, file?}`, at most 200, 2000, 2000, 16000 and 255 characters, `file` a file's name, never a path. `screenshots`, of any kind, only when the person added them: up to 3 of `{type, data}`, `type` `image/png`, `image/jpeg` or `image/webp` and `data` the image in base64 (the standard alphabet, padded, no `data:` prefix), each at most 5 MiB decoded and its first bytes those of its type (never SVG, GIF, HTML or anything else); the form draws each again before sending it, so a photo's metadata, its location among it, is gone. An empty string or `null` is a field not given. It is kept as one row of the D1 database `texttocad-feedback` (`FEEDBACK_DB`; `migrations/`): those fields, the alert as JSON, an id (`crypto.randomUUID()`), the time it arrived and the country Cloudflare places the request in, with `status` `new`; and each screenshot as an object of the R2 bucket `texttocad-feedback` (`FEEDBACK_FILES`), `<id>/<n>.<png\|jpg\|webp>` (`n` 1 to 3) with its type as its content type, which the row names (`screenshots`, a JSON list of `{key, type, size}`). The objects are written first and the row last: a row that cannot be written deletes them. The bucket is private, with no public address, and nothing here serves a screenshot: they are read with Wrangler ([Reading feedback](#reading-feedback)). Never the IP address or the user agent, and nothing is passed on to anyone. Anything else is `400` naming its rule, and nothing is kept: an unknown field, a word outside a vocabulary, a field past its length, an `alert` on a report that is no bug, or a screenshot that is not what it says; a body that is not JSON is `415`, and one past 24 MiB `413`. Each Cloudflare location allows 5 a minute per client address, counted as `/v1/install`'s are and apart from them (`LIMIT_FEEDBACK`); past that it is `429` with `Retry-After: 60`. Without its database (or its bucket, for a report with screenshots), or when either does not take what it is given, it is `503 {"error": "feedback not stored"}`, logged by the error's name alone; the form keeps what the person wrote, to send again. As every POST here, it is refused from a browser (`403`, below): the viewer and the CAD app post through the local cad server. `/v1/health` does not ask the database: it is a binding of `wrangler.jsonc`, so every deploy has it. |
-| `GET /v1/health` | → `200`, or `503` naming a missing or malformed setting (`POSTHOG_REGION`, `POSTHOG_PROJECT_KEY`, `POSTHOG_PERSONAL_KEY`, `POSTHOG_PROJECT_ID`), or PostHog's status when it will not take the personal key for the project, or `posthog_project_key` when `POSTHOG_PROJECT_KEY` is another project's. `Deploy API` checks it, so a deploy verifies all four settings. PostHog's answer, failure or not, is kept a minute per isolate (`READY_TTL_MS`), so a burst of checks spends the personal key once. |
+| `GET /v1/health` | → `200`, or `503` naming a missing or malformed setting (`POSTHOG_REGION`, `POSTHOG_PROJECT_KEY`, `POSTHOG_PERSONAL_KEY`, `POSTHOG_PROJECT_ID`), or PostHog's status when it will not take the personal key for the project, or `posthog_project_key` when `POSTHOG_PROJECT_KEY` is another project's. Each deploy's check asks it (`check:deployed`), so a deploy verifies all four settings. PostHog's answer, failure or not, is kept a minute per isolate (`READY_TTL_MS`), so a burst of checks spends the personal key once. |
 
 Each address names the newest `X.Y.Z` release of the PyPI project `cadgen` (the library's deprecated alias, which a release uploads last, after `cad`, `cad-server` and `cad-mcp`) that PyPI's simple index (PEP 691 JSON, what uv resolves every pin through) has an unyanked file of, every unyanked file of it uploaded at least an hour ago by PyPI's own `upload-time` (a file with none makes its release too new), and that the project does not hold back (`CAD_HELD_RELEASES`, [Holding a release](#holding-a-release)): never a pre-release, a release whose every file is yanked is none, and a release too new or held is passed over for the newest one that qualifies, never answered as nothing (and `/v1/versions`, the newest below 0.12.0 that qualifies). Both come from one read of PyPI. Each isolate of the Worker keeps what it read for five minutes, and keeps answering it while PyPI fails. A failed read waits the same five minutes before retrying, even when no feed has been read yet; each Cloudflare location keeps a reply five minutes, and serves it on for a week while no feed can be read (`src/cache.mjs`, as the reply's `public, s-maxage=300, stale-while-revalidate=60, stale-if-error=604800` says), under the Worker's version, so a new deployment starts afresh: so a changed answer reaches everyone within about five minutes of the Worker reading it, and at most about ten minutes after PyPI changed. With nothing read and PyPI unreachable (3 s at most) it is `503`, kept nowhere, which a client takes as a check that failed: silently, keeping the feed it last read, trying again an hour later. Every running cad server reads it at most once an hour (never in CI, never a development build, never with `CAD_UPDATE_CHECK=0`), and an automatic update begins when it names a newer release of the installed major; the install command and `cad update` read no feed (the install command takes PyPI's newest, `cad update` PyPI's newest of the installed major). It asks no telemetry service.
 
@@ -108,7 +130,7 @@ GLX, a Windows with no GPU driver) and `no_kernel` (the engine could not start i
 a refusal said nothing of what it refused, `no_gl` was `render_error` and `no_kernel` was a refusal
 (`bad_request`, `refused`). A row of schema 8 or earlier keeps its key, so a batch sent again keeps its ids.
 Deploy this receiver before releasing a schema 9 sender: a `cad-server` release with `SCHEMA = 9` is cut only
-after `Deploy API` has run on `main` with it.
+after the API's deploy (Workers Builds) has run on `main` with it.
 
 Schema 10 is schema 9 with one more reason a CAD tool's call failed (`tool_failure`), the machine's: `no_kernel`,
 the engine could start no kernel process for it (no kernel environment, or a process pool the system refused),
@@ -136,7 +158,7 @@ channel: its `channel` and `legacy_channel` are `unknown`, and it keeps `source`
 against the old list exactly as before, and their rows keep their ids. Events PostHog already stored keep the values
 they were stored with: a chart by `channel` counts the releases up to 0.11.11, and a chart by `app` every release.
 Schema 11 also adds `arrival` and `update` (the table above), which no earlier schema sends: either in a batch of
-schema 10 or earlier is refused. Deploy this receiver before a schema 11 sender reaches anyone: the merge that releases one deploys it. A batch of a schema newer than the deployed receiver reads is answered `503` rather than refused, so a sender that reaches people first keeps its batches until the deploy is live; check that `Deploy API` succeeded after the merge all the same.
+schema 10 or earlier is refused. Deploy this receiver before a schema 11 sender reaches anyone: the merge that releases one deploys it. A batch of a schema newer than the deployed receiver reads is answered `503` rather than refused, so a sender that reaches people first keeps its batches until the deploy is live; check that the API's deploy (Workers Builds) succeeded after the merge all the same.
 
 Schema 12 is schema 11 with two more events, `install` and `install_failure` (the table above), which no earlier
 schema sends: either in a batch of schema 11 or earlier is refused. cad installs the plugin in the agent apps itself
@@ -150,7 +172,7 @@ reaches a cad that works has no cad to count it: the install command reports whe
 event carry it as `plugin_app`, and `app` stays what it is on every other event. Everything
 else is schema 11's, and a row of schema 11 or earlier keeps its key, so a batch sent again keeps its ids. Deploy this
 receiver before releasing a schema 12 sender: the merge that releases one deploys it, a schema 11 receiver answers a
-schema 12 batch `503` so its sender keeps it until then, and `Deploy API` is checked after the merge all the same.
+schema 12 batch `503` so its sender keeps it until then, and the API's deploy is checked after the merge all the same.
 The `/v1/install` route is deployed before the install command that posts to it, too: until it is, a report gets a
 `404` and is lost, as any report the receiver does not take.
 
@@ -163,8 +185,8 @@ for each release the version feed calls for, which before it counted nothing. A 
 batch of schema 12 or earlier is refused, and a row of schema 12 or earlier keeps its key and carries no `cause`. A
 schema 13 row's key adds its cause. Deploy this receiver before releasing a schema 13 sender: the merge that brings
 schema 13 to `main` deploys it, before any release sends it; a schema 12 receiver answers a schema 13 batch `503`, so a
-sender that reaches it first keeps its batches until then; and `Deploy API` is checked after that merge, and before
-the release, all the same.
+sender that reaches it first keeps its batches until then; and the API's deploy is checked after that merge, and
+before the release, all the same.
 
 Schema 14 is schema 13 with each `cad` command that ran (`command`, the table above): which command, by its words,
 and which of its options were given, by their long names alone -- never a value, a positional, a path or a file name.
@@ -240,8 +262,8 @@ it arrives.
   PowerShell too, none of which sends one, and a
   browser sends one with every POST, a form's, `sendBeacon`'s and a no-cors fetch's included.
   There are no CORS headers.
-- **The privacy policy describes these events.** A new field, of a batch or of a failed install's report, is a
-  change to the docs site's `apps/docs/src/app/privacy-policy/page.tsx` in the same PR.
+- **The privacy policy describes these events.** A new field, of a batch, of a failed install's report or of
+  feedback, is a change to the docs site's `apps/docs/src/app/privacy-policy/page.tsx` in the same PR.
 - **Portable.** `src/handler.mjs` is a plain `fetch(Request) → Response` handler
   over a store (`insert`, `report`, `forget`, `ready`), a feed (`versions`) and feedback's store (`add`);
   `posthog.mjs` is PostHog's, `versions.mjs` reads PyPI, `feedbackStore` in `feedback.mjs` writes SQL any
@@ -358,7 +380,7 @@ To hold a release:
    Secrets.
 2. Add `CAD_HELD_RELEASES`, type Text (or edit it if it is there), and put the version in it, for example
    `0.12.0`. Deploy: the Worker's new version, the same code with the new setting, answers within moments. No
-   workflow needs to run, and the next `Deploy API` keeps the setting.
+   build needs to run, and the next deploy keeps the setting.
 3. Check: `curl -s https://api.texttocad.dev/v1/releases` names a release that is not held, in `latest` and in
    `lines` (and `/v1/versions`, which names nothing from 0.12.0 on, likewise).
 
@@ -368,7 +390,7 @@ deploy as in step 2. If it is the newest release and an hour old, the feed names
 What a hold cannot do: take back a release from a computer that has already installed it, since nothing moves
 back to an older version; or keep it from a computer that installs or updates by PyPI (above). To pull a release
 from everyone, yank it on PyPI as well: uv skips a yanked release unless it is asked for by name. A hold that leaves no release to name (every release held) leaves the new
-version with no feed, answering `503` (the check in step 3, and `Deploy API`'s, see it): an older release must always be
+version with no feed, answering `503` (the check in step 3, and the deploy's, see it): an older release must always be
 left unheld.
 
 ## Posting a notice
