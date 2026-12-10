@@ -332,6 +332,14 @@ export interface CadWorkspaceService {
   /** A failed update put away for every page, by its attempt's start (`at`). */
   dismissUpdate(at: number): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
   /**
+   * Send feedback (`POST /api/v1/feedback`): the person's report, which the page's server forwards to the project's
+   * API with its release, platform and agent app (unless `include_context` is false). Answers the report's `id`;
+   * a report not taken rejects with a `CadFeedbackError`. Sent whatever the telemetry setting: the person pressed Send.
+   */
+  feedback(report: CadFeedbackReport): Promise<{ id: string }>;
+  /** What the server adds to a report (`GET /api/v1/feedback`): where it comes from, and its release, platform and agent app where known. */
+  feedbackContext(): Promise<{ source: 'viewer' | 'app'; version?: string; platform?: string; app?: string }>;
+  /**
    * A `.kicad_pcb` drawn on the server as geometry per layer (its document's `plot`); the client never parses KiCad's files.
    * A `.kicad_sch`'s: `sheet` (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the
    * hierarchy's index out (the viewer reads it with the first sheet it shows).
@@ -399,6 +407,32 @@ export interface CadPageCrash {
    * one of the page's own chunks its debug id, by which PostHog finds the chunk's source map. */
   frames: { file: string; function: string; line: number; column: number; chunk_id?: string }[];
 }
+
+/**
+ * A report as the page sends it (`feedback`), as JSON: up to 24 MiB with its screenshots. `alert` is a bug's error card, its paths already written as the file's
+ * name (`@cad/ui`'s `bugReport.js`); `language` the locale the page reads in. The server adds `source`, `version`,
+ * `platform` and `app`, the last three only where `include_context` is true, and refuses a report naming any of them.
+ */
+export interface CadFeedbackReport {
+  kind: 'bug' | 'idea' | 'other';
+  /** What the person wrote: required, but where `alert` is sent, which is then the report (absent, not empty). */
+  message?: string;
+  email?: string;
+  language?: string;
+  alert?: CadFeedbackAlert;
+  /** The person's own screenshots, sent whatever `include_context` says: at most 3, each at most 5 MiB decoded. */
+  screenshots?: CadFeedbackScreenshot[];
+  include_context: boolean;
+}
+export interface CadFeedbackAlert { title: string; message?: string; reason?: string; details?: string; file?: string }
+/** A screenshot as a report carries it: its type and its bytes in standard base64, with no `data:` prefix. */
+export interface CadFeedbackScreenshot { type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
+/**
+ * A report not taken: `status` as the server answered it (`0`: no answer from the page's own server; `502` with
+ * `error` `unreachable`: none from the API), `error` the answer's words, and `retryAfter`, in seconds, where a 429
+ * said when to try again.
+ */
+export interface CadFeedbackError extends Error { status: number; error: string; retryAfter?: number }
 
 /** What `reportActivity` tells the page's server. */
 export interface CadActivity {

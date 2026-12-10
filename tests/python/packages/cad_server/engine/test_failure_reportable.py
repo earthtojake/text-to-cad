@@ -1,4 +1,4 @@
-"""Whether a failed build is cadgen's to fix, for its page to offer Report Issue (``daemon._reportable``):
+"""Whether a failed build is cadgen's to fix, for its page to offer Report bug (``daemon._reportable``):
 telemetry's rule for a build's crash (``analytics.told_signature``) read from the report's error, its
 whole traceback kept as facts (``build._raised``). Real builds, in this process."""
 

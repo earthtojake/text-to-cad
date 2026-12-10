@@ -65,6 +65,20 @@ const JSON_POST = Object.freeze({ 'content-type': 'application/json', 'x-cad-vie
 export const API = '/api/v1';
 
 /**
+ * A report the feedback route did not take (`CadFeedbackError`): the status, the answer's words and, for a 429, when to
+ * try again, in seconds.
+ */
+function feedbackError(status, error, retryAfter, cause) {
+  const failure = new Error(`Feedback not sent: ${error}`, cause ? { cause } : undefined);
+  failure.name = 'CadFeedbackError';
+  failure.status = status;
+  failure.error = error;
+  const wait = Number.parseInt(String(retryAfter ?? ''), 10);
+  if (Number.isFinite(wait) && wait >= 0) failure.retryAfter = wait;
+  return failure;
+}
+
+/**
  * Documents' envelopes (`GET /api/v1/documents/<id>`, `?path=`) as the catalog the client keeps: their
  * rows and, for the one asked for, its row's digest. A model's row carries the script that builds it
  * (the envelope's `source.path`) as `script`, and every row whether its source is on disk now
@@ -483,6 +497,24 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     dismissUpdate(at) {
       return request(`${API}/local/update`, { method: 'POST', headers: JSON_POST, body: { dismiss: at }, operation: 'update' });
+    },
+    // Send feedback (`POST /api/v1/feedback`): the server forwards the report to the project's API and answers what it
+    // said. Through `fetchImpl`, as every request of the page's goes (the CAD app's through its host's channel).
+    async feedback(report) {
+      let response;
+      try {
+        response = await fetchImpl(cadApiUrl(`${API}/feedback`, { origin }), { method: 'POST', headers: JSON_POST, body: JSON.stringify(report) });
+      } catch (cause) {
+        throw feedbackError(0, 'unreachable', null, cause);
+      }
+      const answer = await response.json().catch(() => null);
+      if (response.ok && typeof answer?.id === 'string' && answer.id) return { id: answer.id };
+      throw feedbackError(response.ok ? 502 : response.status, typeof answer?.error === 'string' ? answer.error : `HTTP ${response.status}`,
+        response.headers?.get?.('retry-after'));
+    },
+    // What the server adds to a report (`GET /api/v1/feedback`), which the feedback dialog shows before it is sent.
+    feedbackContext() {
+      return request(`${API}/feedback`, { timeoutMs: 10_000, operation: 'feedback' });
     },
     reportActivity(activity) {
       void Promise.resolve(fetchImpl(cadApiUrl(`${API}/local/activity`, { origin }), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});

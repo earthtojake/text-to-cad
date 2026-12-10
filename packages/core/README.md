@@ -185,7 +185,9 @@ CAD view asks of its server, so each host reaches it the same way: the model
 library (`recents`, `changeRecents`, `thumbnail`, `keepThumbnail`), Open
 (`pick`), Reveal (`reveal`), the person's analytics answer and language (`consent`, `language`), What's
 new (`whatsNew`) and what the page did for
-telemetry (`reportActivity`: a touch, a Quick Edit that went, or a crash); every
+telemetry (`reportActivity`: a touch, a Quick Edit that went, or a crash), and Send feedback (`feedback`: the
+person's report, which the server forwards to the project's API, answering its `id` or rejecting with a
+`CadFeedbackError` that carries the status and a 429's `retryAfter`; `feedbackContext`, what the server adds to it); every
 change (POST, PUT, PATCH or DELETE) carries the viewer's guard header. A host reports its page's crashes
 with `createCrashReporter(send, { fileOf })`, which makes each with `crashOf` (a
 cancellation, an `AbortError`, is none) -- the

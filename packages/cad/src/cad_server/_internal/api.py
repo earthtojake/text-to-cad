@@ -1,9 +1,9 @@
 """api.texttocad.dev: the one service cad talks to.
 
-Two things use it: telemetry (``cad_server/analytics.py``: ``/events`` and ``/forget``) and the hourly
-version check (``cad_server/updates.py``: ``/releases``). It is ours,
-so the service behind it can change without a release. ``CAD_API_URL`` points both at another
--- a local receiver -- when it is http(s).
+Three things use it: telemetry (``cad_server/analytics.py``: ``/events`` and ``/forget``), the hourly
+version check (``cad_server/updates.py``: ``/releases``) and a page's Send feedback, which its server forwards
+(``cad_server/feedback.py``: ``/feedback``). It is ours, so the service behind it can change without a release.
+``CAD_API_URL`` points all three at another -- a local receiver -- when it is http(s).
 """
 
 from __future__ import annotations

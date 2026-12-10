@@ -341,6 +341,8 @@ class CadApp:
         self._kinds: dict[str, str] = {}
         # The engine shares one recorder across its page and MCP sessions.
         self.analytics = None
+        # Whose page this app serves: the browser viewer's (``viewer``) or the CAD app's (``app``, set where a card's
+        # requests arrive). A person's telemetry answer is kept as given there, and feedback names it as its ``source``.
         self.consent_by = "viewer"
 
     @property
@@ -614,6 +616,9 @@ class CadApp:
         if head == "settings" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
                                            "PUT": lambda: send_json(response, 200, self._change_settings(request))})
+        if head == "feedback" and not rest:
+            return self._methods(request, {"GET": lambda: send_json(response, 200, self.feedback_context()),
+                                           "POST": lambda: send_json(response, *self._feedback(request))})
         if head == "look" and rest in ([], ["environment"]):
             # The look the regular display modes draw in, and its environment, as the engine serves them.
             return self._methods(request, {"GET": lambda: self._relay(request, response, "/api/v1/look" + "".join(
@@ -690,6 +695,36 @@ class CadApp:
                 raise ApiError(409, "this server keeps no usage stats", "change it in Settings on CAD's page in your browser")
             share = telemetry["share"]
         return self.settings(share)
+
+    def feedback_context(self) -> dict:
+        """``GET /api/v1/feedback``: what this server adds to a report (``cad_server/feedback.py``), so the page shows it
+        before the person sends it: where it comes from (``source``: this page's, ``consent_by``) and, unless the
+        person leaves it out, the release it runs (``version``), the platform and the agent app the page's uses are
+        counted under (``app``, where one is detected)."""
+        from cad_server import feedback
+        from cad_server.analytics import installation_version, platform_name
+
+        app = self.analytics.app() if self.analytics is not None else None
+        return feedback.context(source=self.consent_by, version=installation_version(), platform=platform_name(), app=app)
+
+    def _feedback(self, request) -> tuple[int, dict, list]:
+        """``POST /api/v1/feedback``: a person's report from the page's feedback dialog, ``{"kind", "message",
+        "email"?, "language"?, "alert"?, "screenshots"?, "include_context"}`` (24 MiB at most, its screenshots each
+        5 MiB: 413 past either), forwarded to the API (``cad_server/feedback.py``) with
+        what this server adds (``feedback_context``; all but ``source`` left out where ``include_context`` is
+        false). A field that is the server's to say (``source``, ``version``) is refused, as any other the page does
+        not send. Answered with the API's status and JSON (``{"id"}`` or ``{"error"}``, and a 429's
+        ``Retry-After``), or ``502 {"error": "unreachable"}``. Sent whatever the telemetry setting: the person
+        pressed Send."""
+        from cad_server import feedback
+
+        self._limit(request, feedback.MAX_BODY_BYTES)
+        payload = json.loads(request.body() or b"null")
+        try:
+            sent = feedback.report(payload, self.feedback_context())
+        except feedback.TooLarge as refusal:
+            raise ApiError(413, str(refusal), "add a smaller screenshot") from None
+        return feedback.send(sent)
 
     @staticmethod
     def _limit(request, limit: int) -> None:

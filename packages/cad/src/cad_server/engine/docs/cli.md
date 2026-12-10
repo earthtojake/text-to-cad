@@ -276,7 +276,7 @@ from them whether the failure is a mistake in cad's own code (`reportable`,
 raised in cad's code at a line that is no `raise`, past the memo's and the history's wrappers
 of build123d's calls. The model's own code, a library it called, the kernel refusing a call and
 the library refusing what it was given are the model's to correct. The page's record of the failed
-build carries `reportable`, and the card offers Report Issue only where it is not `false`; a
+build carries `reportable`, and the card offers Report bug only where it is not `false`; a
 worker that died under the build is reportable. The program's own call prints those frames once on stderr, then `failed
 <script>::<model>`, and nothing else; the call still raises (`EngineError`), so a caller may catch
 it, and left uncaught it ends the program with status 1 without its traceback again
