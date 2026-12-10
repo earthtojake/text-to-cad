@@ -1,4 +1,4 @@
-import { MessageSquareExclamationPoint } from "lucide-react";
+import { MessageCircle } from "lucide-react";
 import { useContext, useRef, useState } from "react";
 
 import { useI18n } from "@cad/ui/i18n";
@@ -52,7 +52,7 @@ export function FeedbackButton() {
     <TooltipHint content={t("navbar.feedbackHint")} side="bottom">
       <button ref={button} type="button" aria-haspopup="dialog" aria-expanded={feedback.open} onClick={() => feedback.start(button.current)}
         className={cn(FEEDBACK_CLASS, "px-pad")} data-navbar-feedback="">
-        <MessageSquareExclamationPoint aria-hidden="true" />{t("navbar.feedback")}
+        <MessageCircle aria-hidden="true" />{t("navbar.feedback")}
       </button>
     </TooltipHint>
     <FeedbackDialog open={feedback.open} onOpenChange={feedback.setOpen} request={feedback.request} />

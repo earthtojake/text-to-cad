@@ -269,7 +269,7 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
       : editedShot ? <ScreenshotEditor image={editedShot.blob} onCancel={() => setEditing(null)} onDone={image => { void edited(editedShot, image); }} />
       : <form noValidate onSubmit={onSubmit} onKeyDown={onKeyDown} aria-busy={sending} className="flex min-h-0 flex-col" data-feedback-form="">
         <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle>{t("feedback.title")}</DialogTitle>
+          <DialogTitle className="text-heading font-semibold">{t("feedback.title")}</DialogTitle>
           <DialogDescription id={`${ids}-about`}>{t("feedback.description")}</DialogDescription>
         </DialogHeader>
         <ScrollArea className="min-h-0 flex-1" viewportClassName="px-6 py-1">
@@ -439,7 +439,7 @@ function Sent({ reference, onClose, closeRef, describedId }: { reference: string
   };
   return <div className="flex flex-col gap-4 p-6" data-feedback-sent-state="">
     <DialogHeader>
-      <DialogTitle>{t("feedback.sentTitle")}</DialogTitle>
+      <DialogTitle className="text-heading font-semibold">{t("feedback.sentTitle")}</DialogTitle>
       <DialogDescription id={describedId}>{t("feedback.thanks", { reference })}</DialogDescription>
     </DialogHeader>
     <DialogFooter>

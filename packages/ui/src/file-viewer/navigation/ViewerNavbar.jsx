@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Ellipsis, MessageSquareExclamationPoint, Settings } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ellipsis, MessageCircle, Settings } from "lucide-react";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@cad/ui/primitives/dropdown-menu";
@@ -238,7 +238,7 @@ function AppRows({ feedback, settings, links }) {
     <a href={url} target="_blank" rel="noreferrer" onClick={event => { usage.used(name); follow?.(event); }}>{children}</a>
   </DropdownMenuItem>;
   return <>
-    {feedback ? <DropdownMenuItem onSelect={feedback} data-more-row="feedback"><MessageSquareExclamationPoint aria-hidden="true" />{t("navbar.feedback")}</DropdownMenuItem> : null}
+    {feedback ? <DropdownMenuItem onSelect={feedback} data-more-row="feedback"><MessageCircle aria-hidden="true" />{t("navbar.feedback")}</DropdownMenuItem> : null}
     {settings ? <DropdownMenuItem onSelect={settings} data-more-row="settings"><Settings aria-hidden="true" />{t("menu.settings")}</DropdownMenuItem> : null}
     {links?.discord ? link("discord", links.discord, <><DiscordMark />Discord</>) : null}
     {links?.donate ? link("donate", links.donate, <><DonateMark />{t("community.donate")}</>) : null}
