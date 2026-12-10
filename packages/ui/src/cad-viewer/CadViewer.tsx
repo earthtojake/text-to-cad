@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ExportControls } from '../export/ExportControls.js';
 import type { CadDocument, CadService, HomeRow, Workspace } from '@cad/core/client';
+import { documentTypeId } from '@cad/core/lib/fileFormats.js';
 import { FileViewer } from '../file-viewer/FileViewer.js';
 import { ViewerLoadingOverlay } from '../file-viewer/presentation.js';
 import { EmptyState, StatusAction } from '../file-viewer/navigation/index.js';
@@ -30,10 +31,12 @@ import { NotLiveMark } from '../file-viewer/navigation/NotLiveMark.jsx';
 import { DropdownMenuItem } from '../primitives/dropdown-menu.jsx';
 
 /**
- * The kinds whose home picture the page makes and sends (`Workspace.keepPicture`): a board and a schematic, which the
- * page's own reader draws. The engine draws every other kind's itself, and refuses the page's.
+ * Whether the page makes and sends the home picture of a document of `kind` (`Workspace.keepPicture`): its view says
+ * so (`picture: 'page'`: a board's and a schematic's, which the page's own reader draws). The engine draws every
+ * other kind's itself, and refuses the page's.
  */
-const PAGE_PICTURED: ReadonlySet<string> = new Set(['kicad_pcb', 'kicad_sch']);
+const pagePictured = (renderers: readonly { types?: readonly string[]; picture?: string }[], kind: string) =>
+  renderers.some(each => each.picture === 'page' && Boolean(each.types?.includes(documentTypeId(kind))));
 
 /** One folder of a project, as one word. */
 const folderKey = (project: string, path: string) => JSON.stringify([project, path]);
@@ -172,7 +175,7 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   // Of a board or a schematic, which the page's own reader draws, its version now, and its own file's, as they move
   // while it is shown (`watch`): what the page's picture of it is taken of, and the version of its file the picture
   // is kept by (the one its home row carries). Every other kind's picture is the engine's, which draws it.
-  const pictured = shownDocument && PAGE_PICTURED.has(shownDocument.kind) ? shownDocument : null;
+  const pictured = shownDocument && pagePictured(renderers, shownDocument.kind) ? shownDocument : null;
   const [version, setVersion] = useState<{ id: string; version: string; file: string } | null>(null);
   useEffect(() => {
     if (!pictured) return undefined;
