@@ -916,6 +916,24 @@ def site(stage: str, viewer: Path, app: Path, origin: str | None = None, built: 
                 list(pool.map(put, group))
         size = sum(Path(folder, each.get("file", each["path"])).stat().st_size for each in listed)
     print(f"put {len(listed)} files ({size} bytes) in site/ for {origin}", flush=True)
+    forget_site(stage)
+
+
+def forget_site(stage: str) -> None:
+    """The distribution's copies of the site forgotten, so a file put again under its name (an icon, a logo: kept a
+    day by whoever read it) is read anew from the bucket at once. A file named by its content is a new name when it
+    changes, and a page is asked again each time: neither needs it, and one path covers all (``/*``, one of the
+    invalidation paths CloudFront gives a month without charge)."""
+    distribution = aws("cloudformation", "describe-stack-resource", "--stack-name", stack(stage),
+                       "--logical-resource-id", "Distribution", "--query",
+                       "StackResourceDetail.PhysicalResourceId", "--output", "text", check=False)
+    if distribution.returncode != 0 or not distribution.stdout.strip():
+        print(f"the distribution's copies were not forgotten: {distribution.stderr.strip() or 'no Distribution'}",
+              flush=True)
+        return
+    aws("cloudfront", "create-invalidation", "--distribution-id", distribution.stdout.strip(), "--paths", "/*",
+        "--output", "json")
+    print("the distribution forgets its copies of the site (/*)", flush=True)
 
 
 def seed(stage: str, account: str, paths: list[str], document: str | None = None) -> None:
