@@ -729,6 +729,89 @@ class AccountTest(unittest.TestCase):
         self.assertEqual(service.call("GET", "/account")["headers"]["location"], "/signin?next=%2Faccount")
 
 
+class FrameTest(unittest.TestCase):
+    """The pages the function writes itself wear the site's frame (``cad_fun/auth/frame.py``, which the site's build
+    writes): its header, its one stylesheet and its footer, under a policy that allows that stylesheet alone."""
+
+    ADDRESS = re.compile(r"[\w.+-]+@[\w-]+\.[a-z]+")
+
+    def setUp(self) -> None:
+        self.service = Service(secrets=SECRETS_SET)
+        self.alice = self.service.account("alice")
+        self.session = self.service.session(self.alice)
+
+    def pages(self) -> dict[str, dict]:
+        """A page of each kind: a card signed out, a card signed in, the account page, the page of nothing."""
+        return {"signin": self.service.call("GET", "/signin"),
+                "device": self.service.call("GET", "/device", cookies=[self.session]),
+                "account": self.service.call("GET", "/account", cookies=[self.session]),
+                "confirm": self.service.call("GET", "/account", query={"confirm": "revoke", "id": "none"},
+                                             cookies=[self.session]),
+                "nothing": self.service.call("GET", "/p/0b0a8f1e-3c56-4d0b-9a55-0e2f6d1c7a11")}
+
+    def test_each_page_allows_its_one_stylesheet_by_its_hash_and_nothing_else(self) -> None:
+        for name, page in self.pages().items():
+            with self.subTest(page=name):
+                styles = re.findall(r"<style>(.*?)</style>", page["body"], re.S)
+                self.assertEqual(len(styles), 1)
+                digest = base64.b64encode(hashlib.sha256(styles[0].encode()).digest()).decode()
+                self.assertEqual(page["headers"]["content-security-policy"],
+                                 f"default-src 'none'; style-src 'sha256-{digest}'; img-src 'self'; "
+                                 "frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                self.assertNotRegex(page["body"], r"<script|\sstyle=|\son[a-z]+=|<link[^>]+stylesheet|@import|url\(")
+                self.assertEqual((page["headers"]["x-frame-options"], page["headers"]["referrer-policy"],
+                                  page["headers"]["cache-control"]), ("DENY", "same-origin", "no-store"))
+
+    def test_each_page_wears_the_sites_header_and_footer(self) -> None:
+        pages = self.pages()
+        for name, page in pages.items():
+            with self.subTest(page=name):
+                self.assertIn('<a class="site-home" href="/" aria-label="text-to-cad home"><img class="site-mark" '
+                              'src="/brand/logo-c.svg"', page["body"])
+                self.assertIn('<a class="site-link" href="/docs">Docs</a>', page["body"])
+                for link in ('<a href="/terms">Terms</a>', '<a href="/privacy">Privacy</a>',
+                             '<a href="/acceptable-use">Acceptable use</a>'):
+                    self.assertIn(link, page["body"].split('<footer class="site-footer">')[1])
+        # The header's account links are the reader's: a member's dashboard, a visitor's sign-in, and neither on a
+        # page of signing in itself.
+        dashboard, signin = 'href="/home">Dashboard</a>', ">Sign in</a>"
+        header = {name: page["body"].split("</header>")[0] for name, page in pages.items()}
+        for name in ("device", "account", "confirm"):
+            self.assertIn(dashboard, header[name])
+        self.assertIn(signin, header["nothing"])
+        self.assertNotIn(dashboard, header["signin"])
+        self.assertNotIn(signin, header["signin"])
+        # A page of one thing to do is a card; the account page is a page of settings.
+        self.assertIn('<main class="site-stage site-text"><div class="site-card">', pages["signin"]["body"])
+        self.assertIn('<main class="site-main site-text site-settings">', pages["account"]["body"])
+        self.assertIn('<section class="panel danger"><h2>Delete the account</h2>', pages["account"]["body"])
+
+    def test_every_address_a_page_prints_is_between_the_marks_a_proxy_leaves_alone(self) -> None:
+        suspended = self.service.account("carol")
+        self.service.moderation.suspend(self.service.store.tables.accounts, suspended, "it shared malware", "operator")
+        sent = self.service.call("POST", "/signin/email", headers=SAME, body=form(email="bob@example.com"))
+        for name, page in {**self.pages(), "code": sent}.items():
+            with self.subTest(page=name):
+                before, _, rest = page["body"].partition("<!--email_off-->")
+                inside, _, after = rest.partition("<!--/email_off-->")
+                self.assertTrue(inside.startswith("<main ") and inside.endswith("</main>"))
+                self.assertIsNone(self.ADDRESS.search(before.split("</style>")[1] + after))
+        self.assertIn("mailto:contact@cad.fun", self.pages()["signin"]["body"].split("<!--email_off-->")[1])
+        self.assertIn("bob@example.com", sent["body"].split("<!--email_off-->")[1])
+
+    def test_the_consent_pages_form_may_leave_and_no_other_part_of_its_policy_differs(self) -> None:
+        body = json.dumps({"redirect_uris": ["https://app.example/callback"], "client_name": "An app",
+                           "token_endpoint_auth_method": "none"}).encode()
+        client = payload(self.service.call("POST", "/oauth/register", body=body,
+                                           headers={"content-type": "application/json"}))["client_id"]
+        asked = self.service.call("GET", "/oauth/authorize", cookies=[self.session], query={
+            "response_type": "code", "client_id": client, "redirect_uri": "https://app.example/callback",
+            "code_challenge": pkce()[1], "code_challenge_method": "S256"})
+        self.assertEqual(asked["statusCode"], 200, asked["body"])
+        signin = self.service.call("GET", "/signin")["headers"]["content-security-policy"]
+        self.assertEqual(asked["headers"]["content-security-policy"] + "; form-action 'self'", signin)
+
+
 class AdapterTest(unittest.TestCase):
     def test_the_source_address_is_the_http_apis_own(self) -> None:
         from cad_fun.function import request_of

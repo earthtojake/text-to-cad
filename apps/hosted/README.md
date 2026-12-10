@@ -50,7 +50,8 @@ service/cad_fun/            # the API function's code (the package the function 
   page.py                   # the viewer's page at /home and /p/<id>: its headers, sign-in, the page of nothing
   storage.py                # an account's bytes (S3, by SHA-256), documents and change feed (DynamoDB); commits
   who.py                    # who is asking: a personal token, an access token or the browser's session
-  auth/                     # sign-in and the account (routes.py: all of their routes)
+  auth/                     # sign-in and the account (routes.py: all of their routes; pages.py: their pages, in
+                            # the site's frame, which the site's build writes out as frame.py)
   function.py               # the Lambda entry: an HTTP API's request in, the route table's answer out
   events.py                 # what changed of what a reader names since its cursor, from the account's feed
   event_socket.py           # /api/events as a WebSocket: the WebSocket API's routes, the connections it holds
@@ -74,9 +75,11 @@ site.mjs                    # the static site a stage's deploy puts in the bucke
 site.test.mjs               # a stage's site as its deploy writes it
 site/
   render.mjs                # the guide to connecting an agent, made from the site's source, which the viewer's
-                            # home shows; --palette writes pages/palette.ts
-  render.test.mjs           # the guide; the palette and the logo the service's pages wear are the project's
-  pages/                    # the service's own pages: the frame (page.ts: the site's header and footer), the
+                            # home shows; --palette writes pages/palette.ts, --frame the service's auth/frame.py
+  render.test.mjs           # the guide; the palette and the logo the service's pages wear are the project's, and
+                            # the frame the function's pages wear is the site's
+  pages/                    # the service's own pages: the frame (page.ts: the site's header and footer, its one
+                            # stylesheet), the frame as the pages the function writes wear it (frame.ts), the
                             # project's logo (logo.ts), the palette written out (palette.ts), the terms and the
                             # privacy policy (legal.ts), the rules (rules.ts), the report form (report.ts)
   legal/                    # the terms' and the privacy policy's text, and the facts they are filled in from
@@ -93,7 +96,10 @@ npm --prefix apps/hosted test                          # the service's pages, th
 ```
 
 After a change to the palette, `node apps/hosted/site/render.mjs --palette` writes `site/pages/palette.ts` again
-(`render.test.mjs` fails until it does).
+(`render.test.mjs` fails until it does). After a change to the frame (the palette, `site/pages/page.ts`,
+`site/pages/frame.ts` or `site/pages/logo.ts`), `node apps/hosted/site/render.mjs --frame` writes
+`service/cad_fun/auth/frame.py` again, which the pages the function answers with are drawn from (sign-in's, the
+device flow's, an app's consent, the account page, the page of nothing): the same test fails until it does.
 
 The service's tests are `tests/python/hosted/test_aws_*.py`, over stand-ins for S3, DynamoDB, SSM, SES, Lambda, the
 providers and the WebSocket API's management client written for them (`tests/python/hosted/aws_fakes.py`: the calls
