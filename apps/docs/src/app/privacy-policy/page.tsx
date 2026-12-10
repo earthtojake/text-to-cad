@@ -157,8 +157,8 @@ export default function PrivacyPolicyPage() {
             diagnostics, the text-to-cad version, your operating system, which agent app ran it, its
             language and, for a bug, the error you were shown, with every file and folder path taken out.
             Our server adds the country the request comes from, which it works out from your IP address; it
-            keeps neither the address nor the user agent. Feedback is kept in our database and private
-            storage at Cloudflare (D1 and R2), not in PostHog, and never combined with telemetry.
+            keeps neither the address nor the user agent. Feedback is kept privately and never
+            combined with telemetry.
           </li>
           <li>
             <strong>The version check and automatic updates:</strong> at most once an hour, text-to-cad’s
@@ -230,8 +230,8 @@ export default function PrivacyPolicyPage() {
       <LegalSection title="3. Who receives it">
         <ul>
           <li>
-            <strong>Cloudflare, Inc.</strong>, which hosts this website and api.texttocad.dev,
-            processes their requests and stores the feedback you send for us, and <strong>PostHog, Inc.</strong>, which stores and
+            <strong>Cloudflare, Inc.</strong>, which hosts this website and api.texttocad.dev
+            and processes their requests for us, and <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
             own location lookup turned off.
