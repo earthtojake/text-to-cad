@@ -19,6 +19,8 @@ import { isDocumentId } from '@cad/core/lib/cadRefs.js';
 import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
+import { ConsentCard } from '../consent/ConsentCard.js';
+import { useFollow } from '../file-viewer/navigation/NavbarLinks.jsx';
 import { hostAlertSlot } from './hostAlert.js';
 import { useNavigationGizmo, useShowGrid, useShownButton } from '../renderers/kit/camera/useNavigationGizmo.js';
 
@@ -119,6 +121,12 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    * A host leaves it out where a dialog has no room, or while a notice of its own covers the view.
    */
   whatsNew?: { entry: string | null; onDismiss(): void };
+  /**
+   * The telemetry question (`@cad/ui/consent`'s `useAnalyticsConsent`, its `ask`): a card, top-right under the navbar
+   * and over every layer of the view, on the home and over a file alike, while `open` (nobody has answered). Allow is
+   * a yes; No thanks and its X are a no. `policy` is the privacy policy's address, followed the host's way (`links`).
+   */
+  consent?: { open: boolean; policy?: string; onAnswer(share: boolean): void };
   onError?(error: Error): void;
 }
 
@@ -136,7 +144,7 @@ const reportError = (error: Error) => console.error(error);
  * navigates: showing a file, or the home, is the host's `onShow`.
  */
 export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, homeHref, onShown,
-  library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
+  library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, consent, onError = reportError }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -270,11 +278,19 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t]);
   // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
   const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
+  // The telemetry question: drawn here, once, in the place under the navbar (`FileViewer`'s overlay, after the view
+  // in the page), so it stands top-right on the home and over a file, over the picture, the panel, the strip, Quick
+  // Edit and the alert card; popups portalled to the page's end still open over it (the design system's Layering).
+  const follow = useFollow(host.links, onError);
+  const asking = consent?.open && onScreen
+    ? <div className="pointer-events-none absolute top-1 right-1 z-50 flex w-80 max-w-[calc(100%-8px)] flex-col" data-consent-slot="">
+      <ConsentCard policy={consent.policy} onAnswer={consent.onAnswer} follow={follow} />
+    </div> : null;
   // What a person does on the screen is counted for the host (`usage/controls.js`); never what a picture drawn
   // out of sight does, which is outside it.
   return <I18nProvider locale={locale}>
     <ControlUsageProvider report={host.usage?.controls}>
-    <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert} fileMenuItems={menu} overlay={overlay} file={path || null} name={String(entry?.name || '') || name} filePath={shown} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
+    <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert} fileMenuItems={menu} overlay={<>{overlay}{asking}</>} file={path || null} name={String(entry?.name || '') || name} filePath={shown} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}

@@ -277,6 +277,12 @@ export default {
   "consent.shareUsage": "Telemetry",
   "consent.shareUsageEnvironment": "Telemetry (set by your environment)",
   "consent.telemetryInfo": "Anonymous usage data and crash reports that help improve text-to-cad. Your prompts, models and files are never sent.",
+  "consent.card.title": "Allow Analytics",
+  "consent.card.body": "text-to-cad is free and open source. Anonymous user and error counts help us fix bugs and improve the project. We never collect your files, models or prompts. Read our {policy}.",
+  "consent.card.policy": "Privacy Policy",
+  "consent.card.yes": "Allow",
+  "consent.card.no": "No thanks",
+  "consent.card.close": "Close and don't share",
 
   // The colour schemes (Settings' Theme).
   "appearance.system": "System",

@@ -7,7 +7,6 @@ a run says it was (``run.Facts``)."""
 from __future__ import annotations
 
 import contextlib
-import io
 import itertools
 import json
 import os
@@ -55,7 +54,7 @@ sys.exit(main(sys.argv[1:]))
 # the hosted install command started under such a run would inherit, but for that command taking it out.
 SERVER = {plugin_catch_up.SERVER_ENV: "7.0"}
 EARLIER = {plugin_catch_up.ATTEMPT_ENV: "7.0"}
-# A release's process outside CI, its telemetry switches unset: one whose runs are counted once a person was told.
+# A release's process outside CI, its telemetry switches unset: one whose runs are counted once a person said yes.
 COUNTED = {"CAD_INSTALLATION_VERSION": cad_server.__version__, "CI": "", "DO_NOT_TRACK": "", "CAD_TELEMETRY": "",
            analytics.NOTICE_ENV: "", "CAD_UPDATE_CHECK": "0", "CAD_API_URL": "http://127.0.0.1:9"}
 
@@ -530,7 +529,7 @@ class UpdateTests(PluginRuns):
         underway = {"for": "0.0.1", "release": cad_server.__version__, "at": 7.0, "tries": 1, "outcome": "underway"}
         self.keep(**underway)
         with self.on_this_computer(**COUNTED):
-            self.assertTrue(analytics.notify(io.StringIO()))  # a person was told: the server's runs are counted
+            self.assertTrue(analytics.choose(True, by="cli")["saved"])  # a person said yes: the server's runs are counted
         line, environ = self.child("install", **SERVER, **COUNTED)
         done = subprocess.run([line[0], "-c", STUCK, *line[3:]], env=environ, capture_output=True, text=True,
                               encoding="utf-8", timeout=120)

@@ -8,6 +8,7 @@ import { CadViewer, createCadFileSource } from '../../dist/cad-viewer/index.js';
 import { createLiveRegistry } from '../../dist/host/liveRegistry.js';
 import { createTabStore, memoryTabRecord } from '../../dist/tab-store/tabStore.js';
 import { viewerLinks } from '../../dist/file-viewer/navigation/links.js';
+import { I18nProvider } from '../../dist/i18n/index.js';
 
 // The shared FileViewer, reduced to what this composition hands it: the view on screen, and the
 // one a card's picture is drawn in out of sight (a compact one), while it is mounted.
@@ -256,6 +257,46 @@ test("the host's Full size is the navbar's one host action: Export is the file m
   // A host that hands none: the navbar has no host action, and the file menu no Export without downloads.
   rerender(view({}));
   expect([props().navbarActions ?? null, props().fileMenuItems ?? null]).toEqual([null, null]);
+});
+
+test("the telemetry question is one card in the place under the navbar, top-right over every layer, on the home and over a file, until it is answered", () => {
+  const client = cadClient();
+  const live = createLiveRegistry();
+  const onAnswer = vi.fn();
+  const view = (file: string, open = true) => <CadViewer client={client as never} host={ports(client)} tabStore={createTabStore(memoryTabRecord())} live={live} file={file}
+    library={library} onShow={() => {}} consent={{ open, policy: 'https://www.texttocad.dev/privacy-policy', onAnswer }} />;
+  // The card goes in FileViewer's overlay, after the view in the page: drawn here, it is the overlay's alone.
+  const card = () => {
+    const shown = render(<I18nProvider locale="en">{props().overlay}</I18nProvider>);
+    const slot = shown.container.querySelector('[data-consent-slot]');
+    const found = slot ? within(slot as HTMLElement).queryByRole('dialog') : null;
+    return { slot, found, done: () => shown.unmount() };
+  };
+  const { rerender } = render(view(''));
+  let seen = card();
+  expect(seen.found?.getAttribute('data-consent')).toBe('ask');
+  expect(seen.slot!.className.split(' ')).toEqual(expect.arrayContaining(['absolute', 'top-1', 'right-1', 'z-50']));
+  fireEvent.click(within(seen.found!).getByRole('button', { name: 'Allow' }));
+  expect(onAnswer).toHaveBeenLastCalledWith(true);
+  seen.done();
+  // Over a file: not over its loading page, then once its view is up.
+  rerender(view('/m/a.step'));
+  seen = card();
+  expect(seen.slot).toBeNull();
+  seen.done();
+  let release = () => {};
+  act(() => { release = live.binding.bind({ readState: () => ({}), capture: async () => new Blob(), thumbnail: async () => new Blob() }); });
+  seen = card();
+  expect(seen.found).toBeTruthy();
+  fireEvent.click(within(seen.found!).getByRole('button', { name: "Close and don't share" }));
+  expect(onAnswer).toHaveBeenLastCalledWith(false);
+  seen.done();
+  // Answered: no card.
+  rerender(view('/m/a.step', false));
+  seen = card();
+  expect(seen.slot).toBeNull();
+  seen.done();
+  act(() => release());
 });
 
 test("What's new is said over the home, and over a file once its view is up: never over its loading page", () => {

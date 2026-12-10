@@ -235,7 +235,7 @@ layout, never a surface. Why: chrome reads as chrome over any canvas, light or d
 | Frosted chrome | `globals.css`, "The frosted surface" | `--frost-tint` at `--frost-panel`, a 3px blur, a 1px rule on its inner edge | the docked panel, a phone's sheet (its frost layer) |
 | Floating chrome | `FLOATING_CHROME_SURFACE_CLASS` | the popover colour at 90%, a border, `shadow-md`, `backdrop-blur-sm` | the strip, sub-toolbars, the tool stack, Quick Edit's bar, the bar over picked ink, Preview's playbar |
 | Popups | `FLOATING_SURFACE_CLASS` | the popover colour at 95%, a border, `shadow-sm`, `backdrop-blur-md` | dropdown lists, tool menus, the view's menu, chip lists |
-| Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, Preview's Settings |
+| Cards | `PANEL_PEEK_CARD_CLASS`, `SettingsCard` | opaque `bg-sidebar`, a border, `shadow-md`, 10px corners | the panel's peek, Preview's Settings, the telemetry card |
 | On the picture | the picture's scheme | the zoom and display column: muted, haloed glyphs or words on a transparent button, a faint fill on hover or while open; the update status: the background at 95%; Preview's bar: none, its fills the foreground at 10% | the corner's zoom and the mid-right display column, the update status, Preview's bar |
 
 Corners: a tile is `rounded-control` (4px; 6 on a phone), and a bar round tiles takes the tile's radius + 6 (10px; 12),
@@ -267,7 +267,10 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
 2. **The panel**, docked over the picture's left edge (`z-20`); over both, **the alert card** (`z-30`), centred on the
    whole view and over the docked panel where they meet; and the panel's peek over all of them (`z-40`).
 3. **The top layer** (`data-view-top-layer`, `z-50`): the strip, its rows, the tool stack and Quick Edit.
-4. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs (Settings among
+4. **The telemetry card** (`ConsentCard`, `z-50`, after the view in the page): drawn once by `CadViewer`, top-right
+   under the navbar, 4px in, the same place on the home and over a file; over the picture, the panel, its peek, the
+   alert card and the top layer.
+5. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs (Settings among
    them) and sheets.
 
 ### Motion

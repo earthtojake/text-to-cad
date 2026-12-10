@@ -266,6 +266,12 @@ export default {
   "consent.shareUsage": "遙測",
   "consent.shareUsageEnvironment": "遙測（由你的環境設定）",
   "consent.telemetryInfo": "匿名使用資料與當機報告，用於改善 text-to-cad。你的提示詞、模型與檔案絕不會被傳送。",
+  "consent.card.title": "允許分析",
+  "consent.card.body": "text-to-cad 免費且開放原始碼。匿名的使用者數與錯誤數能幫助我們修正問題、改進專案。我們絕不蒐集你的檔案、模型或提示詞。請閱讀我們的{policy}。",
+  "consent.card.policy": "隱私權政策",
+  "consent.card.yes": "允許",
+  "consent.card.no": "不用了",
+  "consent.card.close": "關閉且不分享",
 
   "appearance.system": "跟隨系統",
   "appearance.light": "淺色",
