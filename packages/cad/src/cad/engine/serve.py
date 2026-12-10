@@ -475,9 +475,10 @@ class NotHeld(ValueError):
 # threads mesh no faster than one), so parts are meshed in parallel two ways: ``inline``,
 # one part after another, each call spreading that part's faces over the kernel's own
 # threads; or ``processes``, a pool started on its first job or ``Server.warm`` -- never
-# with the server, which every build starts -- and kept warm, each job one
-# part's shape handed over as the kernel's binary shape bytes -- no process reads a
-# document, so a large document costs its parts' bytes, not one read per process.
+# with the server, which every build starts -- and kept warm until it has held no job for
+# ``MESH_LINGER`` seconds (``Mesher._retire``), each job one part's shape handed over as
+# the kernel's binary shape bytes -- no process reads a document, so a large document
+# costs its parts' bytes, not one read per process.
 
 
 class KernelProcessesUnavailable(RuntimeError):
