@@ -732,11 +732,32 @@ The service's own pages (`apps/hosted/site`), written into the site by its build
 (`/brand/logo-c.svg`, a file of the site's own), top left and leading home, then Shop, Docs, GitHub and, for a
 visitor, Sign in and Get started (`/#connect`, the homepage's agents), for a member the dashboard; the site's
 one-line footer, which links the Terms, the Privacy Policy, the acceptable use, the software's privacy notice, GitHub
-and Discord; the site's icons in its head. Its style is inline, in the colours of the project's one
+and Discord; the site's icons in its head. Its style is one stylesheet in its head, in the colours of the project's one
 palette (`packages/ui/src/styles/palette.css`, the viewer's and the documentation site's), light or dark as the system
 is: `render.mjs --palette` writes the palette out as `site/pages/palette.ts`, which the frame imports, and
 `render.test.mjs` fails where that copy is behind it. No page of the frame runs a script, and each says so itself
-(a content security policy in its head that allows none).
+(a content security policy in its head that allows none, and no style but that stylesheet, which the build names
+there by its SHA-256).
+
+The pages the function writes itself wear the same frame: sign-in's pages, the device flow's, an app's consent, the
+account page and the page of nothing (`cad_fun/auth/pages.py` and `cad_fun/page.py`, through `auth/basics.py`'s
+`page`). The function answers them, so they are not files of the site; the build writes the frame out for them
+instead (`site/pages/frame.ts`, which `render.mjs --frame` makes `cad_fun/auth/frame.py` from, and `render.test.mjs`
+holds to it): the frame's stylesheet and what these pages add to it, the header for each reader (a visitor, a member,
+or the site's links alone on a page of signing in), the footer, the icons, and GitHub's and Google's marks for the
+buttons that sign in with them. A page of one thing to do is a card in the middle of the page, which a phone shows
+with no edge, as wide as its screen; the account page is a page of settings, a panel each for the connected apps, the
+personal tokens and, set apart, the account's deletion. Each is answered with a policy of its own, stricter than a
+file's can be: `default-src 'none'`, the stylesheet by its SHA-256 as the only style (generated with it, so the page
+needs no second request and no `'unsafe-inline'`), pictures of the service's own address, never framed, its forms
+posting to the service alone (but the consent page's, whose answer leads to the app). No page of them carries a style
+of its own or runs a script, and each works with none. The report form, a file of the site that the function fills in
+and answers with, is answered with the same policy, its stylesheet's hash taken from the page (`cad_fun/reports.py`).
+
+A proxy in front of a stage may rewrite the email addresses in the HTML it passes and add a script that shows them,
+which these policies refuse (the address would read as a placeholder). Every page of the frame, a file's or the
+function's, therefore writes its text between `<!--email_off-->` and `<!--/email_off-->`, the marks such a proxy
+leaves alone: the policy is not loosened for it.
 
 *Connecting an agent* is one guide, made by
 `apps/docs/src/cad-fun/connect-guide.ts` from `docs/install.md`'s routes and the service's origin (its MCP server at
@@ -805,7 +826,7 @@ on every stage but production, `X-Robots-Tag: noindex`: production's site is for
 object in S3 carries no such header of its own. Each page then narrows that policy itself, in a `<meta>` the site's
 build writes: a page of the project's site allows its inline scripts by their SHA-256 and no other (the header says
 `'unsafe-inline'` only so that the page's own hashes decide: a browser holds a page to both policies), and a page of
-the service's allows no script at all. The viewer's files under
+the service's allows no script at all, and its one stylesheet by its SHA-256. The viewer's files under
 `/assets/*`, another (`ViewerAssetsHeaders`), since a worker's policy is its script's answer's and
 the viewer's workers need what its page does (WebAssembly, the bucket's links); and the viewer's page itself, the
 function's (**The viewer's page**), since its policy names its inline scripts by their hashes and the bucket's

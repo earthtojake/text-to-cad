@@ -23,6 +23,8 @@ from collections.abc import Iterable
 from typing import Any
 from urllib.parse import parse_qsl, quote
 
+from . import frame
+
 __all__ = ["REFUSALS", "base64url", "challenge", "client_address", "client_key", "cookie", "escape", "fields",
            "form_pairs", "json_answer", "new_id", "next_path", "origin_of", "page", "random_string", "redirect",
            "refuse", "said_length", "same", "same_origin", "secret", "send", "sha256", "signing_in", "stamp", "url_encode"]
@@ -213,42 +215,32 @@ def escape(text: Any) -> str:
     return html.escape(str(text), quote=True)
 
 
-# A page's look: the card sign-in's pages are drawn as, plainly, under the project's logo, which leads home (the
-# site's file, `/brand/`); the site's stylesheet is the site's.
-_STYLE = """:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:flex;align-items:center;
-justify-content:center;font:16px/1.6 ui-sans-serif,system-ui,sans-serif;background:Canvas;color:CanvasText}
-main{width:100%;max-width:28rem;padding:2rem 1.25rem}.home{display:block;width:max-content;margin:0 0 1.75rem}
-.home img{display:block;width:auto;height:1.75rem}h1{font-size:1.5rem;line-height:1.3;margin:0 0 1rem}
-form{margin:1rem 0;display:flex;flex-direction:column;gap:.5rem}input,select,button{font:inherit;padding:.5rem .75rem}
-.btn{display:block;text-align:center;padding:.5rem 1rem;border:1px solid GrayText;border-radius:.5rem;
-text-decoration:none;color:inherit;background:none;cursor:pointer}.notice{padding:.5rem .75rem;border-radius:.5rem;
-border:1px solid GrayText}.bad{border-color:#d33}.muted,.fine{color:GrayText;font-size:.875rem}
-.shown,.code{font:700 1.6rem/1.2 ui-monospace,monospace;letter-spacing:.15em}table{border-collapse:collapse}
-td,th{text-align:left;padding:.25rem 1rem .25rem 0}ul.rows{padding:0;list-style:none}
-ul.rows li{display:flex;justify-content:space-between;gap:1rem;border-bottom:1px solid GrayText;padding:.5rem 0}"""
-
-# The project's logo, the word TEXTTOCAD, leading home, and the browser's icons: the site's own files.
-_HOME = ('<a class="home" href="/" aria-label="text-to-cad home"><img src="/brand/logo-texttocad.svg" width="187" '
-         'height="32" alt="text-to-cad"></a>\n')
-_ICONS = ('<link rel="icon" href="/favicon.ico" type="image/x-icon"><link rel="icon" href="/favicon.png" '
-          'type="image/png">')
-
-
 def page(response: Any, title: str, body: str, *, status: int = 200, headers: Iterable[tuple[str, str]] = (),
-         forms_leave: bool = False) -> None:
+         forms_leave: bool = False, header: str = "plain", wide: bool = False, foot: str = "") -> None:
     """A whole page (``body`` already escaped where it holds values): never framed, never cached, sending no referrer
     to another site (a page's address can hold a code). Its referrer policy is ``same-origin``, not ``no-referrer``:
     a browser sends ``Origin: null`` with a form posted from a ``no-referrer`` page, and the session answers a change
     only where ``Origin`` is the service's own. Its forms post only to the service but where ``forms_leave`` (the
-    consent page's answer leads to the app that asked)."""
-    policy = ("default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'"
-              + ("" if forms_leave else "; form-action 'self'"))
+    consent page's answer leads to the app that asked).
+
+    It wears the site's frame (``frame``, which the site's build writes from the site's own pages'): the site's
+    header, as ``header`` says who reads it (a ``visitor``, a ``member``, or ``plain``: the site's links alone, on a
+    page of signing in and one that does not know), its stylesheet and its footer. ``body`` is one card in the middle
+    of the page, ``foot`` a line under it; or, where ``wide``, a page of a document's width. The stylesheet is the one
+    style the page's policy allows, named by its hash: no script, no other style, no picture but the service's own.
+    The text is written between the marks that keep a proxy from rewriting the addresses in it (it would add a script
+    to show them, which the policy refuses)."""
+    policy = (f"default-src 'none'; style-src {frame.STYLE_SOURCE}; img-src 'self'; frame-ancestors 'none'; "
+              "base-uri 'none'" + ("" if forms_leave else "; form-action 'self'"))
     fixed = {"content-security-policy", "x-frame-options", "referrer-policy", "x-content-type-options",
              "cache-control", "content-type"}
     kept = [(name, value) for name, value in headers if name.lower() not in fixed]
+    main = (f'<main class="site-main site-text site-settings">{body}</main>' if wide else
+            f'<main class="site-stage site-text"><div class="site-card">{body}</div>{foot}</main>')
     document = (f'<!doctype html>\n<html lang="en"><meta charset="utf-8">'
                 f'<meta name="viewport" content="width=device-width,initial-scale=1">'
-                f"<title>{escape(title)} · cad.fun</title>{_ICONS}<style>{_STYLE}</style>\n<body><main>{_HOME}{body}</main></body></html>\n")
+                f"<title>{escape(title)} · cad.fun</title>{frame.ICONS}<style>{frame.STYLE}</style>\n"
+                f"<body>{frame.HEADERS[header]}\n<!--email_off-->{main}<!--/email_off-->\n{frame.FOOTER}</body></html>\n")
     send(response, status, document.encode("utf-8"), "text/html; charset=utf-8",
          [*kept, ("content-security-policy", policy), ("x-frame-options", "DENY"),
           ("referrer-policy", "same-origin"), ("x-content-type-options", "nosniff"), ("cache-control", "no-store")])

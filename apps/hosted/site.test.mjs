@@ -117,10 +117,18 @@ test("the site of a stage: the project's site, the service's pages in its frame,
     for (const path of [...pictures, "brand/logo-c.svg", "favicon.png"]) assert.ok(by.has(path), path);
     // The guide the viewer's home shows names this stage.
     assert.match(read("site/connect.json"), /https:\/\/stage\.example\/mcp/);
-    // The service's pages wear the site's header and footer and carry their policy themselves: no script.
+    // The service's pages wear the site's header and footer and carry their policy themselves: no script, and the one
+    // stylesheet in their head, by its hash, so no other style applies. Their text is marked so a proxy that rewrites
+    // the addresses of the pages it passes leaves it alone (it would add a script, which the policy refuses).
     for (const path of ["terms", "privacy", "acceptable-use", "report", "report-sent"]) {
       const page = read(path).replace(/&#39;/g, "'");
-      assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'self'">`), path);
+      const styles = [...page.matchAll(/<style>([\s\S]*?)<\/style>/g)];
+      assert.equal(styles.length, 1, path);
+      const hash = createHash("sha256").update(styles[0][1]).digest("base64");
+      assert.ok(page.includes(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-${hash}'; img-src 'self'; base-uri 'none'; form-action 'self'">`), path);
+      assert.doesNotMatch(page, /unsafe-inline|\sstyle=/, path);
+      assert.match(page, /<!--email_off--><main class="site-main site-text">[\s\S]*<\/main><!--\/email_off-->/, path);
+      assert.ok(!page.slice(0, page.indexOf("<!--email_off-->")).includes("@cad.fun") && !page.slice(page.indexOf("<!--/email_off-->")).includes("@cad.fun"), path);
       assert.ok(page.includes('<a class="site-home" href="/" aria-label="text-to-cad home"><img class="site-mark" src="/brand/logo-c.svg"'), path);
       for (const link of ['<a class="site-link" href="/shop">Shop</a>', '<a class="site-link" href="/docs">Docs</a>', '<a href="/terms">Terms</a>',
         '<a href="/privacy-policy">Software privacy notice</a>']) assert.ok(page.includes(link), `${path}: ${link}`);

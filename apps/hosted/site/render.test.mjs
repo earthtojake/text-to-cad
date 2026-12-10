@@ -4,14 +4,15 @@
 // Run by `npm --prefix apps/hosted test`.
 
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { test } from "node:test";
 
 import { readConnectGuide } from "../../../packages/core/src/connect/index.js";
-import { BRAND, BRAND_FILES, DOCS, GUIDE, ICON_FILES, INSTALL_GUIDE, load, loginCommand, mcpUrl, PALETTE, PALETTE_MODULE,
-  paletteModule, renderSite } from "./render.mjs";
+import { BRAND, BRAND_FILES, DOCS, FRAME_MODULE, frameModule, GUIDE, ICON_FILES, INSTALL_GUIDE, load, loginCommand, mcpUrl,
+  PALETTE, PALETTE_MODULE, paletteModule, renderSite } from "./render.mjs";
 
 const site = renderSite();
 const MCP_URL = mcpUrl();
@@ -231,11 +232,64 @@ test("the site and the service's pages wear the one palette and the one logo, an
   // The logo and the icons the service's pages name are the site's own files, which the build copies beside them.
   for (const name of BRAND_FILES) assert.ok(existsSync(join(BRAND, name)), name);
   for (const name of ICON_FILES) assert.ok(existsSync(join(DOCS, "public", name)), name);
-  const basics = readFileSync(join(import.meta.dirname, "..", "service", "cad_fun", "auth", "basics.py"), "utf8");
-  const pages = ["page.ts", "logo.ts"].map((name) => readFileSync(join(import.meta.dirname, "pages", name), "utf8")).join("") + basics;
+  const worn = load(join(import.meta.dirname, "pages", "frame.ts")).frame();
+  const pages = ["page.ts", "logo.ts"].map((name) => readFileSync(join(import.meta.dirname, "pages", name), "utf8")).join("")
+    + Object.values(worn.headers).join("") + worn.icons;
   const named = [...pages.matchAll(/(?:src|href)="\/(brand\/[a-z-]+\.svg|favicon\.[a-z]+)"/g)].map(([, name]) => name);
   assert.ok(named.length >= 5);
   for (const name of named) assert.ok([...BRAND_FILES.map((file) => `brand/${file}`), ...ICON_FILES].includes(name), name);
+});
+
+test("the pages the function writes itself wear the site's frame: its one stylesheet, named by its hash, its header and its footer", () => {
+  // The service carries the frame as the build writes it out, and nothing else of a look.
+  assert.equal(readFileSync(FRAME_MODULE, "utf8"), frameModule(), "cad_fun/auth/frame.py is behind the frame: run render.mjs --frame");
+  const loaded = new Map();
+  const made = load(join(import.meta.dirname, "pages", "frame.ts"), loaded).frame();
+  const frame = load(join(import.meta.dirname, "pages", "page.ts"), loaded);
+  // Its stylesheet is the site's own pages', whole and first, then what these pages add: in the palette's colours.
+  assert.ok(made.style.startsWith(`${frame.STYLE}\n.site-stage{`));
+  const source = readFileSync(join(import.meta.dirname, "pages", "frame.ts"), "utf8");
+  const added = source.slice(source.indexOf("const STYLE = `"), source.indexOf("`;", source.indexOf("const STYLE = `")));
+  assert.ok(added.includes(".site-card{") && added.includes(".panel.danger{"));
+  assert.doesNotMatch(added, /#[0-9a-f]{3,6}\b|oklch\(/i, "the frame's style names no colour of its own");
+  assert.doesNotMatch(made.style, /<\/style|url\(|@import|@font-face/i, "the style reaches for nothing");
+  // A button's focus ring is written after each kind of button, so no kind's own edge or shadow puts it out.
+  const ring = made.style.indexOf(".site-text :is(button,a.btn):focus-visible{");
+  for (const kind of ["primary", "danger"]) {
+    assert.ok(ring > made.style.lastIndexOf(`.site-text :is(button,a.btn).${kind}`), kind);
+  }
+  // What names it in a page's policy is its SHA-256, as a browser takes it.
+  const hash = createHash("sha256").update(made.style).digest("base64");
+  assert.ok(readFileSync(FRAME_MODULE, "utf8").includes(`STYLE_SOURCE = "'sha256-${hash}'"`));
+  // The header is the site's for each reader, the footer the site's; no part runs a script or carries a style.
+  assert.deepEqual(Object.keys(made.headers), ["visitor", "member", "plain"]);
+  for (const [kind, text] of Object.entries(made.headers)) {
+    assert.equal(text, frame.header(kind).text, kind);
+    assert.ok(text.includes('<a class="site-home" href="/" aria-label="text-to-cad home"><img class="site-mark" src="/brand/logo-c.svg"'), kind);
+  }
+  assert.ok(made.headers.visitor.includes(">Sign in</a>") && made.headers.member.includes('href="/home">Dashboard</a>'));
+  assert.ok(!made.headers.plain.includes("Sign in") && !made.headers.plain.includes("Dashboard"));
+  assert.equal(made.footer, frame.SITE_FOOTER.text);
+  for (const part of [...Object.values(made.headers), made.footer, made.icons, made.github, made.google]) {
+    assert.doesNotMatch(part, /<script|\son[a-z]+=|style=|<link[^>]+stylesheet/i);
+  }
+  // The pages carry no style of their own (the frame's, written once into each, is the only one), and every class
+  // they name is one the stylesheet draws.
+  const service = join(import.meta.dirname, "..", "service", "cad_fun");
+  const written = ["auth/basics.py", "auth/pages.py", "auth/routes.py", "page.py"].map((name) => {
+    const python = readFileSync(join(service, name), "utf8");
+    const [before, after, more] = python.split("<style>{frame.STYLE}</style>");
+    assert.ok(name === "auth/basics.py" ? after !== undefined && more === undefined : after === undefined, name);
+    assert.doesNotMatch(before + (after ?? ""), /<style|style=|Canvas|GrayText/, name);
+    return python;
+  }).join("");
+  const classes = new Set([...written.matchAll(/class=\\?"([a-z -]+)\\?"/g)].flatMap(([, names]) => names.split(" ")));
+  for (const name of ["primary", "btn", "ways", "stack", "acts", "who", "rows", "make", "sure", "notice", "lead", "site-card"]) {
+    assert.ok(classes.has(name), name);
+  }
+  for (const name of [...classes, "panel", "danger", "warn", "link"]) {
+    assert.match(made.style, new RegExp(`\\.${name}(?![a-z-])`), `the stylesheet draws .${name}`);
+  }
 });
 
 test("the guide names the service at the origin it is made for: its MCP server, and the sign-in command", () => {
