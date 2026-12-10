@@ -401,9 +401,11 @@ test("on a phone the sidebar is the panel's sheet under the navbar, its places t
     await sheet.waitFor();
     await page.locator(TOGGLE).tap();
     await sheet.waitFor({ state: "detached" });
-    // A tap beside the sheet closes it too, and leaves the page as it was.
+    // A tap beside the sheet closes it too, and leaves the page as it was. The tap is a bare point, which waits for
+    // nothing: the sheet is open, and listening for a press outside it, once it stands still.
     await page.locator(TOGGLE).tap();
     await sheet.waitFor();
+    await still(page);
     await page.touchscreen.tap(360, 600);
     await sheet.waitFor({ state: "detached" });
     assert.equal(await page.locator("[data-library-title]").textContent(), "gearbox");
