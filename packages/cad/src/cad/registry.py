@@ -113,6 +113,9 @@ class Operation:
     #: An integration's operation on a file: the suffixes it takes, where they are not all its integration's
     #: (``drc`` a board's, ``erc`` a schematic's); empty for one that takes them all, or no file.
     files: tuple[str, ...] = ()
+    #: A manufacturing check's: what it measures of the type's file -- ``brep``, its exact geometry (every
+    #: process); ``mesh``, its triangles (the processes measured from them); ``cut``, a sheet's cut file.
+    measured: str | None = None
 
 
 @dataclass(frozen=True)
@@ -316,12 +319,12 @@ _INSPECT_GLB = Operation("inspect", "its nodes, meshes and animations", _KERNEL,
 _DFM_SUMMARY = ("check it can be made: CNC machining (--process cnc), sheet metal (sheet), injection molding "
                   "(molding) or 3D printing (printing), measured and judged against general, cited rules")
 _DFM_EXACT = Operation("dfm", _DFM_SUMMARY + ", each finding at a face's or an edge's ref", "build123d",
-                       "manufacturing")
+                       "manufacturing", measured="brep")
 _DFM_MESH = Operation("dfm", "check it can be 3D printed (--process printing), measured as a mesh and judged "
-                                 "against general, cited rules", "trimesh", "manufacturing")
+                                 "against general, cited rules", "trimesh", "manufacturing", measured="mesh")
 _DFM_CUT = Operation("dfm", "check it as a sheet's cut file (--process sheet): closed contours, nothing cut "
                                 "twice, features against the kerf and the thickness, the sheet's size", "build123d",
-                       "manufacturing")
+                       "manufacturing", measured="cut")
 
 # The interference check a B-rep type shares (``cad._internal.interference``): measured from the file in a process
 # of the kernel's environment, every pair of parts whose boxes meet, on their own solids.

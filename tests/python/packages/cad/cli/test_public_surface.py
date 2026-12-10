@@ -271,18 +271,18 @@ class Manifest(unittest.TestCase):
     def test_a_file_whose_type_lacks_the_verb_is_refused_naming_the_types_that_have_it(self):
         for argv, line in (
                 (("export", "robot.urdf", "robot.step"),
-                 "robot.urdf is a urdf, which has no export: cad export takes xbf, step, stl, glb, threemf, kicad_pcb, "
+                 "robot.urdf is a URDF, which has no export: cad export takes xbf, step, stl, glb, threemf, kicad_pcb, "
                  "kicad_sch and gsl files"),
-                (("dfm", "robot.urdf"), "robot.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, "
+                (("dfm", "robot.urdf"), "robot.urdf is a URDF, which has no dfm: cad dfm takes xbf, step, stl, glb, "
                                         "threemf and dxf files"),
-                (("fea", "part.stl"), "part.stl is an stl, which has no fea: cad fea takes xbf and step files"),
-                (("inspect", "part.stl"), "part.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, "
+                (("fea", "part.stl"), "part.stl is an STL, which has no fea: cad fea takes xbf and step files"),
+                (("inspect", "part.stl"), "part.stl is an STL, which has no inspect: cad inspect takes xbf, step, glb, "
                                           "dxf, urdf, srdf and gsl files"),
-                (("inspect", "part.glb", "--ranges"), "part.glb is a glb, which has no inspect --ranges: cad inspect "
+                (("inspect", "part.glb", "--ranges"), "part.glb is a GLB, which has no inspect --ranges: cad inspect "
                                                       "--ranges takes xbf and step files"),
-                (("dfm", "board.kicad_pcb"), "board.kicad_pcb is a kicad_pcb: cad dfm checks that a part can be made; "
+                (("dfm", "board.kicad_pcb"), "board.kicad_pcb is a KiCad board: cad dfm checks that a part can be made; "
                                              "KiCad's own check of it is cad kicad drc"),
-                (("dfm", "sheet.kicad_sch"), "sheet.kicad_sch is a kicad_sch: cad dfm checks that a part can be made; "
+                (("dfm", "sheet.kicad_sch"), "sheet.kicad_sch is a KiCad schematic: cad dfm checks that a part can be made; "
                                              "KiCad's own check of it is cad kicad erc")):
             with self.subTest(argv=argv):
                 code, out, err = self._dispatch(*argv)

@@ -42,7 +42,7 @@ import time
 from pathlib import Path
 from typing import Any, NoReturn
 
-__all__ = ["MADE", "OUT", "PICTURED", "WHATS", "main", "maker", "pictured"]
+__all__ = ["MADE", "OTHERS", "OUT", "PICTURED", "main", "maker", "pictured"]
 
 #: The number of what this module leaves (the pack, its index, which pieces): moved on when that changes.
 MADE = 1
@@ -50,22 +50,18 @@ MADE = 1
 OUT = ".out"
 #: The number of the picture it leaves (its size, its framing, what it stands on): moved on when that changes.
 PICTURED = 1
-WHATS = ("draw", "elements", "picture", "export")
+#: What a request asks beside a making of pieces (``draw``, or the kind of one its type makes at its asking).
+OTHERS = ("picture", "export")
 _LENGTH = struct.Struct("<I")
 
 
-def maker(dxf: bool = False) -> str:
-    """What decides the bytes of the pieces made here (``cad_fun.pieces.maker`` is the same): what a mesh's, a
-    structure's and an element table's bytes follow (``cad._engine.mesh_format``); of a DXF's drawing, which no
-    number of its own names, the release of cad."""
-    from cad.hosted import FACTS_VERSION, meshed_by, structured_by
+def maker(name: str) -> str:
+    """What decides the bytes of the pieces made here of the file ``name`` (``cad_fun.pieces.maker`` is the same):
+    this program's number and what its type says its pieces' bytes follow (``made_by``)."""
+    from cad.hosted import document_types, file_kind
 
-    if dxf:
-        from cad import __version__
-
-        named: list[Any] = [MADE, "drawing", __version__]
-    else:
-        named = [MADE, meshed_by("native"), structured_by(), FACTS_VERSION]
+    kind = file_kind(name)
+    named = [MADE, *(document_types.of(kind).made_by() if kind is not None else ())]
     return hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
 
 
@@ -182,11 +178,12 @@ def main(argv: list[str]) -> int:
 
     path, asked = Path(argv[0]).resolve(), json.loads(argv[1])
     what = asked.get("what")
-    if what not in WHATS or not isinstance(asked.get("version"), str):
-        _refuse("error", "a request says what to make, and the version of the file it is of", "ask again")
     kind = file_kind(path.name)
-    drawing = kind is not None and "drawing" in document_types.of(kind).pieces_made()
-    ours = pictured() if what == "picture" else maker(drawing)
+    made = () if kind is None else document_types.of(kind).artifacts()
+    makings = ("draw", *(each.kind for each in made if each.asked))  # its pieces: what a page draws, and each kind asked
+    if what not in (*makings, *OTHERS) or not isinstance(asked.get("version"), str):
+        _refuse("error", "a request says what to make, and the version of the file it is of", "ask again")
+    ours = pictured() if what == "picture" else maker(path.name)
     if asked.get("maker") != ours:
         _refuse("other_build", f"this function's build makes {ours}, and the service asked for {asked.get('maker')}",
                 "deploy the service's functions and its API from one commit")

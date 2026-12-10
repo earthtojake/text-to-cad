@@ -43,8 +43,6 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cad import _documents as document_types
-from cad._documents.engine import NO_READER, unmade
-
 from .kinds import file_kind
 
 __all__ = ["JOBS", "Asked", "Made", "Maker", "Tables", "Unmade", "WAIT_SECONDS", "ask", "halt", "once"]
@@ -113,18 +111,19 @@ class Made:
 
 
 class Tables:
-    """The element tables of one version of the document at ``path`` (the module docstring): the parts ``wanted``
-    (asked for, and not yet asked of its reader), ``asking`` (asked of it now), ``done`` (asked of it and answered:
-    made, or none to make), each made once more at most where it went missing since (``again``), and ``failure``
-    where its reader could not read the version."""
+    """The pieces made at their asking of one version of the document at ``path`` (the module docstring: a part's
+    element table), each its kind and its name: those ``wanted`` (asked for, and not yet asked of its reader),
+    ``asking`` (asked of it now), ``done`` (asked of it and answered: made, or none to make), each made once more
+    at most where it went missing since (``again``), and ``failure`` where its reader could not read the
+    version."""
 
     def __init__(self, path: Path, version: str) -> None:
         self.path, self.version = path, version
-        self.wanted: set[str] = set()
-        self.asking: set[str] = set()
-        self.done: set[str] = set()
-        self.again: set[str] = set()
-        self.failure: tuple[str, str] | None = None
+        self.wanted: set[tuple[str, str]] = set()
+        self.asking: set[tuple[str, str]] = set()
+        self.done: set[tuple[str, str]] = set()
+        self.again: set[tuple[str, str]] = set()
+        self.failure: tuple[Any, ...] | None = None
         self.queued = False  # a job of it is waiting or running
         self.used = time.monotonic()
 
@@ -196,11 +195,12 @@ class Maker:
             self._start()
             return True
 
-    def table(self, path: Path, version: str, key: str) -> bool:
-        """Whether the element table of part ``key`` of ``path``'s ``version``, which the store lacks, is being made:
-        asked of its reader now, or with the next parts asked of it (``Tables``); False where it was made already, and
-        made once more since (what the store lacks then is none). A version its reader could not read is
-        ``Unmade``."""
+    def table(self, path: Path, version: str, kind: str, ident: str) -> bool:
+        """Whether piece ``ident`` of ``kind``, one made at its asking (``Artifact.asked``: a part's element table)
+        of ``path``'s ``version``, which the store lacks, is being made: asked of its reader now, or with the next
+        asked of it (``Tables``); False where it was made already, and made once more since (what the store lacks
+        then is none). A version its reader could not read is ``Unmade``."""
+        key = (kind, ident)
         with self.changed:
             at = (str(path), version)
             tables = self.tables.get(at)
@@ -301,7 +301,8 @@ class Maker:
             made.state = "done"
 
     def _tables(self, tables: Tables) -> None:
-        """The parts of ``tables`` wanted, asked of the reader together, and again while more are wanted meanwhile."""
+        """The pieces of ``tables`` wanted, asked of the reader together a kind (its type's ``make_asked``), and
+        again while more are wanted meanwhile."""
         def told(_frame: dict[str, Any]) -> None:
             with self.changed:
                 self.changed.notify_all()
@@ -312,14 +313,16 @@ class Maker:
                     tables.queued = False
                     return
                 tables.asking, tables.wanted = set(tables.wanted), set()
-                keys = sorted(tables.asking)
-            found = self.asking(tables.path, {"op": "pieces", "version": tables.version, "elements": keys}, told)
+                asking = sorted(tables.asking)
+            failure = None
+            source = document_types.Source(tables.path, tables.version)
+            try:
+                for kind in dict.fromkeys(kind for kind, _ident in asking):
+                    _type(tables.path).make_asked(source, kind, [ident for each, ident in asking if each == kind],
+                                                  self.asking, told)
+            except document_types.Refused as refused:
+                failure = (refused.error, refused.hint, refused.code, refused.integration)
             with self.changed:
-                failure = None
-                if found is None:
-                    failure = NO_READER
-                elif found[0].get("done") is None:
-                    failure = unmade(found[0])
                 if failure is not None:
                     tables.failure, tables.queued = failure, False
                     tables.wanted.clear()
@@ -377,10 +380,10 @@ class Asked:
             raise Unmade(*made.failure)
         if made.state == "stale" or not type_.later(source, made.said, kind, ident):
             return False
-        if kind == "elements":
+        if any(each.kind == kind and each.asked for each in type_.artifacts()):
             # Made at its first asking, once the version's parts are known: the job that makes what the page draws
             # says them, and was begun here where none was.
-            return self.maker.table(self.path, self.version, ident.rpartition("@")[0])
+            return self.maker.table(self.path, self.version, kind, ident)
         return made.under_way or self.maker.again(made)
 
 

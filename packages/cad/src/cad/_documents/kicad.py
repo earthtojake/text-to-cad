@@ -101,7 +101,7 @@ class Board(Kicad):
     def runner(self, name: str) -> Callable[[list[str], str], int]:
         from cad._cli import document_types as commands
 
-        return commands.kicad_runner(self.entry.id, commands.board_parser, self.said) if name == "export" \
+        return commands.kicad_runner(self.entry.id, self.said) if name == "export" \
             else super().runner(name)
 
     def parser(self, name: str, prog: str) -> argparse.ArgumentParser:
@@ -134,7 +134,7 @@ class Schematic(Kicad):
     def runner(self, name: str) -> Callable[[list[str], str], int]:
         from cad._cli import document_types as commands
 
-        return commands.kicad_runner(self.entry.id, commands.schematic_parser, self.said) if name == "export" \
+        return commands.kicad_runner(self.entry.id, self.said) if name == "export" \
             else super().runner(name)
 
     def parser(self, name: str, prog: str) -> argparse.ArgumentParser:

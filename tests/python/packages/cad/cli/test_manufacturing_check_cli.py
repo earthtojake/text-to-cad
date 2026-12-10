@@ -280,7 +280,7 @@ class ManufacturingCheckCommand(unittest.TestCase):
         (self.folder / "robot.urdf").write_text("<robot name='r'/>", encoding="utf-8")
         code, _, err = _run(str(self.folder / "robot.urdf"), "--process", "printing")
         self.assertEqual(code, 2)
-        self.assertIn("robot.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files",
+        self.assertIn("robot.urdf is a URDF, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files",
                       err)
 
     def test_a_usage_error_is_argparses_two(self) -> None:

@@ -157,7 +157,7 @@ class ReadTest(Drawn):
         self.assertEqual([each["module"] for each in ran], ["pieces", "pieces", "pieces"])
         self.assertEqual(ran[0]["argv"][0], "bracket.step")
         self.assertEqual(json.loads(ran[0]["argv"][1]), {"what": "draw", "version": document["files"][0]["version"],
-                                                         "maker": pieces.maker()})
+                                                         "maker": pieces.maker("part.step")})
         # Kept under the account, beside its bytes and never among them, by the bytes they were made of.
         base = pieces.folder(self.alice, document["files"][0]["version"], "bracket.step")
         self.assertTrue(base.startswith(f"accounts/{self.alice}/derived/{document['files'][0]['version']}/"))
@@ -214,7 +214,7 @@ class ReadTest(Drawn):
     def test_a_drawing_is_made_as_one_piece_and_has_no_element_tables(self) -> None:
         document = self.commit("plan.dxf", b"0\nSECTION\n")
         self.assertEqual([sent["request"]["arguments"] for _f, _a, sent in self.service.making],
-                         [{"what": "draw", "version": document["files"][0]["version"], "maker": pieces.maker(True)},
+                         [{"what": "draw", "version": document["files"][0]["version"], "maker": pieces.maker("plan.dxf")},
                           {"what": "picture", "version": document["files"][0]["version"],
                            "maker": pieces.pictured()}])
         named = f"dxf:{document['files'][0]['version']}:plan"
@@ -451,7 +451,7 @@ class VersionTest(Drawn):
         second = self.commit("bracket.step", b"ISO-10303-21; a longer bracket\n")
         self.make()
         new = pieces.folder(self.alice, second["files"][0]["version"], "bracket.step")
-        stale = new.replace(f"/{pieces.maker()}/", "/0123456789abcdef/") + "draw.pack"
+        stale = new.replace(f"/{pieces.maker('part.step')}/", "/0123456789abcdef/") + "draw.pack"
         self.service.s3.put_object(Bucket=BUCKET, Key=stale, Body=b"what an earlier build made")
         self.assertEqual(len(self.held(old)), 4)
         self.service.clock.now += self.service.store.grace + 60
@@ -847,7 +847,7 @@ class ExportTest(Drawn):
         ran = starts(self.log)[-1]
         self.assertEqual(json.loads(ran["argv"][1]), {"what": "export", "format": "stl", "document": document["id"],
                                                       "version": document["files"][0]["version"],
-                                                      "maker": pieces.maker()})
+                                                      "maker": pieces.maker("part.step")})
         # Kept: asked again, by its owner or a visitor, it is read and nothing is written.
         self.service.sleeping.clear()
         self.service.call("POST", f"/api/documents/{document['id']}/share", token=self.token, headers=GUARD,
@@ -1339,10 +1339,10 @@ class PictureTest(Drawn):
 
 class SameTest(unittest.TestCase):
     def test_the_service_and_its_functions_name_what_they_make_alike(self) -> None:
-        self.assertEqual((pieces.MADE, pieces.maker(), pieces.maker(True)),
-                         (program.MADE, program.maker(), program.maker(True)))
-        self.assertNotEqual(pieces.maker(), pieces.maker(True))
-        self.assertEqual(pieces.kept(f"{'a' * 64}/{pieces.maker()}/0123/draw.pack"), ("a" * 64, True))
+        self.assertEqual((pieces.MADE, pieces.maker("part.step"), pieces.maker("plan.dxf")),
+                         (program.MADE, program.maker("part.step"), program.maker("plan.dxf")))
+        self.assertNotEqual(pieces.maker("part.step"), pieces.maker("plan.dxf"))
+        self.assertEqual(pieces.kept(f"{'a' * 64}/{pieces.maker('part.step')}/0123/draw.pack"), ("a" * 64, True))
         self.assertEqual(pieces.kept(f"{'a' * 64}/{'0' * 16}/0123/draw.pack"), ("a" * 64, False))
         # A picture is its own maker's, whatever makes the pieces: one number, the service's and its functions'.
         self.assertEqual((pieces.PICTURED, pieces.pictured()), (program.PICTURED, program.pictured()))
@@ -1419,15 +1419,15 @@ class RealTest(unittest.TestCase):
             for prototype in json.loads(structure)["prototypes"]:
                 meshes.setdefault(prototype["key"], document.mesh(prototype["index"]))
                 tables.setdefault(prototype["key"], document.elements(prototype["index"]))
-        said = run({"what": "draw", "version": version, "maker": program.maker()})
+        said = run({"what": "draw", "version": version, "maker": program.maker("part.step")})
         self.assertEqual((said["pieces"], said["parts"]), (1 + len(meshes), len(meshes)))
         self.assertEqual(left("draw"), {("structure", f"xbf:{version}:plate"): structure,
                                         **{("mesh", mesh(key)): data for key, data in meshes.items()}})
-        run({"what": "elements", "version": version, "maker": program.maker()})
+        run({"what": "elements", "version": version, "maker": program.maker("part.step")})
         self.assertEqual(left("elements"), {("elements", mesh(key)): data for key, data in tables.items()})
         # Written as another file by the viewer's own export; and a request of another build's makes nothing.
         run({"what": "export", "format": "step", "document": "00000000-0000-4000-8000-000000000001",
-             "version": version, "maker": program.maker()})
+             "version": version, "maker": program.maker("part.step")})
         self.assertTrue((root / "work" / ".out" / "export").read_bytes().startswith(b"ISO-10303-21"))
         for asked in ({"what": "draw", "maker": "0" * 16}, {"what": "picture", "maker": "picture-0"}):
             other = subprocess.run([sys.executable, program.__file__, "plate.xbf",

@@ -106,6 +106,13 @@ class EngineFile(Type):
             raise ValueError(f"a {self.entry.wire} is written as {known}, not {format or 'nothing'}")
         return written(source, format, ask)
 
+    def made_by(self) -> tuple[Any, ...]:
+        """What the bytes its reader makes follow: a mesh's, a structure's and an element table's numbers
+        (``cad._engine.mesh_format``)."""
+        from cad._engine.mesh_format import FACTS_VERSION, meshed_by, structured_by
+
+        return (meshed_by("native"), structured_by(), FACTS_VERSION)
+
     def operation(self, name: str) -> Callable[..., Any]:
         """The engine's own verb of that name, which takes any file its reader reads; a manufacturing check
         (``dfm``), the one made for the type (``cad._internal.manufacturing``)."""

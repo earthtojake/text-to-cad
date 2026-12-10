@@ -72,6 +72,17 @@ class TheTableIsTheSource(unittest.TestCase):
         self.assertEqual(registry.help_text("model"), registry.help_text("xbf"))
         self.assertEqual({"model": "xbf"}, registry.as_data()["aliases"])
 
+    def test_a_manufacturing_check_says_what_it_measures_of_its_type_s_file(self) -> None:
+        checks = {entry.id: entry.operation("dfm") for entry in registry.DOCUMENT_TYPES.values()}
+        self.assertEqual({type_id: check.measured for type_id, check in checks.items() if check is not None},
+                         {"xbf": "brep", "step": "brep", "stl": "mesh", "glb": "mesh", "threemf": "mesh", "dxf": "cut"})
+        # The check reads it there: it lists no types of its own.
+        from cad._internal import manufacturing
+
+        self.assertEqual((manufacturing.BREP_TYPES, manufacturing.CUT_TYPES), (("xbf", "step"), ("dxf",)))
+        self.assertEqual([entry.id for entry in registry.DOCUMENT_TYPES.values()
+                          if manufacturing._keeps_process(entry.id)], ["xbf"])  # noqa: SLF001 - the rule, held
+
     def test_which_backend_keeps_which_type_is_one_table(self) -> None:
         self.assertEqual(registry.BACKENDS, ("local", "hosted"))
         self.assertEqual(dict(registry.KEPT), {"local": tuple(registry.DOCUMENT_TYPES),

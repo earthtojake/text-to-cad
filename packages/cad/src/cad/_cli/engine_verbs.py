@@ -540,9 +540,13 @@ live worker holds of a model (``api.LIVE``, from the workers' record) and the Py
             raise Failed(str(refused)) from None
 
     def wrote(row: dict[str, Any]) -> None:
-        # An .xbf written is counted in the cache's note of it (``library.Notes.count``), as the engine counted the
-        # ones it wrote: its row says Part or Assembly without the file ever being read.
-        if row.get("kind") == "xbf" and type(row.get("parts")) is int and isinstance(row.get("path"), str):
+        # A model's own document written (the registry's ``held``: an .xbf) is counted in the cache's note of it
+        # (``library.Notes.count``), as the engine counted the ones it wrote: its row says Part or Assembly without
+        # the file ever being read.
+        from cad.registry import DOCUMENT_TYPES
+
+        entry = DOCUMENT_TYPES.get(row.get("kind")) if isinstance(row.get("kind"), str) else None
+        if entry is not None and entry.held and type(row.get("parts")) is int and isinstance(row.get("path"), str):
             from cad._state.library import Notes
 
             Notes().count(row["path"], row["parts"])

@@ -30,12 +30,19 @@ class Kernel(EngineFile):
 
     def artifacts(self) -> tuple[Artifact, ...]:
         """Its structure, each part's mesh, and each part's whole element table (what a page measures in it)."""
-        return (Artifact("structure", PIECE_BYTES), Artifact("mesh", PIECE_BYTES), Artifact("elements", PIECE_BYTES))
+        return (Artifact("structure", PIECE_BYTES, shows=True, counted=True), Artifact("mesh", PIECE_BYTES),
+                Artifact("elements", PIECE_BYTES, asked=True))
 
     def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
         """Its reader's ``pieces``: the structure, then every part's mesh; of ``elements``, every part's table."""
-        wanted = {"elements": True} if what == "elements" else {"structure": True, "meshes": True}
+        wanted = {"structure": True, "meshes": True} if what == "draw" else {what: True}
         return job(source, {"op": "pieces", "version": source.version, **wanted}, ask, told)
+
+    def make_asked(self, source: Source, kind: str, idents: list[str], ask: Ask,
+                   told: Callable[[dict[str, Any]], None]) -> None:
+        """The element tables of the parts ``idents`` name, asked of its reader together."""
+        keys = sorted({key for key in map(_part, idents) if key is not None})
+        job(source, {"op": "pieces", "version": source.version, kind: keys}, ask, told)
 
     def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
         """A structure by the name its file's version and stem give it; a part's mesh or its element table at
@@ -82,7 +89,7 @@ class Kernel(EngineFile):
             except (ValueError, TypeError, KeyError, AttributeError):
                 listed = []
             keys = [*dict.fromkeys(key for key in listed if key in held), *(key for key in keys if key not in listed)]
-        kind = "mesh" if what == "draw" else "elements"
+        kind = "mesh" if what == "draw" else what
         for key in keys:
             name = mesh_id(key, TESSELLATION)
             yield kind, name, store.get(kind, name, made.claimed)

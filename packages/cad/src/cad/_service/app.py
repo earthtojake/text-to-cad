@@ -77,6 +77,7 @@ def read_pieces(pieces: Pieces, request, response, *, find: Callable[[str], Held
 
 def _pieces_of(pieces: Pieces, held: Held, kind: str, idents: list[str], most: int, version: str) -> Bytes:
     """The answer of a read that names its document (``read_pieces``)."""
+    from cad._documents import of
     from cad._viewer import derived, making
 
     until, again = None, 0
@@ -99,8 +100,9 @@ def _pieces_of(pieces: Pieces, held: Held, kind: str, idents: list[str], most: i
                 raise
             continue
         if carried or not coming or maker.clock() >= until:
-            if carried and kind in ("structure", "drawing") and held.version is not None and version == held.version:
-                pieces.shown(held, store.get(kind, idents[0]) if kind == "structure" else None)
+            shows = next((each for each in of(held.kind).artifacts() if each.kind == kind and each.shows), None)
+            if carried and shows is not None and held.version is not None and version == held.version:
+                pieces.shown(held, store.get(kind, idents[0]) if shows.counted else None)
             return wire.Blob(body, _PIECES)
         maker.wait(until)
 

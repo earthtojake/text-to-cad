@@ -216,11 +216,10 @@ def _type_of(verb: str, source: str) -> str:
 def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     """``(document_type, operation, mode)``: what ``cad <verb> ...`` runs, after refusing a source whose type has
     none (``wrong_type``) and a command line with no source (``usage``)."""
-    from cad.registry import operation_for, removed
+    from cad.registry import DOCUMENT_TYPES, operation_for, removed
     from cad._cli.errors import Failure
     from cad._cli.engine_verbs import linked
     from cad._documents import of
-    from cad._internal.verbs import article
 
     mode = _mode(verb, argv)
     source = _source(verb, argv)
@@ -231,13 +230,13 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     if operation is None:
         other = of(document_type).lacks(verb)
         if other is not None:  # another command does its like for the type, which says so
-            raise Failure(f"{source} is {article(document_type)}: {other}", "wrong_type")
+            raise Failure(f"{source} is {DOCUMENT_TYPES[document_type].noun}: {other}", "wrong_type")
         gone = None if mode else removed(verb, document_type, source, f"cad {verb}")
         if gone is not None:  # a verb that drew or read a KiCad file until 0.12: what does it now (``INSTEAD``)
             raise Failure(gone, "wrong_type")
         flag = f" --{mode}" if mode else ""
-        raise Failure(f"{source} is {article(document_type)}, which has no {verb}{flag}: cad {verb}{flag} takes "
-                      f"{_types_said(verb, mode)} files", "wrong_type")
+        raise Failure(f"{source} is {DOCUMENT_TYPES[document_type].noun}, which has no {verb}{flag}: cad {verb}{flag} "
+                      f"takes {_types_said(verb, mode)} files", "wrong_type")
     return document_type, operation, mode
 
 

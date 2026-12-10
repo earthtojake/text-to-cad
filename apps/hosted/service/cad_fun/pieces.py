@@ -115,21 +115,21 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from cad import __version__
-from cad.hosted import (FACTS_VERSION, ApiError, Held, Stale, derived, document_types, exporting,
-                        file_kind, making, meshed_by, pictures, structured_by, wire)
+from cad.hosted import ApiError, Held, Stale, derived, document_types, exporting, file_kind, making, pictures, wire
 
 from .storage import LINK_SECONDS, OverMade, Store, blob_key, error_code
 from .tasks import MAX_DOCUMENT, OUT, PIECES, SECONDS, TASK_SECONDS, Busy, _Refused, _Unread, temporary_key
 
 __all__ = ["ANSWER_BYTES", "MADE", "MAX_SOURCE", "PACK_LEAST", "PACK_TIMES", "PICTURE",
-           "PICTURED", "PICTURE_BYTES", "RETRY_SECONDS", "STRUCTURE_BYTES", "WHATS", "committed", "export", "folder",
+           "PICTURED", "PICTURE_BYTES", "RETRY_SECONDS", "STRUCTURE_BYTES", "committed", "export", "folder",
            "kept", "maker", "noted", "picture", "pictured", "prefix", "read", "said", "settled", "shown"]
 
 #: The number of what ``work/pieces.py`` leaves (its ``MADE``): moved on when that changes.
 MADE = 1
-#: What is made of a document a page draws, each a task of its own.
-WHATS = ("draw", "elements")
+#: What is made of a document a page draws, each a task of its own: ``DRAW``, the pieces its page draws it from, and
+#: one of each kind its type makes at its asking on a computer (``Artifact.asked``: a part's element tables), named
+#: by the kind. ``_whats`` says them of a file.
+DRAW = "draw"
 #: A document's picture for its row of the home: a making of its own beside those, of every kind a computer's viewer
 #: pictures (its type's ``pictured``).
 PICTURE = "picture"
@@ -155,9 +155,7 @@ MAX_INDEX = 32 * 2**20
 MAX_PIECES = 250_000
 #: Where an answer too long for a function is written for its link (the bucket keeps ``tmp/`` a day).
 COMPOSED = "tmp/answers/"
-# The kinds of piece each making leaves, so a making is of the types with one of them (their ``artifacts``); a
-# making's failures another may be started after.
-_LEAVES = {"draw": ("structure", "mesh", "drawing"), "elements": ("elements",)}
+# A making's failures another may be started after.
 _LOST = ("not_started", "internal_error", "error", "other_build", "failed")
 # S3 copies a part of an object into another only where the part is at least this long (but an object's last).
 _PART = 5 * 2**20
@@ -171,13 +169,27 @@ _INDEXES: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
 _HELD = 400_000
 
 
-def maker(dxf: bool = False) -> str:
-    """What decides the bytes of the pieces a CAD function makes (``work/pieces.py``'s ``maker`` is the same, and one
-    of another build's makes nothing): what a mesh's, a structure's and an element table's bytes follow; of a DXF's
-    drawing, which no number of its own names, the release of cad."""
-    named: list[Any] = [MADE, "drawing", __version__] if dxf else [MADE, meshed_by("native"), structured_by(),
-                                                                   FACTS_VERSION]
+def maker(name: str) -> str:
+    """What decides the bytes of the pieces a CAD function makes of the file ``name`` (``work/pieces.py``'s ``maker``
+    is the same, and one of another build's makes nothing): this module's number and what its type says its pieces'
+    bytes follow (``made_by``: a mesh's, a structure's and an element table's numbers; of a DXF's drawing, which no
+    number of its own names, the release of cad). An export and a file's pieces are kept by it alike."""
+    kind = file_kind(name)
+    named = [MADE, *(document_types.of(kind).made_by() if kind is not None else ())]
     return hashlib.blake2b(json.dumps(named).encode("utf-8"), digest_size=8).hexdigest()
+
+
+def _makers() -> frozenset[str]:
+    """Every maker of this build: one of each type the service keeps."""
+    return frozenset(maker(f"x{each.entry.suffix}") for each in document_types.kept("hosted"))
+
+
+def _artifacts(name: str) -> tuple[Any, ...]:
+    """What is made of the file ``name`` for its page, as a computer's viewer makes it (its type's ``artifacts``);
+    nothing of a file of no type, of a type whose page reads its files alone, or of one this service keeps none of."""
+    kind = file_kind(name)
+    type_ = None if kind is None else document_types.of(kind)
+    return type_.artifacts() if type_ is not None and type_ in document_types.kept("hosted") else ()
 
 
 def pictured() -> str:
@@ -188,14 +200,31 @@ def pictured() -> str:
 
 def _by(what: str, name: str) -> str:
     """Who makes ``what`` of the file ``name``, as its folder and its row name it."""
-    return pictured() if what == PICTURE else maker("drawing" in _pieces(name))
+    return pictured() if what == PICTURE else maker(name)
 
 
 def _pieces(name: str) -> tuple[str, ...]:
     """The kinds of piece made of the file ``name`` for its page, as a computer's viewer makes them (its type's
     ``artifacts``); none of a file of no type, or of a type whose page reads its files alone."""
-    kind = file_kind(name)
-    return () if kind is None else document_types.of(kind).pieces_made()
+    return tuple(each.kind for each in _artifacts(name))
+
+
+def _leaves(name: str, what: str) -> tuple[str, ...]:
+    """The kinds of piece the making ``what`` leaves of the file ``name``: of ``DRAW``, each its type does not make
+    at its asking; of any other, the kind it is named by."""
+    return tuple(each.kind for each in _artifacts(name) if (each.kind == what if each.asked else what == DRAW))
+
+
+def _whats(name: str) -> tuple[str, ...]:
+    """The makings of the file ``name``, each a task of its own: ``DRAW``, then one of each kind made at its
+    asking; none of a file nothing is made of."""
+    made = _artifacts(name)
+    return (*((DRAW,) if any(not each.asked for each in made) else ()), *(each.kind for each in made if each.asked))
+
+
+def _what(name: str, kind: str) -> str:
+    """The making that leaves pieces of ``kind`` of the file ``name``."""
+    return next((what for what in _whats(name) if kind in _leaves(name, what)), DRAW)
 
 
 def _one(what: str) -> bool:
@@ -212,7 +241,7 @@ def _stem(name: str) -> str:
     return hashlib.blake2b(PurePosixPath(name).stem.encode("utf-8"), digest_size=8).hexdigest()
 
 
-def folder(account: str, sha: str, name: str, what: str = "draw") -> str:
+def folder(account: str, sha: str, name: str, what: str = DRAW) -> str:
     """Where the pieces of the file ``name`` whose bytes are ``sha`` are kept (the module); with ``what``
     ``PICTURE``, where its picture is."""
     return f"{prefix(account)}{sha}/{_by(what, name)}/{_stem(name)}/"
@@ -226,7 +255,7 @@ def kept(key: str) -> tuple[str, bool] | None:
     made_by = rest.partition("/")[0]
     if len(sha) != 64 or not made_by:
         return None
-    return sha, made_by in (maker(), maker(True), pictured())
+    return sha, made_by in (*_makers(), pictured())
 
 
 def _row(what: str, sha: str, name: str) -> str:
@@ -376,10 +405,9 @@ def begin(tasks: Any, record: dict[str, Any], what: str, fresh: bool = False) ->
 def _drawn(record: dict[str, Any]) -> tuple[str, ...]:
     """What is made of the document for its page: nothing of one no page draws from pieces, or too large to read."""
     own = record["files"][0]
-    made = _pieces(own["name"])
     if int(own.get("size") or 0) > MAX_SOURCE:
         return ()
-    return tuple(what for what in WHATS if any(piece in made for piece in _LEAVES[what]))
+    return _whats(own["name"])
 
 
 def _made_of(record: dict[str, Any]) -> tuple[str, ...]:
@@ -423,7 +451,7 @@ def said(record: dict[str, Any]) -> dict[str, Any]:
 def _count(tasks: Any, account: str, sha: str, name: str) -> tuple[bool, int | None]:
     """Whether what a page draws of those bytes is made, and the count of part occurrences its structure says (a
     computer's viewer's: its type's ``count``); no count of a structure longer than ``STRUCTURE_BYTES``."""
-    found, index = state(tasks, account, sha, name, "draw")
+    found, index = state(tasks, account, sha, name, DRAW)
     if found != "done":
         return False, None
     where = next((at for piece, at in index["pieces"].items() if piece.startswith("structure/")), None)
@@ -600,8 +628,9 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
     if type(listed) is not list or len(listed) > MAX_PIECES:
         raise _Unread("its index lists no pieces")
     pieces: dict[str, list[int]] = {}
+    leaves = _leaves(own["name"], what)
     for each in listed:
-        if not (type(each) is list and len(each) == 4 and each[0] in _LEAVES[what] and isinstance(each[1], str)
+        if not (type(each) is list and len(each) == 4 and each[0] in leaves and isinstance(each[1], str)
                 and 0 < len(each[1]) <= derived.ID_LENGTH and type(each[2]) is int and type(each[3]) is int
                 and _LENGTH.size <= each[2] and 0 <= each[3] < derived.LATER and each[2] + each[3] <= size):
             raise _Unread("its index names what is no piece of its pack")
@@ -613,7 +642,7 @@ def settled(tasks: Any, account: str, ident: str, request: dict[str, Any], said:
     # Counted, and the account queued for the sweep: what is kept is named by bytes a later commit may leave behind,
     # and the sweep takes it with those.
     tasks.store.count_made(account, counted[0])
-    if what == "draw":
+    if what == DRAW:
         _told(tasks, account, request.get("document"))  # its count of parts, for its row of the home
     return {"what": what, "pieces": len(pieces), "bytes": size}
 
@@ -654,7 +683,7 @@ class _View:
         derived.named(kind, ident)
         if not self.fresh:
             return None
-        what = "elements" if kind == "elements" else "draw"
+        what = _what(self.own["name"], kind)
         found, index = self.state(what)
         entry = index["pieces"].get(f"{kind}/{ident}") if found == "done" else None
         return None if entry is None else (f"{self.base}{what}.pack", entry[0], entry[1])
@@ -728,7 +757,7 @@ class _View:
         self.tasks.sleep(0.25)  # nothing tells a function that a task ended: it looks again in a moment
 
     def find(self, path: Path, version: str) -> Any:
-        found, value = self.state("draw")
+        found, value = self.state(DRAW)
         if found == "none":
             return None
         made = making.Made(path, version)
@@ -742,7 +771,7 @@ class _View:
     def make(self, path: Path, version: str) -> Any:
         found = self.find(path, version)
         if found is None:
-            self.start("draw")
+            self.start(DRAW)
             found = self.find(path, version)
         if found is None:  # as many makings as the account has at once: "not yet", and the next read asks again
             found = making.Made(path, version)
@@ -752,16 +781,16 @@ class _View:
     def again(self, made: Any) -> bool:
         return False  # an index holds every piece of its version: one it lacks is none
 
-    def table(self, path: Path, version: str, key: str) -> bool:
-        found, value = self.state("elements")
+    def table(self, path: Path, version: str, kind: str, ident: str) -> bool:
+        found, value = self.state(kind)  # a making of its own, named by the kind
         if found == "failed":
             raise making.Unmade(*value)
         if found == "none":
-            self.start("elements")
+            self.start(kind)
         return found != "done"
 
     def start(self, asked: str) -> None:
-        """What a page draws and asks of the document started, by a read that found ``asked`` (one of ``WHATS``) not
+        """What a page draws and asks of the document started, by a read that found ``asked`` (one of ``_whats``) not
         made and not being made: its owner's starts whatever is not; a visitor's what nothing ever tried
         (``_visited``), and is refused where ``asked`` is not being made after that."""
         name, size = PurePosixPath(self.own["name"]).name, int(self.own.get("size") or 0)

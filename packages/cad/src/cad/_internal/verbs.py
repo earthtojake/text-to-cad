@@ -64,11 +64,6 @@ def _named(source: Any) -> str:
     return f"{type(source).__name__} {name!r}" if name else type(source).__name__
 
 
-def article(word: str) -> str:
-    """``word`` (a type's id) with its article as it is said: an xbf, an stl, an srdf; a step."""
-    return f"{'an' if word in ('xbf', 'stl', 'srdf') else 'a'} {word}"
-
-
 # --- the function that does each operation ------------------------------------------------------------------
 
 def operation(owner: str, name: str) -> Callable[..., Any]:

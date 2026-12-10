@@ -857,9 +857,9 @@ what a pick in the part asks), `export-<format>` (the file written as another), 
 (`picture-1`), `picture` (the document's picture for its row of the home). They are named by the bytes they
 were made of, so a new version of a document never reads a piece of the last one and two documents of the same
 bytes read the same pieces; by `maker`, a digest of what decides a piece's bytes (the mesh's, the structure's and
-the facts' numbers of `cad._engine.mesh_format`; for a DXF's drawing, the release), so a build of the service that
-makes other bytes reads none an earlier one made (and still reads the pictures one drew, whose maker is numbered
-apart); and by the name the file is read under (its stem, which a STEP's
+the facts' numbers of `cad._engine.mesh_format`; for a DXF's drawing, the release: its type's `made_by`), so a
+build of the service that makes other bytes reads none an earlier one made (and still reads the pictures one drew,
+whose maker is numbered apart); and by the name the file is read under (its stem, which a STEP's
 unnamed roots are named by). An index is written last and never changed: a read finds every piece of a version or
 none.
 

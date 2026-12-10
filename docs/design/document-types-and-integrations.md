@@ -46,7 +46,12 @@ alone; each says the integration its making needs, none for our own code, as an 
 `GET /api/derived` takes are every type's, a read of a document of a type with none is answered what no document holds, and the hosted
 service starts a making of the types with a piece it leaves), and for the rest of a piece's life: what a job asks
 the file's reader to make them (`make`, which `cad._viewer.making`'s `Maker` runs, one a version and so many at
-once), which names are pieces of a version (`later`, which a read asks of a piece the store lacks before it begins
+once; an artifact that is `asked`, a part's element table, is made when a page first asks for one, the names
+asked meanwhile together, `make_asked`, and on a backend that makes a version's pieces ahead as a making of its
+own named by its kind), which piece a read of says a page shows the document and which its parts are counted
+from (an artifact's `shows` and `counted`: a kernel document's structure, a DXF's drawing), what decides the bytes
+made of a type beside the file's own (`made_by`: the numbers its reader's bytes follow, which the hosted service
+keeps what it made by), which names are pieces of a version (`later`, which a read asks of a piece the store lacks before it begins
 or joins the job), where each is kept in the reader's store (`kept`, which `derived.Store` asks the type the kind
 of piece is of) and what a backend that packs them lists (`pieces`, the hosted service's CAD function's pack); who
 draws its picture for the home and the picture (`pictured`, `picture`: a still of a file the engine reads, the
@@ -119,7 +124,10 @@ type's to say (`cad._documents.Type.runner`, `parser`):
 runners) for `export`, `snapshot` and `inspect`, each with its source said as the type's and a mesh's export
 without `--tolerance` or `--angle`; the type's own function for `dfm`, `interference`, `solve`, `ranges` and
 `validate` (generated from the function's signature, `cad._cli.from_function`, or an adapter's
-parser where a flag repeats). A parameter whose type is a `Literal` of strings is an enumeration, its values the flag's
+parser where a flag repeats). An operation's parser is built once, by its type (`parser`): the runner parses its
+command line with that one, its own checks added, and a help, the reference and the tools' catalogue read it. What
+a manufacturing check measures of a type's file is its operation's to say in the registry (`measured`: `brep`,
+`mesh` or `cut`), which `cad._internal.manufacturing` reads for the processes a type is checked for. A parameter whose type is a `Literal` of strings is an enumeration, its values the flag's
 choices (`dfm`'s `process`, `rules`, `units` and `technology`), so a value outside them is the
 parser's usage error, naming the flag; a value the function itself refuses by name raises the library's
 `ArgumentRefused` (`cad._internal.refused`), which the command says as the command line's

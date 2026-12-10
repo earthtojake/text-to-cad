@@ -64,6 +64,7 @@ from typing import Any, Literal, get_args
 
 from cad._internal import dfm
 from cad._internal.refused import ArgumentRefused
+from cad.registry import DOCUMENT_TYPES
 from cad.results import CheckFinding, CheckResult
 
 __all__ = ["BREP_TYPES", "DEFAULTS", "KINDS", "NOT_CHECKED", "OPTIONS", "PROCESSES", "UNITS_MM", "declared",
@@ -76,10 +77,25 @@ Process = Literal["cnc", "sheet", "molding", "printing"]
 Unit = Literal["mm", "cm", "m", "in", "ft"]
 Technology = Literal["fdm", "sls", "sla", "mjf", "pbf"]
 PROCESSES = dfm.PROCESSES
+
+
+def _measured(what: str) -> tuple[str, ...]:
+    """The types whose manufacturing check measures ``what`` of their file, as the registry says of each
+    (its ``dfm`` operation's ``measured``)."""
+    checks = ((entry.id, entry.operation("dfm")) for entry in DOCUMENT_TYPES.values())
+    return tuple(ident for ident, check in checks if check is not None and check.measured == what)
+
+
 #: The types measured on their B-rep (the build123d integration); the rest are meshes (trimesh), but a DXF,
-#: a sheet's cut file, checked by the build123d integration's DXF library (ezdxf).
-BREP_TYPES = ("xbf", "step")
-CUT_TYPES = ("dxf",)
+#: a sheet's cut file, checked by the build123d integration's DXF library (ezdxf). The registry's to say.
+BREP_TYPES = _measured("brep")
+CUT_TYPES = _measured("cut")
+
+
+def _keeps_process(document_type: str) -> bool:
+    """Whether a file of the type keeps the process its parts declare: a model's own document does (the
+    registry's ``held``); a STEP, to which its parts' materials are not written, keeps none."""
+    return DOCUMENT_TYPES[document_type].held
 #: Length units a file may carry, as a factor to millimetres. An STL is unitless, so the caller says which
 #: one (millimetres unless said); a DXF may declare none (``$INSUNITS`` unset: every R12 file), and is then
 #: read in the one the caller says, or not measured. The other types declare theirs.
@@ -292,8 +308,8 @@ def _preflight(document_type: str, given: dict[str, Any], candidates: bool) -> N
     declared materials are not written to it, so it never declares a process: refused before any environment
     is made, not after the file is read), a units, a material, a pull beside
     ``candidates``. Each option of one process is judged once the declared process is read (``declared``)."""
-    if document_type == "step":
-        raise ArgumentRefused(f"a STEP keeps no process: give --process {', '.join(PROCESSES[:-1])} or {PROCESSES[-1]}")
+    if not _keeps_process(document_type):
+        raise ArgumentRefused(f"{DOCUMENT_TYPES[document_type].noun} keeps no process: give --process {', '.join(PROCESSES[:-1])} or {PROCESSES[-1]}")
     if candidates and given.get("pull") is not None:
         raise ArgumentRefused("--candidates ranks every pull: give it no --pull")
     units = given.get("units")
@@ -315,7 +331,7 @@ def default_printer(document_type: str, process: str | None, given: dict[str, An
         process = processes_for(document_type)[0]
     if (given.get("printer") is not None or given.get("technology") not in (None, "fdm")
             or process not in (None, "printing")
-            or (process is None and (document_type == "step" or document_type not in BREP_TYPES))):
+            or (process is None and not _keeps_process(document_type))):
         return None
     from cad._internal.dfm.printing import DEFAULT_PRINTER, default_printer as read
 
@@ -1007,10 +1023,8 @@ def _kind_of(document_type: str) -> str:
 
 
 def _source_help(document_type: str) -> str:
-    if document_type == "xbf":
-        return "the .xbf file a model is saved as, checked as the file it is."
-    from cad.registry import DOCUMENT_TYPES
-
+    if _keeps_process(document_type):
+        return f"the {DOCUMENT_TYPES[document_type].suffix} file a model is saved as, checked as the file it is."
     extensions = " or ".join(DOCUMENT_TYPES[document_type].extensions)
     return f"the {extensions} cut file to check." if document_type in CUT_TYPES else f"the {extensions} file to check."
 
@@ -1026,7 +1040,7 @@ def _process_help(document_type: str, processes: tuple[str, ...]) -> str:
                 "cnc, molded molding, fdm, sls, mjf, slm and vat printing with technology fdm, sls, mjf, pbf and "
                 "sla), when every part agrees")
     return f"{named}; default, for a STEP or a model, " + (
-        "none: a STEP keeps no process." if document_type == "step" else f"{declared}.")
+        f"{declared}." if _keeps_process(document_type) else "none: a STEP keeps no process.")
 
 
 def _signature(document_type: str) -> tuple[inspect.Signature, str]:

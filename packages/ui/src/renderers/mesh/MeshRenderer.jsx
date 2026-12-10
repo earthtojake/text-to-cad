@@ -26,7 +26,7 @@ import { useDeclinedSelectReference, useDocumentResource, useViewServices } from
 import { GLB_DECLINED_LIVE_COMMANDS, MEASURED_TOOL_MODES, MESH_DECLINED_LIVE_COMMANDS, MESH_TOOL, STL_TOOL_MODES } from "./tools.js";
 import { useGlbAnimation } from "./useGlbAnimation.js";
 import { MESH_OPENING, heldMesh, meshReader, rememberMesh, releaseMesh } from "./meshReader.js";
-import { meshView } from "./view.js";
+import { meshMadeOf, meshView } from "./view.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -89,8 +89,9 @@ function MeshSurface({ view, data }) {
     onGone: view.reload, initial: () => heldMesh(client.documents, view.file.path, view.file.name) });
   const resource = useDocumentResource(view.file, loaded.version);
   const value = loaded.value;
-  const kind = value?.kind || loaded.document?.kind || suffixKind(view.file.path);
-  const glb = kind === "glb";
+  // What its type says a file of it is made of (`view.js`), known before the file is read.
+  const made = meshMadeOf(value?.kind || loaded.document?.kind || suffixKind(view.file.path));
+  const glb = made.of === "nodes";
   // An STL draws its bodies once they are split; anything else its value's scene.
   const bodies = useStlBodies(value, view.file.name);
   const scene = bodies || value?.scene || null;
@@ -98,7 +99,7 @@ function MeshSurface({ view, data }) {
   const loadAlert = useMemo(() => documentAlert(loaded, { name: workspace.modelKey, t, empty: Boolean(value?.empty), sliced: Boolean(value?.sliced) })
     || (value?.readShort ? readShortAlert(workspace.modelKey, value.readShort, t, locale) : null), [loaded, value, workspace.modelKey, t, locale]);
   // A GLB and a 3MF have a unit; an STL has bodies (`stlBodies.js`) and no unit, so nothing to measure in.
-  const measurable = kind !== "stl";
+  const measurable = made.unit;
   const toolModes = measurable ? MEASURED_TOOL_MODES : STL_TOOL_MODES;
 
   const shellRef = useRef(null);

@@ -221,8 +221,9 @@ def refused(source: Any, destination: Any) -> str | None:
     if kind in ("xbf", "step", "dxf", "mjcf", "urdf"):
         return f"{source.resolve()} is a mesh: it has no B-rep, and no {LABELS[kind]} export is made from one"
     if kind == kind_of(source):
-        article = "an" if kind == "stl" else "a"
-        return f"{article} {LABELS[kind]} is not written from another {LABELS[kind]}: the file already is one"
+        from cad.registry import DOCUMENT_TYPES
+
+        return f"{DOCUMENT_TYPES[kind].noun} is not written from another {LABELS[kind]}: the file already is one"
     return None
 
 

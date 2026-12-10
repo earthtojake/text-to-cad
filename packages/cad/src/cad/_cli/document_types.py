@@ -105,7 +105,7 @@ def urdf_parser(prog: str) -> argparse.ArgumentParser:
 def run_urdf(argv: list[str], prog: str) -> int:
     from cad._cli.from_function import JSON_FLAG_DEST, call_verb
 
-    parser = _typed(urdf_parser(prog), "urdf", "validate", "path")
+    parser = _typed(build_parser("urdf", "validate", prog), "urdf", "validate", "path")
     parser.checks.append(lambda parsed: _refused_value(package_map, parsed.packages))  # type: ignore[attr-defined]
     args = parser.parse_args(argv)
     return call_verb(("urdf", "validate"),
@@ -165,13 +165,12 @@ def validated_runner(document_type: str, integration: str) -> Callable[[list[str
             _explicit_option_dests,
             _verb,
             emit,
-            generated_parser,
         )
 
         target = (document_type, "validate")
         if integration_env.carries(integration):
             return _checked(document_type, target, argv, prog)
-        parser = _present(_typed(generated_parser(target, prog=prog), document_type, "validate",
+        parser = _present(_typed(build_parser(document_type, "validate", prog), document_type, "validate",
                                  _first_parameter(target)))
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(_verb(target), parsed,
@@ -197,9 +196,9 @@ def engine_runner(verb: str, document_type: str) -> Callable[[list[str], str], i
     """An operation that is one of the engine's verbs, run for a source of this type."""
 
     def run(argv: list[str], prog: str) -> int:
-        from cad._cli.engine_verbs import VERBS, answered, parser_for
+        from cad._cli.engine_verbs import VERBS, answered
 
-        parser = _typed(parser_for(verb, prog, document_type=document_type), document_type, verb, _ENGINE_SOURCES[verb])
+        parser = _typed(build_parser(document_type, verb, prog), document_type, verb, _ENGINE_SOURCES[verb])
         return answered(VERBS[verb][2], parser.parse_args(argv), prog)
 
     return run
@@ -417,7 +416,7 @@ def interference_runner(document_type: str) -> Callable[[list[str], str], int]:
         from cad._cli.engine_verbs import found_here
 
         found_here()
-        args = _typed(interference_parser(document_type, prog), document_type, "interference",
+        args = _typed(build_parser(document_type, "interference", prog), document_type, "interference",
                       "document").parse_args(argv)
 
         def checked() -> Any:
@@ -453,9 +452,9 @@ def interference_runner(document_type: str) -> Callable[[list[str], str], int]:
 def _checked_here(document_type: str, target: tuple[str, str], argv: list[str], prog: str) -> int:
     """The check run in this process, which holds its integration: the type's function
     (``cad._internal.verbs.operation``), its exit status the check's (``_verdict``)."""
-    from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, generated_parser
+    from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb
 
-    parser = _stated(_present(_typed(generated_parser(target, prog=prog), document_type, target[1],
+    parser = _stated(_present(_typed(build_parser(document_type, target[1], prog), document_type, target[1],
                                      _first_parameter(target))))
     parsed = parser.parse_args(argv)
     function = _verb(target)
@@ -485,9 +484,9 @@ def _checked_elsewhere(document_type: str, target: tuple[str, str], integration:
     from cad._internal.manufacturing import BREP_TYPES, default_printer, options, through_engine
     from cad.results import CheckFinding, CheckResult
     from cad._envs import integration_env
-    from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, generated_parser
+    from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb
 
-    parser = _stated(_typed(generated_parser(target, prog=prog), document_type, target[1], "source"))
+    parser = _stated(_typed(build_parser(document_type, target[1], prog), document_type, target[1], "source"))
     parsed = parser.parse_args(argv)
     positional, keywords = _call_arguments(_verb(target), parsed, explicit_keywords=_explicit_option_dests(parser, argv))
 
@@ -536,11 +535,11 @@ def solve_runner(document_type: str) -> Callable[[list[str], str], int]:
     def run(argv: list[str], prog: str) -> int:
         from cad._internal.fea.operation import INTEGRATION
         from cad._envs import integration_env
-        from cad._cli.from_function import _verb, generated_parser, run_cli
+        from cad._cli.from_function import _verb, run_cli
 
         target = (document_type, "solve")
         if integration_env.carries(INTEGRATION):
-            parser = _typed(generated_parser(target, prog=prog), document_type, "solve", "source")
+            parser = _typed(build_parser(document_type, "solve", prog), document_type, "solve", "source")
             return run_cli(_verb(target), argv, prog=prog, parser=parser)
         return _solve_elsewhere(document_type, target, INTEGRATION, argv, prog)
 
@@ -557,10 +556,9 @@ def _solve_elsewhere(document_type: str, target: tuple[str, str], integration: s
         _explicit_option_dests,
         _verb,
         emit,
-        generated_parser,
     )
 
-    parser = _typed(generated_parser(target, prog=prog), document_type, target[1], "source")
+    parser = _typed(build_parser(document_type, target[1], prog), document_type, target[1], "source")
     parsed = parser.parse_args(argv)
     positional, keywords = _call_arguments(_verb(target), parsed, explicit_keywords=_explicit_option_dests(parser, argv))
 
@@ -602,14 +600,13 @@ def ranges_runner(document_type: str) -> Callable[[list[str], str], int]:
             _explicit_option_dests,
             _verb,
             emit,
-            generated_parser,
             run_cli,
         )
         from cad._cli.engine_verbs import found_here
 
         found_here()
         target = (document_type, "ranges")
-        parser = _typed(flagged(generated_parser(target, prog=prog), "ranges"), document_type, "ranges", "source")
+        parser = _typed(build_parser(document_type, "ranges", prog), document_type, "ranges", "source")
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(_verb(target), parsed,
                                                explicit_keywords=_explicit_option_dests(parser, argv))
@@ -737,9 +734,10 @@ def _checked(document_type: str, target: tuple[str, str], argv: list[str], prog:
     """A generated operation's run: its file, the function's first parameter as the parser read it (wherever
     it stands among the options: ``--urdf robot.urdf robot.srdf``), refused when it is another type's, and each
     file its options name refused when it is not there (``_present``)."""
-    from cad._cli.from_function import _verb, generated_parser, run_cli
+    from cad._cli.from_function import _verb, run_cli
 
-    parser = _present(_typed(generated_parser(target, prog=prog), document_type, target[1], _first_parameter(target)))
+    parser = _present(_typed(build_parser(document_type, target[1], prog), document_type, target[1],
+                             _first_parameter(target)))
     return run_cli(_verb(target), argv, prog=prog, parser=parser)
 
 
@@ -781,10 +779,9 @@ def _failed(as_json: bool, prog: str, words: str, reason: str = "failed") -> int
     return write(Failure(words, reason), prog=prog, as_json=as_json)
 
 
-def kicad_runner(document_type: str, parser: Callable[[str, str], argparse.ArgumentParser],
-                 named: str) -> Callable[[list[str], str], int]:
+def kicad_runner(document_type: str, named: str) -> Callable[[list[str], str], int]:
     """A KiCad file's export (``cad export FILE DST [--as KIND]``), the kicad integration's, read by the type's
-    ``parser`` (``board_parser``, ``schematic_parser``), whose source is ``named``: where DST says, checked
+    parser (``board_parser``, ``schematic_parser``), whose source is ``named``: where DST says, checked
     before KiCad runs (``cad.kicad._destination.resolve``: a refusal writes nothing); KiCad's export into a folder of
     its own, run here when this process runs KiCad, else in the environment of ``cad[kicad]``; then its files put
     where DST says (``place``)."""
@@ -794,7 +791,7 @@ def kicad_runner(document_type: str, parser: Callable[[str, str], argparse.Argum
         from cad.kicad._destination import place, resolve, scratch
         from cad._cli.from_function import JSON_FLAG_DEST
 
-        args = _typed(parser(prog, "export"), document_type, "export", named).parse_args(argv)
+        args = _typed(build_parser(document_type, "export", prog), document_type, "export", named).parse_args(argv)
         given = getattr(args, named)
         as_json = bool(getattr(args, JSON_FLAG_DEST))
         source = Path(given).expanduser().resolve()
@@ -879,7 +876,7 @@ def omega_runner(operation: str) -> Callable[[list[str], str], int]:
         from cad._cli.from_function import JSON_FLAG_DEST, _call_arguments, _explicit_option_dests, _verb, emit
 
         target = ("gsl", operation)
-        parser = _present(_typed(gsl_parser(operation, prog), "gsl", operation, _first_parameter(target)))
+        parser = _present(_typed(build_parser("gsl", operation, prog), "gsl", operation, _first_parameter(target)))
         parsed = parser.parse_args(argv)
         positional, keywords = _call_arguments(_verb(target), parsed,
                                                explicit_keywords=_explicit_option_dests(parser, argv))
@@ -954,7 +951,7 @@ def run_gsl_snapshot(argv: list[str], prog: str) -> int:
     from cad._cli.engine_verbs import VERBS, answered
     from cad._cli.from_function import emit
 
-    args = _typed(gsl_snapshot_parser(prog), "gsl", "snapshot", "document").parse_args(argv)
+    args = _typed(build_parser("gsl", "snapshot", prog), "gsl", "snapshot", "document").parse_args(argv)
     keywords = {"define": tuple(args.define), "depth": args.depth}
     del args.define, args.depth
     if args.document is None:
@@ -981,8 +978,9 @@ OPERATIONS: Mapping[tuple[str, str], Callable[[list[str], str], int]] = Table(
 
 def build_parser(document_type: str, operation: str, prog: str | None = None) -> argparse.ArgumentParser:
     """The parser of a type's operation, as the verb that runs it parses its command line (``prog``: ``cad
-    export``, ...): its options, exactly as the command parses them, the type's to say
-    (``cad._documents.Type.parser``)."""
+    export``, ...): its options, the type's to say (``cad._documents.Type.parser``). The one build of it: each
+    runner here parses with this one, its own checks added (``_typed``, ``_present``), and a help and the
+    reference read it."""
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"{document_type} has no operation {operation!r}")
     return of(document_type).parser(operation, prog or f"cad {operation}")

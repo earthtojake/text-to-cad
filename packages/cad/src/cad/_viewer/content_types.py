@@ -33,8 +33,8 @@ _STATIC_CONTENT_TYPES = {
 }
 
 # A document's files (``GET /api/documents/<id>/file``), each with its document type's MIME type
-# (``cad.registry``). An .xbf, and any other file, is sent as bytes: octet-stream.
-_ASSET_CONTENT_TYPES = {extension: entry.mime for entry in DOCUMENT_TYPES.values() if entry.id != "xbf"
+# (``cad.registry``). A model's own document (``held``: an .xbf), and any other file, is sent as bytes: octet-stream.
+_ASSET_CONTENT_TYPES = {extension: entry.mime for entry in DOCUMENT_TYPES.values() if not entry.held
                         for extension in entry.extensions}
 
 

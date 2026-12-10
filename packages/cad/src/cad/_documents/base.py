@@ -91,6 +91,16 @@ class Artifact(NamedTuple):
     kind: str
     most: int
     integration: str | None = None
+    #: The piece a page reads first of a version: a read that carries it says a page shows the document at that
+    #: version (``backend.Pieces.shown``).
+    shows: bool = False
+    #: The piece its type counts the document's parts from (``Type.count``), handed on with that word.
+    counted: bool = False
+    #: Made when a page first asks for one, the names asked meanwhile together, and not with the rest by the
+    #: document's job (``Type.make_asked``): a part's whole element table, read at a page's first pick in the part.
+    #: A backend that makes a version's pieces ahead makes every one of the kind as a making of its own, named by
+    #: the kind (``Type.make``'s ``what``).
+    asked: bool = False
 
 
 class Made(NamedTuple):
@@ -258,10 +268,24 @@ class Type(ABC):
 
     def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
         """The pieces ``what`` names made of the document's version (``source.version``) and kept, by one job asked
-        of its reader (``ask``; each frame it says meanwhile given to ``told``): ``draw``, what a page draws of it;
-        ``elements``, every part's element table. What the job says of the version; ``Refused`` where the reader
-        could not read it. ``cad._viewer.making``'s ``Maker`` runs it, one a version and so many at once."""
+        of its reader (``ask``; each frame it says meanwhile given to ``told``): ``draw``, what a page draws of it
+        (every artifact that is not ``asked``); or the kind of an ``asked`` artifact, every one of that kind. What
+        the job says of the version; ``Refused`` where the reader could not read it. ``cad._viewer.making``'s
+        ``Maker`` runs it, one a version and so many at once."""
         raise NotImplementedError(f"nothing is made of a {self.entry.id} for a page")
+
+    def make_asked(self, source: Source, kind: str, idents: list[str], ask: Ask,
+                   told: Callable[[dict[str, Any]], None]) -> None:
+        """The pieces of ``kind``, an ``asked`` artifact, that ``idents`` name, made of the document's version and
+        kept, asked of its reader together; ``Refused`` where the reader could not read it. ``Maker`` runs it for
+        the names asked of a version while nothing else of the kind is being made of it."""
+        raise NotImplementedError(f"nothing of a {self.entry.id} is made at its asking")
+
+    def made_by(self) -> tuple[Any, ...]:
+        """What decides the bytes made of a document of the type (its pieces, an export of it), beside the file's
+        own: the numbers its reader's bytes follow. A backend that keeps what it made across builds of itself keeps
+        it by this, so a build that makes other bytes makes them anew."""
+        return ()
 
     def later(self, source: Source, made: Made | None, kind: str, ident: str) -> bool:
         """Whether ``ident`` names a piece of ``kind`` a job makes of this version: by the name the type gives the

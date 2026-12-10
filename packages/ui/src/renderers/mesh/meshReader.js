@@ -3,6 +3,7 @@ import { loadMeshDocument, peekMeshDocument } from "@cad/core/lib/render/meshDoc
 import { createGlbScene } from "@cad/core/lib/render/glbScene.js";
 import { disposeGlbDocument } from "@cad/core/lib/render/glbMeshData.js";
 import { buildMeshScene } from "@cad/core/lib/render/meshScene.js";
+import { meshMadeOf } from "./view.js";
 
 /** What the page says of a mesh file before its reader has said anything: its read. */
 export const MESH_OPENING = Object.freeze({ phase: "read", label: "Reading model", done: 0, total: 0, determinate: false });
@@ -27,11 +28,11 @@ export function meshReader({ name = "" } = {}) {
   return async (document, { signal, onProgress }) => {
     onProgress(LOADING);
     const read = await loadMeshDocument(document, { signal });
-    if (read.kind === "glb") {
+    if (read.glb) {  // the decode's native glTF document, which a GLB's is
       // A read ended while it parsed: its native document is let go, never drawn.
       if (signal.aborted) { disposeGlbDocument(read.glb); throw signal.reason; }
       // A GLB's scene is in millimetres, whatever metres its file is written in.
-      return { kind: "glb", scene: createGlbScene(THREE, read.glb), meshData: null, empty: false, sliced: false, readShort: null,
+      return { kind: read.kind, scene: createGlbScene(THREE, read.glb), meshData: null, empty: false, sliced: false, readShort: null,
         annotationUnits: "mm" };
     }
     signal.throwIfAborted();
@@ -42,7 +43,7 @@ export function meshReader({ name = "" } = {}) {
 /** An STL's or a 3MF's value, of its decode: its scene, built here (views over the decode's arrays). */
 function trianglesValue({ kind, meshData }, name) {
   const scene = buildMeshScene(THREE, meshData, { name });
-  return { kind, scene, meshData: kind === "stl" ? meshData : null, empty: !scene, sliced: !scene && Boolean(meshData.sliced),
+  return { kind, scene, meshData: meshMadeOf(kind).of === "bodies" ? meshData : null, empty: !scene, sliced: !scene && Boolean(meshData.sliced),
     readShort: (scene && meshData.readShort) || null, annotationUnits: scene?.units?.unit || "" };
 }
 

@@ -27,8 +27,8 @@ __all__ = [
 ]
 
 # The CAD files a robot's page may read beside its description, and the document type of each
-# (``cad.registry``): every type's extensions but an xbf's, which is a model's document of its own.
-SOURCE_KINDS = {extension: entry.id for entry in DOCUMENT_TYPES.values() if entry.id != "xbf"
+# (``cad.registry``): every type's extensions but those of a model's own document (``held``: an .xbf).
+SOURCE_KINDS = {extension: entry.id for entry in DOCUMENT_TYPES.values() if not entry.held
                 for extension in entry.extensions}
 SOURCE_EXTENSIONS = frozenset(SOURCE_KINDS)
 # What every CAD view lists and opens: every document type's files.

@@ -15,7 +15,13 @@ class Drawing(EngineFile):
     """A DXF: one file, which a page reads through the drawing made of it, pictured on its paper."""
 
     def artifacts(self) -> tuple[Artifact, ...]:
-        return (Artifact("drawing", PIECE_BYTES),)
+        return (Artifact("drawing", PIECE_BYTES, shows=True),)
+
+    def made_by(self) -> tuple[Any, ...]:
+        """A drawing's bytes follow no number of their own: the release of cad that drew it."""
+        from cad import __version__
+
+        return ("drawing", __version__)
 
     def make(self, source: Source, what: str, ask: Ask, told: Callable[[dict[str, Any]], None]) -> Made:
         """Its drawing, which a process of its own draws: no reader holds a DXF."""

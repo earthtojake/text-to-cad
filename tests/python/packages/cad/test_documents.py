@@ -423,6 +423,38 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
         of("dxf").make(dxf, "draw", self.ask, print)
         self.assertEqual(self.asked[-1], (dxf.path, {"op": "drawing", "version": "v1"}))
 
+    def test_what_a_piece_is_to_a_read_is_its_artifact_s_to_say(self) -> None:
+        # The piece a read of which says a page shows the document, the one its parts are counted from, and the
+        # ones made when a page first asks for them: no backend lists kinds for any of the three.
+        facts = {(type_id, each.kind): tuple(name for name in ("shows", "counted", "asked") if getattr(each, name))
+                 for type_id in ("xbf", "step", "dxf", "gsl") for each in of(type_id).artifacts()}
+        self.assertEqual({key: said for key, said in facts.items() if said},
+                         {("xbf", "structure"): ("shows", "counted"), ("xbf", "elements"): ("asked",),
+                          ("step", "structure"): ("shows", "counted"), ("step", "elements"): ("asked",),
+                          ("dxf", "drawing"): ("shows",)})
+
+    def test_a_piece_made_at_its_asking_is_asked_of_the_reader_by_its_part(self) -> None:
+        from cad._engine.mesh_format import TESSELLATION
+
+        step = Source(Path("part.step"), "v1")
+        of("step").make_asked(step, "elements", [f"b@{TESSELLATION}", f"a@{TESSELLATION}", "a@another"], self.ask, print)
+        self.assertEqual(self.asked[-1], (step.path, {"op": "pieces", "version": "v1", "elements": ["a", "b"]}))
+        self.answer = None
+        with self.assertRaises(Refused):
+            of("step").make_asked(step, "elements", [f"a@{TESSELLATION}"], self.ask, print)
+        with self.assertRaises(NotImplementedError):
+            of("gsl").make_asked(Source(Path("ball.gsl"), "v1"), "field", ["v1"], self.ask, print)
+
+    def test_what_decides_the_bytes_made_of_a_type_is_the_type_s_to_say(self) -> None:
+        from cad import __version__
+        from cad._engine.mesh_format import FACTS_VERSION, meshed_by, structured_by
+
+        reader = (meshed_by("native"), structured_by(), FACTS_VERSION)
+        said = {entry.id: of(entry.id).made_by() for entry in DOCUMENT_TYPES.values()}
+        self.assertEqual({type_id: by for type_id, by in said.items() if by},
+                         {**{type_id: reader for type_id in ("xbf", "step", "stl", "glb", "threemf", "urdf", "srdf")},
+                          "dxf": ("drawing", __version__)})
+
     def test_a_job_s_end_is_what_the_reader_said(self) -> None:
         source = Source(Path("part.step"), "v1")
         self.answer = ({"done": {"stale": True}}, b"")

@@ -243,7 +243,7 @@ The rule: `cad <verb> <file>`, the file's type by its suffix as the registry nam
 `export`, `inspect`, `snapshot`, `dfm` and `fea` each run what the file's type does for them
 (`cad.registry.VERBS`, `operation_for`; `inspect --interference` and `--ranges` are `MODES`), and a type that
 lacks the verb is refused in one line naming the types that have it, before anything runs, exit 2
-(`r.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files`;
+(`r.urdf is a URDF, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files`;
 `wrong_type`), as is a file of no type (`x.dae is not a file cad export takes: it takes a file (.xbf, .step, ...) or a link`), and a
 file of the type that is not there, by every verb alike (`no such file: part.stl`; `not_found`), as is a file an
 option names that is not there (`--urdf robot.urdf: no such file`; `--annotation`, `--measurements`, `--job`; the
@@ -455,7 +455,7 @@ reading stdout always finds an answer, with nothing else on stdout and no traceb
 a command takes it, puts one on stderr):
 
 ```
-{"ok": false, "error": "p.glb is a glb, which has no fea: cad fea takes xbf and step files", "reason": "wrong_type"}
+{"ok": false, "error": "p.glb is a GLB, which has no fea: cad fea takes xbf and step files", "reason": "wrong_type"}
 ```
 
 `reason` is one of a fixed set, added to and never renamed (`cli_errors.REASONS`): `usage` (a command,

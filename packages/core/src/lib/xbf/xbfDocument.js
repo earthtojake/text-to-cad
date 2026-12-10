@@ -24,6 +24,7 @@
 import { xbfPageLook } from "./xbfLook.js";
 import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
 import { DOCUMENT_UNREADABLE } from "../unreadable.js";
+import { documentTypeId, documentTypeIdOfName } from "../fileFormats.js";
 
 // Parts are looked for this many at a time, so a document of thousands says how far it is as they come.
 const FIND_BATCH = 128;
@@ -165,8 +166,9 @@ export async function loadXbfDocument(document, { previous = null, signal, look:
   looked.catch(() => {});
   // The name it is read under: its file's stem, by the engine's rule (a STEP's unnamed roots are named by it).
   const stem = xbfStem(document.name || own.name);
-  // A STEP is read as its own bytes.
-  const format = document.kind === "step" ? "step" : "xbf";
+  // The format its structure is named by: its type's id (a STEP is read as its own bytes), by its kind, else its
+  // own file's name.
+  const format = documentTypeId(document.kind) || documentTypeIdOfName(own.name);
   return madeDocument(document, { own, stem, format, previous, signal, looked, started, onProgress });
 }
 
