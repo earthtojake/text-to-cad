@@ -77,7 +77,7 @@ jobs:
         timeout-minutes: 10
         env:
           PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/packages/cad/src
-        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_events tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_pieces tests.python.hosted.test_aws_package tests.python.hosted.test_aws_deploy
+        run: python3 -m unittest tests.python.hosted.test_aws_storage tests.python.hosted.test_aws_routes tests.python.hosted.test_aws_auth tests.python.hosted.test_aws_accounts tests.python.hosted.test_aws_events tests.python.hosted.test_aws_tasks tests.python.hosted.test_aws_pieces tests.python.hosted.test_aws_package tests.python.hosted.test_aws_deploy
 
       # The API function's package, compiled for the function's Python (which uv finds or fetches).
       - name: Build the function's package

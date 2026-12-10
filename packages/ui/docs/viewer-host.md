@@ -608,7 +608,7 @@ can do none (no right-click on the name). `CadViewer` finds the project from the
 (`usePlace`), again only when the engine says it changed: its files, in the home's Sort, are what `[` and `]` step through. Right, left to right: the file's own actions first (the renderer's navigation actions, a dismissed alert's icon), only
 where there are some; then **Donate** and **Discord** (`navigation/CommunityButtons.jsx`) on desktop layouts, where the
 host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below); then
-the account, where the host gives one (`account`, an `AccountPort`: `name`, `email`, `usage` (each
+the account, where the host gives one (`account`, an `AccountPort`: `name`, `email`, `username` where it has one, `usage` (each
 `{id: "time" | "storage", used, limit}`, seconds or bytes), `manage` (the account's page) and `signOut()`), a tile
 whose menu says who is signed in, what it used against its limits, the account's page and Sign out
 (`file-viewer/AccountMenu.jsx`); then the **Settings** cog (`navigation/SettingsButton.jsx`, ⌘, or Ctrl+,), which

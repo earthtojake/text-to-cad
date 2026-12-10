@@ -19,7 +19,7 @@ from .accounts import Accounts
 from .basics import cookie, same_origin, secret, sha256
 from .store import Table
 
-__all__ = ["COOKIE", "SESSION_SECONDS", "Sessions", "session_cookie"]
+__all__ = ["COOKIE", "SESSION_SECONDS", "Sessions", "connect_proof", "session_cookie"]
 
 COOKIE = "cad_session"
 SESSION_SECONDS = 30 * 24 * 3600
@@ -33,6 +33,13 @@ def session_cookie(token: str | None) -> str:
     if token is None:
         return f"{COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
     return f"{COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age={SESSION_SECONDS}"
+
+
+def connect_proof(token: str) -> str:
+    """What the account page of the session ``token`` puts in its links that connect a sign-in method, and what starting
+    one asks for (``signin.Signin.binding``): a digest of the token, for this use alone. Only a page read with the
+    session's cookie holds it, so another site's link starts no connection; it tells nothing of the token."""
+    return sha256(f"connect\n{token}")
 
 
 class Sessions:

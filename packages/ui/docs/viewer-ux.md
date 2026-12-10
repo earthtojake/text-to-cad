@@ -175,8 +175,8 @@ frosted surface ([The frosted surface](design-system.md#the-frosted-surface)).
     has neither ([A phone](#a-phone)).
 - **The account**, just before the Settings cog, where the host's pages are a service's that a person signs in to
   (`ViewerHost.account`; `file-viewer/AccountMenu.jsx`): a round mark of the account's first letter in the cog's
-  tile, its hint who it is (none on a phone). Its menu opens under it, at the row's end: who is signed in (the name
-  over the email), what the account used this month against what its plan allows (machine time and storage, each a
+  tile, its hint who it is (none on a phone). Its menu opens under it, at the row's end: who is signed in (the name,
+  the username and the email, each where the host gives it), what the account used this month against what its plan allows (machine time and storage, each a
   line and a thin bar, drawn as a warning from 90%), then the account's page and Sign out. A sign-out that fails says
   so in the menu, which stays open. Why beside Settings: who is signed in, like Settings, is the person's and not a
   file's, the same on the home and over a document.

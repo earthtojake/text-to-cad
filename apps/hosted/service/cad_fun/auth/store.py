@@ -1,7 +1,8 @@
 """Sign-in's tables, and the few ways it reads and writes them.
 
 * ``identities`` (``id``): ``identity:<provider>:<subject>`` → the account a sign-in of that identity signs in to,
-  and ``address:<email>`` → the account whose address it is (an address is one account's);
+  ``address:<email>`` → the account that holds that address (an address is one account's), and ``username:<name>`` →
+  the account whose username it is (``accounts.py``);
 * ``sessions`` (``digest``, a session token's SHA-256) → its account, until it ``expires`` (the table's TTL);
 * ``codes`` (``id``): ``code:<id>`` → an email code (its HMAC, never the code), and ``count:<what>:<digest>`` → a
   count within its window: both until they ``expire``;
@@ -12,7 +13,8 @@
 
 Personal tokens are the stack's ``tokens`` table (``digest`` → ``id``, ``account``, ``name``, ``scopes``,
 ``created``, ``expires``, ``used``; its index ``account-created`` lists an account's), and an account is the stack's
-``accounts`` table's (``email``, ``name``, ``identities``, ``created``, ``suspended``), beside the feed's number.
+``accounts`` table's (``email``, ``name``, ``name_set``, ``username``, ``identities``, ``keys``, ``created``,
+``suspended``), beside the feed's number.
 DynamoDB deletes an item its TTL has passed within a day or two, not at once: every read checks ``expires`` itself.
 """
 

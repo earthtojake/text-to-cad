@@ -221,7 +221,8 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       if (!response.ok) throw await refusal(response, 'The account could not be read.');
       const account = await response.json();
       const used = record(account?.usage), limits = record(account?.limits);
-      return { name: text(account?.name), email: String(account?.email ?? ''), manage: said.manage,
+      const username = text(account?.username);
+      return { name: text(account?.name), email: String(account?.email ?? ''), ...(username ? { username } : {}), manage: said.manage,
         ...(used && limits ? { usage: [{ id: 'time', used: Number(used.builder_seconds) || 0, limit: Number(limits.builder_seconds) || 0 },
           { id: 'storage', used: Number(used.stored_bytes) || 0, limit: Number(limits.stored_bytes) || 0 }] } : {}) };
     },

@@ -237,7 +237,8 @@ STYLE = (
     ".rows li>div>:first-child{font-weight:500}\n"
     ".rows .muted{font-size:.8125rem}\n"
     ".site-text .rows form{flex:none;margin:0}\n"
-    ".site-text .rows button{height:2rem;padding:0 .75rem;font-size:.8125rem}\n"
+    ".site-text .rows :is(button,a.btn){height:2rem;padding:0 .75rem;font-size:.8125rem}\n"
+    ".rows a.btn{flex:none}\n"
     ".site-text form.make{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:.75re"
     "m 1rem;margin:1.25rem 0 0}\n"
     ".site-text :is(.make,.sure) label:not(.check){flex-direction:column;flex-wrap:nowrap;align-items:str"
@@ -256,7 +257,7 @@ STYLE = (
     ".site-text .sure button{flex:1 1 100%}}"
 )
 # What names it in a page's content security policy: its SHA-256, so no other style applies.
-STYLE_SOURCE = "'sha256-5qeI2zlOOYVXeyfMEGEVXSARaDzzFInOUDy8J7QYN0M='"
+STYLE_SOURCE = "'sha256-Ri4pDhksH9gdj0Cl4DQl+qVBOkKjDa+I2L7p6VJvy/8='"
 # The site's header, by who reads the page: a visitor, a person signed in, or either (the site's links alone).
 HEADERS = {
     "visitor": (

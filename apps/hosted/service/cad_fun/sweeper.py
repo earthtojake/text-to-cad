@@ -13,9 +13,10 @@ item not saying ``deleting``: ``Store._number``). Each call then deletes what is
 read from where it is now and deleted in batches: its tasks (each one still going asked to stop, then its rows and
 what it left under the temporary prefix: ``_tasks``), its event sockets (closed, then their rows), its sessions, personal
 tokens, grants and access tokens (the ``oauth`` table's items under ``account:<id>``), its views, its documents and
-their names, its feed, its bytes, and its identities and address (each where it still names this account: a
-sign-in of the same address may have made a new account meanwhile). Then its item is cut down to a tombstone (its id,
-``deleting``, and the queue's fields): its email, name, settings and identities go with the rest.
+their names, its feed, its bytes, and its identities, its addresses and its username (each where it still names
+this account: a sign-in of the same address may have made a new account meanwhile, or another account taken the
+username). Then its item is cut down to a tombstone (its id, ``deleting``, and the queue's fields): its email, name,
+username, settings and identities go with the rest.
 
 The tombstone is kept until a request that started before the mark can no longer write anything of the account: a
 request of the API, the event socket or the MCP server ends within 30 seconds, and an upload's link signed before the
@@ -341,10 +342,12 @@ class Sweeper:
             self.s3.delete_objects(Bucket=self.bucket, Delete={"Objects": keys, "Quiet": True})
 
     def _identities(self, account: str, held: dict[str, Any]) -> None:
-        """The account's identities and its address deleted, each where it still names this account."""
+        """The account's identities, its addresses and its username deleted, each where it still names this account."""
         keys = list(held.get("keys") or [])
         if held.get("email"):
             keys.append(f"address:{held['email']}")
+        if held.get("username"):
+            keys.append(f"username:{held['username']}")
         for key in keys:
             try:
                 self.dynamodb.delete_item(TableName=self.names.identities, Key=item({"id": key}),

@@ -337,7 +337,7 @@ class ScriptTest(unittest.TestCase):
 
         def aws(*args: str, **_more) -> subprocess.CompletedProcess:
             put.append(args)
-            return subprocess.CompletedProcess(args, 0, "", "")
+            return subprocess.CompletedProcess(args, 0, "E123\n" if "describe-stack-resource" in args else "", "")
 
         with mock.patch.object(self.script, "outputs", lambda stage: {"Bucket": "b", "Address": "https://a.example"}), \
                 mock.patch.object(self.script, "parameter", lambda stage, name: "https://cad.example"), \
@@ -354,8 +354,12 @@ class ScriptTest(unittest.TestCase):
             self.assertEqual(put, [])
             (built / self.script.SITE_ORIGIN).write_text("https://cad.example\n", encoding="utf-8")
             self.script.site("staging", self.folder, self.folder, built=built)
-        self.assertEqual([args[:2] + (args[args.index("--key") + 1],) for args in put],
+        self.assertEqual([args[:2] + (args[args.index("--key") + 1],) for args in put if "--key" in args],
                          [("s3api", "put-object", "site/index.html")])  # the site's files, and not the note beside them
+        # Then the distribution forgets its copies, so a file put again under its name (an icon) is read anew at once.
+        self.assertEqual([args for args in put if args[0] == "cloudfront"],
+                         [("cloudfront", "create-invalidation", "--distribution-id", "E123", "--paths", "/*",
+                           "--output", "json")])
 
     def test_a_deploy_takes_what_was_built_apart_and_builds_nothing(self) -> None:
         package = self.folder / "function.zip"

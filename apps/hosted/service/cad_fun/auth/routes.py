@@ -4,12 +4,12 @@ for every route of the service.
 | Path | Methods | What |
 | --- | --- | --- |
 | ``/signin`` | GET | the ways to sign in |
-| ``/signin/github``, ``/signin/google`` | GET | on to the provider |
+| ``/signin/github``, ``/signin/google`` | GET | on to the provider, to sign in or (``connect``) to connect it |
 | ``/signin/github/callback``, ``/signin/google/callback`` | GET | the provider's answer |
 | ``/signin/email``, ``/signin/email/verify`` | POST | an email code mailed, and traded for a session |
 | ``/signout`` | POST | the session ended |
 | ``/device`` | GET, POST | the device flow's question, and the person's answer |
-| ``/account`` | GET, POST | the account page and its changes |
+| ``/account`` | GET, POST | the account page and its changes: its name and username, its sign-in methods, tokens, apps |
 | ``/.well-known/oauth-authorization-server`` | GET, OPTIONS | the authorization server's metadata (RFC 8414) |
 | ``/.well-known/oauth-protected-resource[/mcp]`` | GET, OPTIONS | the MCP server's resource metadata (RFC 9728) |
 | ``/oauth/authorize`` | GET, POST | an app's authorization request, and the person's answer |
@@ -42,17 +42,18 @@ from urllib.parse import quote, unquote, urlsplit
 from ..storage import Store, Tables
 from ..who import Asker, Credentials
 from . import pages
-from .accounts import Accounts, normal_email
+from .accounts import NAME_LENGTH, Accounts, normal_email
 from .basics import (REFUSALS, escape, fields, form_pairs, json_answer, next_path, origin_of, redirect, refuse,
                      same_origin, send, sha256, signing_in, url_encode)
 from .device import DEVICE_SECONDS, Devices, normal_code
 from .provider import (CLI, DEVICE_GRANT, REFRESH_SECONDS, AuthorizationError, CimdError, OAuthError, Provider, Site,
                        cors, scopes_of)
-from .sessions import Sessions, session_cookie
+from .sessions import Sessions, connect_proof, session_cookie
 from .settings import Http, Mailer, Settings
 from .signin import Signin
 from .store import AuthTables, Kv, Table
 from .tokens import PREFIX, SCOPES, Refused, Tokens
+from .usernames import MAXIMUM, MINIMUM
 
 __all__ = ["Auth"]
 
@@ -61,6 +62,18 @@ _JSON = "application/json"
 _UNKNOWN_CODE = "That code is unknown or has expired: run cad login again."
 _GONE = "This account no longer exists: sign in again."
 _READS = ("GET", "HEAD")
+_PROVIDERS = {"github": "GitHub", "google": "Google"}
+_LAST = "That is this account's one way to sign in: connect another before you remove it."
+# What setting a username answers (``Accounts.set_username``), and its status.
+_USERNAME = {
+    "changed": ("", 200),
+    "same": ("That is your username already.", 200),
+    "invalid": (f"A username is {MINIMUM} to {MAXIMUM} lower-case letters, digits and hyphens, beginning and ending "
+                "with a letter or a digit, with no two hyphens together: it was not changed.", 400),
+    "reserved": ("That username is kept for the service itself: choose another.", 400),
+    "taken": ("That username is taken: choose another.", 409),
+    "gone": ("", 401),
+}
 
 
 class _Route:
@@ -107,9 +120,9 @@ class Auth:
         self.routes: dict[str, dict[str, _Route]] = {
             # The pages: each asks for the session itself, and leads to /signin where there is none.
             "/signin": {"GET": _Route(s.signin_route)},
-            "/signin/github": {"GET": _Route(lambda q, r: s.github_start(q, r, self.site(q).origin))},
+            "/signin/github": {"GET": _Route(lambda q, r: s.start(q, r, self.site(q).origin, "github"))},
             "/signin/github/callback": {"GET": _Route(lambda q, r: s.callback(q, r, self.site(q).origin, "github"))},
-            "/signin/google": {"GET": _Route(lambda q, r: s.google_start(q, r, self.site(q).origin))},
+            "/signin/google": {"GET": _Route(lambda q, r: s.start(q, r, self.site(q).origin, "google"))},
             "/signin/google/callback": {"GET": _Route(lambda q, r: s.callback(q, r, self.site(q).origin, "google"))},
             "/signin/email": {"POST": _Route(s.email_send)},
             "/signin/email/verify": {"POST": _Route(s.email_verify)},
@@ -402,12 +415,14 @@ class Auth:
     # --- the account ---------------------------------------------------------------------------------------------
 
     def account_of(self, account: str) -> dict[str, Any] | None:
-        """The account as the API answers it: who it is and how it signs in; None where there is none. (No plan,
-        limits or usage: this service has no quotas yet.)"""
-        found = self.accounts.account(account)
+        """The account as the API answers it: who it is (its address, its name and its username, given one here where
+        it has none yet) and how it signs in; None where there is none. (No plan, limits or usage: this service has
+        no quotas yet.)"""
+        found = self.accounts.ensure_username(account)
         if not found:
             return None
         return {"id": account, "email": found["email"], "name": found.get("name") or "",
+                "username": found.get("username") or "",
                 "identities": list(dict.fromkeys(found.get("identities") or []))}
 
     def account_read(self, request: Any, response: Any, caller: Asker) -> None:
@@ -486,60 +501,131 @@ class Auth:
         return sorted(apps, key=lambda each: each["since"], reverse=True)
 
     def account_page(self, request: Any, response: Any) -> None:
-        """``GET /account``, or with ``confirm=<disconnect|revoke>&id=<id>`` the page that confirms that change."""
+        """``GET /account``, or with ``confirm=<disconnect|revoke|remove>&id=<id>`` the page that confirms that change;
+        ``connected=<provider>`` or ``already=<provider>`` say how connecting one ended."""
         session = self.sessions.signed_in(request)
         if not session:
             return redirect(response, "/signin?next=%2Faccount")
         action = request.query.get("confirm")
-        if action in ("disconnect", "revoke"):
-            return self._confirm(response, session[0], action, request.query.get("id") or "")
-        self._account(response, session[0])
+        if action in ("disconnect", "revoke", "remove"):
+            return self._confirm(response, session, action, request.query.get("id") or "")
+        notice = ""
+        for word, said in (("connected", "now signs in to this account."), ("already", "already signs in to this "
+                                                                                       "account.")):
+            provider = request.query.get(word)
+            if provider in _PROVIDERS:
+                notice = _good(f"{_PROVIDERS[provider]} {said}")
+        self._account(response, session, notice)
 
-    def _account(self, response: Any, account: str, notice: str = "", status: int = 200) -> None:
+    def _settings(self) -> Settings:
+        try:
+            return self.settings()
+        except Exception:  # noqa: BLE001 -- logged whole; the page answers without the providers
+            traceback.print_exc(file=sys.stderr)
+            return Settings()
+
+    def _account(self, response: Any, session: tuple[str, str], notice: str = "", status: int = 200) -> None:
+        account = session[0]
         found = self.account_of(account)
         if not found:
             return redirect(response, "/signin?next=%2Faccount")
-        pages.account_page(response, found, self.tokens.listed(account), self.connected(account), notice, status)
+        methods = self.accounts.methods(account)
+        settings = self._settings()
+        held = {method["provider"] for method in methods}
+        proof = quote(connect_proof(session[1]), safe="")
+        connect = [(provider, f"/signin/{provider}?connect={proof}") for provider, on in
+                   (("github", settings.github), ("google", settings.google)) if on and provider not in held]
+        pages.account_page(response, found, self.tokens.listed(account), self.connected(account), notice, status,
+                           methods=methods, connect=connect, addresses=self.accounts.addresses(account),
+                           mail=self.signin.mails(settings))
 
-    def _confirm(self, response: Any, account: str, action: str, ident: str) -> None:
+    def _confirm(self, response: Any, session: tuple[str, str], action: str, ident: str) -> None:
+        account = session[0]
+        if action == "remove":
+            return self._confirm_removal(response, session, ident)
         if action == "disconnect":
             app = next((each for each in self.connected(account) if each["id"] == ident), None)
             if not app:
-                return self._account(response, account, _bad("That app was already gone."))
+                return self._account(response, session, _bad("That app was already gone."))
             return pages.confirm_page(response, f"Disconnect {app['name']}?", "<p>It is signed out at once, and can do "
                                       "nothing more with this account until you connect it again, which asks you "
                                       "again. Nothing of the account is deleted.</p>", action, ident, "Disconnect")
         token = next((each for each in self.tokens.listed(account) if each["id"] == ident), None)
         if not token:
-            return self._account(response, account, _bad("That token was already gone."))
+            return self._account(response, session, _bad("That token was already gone."))
         pages.confirm_page(response, f"Revoke the token {token['name']}?", "<p>Whatever uses it is refused from then "
                            "on; a new token is a new secret to set where this one was. It cannot be undone.</p>",
                            action, ident, "Revoke")
 
+    def _confirm_removal(self, response: Any, session: tuple[str, str], ident: str) -> None:
+        planned = self.accounts.removal(session[0], ident)
+        if planned is None:
+            return self._account(response, session, _bad("That sign-in method was already gone."))
+        if planned["last"]:
+            return self._account(response, session, _bad(_LAST))
+        label, detail = pages.method_label(planned["method"])
+        said = [f"<p>{escape(label)} ({escape(detail)}) no longer signs in to this account. Nothing of the account is "
+                "deleted, and every browser, computer and app signed in stays signed in.</p>"]
+        if planned["released"]:
+            said.append(f"<p>This account lets go of {escape(', '.join(planned['released']))}: an email code to it "
+                        "no longer signs in here.</p>")
+        if planned["kept"]:
+            said.append(f"<p>It vouches for {escape(', '.join(planned['kept']))}, which this account keeps, so a later "
+                        f"sign-in with {escape(label)} signs in to this account: one email address is one account.</p>")
+        pages.confirm_page(response, f"Remove {label}?", "".join(said), "remove", ident, "Remove")
+
     def account_action(self, request: Any, response: Any) -> None:
-        """``POST /account``: make a token (``action=make``, ``name``, ``days``, ``build``) or revoke one
-        (``action=revoke``, ``id``); disconnect a computer or an app (``action=disconnect``, ``id``: its grant's); or
-        delete the account (``action=delete-account``, ``confirm``: its email)."""
+        """``POST /account``: set the name (``action=name``, ``name``) or the username (``action=username``,
+        ``username``); remove a sign-in method (``action=remove``, ``id``); make a token (``action=make``, ``name``,
+        ``days``, ``build``) or revoke one (``action=revoke``, ``id``); disconnect a computer or an app
+        (``action=disconnect``, ``id``: its grant's); or delete the account (``action=delete-account``, ``confirm``:
+        its email)."""
         session = self.sessions.signed_in(request)
         if not session:
             return redirect(response, "/signin?next=%2Faccount")
         account, given = session[0], fields(request)
         action = given.get("action")
+        if action == "name":
+            kept = self.accounts.set_name(account, given.get("name", ""))
+            if kept is None:
+                return self._account(response, session, _bad(f"A name is at most {NAME_LENGTH} characters: it was "
+                                                              "not changed."), 400)
+            return self._account(response, session, _good("Your name was saved." if kept else "Your name was removed."))
+        if action == "username":
+            outcome = self.accounts.set_username(account, given.get("username", ""))
+            said, status = _USERNAME[outcome]
+            if outcome == "gone":
+                return redirect(response, "/signin?next=%2Faccount")
+            if outcome == "changed":
+                found = self.accounts.account(account) or {}
+                said = f"Your username is now @{found.get('username', '')}."
+            return self._account(response, session, (_good if status == 200 else _bad)(said), status)
+        if action == "remove":
+            planned = self.accounts.removal(account, given.get("id", ""))
+            outcome, released = self.accounts.remove(account, given.get("id", ""))
+            if outcome == "last":
+                return self._account(response, session, _bad(_LAST), 409)
+            if outcome != "removed" or planned is None:
+                return self._account(response, session, _bad("That sign-in method was already gone."))
+            label, _detail = pages.method_label(planned["method"])
+            return self._account(response, session, _good(
+                f"{label} no longer signs in to this account."
+                + (f" This account let go of {', '.join(released)}." if released else "")))
         if action == "revoke":
             if self.tokens.revoke(account, given.get("id", "")):
-                return self._account(response, account, _good("The token was revoked."))
-            return self._account(response, account, _bad("That token was already gone."))
+                return self._account(response, session, _good("The token was revoked."))
+            return self._account(response, session, _bad("That token was already gone."))
         if action == "disconnect":
             if any(grant["id"] == given.get("id") for grant in self.provider.grants(account)):
                 self.provider.revoke_grant(account, given["id"])
-                return self._account(response, account, _good("It was disconnected, and is signed out."))
-            return self._account(response, account, _bad("That app was already gone."))
+                return self._account(response, session, _good("It was disconnected, and is signed out."))
+            return self._account(response, session, _bad("That app was already gone."))
         if action == "delete-account":
             confirmed = self._confirms(account, given.get("confirm"))
             if confirmed is None:
                 return redirect(response, "/signin?next=%2Faccount")
             if not confirmed:
-                return self._account(response, account, _bad("That is not this account's email: nothing was deleted."),
+                return self._account(response, session, _bad("That is not this account's email: nothing was deleted."),
                                      400)
             self.delete_account(account)
             return pages.deleted_page(response, [("set-cookie", session_cookie(None))])
@@ -548,8 +634,8 @@ class Auth:
             made = self.tokens.make(account, {"name": given.get("name"), "days": int(days) if days.isdigit() else None,
                                               "scopes": list(SCOPES) if given.get("build") else ["cad:read"]})
         except Refused as refusal:
-            return self._account(response, account, _bad(refusal.hint), REFUSALS[refusal.word])
-        self._account(response, account, f'<p class="notice"><strong>Your new token, {escape(made["name"])}:</strong> '
+            return self._account(response, session, _bad(refusal.hint), REFUSALS[refusal.word])
+        self._account(response, session, f'<p class="notice"><strong>Your new token, {escape(made["name"])}:</strong> '
                                          f'<code>{escape(made["token"])}</code><br>\nCopy it now: it is not shown '
                                          "again.</p>")
 
