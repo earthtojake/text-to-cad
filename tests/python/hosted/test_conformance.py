@@ -34,7 +34,6 @@ from unittest import mock
 from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 
 from cad._service import backend, wire
-from cad._service.app import FEATURES
 from cad._viewer import derived, local, making
 from cad_fun import events as hosted_events
 from cad_fun import pieces, tunnel
@@ -105,13 +104,13 @@ class SameTest(Both):
             answered = service.call("GET", "/api/server")
             server = answered.json()
             features = server["features"]
-            return (answered.status, answered.headers["cache-control"], set(server), set(features) <= set(wire.FEATURES),
+            return (answered.status, answered.headers["cache-control"], set(server), set(features) <= {key for key, _of in wire.FEATURES.values()},
                     all(type(said) is dict for said in features.values()), server["update"], server["notices"])
 
         self.same(ask, (200, "no-store", SERVER_KEYS, True, True, None, []))
 
     def test_a_feature_is_named_exactly_where_its_routes_are_answered(self) -> None:
-        wired = dict(zip(FEATURES, wire.FEATURES))
+        wired = {feature: key for feature, (key, _of) in wire.FEATURES.items()}
 
         def ask(service):
             named = service.call("GET", "/api/server").json()["features"]
@@ -153,7 +152,7 @@ class SameTest(Both):
             with self.subTest(path=path):
                 self.same(lambda service: said(service.call("GET", path)),
                           (404, {"error": f"no route {path}", "hint": hint}))
-        self.assertEqual(set(FEATURES), {*_FEATURE_ROUTES, "previews"})  # a preview's route refuses by its own code
+        self.assertEqual(set(wire.FEATURES), {*_FEATURE_ROUTES, "previews"})  # a preview's route refuses by its own code
         self.same(lambda service: said(service.call("GET", f"/api/documents/{self.step[service.name].id}/nothing")),
                   (404, {"error": "no route /api/documents/<id>/nothing",
                          "hint": "a document's routes are GET and DELETE /api/documents/<id>, GET .../file, GET "
@@ -168,7 +167,7 @@ class SameTest(Both):
                     status, body = said(service.call(method, path, body=b"{}"))
                     self.assertEqual((status, body["error"], body["code"]),
                                      (501, f"{path} is not offered by this service", "absent"))
-                    self.assertEqual(body["hint"], f"it is of {FEATURES[feature]}, which this service has none of: "
+                    self.assertEqual(body["hint"], f"it is of {wire.FEATURES[feature][1]}, which this service has none of: "
                                                    "GET /api/server's features say what it does")
         # A method no route of the address takes is a 405 of the routes the service has, and the one refusal where
         # it has none of them.
@@ -642,7 +641,7 @@ def _failure(case, service) -> tuple[int, Any]:
         return said(service.call("GET", "/api/settings"))
 
 
-#: A route of each feature a backend may have (``service.FEATURES``).
+#: A route of each feature a backend may have (``wire.FEATURES``).
 _FEATURE_ROUTES = {"computer": ("POST", "/api/local/reveal"), "open_in": ("GET", "/api/local/open-in"),
                    "projects": ("POST", "/api/projects"), "fields": ("GET", f"/api/documents/{NO_DOCUMENT}/field"),
                    "update": ("POST", "/api/local/update"), "usage": ("POST", "/api/local/activity"),
@@ -952,7 +951,7 @@ class BackendsTest(unittest.TestCase):
                  "update": backend.Update, "usage": backend.Usage, "account": backend.Account,
                  "tasks": backend.Tasks}
         self.assertEqual(set(parts), set(backend.Backend.__annotations__))
-        self.assertEqual({name for name in parts if name not in FEATURES},
+        self.assertEqual({name for name in parts if name not in wire.FEATURES},
                          {"who", "server", "documents", "pieces", "home", "settings", "events", "pages"})
         has = {}
         for service in (Local(self), Hosted(self)):
@@ -960,12 +959,12 @@ class BackendsTest(unittest.TestCase):
             self.assertEqual(lacking(held, backend.Backend), [], service.name)
             for name, protocol in parts.items():
                 part = getattr(held, name)
-                if name not in FEATURES:
+                if name not in wire.FEATURES:
                     self.assertIsNotNone(part, f"{service.name}: every backend has {name}")
                 if part is not None:
                     with self.subTest(service=service.name, part=name):
                         self.assertEqual(lacking(part, protocol), [])
-            has[service.name] = sorted(name for name in FEATURES if getattr(held, name) is not None)
+            has[service.name] = sorted(name for name in wire.FEATURES if getattr(held, name) is not None)
         # (No viewer service serves the test's router, so nothing builds a preview there either.)
         self.assertEqual(has, {"local": ["computer", "fields", "open_in", "projects", "update"],
                                "hosted": ["account", "tasks"]})
@@ -973,7 +972,7 @@ class BackendsTest(unittest.TestCase):
         from cad._service.app import ROUTES
 
         for route in ROUTES:
-            self.assertIn(route.feature, (None, *FEATURES), route)
+            self.assertIn(route.feature, (None, *wire.FEATURES), route)
 
 
 if __name__ == "__main__":

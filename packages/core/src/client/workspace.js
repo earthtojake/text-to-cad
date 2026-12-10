@@ -38,7 +38,7 @@ async function refusal(response, otherwise) {
     { status: response.status, ...(typeof said?.code === 'string' ? { code: said.code } : {}) });
 }
 
-// The features a service may have, as `GET /api/server`'s `features` names them (`cad._service.wire.FEATURES`).
+// The features a service may have, as `GET /api/server`'s `features` names them (the keys of `cad._service.wire.FEATURES`).
 const FEATURES = Object.freeze(['computer', 'openIn', 'projects', 'previews', 'fields', 'update', 'usage', 'account', 'tasks']);
 // What an account's feature says: the addresses a page reaches the account at.
 const ACCOUNT_SAYS = Object.freeze(['home', 'manage', 'read', 'signin', 'signout', 'report', 'contact', 'guide', 'install']);
