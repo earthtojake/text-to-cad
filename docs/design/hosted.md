@@ -130,8 +130,8 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET /api/events` | asked of this function, which upgrades nothing: the API's 426, to someone it knows (401 first), and a handshake held to the API's gates and then refused 400 (a function's answer is no connection of its own). The event socket is the WebSocket API's (**The event socket**) |
 | `POST /api/tasks`, `GET /api/tasks/<id>`, `DELETE /api/tasks/<id>` | a build of a model or one of the command's verbs on a document, started, read and canceled (**Tasks**, below) |
 
-A route of what a deployment has none of (`/api/projects`, `/api/local/...`, a GSL model's field, and `/api/tasks`
-where the stack has no CAD functions) is refused as the API refuses any route of a feature its backend lacks: 501,
+A route of what a deployment has none of (`/api/projects`, `/api/local/...`, and `/api/tasks` where the stack has
+no CAD functions) is refused as the API refuses any route of a feature its backend lacks: 501,
 `code` `absent`, naming `GET /api/server`'s features; `/api/look/environment` is the package's own image,
 anyone's to read; another path is the API's 404 and another method its 405. A
 change (`POST`, ...) without `x-cad-viewer` is refused 403, as locally. Every route but `/api/server` and the pages

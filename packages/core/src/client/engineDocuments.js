@@ -7,8 +7,8 @@
 // Its files' bytes go through the page's one memory of them (`fileCache.js`), by the document's id, the file's name
 // and its version, with the host's store behind it where it gives one. It changes, and says so, through the host's
 // events port (`CadEventsPort`: the web's stream, the CAD app's sync): `watch` hears its versions and the
-// engine going away and coming back. A GSL model's field is the engine's too: compiled by gsl, read by its own route
-// (`field`). Nothing here parses an address: every one is made here, from an id or a path.
+// engine going away and coming back. A GSL model's field is the engine's too: compiled by gsl, read as its other
+// pieces are (`derived`). Nothing here parses an address: every one is made here, from an id or a path.
 
 import { requestViewerJson, serverErrorMessage, ViewerRequestError } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';

@@ -26,7 +26,7 @@ MODELS = ("ball.gsl", "pulse.gsl", "pair.gsl", "tinted.gsl")
 
 
 def fixture_payloads() -> dict[str, dict]:
-    """The payload of each model here, by its file's name, as the field route answers it."""
+    """The payload of each model here, by its file's name, as its document's ``field`` piece answers it."""
     from cad.omega._shader import payload
     from cad._documents.field import SCHEMA
 
