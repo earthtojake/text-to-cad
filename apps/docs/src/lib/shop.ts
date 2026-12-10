@@ -21,18 +21,19 @@ export const categories: Category[] = [
   {
     id: "printers",
     title: "3D printers",
-    // From a first printer to large format, then by what each is the pick for.
+    // Products whose store link is a partner link first, the rest after; within each, from a first
+    // printer to large format.
     products: [
-      { slug: "bambu-lab-a1-mini", name: "Bambu Lab A1 mini", bestFor: "Best to start with", specs: ["180 mm cube", "Open frame"] },
-      { slug: "bambu-lab-a1", name: "Bambu Lab A1", bestFor: "Best budget full-size", specs: ["256 mm cube", "Open frame"] },
       { slug: "prusa-mk4s", name: "Prusa MK4S", bestFor: "Best open-frame workhorse", specs: ["250 × 210 × 220 mm", "Open frame"] },
-      { slug: "bambu-lab-p2s", name: "Bambu Lab P2S", bestFor: "Best all-rounder", specs: ["256 mm cube", "Enclosed"] },
       { slug: "elegoo-centauri-carbon-2", name: "Elegoo Centauri Carbon 2", bestFor: "Best value enclosed", specs: ["256 mm cube", "Enclosed"] },
       { slug: "prusa-core-one-plus", name: "Prusa CORE One+", bestFor: "Best open-source printer", specs: ["250 × 220 × 270 mm", "Enclosed"] },
+      { slug: "prusa-core-one-l", name: "Prusa CORE One L+", bestFor: "Best large open-source printer", specs: ["300 × 300 × 330 mm", "Enclosed"] },
+      { slug: "bambu-lab-a1-mini", name: "Bambu Lab A1 mini", bestFor: "Best to start with", specs: ["180 mm cube", "Open frame"] },
+      { slug: "bambu-lab-a1", name: "Bambu Lab A1", bestFor: "Best budget full-size", specs: ["256 mm cube", "Open frame"] },
+      { slug: "bambu-lab-p2s", name: "Bambu Lab P2S", bestFor: "Best all-rounder", specs: ["256 mm cube", "Enclosed"] },
       { slug: "anycubic-kobra-s1", name: "Anycubic Kobra S1", bestFor: "Best for multi-colour", specs: ["250 mm cube", "Enclosed"] },
       { slug: "snapmaker-u1", name: "Snapmaker U1", bestFor: "Best for multi-material", specs: ["270 mm cube", "Four toolheads"] },
       { slug: "bambu-lab-h2d", name: "Bambu Lab H2D", bestFor: "Best for professionals", specs: ["350 × 320 × 325 mm", "Two nozzles"] },
-      { slug: "prusa-core-one-l", name: "Prusa CORE One L+", bestFor: "Best large open-source printer", specs: ["300 × 300 × 330 mm", "Enclosed"] },
       { slug: "creality-k2-plus", name: "Creality K2 Plus Combo", bestFor: "Best for big parts", specs: ["350 mm cube", "Enclosed"] },
       { slug: "anycubic-kobra-s1-max", name: "Anycubic Kobra S1 Max", bestFor: "Best large multi-colour", specs: ["350 mm cube", "Enclosed"] },
     ],
