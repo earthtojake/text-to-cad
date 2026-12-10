@@ -31,7 +31,8 @@ and clearance studies on frozen STEP snapshots, not the hand: dropped, in Git hi
 **Where does a new model go?** A standalone part that is one script goes in
 `examples/src/` (a `@model`), an assembly gets a group in `assemblies/`
 (`src/<group>/`), and a 2D drawing a script in `drawings/src/`, its DXF added to
-`drawings/src/exports.py`. A model that needs helper modules, several scripts or notes
+`drawings/src/exports.py`. An implicit model, one `.gsl` file the implicits skill writes, gets a folder of
+its own with a README saying what it is and how to open it ([`sandworm`](sandworm/README.md)). A model that needs helper modules, several scripts or notes
 of its own gets a project of its own here. A KiCad board is no model: it lives one folder each in
 `electronics/`, with the pcb skill's checks of it as a script (`cad run check_<board>.py`). Four are boards alone
 (`blinky`, `usb_uart`, `servo_power`, `pi_servo_hat`): no script makes them, so their native files (`.kicad_pcb`,
