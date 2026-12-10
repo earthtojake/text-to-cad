@@ -10,6 +10,7 @@ import { I18nProvider } from '../../dist/i18n/index.js';
 import { ViewerMobileContext } from '../../dist/file-viewer/responsive.js';
 import { ViewerElementContext, ViewerHostContext } from '../../dist/host/context.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '../../dist/primitives/dropdown-menu.js';
+import { CONTROLS, ControlUsageProvider } from '../../dist/usage/controls.js';
 
 Object.assign(globalThis, { React });
 // jsdom has no pointer capture, which a press on a Sonner toast takes.
@@ -54,11 +55,12 @@ function FileMenu({ children }: { children: React.ReactNode }) {
     <DropdownMenuContent><DropdownMenuItem>Copy path</DropdownMenuItem>{children}</DropdownMenuContent>
   </DropdownMenu>;
 }
-function mount(shown: Shown, { downloads = { save: vi.fn() } as any, locale = 'en', phone = false, viewer = { current: null } as any } = {}) {
+function mount(shown: Shown, { downloads = { save: vi.fn() } as any, locale = 'en', phone = false, viewer = { current: null } as any,
+  report = null as ((counts: { control: string; count: number; seconds: number }[]) => void) | null } = {}) {
   // The overlay renders inside the viewer, which says whether its width is a phone's, its colour
-  // scheme, and the element its navbar is in.
-  return render(<I18nProvider locale={locale}><ExportControls downloads={downloads} file={shown.file}>{({ menu, overlay }: any) => <><nav><FileMenu>{menu}</FileMenu></nav><Document view={shown} />
-    <ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewer}><ViewerMobileContext.Provider value={phone}>{overlay}</ViewerMobileContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></>}</ExportControls></I18nProvider>);
+  // scheme, and the element its navbar is in. `report`: the host's count of the controls used, where it counts.
+  return render(<ControlUsageProvider report={report}><I18nProvider locale={locale}><ExportControls downloads={downloads} file={shown.file}>{({ menu, overlay }: any) => <><nav><FileMenu>{menu}</FileMenu></nav><Document view={shown} />
+    <ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewer}><ViewerMobileContext.Provider value={phone}>{overlay}</ViewerMobileContext.Provider></ViewerElementContext.Provider></ViewerHostContext.Provider></>}</ExportControls></I18nProvider></ControlUsageProvider>);
 }
 /** An `.xbf` on screen with the page's exports of it. */
 function part(downloads?: any, options: Parameters<typeof mount>[1] = {}) {
@@ -158,6 +160,38 @@ it("the format that is the document's own file is offered as the file itself, a 
   await waitFor(() => expect(exports.create).toHaveBeenCalledTimes(1));
   expect(exports.create.mock.calls[0][0].format).toBe('original');
   await waitFor(() => expect(toasts().map(item => item.querySelector('[data-title]')?.textContent)).toEqual(['Preparing bracket.step…']));
+});
+
+it("an item's use is counted by the name the released viewer counted it by: the format its file is written as, and an .xbf's own file as the original", async () => {
+  // Every item of every document's menu, with the name 0.11.24 counted its use by: the same act is counted by the
+  // same name, so a count reads against an earlier release's.
+  const released: [string, string, [string, string][]][] = [
+    ['/bracket.step', 'step', [['STEP', 'export_step'], ['STL', 'export_stl'], ['3MF', 'export_threemf'], ['GLB', 'export_glb'], ['XBF', 'export_xbf']]],
+    ['/part.xbf', 'xbf', [['STEP', 'export_step'], ['STL', 'export_stl'], ['3MF', 'export_threemf'], ['GLB', 'export_glb'], ['XBF', 'export_original']]],
+    ['/part.stl', 'stl', [['3MF', 'export_threemf'], ['GLB', 'export_glb']]],
+    ['/kit.3mf', 'threemf', [['STL', 'export_stl'], ['GLB', 'export_glb']]],
+    ['/scene.glb', 'glb', [['STL', 'export_stl'], ['3MF', 'export_threemf']]],
+  ];
+  expect(Object.keys(PAGE_FORMATS).sort()).toEqual(released.map(([, kind]) => kind).sort());
+  for (const [file, kind, items] of released) {
+    const counted: { control: string; count: number; seconds: number }[] = [];
+    const { exports } = pageExports(PAGE_FORMATS[kind]);
+    const { unmount } = mount(view(file, exports), { report: counts => counted.push(...counts) });
+    const user = userEvent.setup({ skipHover: true });
+    await openExport(user);
+    expect(within(menu()!).getAllByRole('menuitem').map(item => item.textContent), file).toEqual(items.map(([label]) => label));
+    await user.keyboard('{Escape}{Escape}');
+    for (const [label] of items) {
+      await exportOnce(user, label);
+      await waitFor(() => expect(menu()).toBeNull());
+    }
+    // The view gone, what it counted is reported: each item once, by its name, in the order pressed.
+    unmount();
+    expect(counted.map(each => [each.control, each.count]), file).toEqual(items.map(([, control]) => [control, 1]));
+    toast.dismiss();
+  }
+  // Each is a name the page, cad and the receiver know (`CONTROLS`): one they do not is never counted.
+  for (const [, , items] of released) for (const [, control] of items) expect(CONTROLS).toContain(control);
 });
 
 it('a choice writes its export at once under a spinning toast, and the written file is handed to the browser by the name the page gives it, the toast gone that moment', async () => {
