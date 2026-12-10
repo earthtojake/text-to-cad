@@ -284,8 +284,10 @@ renumbers the list and every citation in the same change.
     both run in the background and fail silently, and no start, command, build or tool call waits on
     them. The waits are the ones a person asks for by name (`cad update`; `cad plugin install`, which
     runs each agent app's own command and fetches the plugin from GitHub; `cad telemetry off`) and the
-    first fetch of an integration's environment, which says so in a line. The
-    pages load nothing from the internet (the server's **cad's own update** and **Telemetry**).
+    first fetch of an integration's environment, which says so in a line. A page's Send feedback is
+    one too: its server forwards the report and waits on the API for its answer, for at most 10 s
+    (30 s with screenshots), only because the person pressed Send. The pages load nothing from the internet (the server's
+    **cad's own update**, **Telemetry** and **HTTP**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start a server, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.

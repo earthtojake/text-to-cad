@@ -1,15 +1,17 @@
 {
   "name": "texttocad-api",
-  "version": "0.11.24",
+  "version": "0.11.25",
   "license": "MIT",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test src/*.test.mjs",
-    "test:worker": "vitest run"
+    "test:worker": "vitest run",
+    "check:deployed": "node scripts/check-deployed.mjs"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
-    "vitest": "5.1.2"
+    "vitest": "5.1.2",
+    "wrangler": "4.171.0"
   }
 }

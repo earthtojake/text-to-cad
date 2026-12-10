@@ -1,8 +1,9 @@
 // api.texttocad.dev: the Worker (wrangler.jsonc) that answers every /v1 path through the handler (handler.mjs), beside
 // robots.txt, its one static file. This file is all that ties the API to Cloudflare: where the request comes from
-// (its country, its address), the limits on who may ask what (limit.mjs: `bindingLimiter`), and the feed kept at
-// each location.
+// (its country, its address), the limits on who may ask what (limit.mjs: `bindingLimiter`), the feed kept at
+// each location, and where feedback is kept (D1, `FEEDBACK_DB`; its screenshots in R2, `FEEDBACK_FILES`).
 import { FEEDS, throughCache } from './cache.mjs';
+import { feedbackStore } from './feedback.mjs';
 import { handle } from './handler.mjs';
 import { bindingLimiter, clientOf, LIMIT_PERIOD_SECONDS } from './limit.mjs';
 import { noticesOf } from './notices.mjs';
@@ -43,9 +44,13 @@ export default {
       versions,
       releases,
       notices,
-      // Who is asking to forget, or reporting a failed install, by the address Cloudflare saw.
+      // Who is asking to forget, reporting a failed install or sending feedback, by the address Cloudflare saw.
       limiter: env.LIMIT_FORGET && bindingLimiter(env.LIMIT_FORGET, { period: LIMIT_PERIOD_SECONDS, salt }),
       installLimiter: env.LIMIT_INSTALL && bindingLimiter(env.LIMIT_INSTALL, { period: LIMIT_PERIOD_SECONDS, salt }),
+      feedbackLimiter: env.LIMIT_FEEDBACK && bindingLimiter(env.LIMIT_FEEDBACK, { period: LIMIT_PERIOD_SECONDS, salt }),
+      // Bindings wrangler.jsonc names, so every deploy has them; without the database, feedback is answered 503, and
+      // without the bucket, feedback with screenshots.
+      feedback: env.FEEDBACK_DB && feedbackStore(env.FEEDBACK_DB, env.FEEDBACK_FILES),
       client: clientOf(request.headers),
     });
     const { pathname } = new URL(request.url);

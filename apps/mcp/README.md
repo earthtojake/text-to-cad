@@ -525,8 +525,9 @@ values have no reader and cannot hide it. Settings files need no conversion.
 the one the web Viewer shows) showing the launch's model, with this host's ports — its
 tunnel (which also carries a Quick Edit's views and annotation to the server, which makes their files: `promptFiles`), its
 file source over it (`createCadFileSource`), its chat, its file menu
-(copy path, Reveal), the viewer's links (Settings' Send feedback and
-an alert's Report Issue open a new issue), followed through `ui/open-link`,
+(copy path, Reveal), the viewer's links, followed through `ui/open-link`, its `feedback` (Settings' Send feedback
+and an alert's Report bug: the report goes to the server through the tunnel, as every request does, and the server
+sends it on to the project's API),
 and its home: the library. A view keeps its tab record in memory (`App.tsx`): the model on screen keeps
 its view — camera, Display settings, pose — through updates of it, and leaving it for
 another model or the home sets that view aside, in memory, until the model is shown again in the same view, as in

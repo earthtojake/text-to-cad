@@ -71,7 +71,7 @@ it('a notice is the viewer\'s alert card: its words as text, Learn more to its l
   expect(card.querySelector('h2 svg')!.getAttribute('class')).toContain('text-warning');
   const link = within(card).getByRole('link', { name: 'Learn more' }) as HTMLAnchorElement;
   expect([link.href, link.target]).toEqual(['https://texttocad.dev/docs/install', '_blank']);
-  expect(card.querySelector('[data-report-issue]')).toBeNull();  // the project's own word: no issue
+  expect(card.querySelector('[data-report-bug]')).toBeNull();  // the project's own word: no bug of it
   expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Dismiss']);
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'Dismiss' })); });
   expect(kept).toEqual(['install-moved']);

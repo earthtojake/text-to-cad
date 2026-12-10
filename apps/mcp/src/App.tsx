@@ -307,7 +307,7 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   const updater = useUpdate(updateCalls, { release: version, cadUpdate: initial.cadUpdate ?? null }, { followed, restartForSkills: true, notices: frameNoticeDismissals,
     onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } });
   const updating = updater.phase.phase !== 'idle';
-  // The navbar's links: the same as every app's (X, Discord, Donate, GitHub and a new issue), followed through the
+  // The navbar's links: the same as every app's (X, Discord, Donate and GitHub), followed through the
   // host where it says it opens links (`ui/open-link`; a refusal opens a new window instead), else as ordinary links
   // that open a new window themselves.
   const links = useMemo(() => viewerLinks({ version, build: BUILD, open: declaresOpenLinks(bridge.hostCapabilities)

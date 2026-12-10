@@ -195,6 +195,10 @@
  * and take at least `--cad-hit` (none on a desktop, a control's 36px on a phone) to press, invisibly, centred on them. */
 .cad-hit { position: relative; }
 .cad-hit::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, var(--cad-hit)); height: max(100%, var(--cad-hit)); transform: translate(-50%, -50%); }
+/* A phone's navbar (`data-navbar-touch`): each of its buttons and links takes at least 44px square to press (Apple's
+ * least target), invisibly, centred on its 36px tile; the row's 8px gap there keeps two such areas from overlapping. */
+[data-navbar-touch] :is(button, a) { position: relative; }
+[data-navbar-touch] :is(button, a)::after { content: ""; position: absolute; left: 50%; top: 50%; width: max(100%, 44px); height: max(100%, 44px); transform: translate(-50%, -50%); }
 
 @layer base {
   * {

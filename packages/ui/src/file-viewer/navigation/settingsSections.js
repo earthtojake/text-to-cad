@@ -4,13 +4,11 @@ import { LOCALES } from "@cad/ui/i18n";
 
 import { NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "@cad/core/lib/navigationGizmo.js";
 
-import { feedbackUrl } from "./links.js";
-
 // What Settings shows (`SettingsDialog.jsx`), as data: its sections, in groups a hairline parts in its list, each a
 // name, a glyph and its rows, under sub-headings where a section has more than one kind of row. A row is a label, one
 // muted sentence that says what it does, and ONE control: a switch, a segmented control (two to four choices), a
-// dropdown or a link out. Only what is the person's goes here, the same in every file: a file's own settings stay in
-// its view (the display column). A row is there only where the host keeps that setting (an absent one is no row), and a section with no
+// dropdown, a link out or a button that opens a dialog of its own (Send feedback's). Only what is the person's goes
+// here, the same in every file: a file's own settings stay in its view (the display column). A row is there only where the host keeps that setting (an absent one is no row), and a section with no
 // row is left out.
 //
 // Importing this module has no environmental effects.
@@ -24,7 +22,8 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * @typedef {{ kind: "switch", value: boolean, disabled?: boolean, onChange(value: boolean): void }
  *   | { kind: "segmented", value: string, options: { value: string, label: string, Icon?: any }[], onChange(value: string): void }
  *   | { kind: "select", value: string, options: { value: string, label: string, lang?: string }[], onChange(value: string): void }
- *   | { kind: "link", label: string, href: string, onClick?(event: any): void }} SettingControl
+ *   | { kind: "link", label: string, href: string, onClick?(event: any): void }
+ *   | { kind: "dialog", label: string, open: boolean, onClick(): void }} SettingControl
  * @typedef {{ id: string, label: string, description?: string, control: SettingControl | null }} SettingRow
  * @typedef {{ heading?: string, rows: SettingRow[] }} SettingGroup
  * @typedef {{ id: string, label: string, Icon: any, groups: SettingGroup[] }} SettingSection
@@ -34,13 +33,14 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * Settings' sections, in their list's groups: what the person sees (Appearance, Language), what leaves the computer and
  * what the navbar offers (Privacy, Community), then About. `menu` is what the file viewer hands the navbar:
  * `colorScheme` (the tab's theme), `display` (the person's Background, Navigation and Show grid), `language`,
- * `appSettings` (Telemetry), `community` (navbar visibility), `links` (the host's About and community links),
- * and `platform` for Send feedback.
- * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`).
+ * `appSettings` (Telemetry), `community` (navbar visibility) and `links` (the host's About and community links).
+ * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`);
+ * `feedback`, where the host sends reports (`ViewerHost.feedback`), is About's Send feedback: whether its dialog is
+ * open, and how to open it.
  * @returns {SettingSection[][]}
  */
-export function settingsSections(menu, { t, follow = undefined, used = () => {} }) {
-  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = undefined } = menu ?? {};
+export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null }) {
+  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null } = menu ?? {};
   const schemes = word => VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`${word}.${value}`), Icon: SCHEME_ICONS[value] }));
   const appearance = [
     { heading: t("settings.interface"), rows: colorScheme ? [{ id: "theme", label: t("menu.theme"), description: t("settings.themeInfo"),
@@ -72,13 +72,12 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {} 
   const communityRows = [button("donate", t("settings.showDonate"), t("settings.showDonateInfo")),
     button("discord", t("settings.showDiscord"), t("settings.showDiscordInfo"))].filter(Boolean);
   const handle = String(links?.x || "").replace(/\/+$/, "").split("/").pop();
-  const feedback = links ? feedbackUrl(links, platform) : "";
   const about = [
     links?.version ? { id: "version", label: t("settings.version"), description: `v${links.version}`,
       control: links.release ? { kind: "link", label: t("settings.releaseNotes"), href: links.release, onClick: follow } : null } : null,
-    // Send feedback: a new issue on the host's tracker, naming the version and the platform; a press counted.
+    // Send feedback: the feedback dialog, over Settings, where the host sends reports; a press counted.
     feedback ? { id: "feedback", label: t("menu.feedback"), description: t("settings.feedbackInfo"),
-      control: { kind: "link", label: t("settings.open"), href: feedback, onClick: event => { used("feedback"); follow?.(event); } } } : null,
+      control: { kind: "dialog", label: t("settings.open"), open: feedback.open, onClick: () => { used("feedback"); feedback.onOpen(); } } } : null,
     links?.github ? { id: "github", label: "GitHub", description: t("settings.githubInfo"),
       control: { kind: "link", label: t("settings.open"), href: links.github, onClick: follow } } : null,
     links?.x && handle ? { id: "made-by", label: t("menu.madeBy", { handle }), description: t("settings.madeByInfo"),

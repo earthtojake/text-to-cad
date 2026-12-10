@@ -748,3 +748,32 @@ test("a model's preview is one guarded POST of names, numbers and the page's tok
   await assert.rejects(client.previewModelParameters('/m/bracket.py', { wall: 3 }, { page: 'p' }), /document id/);
   assert.equal(calls.length, sent);
 });
+
+test('Send feedback posts the report with the guard header, and a report not taken says its status and when to try again', async () => {
+  const sent = [];
+  const answers = [
+    { ok: true, status: 201, headers: new Headers(), json: async () => ({ id: '0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e' }) },
+    { ok: false, status: 429, headers: new Headers({ 'retry-after': '60' }), json: async () => ({ error: 'too many reports' }) },
+    { ok: false, status: 502, headers: new Headers(), json: async () => ({ error: 'unreachable' }) },
+    { ok: false, status: 503, headers: new Headers(), json: async () => { throw new SyntaxError('not JSON'); } },
+  ];
+  const fetch = async (url, options) => {
+    sent.push([url, options.method, options.headers['x-cad-viewer'], JSON.parse(options.body)]);
+    const answer = answers.shift();
+    if (!answer) throw new TypeError('Failed to fetch');
+    return answer;
+  };
+  const client = createCadClient({ fetch: (url, options) => (options?.method ?? 'GET') === 'GET'
+    ? Promise.resolve(json({ source: 'viewer', version: '0.12.0', platform: 'darwin' })) : fetch(url, options), pollIntervalMs: 0 });
+  assert.deepEqual(await client.feedbackContext(), { source: 'viewer', version: '0.12.0', platform: 'darwin' });
+  const report = { kind: 'idea', message: 'Bolts, please.', include_context: false };
+  assert.deepEqual(await client.feedback(report), { id: '0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e' });
+  assert.deepEqual(sent[0], ['/api/v1/feedback', 'POST', '1', report]);
+  const refused = async () => client.feedback(report).then(() => assert.fail('taken'), (error) => [error.name, error.status, error.error, error.retryAfter]);
+  assert.deepEqual(await refused(), ['CadFeedbackError', 429, 'too many reports', 60]);
+  assert.deepEqual(await refused(), ['CadFeedbackError', 502, 'unreachable', undefined]);
+  assert.deepEqual(await refused(), ['CadFeedbackError', 503, 'HTTP 503', undefined]);
+  // No answer from the page's own server at all.
+  assert.deepEqual(await refused(), ['CadFeedbackError', 0, 'unreachable', undefined]);
+  client.dispose();
+});
