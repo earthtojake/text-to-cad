@@ -107,10 +107,11 @@ where those files ship, so these scripts are what produces them.
   `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
-  change) and `deploy-api.yml`.
+  change). The API's deploy, Cloudflare's Workers Builds, runs the same suite itself
+  ([apps/api](../apps/api/README.md#build-and-deploy)).
 - `test-api-worker.sh` — `npm --prefix apps/api run test:worker`: the API's Worker entry in workerd, through
   Vitest with every binding local and in memory: no account or network. Needs the workspace installed
-  (`npm ci --workspace apps/api`). Called by `test.yml`'s `api` job and `deploy-api.yml`.
+  (`npm ci --workspace apps/api`). Called by `test.yml`'s `api` job; the API's deploy runs it too.
 - `test-installed.sh` — builds the `cad` wheel and its aliases' (or accepts
   `--wheels DIR` to test the exact artifacts already built), installs them together into a
   scratch venv and exercises them from outside the repo, including `cad mcp` serving the
@@ -395,13 +396,14 @@ only their pure helpers are tested (`tests/python/global/test_bench_helpers.py`)
 | `release-prepare.yml` (`Prepare Release`) | manual dispatch (`bump` or `set_version`; `target`, `dry_run`) | Opens a release pull request of what the target already has: `bump-version.sh` on `release/X.Y.Z`, pushed and opened with `PREPARE_RELEASE_TOKEN` so its checks run. It never merges: merging the pull request releases it. `target=build-test` rehearses. |
 | `release-publish.yml` (`Publish Release`) | pushes to `main` and `build-test` that change `VERSION` (a release pull request's merge); manual dispatch (resume the commit that last moved `VERSION`) | Gate (`VERSION` past the latest tag); the record of a run that tested that tree in full, or else every `test.yml` job on it; the checked OpenAI plugin ZIP (built first, from the untouched release commit) and plugin trees; bundle, wheel build, an `unzip -l` assertion that the shipping wheel carries `_runtime`, install test, distribution artifact; then — on `main` only — PyPI upload (its own `pypi` job in the `release` environment, the only job that may mint a PyPI token; a file PyPI already holds is taken from PyPI, not uploaded again), a wait until PyPI's index lists the version, the plugin committed onto `latest`, `claude-plugin` and `codex-plugin`, and after them the docs deploy and the `v<VERSION>` tag and GitHub Release carrying the wheel, sdist and plugin ZIP. On `build-test` it prints what it would have uploaded, pushed and tagged, and stops. |
 | `deploy-docs.yml` (`Deploy Docs`) | manual dispatch; called by `release-publish.yml` | Builds the docs site from a ref (default `main`) as a static site and deploys it to its Cloudflare Worker (`wrangler deploy`), then checks the deployed origin (`DOCS_ORIGIN`); or, dispatched with `preview`, uploads that ref as a version of the Worker at a preview address, production untouched (`wrangler versions upload --preview-alias`). No pull request deploys a preview. The site serves the install command, so a production deploy first asks PyPI's newest cad whether it has `cad plugin install` (`scripts/release/newest_cad.py`) and deploys nothing where it has not; a preview, and a ref from before that check, are not asked. |
-| `deploy-api.yml` (`Deploy API`) | pushes to `main` that change `apps/api`; manual dispatch | Deploys `api.texttocad.dev` (`apps/api`), a Cloudflare Worker, after its tests (`test-api.sh`, `test-api-worker.sh`), then checks the deployed origin (`API_ORIGIN`). It follows no release. |
 | `install-linux.yml` (`Linux installer rehearsal`) | called by `test.yml` (a full run; a change under `scripts/install` or to cad's `cad plugin install`); manual dispatch | Runs `install.sh`, piped, on `ubuntu-latest` and in `python:3.12-slim-bookworm`, against this tree's wheel or, dispatched with `published`, the site's `install.sh` and PyPI; checks `cad --version`, both switches on, a model and `cad doctor`. |
 | `install-windows.yml` (`Windows installer rehearsal`) | called by `test.yml` (a full run; a change under `scripts/install` or to cad's `cad plugin install`); manual dispatch | Runs `install.ps1` on a fresh Windows runner against the wheel the tree builds, or, dispatched with `published`, the site's `install.ps1` and PyPI. |
 
 `Prepare Release` opens a release pull request, or a pull request carries its own
 bump (`release/bump-version.sh`); merging either starts `Publish Release` (PyPI,
-then the install branches); `Deploy Docs` redeploys. `main` is the one branch you
+then the install branches); `Deploy Docs` redeploys. No workflow deploys `api.texttocad.dev`: Cloudflare's
+Workers Builds does, on every change to `apps/api` on `main` ([apps/api](../apps/api/README.md#build-and-deploy)).
+`main` is the one branch you
 develop on, and what releases tag; installers follow `latest`, written only by
 `Publish Release`; `build-test` is the rehearsal. The viewer is a local-filesystem
 app with no hosted deployment.

@@ -292,7 +292,7 @@ RULES: tuple[Rule, ...] = (
         "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
-        ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",
+        ".github/workflows/deploy-docs.yml",
         ".github/dependabot.yml", ".github/release.yml", ".github/FUNDING.yml", ".githooks/**",
         ".claude-plugin/**", ".codex-plugin/**", ".cursor-plugin/**", ".grok-plugin/**", "gemini-extension.json",
         ".antigravity-plugin/**", ".kimi-plugin/**", ".devin-plugin/**", ".muse-plugin/**",

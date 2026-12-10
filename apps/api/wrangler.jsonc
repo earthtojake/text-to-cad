@@ -36,7 +36,7 @@
   ],
 
   // The feedback people send (feedback.mjs), one row each, kept here and nowhere else. Its tables are migrations/,
-  // which `Deploy API` applies before each deploy (`wrangler d1 migrations apply`).
+  // which each deploy applies before the Worker (`wrangler d1 migrations apply`; README.md, "Build and deploy").
   "d1_databases": [
     {
       "binding": "FEEDBACK_DB",
