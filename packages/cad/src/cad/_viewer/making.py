@@ -78,11 +78,12 @@ def halt() -> None:
 
 class Unmade(Exception):
     """A document's version its reader could not make what a page draws of: ``error``, in the reader's words, and
-    ``hint``; ``code`` where its type tells the refusal by one (``Refused.code``)."""
+    ``hint``; ``code`` where its type tells the refusal by one, and ``integration``, the one that could not run on
+    this install where that is why (``Refused.code``, ``Refused.integration``)."""
 
-    def __init__(self, error: str, hint: str, code: str | None = None) -> None:
+    def __init__(self, error: str, hint: str, code: str | None = None, integration: str | None = None) -> None:
         super().__init__(error)
-        self.error, self.hint, self.code = error, hint, code
+        self.error, self.hint, self.code, self.integration = error, hint, code, integration
 
 
 class Made:
@@ -95,7 +96,7 @@ class Made:
         self.state = "waiting"
         self.keys: frozenset[str] | None = None
         self.claimed: dict[str, str] = {}
-        self.failure: tuple[str, ...] | None = None  # ``Unmade``'s: its error, its hint, and its code where it has one
+        self.failure: tuple[Any, ...] | None = None  # ``Unmade``'s: its error and hint, and its code and integration
         self.until: float | None = None  # a failure that is not the file's: when the job may be made anew,
         self.answered = False            # once a read was answered it
         self.again = False  # a piece the job made went missing since: made once more, at most
@@ -289,7 +290,7 @@ class Maker:
             said = _type(made.path).make(document_types.Source(made.path, made.version), self.what, self.asking, told)
         except document_types.Refused as refused:
             with self.changed:
-                made.state, made.failure = "failed", (refused.error, refused.hint, refused.code)
+                made.state, made.failure = "failed", (refused.error, refused.hint, refused.code, refused.integration)
                 made.until = None if refused.again is None else self.clock() + refused.again
             return
         with self.changed:

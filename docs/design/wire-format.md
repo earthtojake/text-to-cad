@@ -195,7 +195,9 @@ at here: every piece is the library's, whatever page reads it; the hosted servic
   to a second for one before it answers, and the page asks again, a little later each time, up to a second apart. A
   part the version does not hold, or a version the file is no longer in, is none and starts nothing (the page opens
   the document again); a document its reader cannot read is a 422 (`{"error", "hint"}`, the reader's words, which
-  the page shows). A read without `doc` reads the store alone. A read may ask for less than 32 MiB
+  the page shows; where what stood in the way is no fault of the document's, also `"code"`, and `"integration"`,
+  the integration the piece's making needs and this install cannot run). A read without `doc` reads the store
+  alone. A read may ask for less than 32 MiB
   (`x-cad-answer-bytes: <bytes>`, never more): the CAD app's tunnel (`cad/_mcp/tunnel.py`) asks one host reply's
   worth less the lengths, so a long batch comes in many reads and only a first piece longer than that comes alone, a
   range at a time, each later part naming the first's `etag` (the answer's digest: the same pieces are the same
@@ -499,8 +501,10 @@ are answered from what was kept, and a page that holds the field of that key dra
 is the route's 422 `{"error", "hint"}`, in gsl's words, kept until the model changes, its hint naming `cad run gsl
 compile -t ast --no-meta -o - FILE`, or where gsl could not write the shader of a model it compiles, `cad inspect
 FILE` and `cad snapshot FILE OUT.png`, which still work; where gsl cannot run on this computer (no omega-core wheel,
-or its environment could not be made) the 422 carries `"code": "gsl_unavailable"`, said for a minute before it is
-looked for again, nothing kept. The viewer service's process imports no omega-core and no kernel: the field is
+or its environment could not be made) the 422 carries `"code": "gsl_unavailable"` and `"integration": "omega"`
+(the integration its type says the field's making needs, which its hint names with the extra that installs it),
+said for a minute before it is looked for again, nothing kept. The viewer service's process imports no omega-core
+and no kernel: the field is
 written by `cad.omega._shader` in `cad[omega]`'s Python (`cad._envs.integration_env`), a process the job starts and
 stops with what it started past its time. Pieces
 of a local viewer's alone: the hosted service keeps no GSL model ([hosted.md](hosted.md), **Not built yet**).

@@ -91,7 +91,8 @@ def _pieces_of(pieces: Pieces, held: Held, kind: str, idents: list[str], most: i
                 return whole
             body, carried, coming = derived.answered(store, kind, idents, most, asked)
         except making.Unmade as unmade:
-            raise ApiError(422, unmade.error, unmade.hint, **({"code": unmade.code} if unmade.code else {})) from None
+            raise ApiError(422, unmade.error, unmade.hint, **{name: said for name, said in (
+                ("code", unmade.code), ("integration", unmade.integration)) if said}) from None
         except Stale:
             again += 1
             if again > _AGAIN:  # written again each time meanwhile: not this read's to mend

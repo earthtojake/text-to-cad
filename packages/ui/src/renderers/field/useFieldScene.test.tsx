@@ -57,8 +57,8 @@ it('a model gsl refuses does not compile, in gsl\'s words; a gsl that cannot run
   const refusal = (more: object) => Object.assign(new Error('3:9: undefined identifier: q'), { code: 'view-core-unreadable', status: 422, hint: 'fix the model as gsl says', ...more });
   await expect(fieldReader()(model({ field: refusal({}) }).document as never, context)).rejects.toMatchObject({
     code: 'view-core-unreadable', failure: { kind: 'compile', status: 422, detail: '3:9: undefined identifier: q fix the model as gsl says' } });
-  const away = await fieldReader()(model({ field: refusal({ refused: 'gsl_unavailable' }) }).document as never, context).catch(error => error);
-  expect([away.code, away.refused, away.failure.kind]).toEqual([undefined, 'gsl_unavailable', 'http']);
+  const away = await fieldReader()(model({ field: refusal({ refused: 'gsl_unavailable', integration: 'omega' }) }).document as never, context).catch(error => error);
+  expect([away.code, away.refused, away.integration, away.failure.kind]).toEqual([undefined, 'gsl_unavailable', 'omega', 'http']);
   await expect(fieldReader()(model({ field: null }).document as never, context)).rejects.toMatchObject({ code: 'cad-document-moved' });
 });
 

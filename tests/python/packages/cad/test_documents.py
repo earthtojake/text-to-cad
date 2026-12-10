@@ -402,6 +402,15 @@ class WhatIsMadeOfADocumentForAPage(unittest.TestCase):
                          {"xbf": ("structure", "mesh", "elements"), "step": ("structure", "mesh", "elements"),
                           "dxf": ("drawing",), "gsl": ("field", "texture")})
         self.assertEqual([type_id for type_id in said if of(type_id).whole()], ["gsl"])
+        # Each names the integration its making needs on the install that makes it: none for our own code.
+        from cad.registry import INTEGRATIONS
+
+        needs = {type_id: {each.integration for each in of(type_id).artifacts()} for type_id in said
+                 if of(type_id).artifacts()}
+        self.assertEqual(needs, {"xbf": {None}, "step": {None}, "dxf": {None}, "gsl": {"omega"}})
+        self.assertLessEqual({name for names in needs.values() for name in names if name}, set(INTEGRATIONS))
+        with self.assertRaisesRegex(ValueError, "needs no integration"):
+            of("xbf").unavailable("mesh", "no", "none", 1.0)
 
     def test_a_job_asks_the_reader_for_what_the_type_says(self) -> None:
         step, dxf = Source(Path("part.step"), "v1"), Source(Path("plate.dxf"), "v1")

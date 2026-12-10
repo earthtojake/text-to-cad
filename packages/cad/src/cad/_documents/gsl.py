@@ -27,8 +27,9 @@ class Gsl(Type):
 
     def artifacts(self) -> tuple[Artifact, ...]:
         """Its field, the shader library gsl writes of it, which its page marches; and each texture the field
-        reads, as raw texels (``field``)."""
-        return (Artifact("field", PIECE_BYTES), Artifact("texture", PIECE_BYTES))
+        reads, as raw texels (``field``). Both are made by omega's gsl: the omega integration's, on the install
+        that makes them."""
+        return (Artifact("field", PIECE_BYTES, "omega"), Artifact("texture", PIECE_BYTES, "omega"))
 
     def whole(self) -> bool:
         """Its field is made of the model and of every file the model reads."""
@@ -54,8 +55,7 @@ class Gsl(Type):
                 if body is not None:
                     return Made(field.textures(body), {str(source.version): inputs[0]})
         except field.Unavailable as error:
-            raise Refused(str(error), "this is not the model's fault: gsl (cad[omega]) cannot run here, as the error "
-                          "says", "gsl_unavailable", field.UNAVAILABLE_SECONDS) from None
+            raise self.unavailable("field", str(error), "gsl_unavailable", field.UNAVAILABLE_SECONDS) from None
         except ShaderRefused as error:
             raise Refused(str(error), field.hint(str(error))) from None
         except FileNotFoundError:

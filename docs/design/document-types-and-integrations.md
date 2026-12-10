@@ -40,8 +40,10 @@ function call the same method, each with its own. It is the commands' side's (la
 by name on first use, and the type's package imports none of it. So far the services ask a type for the files a
 page reads of a document (`files`: `GET /api/documents/<id>`'s `files`, which `document_files.listing` asks), the
 kinds of piece a backend makes of it for a page (`artifacts`: a kernel document's `structure`, `mesh` and
-`elements`, a DXF's `drawing`, none of a type whose page reads its files alone; the kinds `GET /api/derived` takes
-are every type's, a read of a document of a type with none is answered what no document holds, and the hosted
+`elements`, a DXF's `drawing`, a GSL model's `field` and `texture`, none of a type whose page reads its files
+alone; each says the integration its making needs, none for our own code, as an operation does in the registry
+(a GSL model's field needs `omega`), which a refusal that is no fault of the document's names; the kinds
+`GET /api/derived` takes are every type's, a read of a document of a type with none is answered what no document holds, and the hosted
 service starts a making of the types with a piece it leaves), and for the rest of a piece's life: what a job asks
 the file's reader to make them (`make`, which `cad._viewer.making`'s `Maker` runs, one a version and so many at
 once), which names are pieces of a version (`later`, which a read asks of a piece the store lacks before it begins

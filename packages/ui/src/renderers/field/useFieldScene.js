@@ -14,14 +14,18 @@ const releaseField = value => value?.scene?.dispose();
 
 // A read of the model's pieces. What gsl refuses of the model is said as a model that does not compile (gsl's words
 // and how to find the line), final until the model changes; what stood in gsl's way on this install (`refused`: no
-// gsl here) is no word on the model, said as the request that failed.
+// gsl here) is no word on the model, said as the request that failed, with the integration that makes the piece
+// where the backend names it (`integration`: what this install lacks).
 async function pieces(document, kind, ids, signal) {
   try {
     return await document.derived.read("", kind, ids, { signal });
   } catch (error) {
     if (error?.code !== DOCUMENT_UNREADABLE) throw error;
     const failure = { operation: "compiling", status: error.status, detail: [error.message, error.hint].filter(Boolean).join(" ") };
-    if (error.refused) throw Object.assign(new Error(error.message, { cause: error }), { refused: error.refused, failure: { ...failure, kind: "http" } });
+    if (error.refused) {
+      throw Object.assign(new Error(error.message, { cause: error }), { refused: error.refused,
+        ...(error.integration ? { integration: error.integration } : {}), failure: { ...failure, kind: "http" } });
+    }
     throw Object.assign(error, { failure: { ...failure, kind: "compile" } });
   }
 }

@@ -85,10 +85,12 @@ PIECE_BYTES = 256 * 2**20
 
 class Artifact(NamedTuple):
     """One kind of piece a backend makes of a type for a page (``structure``, ``mesh``, ``elements``, ``drawing``),
-    and the most bytes one may be."""
+    the most bytes one may be, and the integration its making needs on the install that makes it (None: our own
+    code alone), as an operation names its own (``registry.Operation.integration``)."""
 
     kind: str
     most: int
+    integration: str | None = None
 
 
 class Made(NamedTuple):
@@ -104,11 +106,13 @@ class Made(NamedTuple):
 class Refused(Exception):
     """What a type's reader will not make of a file: ``error`` in its words, and ``hint``; ``code`` where a page
     tells the refusal by one (``gsl_unavailable``); ``again``, the seconds after which it may be asked again where
-    the refusal is not the file's (None: it stands until the file changes)."""
+    the refusal is not the file's (None: it stands until the file changes); ``integration``, the one that could
+    not run on this install where that is why (``Type.unavailable``)."""
 
-    def __init__(self, error: str, hint: str, code: str | None = None, again: float | None = None) -> None:
+    def __init__(self, error: str, hint: str, code: str | None = None, again: float | None = None,
+                 integration: str | None = None) -> None:
         super().__init__(error)
-        self.error, self.hint, self.code, self.again = error, hint, code, again
+        self.error, self.hint, self.code, self.again, self.integration = error, hint, code, again, integration
 
 
 def file_stamp(path: str) -> str | None:
@@ -230,6 +234,21 @@ class Type(ABC):
     def pieces_made(self) -> tuple[str, ...]:
         """The kinds of ``artifacts`` alone."""
         return tuple(each.kind for each in self.artifacts())
+
+    def unavailable(self, kind: str, error: str, code: str, again: float) -> Refused:
+        """The refusal of a piece of ``kind`` whose integration cannot run on this install (its artifact's
+        ``integration``): ``error`` in the integration's own words, a hint that says it is no fault of the file's
+        and names the integration and the extra that installs it (``registry.INTEGRATIONS``), ``code`` for a page
+        to tell it by, and ``again``, the seconds before the integration is looked for once more."""
+        from cad.registry import INTEGRATIONS
+
+        needed = next(each.integration for each in self.artifacts() if each.kind == kind)
+        if needed is None:
+            raise ValueError(f"{self.entry.noun}'s {kind} needs no integration")
+        extra = INTEGRATIONS[needed].extra
+        return Refused(error, f"this is not the file's fault: its {kind} is made by cad's {needed} integration"
+                              f"{f' (cad[{extra}])' if extra else ''}, which cannot run on this install, as the "
+                              "error says", code, again, needed)
 
     def whole(self) -> bool:
         """Whether its pieces are made of every file the document is, so that the version a page names them by is

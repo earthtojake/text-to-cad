@@ -156,8 +156,9 @@ test('a store that makes fails a read it refuses, in its words: a document its b
     && error.message === 'old.xbf is an xbf/8 file' && error.hint === 'build it again' && error.status === 422
     && !('refused' in error));
   // A refusal that is not the document's fault carries the backend's own code of it.
-  const away = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: 'no gsl here', hint: 'install it', code: 'gsl_unavailable' }), { status: 422 }) }).of('d1', 'v');
-  await assert.rejects(away.read('', 'field', ['v']), error => error.code === DOCUMENT_UNREADABLE && error.refused === 'gsl_unavailable');
+  const away = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: 'no gsl here', hint: 'install it', code: 'gsl_unavailable', integration: 'omega' }), { status: 422 }) }).of('d1', 'v');
+  await assert.rejects(away.read('', 'field', ['v']), error => error.code === DOCUMENT_UNREADABLE && error.refused === 'gsl_unavailable'
+    && error.integration === 'omega');
   // A service that makes no pieces at all (a hosted one, for now): nothing of it is drawn there, which is no failure.
   const none = createEngineDerived({ fetch: async () => new Response(JSON.stringify({ error: '/api/derived is not offered by the hosted service' }), { status: 501 }) }).of('d1', 'v');
   await assert.rejects(none.read('', 'structure', ['xbf:v:a']), error => error.code === DERIVED_NOT_OFFERED && error.status === 501);

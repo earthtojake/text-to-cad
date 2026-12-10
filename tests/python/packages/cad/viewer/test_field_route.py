@@ -223,9 +223,15 @@ class FieldRules(_Gsl):
                 mock.patch.object(integration_env, "environment", side_effect=integration_env.Failed(words)):
             with self.assertRaises(Refused) as refused:
                 self.make()
-        self.assertEqual((refused.exception.error, refused.exception.code, refused.exception.again),
-                         (words, "gsl_unavailable", field.UNAVAILABLE_SECONDS))
-        self.assertNotIn("fix the model", refused.exception.hint)
+        self.assertEqual((refused.exception.error, refused.exception.code, refused.exception.again,
+                          refused.exception.integration),
+                         (words, "gsl_unavailable", field.UNAVAILABLE_SECONDS, "omega"))
+        # Why it cannot be made on this install is the integration its artifact names, and how that is installed.
+        self.assertEqual(refused.exception.hint,
+                         "this is not the file's fault: its field is made by cad's omega integration (cad[omega]), "
+                         "which cannot run on this install, as the error says")
+        self.assertEqual({each.kind: each.integration for each in self.gsl.artifacts()},
+                         {"field": "omega", "texture": "omega"})
         self.assertFalse(any(field.folder("x").parent.glob("*")), "nothing is kept of it")
 
     def test_the_cache_keeps_the_fields_used_last_and_removes_the_rest(self) -> None:
@@ -359,6 +365,7 @@ class FieldRoute(_Gsl):
             self.assertEqual(reply["error"], "3:9: undefined identifier: q")
             self.assertIn("cad run gsl compile", reply["hint"])
             self.assertNotIn("code", reply)
+            self.assertNotIn("integration", reply)
         self.assertEqual(self.shader.calls, 1, "kept until the model changes")
 
     def test_a_gsl_that_cannot_run_here_is_said_as_such_held_a_while_and_asked_again_after(self) -> None:
@@ -375,7 +382,9 @@ class FieldRoute(_Gsl):
                 status, _, body = self.read(document, "field", document["version"])
                 self.assertEqual(status, 422, body[:400])
                 reply = json.loads(body)
-                self.assertEqual((reply["error"], reply["code"]), (words, "gsl_unavailable"))
+                self.assertEqual((reply["error"], reply["code"], reply["integration"]),
+                                 (words, "gsl_unavailable", "omega"))
+                self.assertIn("cad's omega integration (cad[omega])", reply["hint"])
                 self.assertNotIn("fix the model", reply["hint"])
             self.assertEqual(len(looked), 1, "held: gsl is not looked for again on the next read")
             with mock.patch.object(field, "UNAVAILABLE_SECONDS", 0.0):
