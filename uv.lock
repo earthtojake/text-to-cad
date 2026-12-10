@@ -15,7 +15,7 @@ members = [
 [manifest.dependency-groups]
 dev = [
     { name = "build" },
-    { name = "cad", extras = ["build123d", "trimesh", "mujoco", "coacd"], editable = "packages/cad" },
+    { name = "cad", extras = ["build123d", "trimesh", "mujoco", "coacd", "omega"], editable = "packages/cad" },
     { name = "distlib" },
     { name = "playwright", specifier = "==1.65.2" },
     { name = "pyrefly", specifier = "==1.5.0" },
@@ -132,7 +132,7 @@ wheels = [
 
 [[package]]
 name = "cad"
-version = "0.11.22"
+version = "0.11.24"
 source = { editable = "packages/cad" }
 dependencies = [
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
@@ -172,6 +172,9 @@ mujoco = [
 netgen = [
     { name = "netgen-mesher", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux') or (platform_machine == 'AMD64' and sys_platform == 'win32') or sys_platform == 'darwin'" },
 ]
+omega = [
+    { name = "omega-core", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux') or (platform_machine == 'x86_64' and sys_platform == 'linux') or sys_platform == 'darwin'" },
+]
 trimesh = [
     { name = "networkx", version = "3.6.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "networkx", version = "3.7", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
@@ -198,6 +201,7 @@ requires-dist = [
     { name = "netgen-mesher", marker = "(platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'netgen') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'netgen') or (sys_platform == 'darwin' and extra == 'netgen')", specifier = ">=6.2.2608,<6.3" },
     { name = "networkx", marker = "extra == 'trimesh'", specifier = ">=3.6.1,<4" },
     { name = "numpy", specifier = ">=2,<3" },
+    { name = "omega-core", marker = "(platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'omega') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'omega') or (sys_platform == 'darwin' and extra == 'omega')", specifier = "==0.2.0" },
     { name = "pillow" },
     { name = "pillow", marker = "extra == 'build123d'" },
     { name = "rtree", marker = "extra == 'trimesh'", specifier = ">=1.2,<2" },
@@ -208,7 +212,7 @@ requires-dist = [
     { name = "threejs-materials", marker = "extra == 'build123d'", specifier = ">=1.2.5,<1.3" },
     { name = "trimesh", marker = "extra == 'trimesh'", specifier = ">=5.2.2,<6" },
 ]
-provides-extras = ["build123d", "kicad", "netgen", "calculix", "trimesh", "mujoco", "coacd", "blender"]
+provides-extras = ["build123d", "kicad", "netgen", "calculix", "trimesh", "mujoco", "coacd", "omega", "blender"]
 
 [[package]]
 name = "cad-ccx"
@@ -1771,6 +1775,17 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/77/93/6731a317aca67604914e69f4d92d544c5637c89d8fd54e5dde9ddbc93561/ocpsvg-0.7.0.tar.gz", hash = "sha256:e8a03495e873943398df61e1cd02bd0d6f0f206665a2c9f86430b75bd2ecc152", size = 54507, upload-time = "2026-09-12T09:15:23.124Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/f1/a5/4143c35ee979c5decc985ba4621f50fae1ec6977adf8ab0429c2a74be668/ocpsvg-0.7.0-py3-none-any.whl", hash = "sha256:a476bb48b6b2e2d9f1f3a6356fde579373d681618b39a6ad9c99a808a0113997", size = 20946, upload-time = "2026-09-12T09:15:21.842Z" },
+]
+
+[[package]]
+name = "omega-core"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/85/3d/bbf0c58d0a7a428bdd99203f4725bf02a1c1a85ad9306b528a370c3d5b33/omega_core-0.2.0-py3-none-macosx_11_0_arm64.whl", hash = "sha256:5927467ea7d43ee7d4f063882d4e6fcb787dbb9a1743aa35126e228a4b3d4051", size = 43358255, upload-time = "2026-12-06T23:36:34.993Z" },
+    { url = "https://files.pythonhosted.org/packages/96/68/c9ae4c19dd3fec60fcc20218c5457a6704ee94a80d4d19f370eca0c19efc/omega_core-0.2.0-py3-none-macosx_11_0_x86_64.whl", hash = "sha256:92c1408293fdbf90ac93a529dd9a33203909af3f512e9278d4db5947da74de95", size = 44300692, upload-time = "2026-12-06T23:36:38.739Z" },
+    { url = "https://files.pythonhosted.org/packages/a0/fa/fc96dee375201b3c7cdacf6182270d014d97718759591f4a249dc978f840/omega_core-0.2.0-py3-none-manylinux_2_28_aarch64.whl", hash = "sha256:a8e73a6c28cc5712507892c0a37b759e4c12df80fad7c3be74e35d904afbaad3", size = 43237211, upload-time = "2026-12-06T23:36:41.696Z" },
+    { url = "https://files.pythonhosted.org/packages/8e/3b/dd0a23976df2f3094766b2e1ee3d35b223e21a98cfc5dcd040f5d110d2a7/omega_core-0.2.0-py3-none-manylinux_2_28_x86_64.whl", hash = "sha256:8d1d92f795db8a7061902a84bec2c100ebf3a788f998e1d20e71f3c53e8d21e4", size = 44524674, upload-time = "2026-12-06T23:36:45.415Z" },
 ]
 
 [[package]]

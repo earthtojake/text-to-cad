@@ -140,7 +140,7 @@ if __name__ == "__main__":
 HINGE
 # A SECOND revision of the same model, with an arm long enough that the model
 # no longer fits the frame the first one was fitted to. It is built into a
-# dot-directory, which the explorer skips, so the model's folder still holds
+# dot-directory, which a folder read skips, so the model's folder still holds
 # one hinge; the gate copies it over the first to stand in for a rebuild that a
 # source edit saved while the model was open, and then the first one (kept there
 # too) back over it, for a rebuild that shrinks the model.

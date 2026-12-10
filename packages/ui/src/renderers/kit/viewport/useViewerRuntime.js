@@ -32,13 +32,23 @@ import { acquireGpuDevice } from "./gpuDevice.js";
 // A pan moves what it grabs 1.35x as far as the cursor, in either projection (`handlePanPress`).
 const PAN_SPEED = 1.35;
 
-function createWebGlRenderer(THREE, canvas = undefined) {
-  return createCadWebGlRenderer(THREE, {
+// three makes its state again from the context in its own `webglcontextrestored` listener, and throws there, uncaught,
+// on a context lost again as it is restored (WebKit's, its GPU process short of memory or restarting: the lost context
+// answers null for its precision). That is no restoration: a listener ahead of three's stops it, and every listener
+// after it, until the next.
+function createWebGlRenderer(THREE, canvas = document.createElement("canvas")) {
+  if (canvas.style && !canvas.style.display) canvas.style.display = "block";
+  let renderer = null;
+  canvas.addEventListener("webglcontextrestored", (event) => {
+    if (renderer?.getContext().isContextLost()) event.stopImmediatePropagation();
+  }, false);
+  renderer = createCadWebGlRenderer(THREE, {
     allowFallback: true,
     isRecoverableError: isWebGlContextCreationError,
     logarithmicDepthBuffer: viewerLogarithmicDepthBuffer(),
     canvas
   });
+  return renderer;
 }
 
 // The viewport's renderer: a view of the page's GPU device (`gpuDevice.js`), drawn on a canvas

@@ -1,6 +1,6 @@
 {
   "name": "text-to-cad-workspace",
-  "version": "0.11.22",
+  "version": "0.11.24",
   "private": true,
   "type": "module",
   "workspaces": [
@@ -8,7 +8,8 @@
     "packages/ui",
     "apps/web",
     "apps/mcp",
-    "apps/docs"
+    "apps/docs",
+    "apps/api"
   ],
   "scripts": {
     "build:packages": "npm run build -w @cad/core && npm run build -w @cad/ui",

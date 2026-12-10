@@ -54,7 +54,8 @@ declares -- handed over from a REPL in a folder one of whose scripts gives a mod
 or from a script one of whose functions has its name -- naming that declaration (`identity.handed`):
 one id is one document.
 
-**The registry.** One record per document the engine built, and per CAD file a page opened,
+**The registry.** One record per document the engine built, and per CAD file a page opened or a
+launch registered (`cad viewer FILE`),
 `documents/<id>/document.json` in the state folder ([registry.py](../registry.py); the
 distribution names the folder, `places.state_dir`): it points; a document's bytes
 are the cache's, in the cache folder (**The cache**).
@@ -65,12 +66,14 @@ command that builds it again is `cad run` of its home, with the requirements its
 --with` was given, `with`, or, where its last run was in a Python of its own, `python`, that Python and
 its home), `shape` (a shape handed over:
 `program`, where there was one, names the program that showed it, and nothing builds it again) or
-`file` (a CAD file a page opened: its path, `opened` and `pinned`, never a revision or bytes). A
+`file` (a CAD file a page opened or a launch registered: its path, `opened` once a page opened it, and
+`pinned`, never a revision or bytes; Recents lists it only once it has `opened`, and its link
+resolves after a restart either way). A
 model's and a shape's hold their revision and when they were built, their name and a build's facts
 (what the delta says against); any record its Recents picture (`preview`, UI state: the PNG under
 `recents/thumbnails`), and a model's or a shape's `cache` once the cache holds it (**The cache**).
 `created` is when the record was first made -- a model's first run, a shape's first hand-over, a
-file's first open on a page -- kept through every rebuild and reopen (the home's Created column);
+file's first registration or open on a page -- kept through every rebuild and reopen (the home's Created column);
 a record from before the engine kept it has none, and every reader takes that as null.
 Its closure is its document's own (**Build closure**): it is not copied here. Nothing records which files a model declared or wrote: a
 declared file is an export, a plain file to every surface. Every path in it is relative to its one `root`, so a record moves by one field. It is written synchronously

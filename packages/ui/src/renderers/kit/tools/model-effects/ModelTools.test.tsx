@@ -1,4 +1,4 @@
-import React, { useState, useSyncExternalStore } from 'react';
+import React, { useSyncExternalStore } from 'react';
 import { createViewSettingsStore } from '../../../../../dist/renderers/kit/view-settings/viewSettingsStore.js';
 import { resolveViewSettings } from '@cad/core/common/viewSettings.js';
 import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
@@ -7,43 +7,49 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { useModelTools } from '../../../../../dist/renderers/kit/tools/model-effects/ModelTools.js';
 import FloatingToolBar from '../../../../../dist/renderers/kit/tools/FloatingToolBar.js';
 import { SUB_TOOLBAR_WIDTH_CLASS } from '../../../../../dist/renderers/kit/tools/SubToolbar.js';
+import DisplayColumn from '../../../../../dist/renderers/kit/shell/DisplayColumn.js';
 import { ControlUsageProvider } from '../../../../../dist/usage/controls.js';
 
 beforeEach(() => { vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 const neutral = () => resolveViewSettings({});
 
-// The strip as FloatingToolBar draws it, Select beside the effects, the effect in hand's row under it, as the shell
-// keeps it (`useRendererShell`'s `effectTool`: Select the mode underneath), and the model.
 function Strip({ store, settings = ['exploded', 'clip'] }: { store: ReturnType<typeof createViewSettingsStore>; settings?: string[] }) {
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot);
-  const [inHand, setInHand] = useState<string | null>(null);
   const tools = useModelTools({ view: snapshot.scene.view, features: { settings }, store,
-    mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 10] } }, disabled: false, shell: { effectTool: inHand, selectEffectTool: setInHand } });
-  const select = { id: 'select', label: 'Select', icon: <span>S</span>, active: inHand === null, onSelect: () => setInHand(null) };
-  return <><div data-testid="model">model</div><FloatingToolBar tools={[select, ...tools.tools]} />{tools.subToolbar}</>;
+    mesh: { bounds: { min: [0, 0, 0], max: [10, 10, 10] } }, disabled: false });
+  const select = { id: 'select', label: 'Select', icon: <span>S</span>, active: true, onSelect: () => {} };
+  return <><div data-testid="model">model</div><FloatingToolBar tools={[select]} /><DisplayColumn tools={tools} top="0px" /></>;
 }
 const pressed = (button: HTMLElement) => button.getAttribute('aria-pressed');
 
-it('Explode and Clip are tools of the strip: a press takes one up, pressed, its row under the strip, the drawing tools\' width', async () => {
+it('opens one effect dialog at a time and dismisses it by the trigger, Escape, or an outside press', async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0, skipHover: true });
-  const store = createViewSettingsStore();
-  render(<Strip store={store} />);
-  const explode = screen.getByRole('button', { name: 'Explode', exact: true });
-  const row = () => screen.queryByRole('toolbar', { name: 'Explode controls' });
-  expect([row(), pressed(explode)]).toEqual([null, 'false']);
+  render(<Strip store={createViewSettingsStore()} />);
+  const clip = screen.getByRole('button', { name: 'Clip' });
+  const explode = screen.getByRole('button', { name: 'Explode' });
+  expect(explode.getAttribute('aria-haspopup')).toBe('dialog');
+  expect(pressed(explode)).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   await user.click(explode);
-  // Its row: its name, the slider, the amount, Reset; no popover; the button pressed, Select not.
-  expect([...row()!.querySelectorAll('[data-slider-field-value], button[aria-label], [role=slider]')].map(node => (node as HTMLInputElement).value || node.getAttribute('aria-label')))
-    .toEqual(['Explode amount', '0', 'Reset explode']);
-  expect([row()!.closest('[data-radix-popper-content-wrapper]'), pressed(explode), pressed(screen.getByRole('button', { name: 'Select' }))]).toEqual([null, 'true', 'false']);
-  // One width with the drawing tools' row (`SUB_TOOLBAR_WIDTH_CLASS`).
-  expect(row()!.className.split(' ')).toContain(SUB_TOOLBAR_WIDTH_CLASS);
-  // A press on the model leaves it in hand; Clip taken up puts Explode down, one row at a time.
+  expect(explode.getAttribute('aria-expanded')).toBe('true');
+  expect(pressed(screen.getByRole('button', { name: 'Select' }))).toBe('true');
+  const row = within(screen.getByRole('dialog', { name: 'Explode' })).getByRole('toolbar', { name: 'Explode controls' });
+  expect(row.className.split(' ')).toContain(SUB_TOOLBAR_WIDTH_CLASS);
+  expect(within(row).getByRole('slider', { name: 'Explode amount' })).toBeTruthy();
+  await user.click(clip);
+  expect(screen.queryByRole('dialog', { name: 'Explode' })).toBeNull();
+  expect(screen.getByRole('dialog', { name: 'Clip' })).toBeTruthy();
+  await user.click(clip);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(explode);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(document.activeElement).toBe(explode);
+  await user.keyboard('{Enter}');
+  expect(screen.getByRole('dialog', { name: 'Explode' })).toBeTruthy();
   await user.click(screen.getByTestId('model'));
-  expect(row()).not.toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Clip', exact: true }));
-  expect([row(), screen.getByRole('toolbar', { name: 'Clip controls' }).className.split(' ').includes(SUB_TOOLBAR_WIDTH_CLASS), pressed(explode)]).toEqual([null, true, 'false']);
+  expect(screen.queryByRole('dialog')).toBeNull();
 });
 
 it('what an effect sets stays on the model once another tool is taken up, its dot on the tile, until its Reset', async () => {
@@ -54,11 +60,11 @@ it('what an effect sets stays on the model once another tool is taken up, its do
   await user.click(explode());
   fireEvent.keyDown(screen.getByRole('slider', { name: 'Explode amount' }), { key: 'PageUp' });
   const amount = store.getSnapshot().scene.view.exploded.amount;
-  expect([store.getSnapshot().scene.view.exploded.enabled, amount > 0, explode().hasAttribute('data-changed')]).toEqual([true, true, false]);
+  expect([store.getSnapshot().scene.view.exploded.enabled, amount > 0, explode().hasAttribute('data-changed')]).toEqual([true, true, true]);
   await user.click(screen.getByRole('button', { name: 'Select' }));
   expect(screen.queryByRole('toolbar', { name: 'Explode controls' })).toBeNull();
   // Put down: still exploded, the tile's dot saying so, the button not pressed.
-  expect([store.getSnapshot().scene.view.exploded.amount, explode().hasAttribute('data-changed'), pressed(explode())]).toEqual([amount, true, 'false']);
+  expect([store.getSnapshot().scene.view.exploded.amount, explode().hasAttribute('data-changed'), pressed(explode())]).toEqual([amount, true, null]);
   // Taken up again, as it was; Reset takes it away, and the row stays up.
   await user.click(explode());
   expect(screen.getByRole('toolbar', { name: 'Explode controls' }).querySelector<HTMLInputElement>('[data-slider-field-value]')!.value).toBe(`${Math.round(amount * 100)}`);
@@ -74,7 +80,7 @@ it('each time an effect is taken up is one use of it, under its old name, and it
   await user.click(screen.getByRole('button', { name: 'Explode', exact: true }));
   fireEvent.keyDown(screen.getByRole('slider', { name: 'Explode amount' }), { key: 'PageUp' });
   await user.click(screen.getByRole('button', { name: 'Reset explode' }));
-  // A press on the tool in hand is no second use.
+  // Closing a popover counts no second use.
   await user.click(screen.getByRole('button', { name: 'Explode', exact: true }));
   await user.click(screen.getByRole('button', { name: 'Select' }));
   await user.click(screen.getByRole('button', { name: 'Explode', exact: true }));
@@ -89,13 +95,13 @@ it('offers Explode and Clip on every STEP, a single part too, and idles them whi
   const props = { view: neutral(), features: { settings: ['exploded', 'clip'] }, store: { patch: vi.fn() },
     mesh: null as null | object, disabled: true };
   const { result, rerender } = renderHook(options => useModelTools(options), { initialProps: props });
-  const offered = () => result.current.tools.map(tool => `${tool.id}:${tool.disabled}`);
+  const offered = () => result.current.map(tool => `${tool.id}:${tool.disabled}`);
   // Loading, idle; then every STEP has both, a single part too (its Explode separates nothing).
-  expect(offered()).toEqual(['exploded:true', 'clip:true']);
+  expect(offered()).toEqual(['clip:true', 'exploded:true']);
   rerender({ ...props, disabled: false, mesh: { parts: [part('a')] } });
-  expect(offered()).toEqual(['exploded:false', 'clip:false']);
+  expect(offered()).toEqual(['clip:false', 'exploded:false']);
   rerender({ ...props, disabled: false, mesh: { parts: [part('a'), part('b')] } });
-  expect(offered()).toEqual(['exploded:false', 'clip:false']);
+  expect(offered()).toEqual(['clip:false', 'exploded:false']);
 });
 
 it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items, a rule, then Part colours and Reverse; all kept as it is put down and by Reset, which only takes the cut away; both persist in the display', async () => {
@@ -125,7 +131,7 @@ it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items
   axisButton().focus();
   await user.keyboard('{Enter}');
   expect(reads()).toEqual(['menuitemradio:X:true', 'menuitemradio:Y:false', 'menuitemradio:Z:false',
-    'menuitemcheckbox:Part colours:true', 'menuitemcheckbox:Reverse:false']);
+    'menuitemcheckbox:Part colours:false', 'menuitemcheckbox:Reverse:false']);
   expect(within(menu()).getByRole('group', { name: 'Clip axis' })).toBeTruthy();
   expect(document.activeElement?.textContent).toBe('X');
   await user.keyboard('{ArrowDown}{ArrowDown}{ArrowDown}');
@@ -135,8 +141,8 @@ it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items
   // An axis chosen keeps the menu open, the button reads it; none of them applies a cut.
   await user.click(screen.getByRole('menuitemradio', { name: 'Y' }));
   expect([reads(), axisButton().textContent, clip().enabled, clip().axis, clip().partColors, clip().invert]).toEqual([
-    ['menuitemradio:X:false', 'menuitemradio:Y:true', 'menuitemradio:Z:false', 'menuitemcheckbox:Part colours:false', 'menuitemcheckbox:Reverse:true'],
-    'Y', false, 'y', false, true]);
+    ['menuitemradio:X:false', 'menuitemradio:Y:true', 'menuitemradio:Z:false', 'menuitemcheckbox:Part colours:true', 'menuitemcheckbox:Reverse:true'],
+    'Y', false, 'y', true, true]);
   await user.keyboard('{Escape}');
   // Escape closed the menu alone: Clip's row is still up, as every choice in it kept it.
   expect([screen.queryByRole('menu'), screen.queryByRole('toolbar', { name: 'Clip controls' }) !== null]).toEqual([null, true]);
@@ -153,20 +159,21 @@ it('Clip\'s axis dropdown holds its settings: the axes as one row of radio items
   await putDown();
   expect(screen.queryByRole('toolbar', { name: 'Clip controls' })).toBeNull();
   await takeUp('Clip');
-  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([true, 'y', false, true, cut]);
+  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([true, 'y', true, true, cut]);
   // Reset: the amount back at zero, nothing else; an unset Clip taken up again changes nothing either.
   await user.click(screen.getByRole('button', { name: 'Reset clip' }));
-  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([false, 'y', false, true, '0']);
+  expect([clip().enabled, clip().axis, clip().partColors, clip().invert, share()]).toEqual([false, 'y', true, true, '0']);
   await putDown();
   await takeUp('Clip');
-  expect([clip().axis, clip().partColors, clip().invert]).toEqual(['y', false, true]);
+  expect([clip().axis, clip().partColors, clip().invert]).toEqual(['y', true, true]);
   await user.click(axisButton());
-  expect(ticks()).toEqual(['false', 'true']);
+  expect(ticks()).toEqual(['true', 'true']);
   // Both persist in the display as stored, and a restored display reads them back; validation stays strict.
   const stored = store.getSnapshot().display.clip;
-  expect([stored.partColors, stored.invert]).toEqual([false, true]);
-  expect(createViewSettingsStore(store.getSnapshot().display).getSnapshot().scene.view.clip).toMatchObject({ axis: 'y', partColors: false, invert: true });
+  expect([stored.partColors, stored.invert]).toEqual([true, true]);
+  expect(createViewSettingsStore(store.getSnapshot().display).getSnapshot().scene.view.clip).toMatchObject({ axis: 'y', partColors: true, invert: true });
   expect(() => createViewSettingsStore({ clip: { reverse: true } })).toThrow();
   expect(() => createViewSettingsStore({ clip: { partColors: 'false' } })).toThrow();
-  expect(createViewSettingsStore().getSnapshot().scene.view.clip).toMatchObject({ partColors: true, invert: false });
+  // Off by default: the cut faces are the one section colour until a person asks for each part's.
+  expect(createViewSettingsStore().getSnapshot().scene.view.clip).toMatchObject({ partColors: false, invert: false });
 });

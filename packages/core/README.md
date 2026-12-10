@@ -178,7 +178,8 @@ Construct `createCadClient({ origin, fetch })` in a host. Its `exports` service
 (`client/exports.js`) asks the session's epoch, submits idempotent jobs, long-polls their
 status and names a ready job's file URL (`fileUrl`). It
 starts no download; the host hands that URL to the browser. Construction is
-inert; subscriptions start catalog polling, which the host's `shouldPoll` gates
+inert; subscriptions start catalog polling (two seconds, backing off to 30 s while the catalog is
+unchanged and starting over on a change or a `refresh`), which the host's `shouldPoll` gates
 (the web's pauses while its page is hidden). The client also carries what every
 CAD view asks of its server, so each host reaches it the same way: the model
 library (`recents`, `changeRecents`, `thumbnail`, `keepThumbnail`), Open
@@ -218,7 +219,7 @@ server lacks is an `isMissingFileError`, in the engine's words for an id it does
 `entryOf(file)` is the row the catalog has, and `createRenderSession({ file })` keeps the displayed
 file's entry current as polling refreshes it. A cancelled or older request
 cannot overwrite a newer file revision. `folder(path)` lists one folder and
-`search(path, query)` finds the CAD files under it, for the explorer.
+`search(path, query)` finds the CAD files under it.
 
 `CadWorkspaceService` exposes a scoped `resources` provider and, where its host serves
 the engine, where the page reads a document the engine serves

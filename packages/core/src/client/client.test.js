@@ -283,6 +283,44 @@ test('polling keeps its two-second cadence, obeys host visibility and stops with
   client.dispose();
 });
 
+test('polling backs off while the catalog is unchanged and starts over when it changes or a view refreshes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let count = 0, title = 'a';
+  const client = createCadClient({ fetch: async () => { count++; return docs([{ id: 'd1', file: 'a.step', kind: 'model', title }]); } });
+  const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setImmediate(resolve)); };
+  const release = client.subscribe(() => {});
+  await settle();
+  assert.equal(count, 1);
+  // Unchanged: the waits are 2, 4, 8, 16 then 30 s.
+  for (const [wait, total] of [[2000, 2], [4000, 3], [8000, 4], [16000, 5], [30000, 6], [30000, 7]]) {
+    t.mock.timers.tick(wait - 1);
+    await settle();
+    assert.equal(count, total - 1, `nothing before ${wait} ms`);
+    t.mock.timers.tick(1);
+    await settle();
+    assert.equal(count, total);
+  }
+  // A view's read starts the cadence over: the next poll is two seconds away.
+  await client.refresh();
+  assert.equal(count, 8);
+  t.mock.timers.tick(2000);
+  await settle();
+  assert.equal(count, 9);
+  // A poll that finds a change starts it over too: 4 s unchanged, then the change read at the 8 s poll.
+  t.mock.timers.tick(4000);
+  await settle();
+  assert.equal(count, 10);
+  title = 'b';
+  t.mock.timers.tick(8000);
+  await settle();
+  assert.equal(count, 11);
+  t.mock.timers.tick(2000);
+  await settle();
+  assert.equal(count, 12);
+  release();
+  client.dispose();
+});
+
 // `POST /api/v1/documents` opening a file, as the server answers it: its id, its kind and where its reads are.
 const opened = (kind, id = 'd1') => Response.json({ id, kind, api: `/api/v1/documents/${kind}/${id}` }, { status: 201 });
 
@@ -541,6 +579,13 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
   client.grid.update(false);
   assert.equal(client.grid.getSnapshot(), false, 'a choice shows at once');
   await new Promise((resolve) => setImmediate(resolve));
+  t.after(client.community.discord.subscribe(() => {}));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.community.discord.getSnapshot(), true, 'a server that keeps no community: the button shown');
+  client.community.discord.update(false);
+  assert.equal(client.community.discord.getSnapshot(), false, 'a choice shows at once');
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(client.community.donate.getSnapshot(), true, 'the other button as it was');
   assert.deepEqual(await client.link(), { link: '1700000000.mac', expires: 1700000000 }, 'a fresh link for the address');
   client.reportActivity({ touched: true });
   await new Promise((resolve) => setImmediate(resolve));
@@ -558,6 +603,7 @@ test('the library, Open, Reveal and the person\'s settings are guarded requests 
     ['/api/v1/settings', 'PUT', '1', { language: { locale: 'zh-CN' } }], ['/api/v1/settings', 'PUT', '1', { language: { locale: null } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { navigation: { gizmo: 'cube' } }],
     ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { grid: { show: false } }],
+    ['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { community: { discord: false } }],
     ['/api/v1/local/link', 'GET', null, null],
     ['/api/v1/local/activity', 'POST', '1', { touched: true }],
   ]);

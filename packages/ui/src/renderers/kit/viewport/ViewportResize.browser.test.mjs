@@ -210,7 +210,7 @@ test('a viewer resized in one step paints the model at its new size in that same
   const [widened] = await page.evaluate(() => window.__resizeProbe.records);
   assertPaintedAtNewSize(widened, ratio, await settledSignature(page), 'one-step widening');
 
-  // 3. A drag resizes once per frame (the explorer floating over the view resizes nothing: `FileViewer.browser.test.mjs`); every frame is painted at its own size, and the
+  // 3. A drag resizes once per frame; every frame is painted at its own size, and the
   //    viewport draws no more than one picture per frame to do it.
   await page.evaluate(() => window.__resizeProbe.mark());
   const drawsPerFrame = await page.evaluate(() => new Promise(resolve => {

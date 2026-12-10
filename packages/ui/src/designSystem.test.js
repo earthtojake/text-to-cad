@@ -36,7 +36,7 @@ test("viewer chrome uses the type scale and the viewer breakpoint, never window 
 // `[scrollbar-width:none]`, its clipped edge faded instead) shows no scrollbar to style.
 const NATIVE_SCROLLER = /\boverflow(?:-[xy])?-(?:auto|scroll)\b/;
 const PAGES = ["library/ModelLibrary.tsx"];
-const SCROLL_REGIONS = ["renderers/kit/tools/ToolPanel.jsx", "file-viewer/navigation/FolderExplorer.jsx", "primitives/dropdown-menu.jsx",
+const SCROLL_REGIONS = ["renderers/kit/tools/ToolPanel.jsx", "primitives/dropdown-menu.jsx",
   "renderers/kit/status/ViewerAlertCard.jsx"];
 
 test("every scroll region in the viewer's chrome is the ScrollArea primitive, never a native scroller", () => {
@@ -128,7 +128,7 @@ test("the navbar's logo's drawn mark stands 16px in, and the Home is a centred 1
   // The row the control and 12px (40px), the tool strip's height, its icon buttons the strip's tile (the control, 28px):
   // THE scale's (a phone's from the same tokens).
   const row = readFileSync(join(root, "lib/navbarRow.js"), "utf8");
-  assert.match(row, /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-2 border-b px-2"/);
+  assert.match(row, /NAVBAR_ROW_CLASS = "flex h-\[calc\(var\(--cad-control\)\+12px\)\] shrink-0 items-center gap-1 border-b px-2"/);
   assert.match(row, /NAVBAR_CONTROL_CLASS = "size-control /);
   assert.match(navbar, /cn\(NAVBAR_ROW_CLASS, "relative border-border /);
   assert.match(navbar, /"cad-navbar-logo w-control justify-start px-\[calc\(\(var\(--cad-control\)-16px\)\/2\)\]"/);
@@ -137,10 +137,9 @@ test("the navbar's logo's drawn mark stands 16px in, and the Home is a centred 1
 
 // The panel's rows have ONE owner of their horizontal geometry (`docs/design-system.md`, "Spacing and the panel inset"): the row
 // primitive pads a row by its `depth` and draws its guides, and the view's panel sets the lines. No
-// list pads a row, nor brings its own glyph column or chevron: only the primitive and the explorer
-// (which pads its own rows) read the old constants.
-const ROW_OWNERS = ["primitives/tree-row.jsx", "file-viewer/navigation/FolderExplorer.jsx", "file-viewer/navigation/ModelList.jsx"];
-const ROW_CONSTANTS = /\b(TREE_ROW_INSET_PX|TREE_INDENT_PX|LAYER_ROW_INSET_PX|TreeRowGuides)\b/;
+// list pads a row, nor brings its own glyph column or chevron: only the primitive reads the old constants.
+const ROW_OWNERS = ["primitives/tree-row.jsx"];
+const ROW_CONSTANTS = /\b(TREE_ROW_INSET_PX|TREE_INDENT_PX|LAYER_ROW_INSET_PX)\b/;
 const ROW_PADDING = /padding(?:Left|Right|Inline|InlineStart|InlineEnd)?\b|(?<![\w-])p[lrxse]?-/;
 // The opening tag at `from`, to its closing `>`: braces and quotes skipped.
 const openingTag = (text, from) => {

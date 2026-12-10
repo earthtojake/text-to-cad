@@ -2,8 +2,8 @@
 
 The shared React interface for text-to-cad. `FileViewer` is the complete file view:
 one file by its absolute path (`/a/b.step`, `C:/a/b.step`, `/`-separated in every
-app), or the host's home with none, under a navbar — the logo that opens the app's
-menu, the file's name and the name menu it opens (Models and Files), the file menu — with the file's
+app), or the host's home with none, under a navbar — the logo (Home), the file's name, the
+file menu — with the file's
 content and the loading and error states ([FileViewer](docs/file-viewer.md)).
 `CadViewer` (`@cad/ui/cad-viewer`) is the viewer every app shows:
 FileViewer over a CAD client, with the six CAD renderers, the home (the model
@@ -34,6 +34,11 @@ file, and a document read from a file (an `.xbf`) shows its parameters read-only
 cannot save leaves the method out, and the tab shows the values without Save; one that cannot preview
 leaves that method out, and the view shows a value once it is saved. What was saved is told to the
 agent once, with the next Quick Edit, and values drawn but not saved with every one sent meanwhile.
+A GSL model's Params tab is its `@range` sliders: a draft is drawn at once through the field's own
+uniforms (nothing built, nothing asked), and there is no Save: nothing writes a `.gsl` file but the
+agent, and every Quick Edit message sent while drafts differ names each (`r = 10.5 (was 8.0)`).
+The model is shaded. Its mid-right column holds Detail (Full, Balanced or Fast), Projection and Clip.
+Detail defaults to Balanced and can also be changed in Preview's settings.
 
 ## Ownership and dependencies
 
@@ -77,10 +82,9 @@ scene's colours written once), the chrome in the app's ([the palette](docs/desig
 [the viewport's scheme](docs/design-system.md#the-viewports-scheme)).
 Every control's label is `FieldLabel` (muted), its value the foreground.
 
-File-tab chrome uses normal-weight type. The navbar's file name, the explorer's and
-the model tree's rows, and filter matches use muted/primary text color for emphasis,
-never bold weight. The explorer's rows are compact 24px lines in 12px text, the size of
-the section titles and the filter above them, a folder opening inline under itself; the
+File-tab chrome uses normal-weight type. The navbar's file name, the
+model tree's rows, and filter matches use muted/primary text color for emphasis,
+never bold weight. The
 view's panel's lists — every one of them, the Model, the Links, the Parts, the Nets, the Hierarchy,
 the Layers — share the STEP/xbf Model tree's base components (`primitives/tree-row.jsx`'s row, slot,
 name, detail and heading, `primitives/tree-filter.jsx`'s search highlight and count, `VirtualRows`),
@@ -88,10 +92,7 @@ never a view's own, in the panel's 12px text, one glyph slot a row
 ([the panel's trees](docs/viewer-ux.md#trees)). Both inset
 row backgrounds 5px from their horizontal edges, including selected, hovered and
 filtered rows; nesting adds indentation inside that gutter.
-The name menu is a popover under the navbar's file name: Models and Files as stock Tabs over
-the explorer's rows (`ModelList.jsx`, `FolderExplorer.jsx`),
-17.5rem wide, no taller than 28rem or the room below it, with no resize handle. It
-floats over the view and never resizes it or moves its tools. A file's controls are
+A file's controls are
 the viewer's own: the tool strip at the view's top centre, the tool in hand's sub-toolbar
 under it, and the one panel docked over its left edge, the picture keeping the whole window and nothing moving as it
 opens or shuts (a mouse resting on its collapsed toggle peeks it over the view, a floating card, pinned only by the
@@ -112,13 +113,14 @@ src/
   annotation/        the drawing tool's (Draw: freehand and shapes) session, toolbar and ink geometry (its 3D ink is renderers/kit/tools/annotate)
   cad-viewer/        CadViewer (FileViewer + the six CAD renderers + the home), and a CAD client as a FileSource
   file-viewer/       FileViewer, typed source/renderer contracts, the document lifecycle hook
-    navigation/     the navbar, the app menu and its links, the folder explorer, the file menu
+    navigation/     the navbar, its logo and links, Settings and the community buttons, the file menu
   library/           a host's home: the models opened before, to open again, and their pictures
   renderers/
     kit/            the frame every viewer file shares: viewport, tools, panels, Display settings, status
     xbf/            an engine document (.xbf) and a STEP: model tree, Params, Joints
     robot/          URDF and SRDF: Links and Joints
     glb/, mesh/     GLB, and STL/3MF triangle meshes
+    field/          a GSL model, drawn as its field: marched in the view, with no mesh of it
     dxf/            2D drawings
     workspace/      a viewer file's catalog entry and document load
     harness/, shell-harness/  surfaces the browser suites drive
@@ -144,8 +146,7 @@ This package ships the viewer renderers. A renderer only one app registers is
 that app's own, built on the same public `defineFileRenderer` contract (see
 [renderers](docs/renderers.md)).
 
-File listing is independent of renderer matching: the explorer shows every entry
-the host's source lists. A host that opens arbitrary files registers a
+A host that opens arbitrary files registers a
 fallback renderer (`fallback: true`) for the types nothing else matches.
 
 ```tsx
@@ -168,8 +169,8 @@ const renderers = [createDxfRenderer({ client, preferences }), createGlbRenderer
 ```
 
 Public entry points include `/host`, `/file-viewer`, `/tab-store`, `/navigation`,
-`/renderers/dxf`, `/renderers/glb`, `/renderers/mesh`, `/renderers/robot`, `/renderers/xbf`, `/renderers/workspace`, `/file-viewer/presentation`,
-`/cad-viewer`, `/catalog`, `/links`, `/library`, `/consent` (the app menu's Telemetry row and its state), `/whats-new` (the What's new dialog, its notes and when it shows), `/update` (the update button, `useUpdate` behind it, a failed update as the viewer's alert, `updateAlert`: its words by its cause, and the project's notices in the same card where the host keeps their dismissals, `noticeAlert`), `/i18n` (the locales and the translation hook), `/i18n/locale` (which locale a person reads in, with no dictionary: for a page that says a few words before anything else loads), `/build-id` (what a Vite config names the build with), `/utils`, `/primitives/*`,
+`/renderers/dxf`, `/renderers/field`, `/renderers/glb`, `/renderers/mesh`, `/renderers/robot`, `/renderers/xbf`, `/renderers/workspace`, `/file-viewer/presentation`,
+`/cad-viewer`, `/catalog`, `/links`, `/library`, `/consent` (Settings' Telemetry switch and its state), `/whats-new` (the What's new dialog, its notes and when it shows), `/update` (the update button, `useUpdate` behind it, a failed update as the viewer's alert, `updateAlert`: its words by its cause, and the project's notices in the same card where the host keeps their dismissals, `noticeAlert`), `/i18n` (the locales and the translation hook), `/i18n/locale` (which locale a person reads in, with no dictionary: for a page that says a few words before anything else loads), `/build-id` (what a Vite config names the build with), `/utils`, `/primitives/*`,
 `/tokens.css`, and `/styles.css`. `/catalog` (a CAD client as a `FileSource`, the file menu's
 Copy path and Reveal, and the one spelling of an absolute path: `normalizePath`, `baseName`,
 `joinPath`) and `/links` (the navbar's link defaults) are pure modules, with no React, for a
@@ -270,26 +271,18 @@ reads what the engine serves of it through the viewer (`client.engineDocument`,
 `/api/v1/documents/<kind>/<id>`) — its structure and one buffer per part — and reads no source or sidecar. A
 rebuild reaches the view as the engine's next version, and only the parts the edit changed are
 fetched. Both the tools view and its independent Preview draw the engine's meshes.
-The Model tab's tree shares the explorer's row and filter primitives. Its rows are the
+The Model tab's tree shares the panel's row and filter primitives. Its rows are the
 document's assemblies and parts, a part a leaf whose faces and edges the viewport picks;
 its expansion controls viewport selection, and its filter searches
 names without expanding anything. See [the engine document renderer](docs/cad-renderer.md#engine-document-renderer)
 for selection, isolation and references.
 
-A CAD file's controls are the shell's chrome over the viewport. The tool strip at the top
-centre holds the file's tools — a STEP's Select (its selection filter the chevron after it),
-Draw (one plain button; its row under the strip holds the freehand and shape tools), Measure, then Explode and Clip; a robot's Select, Draw, Measure and Clip; a GLB's
-Select (its nodes), Draw, Measure, Explode (several parts) and Clip; a 3MF's Select (its
-objects), Draw, Measure and Clip; an STL's Select (its bodies), Draw and Clip.
-No rule parts the strip, at Figma's toolbar's proportions (a 40px bar of 28px tiles 5px in; a phone's tiles 36px). The view's settings are the navbar's,
-for every kind of file: **Display** (the plain cube, no chevron; a toggle whose card, `kit/shell/DisplaySettings.jsx`,
-docks under the navbar at the view's right edge, the sidebar's peek card mirrored), then a 3D view's Preview, and a
-board's. The corner at the top-right keeps only the camera's own control: a 3D view's cube, or a flat view's one "100%"
-zoom dropdown. The strip holds tools only, and a phone's More only the tools that do not fit it. A phone's picture has no corner control. The bottom row is Quick Edit's alone. The tool in hand's
-controls hang under the strip, its sub-toolbar (`kit/tools/SubToolbar.jsx`):
-Draw's two rows of seven (the tools that put ink down; then the Eraser, Colour, Stroke width, Placement, Undo, Redo
-and Clear); Measure's chips. Explode's and
-Clip's slider rows open in a popover from their tiles, taking up no tool.
+The upper-centre strip offers Select, Draw and Measure where the file supports them. Draw's controls and Measure's
+chips hang below it. The column at the viewport's right midpoint holds Style, Projection, Clip and, when parts can separate, Explode.
+On a board, the same column holds Side, 2D/3D and Style, followed by Projection in 3D.
+Clip and Explode each open a slider to the left of their button. On phones, drag and pinch navigate the model. A flat view keeps its top-right zoom button.
+See [the display column](docs/viewer-ux.md#the-display-column) for the file-specific choices.
+
 The view's one panel, docked at the left, whatever the tool
 (`kit/shell/FlatPanel.jsx`): one head row, as Figma's Layers panel's — a tab per part of the file's structure (a STEP's or
 an .xbf's Model, a robot's Links; a board's Parts, Nets and Layers, a
@@ -305,7 +298,7 @@ resting on its toggle peeks it over the model, a floating card 4px in from the e
 panel's is, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
 person opens or closes it on a file, it follows the view, collapsed where under 640px of the view would stay clear, never
 written, and after that their choice holds on that file at any width (`kit/shell/sidebars.js`); it is 232px wide
-(budgeted for three tabs) until its grip sets another width, from 200 to 480px at any window width, its toggle the navbar's first control, before the logo (`file-viewer/panelToggles.js`; ⌘\); on a
+(budgeted for three tabs) until its grip sets another width, from 200 to 480px at any window width, its toggle the navbar's control after the logo (`file-viewer/panelToggles.js`; ⌘\); on a
 phone the toggle opens it as a sheet from the left (`primitives/sheet.jsx`).
 Its tabs stay mounted, so a tree keeps its scroll and expansion;
 only what is on screen does background work. What is picked is Quick Edit's chips. Links is
@@ -316,7 +309,7 @@ the view's panel, mobile layout, keyboard scope, tooltips
 and Preview, and the binding [design system](docs/design-system.md) section density, the components and touch.
 RendererShell owns the strip and its sub-toolbar at the top centre of the window, the
 panel docked at its left (the strip and Quick Edit centred on the window over it), Quick Edit's bar at the bottom and the
-cube alone at the top-right. Preview (preview
+desktop navigation gizmo at the top-right and the display column at mid-right. Preview (preview
 mode) is the shell's own, the one place Render is drawn — whatever the file's display mode,
 which has no Render — and takes the whole page, the navbar and the strip with it, in every
 host; in the navbar's place its own bar, on no surface, names the file and holds Display
@@ -346,22 +339,21 @@ Authored material color, finish and opacity are read-only in every style. There
 is no Materials editor or persisted material override. See [View styles](docs/render-mode.md) and
 [loading](docs/loading.md).
 
-The navbar leads, over a file with a panel, with the panel's toggle, then the logo (the C mark, over the
-home and over a document alike), which opens the app's menu: Back to home where the host
-has a home, the person's settings (Language, Telemetry, Theme), Send feedback
-(a new issue titled "Feedback: " where the host has a tracker), GitHub, Discord and, in
-gray, the version and who made it. Where the host keeps the view's own history (the CAD
+The navbar leads with the logo (the C mark, over the home and over a document alike), Home: a link to the
+home where it has an address (the web viewer's), else a button; over the home it goes back to Recents, and where
+the host has no home it opens Settings. Then, over a file with a panel, the panel's toggle. Where the host keeps the
+view's own history (the CAD
 app's views), Back and Forward follow on a desktop (a phone has no room for them), disabled where they have nowhere to go. It names the
-file (no glyph) — the name opens Models and Files — and offers its ⋯ menu (Copy path; Open in,
+file (plain text, no glyph and no menu) and offers its ⋯ menu (Copy path; Open in,
 a submenu of Browser where the host has one and Finder, File Explorer or File manager; then
 Export, a submenu of the formats; a model's Copy path and file manager act on its script). They share one look: transparent until the
-pointer is on them or their menu is open, with no tooltip. At the right is only what a host
-or a file adds: a dismissed alert's icon, the host's actions (the
-CAD app's Full size), after the view's own, which it portals into the navbar's view slot (Display, then a 3D view's
-or a board's Preview). The navbar is there in every host; only Preview, which draws its own bar, and a compact view
+pointer is on them or their menu is open, with no tooltip but the logo's. At the right: a dismissed alert's icon,
+Donate and Discord, the Settings cog (Appearance, Language, Privacy, Community, and About with the version, release notes, Send
+feedback, GitHub and the author's link), the host's actions (the
+CAD app's Full size), after the view's own, which it portals into the navbar's view slot (Preview for a 3D view
+or a board). The navbar is there in every host; only Preview, which draws its own bar, and a compact view
 are without it. With no
-file a view shows the host's home, the model library, under the same navbar (its logo and menu,
-without Back to home, Back and Forward where the host keeps the view's history, and the host's
+file a view shows the host's home, the model library, under the same navbar (its logo, Back and Forward where the host keeps the view's history, and the host's
 actions): one control row (Recent; the type filter, the search, grid or list),
 then the library alone: the documents opened or built before, pinned first, as Figma-style
 tiles with their pictures or as a table of rows, each with its pin and a ⋯ menu ending in
@@ -380,7 +372,7 @@ copies all of them through the host's clipboard.
 
 The native `.kicad_pcb` renderer lives in `src/renderers/board/`, using the same file service,
 selection, Measure, annotation and Quick Edit host capabilities as the other renderers. A board has Preview as a 3D
-file has (the same button right of Display, bar, settings, less Part colours, and camera), showing the board as it is
+file has (the same navbar button, bar, settings, less Part colours, and camera), showing the board as it is
 made, lit, in a view of its own (`board/BoardPreviewView.jsx` over the kit's `usePreviewFrame.jsx`); its 2D/3D Mode
 and its tools are untouched by it ([a board in 3D](docs/viewer-ux.md#a-board-in-3d)).
 It consumes the core plot payload; authoring and DRC belong to KiCad and the `cad` command.
@@ -388,6 +380,5 @@ The `.kicad_sch` renderer, `src/renderers/schematic/`, is the same flat plot vie
 (`kit/viewport/usePlotView.js`, `kit/inspector/CircuitTree.jsx`, `kit/tools/select/SelectFilterMenu.jsx`),
 read a sheet at a time (`GET .../kicad_sch/<id>/plot?sheet=<path>`, the hierarchy's index with the
 first): its Parts, Nets and Hierarchy in the view's panel, the Hierarchy and a sheet symbol's double-click
-to move between sheets (each keeping its view for the session), drawn in the viewport's Background (its Display
-card's one row), never the app's theme; ERC belongs to the
+to move between sheets (each keeping its view for the session), drawn in the viewport's Background (Settings → Appearance), never the app's theme; ERC belongs to the
 `cad` command.

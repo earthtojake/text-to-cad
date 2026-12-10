@@ -3409,6 +3409,241 @@
      ]
     }
    ]
+  },
+  {
+   "name": "gsl",
+   "summary": "GSL",
+   "usage": "cad gsl <operation> FILE [options]",
+   "operations": [
+    {
+     "command": "cad gsl export",
+     "summary": "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate checks, written only once it has passed, and kept, so the same model and values are meshed once",
+     "usage": "cad gsl export [--define DEFINE] [--depth DEPTH] [--strict] [--verbose] [--json] PATH OUT",
+     "description": 126,
+     "arguments": [
+      {
+       "name": "PATH",
+       "help": 127
+      },
+      {
+       "name": "OUT",
+       "help": 128
+      }
+     ],
+     "options": [
+      {
+       "flags": [
+        "--define"
+       ],
+       "metavar": "DEFINE",
+       "help": 129,
+       "repeatable": true
+      },
+      {
+       "flags": [
+        "--depth"
+       ],
+       "metavar": "DEPTH",
+       "help": 130
+      },
+      {
+       "flags": [
+        "--strict"
+       ],
+       "help": 102
+      },
+      {
+       "flags": [
+        "--verbose"
+       ],
+       "help": 104
+      },
+      {
+       "flags": [
+        "--json"
+       ],
+       "help": 46
+      }
+     ]
+    },
+    {
+     "command": "cad gsl snapshot",
+     "summary": "draw its checked mesh, as a GLB's still is drawn, into a PNG",
+     "usage": "cad gsl snapshot SRC OUT.png [options] | --job PACKET [SRC] [options]",
+     "arguments": [
+      {
+       "name": "SRC",
+       "help": 131,
+       "optional": true
+      },
+      {
+       "name": "OUT.png",
+       "help": 7,
+       "optional": true
+      }
+     ],
+     "options": [
+      {
+       "flags": [
+        "--job"
+       ],
+       "metavar": "PACKET",
+       "help": 8
+      },
+      {
+       "flags": [
+        "--display"
+       ],
+       "metavar": "DISPLAY",
+       "help": 9
+      },
+      {
+       "flags": [
+        "--grid"
+       ],
+       "help": 10
+      },
+      {
+       "flags": [
+        "--camera"
+       ],
+       "metavar": "CAMERA",
+       "help": 11
+      },
+      {
+       "flags": [
+        "--width"
+       ],
+       "metavar": "WIDTH"
+      },
+      {
+       "flags": [
+        "--height"
+       ],
+       "metavar": "HEIGHT"
+      },
+      {
+       "flags": [
+        "--size-profile"
+       ],
+       "metavar": "{assembly,assembly-large,contact-sheet,diagnostic,labeled,presentation,presentation-large,simple,simple-square}",
+       "choices": [
+        "assembly",
+        "assembly-large",
+        "contact-sheet",
+        "diagnostic",
+        "labeled",
+        "presentation",
+        "presentation-large",
+        "simple",
+        "simple-square"
+       ]
+      },
+      {
+       "flags": [
+        "--preview"
+       ],
+       "help": 12
+      },
+      {
+       "flags": [
+        "--pose"
+       ],
+       "metavar": "POSE",
+       "help": 13
+      },
+      {
+       "flags": [
+        "--annotation"
+       ],
+       "metavar": "FILE",
+       "help": 14
+      },
+      {
+       "flags": [
+        "--measurements"
+       ],
+       "metavar": "FILE",
+       "help": 15
+      },
+      {
+       "flags": [
+        "--json"
+       ],
+       "help": 16
+      },
+      {
+       "flags": [
+        "--define"
+       ],
+       "metavar": "NAME=NUMBER",
+       "help": 132,
+       "repeatable": true
+      },
+      {
+       "flags": [
+        "--depth"
+       ],
+       "metavar": "N",
+       "help": 133
+      }
+     ]
+    },
+    {
+     "command": "cad gsl validate",
+     "summary": "mesh it with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
+     "usage": "cad gsl validate [--mesh MESH] [--define DEFINE] [--depth DEPTH] [--strict] [--verbose] [--json] PATH",
+     "description": 134,
+     "arguments": [
+      {
+       "name": "PATH",
+       "help": 135
+      }
+     ],
+     "options": [
+      {
+       "flags": [
+        "--mesh"
+       ],
+       "metavar": "MESH",
+       "help": 136
+      },
+      {
+       "flags": [
+        "--define"
+       ],
+       "metavar": "DEFINE",
+       "help": 129,
+       "repeatable": true
+      },
+      {
+       "flags": [
+        "--depth"
+       ],
+       "metavar": "DEPTH",
+       "help": 130
+      },
+      {
+       "flags": [
+        "--strict"
+       ],
+       "help": 102
+      },
+      {
+       "flags": [
+        "--verbose"
+       ],
+       "help": 104
+      },
+      {
+       "flags": [
+        "--json"
+       ],
+       "help": 46
+      }
+     ]
+    }
+   ]
   }
  ],
  "integrations": [
@@ -3421,11 +3656,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 126,
+     "description": 137,
      "arguments": [
       {
        "name": "PATH",
-       "help": 127
+       "help": 138
       }
      ],
      "options": [
@@ -3457,7 +3692,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what this release cannot use), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 128,
+   "description": 139,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -3473,29 +3708,29 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 129
+   "description": 140
   },
   {
    "command": "cad cache prune",
    "summary": "remove what this release of cad cannot use",
    "usage": "cad cache prune",
-   "description": 130
+   "description": 141
   },
   {
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 131
+   "description": 142
   },
   {
    "command": "cad delete",
    "summary": "delete documents: record, cached document, the engine's copy",
    "usage": "cad delete [--dry-run] [--yes] [--json] DOC [DOC ...]",
-   "description": 132,
+   "description": 143,
    "arguments": [
     {
      "name": "DOC",
-     "help": 133,
+     "help": 144,
      "repeatable": true
     }
    ],
@@ -3504,20 +3739,20 @@
      "flags": [
       "--dry-run"
      ],
-     "help": 134
+     "help": 145
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 135
+     "help": 146
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 136
+     "help": 147
     }
    ]
   },
@@ -3525,19 +3760,19 @@
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 137,
+   "description": 148,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 138
+     "help": 149
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 139
+     "help": 150
     }
    ]
   },
@@ -3545,13 +3780,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 140
+   "description": 151
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 141,
+   "description": 152,
    "arguments": [
     {
      "name": "{install} ...",
@@ -3566,7 +3801,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 142
+   "description": 153
   },
   {
    "command": "cad plugin update",
@@ -3585,7 +3820,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 143,
+   "description": 154,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3602,13 +3837,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 144
+   "description": 155
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 145,
+   "description": 156,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -3624,14 +3859,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 146
+     "help": 157
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 147
+     "help": 158
     }
    ]
   },
@@ -3639,20 +3874,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 148,
+   "description": 159,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 149
+     "help": 160
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 150
+     "help": 161
     }
    ]
   },
@@ -3665,7 +3900,7 @@
      "flags": [
       "--json"
      ],
-     "help": 151
+     "help": 162
     }
    ]
   },
@@ -3678,7 +3913,7 @@
      "flags": [
       "--json"
      ],
-     "help": 152
+     "help": 163
     }
    ]
   },
@@ -3686,7 +3921,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 153,
+   "description": 164,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3703,7 +3938,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 154,
+   "description": 165,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -3717,7 +3952,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 155,
+   "description": 166,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -3734,11 +3969,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 156,
+   "description": 167,
    "arguments": [
     {
      "name": "FILE",
-     "help": 157,
+     "help": 168,
      "optional": true,
      "repeatable": true
     }
@@ -3749,39 +3984,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 158
+     "help": 169
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 159
+     "help": 170
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 160
+     "help": 171
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 161
+     "help": 172
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 162
+     "help": 173
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 163
+     "help": 174
     }
    ]
   }
@@ -3913,6 +4148,17 @@
   "a reference to resolve: #U3, #U3.7, #net:GND",
   "Check the KiCad schematic SCHEMATIC with KiCad's electrical rules check.",
   "the .kicad_sch to check (any sheet of its project: the check reads the whole hierarchy).",
+  "Write one GSL model's mesh to OUT (.glb, .stl or .3mf), with values for its names, once it has passed.",
+  "the .gsl model to mesh.",
+  "the file to write: its suffix names the format (.glb, .stl or .3mf).",
+  "a value for one of the model's top-level names, as name=number (r=6.5); repeat it for several.",
+  "the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about four times as long.",
+  "the .gsl file; with --job, drawn in place of every job's input",
+  "a value for one of the model's top-level names, as name=number (r=6.5); repeat it for several",
+  "the mesher's octree depth (gsl's own is 9); one more halves the cell and takes about four times as long",
+  "Mesh one GSL model with omega's ``gsl`` and check the mesh against the model's field.",
+  "the .gsl model to check.",
+  "an STL of this model to judge instead of meshing it here (one written by `gsl compile -t stl`).",
   "Compile one MuJoCo model with MuJoCo and check it.",
   "the .xml or .mjcf file to check.",
   "cad's cache: what cad makes again when it needs it (environments, bytecode, meshes it derived). Never your documents or settings.",
@@ -3943,7 +4189,7 @@
   "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the viewer's tools and settings are used (never a value or a name), files shown by format, builds and snapshots, how they ended and how long they took, and where cad's own code failed (never a message). `off` sends nothing. Never file names, paths, contents or prompts.",
   "cad installs every newer release by itself. `cad update` updates cad now to the newest release, even with automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place. A cad server that was running restarts on it at once, stopping what is in flight; with none running, none is started. By itself, cad updates as the server next starts once a newer release is out. `cad update auto` shows or changes whether cad updates itself.",
   "Show or change whether cad updates itself to the newest release: once one is out, cad updates as its server next starts; the viewer's update button and `cad update` update it now. On by default, for a global install (`uv tool install cad`).",
-  "Open the running server's viewer page: the home, or each file named (no server running: its one line, which says to run ``cad server start``). The page is the engine's one page, whose explorer opens where it was last, else your home folder. Each FILE (an on-disk CAD file, a relative one read from this folder, or a document id the engine holds) is registered and printed as its page, ``/<id>``.",
+  "Open the running server's viewer page: the home, or each file named (no server running: its one line, which says to run ``cad server start``). The page is the engine's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a document id the engine holds) is registered and printed as its page, ``/<id>``.",
   "a CAD file to open (or a document id the engine holds): its page is /<id>",
   "Pin the engine bind address; default loopback.",
   "Pin this installation’s engine HTTP port.",

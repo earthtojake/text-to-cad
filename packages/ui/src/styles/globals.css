@@ -17,7 +17,7 @@
  *   text      the type scale: 11/16, 12/16 and 13/20, the heading 15/20; the view's panel's one size 12/16
  *   control   a control's height: a tile, a tab, a text button, a dropdown, a field (28)
  *   icon-button  a small icon button (a card's close, the playbar's, a row's action's hit area) (24)
- *   row       a row: a tree row in the panel, a menu's item (28); row-sm a list's row, the explorer's (24)
+ *   row       a row: a tree row in the panel, a menu's item (28); row-sm a list's row (24)
  *   chip      a Quick Edit chip's height (20)
  *   hit       the least hit area a small mark takes (a chevron, a chip's x, a row's action: `.cad-hit`), none (0)
  *   glyph     a control's icon (16), and the small one (14)
@@ -139,18 +139,24 @@
 /* The frost is tuned to the model area behind it as well as to the app's theme: over a dark model area
  * (`data-viewport-scheme`, the viewport's Background) it takes the "over dark" tint and strength, so the panel reads as
  * the navbar beside it in all four pairs of app and model-area themes. */
-/* Preview's bar (`PreviewChrome.jsx`) is the same frost in its backdrop's scheme (its `.light` or `.dark` scope), so a dark
- * bar is always over a dark backdrop and takes the "over dark" frost. */
-[data-viewport-scheme="dark"] [data-panel-overlay="docked"], [data-panel-sheet-frost][data-viewport-scheme="dark"], [data-preview-bar].dark {
+[data-viewport-scheme="dark"] [data-panel-overlay="docked"], [data-panel-sheet-frost][data-viewport-scheme="dark"] {
   --frost-tint: var(--frost-tint-over-dark);
   --frost-panel: var(--frost-panel-over-dark);
 }
-:is([data-panel-overlay="docked"], [data-panel-sheet-frost], [data-preview-bar]) {
+:is([data-panel-overlay="docked"], [data-panel-sheet-frost]) {
   background: color-mix(in oklab, var(--frost-tint) var(--frost-panel), transparent);
   -webkit-backdrop-filter: blur(var(--frost-blur));
   backdrop-filter: blur(var(--frost-blur));
 }
 [data-panel-overlay="docked"] { border-right: 1px solid var(--border); }
+/* Preview's bar (`PreviewChrome.jsx`) has no surface: the picture runs under it, and its ink is its backdrop's (its
+ * `.light` or `.dark` scope). With no surface to lift them, its controls take the foreground, not the muted ink (which
+ * fell under 4.5:1 on the light backdrop); its hover and open fills are a wash of that ink, as the panel's are over its
+ * frost: the opaque accent a step off the backdrop's grey all but vanished on it. */
+[data-preview-bar], [data-preview-bar]:is(.light, .dark) {
+  --muted-foreground: var(--foreground);
+  --accent: color-mix(in oklab, var(--foreground) 10%, transparent);
+}
 /* The accent fills inside the panel (a tab's and a row's hover and cursor, the open tab) are washes of the text's own
  * colour over the frost: the opaque accent a step off the sidebar's colour could all but vanish into a frost lifted by
  * a light model under it. */
@@ -240,7 +246,7 @@
   }
 }
 
-/* The navbar's logo, the app menu's trigger (`ViewerNavbar.jsx`): the C mark, 16px, the same over the home
+/* The navbar's logo, Home (`ViewerNavbar.jsx`): the C mark, 16px, the same over the home
  * and over a document. */
 .cad-navbar-mark { display: block; width: 16px; height: 16px; max-width: none; user-select: none; -webkit-user-drag: none; }
 
@@ -318,7 +324,7 @@
 .cad-library-card .cad-library-label { font-size: var(--cad-text-xs); line-height: var(--cad-leading-xs); font-weight: 500; color: var(--foreground); }
 .cad-library-name { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--foreground); }
 .cad-library-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* A card's kind, 16px: a model's cube or a file's plain File, the name menu's own. */
+/* A card's kind, 16px: a model's cube or a file's plain File. */
 .cad-library-glyph { flex: none; width: 16px; height: 16px; color: var(--muted-foreground); }
 .cad-library-status { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--cad-text-tiny); line-height: var(--cad-leading-tiny); color: var(--muted-foreground); }
 .cad-library-card[data-missing] .cad-library-thumbnail, [data-missing] .cad-library-name, .cad-library-card[data-missing] .cad-library-body { opacity: .55; }

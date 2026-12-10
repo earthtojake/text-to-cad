@@ -40,7 +40,7 @@ There are two routes to one:
 
 ## Setup
 
-Written for `cad==0.11.22`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+Written for `cad==0.11.24`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
@@ -220,8 +220,7 @@ cad run mujoco-studio --model path/to/scene.xml
   that fails and 2 for a command refused.
 - A snapshot's `--pose` takes degrees (metres for a slide), though the files hold radians.
 - No `cad` command draws an MJCF. `cad run mujoco-studio` serves MuJoCo Studio's web viewer for the
-  person, reloading as the file changes; it listens on every network interface with no
-  authentication, so it is for this computer or a trusted network.
+  person, reloading as the file changes.
 - A clean check is a guardrail, not proof: it cannot show that an axis matches the robot, that mesh
   units match `scale`, that a planning group suits the task or that a gain is right. Report which
   checks ran, which were skipped, and the assumptions made

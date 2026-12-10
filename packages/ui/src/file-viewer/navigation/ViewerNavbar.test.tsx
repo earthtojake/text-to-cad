@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { createRef } from 'react';
+import { ViewerElementContext } from '../../../dist/host/context.js';
 import { ViewerNavbar } from '../../../dist/file-viewer/navigation/ViewerNavbar.js';
-import { MODEL_ROWS, modelRows } from '../../../dist/file-viewer/navigation/ModelList.js';
 import { ControlUsageProvider } from '../../../dist/usage/controls.js';
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
@@ -10,135 +10,156 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const FILE = '/home/me/models/a.step';
 const MODEL = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-const chevron = () => document.querySelector('[data-file-name] svg.lucide-chevron-down');
-const glyph = () => document.querySelector('[data-file-name] [data-glyph]')?.getAttribute('data-glyph');
-const now = Date.now() / 1000;
-const ROWS = [
-  { path: FILE, name: 'a.step', kind: 'file', opened: now - 2 * 3600, updated: now - 30 * 86400, missing: false },
-  { path: MODEL, name: 'bracket', kind: 'model', opened: null, updated: now - 5 * 60, missing: false },
-  { path: '/home/me/models/gone.stl', name: 'gone.stl', kind: 'file', opened: now - 3 * 86400, updated: null, missing: true },
-];
-const explorer = (list = async () => []) => ({ source: { list: vi.fn(list), search: vi.fn(async () => ({ paths: [], truncated: false })) }, onOpen: vi.fn() });
-const recent = (rows = ROWS) => ({ list: vi.fn(async () => rows), onOpen: vi.fn() });
+const name = () => document.querySelector('[data-file-name]')!;
+const logo = () => document.querySelector<HTMLElement>('[data-navbar-logo]');
+const menu = { colorScheme: { preference: 'system' as const, onPreferenceChange() {} } };
 
-it('shows the name alone, with no glyph, and a chevron where it opens the name menu; a plain name has none', () => {
-  const { rerender } = render(<ViewerNavbar file={FILE} explorer={explorer()} />);
-  const trigger = document.querySelector('[data-file-name]')!;
-  expect(trigger.tagName).toBe('BUTTON');
-  expect(trigger.textContent).toBe('a.step');
-  expect(glyph()).toBeUndefined();
-  expect([...trigger.querySelectorAll('svg')]).toEqual([chevron()]);
-  expect(chevron()?.getAttribute('aria-hidden')).toBe('true');
-  expect(chevron()?.getAttribute('class')).toContain('shrink-0');
-  rerender(<ViewerNavbar file={FILE} explorer={null} />);
-  expect(document.querySelector('[data-file-name]')!.tagName).toBe('SPAN');
-  expect(chevron()).toBeNull();
-  rerender(<ViewerNavbar file={MODEL} name="bracket" kind="model" explorer={null} />);
-  expect([document.querySelector('[data-file-name]')!.textContent, document.querySelector('[data-file-name] svg')]).toEqual(['bracket', null]);
+it('shows the name alone, plain text with no glyph and no menu of its own', () => {
+  const { rerender } = render(<ViewerNavbar file={FILE} />);
+  expect([name().tagName, name().textContent, name().querySelector('svg'), name().closest('button')]).toEqual(['SPAN', 'a.step', null, null]);
+  // A model's document is named by its name, never by its id; until the name is known, its place is empty.
+  rerender(<ViewerNavbar file={MODEL} name="bracket" />);
+  expect(name().textContent).toBe('bracket');
+  rerender(<ViewerNavbar file={MODEL} />);
+  expect(name().textContent).toBe('');
+  expect(document.querySelector('[data-file-explorer], [data-name-menu]')).toBeNull();
 });
 
-it('opens Models and Files as two tabs sized to their labels, on Files over a file and on Models over a model', async () => {
-  const user = userEvent.setup();
-  render(<ViewerNavbar file={FILE} explorer={explorer()} recent={recent()} />);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!);
-  const menu = document.querySelector<HTMLElement>('[data-file-explorer]')!;
-  const tabs = within(menu).getAllByRole('tab');
-  expect(tabs.map(tab => [tab.textContent, tab.getAttribute('aria-selected')])).toEqual([['Models', 'false'], ['Files', 'true']]);
-  // The tabs as wide as their labels, not the menu; the menu the explorer's natural width.
-  expect(within(menu).getByRole('tablist').className).toMatch(/\bw-fit\b/);
-  expect(menu.className).toContain('w-[17.5rem]');
-  // Files is the explorer itself: its breadcrumb and filter.
-  expect(document.querySelector('[data-file-explorer] [data-folder-explorer]')).not.toBeNull();
-  expect(screen.getByRole('textbox', { name: 'Filter files' })).toBeTruthy();
+it('draws the logo as Home where the host has one: a link where the home has an address, a button without, and no menu', () => {
+  const onHome = vi.fn();
+  const { rerender } = render(<ViewerNavbar file={FILE} onHome={onHome} homeHref="/" menu={menu} />);
+  expect([logo()!.tagName, logo()!.getAttribute('href'), logo()!.getAttribute('aria-label'), logo()!.getAttribute('data-navbar-logo'),
+    logo()!.getAttribute('aria-haspopup'), logo()!.querySelectorAll('img').length]).toEqual(['A', '/', 'Home', 'home', null, 1]);
+  // A plain click goes home in this view; a modified or a middle click is the browser's (a new tab).
+  expect(fireEvent.click(logo()!)).toBe(false);
+  expect(fireEvent.click(logo()!, { ctrlKey: true })).toBe(true);
+  expect(fireEvent.click(logo()!, { metaKey: true })).toBe(true);
+  expect(fireEvent.click(logo()!, { button: 1 })).toBe(true);
+  expect(onHome).toHaveBeenCalledTimes(1);
+  // No address: a button, Home all the same.
+  rerender(<ViewerNavbar file={FILE} onHome={onHome} menu={menu} />);
+  expect([logo()!.tagName, logo()!.getAttribute('type'), logo()!.getAttribute('aria-label')]).toEqual(['BUTTON', 'button', 'Home']);
+  fireEvent.click(logo()!);
+  expect([onHome.mock.calls.length, screen.queryByRole('menu')]).toEqual([2, null]);
+});
+
+it("hints Home under the logo, and Settings where it opens Settings", () => {
+  vi.useFakeTimers();
+  try {
+    const hint = () => {
+      fireEvent.pointerMove(logo()!, { pointerType: 'mouse' });
+      act(() => { vi.advanceTimersByTime(450); });
+      return screen.getByRole('tooltip').textContent;
+    };
+    render(<ViewerNavbar file={FILE} onHome={() => {}} homeHref="/" />);
+    expect(hint()).toBe('Home');
+    cleanup();
+    render(<ViewerNavbar file={FILE} menu={menu} />);
+    expect(hint()).toBe('Settings');
+  } finally { vi.useRealTimers(); }
+});
+
+it.each([
+  { platform: 'darwin', file: undefined, home: () => {}, modifier: 'metaKey', aria: 'Meta+,' },
+  { platform: 'linux', file: FILE, home: () => {}, modifier: 'ctrlKey', aria: 'Control+,' },
+  { platform: 'win32', file: FILE, home: undefined, modifier: 'ctrlKey', aria: 'Control+,' },
+])('opens Settings with the $platform shortcut and returns focus to the cog', async ({ platform, file, home, modifier, aria }) => {
+  render(<ViewerNavbar file={file} onHome={home} menu={{ ...menu, platform }} />);
+  const cog = document.querySelector<HTMLButtonElement>('[data-navbar-settings]')!;
+  expect(cog.getAttribute('aria-keyshortcuts')).toBe(aria);
+  const key = (target: Element, modifiers: object) => fireEvent.keyDown(target, { key: ',', ...modifiers });
+  const chord = { [modifier]: true };
+  expect(key(document.body, { [modifier === 'ctrlKey' ? 'metaKey' : 'ctrlKey']: true })).toBe(true);
+  expect(key(document.body, { ...chord, shiftKey: true })).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(key(document.body, chord)).toBe(false);
+  const dialog = await screen.findByRole('dialog', { name: 'Settings' });
+  expect(key(dialog, chord)).toBe(true);
+  expect(cog.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.keyDown(dialog, { key: 'Escape' });
+  await waitFor(() => expect(document.activeElement).toBe(cog));
+});
+
+it('routes the shortcut to the focused viewer and leaves editors and other panes alone', async () => {
+  const first = createRef<HTMLDivElement>(), second = createRef<HTMLDivElement>();
+  const pane = (ref: typeof first) => <ViewerElementContext.Provider value={ref}>
+    <div className="text-to-cad-file-viewer" ref={ref} tabIndex={-1}>
+      <ViewerNavbar menu={{ ...menu, platform: 'linux' }} /><input /><div contentEditable />
+    </div>
+  </ViewerElementContext.Provider>;
+  render(<>{pane(first)}{pane(second)}<button>Host action</button></>);
+  const press = (target: Element) => fireEvent.keyDown(target, { key: ',', ctrlKey: true });
+  for (const target of [document.body, screen.getByRole('button', { name: 'Host action' }), first.current!.querySelector('input')!, second.current!.querySelector('[contenteditable]')!]) {
+    expect(press(target)).toBe(true);
+  }
+  expect(screen.queryByRole('dialog')).toBeNull();
+  second.current!.focus();
+  expect(press(second.current!)).toBe(false);
+  await screen.findByRole('dialog', { name: 'Settings' });
+  expect([first, second].map(ref => ref.current!.querySelector('[data-navbar-settings]')!.getAttribute('aria-expanded'))).toEqual(['false', 'true']);
+});
+
+it('routes a framed viewer’s background chord only after a press inside it', () => {
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const doc = frame.contentDocument!;
+  const root = createRef<HTMLDivElement>();
+  const mount = doc.body.appendChild(doc.createElement('div'));
+  const { unmount } = render(<ViewerElementContext.Provider value={root}>
+    <div ref={root} className="text-to-cad-file-viewer"><ViewerNavbar menu={{ ...menu, platform: 'linux' }} /><canvas /></div>
+  </ViewerElementContext.Provider>, { container: mount });
+  try {
+    const press = () => fireEvent.keyDown(doc.body, { key: ',', ctrlKey: true });
+    expect(press()).toBe(true);
+    fireEvent.pointerDown(root.current!.querySelector('canvas')!);
+    expect(press()).toBe(false);
+    expect(root.current!.querySelector('[data-navbar-settings]')!.getAttribute('aria-expanded')).toBe('true');
+  } finally {
+    unmount();
+    frame.remove();
+  }
+});
+
+it("opens Settings from the logo where the host has no home, and has no logo with neither a home nor Settings", async () => {
+  const reports: { control: string; count: number }[][] = [];
+  const { rerender } = render(<ControlUsageProvider report={counts => reports.push(counts)}><ViewerNavbar file={FILE} menu={menu} /></ControlUsageProvider>);
+  expect([logo()!.tagName, logo()!.getAttribute('aria-label'), logo()!.getAttribute('data-navbar-logo'), logo()!.getAttribute('aria-haspopup')])
+    .toEqual(['BUTTON', 'Settings', 'settings', 'dialog']);
+  await act(async () => { fireEvent.click(logo()!); });
+  expect((await screen.findByRole('dialog', { name: 'Settings' })).querySelector('[data-setting="theme"]')).not.toBeNull();
+  expect(logo()!.getAttribute('aria-expanded')).toBe('true');
+  rerender(<ControlUsageProvider report={counts => reports.push(counts)}><ViewerNavbar file={FILE} /></ControlUsageProvider>);
+  expect(logo()).toBeNull();
   cleanup();
-  render(<ViewerNavbar file={MODEL} name="bracket" kind="model" explorer={{ ...explorer(), folder: '/home/me/models' }} recent={recent()} />);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!);
-  expect(screen.getByRole('tab', { name: 'Models' }).getAttribute('aria-selected')).toBe('true');
-  expect(await screen.findByText('bracket', { selector: '[data-model-row] *' })).toBeTruthy();
+  expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ settings: 1 });
 });
 
-it('lists models alone on Models, by last activity, each row its glyph, name and age, the one on screen marked, and a row opens its model', async () => {
-  const user = userEvent.setup();
-  const other = { path: '7a2d3b5f-2c3d-6e4f-9a5b-0123456789ab', name: 'arm', kind: 'model', opened: now - 3 * 3600, updated: null, missing: true };
-  const menu = recent([...ROWS, other]);
-  render(<ViewerNavbar file={MODEL} name="bracket" kind="model" explorer={explorer()} recent={menu} />);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!);
-  await screen.findByText('arm');
-  const rows = [...document.querySelectorAll<HTMLElement>('[data-model-row]')];
-  // No file: a.step and gone.stl are Files' and the Home's.
-  expect(rows.map(row => [row.querySelector('[data-glyph]')?.getAttribute('data-glyph'), row.textContent])).toEqual([
-    ['model', 'bracket5m ago'], ['model', 'arm3h ago']]);
-  expect(rows.map(row => row.getAttribute('aria-current'))).toEqual(['true', null]);
-  expect((rows[1] as HTMLButtonElement).disabled).toBe(true);
-  // No footer, no extra rows: the Home is one click away.
-  expect(document.querySelector('[data-model-list] [data-model-row]:last-of-type')).toBe(rows[1]);
-  // Down from the menu walks into the rows.
-  fireEvent.keyDown(document.querySelector('[data-file-explorer]')!, { key: 'ArrowDown' });
-  expect(document.activeElement).toBe(rows[0]);
-  await user.click(rows[0]);
-  expect(menu.onOpen).toHaveBeenCalledWith(MODEL);
-  expect(document.querySelector('[data-file-explorer]')).toBeNull();
+it("leads with the logo over a file and over the home, the panel's toggle after it, then Back and Forward, the name and its ⋯", () => {
+  const toggle = { open: true, label: 'Hide panel', shortcut: '⌘\\', toggle: vi.fn() };
+  const history = { canGoBack: true, canGoForward: false, back: vi.fn(), forward: vi.fn() };
+  const fileMenu = { platform: 'darwin' as const, capabilities: new Set(['copy-path'] as const), onAction: vi.fn() };
+  const { rerender } = render(<ViewerNavbar file={FILE} onHome={() => {}} history={history} panels={{ left: toggle }} fileMenu={fileMenu} />);
+  const order = () => [...document.querySelectorAll('nav [data-navbar-logo], nav [data-navbar-panel], nav [data-navbar-history] button, nav [data-file-name], nav [data-testid="file-actions"]')]
+    .map(node => node.getAttribute('data-navbar-logo') ? 'logo' : node.getAttribute('data-navbar-panel') ? 'toggle' : node.hasAttribute('data-file-name') ? 'name'
+      : node.getAttribute('aria-label'));
+  expect(order()).toEqual(['logo', 'toggle', 'Back', 'Forward', 'name', 'File actions']);
+  expect(document.querySelector('nav')!.firstElementChild).toBe(logo());
+  fireEvent.click(document.querySelector<HTMLElement>('[data-navbar-panel="left"]')!);
+  expect(toggle.toggle).toHaveBeenCalledTimes(1);
+  // Over the home: the logo first, then the home's own controls; no toggle and no name.
+  rerender(<ViewerNavbar onHome={() => {}} history={history} homeSlots={{ left() {}, right() {} }} />);
+  expect(order()).toEqual(['logo', 'Back', 'Forward']);
 });
 
-it('filters Models under "Filter models...", which has the keyboard on opening, Down taking it into the rows and Up back', async () => {
-  const user = userEvent.setup();
-  const rows = [...ROWS, { path: '7a2d3b5f-2c3d-6e4f-9a5b-0123456789ab', name: 'arm plate', kind: 'model', opened: now - 3600, updated: null, missing: false }];
+it('counts a press of Home, and of Back and Forward', () => {
   const reports: { control: string; count: number }[][] = [];
+  const history = { canGoBack: true, canGoForward: true, back: vi.fn(), forward: vi.fn() };
   const view = render(<ControlUsageProvider report={counts => reports.push(counts)}>
-    <ViewerNavbar file={MODEL} name="bracket" kind="model" explorer={explorer()} recent={recent(rows)} /></ControlUsageProvider>);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!);
-  await screen.findByText('arm plate');
-  const filter = screen.getByRole('textbox', { name: 'Filter models' });
-  expect([filter.getAttribute('placeholder'), document.activeElement]).toEqual(['Filter models...', filter]);
-  const names = () => [...document.querySelectorAll('[data-model-row]')].map(row => row.querySelector('[data-model-age]')!.previousElementSibling!.textContent);
-  expect(names()).toEqual(['bracket', 'arm plate']);
-  await user.keyboard('ARM');
-  expect(names()).toEqual(['arm plate']);
-  await user.keyboard('{ArrowDown}');
-  expect(document.activeElement).toBe(document.querySelector('[data-model-row]'));
-  await user.keyboard('{ArrowUp}');
-  expect(document.activeElement).toBe(filter);
-  await user.clear(filter);
-  await user.keyboard('gone');
-  // a.step and gone.stl are files: nothing of Models matches.
-  expect([names(), screen.getByText('No models match').tagName]).toEqual([[], 'P']);
+    <ViewerNavbar file={FILE} onHome={() => {}} homeHref="/" history={history} /></ControlUsageProvider>);
+  fireEvent.click(logo()!);
+  fireEvent.click(logo()!, { metaKey: true });
+  fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Forward' }));
   view.unmount();
-  const said = Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]));
-  expect(said).toEqual({ models: 1, models_filter: 2 });
-});
-
-it('keeps Models to the eight latest, and a menu with one of the two has no tabs', async () => {
-  const many = Array.from({ length: 12 }, (_, index) => ({ path: `/m/${index}`, name: `m${index}`, kind: 'model', opened: index, updated: null }));
-  expect(modelRows([...many, { path: '/m/a.step', name: 'a.step', kind: 'file', opened: 99, updated: null }]).map(row => row.name))
-    .toEqual(['m11', 'm10', 'm9', 'm8', 'm7', 'm6', 'm5', 'm4']);
-  expect(MODEL_ROWS).toBe(8);
-  const user = userEvent.setup();
-  render(<ViewerNavbar file={MODEL} name="bracket" kind="model" recent={recent()} />);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!);
-  await screen.findByText('bracket', { selector: '[data-model-row] *' });
-  expect(screen.queryByRole('tab')).toBeNull();
-});
-
-it('starts a model\'s Files in the folder it is handed (where the explorer was last, else home)', async () => {
-  const user = userEvent.setup();
-  const files = explorer(async () => [{ path: '/home/me/models/b.step', name: 'b.step', kind: 'file' }]);
-  render(<ViewerNavbar file={MODEL} name="bracket" kind="model" explorer={{ ...files, folder: '/home/me/models' }} recent={recent()} />);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!);
-  await act(async () => { await user.click(screen.getByRole('tab', { name: 'Files' })); });
-  await screen.findByText('b.step');
-  expect(files.source.list).toHaveBeenCalledWith('/home/me/models', expect.anything());
-});
-
-it("counts the name menu's tabs as a person sees them, Models and Files (the explorer), and a row opened from Models", async () => {
-  const user = userEvent.setup();
-  const reports: { control: string; count: number }[][] = [];
-  const view = render(<ControlUsageProvider report={counts => reports.push(counts)}>
-    <ViewerNavbar file={MODEL} name="bracket" kind="model" explorer={explorer()} recent={recent()} /></ControlUsageProvider>);
-  await user.click(document.querySelector<HTMLElement>('[data-file-name]')!); // opens on Models
-  await user.click(screen.getByRole('tab', { name: 'Files' }));
-  await user.click(screen.getByRole('tab', { name: 'Models' }));
-  await user.click((await screen.findByText('bracket', { selector: '[data-model-row] *' })).closest('button')!);
-  view.unmount();
-  const said = Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]));
-  expect(said).toEqual({ models: 2, explorer: 1, models_open: 1 });
+  expect(Object.fromEntries(reports.flat().map(({ control, count }) => [control, count]))).toEqual({ home: 1, navbar_back: 1, navbar_forward: 1 });
 });

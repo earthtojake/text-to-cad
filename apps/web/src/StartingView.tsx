@@ -5,24 +5,25 @@ import { LoadingStep, ViewerLoadingOverlay } from '@cad/ui/file-viewer/presentat
 import { EmptyState } from '@cad/ui/navigation';
 import { I18nProvider, resolveLocale, translateIn } from '@cad/ui/i18n';
 import type { TabStore } from '@cad/ui/tab-store';
-import { readDocumentId } from './client/workbench/fileParam.js';
+import { documentHref, readDocumentId } from './client/workbench/fileParam.js';
 import { useTabAppearance } from './App';
 import { EngineStopped } from './EngineStopped';
 import { useViewerLinks } from './host/viewerLinks.js';
 
 // While the page asks the server what it is (`main.tsx`), its own files are not known: a source whose every question
-// never answers keeps the file viewer in its opening phase, and asks the server nothing. It lists and searches, and the
-// page has Copy link, as the app's do, so the navbar draws the name's menu and the ⋯ where the app draws them.
+// never answers keeps the file viewer in its opening phase, and asks the server nothing. The page has Copy link, as the
+// app's does, so the navbar draws the ⋯ where the app draws it, and its home has the app's address, so the logo is the
+// same link.
 const PENDING = () => new Promise<never>(() => {});
-const PENDING_FILES = { id: 'starting', stat: PENDING, list: PENDING, search: PENDING };
+const PENDING_FILES = { id: 'starting', stat: PENDING };
 const NOTHING = () => {};
 const FILE_ACTIONS = { perform: { 'copy-link': NOTHING } };
 
 /**
  * What the page shows while it asks the server what it is, and if the server does not answer. Asking, it is the app's
  * own frame as the app's first frame draws it — the real file viewer (`FileViewer`), in its opening phase: the navbar
- * at its height with its border, the panel's toggle where it will be, the logo, the name's place empty with its menu
- * and the ⋯ beside it; for a document's page the panel's stand-in, open where the file's kept choice and the page's
+ * at its height with its border, the logo, the panel's toggle where it will be, the name's place empty and the ⋯
+ * beside it; for a document's page the panel's stand-in, open where the file's kept choice and the page's
  * width say, and the loading indicator centred under the navbar on the viewport Background — so nothing appears
  * or moves as the app takes over. The home's address gets the home's navbar (its logo where the home's is) over the
  * page's background, with the one indicator. It is inert while the server answers. No word it shows depends on the person's language, which
@@ -36,7 +37,7 @@ export function StartingView({ error, tabStore, background }: { error?: Error; t
   const file = useMemo(() => readDocumentId(), []);
   // The app's links, which are this build's (no request): the navbar draws its logo where the app's does.
   const links = useViewerLinks();
-  const host = useMemo(() => ({ background, files: PENDING_FILES, navigation: { openFile: NOTHING, home: NOTHING }, fileActions: FILE_ACTIONS, links,
+  const host = useMemo(() => ({ background, files: PENDING_FILES, navigation: { openFile: NOTHING, home: NOTHING, homeHref: documentHref('') }, fileActions: FILE_ACTIONS, links,
     environment: { locale, colorScheme } }), [background, colorScheme, locale, links]);
   const presentation = useMemo(() => ({
     // A document's: the cover the app's opening phase draws, on the viewport Background.
@@ -51,7 +52,7 @@ export function StartingView({ error, tabStore, background }: { error?: Error; t
   return <div className="fixed inset-0 flex flex-col overflow-hidden" inert data-starting-view="">
     <div className="isolate min-h-0 flex-1">
       <FileViewer file={file} host={host as never} renderers={[]} state={{ renderers: record.files }} onStateChange={NOTHING}
-        explorerFolder="/" presentation={presentation} />
+        presentation={presentation} />
     </div>
   </div>;
 }

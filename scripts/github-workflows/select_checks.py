@@ -10,8 +10,8 @@ reads a file to decide.
 
 One flag, one job: a job runs whole on its flag or is skipped. `static` needs none: the
 version and tree checks, the light contracts (every policy test but HEAVY_POLICY, and
-LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's tests run on every change,
-so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
+LIGHT_SKILL_TESTS: tests that need nothing installed) and the API's handler's tests run on every
+change, so a path only they read selects nothing. The release tier (`floor`, `installer`) runs on a
 full run: a VERSION change, the nightly schedule, a dispatch, Publish Release's call.
 
 Outputs (GITHUB_OUTPUT): a flag per job (FLAGS, and `packages`, `skills`), the test paths the
@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer")
+         "routing", "installer", "api")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -94,6 +94,7 @@ NOTHING = select()
 HEAVY_POLICY = {
     "test_cli_stream_contract.py",          # the server's commands, run
     "test_viewer_renders_emitted_dxf.py",   # a DXF the library emits, through the kernel
+    "test_omega_reference.py",              # the implicits skill's GSL, through the omega extra's gsl
 }
 # Skill suites that need nothing installed: they read their skill's files.
 LIGHT_SKILL_TESTS = (
@@ -193,7 +194,9 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
+    # The API: its handler's tests need no install, and static runs them on every change; its Worker's entry is
+    # tested in workerd.
+    Rule(("apps/api/**", "scripts/test/test-api-worker.sh"), select(flags=["api"])),
     # js-core, beside docs: check-dependencies.mjs walks every app's source, and the web and mcp
     # jobs run it for theirs.
     Rule(("apps/docs/**",), select(flags=["docs", "core_js"])),
@@ -211,6 +214,8 @@ RULES: tuple[Rule, ...] = (
     Rule(("docs/install.md", "docs/migrations/**"), select(flags=["docs"])),
     Rule(("skills/**",), NOTHING),  # prose and scripts the light contracts and light suites read
     Rule(("skills/fea/**",), select(skills=[f"{SKILL_SUITES}/fea"])),
+    # The implicits skill's pages teach GSL: the installed gsl compiles every block of them.
+    Rule(("skills/implicits/**",), policy("test_omega_reference.py")),
     # The installer rehearsals (install-linux.yml, install-windows.yml, which test.yml calls): the
     # workflows and the installers. The server's commands they run are rehearsed with every
     # release, a full run.
@@ -242,9 +247,12 @@ RULES: tuple[Rule, ...] = (
          select(flags=["docs"])),
 
     # A fixture one language writes and another asserts is current: the robot renderer's browser
-    # fixtures are the payloads the server resolves, the board renderer's the test board's plot.
+    # fixtures are the payloads the server resolves, the board renderer's the test board's plot, the field
+    # renderer's the shaders gsl writes.
     Rule(("packages/ui/src/renderers/robot/__fixtures__/**",),
          select(packages=[f"{PACKAGES_SUITE}/cad_server/test_robot_payload.py"])),
+    Rule(("packages/ui/src/renderers/field/__fixtures__/**",),
+         select(packages=[f"{PACKAGES_SUITE}/cad_server/viewer/test_field_fixtures.py"])),
     Rule(("packages/ui/src/renderers/board/__fixtures__/**",),
          select(packages=[f"{PACKAGES_SUITE}/cad/test_pcb_plot.py"])),
 
@@ -281,7 +289,7 @@ RULES: tuple[Rule, ...] = (
     # may read.
     Rule((
         "scripts/test/test-api.sh", "scripts/test/test.sh",
-        "scripts/release/**", "scripts/github-workflows/deploy-vercel-app.sh", "scripts/look/**",
+        "scripts/release/**", "scripts/look/**",
         "scripts/git-hooks/**", "scripts/bench/**", "scripts/README.md",
         ".github/workflows/release-publish.yml", ".github/workflows/release-prepare.yml",
         ".github/workflows/deploy-docs.yml", ".github/workflows/deploy-api.yml",

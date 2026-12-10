@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cad"
-version = "0.11.22"
+version = "0.11.24"
 description = "CAD models as Python: the library a model imports, built into documents (.xbf) and the STEP, GLB, STL, 3MF and DXF they declare, with the CAD kernel as its build123d extra; and the cad command, its server and the viewer."
 readme = "README.md"
 license = "MIT"
@@ -57,7 +57,8 @@ build123d = [
   # `Vertex.__hash__`, and its memo wraps the kernel's constructors and reads their arguments BY
   # POSITION. A minor release is free to reorder those signatures or rename those choke points, and
   # the failure mode is silent: a patch that no longer matches simply stops applying. Raise the
-  # ceiling deliberately, after re-running the suite against the new minor.
+  # ceiling deliberately, after re-running the suite against the new minor, with the line the memo
+  # refuses any other than (`cad.engine.kernel.memo.BUILD123D`: a build123d installed past this pin).
   "build123d>=0.13.0,<0.14",
   # The library imports OCP directly for STEP/XCAF, topology and BREP work. Match build123d's
   # non-VTK provider: the library does not import VTK or cadquery, and this keeps the optional
@@ -152,6 +153,16 @@ mujoco = [
 coacd = [
   "coacd>=1.0.14,<1.1; (sys_platform == 'darwin' and platform_machine == 'arm64') or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64')) or (sys_platform == 'win32' and platform_machine == 'AMD64')",
 ]
+# The omega integration's extra: omega-core, Gradient Control Laboratories' GSL toolchain as a wheel -- omega's own
+# gsl program for one platform (Go, with a statically linked render library: Fidget, Manifold, OpenVDB) and a
+# client for its field queries, the standard library alone (omega_core). cad runs gsl and asks the client; `cad run
+# gsl ...` is gsl as it is (cad.omega._command). Pinned exactly: a pre-1.0 toolchain whose language and meshing move
+# between releases, and cad.gsl.validate was measured against this one. MIT, linking MPL-2.0 (Fidget),
+# Apache-2.0 (OpenVDB, oneTBB) and BSD code; the wheel carries every licence text. Wheels for macOS (arm64,
+# x86_64) and Linux with glibc 2.28 (x86_64, aarch64) alone, and no sdist, so the extra installs it only there.
+omega = [
+  "omega-core==0.2.0; sys_platform == 'darwin' or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64'))",
+]
 # The blender integration's extra: Blender as a Python module (bpy, the Blender Foundation's wheel, GPL: a
 # script that imports it runs it, and the library links nothing of it), which cad.blender loads a GLB into
 # for a render. Pinned exactly, as kicode is: the loader leans on what Blender's own glTF importer does
@@ -187,7 +198,9 @@ use-ignore-files = false
 # coacd: imported only by the decomposer's own process (`cad/coacd/_decomposer.py`), and it ships no type stubs.
 # bpy, mathutils: the blender extra's, Blender's own modules (`cad/blender/_scene.py`), built for another Python than
 # the one the package jobs check types on.
-ignore-missing-imports = ["netgen", "netgen.*", "cad_ccx", "coacd", "bpy", "bpy.*", "mathutils"]
+# omega_core: the omega extra's (`cad/omega/_check.py`), which the package jobs that check types on Windows do not
+# install (omega-core has no Windows wheel).
+ignore-missing-imports = ["netgen", "netgen.*", "cad_ccx", "coacd", "bpy", "bpy.*", "mathutils", "omega_core"]
 
 [tool.setuptools.packages.find]
 where = ["src"]

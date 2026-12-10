@@ -130,7 +130,7 @@ class NoLookupPathManipulation(unittest.TestCase):
 class ShippedRuntimeData(unittest.TestCase):
     def test_collation_table_ships_beside_the_code(self) -> None:
         # collation.json is RUNTIME data, not a fixture: it is package data in
-        # pyproject.toml, or the explorer sorts differently installed than in tests.
+        # pyproject.toml, or a folder read sorts differently installed than in tests.
         table = PACKAGE_DIR / "collation.json"
         self.assertTrue(table.is_file())
         self.assertGreater(table.stat().st_size, 100_000)

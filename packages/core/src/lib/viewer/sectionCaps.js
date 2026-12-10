@@ -1,5 +1,8 @@
 import { readSourceColor } from './surfaceMaterials.js';
 
+/** A cut's fill where it is not in its part's colour (Clip's Part colours off): the one section colour. */
+export const SECTION_CAP_COLOR = 0xe9a451;
+
 // Stencil winding borrows display geometry. Each part's winding pair is followed
 // by its own opaque fill, preserving both color and holes. The fill writes the
 // stencil back to 0 wherever it covers (Replace with ref 0, on pass and fail
@@ -24,7 +27,8 @@ export function disposeSectionCaps(runtime) {
 }
 
 export function syncSectionCaps(runtime, clipPlane, settings = null) {
-  const partColors = settings?.partColors !== false;
+  // The section colour, unless the clip asks for each part's own (`clipPlane.js`: off unless `true`).
+  const partColors = settings?.partColors === true;
   const THREE = runtime?.THREE;
   const parent = runtime?.scene || runtime?.modelGroup?.parent;
   if (!THREE || !parent || !clipPlane) {
@@ -97,8 +101,8 @@ export function syncSectionCaps(runtime, clipPlane, settings = null) {
     cut.plane.material.color.copy(partColors
       ? readSourceColor(THREE, record.effectStyle?.color) || record.baseColor || record.mesh.userData.cadBaseColor
         || (Array.isArray(record.mesh.material) ? record.mesh.material[0] : record.mesh.material)?.color
-        || new THREE.Color(0xe9a451)
-      : new THREE.Color(0xe9a451));
+        || new THREE.Color(SECTION_CAP_COLOR)
+      : new THREE.Color(SECTION_CAP_COLOR));
     cut.stencils.forEach((mesh, pass) => {
       mesh.renderOrder = 1000 + index * 3 + pass;
       mesh.material.clippingPlanes = [clipPlane];

@@ -45,7 +45,7 @@ export interface CadServerInfo {
   pick?: boolean;
   /** `darwin`, `win32` or `linux`: which file manager Reveal opens. */
   platform?: string;
-  /** The person's home folder, `/`-separated: where the explorer starts with nowhere else to. */
+  /** The person's home folder, `/`-separated. */
   home?: string;
   /** The engine process answering (`os.getpid()`). */
   pid?: number;
@@ -256,7 +256,7 @@ export type ViewportBackground = 'light' | 'dark' | 'system';
 export type NavigationGizmo = 'axes' | 'cube';
 /**
  * One of the person's settings kept for every CAD view and shown live (`personSetting.js`): Display's Background,
- * Navigation and Show grid. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
+ * Navigation and Show grid, and the navbar's Donate and Discord buttons. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
  * at once and keeps it.
  */
 export interface PersonSetting<Value extends string | boolean> {
@@ -299,7 +299,7 @@ export interface CadWorkspaceService {
   openInApps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
   /** Open one of the document's files (`target`, from `openInApps`) in one of its apps, or `"default"`, the OS's own (`POST /api/v1/local/open`). */
   openIn(id: string, target: string, app: string): Promise<void>;
-  /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
+  /** Whether the person's usage stats are sent; with `share`, their answer (Settings' Telemetry switch). */
   consent(share?: boolean): Promise<CadConsent>;
   /** The model area's Background, the person's for every CAD view: System (the default: the app's theme), Light or Dark. */
   background: PersonSetting<ViewportBackground>;
@@ -313,6 +313,11 @@ export interface CadWorkspaceService {
   navigation?: PersonSetting<NavigationGizmo>;
   /** Whether the person's 3D views show the floor grid, for every CAD view (on by default): a live store. Optional, as `navigation`. */
   grid?: PersonSetting<boolean>;
+  /**
+   * Whether the navbar shows its Donate and Discord buttons, for every CAD view (each shown by default): Settings'
+   * Community. A live store each. Optional, as `navigation`: without it, both are shown.
+   */
+  community?: { donate: PersonSetting<boolean>; discord: PersonSetting<boolean> };
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */
@@ -377,6 +382,7 @@ export interface CadClientOptions {
   resources?: CadResourceProvider;
   origin?: string;
   fetch?: typeof globalThis.fetch;
+  /** The catalog poll's first interval; it doubles, up to 30 s, while the catalog is unchanged. 0 polls nothing. */
   pollIntervalMs?: number;
   /** Host visibility policy, evaluated at each polling interval. */
   shouldPoll?: () => boolean;

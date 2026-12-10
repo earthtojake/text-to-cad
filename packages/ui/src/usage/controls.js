@@ -54,7 +54,7 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   // Display and Projection.
   'display_solid', 'display_shaded', 'display_parts', 'display_xray', 'display_hidden_line', 'display_wireframe',
   'display_grid', 'projection_orthographic', 'projection_perspective',
-  // The viewport's Background (Display's), and Home, the View menu's Reset view until Display's card replaced the menu:
+  // The viewport's Background (Settings'), and Home, the View menu's Reset view until a Display card replaced the menu:
   // no view sends it now, but older releases do.
   'viewport_background_light', 'viewport_background_dark', 'viewport_background_theme', 'view_home',
   // Preview's settings.
@@ -85,10 +85,14 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'quick_edit_copy', 'quick_edit_queue', 'quick_edit_send',
   // Quick Edit's bar coming, and put away by its X: whether it is in the way.
   'quick_edit_shown', 'quick_edit_dismissed', 'board_side', 'board_dimension',
-  // The navbar, its file menu and its name menu's Models and Files (the explorer), and the app menu.
-  'navbar_back', 'navbar_forward', 'models', 'models_open', 'models_filter',
-  'explorer', 'explorer_filter', 'file_copy_path', 'file_copy_link', 'file_reveal', 'file_open_app', 'home',
+  // The navbar and its file menu; the logo (`home`: the way home, and over the home back to Recents); Settings' rows
+  // (Theme, Language, About's Send feedback). The name menu's Models and Files, gone with it: the
+  // receiver still reads them, which older releases send.
+  'navbar_back', 'navbar_forward', 'file_copy_path', 'file_copy_link', 'file_reveal', 'file_open_app', 'home',
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
+  // Settings opened (the cog, or the logo where the host has no home), and the navbar's Donate and Discord: a press on
+  // one, and either of Settings' Community switches turned (on or off: the name, never the value).
+  'settings', 'donate', 'discord', 'community_donate', 'community_discord',
   // Export, by format.
   'export_step', 'export_stl', 'export_threemf', 'export_glb', 'export_dxf', 'export_xbf', 'export_original',
   'export_gerbers', 'export_drill', 'export_pos', 'export_bom', 'export_odb', 'export_ipc', 'export_pdf',

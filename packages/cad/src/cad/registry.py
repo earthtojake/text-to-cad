@@ -54,8 +54,8 @@ INTEGRATION_OPERATIONS = ("check", "presets", "complete")
 #: suffixes the integration names (``files``).
 FILE_OPERATIONS = ("check",)
 #: How a type is viewed: an engine document (a B-rep scene the engine serves), a triangle mesh, a 2D
-#: drawing, a robot description, a plot.
-VIEWS = ("document", "mesh", "drawing", "robot", "plot")
+#: drawing, a robot description, a plot, a field (an implicit model the page marches itself, with no mesh of it).
+VIEWS = ("document", "mesh", "drawing", "robot", "plot", "field")
 #: Where an integration's code runs: inside the Python process that calls it, as a separate program, or both.
 PROCESS_KINDS = ("in-process", "separate", "both")
 #: The platforms the server runs on, in the words an integration's ``platforms`` names them by (``platform_of``).
@@ -373,6 +373,20 @@ _TYPES = (
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",
                   ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"))),
+    # An implicit model: a field, negative inside, which the page draws by marching it and which is meshed only
+    # when a file of triangles is wanted. Authored as text, compiled, queried and meshed by the omega integration's
+    # gsl (``cad.omega``).
+    DocumentTypeEntry(
+        "gsl", "GSL", "an implicit (signed-distance) model in GSL, omega-core's language: a field, drawn as it is "
+                      "and meshed on request", (".gsl",), "text/plain; charset=utf-8", "field",
+        ("field", "bodies", "sliders"),
+        (Operation("validate", "mesh it with gsl and check the mesh against the field: it compiles, it is closed and "
+                               "manifold, it points outward, it stops short of the @scene box, and its volume is "
+                               "the field's", "omega"),
+         Operation("export", "write its mesh as a GLB, an STL or a 3MF, with values for its names: the mesh validate "
+                             "checks, written only once it has passed, and kept, so the same model and values are "
+                             "meshed once", "omega"),
+         Operation("snapshot", "draw its checked mesh, as a GLB's still is drawn, into a PNG", "omega"))),
 )
 
 #: Every document type, by id, in the table's order.
@@ -453,6 +467,20 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         # A study reads the B-rep with the kernel and meshes it with netgen before CalculiX solves it.
         alongside=("build123d", "netgen"),
         holds="CalculiX's ccx solver", download_mb=13),
+    "omega": Integration(
+        "omega", "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit "
+                 "(signed-distance) models, and its client for the field's queries: `cad run gsl ...` is gsl as it "
+                 "is, and a GSL model's own operations (`cad gsl validate`, `export`, `snapshot`) run it",
+        extra="omega", process="separate",
+        # gsl is the omega-core wheel's (the extra's), or the one CAD_GSL names; one on PATH is never run.
+        probe=Probe("gsl", "0.2.0", "gsl comes with cad's omega integration, cad[omega] (the omega-core wheel, macOS "
+                                    "and Linux), which the cad command installs on first need (a script run with cad "
+                                    "run: name cad[omega] in its header); or set CAD_GSL to a gsl of omega-core 0.2.0 "
+                                    "or newer", "CAD_GSL"),
+        modules=("omega_core",), distributions=("omega-core",), identity=("omega-core",), commands=("gsl",),
+        # omega-core publishes wheels for macOS (arm64, x86-64) and Linux with glibc (x86-64, arm64) alone.
+        platforms=("macOS arm64", "macOS x86-64", "Linux x86-64", "Linux arm64"),
+        holds="omega's gsl compiler and mesher", download_mb=44),
     "blender": Integration(
         "blender", "Blender as a Python module, bpy (the Blender Foundation's wheel): a script loads the GLB cad "
                    "exports into Blender's scene, every part where the file places it and each clip playable alone "

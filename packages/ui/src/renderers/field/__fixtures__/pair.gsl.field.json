@@ -1,0 +1,73 @@
+{
+ "schema": 1,
+ "key": "pair",
+ "target": "glsl-es300",
+ "code": "\nprecision highp float;\nprecision highp int;\n\nstruct gsl_shape {\n    float distance_;\n    uint shapeIndex;\n};\nstruct gsl_material {\n    vec4 surface;\n    vec4 emissive;\n    vec4 volume;\n    vec4 lay;\n    float present;\n};\nstruct gsl_Host {\n    float time;\n    float gsl_param_4_5_;\n    float gsl_param_6_5_;\n};\nstruct gsl_hit {\n    bool hit;\n    float t;\n    uint shapeIndex;\n    vec3 gradient;\n};\nuint gsl_fieldFilterIdx = 0u;\n\nfloat gsl_pw = 0.0;\n\nfloat gsl_pwScale = 1.0;\n\nlayout(std140) uniform gsl_Host_block_0Fragment { gsl_Host _group_0_binding_0_fs; };\n\nvec3 gsl_partNear = vec3(0.0);\n\nvec4 gsl_vanishView = vec4(0.0);\n\nvec4 gsl_vanishEye = vec4(0.0);\n\n\nbool gsl_isShapeVisible(uint shapeIndex) {\n    return true;\n}\n\ngsl_shape gsl_min(gsl_shape a, gsl_shape b) {\n    gsl_shape ra = gsl_shape(0.0, 0u);\n    gsl_shape rb = gsl_shape(0.0, 0u);\n    bool local = false;\n    bool local_1 = false;\n    uint _e3 = gsl_fieldFilterIdx;\n    if ((_e3 != 0u)) {\n        uint _e8 = gsl_fieldFilterIdx;\n        if ((b.shapeIndex == _e8)) {\n            return b;\n        }\n        return a;\n    }\n    ra = a;\n    rb = b;\n    if ((a.shapeIndex > 0u)) {\n        bool _e18 = gsl_isShapeVisible(a.shapeIndex);\n        local = !(_e18);\n    } else {\n        local = false;\n    }\n    bool _e21 = local;\n    if (_e21) {\n        ra = gsl_shape(1000000000.0, 0u);\n    }\n    if ((b.shapeIndex > 0u)) {\n        bool _e31 = gsl_isShapeVisible(b.shapeIndex);\n        local_1 = !(_e31);\n    } else {\n        local_1 = false;\n    }\n    bool _e34 = local_1;\n    if (_e34) {\n        rb = gsl_shape(1000000000.0, 0u);\n    }\n    float _e39 = ra.distance_;\n    float _e42 = rb.distance_;\n    if ((abs(_e39) < abs(_e42))) {\n        gsl_shape _e45 = ra;\n        return _e45;\n    } else {\n        gsl_shape _e46 = rb;\n        return _e46;\n    }\n}\n\nfloat builtin_intersectSharp(vec3 fields) {\n    return max(max(fields.x, fields.y), fields.z);\n}\n\nfloat builtin_intersectRound(vec3 fields_1, float radius) {\n    float _e2 = builtin_intersectSharp(fields_1);\n    float sumOfSquares = (((0.0 + (max((fields_1.x + radius), 0.0) * max((fields_1.x + radius), 0.0))) + (max((fields_1.y + radius), 0.0) * max((fields_1.y + radius), 0.0))) + (max((fields_1.z + radius), 0.0) * max((fields_1.z + radius), 0.0)));\n    return (min(_e2, (1e-30 - radius)) + sqrt(max(sumOfSquares, 1e-30)));\n}\n\nfloat builtin_gcl_closure_intersectRound(vec3 fields_2) {\n    float _e2 = builtin_intersectRound(fields_2, 0.0);\n    return _e2;\n}\n\nfloat builtin_gcl_closure_boxCentered(vec3 p, vec3 center, vec3 size) {\n    vec3 halfSize = (size * 0.5);\n    vec3 d = (abs((p - center)) - halfSize);\n    float _e12 = builtin_gcl_closure_intersectRound(vec3(d.x, d.y, d.z));\n    return _e12;\n}\n\nfloat builtin_gcl_closure_box(vec3 p_1, vec3 gsl_var_min, vec3 gsl_var_max) {\n    vec3 center_1 = ((gsl_var_min + gsl_var_max) * 0.5);\n    vec3 size_1 = abs((gsl_var_max - gsl_var_min));\n    float _e8 = builtin_gcl_closure_boxCentered(p_1, center_1, size_1);\n    return _e8;\n}\n\nfloat builtin_box(vec3 p_2, vec3 gsl_var_min_1, vec3 gsl_var_max_1) {\n    float _e3 = builtin_gcl_closure_box(p_2, gsl_var_min_1, gsl_var_max_1);\n    return _e3;\n}\n\nfloat gsl_boxDistance(vec3 q, vec3 lo, vec3 hi) {\n    return length(max(max((lo - q), (q - hi)), vec3(0.0)));\n}\n\nvec4 gsl_vanish(vec3 lo_1, vec3 hi_1) {\n    float _e4 = gsl_vanishEye.w;\n    if ((_e4 <= 0.0)) {\n        return vec4(1.0, 0.0, 10000000000.0, 10000000000.0);\n    }\n    vec3 size_2 = (hi_1 - lo_1);\n    vec4 _e14 = gsl_vanishEye;\n    vec4 _e17 = gsl_vanishEye;\n    float dist = length((_e14.xyz - clamp(_e17.xyz, lo_1, hi_1)));\n    float _e24 = gsl_vanishEye.w;\n    float _e29 = gsl_vanishView.x;\n    float pixel = (_e24 * mix(max(dist, 1.0), 1.0, _e29));\n    float edge = min(size_2.x, min(size_2.y, size_2.z));\n    float px = (edge / pixel);\n    float _e41 = gsl_vanishView.y;\n    float _e44 = gsl_vanishView.z;\n    float _e47 = gsl_vanishView.y;\n    float w = smoothstep(_e41, max(_e44, (_e47 + 0.001)), px);\n    return vec4(w, (((1.0 - w) * 0.5) * edge), px, edge);\n}\n\ngsl_shape sdShape(vec3 p_3, float time, float gsl_param_4_5_, float gsl_param_6_5_) {\n    float gsl_part = 0.0;\n    bool local_2 = false;\n    float gsl_part_2_ = 0.0;\n    bool local_3 = false;\n    gsl_partNear = vec3(10000000000.0, 10000000000.0, 10000000000.0);\n    vec3 gsl_partLo = vec3((-9.0 - max(gsl_param_4_5_, 0.0)), (0.0 - max(gsl_param_4_5_, 0.0)), (0.0 - max(gsl_param_4_5_, 0.0)));\n    vec3 gsl_partHi = vec3((-9.0 + max(gsl_param_4_5_, 0.0)), (0.0 + max(gsl_param_4_5_, 0.0)), (0.0 + max(gsl_param_4_5_, 0.0)));\n    float _e35 = gsl_boxDistance(p_3, gsl_partLo, gsl_partHi);\n    gsl_part = _e35;\n    float _e39 = gsl_vanishView.w;\n    if (!((_e39 <= 0.0))) {\n        float _e47 = gsl_vanishView.w;\n        local_2 = (_e35 <= _e47);\n    } else {\n        local_2 = true;\n    }\n    bool _e50 = local_2;\n    if (_e50) {\n        vec4 _e51 = gsl_vanish(gsl_partLo, gsl_partHi);\n        gsl_part = 10000000000.0;\n        if ((_e51.x > 0.0)) {\n            gsl_part = ((length((p_3 - vec3(-9.0, 0.0, 0.0))) - gsl_param_4_5_) + _e51.y);\n        }\n        float _e65 = gsl_part;\n        float _e69 = gsl_partNear.x;\n        if ((abs(_e65) < _e69)) {\n            float _e72 = gsl_part;\n            gsl_partNear = vec3(abs(_e72), _e51.zw);\n        }\n    }\n    float left = gsl_part;\n    vec3 gsl_partLo_2_ = vec3(min((9.0 - gsl_param_6_5_), (9.0 + gsl_param_6_5_)), min(-(gsl_param_6_5_), gsl_param_6_5_), min(-(gsl_param_6_5_), gsl_param_6_5_));\n    vec3 gsl_partHi_2_ = vec3(max((9.0 - gsl_param_6_5_), (9.0 + gsl_param_6_5_)), max(-(gsl_param_6_5_), gsl_param_6_5_), max(-(gsl_param_6_5_), gsl_param_6_5_));\n    float _e97 = gsl_boxDistance(p_3, gsl_partLo_2_, gsl_partHi_2_);\n    gsl_part_2_ = _e97;\n    float _e101 = gsl_vanishView.w;\n    if (!((_e101 <= 0.0))) {\n        float _e109 = gsl_vanishView.w;\n        local_3 = (_e97 <= _e109);\n    } else {\n        local_3 = true;\n    }\n    bool _e112 = local_3;\n    if (_e112) {\n        vec4 _e113 = gsl_vanish(gsl_partLo_2_, gsl_partHi_2_);\n        gsl_part_2_ = 10000000000.0;\n        if ((_e113.x > 0.0)) {\n            float _e126 = builtin_box(p_3, vec3((9.0 - gsl_param_6_5_), -(gsl_param_6_5_), -(gsl_param_6_5_)), vec3((9.0 + gsl_param_6_5_), gsl_param_6_5_, gsl_param_6_5_));\n            gsl_part_2_ = (_e126 + _e113.y);\n        }\n        float _e129 = gsl_part_2_;\n        float _e133 = gsl_partNear.x;\n        if ((abs(_e129) < _e133)) {\n            float _e136 = gsl_part_2_;\n            gsl_partNear = vec3(abs(_e136), _e113.zw);\n        }\n    }\n    float right = gsl_part_2_;\n    gsl_shape gsl_s1_ = gsl_shape(left, 1u);\n    gsl_shape gsl_s2_ = gsl_shape(right, 2u);\n    gsl_shape _e145 = gsl_min(gsl_s1_, gsl_s2_);\n    return _e145;\n}\n\ngsl_shape gsl_field(vec3 p_4) {\n    float _e3 = _group_0_binding_0_fs.time;\n    float _e6 = _group_0_binding_0_fs.gsl_param_4_5_;\n    float _e9 = _group_0_binding_0_fs.gsl_param_6_5_;\n    gsl_shape _e10 = sdShape(p_4, _e3, _e6, _e9);\n    return _e10;\n}\n\nvec3 gsl_gradient(vec3 p_5, float ge) {\n    vec3 g = vec3(0.0);\n    uint k = 0u;\n    vec3 taps[4] = vec3[4](vec3(1.0, -1.0, -1.0), vec3(-1.0, -1.0, 1.0), vec3(-1.0, 1.0, -1.0), vec3(1.0, 1.0, 1.0));\n    bool loop_init = true;\n    while(true) {\n        if (!loop_init) {\n            uint _e38 = k;\n            k = (_e38 + 1u);\n        }\n        loop_init = false;\n        uint _e24 = k;\n        if ((_e24 < 4u)) {\n        } else {\n            break;\n        }\n        {\n            vec3 _e27 = g;\n            uint _e28 = k;\n            uint _e30 = k;\n            gsl_shape _e34 = gsl_field((p_5 + (taps[_e30] * ge)));\n            g = (_e27 + (taps[_e28] * _e34.distance_));\n        }\n    }\n    vec3 _e41 = g;\n    return (_e41 / vec3((4.0 * ge)));\n}\n\ngsl_hit gsl_march(vec3 origin, vec3 direction, float tEntry, float tExit, float pixelScale, float ortho, float stepScale, vec4 detail) {\n    gsl_hit result = gsl_hit(false, 0.0, 0u, vec3(0.0));\n    bool local_4 = false;\n    float t = 0.0;\n    float prevT = 0.0;\n    gsl_shape prevSd = gsl_shape(0.0, 0u);\n    float prevGradMag = 1.0;\n    gsl_shape hitSd = gsl_shape(0.0, 0u);\n    uint i = 0u;\n    bool local_5 = false;\n    bool local_6 = false;\n    bool local_7 = false;\n    bool local_8 = false;\n    result = gsl_hit(false, tExit, 0u, vec3(0.0));\n    if ((tEntry <= tExit)) {\n        local_4 = (tExit > 0.0);\n    } else {\n        local_4 = false;\n    }\n    bool _e20 = local_4;\n    if (!(_e20)) {\n        gsl_hit _e22 = result;\n        return _e22;\n    }\n    float pathScale = clamp((max((tExit - max(tEntry, 0.0)), 0.0) / 40.0), 1.0, 1.75);\n    uint maxSteps = uint((clamp((256.0 * pathScale), 256.0, 1024.0) * stepScale));\n    if ((max(max(detail.x, detail.y), max(detail.z, detail.w)) > 0.0)) {\n        gsl_vanishEye = vec4(origin, pixelScale);\n        gsl_vanishView = vec4(ortho, detail.w, (4.0 * detail.w), max(0.008, ((pixelScale * mix(max(tExit, 1.0), 1.0, ortho)) * 4.0)));\n    } else {\n        gsl_vanishEye = vec4(0.0);\n        gsl_vanishView = vec4(0.0);\n    }\n    t = max(tEntry, 0.0);\n    float _e75 = t;\n    prevT = _e75;\n    bool loop_init_1 = true;\n    while(true) {\n        if (!loop_init_1) {\n            uint _e181 = i;\n            i = (_e181 + 1u);\n        }\n        loop_init_1 = false;\n        uint _e86 = i;\n        if ((_e86 < 1024u)) {\n        } else {\n            break;\n        }\n        {\n            uint _e89 = i;\n            if (!((_e89 >= maxSteps))) {\n                float _e94 = t;\n                local_5 = (_e94 > tExit);\n            } else {\n                local_5 = true;\n            }\n            bool _e97 = local_5;\n            if (_e97) {\n                break;\n            }\n            float _e98 = t;\n            vec3 p_6 = (origin + (direction * _e98));\n            gsl_shape _e101 = gsl_field(p_6);\n            float _e102 = t;\n            float pixelWorld = (pixelScale * mix(max(_e102, 1.0), 1.0, ortho));\n            if ((abs(_e101.distance_) < max(0.001, (pixelWorld * 0.5)))) {\n                hitSd = _e101;\n                break;\n            }\n            uint _e117 = prevSd.shapeIndex;\n            if ((_e101.shapeIndex == _e117)) {\n                float _e125 = prevSd.distance_;\n                local_6 = ((_e101.distance_ < 0.0) != (_e125 < 0.0));\n            } else {\n                local_6 = false;\n            }\n            bool _e130 = local_6;\n            if (_e130) {\n                float _e133 = t;\n                float _e134 = prevT;\n                local_7 = (_e133 > _e134);\n            } else {\n                local_7 = false;\n            }\n            bool _e137 = local_7;\n            if (_e137) {\n                float _e141 = prevSd.distance_;\n                float _e146 = prevGradMag;\n                float _e149 = t;\n                float _e150 = prevT;\n                local_8 = ((abs(_e141) + abs(_e101.distance_)) <= ((4.0 * _e146) * (_e149 - _e150)));\n            } else {\n                local_8 = false;\n            }\n            bool crossed = local_8;\n            if (crossed) {\n                float _e156 = prevT;\n                float _e157 = t;\n                t = ((_e156 + _e157) * 0.5);\n            } else {\n                float ge_1 = max(max(0.0001, (pixelWorld * 0.025)), (length(p_6) * 4e-7));\n                vec3 _e169 = gsl_gradient(p_6, ge_1);\n                float gradMag = max(length(_e169), 1.0);\n                float _e173 = t;\n                prevT = _e173;\n                prevSd = _e101;\n                prevGradMag = gradMag;\n                float _e174 = t;\n                t = (_e174 + ((abs(_e101.distance_) / gradMag) * 0.8));\n            }\n        }\n    }\n    gsl_vanishView.w = 0.0;\n    uint _e188 = hitSd.shapeIndex;\n    if ((_e188 > 0u)) {\n        float _e191 = t;\n        vec3 p_7 = (origin + (direction * _e191));\n        float _e194 = t;\n        float pixelWorld_1 = (pixelScale * mix(max(_e194, 1.0), 1.0, ortho));\n        float _e202 = gsl_pwScale;\n        gsl_pw = (_e202 * pixelWorld_1);\n        float ge_2 = max(max(0.0001, (pixelWorld_1 * 0.025)), (length(p_7) * 4e-7));\n        float _e213 = t;\n        uint _e215 = hitSd.shapeIndex;\n        vec3 _e216 = gsl_gradient(p_7, ge_2);\n        result = gsl_hit(true, _e213, _e215, _e216);\n    }\n    gsl_hit _e218 = result;\n    return _e218;\n}\n\n",
+ "entry": {
+  "field": "gsl_field",
+  "march": "gsl_march"
+ },
+ "uniformBlock": "gsl_Host_block_0Fragment",
+ "blockBytes": 16,
+ "uniforms": [
+  {
+   "name": "time",
+   "offset": 0,
+   "type": "f32",
+   "value": [
+    0
+   ]
+  }
+ ],
+ "sliders": [
+  {
+   "max": 8,
+   "min": 2,
+   "name": "r",
+   "offset": 4,
+   "type": "f32",
+   "uniform": "gsl_param_4_5",
+   "value": 6,
+   "integer": false
+  },
+  {
+   "max": 8,
+   "min": 2,
+   "name": "n",
+   "offset": 8,
+   "type": "f32",
+   "uniform": "gsl_param_6_5",
+   "value": 6,
+   "integer": true
+  }
+ ],
+ "bodies": [
+  {
+   "index": 1,
+   "name": "left"
+  },
+  {
+   "index": 2,
+   "name": "right"
+  }
+ ],
+ "region": [
+  -20,
+  -20,
+  -20,
+  20,
+  20,
+  20
+ ],
+ "bounds": [
+  -15,
+  -6,
+  -6,
+  15,
+  6,
+  6
+ ],
+ "boundsFrom": "box",
+ "textures": [],
+ "timed": false
+}

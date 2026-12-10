@@ -49,8 +49,8 @@ exits, each batch under an id of its own and stamped with the time it was made:
   source...), a word cadgen chose where it refused, never the value given (``none`` for any other
   reason);
 - ``feature``: how many builds made an assembly or declared mesh exports, snapshots posed joints or
-  played an animation, engineering drawings were made, and CAD views' Quick Edits were sent
-  (``FEATURES``);
+  played an animation, engineering drawings were made, CAD views' Quick Edits were sent, and ``cad run``s
+  ran a program that uses Blender (``FEATURES``);
 - ``health`` (the engine's daemon, counted with the build it answered, or with the export or the snapshot whose
   answer it came with): warm workers started, crashed and retired (``refusals``, builds refused for want of
   memory, is always 0: nothing is refused);
@@ -123,7 +123,7 @@ It is sent by default once the person has been told, and never after their no. S
    to the settings, and not inherited by the processes it starts for others (``for_others``): a detached
    viewer and the telemetry sender go by the settings.
 2. The person's choice, kept as the ``telemetry`` section of their settings (``cad_server/settings.py``:
-   ``settings.json`` in the state folder) and shared by every process: either app's menu,
+   ``settings.json`` in the state folder) and shared by every process: either app's Settings,
    or ``cad telemetry on|off``. A yes sends all of
    the above; a no, nothing.
 3. Otherwise the default: all of the above, from the moment the person has been told -- one line,
@@ -204,6 +204,7 @@ LOG = logging.getLogger("cad_server.analytics")
 OWN = frozenset({"cad", "cadgen", "cad_server"})
 
 PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
+# 14: a GSL model, a field the page draws, is a format of its own (``gsl``);
 # 13: why an update did not install a newer cad (``update``'s ``cause``), and the updates that never said how they
 # ended (``lost``) or could not begin (``blocked``);
 # 12: each run of the plugin's install in the agent apps, which cad runs itself (``install``), and each app where one
@@ -219,7 +220,7 @@ PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
 # engine's documents (kind ``xbf``) and a command's sender (process ``cli``); 5: why builds and snapshots
 # failed, and each batch's id and time; 4: why tool calls failed; 3: the old build daemon's counts, and files as
 # numbers; 2: the install's channel replaced `source`
-SCHEMA = 13
+SCHEMA = 14
 # What a yes agreed to: the fields and events this module sends. Raise it when that grows, and a yes
 # to less counts as no answer again; a no stays a no. Restarts and updates that send nothing new keep
 # the answer: it lives in the state folder, which every release reads, not in its code. Neither schema 4, 5 nor 6 raised it
@@ -254,7 +255,8 @@ SCHEMA = 13
 # reach the index, the disk was full, a setting of the installer's hid the release -- told from which settings are
 # there, by name, never their values), and the updates whose helper died (``lost``) or that could not begin
 # (``blocked``: no installer, no Python to run the update with) -- cad working or not, as ``update`` said already;
-# never the installer's words, a path or a setting's value, under the same ids.
+# never the installer's words, a path or a setting's value, under the same ids. Nor
+# schema 14: one more format.
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.
@@ -485,14 +487,15 @@ SNAPSHOT_PARTS = frozenset({"source", "out", "display", "display.mode", "display
                             "measurements", "references", "job", "other"})
 # What a person used: a model with children (an engine model of several parts too), a model declaring mesh
 # exports (``@stl``, ``@glb``, ``@threemf``), a snapshot (or an engine export) that posed joints or played an
-# animation, an engineering drawing (``@eng_drawing``), and a CAD view's Quick Edit sending its prompt.
-FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "drawing", "quick_edit"})
+# animation, an engineering drawing (``@eng_drawing``), a CAD view's Quick Edit sending its prompt, and a ``cad run``
+# of a program that uses Blender (the blender integration: a render, ``cad.blender``, or ``import bpy`` of its own).
+FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "drawing", "quick_edit", "blender"})
 # What a person used in a CAD view, as its page names it (``@cad/ui``'s ``usage/controls.js``; the
 # receiver's ``CONTROLS``): the strip's tools and Preview, each a mode that stays on (Explode and Clip, popovers
 # from their tiles, a use each time one opens), their modes and settings,
 # Display's and Preview's settings, the routines and Position, the sidebar's sections and trees, a part's menu,
-# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its name menu's Models and Files) and app menu's
-# items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
+# the view cube, Quick Edit's Copy, Queue and Send, the navbar's (its logo, Back and Forward, its file menu, its Donate,
+# Discord and Settings), Settings' items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
 # mode's name) only where it is one.
 CONTROLS = frozenset({
     # Draw is Pencil and Shapes as one tool ("draw"); "pencil" and "shapes" are older releases'.
@@ -530,9 +533,9 @@ CONTROLS = frozenset({
     "selection_bar_isolate", "selection_bar_hide", "hidden_undo", "hidden_show_all", "hidden_exit_isolate",
     "look_at", "isolate", "view_cube", "view_cube_drag", "fit",
     "quick_edit_copy", "quick_edit_queue", "quick_edit_send", "quick_edit_shown", "quick_edit_dismissed", "board_side", "board_dimension",
-    "navbar_back", "navbar_forward", "models", "models_open", "models_filter", "explorer", "explorer_filter",
-    "file_copy_path", "file_copy_link", "file_reveal", "file_open_app", "home",
+    "navbar_back", "navbar_forward", "file_copy_path", "file_copy_link", "file_reveal", "file_open_app", "home",
     "theme_system", "theme_light", "theme_dark", "language", "feedback",
+    "settings", "donate", "discord", "community_donate", "community_discord",
     "export_step", "export_stl", "export_threemf", "export_glb", "export_dxf", "export_xbf", "export_original",
     "export_gerbers", "export_drill", "export_pos", "export_bom", "export_odb", "export_ipc", "export_pdf",
     "home_search", "home_filter_all", "home_filter_models", "home_filter_files", "home_layout_grid", "home_layout_list",
@@ -987,7 +990,7 @@ def status(*, path: Path | None = None, probe: bool = True, keep: bool = True,
 
 def choose(share: bool, *, by: str, path: Path | None = None,
            forget: Callable[[str], bool] | None = None) -> dict[str, Any]:
-    """Keep the person's choice (``_choose``): the app menu's switch, ``cad telemetry off``. Given ``forget`` (a
+    """Keep the person's choice (``_choose``): Settings' Telemetry switch, ``cad telemetry off``. Given ``forget`` (a
     person at a terminal waits for it), the deletion a no owes is asked for there and then."""
     return _choose(share, by=by, path=path, forget=forget)
 

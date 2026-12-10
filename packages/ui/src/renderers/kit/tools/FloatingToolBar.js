@@ -81,7 +81,7 @@ export default function FloatingToolBar({ tools = [], touch = false }) {
   if (!tools.length) return null;
   if (touch) return <TouchStrip tools={tools} />;
   return (<div className="relative z-20 flex max-w-full shrink-0 flex-col items-end gap-1" data-cad-toolbar="tools">
-      <div role="group" aria-label={t("toolbar.tools")} className={cn(GROUP_CLASS, TOP_STRIP_SHAPE_CLASS, "flex-wrap")}>
+      <div role="group" aria-label={t("toolbar.tools")} className={cn(GROUP_CLASS, TOP_STRIP_SHAPE_CLASS, "flex-nowrap overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&>*]:shrink-0")}>
         {tools.map(tool => <Fragment key={tool.id}>{toolButton(tool)}</Fragment>)}
       </div>
   </div>);

@@ -146,7 +146,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
     promptContext: { getSnapshot: () => DESTINATION, subscribe: () => noop, deliver: async () => ({ status: 'copied', partIds: [] }) },
   };
   let latest: any = state;
-  // The person's theme, switched as the app menu's Theme switches it: a new environment for the view.
+  // The person's theme, switched as Settings' Theme switches it: a new environment for the view.
   let setScheme: (scheme: 'light' | 'dark') => void = noop;
   function Pane() {
     const [state, setState] = useState<any>(latest);
@@ -159,7 +159,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
   render(strict ? <StrictMode><Pane /></StrictMode> : <Pane />);
   const pane = screen.getByTestId('pane');
   return { pane, get controller() { return controller; }, get state() { return latest; }, scheme: (next: 'light' | 'dark') => act(() => setScheme(next)),
-    background: (next: 'light' | 'dark') => act(() => preferences.update({ viewportBackground: next })),
+    background: (next: 'system' | 'light' | 'dark') => act(() => preferences.update({ viewportBackground: next })),
     dispose: () => client.dispose(), fetch,
     // The board saved again: a new revision, read as the catalog's next answer says.
     saved: async () => { revision = `${revision}+`; await act(() => client.refresh()); } };
@@ -170,45 +170,40 @@ const opened = async (pane: HTMLElement) => {
   await waitFor(() => expect(frames.length).toBeGreaterThan(0));
 };
 const strip = (pane: HTMLElement) => within(pane).getByRole('group', { name: 'Interaction tools' });
-// The board's view settings, the navbar's Display (`kit/shell/DisplaySettings.jsx`, `BoardDisplay.jsx`'s `boardViewGroups`):
-// its card Side, Mode (2D/3D), in 3D Projection, Style (its presets) | Background, and Reset.
+// The navbar's view controls (Preview alone).
 const cornerStack = (pane: HTMLElement) => pane.querySelector<HTMLElement>('[data-navbar-view-controls]');
 const viewButtons = (pane: HTMLElement) => [...(cornerStack(pane)?.querySelectorAll('button') ?? [])]
   .map(button => button.getAttribute('aria-label') || button.textContent);
-const displayButton = (pane: HTMLElement) => within(cornerStack(pane)!).getByRole('button', { name: 'Display' });
-// The state Display says each group is in: the side, 2D or 3D, the preset.
-const viewValue = (pane: HTMLElement, id: 'side' | 'dimension' | 'display') => displayButton(pane).getAttribute(`data-view-${id}`);
-const displayCard = () => document.querySelector<HTMLElement>('[data-settings-card-slide="in"] [data-display-settings-card]');
-// Display's card, opened by its button where it is not; it stays open while the person works.
-const openCard = (pane: HTMLElement) => { if (!displayCard()) fireEvent.click(displayButton(pane)); return displayCard()!; };
-// The card's rows, section by section: each row's id and the value it shows.
-const cardSections = (pane: HTMLElement) => {
-  const sections: string[][][] = [[]];
-  for (const node of openCard(pane).querySelector('[data-settings-card-body]')!.children) {
-    if (node.hasAttribute('data-settings-rule')) { sections.push([]); continue; }
-    sections.at(-1)!.push([node.getAttribute('data-settings-row')!, node.querySelector('[data-field-value]')!.textContent!]);
-  }
-  return sections;
-};
-// Each option's attribute, its dropdown's row.
+// The board's view settings, the display column at mid-right (`kit/shell/DisplayColumn.jsx`, `BoardDisplay.jsx`'s
+// `boardViewGroups`): Side (a press turns the board over), 2D/3D (a press switches), Style (its presets' menu), then in
+// 3D Projection (a press switches). Each button by its group's id, and the column's buttons by name.
+const column = (pane: HTMLElement) => pane.querySelector<HTMLElement>('[data-view-column]');
+const columnItem = (pane: HTMLElement, id: string) => column(pane)!.querySelector<HTMLElement>(`[data-view-column-item="${id}"]`)!;
+const columnButtons = (pane: HTMLElement) => [...(column(pane)?.querySelectorAll('[data-view-column-item]') ?? [])]
+  .map(button => button.getAttribute('aria-label')!.split(':')[0]);
+// The state the column says each group is in: the side, 2D or 3D, the preset, the projection.
+const viewValue = (pane: HTMLElement, id: 'side' | 'dimension' | 'display' | 'projection') => columnItem(pane, id).getAttribute(`data-view-${id}`);
+// Each option's attribute, its group.
 const ROW_OF: Record<string, string> = { 'data-board-side-option': 'side', 'data-board-dimension-option': 'dimension', 'data-display-mode-option': 'display',
-  'data-display-projection': 'projection', 'data-display-background': 'background' };
-// A dropdown of the card, opened as a tap opens it: its list, or null where the card has no such row.
+  'data-display-projection': 'projection' };
+// Style's menu, opened as a tap opens it: its list.
 const viewSub = (pane: HTMLElement, id: string) => {
-  const trigger = openCard(pane).querySelector<HTMLElement>(`[data-settings-select="${id}"]`);
-  if (!trigger) return null;
+  const trigger = columnItem(pane, id);
   if (trigger.getAttribute('aria-expanded') !== 'true') fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
   return document.querySelector<HTMLElement>('[role=menu]');
 };
 // The open list put away, as Escape puts it away.
 const closeSub = () => { const list = document.querySelector('[role=menu]'); if (list) fireEvent.keyDown(list, { key: 'Escape' }); };
-// A choice of Display's, made as a person makes it: its dropdown opened, the option chosen.
-const pickView = (pane: HTMLElement, attribute: string, value: string) =>
-  fireEvent.click(viewSub(pane, ROW_OF[attribute])!.querySelector<HTMLElement>(`[${attribute}="${value}"]`)!);
-// Flip and 2D/3D: the other side, the other mode.
-const flip = (pane: HTMLElement) => pickView(pane, 'data-board-side-option', viewValue(pane, 'side') === 'top' ? 'bottom' : 'top');
-const switchDimension = (pane: HTMLElement) => pickView(pane, 'data-board-dimension-option', viewValue(pane, 'dimension') === '2d' ? '3d' : '2d');
-// A dropdown's options as its list draws them: each its name, whether it is the one chosen, and whether it has its icon.
+// A choice of the column's, made as a person makes it: Style's from its menu; a one-press group pressed until it reads it.
+const pickView = (pane: HTMLElement, attribute: string, value: string) => {
+  const id = ROW_OF[attribute];
+  if (id === 'display') { fireEvent.click(viewSub(pane, id)!.querySelector<HTMLElement>(`[${attribute}="${value}"]`)!); return; }
+  for (let presses = 0; presses < 3 && columnItem(pane, id).getAttribute(attribute) !== value; presses += 1) fireEvent.click(columnItem(pane, id));
+};
+// Flip and 2D/3D: the other side, the other mode, a press each.
+const flip = (pane: HTMLElement) => fireEvent.click(columnItem(pane, 'side'));
+const switchDimension = (pane: HTMLElement) => fireEvent.click(columnItem(pane, 'dimension'));
+// Style's options as its menu draws them: each its name, whether it is the one chosen, and whether it has its icon.
 const viewRows = (pane: HTMLElement, attribute: string) => {
   const rows = [...(viewSub(pane, ROW_OF[attribute])?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? [])]
     .map(row => [row.querySelector(':scope > span:last-child')?.textContent ?? row.textContent, String(row.getAttribute('data-state') === 'checked'), Boolean(row.querySelector('svg.lucide:not(.lucide-check), svg[data-board-side-icon], svg[data-text-glyph]'))]);
@@ -227,30 +222,26 @@ const searchBox = (pane: HTMLElement) => {
   return openSearch(pane)!;
 };
 const tabBody = (pane: HTMLElement, id: string) => pane.querySelector<HTMLElement>(`[data-flat-panel-section="${id}"]`)!;
-// The strip's Display popover, opened if it is not.
 // How the board is drawn, now and then: the Layers tab's Preset over the layers and Layer display under them.
 const displayMenu = async (user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) => {
   const tab = within(pane.querySelector<HTMLElement>('[data-flat-panel]')!).queryByRole('tab', { name: 'Layers' });
   if (tab && tab.getAttribute('aria-selected') !== 'true') await user.click(tab);
   return waitFor(() => { const found = pane.querySelector<HTMLElement>('[data-flat-panel-section="layers"]'); expect(found?.querySelector('[data-board-display-settings]')).toBeTruthy(); return found!; });
 };
-/** A choice of Display's, by its accessible name: its Select opened, the option pressed. */
+/** A choice of the Layers tab's display, by its accessible name: its Select opened, the option pressed. */
 const choose = async (user: ReturnType<typeof userEvent.setup>, pane: HTMLElement, name: string, option: string) => {
   await user.click(within(await displayMenu(user, pane)).getByRole('button', { name }));
   await user.click(await screen.findByRole('menuitemradio', { name: option }));
 };
 const choice = async (user: ReturnType<typeof userEvent.setup>, pane: HTMLElement, name: string) =>
   within(await displayMenu(user, pane)).getByRole('button', { name }).textContent;
-// Display's Style: its presets (each its name, whether it is chosen and whether it has its icon); a preset picked from it;
-// the one chosen (Custom while the eyes have left the preset's set).
+// The column's Style: its presets (each its name, whether it is chosen and whether it has its icon); a preset picked
+// from it; the one chosen (Custom while the eyes have left the preset's set).
 const presets = async (pane: HTMLElement) => viewRows(pane, 'data-display-mode-option');
 const pickPreset = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLElement, name: string) =>
   fireEvent.click([...viewSub(pane, 'display')!.querySelectorAll<HTMLElement>('[data-display-mode-option]')].find(option => option.textContent === name)!);
 const presetChoice = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) =>
   (await presets(pane)).find(([, chosen]) => chosen === 'true')?.[0] ?? null;
-// Display's other choices after the presets: in 3D the projection's options, then the Background's.
-const displayChoices = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) =>
-  [...viewRows(pane, 'data-display-projection'), ...viewRows(pane, 'data-display-background')];
 const controllerOf = (view: { controller: any }) => waitFor(() => { expect(view.controller).not.toBeNull(); return view.controller; });
 // An open menu, by its accessible name (portalled under the body, as every dropdown is).
 const openMenu = (name: string) => waitFor(() => { const found = document.querySelector<HTMLElement>(`[role=menu][aria-label="${name}"]`); expect(found).not.toBeNull(); return found!; });
@@ -284,35 +275,29 @@ const tap = (pane: HTMLElement, at: [number, number], init: Record<string, unkno
   fireEvent.pointerUp(canvas, event);
 };
 
-it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side, Mode, Style | Background) the navbar's Display card; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
+it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side, 2D/3D, Style) the display column at mid-right; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
   const { pane, dispose } = await open();
   await opened(pane);
   const tools = strip(pane);
   expect([...tools.querySelectorAll(':scope button[aria-pressed]')].map(button => button.getAttribute('aria-label'))).toEqual(['Select', 'Draw', 'Measure']);
   expect(within(tools).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   expect(within(tools).getByRole('button', { name: 'Filter: everything' })).toBeTruthy();
-  // Its view settings are the navbar's, at its right end — Display, the plain cube, no chevron, a toggle whose card is
-  // Side and Mode | Style and Background, with Reset — the navbar's 28px button; the corner holds the zoom alone, and
-  // the strip has no rule.
-  expect([viewButtons(pane), displayButton(pane).querySelector('.lucide-chevron-down')]).toEqual([['Display', 'Preview'], null]);
+  // Its view settings are the display column's, at the view's right midpoint — Side (its glyph, the side shown),
+  // 2D/3D (its word), Style (the preset's glyph, its menu the presets) — bare buttons; the navbar holds Preview alone,
+  // the corner the zoom alone, and the strip has no rule. In 2D there is no Projection.
+  expect([viewButtons(pane), columnButtons(pane)]).toEqual([['Preview'], ['Top side', '2D view', 'Style']]);
   expect([viewValue(pane, 'side'), viewValue(pane, 'dimension'), viewValue(pane, 'display')]).toEqual(['top', '2d', 'board']);
-  for (const button of cornerStack(pane)!.querySelectorAll('button')) expect(button.className.includes('size-control')).toBe(true);
-  expect([cornerStack(pane)!.closest('[data-viewer-navbar]') !== null, pane.querySelector('[data-view-corner-stack]')]).toEqual([true, null]);
-  // Each dropdown shows its choice with its icon (Mode its words alone); its options each theirs, the one on screen chosen. In 2D there is no
-  // Projection; Reset is off while the board is as it opened for the first time.
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D'], ['display', 'Board']], [['background', 'System']]]);
-  expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
-  expect([viewRows(pane, 'data-board-side-option'), viewRows(pane, 'data-board-dimension-option')])
-    .toEqual([[['Top', 'true', true], ['Bottom', 'false', true]], [['2D', 'true', false], ['3D', 'false', false]]]);
+  for (const button of column(pane)!.querySelectorAll('button')) expect([button.className.includes('size-control'), button.className.includes('bg-transparent')]).toEqual([true, true]);
+  expect([columnItem(pane, 'dimension').textContent, columnItem(pane, 'side').querySelector('svg') !== null, column(pane)!.closest('[data-view-corner]'), pane.querySelector('[data-view-corner-stack]')])
+    .toEqual(['2D', true, null, null]);
   expect(await presets(pane)).toEqual([['Board', 'true', true], ['Copper', 'false', true], ['Assembly', 'false', true], ['Placement', 'false', true]]);
-  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['System', 'true', true], ['Light', 'false', true], ['Dark', 'false', true]]);
   expect(tools.querySelector('[data-strip-rule]')).toBeNull();
-  // The zoom: one control, "100%" and its chevron, not the strip's chrome; no − or +.
+  // The zoom: one control, "100%" alone, not the strip's chrome; no − or +.
   const surface = FLOATING_CHROME_SURFACE_CLASS.split(' ');
   const pill = pane.querySelector<HTMLElement>('[data-zoom-pill]')!;
   expect([[...pill.querySelectorAll('button')].map(button => button.textContent), surface.some(name => pill.classList.contains(name))]).toEqual([['100%'], false]);
   expect(within(pane).queryByRole('button', { name: 'Home' })).toBeNull();
-  for (const name of ['Projection', 'Explode', 'Clip', 'Orbit', 'Joints', 'Animation', 'Settings']) {
+  for (const name of ['Orthographic', 'Perspective', 'Explode', 'Clip', 'Orbit', 'Joints', 'Animation', 'Settings']) {
     expect(within(pane).queryByRole('button', { name }), name).toBeNull();
   }
   // The panel, docked at the left: one head row, the tabs, then the search's icon at its right end; its toggle is the
@@ -367,9 +352,9 @@ it('a board without its index is the picture, its view controls, and its Layers 
   const { pane, dispose } = await open();
   await opened(pane);
   expect(pane.querySelector('canvas')?.getAttribute('aria-label')).toBe('Board: blinky.kicad_pcb');
-  // No tools: no strip at all; its view controls are the corner's, over the zoom.
+  // No tools: no strip at all; its view controls are the display column's, at mid-right.
   expect(within(pane).queryByRole('group', { name: 'Interaction tools' })).toBeNull();
-  expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
+  expect([viewButtons(pane), columnButtons(pane)]).toEqual([['Preview'], ['Top side', '2D view', 'Style']]);
   expect(pane.querySelector('[data-zoom-pill]')).not.toBeNull();
   // Its one list, under its title: one tab is no pill.
   expect([within(panel(pane)).queryAllByRole('tab').length, panel(pane).querySelector('[data-flat-panel-heading]')!.textContent]).toEqual([0, 'Layers']);
@@ -872,7 +857,7 @@ it("the Layers tab holds KiCad's layer display options — the others, the pours
   const { pane, dispose } = view;
   await opened(pane);
   const menu = await displayMenu(user, pane);
-  // The preset is the strip's Display, not the tab's: the tab has the layers and their display.
+  // The preset is the display column's Style, not the tab's: the tab has the layers and their display.
   expect([...menu.querySelectorAll('[data-settings-section]')].map(section => section.getAttribute('data-settings-section'))).toEqual(['board-layer-display']);
   expect(within(menu).getAllByRole('button').filter(node => node.hasAttribute('data-value-dropdown')).map(select => [select.getAttribute('aria-label'), select.textContent]))
     .toEqual([['Other layers', 'Shown']]);
@@ -974,23 +959,17 @@ it("the board is drawn in the viewport's theme, following the app's by default (
 });
 
 it('System redraws an open board on host theme changes until a fixed background is chosen', async () => {
-  const user = userEvent.setup({ skipHover: true });
   const view = await open('blinky.kicad_pcb', { systemBackground: true });
   await opened(view.pane);
-  const background = () => within(openCard(view.pane)).getByRole('button', { name: 'Background' });
-  expect(displayButton(view.pane).getAttribute('data-view-background')).toBe('system');
   await view.scheme('dark');
   await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
-  await user.click(background());
-  expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['System', 'Light', 'Dark']);
-  await user.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+  // Light, the person's, chosen in the viewer's Settings (the tab's settings, as they keep it).
+  await view.background('light');
   await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas));
   await view.scheme('light');
   await view.scheme('dark');
-  expect(displayButton(view.pane).getAttribute('data-view-background')).toBe('light');
   expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas);
-  await user.click(background());
-  await user.click(screen.getByRole('menuitemradio', { name: 'System' }));
+  await view.background('system');
   await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
   view.dispose();
 });
@@ -1013,15 +992,14 @@ it('a preset chooses the layers; the side (Flip) and the pours are kept through 
   const view = await open();
   const { pane, dispose } = view;
   await opened(pane);
-  // The side, the corner's Side: the top shown, and a press turns the board over.
+  // The side, the display column's Side: the top shown, and a press turns the board over.
   expect(viewValue(pane, 'side')).toBe('top');
   flip(pane);
   expect(viewValue(pane, 'side')).toBe('bottom');
   await user.click(within(await displayMenu(user, pane)).getByRole('switch', { name: 'Copper pours' }));
-  // A switch is not a layer set: the preset is still the one on screen, the corner's Display ticks it.
+  // A switch is not a layer set: the preset is still the one on screen, the column's Style ticks it.
   expect(await presetChoice(user, pane)).toBe('Board');
   expect((await presets(pane)).map(([name]) => name)).toEqual(['Board', 'Copper', 'Assembly', 'Placement']);
-  expect((await displayChoices(user, pane)).map(([name]) => name)).toEqual(['System', 'Light', 'Dark']);
   await pickPreset(user, pane, 'Copper');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board?.value).toEqual({ mode: 'copper', side: 'bottom', poured: false, layers: null, active: null, others: 'shown', zones: 0.6, tracks: 1 }));
   expect(drawn.at(-1)).toMatchObject({ side: 'bottom', layers: ['area', 'B.Cu', 'Edge.Cuts', 'F.Cu', 'drills', 'vias', 'ratsnest', 'names'] });
@@ -1066,7 +1044,7 @@ it('the live controller selects board references, declines a camera and a Displa
   await expect(controller.select({ selectors: ['#U9'] })).rejects.toThrow(/Not on this board: #U9/);
   expect((await controller.clearSelection()).selection).toEqual([]);
   await expect(controller.setCamera({ position: [0, 0, 1], target: [0, 0, 0], up: [0, 1, 0] })).rejects.toThrow(/no camera to pose/);
-  await expect(controller.setDisplaySettings({ mode: 'solid' })).rejects.toThrow(/Display .* is the person's/);
+  await expect(controller.setDisplaySettings({ mode: 'solid' })).rejects.toThrow(/display .* is the person's/);
   expect(controller.readState()).toMatchObject({ active: true, loading: false, camera: null, boardDisplay: { mode: 'board', side: 'top', poured: true } });
   const fitted = frames.at(-1)!;
   await act(async () => { await controller.resetCamera(); });
@@ -1168,24 +1146,22 @@ it("at 900px the panel stands open over the board's left edge, and below 700px i
   expect(narrow.pane.querySelector('[data-flat-panel-scrim]')).toBeNull();
   narrow.dispose();
   cleanup();
-  // A phone: no docked panel and no pill; the navbar's toggle opens the panel as a sheet from the left, and Display opens
-  // its card, the desktop's — Side, Mode, Style | Background — a phone having no corner; no bottom sheet. Bottom, chosen
-  // in Side's dropdown, turns the board over, the card staying open.
+  // A phone opens its panel as a sheet. Its display column stays at mid-right.
   sized(400);
   const phone = await open();
   await opened(phone.pane);
-  expect([phone.pane.querySelector('[data-flat-panel]'), phone.pane.querySelector('[data-zoom-pill]')]).toEqual([null, null]);
+  expect(phone.pane.querySelector('[data-flat-panel]')).toBeNull();
+  expect(phone.pane.querySelector('[data-zoom-pill] [data-zoom-control]')).not.toBeNull();
   expect(within(phone.pane).queryByRole('button', { name: 'More tools' })).toBeNull();
   fireEvent.click(within(phone.pane.querySelector<HTMLElement>('[data-viewer-navbar]')!).getByRole('button', { name: 'Show panel' }));
   await waitFor(() => expect(document.querySelector('[data-panel-sheet] [data-flat-panel="page"]')).not.toBeNull());
   fireEvent.keyDown(document.querySelector('[data-panel-sheet]')!, { key: 'Escape' });
   await waitFor(() => expect(document.querySelector('[data-panel-sheet]')).toBeNull());
-  expect(viewButtons(phone.pane)).toEqual(['Display', 'Preview']);
-  expect([cardSections(phone.pane).map(rows => rows.map(([id]) => id)), document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
-    .toEqual([[['side', 'dimension', 'display'], ['background']], null]);
+  expect([viewButtons(phone.pane), columnButtons(phone.pane), column(phone.pane)!.style.right, document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
+    .toEqual([['Preview'], ['Top side', '2D view', 'Style'], '8px', null]);
   pickView(phone.pane, 'data-board-side-option', 'bottom');
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
-  expect([viewValue(phone.pane, 'side'), displayCard() !== null]).toEqual(['bottom', true]);
+  expect([viewValue(phone.pane, 'side'), columnButtons(phone.pane)[0]]).toEqual(['bottom', 'Bottom side']);
   phone.dispose();
 });
 
@@ -1233,7 +1209,7 @@ it("a resized pane (the window) is a resize of the picture: a board still at its
   dispose();
 });
 
-it("2D/3D is one view: the strip, its view controls, the panel and the corner stay the same mounted controls, Projection is Display's in 3D, and what is picked and measured stays; 3 switches; the file keeps it", async () => {
+it("2D/3D is one view: the strip, its display column, the panel and the corner stay the same mounted controls, Projection the column's last in 3D (and 5), and what is picked and measured stays; 3 switches; the file keeps it", async () => {
   const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
   const view = await open();
   const { pane, dispose } = view;
@@ -1247,58 +1223,60 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   fireEvent.click(within(strip(pane)).getByRole('button', { name: 'Select' }));
   const controller = await controllerOf(view);
   expect(selected(controller)).toEqual(['#R1.2']);
-  // What the strip (its view controls among it), the panel and the corner (its pill) are, by their names and by the elements themselves.
+  // What the strip, the display column, the panel and the corner (its pill) are, by their names and by the elements themselves.
   const controls = () => ({
-    strip: strip(pane), panel: panel(pane), views: cornerStack(pane), pill: pane.querySelector<HTMLElement>('[data-zoom-pill]'),
+    strip: strip(pane), panel: panel(pane), views: column(pane), pill: pane.querySelector<HTMLElement>('[data-zoom-pill]'),
     names: [...pane.querySelectorAll<HTMLElement>('[data-cad-tool-groups] button, [data-flat-panel] [role=tab], [data-zoom-pill] button, [data-navbar-view-controls] button')]
       .map(button => (button.getAttribute('aria-label') || button.textContent)!.replace(/^(Display mode): .*/, '$1'))
   });
   const flat = controls();
   expect(flat.pill).not.toBeNull();
-  // In 2D Display has no Projection: a flat board has none.
-  expect(await displayChoices(user, pane)).toEqual([['System', 'true', true], ['Light', 'false', true], ['Dark', 'false', true]]);
-  const dimension = displayButton(pane);
+  // In 2D the column has no Projection: a flat board has none.
+  expect(columnButtons(pane)).toEqual(['Top side', '2D view', 'Style']);
+  const dimension = columnItem(pane, 'dimension');
   expect(viewValue(pane, 'dimension')).toBe('2d');
   switchDimension(pane);
   await waitFor(() => expect(pane.querySelector('[data-board-3d]')).not.toBeNull());
   // Its first frame up, the flat canvas is put away (and lets its rasters go); the camera eases to Home.
   await waitFor(() => expect(pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible')).toBe(true));
   await waitFor(() => expect(viewport3d.calls).toContain('goHome'));
-  // The same controls, by name and by element: the same Display button, reading 3D.
+  // The same controls, by name and by element: the same 2D/3D button, reading 3D.
   const solid = controls();
   expect(solid.names).toEqual(flat.names);
   for (const key of ['strip', 'panel', 'views', 'pill'] as const) expect(solid[key], key).toBe(flat[key]);
-  expect(displayButton(pane)).toBe(dimension);
-  expect(viewValue(pane, 'dimension')).toBe('3d');
-  // The corner is the one it was: the zoom (the 3D camera's now), and no cube, Home or Projection of a 3D view's.
+  expect(columnItem(pane, 'dimension')).toBe(dimension);
+  expect([viewValue(pane, 'dimension'), dimension.textContent]).toEqual(['3d', '3D']);
+  // The corner is the one it was: the zoom (the 3D camera's now), and no cube or Home of a 3D view's.
   expect(viewport3d.props.viewCube).toBe(false);
-  expect([within(pane).queryAllByRole('button', { name: /^Projection/ }).filter(button => !button.hasAttribute('data-value-dropdown')), pane.querySelector('[data-view-home]')]).toEqual([[], null]);
+  expect(pane.querySelector('[data-view-home]')).toBeNull();
   // The pick and the measurement are where they were; a camera is the 3D view's to pose.
   expect(selected(controller)).toEqual(['#R1.2']);
   fireEvent.click(within(strip(pane)).getByRole('button', { name: 'Measure' }));
   expect(within(pane).getByRole('button', { name: 'Measurement 1: 1.65 mm' })).toBeTruthy();
   await controller.setCamera({ position: [0, 0, 100], target: [0, 0, 0], up: [0, 1, 0] });
   expect(viewport3d.calls.at(-1)).toBe('setPerspective [0,0,100]');
-  // Display's card in 3D: the camera's Projection after Side and Mode, the one on screen chosen; the presets as in 2D.
-  expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '3D'], ['projection', 'Orthographic'], ['display', 'Board']], [['background', 'System']]]);
-  expect((await displayChoices(user, pane)).map(([name, checked]) => [name, checked])).toEqual([['Orthographic', 'true'], ['Perspective', 'false'], ['System', 'true'], ['Light', 'false'], ['Dark', 'false']]);
+  // The column in 3D: the camera's Projection last, after Side, 2D/3D and Style, the one on screen named; 5 switches it
+  // as a press does.
+  expect([viewButtons(pane), columnButtons(pane), viewValue(pane, 'projection')]).toEqual([['Preview'], ['Top side', '3D view', 'Style', 'Orthographic'], 'orthographic']);
+  fireEvent.keyDown(pane.querySelector('[data-board-surface] canvas')!, { key: '5' });
+  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.projection).toBe('perspective'));
+  expect(viewValue(pane, 'projection')).toBe('perspective');
+  pickView(pane, 'data-display-projection', 'orthographic');
+  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.projection).toBe('orthographic'));
   pickView(pane, 'data-display-projection', 'perspective');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.projection).toBe('perspective'));
   await pickPreset(user, pane, 'Copper');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board?.value?.mode).toBe('copper'));
   // The file keeps it: 3D, opened again in 3D.
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value).toMatchObject({ mode: '3d', projection: 'perspective' }));
-  // Reset: the board as it opens for the first time — the top, 2D, Board and Orthographic — the same pill, the flat canvas
-  // shown, the pick kept; the Background, the person's, left.
-  fireEvent.click(within(displayCard()!).getByRole('button', { name: 'Reset' }));
+  // Back to 2D by the column: the same pill, the flat canvas shown, the pick kept, no Projection.
+  switchDimension(pane);
   await waitFor(() => expect(pane.querySelector('[data-board-3d]')).toBeNull());
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D'], ['display', 'Board']], [['background', 'System']]]);
-  expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
+  expect(columnButtons(pane)).toEqual(['Top side', '2D view', 'Style']);
   expect(pane.querySelector('[data-zoom-pill]')).toBe(flat.pill);
   expect(pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible')).toBe(false);
   expect(selected(controller)).toEqual(['#R1.2']);
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value).toMatchObject({ mode: '2d', projection: 'orthographic' }));
+  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value).toMatchObject({ mode: '2d', projection: 'perspective' }));
   // 3, as KiCad's Alt+3: 3D again.
   fireEvent.keyDown(pane.querySelector('[data-board-surface] canvas')!, { key: '3' });
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.mode).toBe('3d'));
@@ -1311,15 +1289,13 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   again.dispose();
 });
 
-it("Display's Side and Mode choose the state on screen; ⇧F flips as F still fits", async () => {
+it("the column's Side and 2D/3D say the state on screen, each with its key; ⇧F flips as F still fits", async () => {
   const view = await open();
   const { pane, dispose } = view;
   await opened(pane);
-  // Display's Side and Mode: the state on screen chosen.
-  const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
-  const rows = async () => [viewRows(pane, 'data-board-side-option'), viewRows(pane, 'data-board-dimension-option')]
-    .map(list => list.map(([name, chosen]) => [name, chosen]));
-  expect(await rows()).toEqual([[['Top', 'true'], ['Bottom', 'false']], [['2D', 'true'], ['3D', 'false']]]);
+  // Side and 2D/3D: each the state on screen, named with its key (`aria-keyshortcuts`, the tooltip's).
+  const rows = () => ['side', 'dimension'].map(id => [columnItem(pane, id).getAttribute('aria-label'), columnItem(pane, id).getAttribute('aria-keyshortcuts')]);
+  expect(rows()).toEqual([['Top side', 'Shift+F'], ['2D view', '3']]);
   // Moved off the fit (a middle-button pan), so F's fit would show.
   const canvas = pane.querySelector<HTMLCanvasElement>('[data-board-surface] canvas')!;
   const fitted = { ...frames.at(-1)! };
@@ -1330,20 +1306,19 @@ it("Display's Side and Mode choose the state on screen; ⇧F flips as F still fi
   fireEvent.pointerUp(canvas, { ...middle, ...at([25, 15]) });
   await waitFor(() => expect(frames.at(-1)!.offsetX).not.toBe(fitted.offsetX));
   const moved = { ...frames.at(-1)! };
-  // The sides' glyphs, Side's Top and Bottom options': the board's two layers, the solid one at 85%, set as the side it shows.
-  const list = viewSub(pane, 'side')!;
-  const glyph = (side: string) => { const svg = list.querySelector(`[data-board-side-option="${side}"] svg[data-board-side-icon]`)!;
+  // Side's glyph, the side shown: the board's two layers, the solid one at 85%, set as the side it shows.
+  const glyph = () => { const svg = columnItem(pane, 'side').querySelector('svg[data-board-side-icon]')!;
     return { place: svg.querySelector('g')!.getAttribute('transform'), paths: [...svg.querySelectorAll('path')].map(path => [path.getAttribute('d'), path.getAttribute('fill-opacity')]) }; };
-  const top = glyph('top'), bottom = glyph('bottom');
+  const top = glyph();
   expect(top.paths.map(([, fill]) => fill)).toEqual(['0.85', null]);
-  // The same drawing mirrored top to bottom, so the two sides weigh the same: the top's set 0.75 down, the bottom's 0.75 up.
-  expect([top.place, bottom.place, bottom.paths]).toEqual(['translate(0 0.75)', 'matrix(1 0 0 -1 0 23.25)', top.paths]);
-  closeSub();
-  // ⇧F turns the board over, the window kept: drawn from the bottom, and Display's Side says so.
+  // ⇧F turns the board over, the window kept: drawn from the bottom, and the column's Side says so.
   fireEvent.keyDown(canvas, { key: 'F', code: 'KeyF', shiftKey: true });
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
   expect(frames.at(-1)).toEqual(moved);
-  expect((await rows())[0]).toEqual([['Top', 'false'], ['Bottom', 'true']]);
+  expect(rows()[0]).toEqual(['Bottom side', 'Shift+F']);
+  // The same drawing mirrored top to bottom, so the two sides weigh the same: the top's set 0.75 down, the bottom's 0.75 up.
+  const bottom = glyph();
+  expect([top.place, bottom.place, bottom.paths]).toEqual(['translate(0 0.75)', 'matrix(1 0 0 -1 0 23.25)', top.paths]);
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board?.value?.side).toBe('bottom'));
   // F is the fit, still, not a flip; ⇧F again, and the top is back.
   fireEvent.keyDown(canvas, { key: 'f', code: 'KeyF' });
@@ -1382,7 +1357,7 @@ it("in 3D Flip turns the camera over, and its icon is the side the camera is on:
   report(true);
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.camera?.position).toEqual([10, 40, -30]));
   // A reload opens on that camera, below the board: Flip says so from the first frame, whatever side the
-  // file's Display was left at.
+  // file's view was left at.
   const stored = structuredClone(view.state);
   stored.renderers[KEY].renderer.board.value.side = 'top';
   dispose();
@@ -1535,20 +1510,20 @@ it("in 3D each part's model is opened once by its document id, and a revision of
   dispose();
 });
 
-it("a board has Preview as a 3D file has: its button right of Display, the page Preview's while it is up (its bar, no navbar, no tools, no Part colours), Escape back to the view as it was, its settings kept with the file", async () => {
+it("a board has Preview as a 3D file has: its button the navbar's, the page Preview's while it is up (its bar, no navbar, no tools, no Part colours), Escape back to the view as it was, its settings kept with the file", async () => {
   const view = await open();
   const { pane } = view;
   await opened(pane);
   tap(pane, [35.825, 15]);
   await waitFor(() => expect(selected(view.controller)).toEqual(['#R1.2']));
-  expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
+  expect(viewButtons(pane)).toEqual(['Preview']);
   fireEvent.click(within(cornerStack(pane)!).getByRole('button', { name: 'Preview' }));
   // Preview's own bar names the file, in the navbar's place; the strip, the panel and Quick Edit are put away, and
   // Preview's own view (a viewport of its own, in Preview) is mounted over the board's.
   const bar = await waitFor(() => { const found = pane.querySelector<HTMLElement>('[data-preview-bar]'); expect(found).not.toBeNull(); return found!; });
   expect(bar.querySelector('[data-preview-name]')!.textContent).toBe('blinky.kicad_pcb');
   await waitFor(() => expect(pane.querySelector('[data-viewer-navbar]')).toBeNull());
-  expect(pane.querySelector('[data-view-top-layer]')!.hasAttribute('hidden')).toBe(true);
+  expect([pane.querySelector('[data-view-top-layer]')!.hasAttribute('hidden'), column(pane)]).toEqual([true, null]);
   await waitFor(() => expect(pane.querySelector('[data-preview-view] [data-stand-in-viewport]')).not.toBeNull());
   expect([viewport3d.props.preview, viewport3d.props.renderMode, pane.querySelector('[data-board-3d]')]).toEqual([true, true, null]);
   // Its settings: Orbit, then Render's lighting, background and floor; no Part colours. An edit is the file's.
@@ -1563,6 +1538,6 @@ it("a board has Preview as a 3D file has: its button right of Display, the page 
   await waitFor(() => expect(pane.querySelector('[data-preview-bar]')).toBeNull());
   await waitFor(() => expect(pane.querySelector('[data-viewer-navbar]')).not.toBeNull());
   expect([viewButtons(pane), within(strip(pane)).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed'), selected(view.controller),
-    pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible')]).toEqual([['Display', 'Preview'], 'true', ['#R1.2'], false]);
+    pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible'), columnButtons(pane)]).toEqual([['Preview'], 'true', ['#R1.2'], false, ['Top side', '2D view', 'Style']]);
   view.dispose();
 });

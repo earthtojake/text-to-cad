@@ -141,7 +141,7 @@ class PublishGate(unittest.TestCase):
 
     def test_the_release_bundles_the_viewer_and_the_cad_app_as_the_release(self):
         # The bundle step names the version it releases in the variable the apps' build reads
-        # (packages/ui/scripts/build-id.mjs): their app menu then shows `v<VERSION>`, where every
+        # (packages/ui/scripts/build-id.mjs): their Settings then show `v<VERSION>`, where every
         # other build shows `v<VERSION>-dev.<commit>`.
         helper = (REPO_ROOT / "packages/ui/scripts/build-id.mjs").read_text(encoding="utf-8")
         variable = re.search(r'^export const RELEASE_ENV = "(\w+)";$', helper, re.M)[1]
@@ -259,12 +259,13 @@ class PublishGate(unittest.TestCase):
         self.assertNotIn("PUBLISH_PUSH_TOKEN", WORKFLOW)
 
     def test_nothing_purges_the_version_feed(self):
-        # The feed (apps/api) names a release only once every file of it has been on PyPI an hour, and its edge keeps
-        # an answer five minutes: a purge when the release ships finds the feed not naming it yet, and one later saves
-        # minutes at most. No job purges it, and no job holds the Vercel API project's id for that.
+        # The feed (apps/api) names a release only once every file of it has been on PyPI an hour, and each location
+        # keeps an answer five minutes: a purge when the release ships finds the feed not naming it yet, and one later
+        # saves minutes at most. No job purges it, and no job deploys the API's Worker for that.
         self.assertNotIn("feed", JOBS)
-        self.assertNotIn("vercel cache purge", WORKFLOW)
-        self.assertNotIn("VERCEL_API_PROJECT_ID", WORKFLOW)
+        self.assertNotIn("cache purge", WORKFLOW)
+        self.assertNotIn("purge_cache", WORKFLOW)
+        self.assertNotIn("deploy-api", WORKFLOW)
 
     def test_the_release_carries_the_installer_and_its_checksums(self):
         # releases/download/v<VERSION>/ keeps the release's installer files for the record, checked against the

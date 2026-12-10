@@ -25,8 +25,8 @@ const PAYLOADS = Object.fromEntries(DESCRIPTIONS.filter(name => existsSync(paylo
 const REFUSALS = JSON.parse(readFileSync(new URL('refusals.json', FIXTURES), 'utf8'));
 // A chain long enough that a per-pose cost proportional to the robot would show.
 // The strip with Select in hand: a robot's four tools (`robot/tools.js`).
-// The tools that can be in hand, Clip among them (a model effect, as Draw is a tool).
-const SELECT_IN_HAND = ['Select:true', 'Draw:false', 'Measure:false', 'Clip:false'];
+// The strip's tools, Select in hand; Clip, a model effect, is the display column's.
+const SELECT_IN_HAND = ['Select:true', 'Draw:false', 'Measure:false'];
 const CHAIN_LINKS = 30;
 // The harness renders its panes at a fixed CSS size; the spec draws them smaller, so a software
 // GL (CI's SwiftShader) has fewer pixels to fill and a capture fewer to read.
@@ -152,17 +152,9 @@ async function open(t, file, { panel = true } = {}) {
       if (await pill.count()) await pill.click();
       // One tab is a title, not a tab: nothing to press.
       await pane.locator('[data-flat-panel] [role=tab], [data-flat-panel] [data-flat-panel-heading]').first().waitFor();
-      // A tab's name says ", changed" while its state is off its default (Joints, posed); one that does not fit the head
-      // is ⋯'s item.
+      // A tab's name says ", changed" while its state is off its default (Joints, posed); one tab is the head's title.
       const tab = pane.locator('[data-flat-panel]').getByRole('tab', { name: new RegExp(`^${name}(, changed)?$`) });
       if (!await tab.count()) {
-        const more = pane.locator('[data-flat-panel] [data-flat-panel-more]');
-        if (await more.count()) {
-          await more.click();
-          const item = pane.page().locator('[data-flat-panel-more-menu] [data-flat-panel-more-tab]').filter({ hasText: name });
-          if (await item.count()) { await item.click(); await tab.waitFor(); return; }
-          await pane.page().keyboard.press('Escape');
-        }
         await pane.locator('[data-flat-panel] [data-flat-panel-heading]').filter({ hasText: name }).waitFor();
         return;
       }
@@ -196,14 +188,16 @@ async function open(t, file, { panel = true } = {}) {
     },
     // A selection is React state: it is on screen a render after whatever changed it.
     waitPressed: count => page.waitForFunction(wanted => document.querySelectorAll('[data-testid="one"] [aria-label="Robot tree area"] button[aria-pressed="true"]').length === wanted, count),
-    // The view's controls: the navbar's (Display, Preview).
+    // The view's controls: the navbar's (Preview), and the display column's under the corner's control (Style,
+    // Projection, Clip), by id.
     viewControls: () => pane.locator('[data-navbar-view-controls] button').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label').split(':')[0])),
-    // Display: the navbar's, its card (Projection, Style | Background, Show grid) docked at the view's right edge.
+    column: () => pane.locator('[data-view-column] [data-view-column-item]').evaluateAll(buttons => buttons.map(button => button.getAttribute('data-view-column-item'))),
+    // The column's Style: its menu, opened to the button's left.
     async openDisplay() {
-      await pane.locator('[data-navbar-view-controls] [data-display-settings]').click();
+      await pane.locator('[data-view-column] [data-view-column-item="display"]').click();
       await robot.displayPanel().waitFor();
     },
-    displayPanel: () => page.locator('[data-display-settings-card]'),
+    displayPanel: () => page.locator('[data-view-column-menu]'),
     // The tool stack's panels on screen, top to bottom, by their accessible names.
     stack: () => pane.locator('[data-cad-tool-stack] [data-tool-panel]').evaluateAll(panels => panels
       .filter(panel => panel.getClientRects().length > 0).map(panel => panel.getAttribute('aria-label'))),
@@ -278,11 +272,11 @@ test('a robot\'s knobs are Select\'s while it picks Position, beside the sidebar
   await robot.openPosition();
   assert.deepEqual([await robot.toolNames(), await robot.filter()], [SELECT_IN_HAND, 'Filter: Position']);
   assert.equal(await robot.tool('Explode').count(), 0, 'a robot is posed, never exploded');
-  // The navbar's View and Preview, for a robot as for any 3D file; no rule.
-  assert.deepEqual(await robot.viewControls(), ['Display', 'Preview']);
+  // The navbar's Preview and the display column, for a robot as for any 3D file; no rule.
+  assert.deepEqual([await robot.viewControls(), await robot.column()], [['Preview'], ['display', 'projection', 'clip']]);
   assert.equal(await tools.locator('[data-strip-rule]').count(), 0, 'no rule');
-  // Display's menu is shut as the file opens: nothing is over the model.
-  assert.equal(await robot.displayPanel().count(), 0, 'Display is never open over the model as a file opens');
+  // Style's menu is shut as the file opens: nothing is over the model.
+  assert.equal(await robot.displayPanel().count(), 0, 'Style\'s menu is never open over the model as a file opens');
   // The panel holds the structure (Links), then Joints, a tab after it.
   assert.deepEqual([await robot.sidebar(), await robot.stack(), await robot.tiles()], [['Links', 'Joint controls'], [], ['Links', 'Joints']]);
   // Its tab opened, Links' page is put away (kept mounted); its Reset (idle at the default pose) in its actions row, last.
@@ -556,7 +550,7 @@ test('Select picks a visual at once; a selection outlives Select; Links shows wh
   await robot.openPosition();
   assert.equal(await robot.linksPanel().isVisible(), true, 'Links stay while Select picks Position');
   assert.deepEqual(await robot.chips(), ['upper_arm'], 'the selection stays while Select picks Position');
-  // Display is a card over the viewer, never a panel of the sidebar's: the sidebar stays as it is, and so does
+  // Style's menu is a menu over the viewer, never a panel of the sidebar's: the sidebar stays as it is, and so does
   // what Select picks.
   await robot.openDisplay();
   assert.deepEqual([await robot.sidebar(), await robot.stack()], [['Links', 'Joint controls'], []]);
@@ -667,7 +661,7 @@ test('Select picks a visual at once; a selection outlives Select; Links shows wh
   assert.deepEqual(robot.errors, []);
 });
 
-test('a reload of the tab brings the pose and the hidden visuals back, and nothing of the tool or the Display dropdown, and both are dropped when the description changed', async (t) => {
+test('a reload of the tab brings the pose and the hidden visuals back, and nothing of the tool or the Style menu, and both are dropped when the description changed', async (t) => {
   const robot = await open(t, 'arm.urdf');
   const { page, pane } = robot;
   // A link's eye hides its own visuals and leaves its child links; the eye stays crossed out
@@ -691,7 +685,7 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   await robot.type('lift', 0.2, 'm');
   // The last write lands in the record although it was never rendered: the record reads the pose when it is written.
   await robot.type('nod', 12);
-  // The page goes with its Display settings open: they are not a tool, and the tool is not saved either.
+  // The page goes with Style's menu open: it is not a tool, and the tool is not saved either.
   // The harness's unmount and remount keep the tab's record, as a reload does (the web's pagehide
   // unmounts the viewer, and its sessionStorage outlives the page). Leaving the file for another, or
   // for the home, drops its view instead: `cad-viewer/CadViewerFileViews.test.tsx`.
@@ -710,11 +704,11 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   assert.equal(record.renderer.visibility.signature, record.renderer.pose.signature, 'both against the description');
   await page.evaluate(() => window.cadHarness.mounted(true));
   // The tool is never saved, nor what it picks: the reloaded file opens in Select picking links and
-  // knobs, Display shut, no section open.
+  // knobs, Style's menu shut, no section open.
   await robot.openSection('Links');
   assert.deepEqual([await robot.toolNames(), await robot.filter()], [SELECT_IN_HAND, 'Filter: everything']);
   await pane.getByRole('button', { name: 'Reveal upper_arm', exact: true }).waitFor();
-  assert.equal(await robot.displayPanel().count(), 0, 'it comes back with Display\'s card shut (it is kept nowhere)');
+  assert.equal(await robot.displayPanel().count(), 0, 'it comes back with Style\'s menu shut (it is kept nowhere)');
   await robot.openSection('Joints');
   await robot.jointField('shoulder').waitFor();
   assert.deepEqual([await robot.jointField('shoulder').inputValue(), await robot.jointField('lift', 'm').inputValue(), await robot.jointField('nod').inputValue()], ['25', '200', '12']);
