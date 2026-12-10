@@ -31,13 +31,14 @@ class TheCopyIsTheCommand(unittest.TestCase):
         docs = reference.as_docs()
         listed = {command["command"] for group in (*docs["documentTypes"], *docs["integrations"])
                   for command in group["operations"]} | {command["command"] for command in docs["commands"]}
-        # A deprecated integration still answers, and `cad --help` no longer lists it: nor does the reference.
-        deprecated = {name for name, entry in INTEGRATIONS.items() if entry.deprecated}
+        # A deprecated operation still answers, and `cad --help` no longer lists it: nor does the reference.
+        deprecated = {f"cad {name} {operation.name}" for name, entry in INTEGRATIONS.items()
+                      for operation in entry.operations if operation.deprecated}
         answered = {f"cad {name}" for name in set(cli._COMMANDS) - cli._UNLISTED} | {
-            f"cad {owner} {operation}" for owner, operation in (*OPERATIONS, *INTEGRATION_OPERATIONS)
-            if owner not in deprecated}
+            f"cad {owner} {operation}" for owner, operation in (*OPERATIONS, *INTEGRATION_OPERATIONS)} - deprecated
         self.assertLessEqual(answered, listed)
-        self.assertFalse({command for command in listed if command.split()[1] in deprecated})
+        self.assertTrue(deprecated)
+        self.assertFalse(listed & deprecated)
         # What else is there is a command's subcommand, after it: `cad server start` follows `cad server`.
         for command in sorted(listed - answered):
             self.assertIn(command.rsplit(" ", 1)[0], listed, command)

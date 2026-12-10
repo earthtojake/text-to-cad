@@ -123,6 +123,14 @@ agent nothing of the printer, so do not report a print as started.
 The person prints the `.gcode` from their printer's app, its web interface (PrusaLink, OctoPrint,
 Mainsail, Fluidd) or an SD card.
 
+OrcaSlicer's command line writes no thumbnail, so the printer's file list shows a blank preview. Write
+one from a snapshot of the model, at the sizes and formats the printer profile names in the G-code:
+
+```bash
+cad stl snapshot part.stl part.png --camera iso
+cad orcaslicer thumbnails out/plate_1.gcode --image part.png
+```
+
 ## Check each change
 
 Before anyone prints a slice:

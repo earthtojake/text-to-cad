@@ -1,4 +1,5 @@
-"""``cad.orcaslicer``: the orcaslicer integration -- complete OrcaSlicer presets for its command line.
+"""``cad.orcaslicer``: the orcaslicer integration -- what OrcaSlicer's command line leaves out: complete presets
+for it to slice with, and the printer-screen thumbnails of the G-code it writes.
 
 OrcaSlicer stores a preset as its differences from a parent (``inherits``), and its command line neither fills
 the parent's settings in nor reads compatibility conditions: given a preset as OrcaSlicer saved it, it slices with
@@ -13,9 +14,18 @@ without us, and all this integration adds:
   ``filament-N.json``, ready for OrcaSlicer's ``--load-settings`` and ``--load-filaments``: ``cad orcaslicer
   complete``.
 
+- ``thumbnails(gcode, image=...)`` writes a picture into a G-code as the thumbnails the printer's screen shows in
+  its file list, at the sizes and in the formats (PNG, JPG, QOI) the G-code's own ``thumbnails`` setting names:
+  ``cad orcaslicer thumbnails``. OrcaSlicer's app draws them from its 3D view, and its command line, which has
+  none, writes the setting and no picture. The picture is the caller's, a snapshot of the model it sliced.
+
+``presets`` and ``complete`` are deprecated: OrcaSlicer's command line slices a project saved from its app as it
+is, and from OrcaSlicer 2.5 the built-in presets are binary caches they cannot read.
+
 Everything else is OrcaSlicer's own: the slice is its command line, run as it is, and its app opens a model for
 the person. Nothing here runs OrcaSlicer, needs the engine or the CAD kernel, or reaches the network: it reads
-and writes JSON files, with the standard library alone, so the integration has no extra.
+and writes JSON files and G-code, with the standard library and Pillow (a dependency of cad itself), so the
+integration has no extra.
 """
 
 from __future__ import annotations
@@ -25,7 +35,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-__all__ = ["Completed", "Presets", "complete", "presets"]
+__all__ = ["Completed", "Presets", "Thumbnails", "complete", "presets", "thumbnails"]
 
 
 @dataclass(frozen=True)
@@ -50,6 +60,20 @@ class Completed:
     def human_lines(self) -> list[str]:
         return json.dumps({"printer": str(self.printer), "process": str(self.process),
                            "filaments": [str(path) for path in self.filaments]}, indent=1).splitlines()
+
+
+@dataclass(frozen=True)
+class Thumbnails:
+    """The thumbnails written into a G-code: the file, each size as ``WxH/FORMAT`` in the order written, and how
+    many thumbnail blocks the file held before, all replaced."""
+
+    path: Path
+    sizes: tuple[str, ...]
+    replaced: int
+
+    def human_lines(self) -> list[str]:
+        return [f"{self.path}: {', '.join(self.sizes)}"
+                + (f" (in place of {self.replaced} held before)" if self.replaced else "")]
 
 
 def presets(kind: Literal["machine", "process", "filament"], *, match: str = "",
@@ -127,3 +151,25 @@ def complete(*, printer: str, process: str, filament: tuple[str, ...] = (), out:
         (folder / name).write_text(json.dumps(preset, indent=1), encoding="utf-8")
     return Completed(folder / "printer.json", folder / "process.json",
                      tuple(folder / f"filament-{number}.json" for number in range(1, len(materials) + 1)))
+
+
+def thumbnails(path: Path, *, image: Path, size: tuple[str, ...] = ()) -> Thumbnails:
+    """Write a picture into a G-code as the thumbnails its printer's screen shows.
+
+    OrcaSlicer's app draws a G-code's thumbnails from its 3D view; its command line has none, and writes the
+    sizes its printer profile asks for (``; thumbnails = 96x96/PNG, 300x300/PNG``) with no picture, so the
+    printer's file list shows a blank preview. This writes ``image`` at each of those sizes, scaled to fit and
+    centred on a transparent background, in OrcaSlicer's layout: after the header block, in place of any
+    thumbnails the file held, each in the format the setting names (PNG, JPG, or QOI, which Prusa's firmware
+    reads). The file is replaced whole.
+
+    path: the .gcode file, as OrcaSlicer's command line wrote it.
+    image: the picture to show, e.g. a snapshot of the sliced model (cad stl snapshot part.stl part.png).
+    size: a thumbnail to write in place of the G-code's own setting, WxH or WxH/FORMAT (PNG, JPG or QOI;
+        PNG where none is named); once per size.
+    """
+    from cad.orcaslicer import _thumbnails
+
+    source = Path(path).expanduser().resolve()
+    wanted, held = _thumbnails.write(source, Path(image).expanduser(), tuple(size))
+    return Thumbnails(source, tuple(f"{width}x{height}/{kind}" for width, height, kind in wanted), held)

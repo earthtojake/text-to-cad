@@ -44,10 +44,11 @@ MIRRORS: dict[str, tuple[str, str]] = {
     # run here or in cad[omega]'s environment (``cad_server.cli.document_types``).
     "gsl validate": ("cad.gsl", "validate"),
     "gsl export": ("cad.gsl", "export"),
-    # The orcaslicer integration's presets, found by name in OrcaSlicer's own folders, listed and written complete:
-    # standard library alone, so always run here.
+    # The orcaslicer integration's presets, found by name in OrcaSlicer's own folders, listed and written complete,
+    # and the thumbnails it writes into a G-code: the standard library and Pillow alone, so always run here.
     "orcaslicer presets": ("cad.orcaslicer", "presets"),
     "orcaslicer complete": ("cad.orcaslicer", "complete"),
+    "orcaslicer thumbnails": ("cad.orcaslicer", "thumbnails"),
     "srdf validate": ("cad.srdf", "validate"),
     # KiCad's design rule check of a saved board: the document type's, run by the kicad integration's kicad-cli.
     "kicad_pcb drc": ("cad.kicad_pcb", "drc"),

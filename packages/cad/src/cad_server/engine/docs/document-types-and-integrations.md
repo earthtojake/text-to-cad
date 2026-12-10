@@ -10,8 +10,10 @@ The words are the library README's (**Definitions**, laws 22 to 27); this is how
 an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs, for an external program
 its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
 -- and, only for its tool's own files that are no document type, its `operations` and the `files` those on
-one file take (`FILE_OPERATIONS`): `mujoco`'s `check` on `.xml` and `.mjcf`; `orcaslicer`'s `presets` and
-`complete`, on presets found by name, take none). `by_extension` and
+one file take (`FILE_OPERATIONS`): `mujoco`'s `check` on `.xml` and `.mjcf`; `orcaslicer`'s `thumbnails` on
+`.gcode`, beside its deprecated `presets` and `complete`, which take presets found by name and no file; an
+`Operation` set `deprecated` still runs, unlisted, and an integration all of whose operations are is left out of
+`cad --help`). `by_extension` and
 `type_of` map a file to its type. Every layer reads it: the viewer's file kinds, the content types its
 file route sends, the catalog's extensions, the snapshot packets' inputs, the routes each kind
 answers, the CAD app's list of formats, the analytics kinds, and the format tables of the @cad/core
@@ -312,11 +314,22 @@ in the environment of `cad[mujoco]` at the installation's release, made once by 
 and `mujoco-studio`, about 20 MB: the compiler and the bindings, and Studio's web viewer, no GL). A
 MuJoCo function's `save` says the same of the file it wrote.
 
-**OrcaSlicer's presets (deprecated).** The `orcaslicer` integration is on its way out: a project saved from
-OrcaSlicer's app carries its settings and slices on its command line as it is, and from OrcaSlicer 2.5 the
-built-in presets are binary caches these commands cannot read. Its commands stay, unlisted, while skill text of
-the last 30 days uses them, and say on stderr that they are deprecated (the registry entry's `deprecated`).
-What they do until then:
+**A G-code's thumbnails.** OrcaSlicer's app draws the pictures a printer's screen shows in its file list from
+its 3D view; its command line has none, so a G-code it writes names them (`; thumbnails = 96x96/PNG,
+300x300/PNG`, from the printer profile) and holds none. `cad orcaslicer thumbnails PLATE.gcode --image
+PICTURE.png [--size WxH/FORMAT]` writes the picture, a snapshot of the sliced model, at each size the setting
+names (or each `--size`), scaled to fit and centred on a transparent canvas, in the format named: PNG and JPG
+through Pillow, QOI, which Prusa's firmware reads, through our own encoder, as Pillow reads QOI and does not
+write it (`cad.orcaslicer._thumbnails`). The blocks are laid out as OrcaSlicer's app lays them out, each between
+`; THUMBNAIL_BLOCK_START` and `; THUMBNAIL_BLOCK_END` after the header block, in place of any the file held, and
+the file is replaced whole. A format OrcaSlicer writes for one firmware in a layout of its own (`BTT_TFT`,
+`ColPic`) is refused by name.
+
+**OrcaSlicer's presets (deprecated).** The `orcaslicer` integration's `presets` and `complete` are on their way
+out: a project saved from OrcaSlicer's app carries its settings and slices on its command line as it is, and from
+OrcaSlicer 2.5 the built-in presets are binary caches these commands cannot read. They stay, unlisted, while
+skill text of the last 30 days uses them, and say on stderr that they are deprecated (each `Operation`'s
+`deprecated`). What they do until then:
 OrcaSlicer keeps a preset as its differences from a parent (`inherits`), and its
 command line neither fills the parent in nor reads compatibility conditions. The `orcaslicer` integration's two
 operations take preset names, not a file (`cli/integrations.py`): `cad orcaslicer presets KIND` lists the
@@ -325,8 +338,9 @@ merged with every parent, the process and filaments naming the printer as compat
 `process.json` and `filament-N.json` (`cad.orcaslicer._presets`: the folders given first, then the person's own,
 the Flathub build's and the app's profiles; of several vendors' presets of one name, the one that lists the
 printer, else the nearest). Every preset is resolved before a file is written. The integration has no extra:
-its code is the standard library alone, so `integration_env.carries` holds it everywhere and the command runs
-it in its own process, asking the engine nothing. OrcaSlicer itself is never run.
+its code is the standard library and Pillow, a dependency of cad itself, so `integration_env.carries` holds it
+everywhere and the command runs it in its own process, asking the engine nothing. OrcaSlicer itself is never
+run.
 
 **A part's convex hulls.** `cad.mujoco.decompose(spec, part, max_hulls=16, threshold=None)` replaces a part's
 collision in a MuJoCo function's spec with the convex hulls CoACD cuts its mesh into, the `coacd` integration's

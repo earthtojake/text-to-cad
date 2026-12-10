@@ -48,11 +48,12 @@ OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "
 #: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
 #: and ``complete`` writes chosen ones complete for the tool's command line, answering the files it wrote (the
-#: orcaslicer integration's, whose presets are found by name, never handed over as a file).
-INTEGRATION_OPERATIONS = ("check", "presets", "complete")
+#: orcaslicer integration's, whose presets are found by name, never handed over as a file); ``thumbnails`` writes
+#: a picture into one file as the previews its printer's screen shows (the orcaslicer integration's, on a G-code).
+INTEGRATION_OPERATIONS = ("check", "presets", "complete", "thumbnails")
 #: The integration operations that take a file of the tool's (``cad <integration> <operation> FILE``), whose
 #: suffixes the integration names (``files``).
-FILE_OPERATIONS = ("check",)
+FILE_OPERATIONS = ("check", "thumbnails")
 #: How a type is viewed: an engine document (a B-rep scene the engine serves), a triangle mesh, a 2D
 #: drawing, a robot description, a plot, a field (an implicit model the page marches itself, with no mesh of it).
 VIEWS = ("document", "mesh", "drawing", "robot", "plot", "field")
@@ -83,6 +84,10 @@ class Operation:
     #: ``manufacturing``: the manufacturing check every 3D type shares (``cad._internal.manufacturing``).
     family: str | None = None
     engine: bool = False
+    #: Set where it is deprecated: what to do instead, in a line. It keeps working while skill text of the last
+    #: 30 days uses it (the compatibility law's first tier), ``cad --help`` no longer lists it, and a run says this
+    #: line once on stderr. An integration's alone (``Integration.deprecated``).
+    deprecated: str = ""
 
 
 @dataclass(frozen=True)
@@ -113,10 +118,6 @@ class Integration:
     #: on a file take (``FILE_OPERATIONS``), and an integration with none of those names none.
     operations: tuple[Operation, ...] = ()
     files: tuple[str, ...] = ()
-    #: Set where its operations are deprecated: what to do instead, in a line. They keep working while skill
-    #: text of the last 30 days uses them (the compatibility law's first tier), ``cad --help`` no longer lists
-    #: them, and a run says this line once on stderr.
-    deprecated: str = ""
     modules: tuple[str, ...] = ()
     distributions: tuple[str, ...] = ()
     #: The distributions that ARE it (its own and the other builds of its modules), of which one a resolution
@@ -160,6 +161,19 @@ class Integration:
     @property
     def operation_names(self) -> tuple[str, ...]:
         return tuple(operation.name for operation in self.operations)
+
+    @property
+    def listed(self) -> tuple[Operation, ...]:
+        """Its operations ``cad --help`` lists: those not deprecated (``Operation.deprecated``)."""
+        return tuple(operation for operation in self.operations if not operation.deprecated)
+
+    @property
+    def deprecated(self) -> str:
+        """What to do instead, where every operation it has is deprecated (an integration with operations and
+        none listed: ``cad --help`` leaves it out); else empty."""
+        if not self.operations or self.listed:
+            return ""
+        return self.operations[0].deprecated
 
     def operation(self, name: str) -> Operation | None:
         return next((operation for operation in self.operations if operation.name == name), None)
@@ -393,6 +407,10 @@ _TYPES = (
 DOCUMENT_TYPES: Mapping[str, DocumentTypeEntry] = MappingProxyType({entry.id: entry for entry in _TYPES})
 
 #: Every integration, by name.
+# Why `cad orcaslicer presets` and `complete` are deprecated, and what to do instead.
+_PRESETS_DEPRECATED = ("OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as "
+                       "it is, and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read")
+
 INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
     "build123d": Integration(
         "build123d", "build123d and the OCCT kernel under it (OCP): model code builds with it, and the engine "
@@ -496,22 +514,22 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         # PyPI's wheels with what they need: 262 MB on macOS arm64, 356 on Windows x86-64, 429 on Linux x86-64.
         holds="Blender as a Python module", download_mb=430),
     "orcaslicer": Integration(
-        "orcaslicer", "OrcaSlicer, the slicer, whose command line slices only with complete presets: `cad orcaslicer "
-                      "presets machine` lists the presets a person can select, from their own OrcaSlicer folders and "
-                      "the app's profiles, and `cad orcaslicer complete` writes a printer, a process and filaments "
-                      "complete, every parent merged in and the printer named as compatible, for OrcaSlicer's own "
-                      "command line to slice with",
-        # The person's own OrcaSlicer: our code never runs it (so no probe), and reads and writes its presets, JSON
-        # files, with the standard library alone (so no extra), in the process that calls it.
-        extra=None, process="in-process",
-        deprecated="OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as it "
-                   "is, and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read",
-        operations=(Operation("presets", "list the presets of one kind a person can select (machine, process or "
-                                         "filament), from their own OrcaSlicer folders and the app's profiles",
+        "orcaslicer", "OrcaSlicer, the slicer, whose command line writes a G-code with no picture for the printer's "
+                      "screen: `cad orcaslicer thumbnails plate_1.gcode --image part.png` writes a picture into it as "
+                      "the thumbnails its printer profile asks for, as OrcaSlicer's app does",
+        # The person's own OrcaSlicer: our code never runs it (so no probe), and reads and writes its files, JSON
+        # presets and G-code, with the standard library and Pillow, cad's own dependency (so no extra), in the
+        # process that calls it.
+        extra=None, process="in-process", files=(".gcode",),
+        operations=(Operation("thumbnails", "write the thumbnails a printer's screen shows into a G-code: a "
+                                            "picture, at the sizes and in the formats its thumbnails setting names",
                               "orcaslicer"),
+                    Operation("presets", "list the presets of one kind a person can select (machine, process or "
+                                         "filament), from their own OrcaSlicer folders and the app's profiles",
+                              "orcaslicer", deprecated=_PRESETS_DEPRECATED),
                     Operation("complete", "write a printer, a process and filaments complete for OrcaSlicer's "
                                           "command line: every parent merged in, the printer named as compatible",
-                              "orcaslicer"))),
+                              "orcaslicer", deprecated=_PRESETS_DEPRECATED))),
 })
 
 _BY_EXTENSION = MappingProxyType({extension: entry for entry in _TYPES for extension in entry.extensions})
@@ -633,9 +651,14 @@ def integration_help(name: str) -> str:
     lines = [f"{entry.name}: {entry.summary}",
              "extra: " + (f"cad[{entry.extra}]" if entry.extra else "none (a program the person installs)")]
     if entry.operations:
+        # The deprecated ones still run and are named apart, as `cad --help` leaves them out (``Operation.deprecated``).
+        shown = entry.listed or entry.operations
         lines.append(f"operations (on {', '.join(entry.files)}):" if entry.files else "operations:")
-        width = max(len(operation.name) for operation in entry.operations)
-        lines.extend(f"  {operation.name.ljust(width)}  {operation.summary}" for operation in entry.operations)
+        width = max(len(operation.name) for operation in shown)
+        lines.extend(f"  {operation.name.ljust(width)}  {operation.summary}" for operation in shown)
+        hidden = [operation.name for operation in entry.operations if operation not in shown]
+        if hidden:
+            lines.append(f"deprecated, and still run: {', '.join(hidden)}")
     else:
         lines.append("operations: none of its own; the document types it serves have them")
     return "\n".join(lines)
