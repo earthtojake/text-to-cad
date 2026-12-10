@@ -13,6 +13,7 @@ import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../lib/navbarRow.js"
 import { useViewerMobile } from "../responsive.js";
 
 import { CommunityButtons } from "./CommunityButtons.jsx";
+import { FeedbackButton } from "./FeedbackButton.jsx";
 import { SettingsButton } from "./SettingsButton.jsx";
 import { SettingsDialog } from "./SettingsDialog.jsx";
 import { OpenInMark } from "./appMarks.jsx";
@@ -45,7 +46,8 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * Right, left to right: the file's own actions, where it has one (the viewer's one: a dismissed alert's icon, which
  * brings its card back); the project's Donate and Discord (`CommunityButtons`, each where the host links to it and the
  * person has not hidden it in Settings: Donate a button in the brand's fill, the update button's; Discord an icon, in
- * Discord's colour); Settings (`SettingsButton`: the cog, the one way into the person's settings);
+ * Discord's colour); Feedback (`FeedbackButton`, where the host sends reports: the feedback dialog); Settings
+ * (`SettingsButton`: the cog, the one way into the person's settings);
  * the view's own controls, Preview where the view has it, which the view on screen
  * portals into the row's view slot (`../navbarSlots.js`); the host's own actions (`actions`: the CAD app's Full size,
  * inline); last, outermost, the host's update button while its install is behind or an update is underway or failed
@@ -351,6 +353,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
       <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
         {trailing}
         <CommunityButtons links={menu?.links} community={menu?.community} />
+        <FeedbackButton />
         {menu ? <SettingsButton menu={menu} /> : null}
         {/* The view's own controls (Preview, where the view has it), portalled
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}

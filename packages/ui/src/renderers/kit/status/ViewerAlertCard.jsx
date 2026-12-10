@@ -11,7 +11,9 @@ import { useViewerMobile } from "../../../file-viewer/responsive.js";
 import { hasOpenPopup, ownsEscape } from "../../../lib/popups.js";
 import { isEditableTarget } from "../viewport/dom.js";
 import { ViewerHostContext } from "../../../host/context.js";
-import { alertIssueUrl } from "./reportIssue.js";
+import { FeedbackDialog } from "../../../feedback/FeedbackDialog.js";
+import { ViewCaptureContext } from "../../../feedback/screenshots.js";
+import { alertReport } from "./bugReport.js";
 
 /**
  * Whether the card can be put away. The viewport is the one place a file's problem is said, so
@@ -163,9 +165,9 @@ function AlertDetails({ details, clipboard }) {
  * output stays complete in a scrollable diagnostic, never clipped, and its copy icon copies all
  * of it (`AlertDetails`). Retry reloads the file (an alert's `retryLabel` says it in words of its own,
  * where its retry is no reload: a failed update's "Try again"); where
- * the host has a tracker (`links.issues`), Report Issue beside it opens a new issue saying what the
- * card says, about `file` (its path as the alert names it, absolute: the issue names only the file,
- * and carries no path of this machine). An alert's `link` is a link beside them, followed as every link of the
+ * the host sends reports (`ViewerHost.feedback`), Report bug beside it opens the feedback dialog on Bug with what the
+ * card says attached (`alertReport`), about `file` (its path as the alert names it, absolute: the report names only
+ * the file, and carries no path of this machine). An alert's `link` is a link beside them, followed as every link of the
  * viewer's is, and its `dismissLabel` a button in words that puts it away, in place of the X (a notice of the project's). `closeOnEscape`: Escape puts a card that can be put away
  * away too, before the view's own steps and after whatever spends it first (a popup, a field, a card of the view's
  * own): a host's card, which stands over every view.
@@ -178,6 +180,9 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
   const host = useContext(ViewerHostContext);
   const { t } = useI18n();
   const follow = useFollow(host?.links);
+  const [reporting, setReporting] = useState(false);
+  // A view to picture for the report only where the model is on screen under the card: a file that did not open has none.
+  const capture = useContext(ViewCaptureContext);
   const dismissible = Boolean(shown) && !dismissed && Boolean(onDismiss) && alertDismissible(shown, hasContent);
   const escape = useRef(onDismiss);
   escape.current = onDismiss;
@@ -199,14 +204,15 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
   const shortReason = reason.split("\n").find((line) => line.trim()) || "";
   const readableReason = shortReason.length > 360 ? `${shortReason.slice(0, 360)}…` : shortReason;
   const title = alertTitle(shown, t);
-  // The issue is the project's, in English: the title it is filed under is the alert's own or English's.
-  // An error that is the model's to correct (`reportable: false`, `buildFailedAlert`) is no issue of the project's.
-  const report = shown.reportable === false ? "" : alertIssueUrl(host?.links?.issues, { ...shown, title: alertTitle(shown) },
-    { file, version: host?.links?.version, platform: host?.environment.platform });
+  // The report is the project's, in English where the alert names no title: the alert's own or English's. An error that
+  // is the model's to correct (`reportable: false`, `buildFailedAlert`) is no bug of the project's.
+  const report = shown.reportable !== false && host?.feedback ? alertReport({ ...shown, title: alertTitle(shown) }, { file }) : null;
   return (
     <div className={cn("pointer-events-none absolute inset-0 z-30 flex min-w-0 items-center justify-center py-3", mobile ? "px-3" : "px-4")}>
       <div
         role="alert"
+        data-viewer-alert-card=""
+        data-alert-severity={shown.severity}
         className="bg-popover pointer-events-auto flex w-full max-w-md min-w-0 max-h-full flex-col overflow-hidden rounded-md border text-left text-ui text-popover-foreground shadow-md"
       >
         <ScrollArea className="min-h-0 flex-1" viewportClassName="p-3">
@@ -240,9 +246,8 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
                   </Button>
                 ) : null}
                 {report ? (
-                  <Button asChild variant="outline" size="xs">
-                    <a href={report} target="_blank" rel="noreferrer" onClick={follow} data-report-issue="">{t("alert.reportIssue")}</a>
-                  </Button>
+                  <Button type="button" variant="outline" size="xs" aria-haspopup="dialog" aria-expanded={reporting}
+                    onClick={() => setReporting(true)} data-report-bug="">{t("alert.reportBug")}</Button>
                 ) : null}
                 {shown.link ? (
                   <Button asChild variant="outline" size="xs">
@@ -257,6 +262,9 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
           </div>
         </ScrollArea>
       </div>
+      {report ? <ViewCaptureContext.Provider value={hasContent ? capture : null}>
+        <FeedbackDialog open={reporting} onOpenChange={setReporting} request={{ kind: "bug", alert: report }} />
+      </ViewCaptureContext.Provider> : null}
     </div>
   );
 }

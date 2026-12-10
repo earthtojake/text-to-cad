@@ -19,6 +19,7 @@ import { isDocumentId } from '@cad/core/lib/cadRefs.js';
 import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
+import { ViewCaptureContext } from '../feedback/screenshots.js';
 import { hostAlertSlot } from './hostAlert.js';
 import { useNavigationGizmo, useShowGrid, useShownButton } from '../renderers/kit/camera/useNavigationGizmo.js';
 
@@ -198,6 +199,8 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // (past the loading page), never a file that would not open.
   const viewing = useSyncExternalStore(live.subscribe, live.current, live.current);
   const onScreen = !path || Boolean(viewing);
+  // The feedback dialog's Screenshot the view: the renderer's own picture of what it shows, where a file's view is up.
+  const captureView = useMemo(() => (path && viewing ? () => viewing.capture() : null), [path, viewing]);
 
   // A file the viewer asks for — a renderer's link — is shown by the host.
   // A view with no library shows its file and nothing else: it opens no other, and has no home.
@@ -274,8 +277,10 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // out of sight does, which is outside it.
   return <I18nProvider locale={locale}>
     <ControlUsageProvider report={host.usage?.controls}>
+    <ViewCaptureContext.Provider value={captureView}>
     <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert} fileMenuItems={menu} overlay={overlay} file={path || null} name={String(entry?.name || '') || name} filePath={shown} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
+    </ViewCaptureContext.Provider>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}
     {drawing && !path ? <OffscreenPicture key={drawing.source.file} source={drawing.source} host={host} preferences={preferences} onDone={drawn} /> : null}

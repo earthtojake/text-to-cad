@@ -13,7 +13,7 @@ Display controls sit at the midpoint of the right edge. Settings holds preferenc
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, the Settings cog, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, floating over the picture's top | Left: the logo (Home), the panel toggle, Back and Forward (the CAD app), the file's name and its ⋯. Right: a put-away alert, Donate and Discord, Feedback, the Settings cog, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a setting | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, over the picture's left edge | The file's structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees | Tools, how the picture is drawn, what is selected | It is where the file is read and where its own settings are set. One panel keeps structure and settings together; it floats, so opening it moves nothing, and a fit frames the model as if it were shut |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **Right edge** | Desktop model navigation or a flat view's zoom at the top, file-specific display controls at the midpoint | Editing tools | A person can change the model's appearance while keeping the current tool in reach |
@@ -70,9 +70,10 @@ phone's sheet, are the frosted surface ([The frosted surface](design-system.md#t
   fill at rest, the accent fill on hover and while their menu is open, and no tooltip, since each says what it is.
   Why the logo first: it is where a person looks for the way home, the leftmost thing on every page.
 - **Right**, left to right: the file's own actions, only where it has some (a put-away alert's icon: red for an
-  error, amber for a warning; a file's first, then a failed update's); Donate and Discord; the Settings cog;
-  Preview; the host's actions (the CAD app's Full size); then, outermost, the update button while it shows. Over the
-  home: a failed update's put-away icon, Donate, Discord, Settings, Full size, then the update button. Why: what the
+  error, amber for a warning; a file's first, then a failed update's); Donate and Discord; Feedback, where the host
+  takes reports; the Settings cog; Preview; the host's actions (the CAD app's Full size); then, outermost, the update
+  button while it shows. Over the home: a failed update's put-away icon, Donate, Discord, Feedback, Settings, Full
+  size, then the update button. Why: what the
   file says comes first, nearest the file's name; then what is always there and the same everywhere (the community's
   and the person's); then the view's; then the host's, at the edge. They are one row: each the control tall (28px;
   36px on a phone; Discord the icon buttons' square, Donate as tall with its words; the update button its own 24px), and
@@ -155,7 +156,7 @@ no home).
   sections are a row under the search.
 - **At its right**, the section's name and its rows, a hairline between them, under sub-headings where a section has
   more than one kind of row. A row is a label, one muted sentence saying what it does, and ONE control: a switch, a
-  segmented control, a dropdown or a link out.
+  segmented control, a dropdown, a link out, or a button that opens a dialog of its own (Send feedback's).
 
   | Section | Rows |
   |---|---|
@@ -163,7 +164,7 @@ no home).
   | Language | Language: Automatic (naming what it infers), then each language in its own name |
   | Privacy | Telemetry (the host's switch; set by the environment, shown and not changeable) |
   | Community | Show Donate button, Show Discord button, each where the host links to it |
-  | About | Version and its Release notes; Send feedback (a new GitHub issue, with the version and platform filled in); GitHub (the source); Made by and its X account. Send feedback and GitHub are each where the host links to them |
+  | About | Version and its Release notes; Send feedback (the [feedback dialog](#feedback), over Settings); GitHub (the source); Made by and its X account. Send feedback is where the host sends reports, GitHub where it links to it |
 
 - A row is there only where the host keeps that setting, and a section with no row is left out.
 - **The search** narrows every section to the rows whose label or sentence holds its words, each under its section's
@@ -570,8 +571,8 @@ the old one stays until it is ready; the camera stays put. One update line says 
 top centre of the whole view where there is none): after 150ms, a small spinner and words on a pill in the picture's scheme ("Updating
 model…"), or "Couldn't update view" with Retry. It never blocks anything. On a phone it is an icon with a popover.
 
-**The alert card** says what went wrong, over the view: Retry (which reloads the file), Report Issue where the host has
-a tracker, and Details with a copy button. It is centred on the whole view, as the strip and Quick Edit are, and no
+**The alert card** says what went wrong, over the view: Retry (which reloads the file), Report bug where the host sends
+reports (the [feedback dialog](#feedback), on Bug, with what the card says), and Details with a copy button. It is centred on the whole view, as the strip and Quick Edit are, and no
 panel moves it: where it meets the docked panel it stands over it. Its icon, first of the navbar's right-hand controls,
 shows for as long as the alert stands, the card open or put away. A card the model survives (a failed update, a
 warning) has an X; it then stays away while that alert stands, and its icon toggles it, bringing it back or putting
@@ -580,12 +581,12 @@ it away as the X does. A card the model does not survive stays: its icon only sa
 - **A failed update of cad** is the same card wherever the update button is: over a file, and over the home, centred
   under the navbar as a view's card is over the view. Red, "Couldn't update to 0.12.3", the cause in plain words and
   what to do; "Try again" in Retry's place, which is the button's click; Details holds `cad update`, the way on in a
-  terminal, and the path of the update's log as a comment line, so the copy pastes and runs. Report Issue only where
+  terminal, and the path of the update's log as a comment line, so the copy pastes and runs. Report bug only where
   the cause is cad's own fault (the update's helper could not start, raised, went silent, or met a uv failure cad
   does not recognize, or the new release did not run or start); a cause that is the person's to fix (a file in use, the
   network, the disk, uv's settings) says what to do instead. Where the cause is a reinstall (an older Python, no uv, an install that cannot switch), the sentence names the command of whoever made the install: `uv tool install --force cad`, or `pipx install --force cad` where pipx did. It blocks nothing: its X, Escape or its icon puts it away behind that icon, for every
   page and through a reload, until another attempt begins or fails anew. Why: the cause is said where every error is, and
-  an issue is asked for only where we must fix something.
+  a report is asked for only where we must fix something.
 - **One card at a time.** A file's own card wins: a failed update's waits behind it, shown once the file's is put
   away, and not over a file that would not open, whose page says why.
 
@@ -598,6 +599,42 @@ not open, CAD not running, a replaced link, a server that does not answer.
 - A file that will not open shows under the navbar ("File does not exist" with its path, "Could not open that file"
   with the reason), with Go home where the host has a home. "CAD is not running" covers the whole page, and the page
   under it is inert, so no tools or panel show.
+
+## Feedback
+
+**Send feedback** (`FeedbackDialog.tsx`) is how a person tells us something, from the navbar's Feedback, Settings'
+About, or an alert card's Report bug, which opens it on Bug with the card attached. It sends the report to the project through the host;
+nothing opens in a browser and no account is asked for.
+
+- **One stock dialog**, 28rem wide, over whatever opened it: its title and a sentence, then the type (Bug, Idea,
+  Other, a segmented control: Other from Settings and the navbar, Bug from an error or from the navbar while an
+  error's card shows), the message (required, its label the type's question: "What happened, and what did you expect?", "What would you like text-to-cad to do?", "What's on your
+  mind?"; up to 5000 characters, counted from 4500; on a bug that carries its card, "Anything to add? (optional)",
+  "What were you doing when it happened?" under it, and not required, since the card says what happened), "Email (optional)", "Only if you'd like a reply", Screenshots,
+  and Include diagnostics. Cancel and Send at its foot, Send the dialog's one filled button, at 50% until there is
+  something to send. Why: the
+  type keeps bugs, ideas and the rest apart, and nothing but the message is asked for.
+- **Screenshots** are the person's, and go only if they add them: up to three, from Add screenshot (on a phone, its
+  photos), pasted (an image; a paste of text into a field stays the field's), dropped on the dialog, or, where a view
+  is on screen, Screenshot the view (the view alone, as a copy of it makes it, never the dialog). Each is drawn
+  again in the page, which leaves what its file said beside its pixels (where and when a photo was taken) behind,
+  at most 2560px on its longest side; a PNG stays a PNG, anything else is a JPEG. Each shows as a thumbnail with its
+  Remove. A fourth, one over 5 MB, or one that is no PNG, JPEG or WebP is said under them, and not added; a view's
+  picture that fails hides Screenshot the view, said the same way.
+- **What's sent**, under Include diagnostics (on), shows each value as it will go before it goes: the version, the
+  platform, the agent app and the language, and for a bug the card's title, message, reason, file name and Details,
+  with no path of the computer (a file is its name, a home `~/`). Off, only what they write and add goes. The
+  screenshots are listed there too, whichever it is.
+- **Send** (⌘/Ctrl+Enter from anywhere in the form) shows "Sending…" and waits. Sent, the dialog thanks them with a
+  reference to quote ("Thanks! Your reference is 3F2A9C1E."), Copy and Close, Close focused. A report not taken is
+  said in the dialog, what they wrote kept: "Couldn't send. Check your connection and try again.", "Too many reports.
+  Try again in a minute.", or "Couldn't send (503). Try again."
+- **The draft** is kept for the page's session, however the dialog closes, wherever it is opened from next; a report
+  sent forgets it.
+- **Keys**: it opens on the message. Escape closes it, before Settings or the card under it. An email that is no
+  address is said under its field when Send is pressed, and nothing goes.
+- Why in the viewer and not a page of GitHub's: a report needs no account, says what the person saw (the card, the
+  view) without their copying it, and carries nothing they did not see first.
 
 ## Selection and gestures
 
@@ -827,11 +864,11 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 
 - Every hint is the one `TooltipHint` ([Tooltips](design-system.md#tooltips)); below is which controls have one.
 - **Which side**: above the strip's tools and Quick Edit's buttons; below Draw's row, the effects' Resets,
-  the navbar's logo, Discord, Settings and Preview, and Preview's bar; to the right of the panel toggle and left of zoom and the display column.
+  the navbar's logo, Discord, Feedback, Settings and Preview, and Preview's bar; to the right of the panel toggle and left of zoom and the display column.
 - **No hint** where the control says what it is: Back, Forward, the name, the ⋯, Donate, the X on
   a chip, a card or a navbar button,
   Play/Pause, the scrubber, the Playback menu, Clip's axis, Colour, Clear, and buttons with words. Exit preview is the
-  one X with a hint. A finger never raises a hint, and the navbar's logo, Settings and Preview have none on a phone.
+  one X with a hint. A finger never raises a hint, and the navbar's logo, Feedback, Settings and Preview have none on a phone.
 - **The hover tip** names what a press would pick. Every picking view's frame owns one (`HoverTip.jsx`): under Select,
   after a 450ms rest, a small tip near where the pointer stopped gives the thing's name and a short kind. It goes on
   leaving, on a press or when Select is put down, and takes no pointer. The panel never shows a pick's details.
