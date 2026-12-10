@@ -331,7 +331,7 @@ The steps, for whoever ships one:
    [refuses it](#what-the-version-check-refuses).
 5. **Merge it** once everything is green, on the user's explicit word. That is the release:
    `Publish Release` (`release-publish.yml`) runs [on the merge commit](#what-publish-release-does).
-6. **Afterwards**: if the release sends a new telemetry schema, check that the API's deploy succeeded
+6. **Afterwards**: if the release sends a new telemetry schema, check that `Deploy API` succeeded
    ([The version feed](#the-version-feed)); upload the plugin ZIP to OpenAI
    ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)); and if the run stopped,
    [resume it](#resuming-and-republishing).
@@ -581,9 +581,9 @@ gh workflow run deploy-docs.yml --ref my-branch -f ref=my-branch -f preview=true
 deploy](../../apps/docs/README.md#build-and-deploy)); a past release's tag from before the site moved to
 Cloudflare cannot be deployed.
 
-`api.texttocad.dev`, a Cloudflare Worker, is deployed by Cloudflare's Workers Builds, not by a workflow here, on
-every change to `apps/api` on `main`; a retry of its latest build in the dashboard redeploys
-([Build and deploy](../../apps/api/README.md#build-and-deploy)). It follows no release.
+`Deploy API` (`.github/workflows/deploy-api.yml`) deploys `api.texttocad.dev`, a Cloudflare Worker, on
+every change to `apps/api` on `main`, and redeploys `main` on dispatch (`gh workflow run deploy-api.yml`).
+It follows no release.
 
 ## The install branches
 
@@ -700,10 +700,9 @@ What a release depends on:
   posted, nothing anywhere changes ([Decisions](decisions.md#notices-reach-what-a-release-cannot)).
 - **A new telemetry schema ships with its receiver.** Telemetry passes through the same API to
   PostHog. A release that sends a new schema carries the receiver that reads it, deployed by its
-  merge (Workers Builds, which needs the Worker's PostHog secrets: `/v1/health` checks
+  merge (`Deploy API`, which needs the Worker's PostHog secrets: `/v1/health` checks
   them). Until that deploy is live, the receiver answers the new schema's batches "try later" (503)
-  and the senders keep them, so check that the API's build succeeded after the merge (Cloudflare's dashboard, or
-  its commit status).
+  and the senders keep them, so check that `Deploy API` succeeded after the merge.
 
 ## Repository settings
 
@@ -744,12 +743,12 @@ What the workflows count on, in GitHub's, PyPI's and Cloudflare's settings and n
   deploy key is their one bypass). A new install branch needs both rulesets extended to it before
   its first release, the owner's change once in the repository's settings: without it the branch is
   not protected, though the release's push still succeeds.
-- **The docs' deploy to Cloudflare** (`Deploy Docs`) takes two secrets, `CLOUDFLARE_API_TOKEN` (a token that may
-  edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and a repository variable, the origin its check after the
-  deploy asks: `DOCS_ORIGIN` (`https://www.texttocad.dev`). The API's deploy holds nothing in GitHub: it is
-  Cloudflare's Workers Builds, with its own token, and the API's PostHog settings are secrets of its Worker
-  ([its set-up](../../apps/api/README.md#build-and-deploy)). The docs' and the API's custom domains are their
-  `wrangler.jsonc`'s, which each deploy attaches.
+- **The deploys to Cloudflare** (`Deploy Docs`, `Deploy API`) take two secrets,
+  `CLOUDFLARE_API_TOKEN` (a token that may edit the account's Workers) and `CLOUDFLARE_ACCOUNT_ID`, and each
+  a repository variable, the origin its check after the deploy asks: `DOCS_ORIGIN`
+  (`https://www.texttocad.dev`) and `API_ORIGIN` (`https://api.texttocad.dev`). The docs' and the API's custom
+  domains are their `wrangler.jsonc`'s, which each deploy attaches. The API's PostHog settings are
+  secrets of its Worker ([its set-up](../../apps/api/README.md#build-and-deploy)).
 - **The source map upload** needs three more secrets: `POSTHOG_CLI_API_KEY`, a PostHog personal API
   key scoped to the telemetry project with `error_tracking:write` alone (not the receiver's, which
   is a secret of the API's Worker); `POSTHOG_CLI_PROJECT_ID`; and `POSTHOG_CLI_HOST` (`https://us.posthog.com` or

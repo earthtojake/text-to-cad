@@ -6,12 +6,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test src/*.test.mjs",
-    "test:worker": "vitest run",
-    "check:deployed": "node scripts/check-deployed.mjs"
+    "test:worker": "vitest run"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "1.10.3",
-    "vitest": "5.1.2",
-    "wrangler": "4.171.0"
+    "vitest": "5.1.2"
   }
 }

@@ -1,5 +1,5 @@
 // POST /v1/feedback through the Worker's entry (src/worker.mjs) in workerd, into the D1 database and the R2 bucket
-// wrangler.jsonc binds, local and in memory, the database's tables made by migrations/ as each deploy makes them: what
+// wrangler.jsonc binds, local and in memory, the database's tables made by migrations/ as `Deploy API` makes them: what
 // the handler's own tests (src/feedback.test.mjs) hold over a database and a bucket in memory, here over D1 and R2.
 import { applyD1Migrations } from 'cloudflare:test';
 import { env, exports } from 'cloudflare:workers';
