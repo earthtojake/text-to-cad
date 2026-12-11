@@ -90,7 +90,7 @@ class ClosestPointsTests(unittest.TestCase):
             closest_points(Compound(), Vertex(0, 0, 0))
         query = mock.Mock()
         query.IsDone.return_value = False
-        with mock.patch("OCP.BRepExtrema.BRepExtrema_DistShapeShape", return_value=query):
+        with mock.patch("nanocct.BRepExtrema.BRepExtrema_DistShapeShape", return_value=query):
             with self.assertRaises(GeometryError):
                 closest_points(Vertex(0, 0, 0), Vertex(1, 1, 1))
 

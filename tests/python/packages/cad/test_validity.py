@@ -87,13 +87,15 @@ class GeometryDiagnosticsTests(unittest.TestCase):
     def test_checker_failure_and_inconclusive_result_raise(self):
         checker = mock.Mock()
         checker.HasErrors.return_value = True
-        with mock.patch("OCP.BRepAlgoAPI.BRepAlgoAPI_Check", return_value=checker):
+        with mock.patch("nanocct.BRepAlgoAPI.BRepAlgoAPI_Check", return_value=checker):
             with self.assertRaises(GeometryError):
                 self_intersections(self.box)
         checker.HasErrors.return_value = False
         checker.IsValid.return_value = False
-        checker.Result.return_value = List_BOPAlgo_CheckResult()
-        with mock.patch("OCP.BRepAlgoAPI.BRepAlgoAPI_Check", return_value=checker):
+        from nanocct.BOPAlgo import BOPAlgo_CheckResult
+        from nanocct.NCollection import NCollection_List
+        checker.Result.return_value = NCollection_List[BOPAlgo_CheckResult]()
+        with mock.patch("nanocct.BRepAlgoAPI.BRepAlgoAPI_Check", return_value=checker):
             with self.assertRaisesRegex(GeometryError, "without diagnostics"):
                 self_intersections(self.box)
 
@@ -114,7 +116,7 @@ class GeometryDiagnosticsTests(unittest.TestCase):
             def __getattr__(self, name):
                 return getattr(self._checker, name)
 
-        with mock.patch("OCP.BRepAlgoAPI.BRepAlgoAPI_Check", Counted):
+        with mock.patch("nanocct.BRepAlgoAPI.BRepAlgoAPI_Check", Counted):
             issues = self_intersections(_overlapping_boxes())
         self.assertEqual(performs, [])
         self.assertTrue(issues)
@@ -124,7 +126,7 @@ class GeometryDiagnosticsTests(unittest.TestCase):
 class IsSoundTests(unittest.TestCase):
     """``is_sound``: the boolean kernel's argument check, a pass/fail verdict."""
 
-    CHECKER = "OCP.BRepAlgoAPI.BRepAlgoAPI_Check"
+    CHECKER = "nanocct.BRepAlgoAPI.BRepAlgoAPI_Check"
 
     def test_verdicts_match_the_kernel(self):
         self.assertIs(is_sound(Solid.make_box(10, 10, 10)), True)

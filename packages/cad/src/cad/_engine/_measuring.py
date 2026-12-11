@@ -17,7 +17,7 @@ __all__ = ["MEASURING", "measure", "measuring"]
 # arrays numpy's; a mesh's check (trimesh's) is measured in its caller's own process, never asked of the engine
 # (``api.check``), so its libraries name nothing here.
 MEASURING: dict[str, tuple[str, ...]] = {
-    "build123d": ("build123d",), "OCP": ("cadquery-ocp-novtk", "cadquery-ocp"), "bd_materials": ("bd_materials",),
+    "build123d": ("build123d",), "nanocct": ("nanocct",), "bd_materials": ("bd_materials",),
     "numpy": ("numpy",), "shapely": ("shapely",)}
 # What a code edited since this process loaded it is said as (``measuring``): no other process's.
 EDITED = "+edited"
@@ -50,7 +50,7 @@ def _measure(root: Any = None) -> tuple[dict[str, Any], int]:
     code, newest = _code(root)
     libraries: dict[str, str | None] = {}
     try:
-        kernel = importlib.util.find_spec("OCP") is not None
+        kernel = importlib.util.find_spec("nanocct") is not None
     except (ImportError, ValueError):
         kernel = False
     installed = _installed() if kernel else {}

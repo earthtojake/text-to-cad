@@ -326,19 +326,8 @@ def _note_inputs(record: _Record, values: Any) -> None:
 
 
 def listed(shapes: Any) -> list[Any]:
-    """A ``List_TopoDS_Shape``'s members, never iterated from Python (the exception that
-    ends an iteration costs milliseconds): none, its first, or its first and last -- what
-    nearly every answer holds -- else the list copied and taken from the copy's head."""
-    size = shapes.Size()
-    if size < 3:
-        return [] if size == 0 else [shapes.First()] if size == 1 else [shapes.First(), shapes.Last()]
-    copy = NCollection_List[TopoDS_Shape]()
-    copy.Assign(shapes)
-    found = []
-    for _member in range(size):
-        found.append(copy.First())
-        copy.RemoveFirst()
-    return found
+    """An ``NCollection_List[TopoDS_Shape]``'s members, copied."""
+    return list(shapes)
 
 
 # --- adapters: how each maker reports -------------------------------------------------------
@@ -439,42 +428,42 @@ _WIRE = _Adapter(lambda maker: None)  # composed by its own rule (_wire_copies)
 # (module, class, adapter): the makers build123d 0.14.0's topology modules construct that
 # are given shapes. A class OCP no longer has is an error: the table is this version's.
 _ADAPTERS = (
-    ("OCP.BRepAlgoAPI", "BRepAlgoAPI_Cut", _MAKER),
-    ("OCP.BRepAlgoAPI", "BRepAlgoAPI_Fuse", _MAKER),
-    ("OCP.BRepAlgoAPI", "BRepAlgoAPI_Common", _MAKER),
-    ("OCP.BRepAlgoAPI", "BRepAlgoAPI_Section", _MAKER),
-    ("OCP.BRepAlgoAPI", "BRepAlgoAPI_Splitter", _MAKER),
-    ("OCP.BOPAlgo", "BOPAlgo_Splitter", _MAKER),
-    ("OCP.ShapeUpgrade", "ShapeUpgrade_UnifySameDomain", _Adapter(_recorded)),
-    ("OCP.BRepTools", "BRepTools_ReShape", _Adapter(_recorded)),
-    ("OCP.ShapeFix", "ShapeFix_Shape", _Adapter(_fixed)),
-    ("OCP.ShapeFix", "ShapeFix_Face", _Adapter(_fixed)),
-    ("OCP.ShapeFix", "ShapeFix_Wire", _Adapter(_fixed)),
-    ("OCP.ShapeFix", "ShapeFix_Solid", _Adapter(_fixed)),
-    ("OCP.ShapeFix", "ShapeFix_Wireframe", _Adapter(_fixed)),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_Copy", _COPY),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_Transform", _Adapter(_transformed)),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_GTransform", _Adapter(_transformed)),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_Sewing", _Adapter(_sewn)),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_MakeWire", _WIRE),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_MakeFace", _MAKER),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_MakeSolid", _MAKER),
-    ("OCP.BRepPrimAPI", "BRepPrimAPI_MakePrism", _Adapter(_swept, generator=True)),
-    ("OCP.BRepPrimAPI", "BRepPrimAPI_MakeRevol", _Adapter(_swept, generator=True)),
-    ("OCP.BRepPrimAPI", "BRepPrimAPI_MakeHalfSpace", _GENERATOR),
-    ("OCP.BRepFilletAPI", "BRepFilletAPI_MakeFillet", _MAKER),
-    ("OCP.BRepFilletAPI", "BRepFilletAPI_MakeChamfer", _MAKER),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_ThruSections", _GENERATOR),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_MakePipe", _GENERATOR),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_MakePipeShell", _GENERATOR),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_MakeOffset", _GENERATOR),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_MakeThickSolid", _GENERATOR),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_MakeFilling", _GENERATOR),
-    ("OCP.BRepOffsetAPI", "BRepOffsetAPI_DraftAngle", _MAKER),
-    ("OCP.BRepOffset", "BRepOffset_MakeOffset", _GENERATOR),
-    ("OCP.BRepFeat", "BRepFeat_MakeDPrism", _GENERATOR),
-    ("OCP.BRepFeat", "BRepFeat_SplitShape", _MAKER),
-    ("OCP.LocOpe", "LocOpe_DPrism", _Adapter(_tapered, generator=True)),
+    ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Cut", _MAKER),
+    ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Fuse", _MAKER),
+    ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Common", _MAKER),
+    ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Section", _MAKER),
+    ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Splitter", _MAKER),
+    ("nanocct.BOPAlgo", "BOPAlgo_Splitter", _MAKER),
+    ("nanocct.ShapeUpgrade", "ShapeUpgrade_UnifySameDomain", _Adapter(_recorded)),
+    ("nanocct.BRepTools", "BRepTools_ReShape", _Adapter(_recorded)),
+    ("nanocct.ShapeFix", "ShapeFix_Shape", _Adapter(_fixed)),
+    ("nanocct.ShapeFix", "ShapeFix_Face", _Adapter(_fixed)),
+    ("nanocct.ShapeFix", "ShapeFix_Wire", _Adapter(_fixed)),
+    ("nanocct.ShapeFix", "ShapeFix_Solid", _Adapter(_fixed)),
+    ("nanocct.ShapeFix", "ShapeFix_Wireframe", _Adapter(_fixed)),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_Copy", _COPY),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_Transform", _Adapter(_transformed)),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_GTransform", _Adapter(_transformed)),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_Sewing", _Adapter(_sewn)),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_MakeWire", _WIRE),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_MakeFace", _MAKER),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_MakeSolid", _MAKER),
+    ("nanocct.BRepPrimAPI", "BRepPrimAPI_MakePrism", _Adapter(_swept, generator=True)),
+    ("nanocct.BRepPrimAPI", "BRepPrimAPI_MakeRevol", _Adapter(_swept, generator=True)),
+    ("nanocct.BRepPrimAPI", "BRepPrimAPI_MakeHalfSpace", _GENERATOR),
+    ("nanocct.BRepFilletAPI", "BRepFilletAPI_MakeFillet", _MAKER),
+    ("nanocct.BRepFilletAPI", "BRepFilletAPI_MakeChamfer", _MAKER),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_ThruSections", _GENERATOR),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_MakePipe", _GENERATOR),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_MakePipeShell", _GENERATOR),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_MakeOffset", _GENERATOR),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_MakeThickSolid", _GENERATOR),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_MakeFilling", _GENERATOR),
+    ("nanocct.BRepOffsetAPI", "BRepOffsetAPI_DraftAngle", _MAKER),
+    ("nanocct.BRepOffset", "BRepOffset_MakeOffset", _GENERATOR),
+    ("nanocct.BRepFeat", "BRepFeat_MakeDPrism", _GENERATOR),
+    ("nanocct.BRepFeat", "BRepFeat_SplitShape", _MAKER),
+    ("nanocct.LocOpe", "LocOpe_DPrism", _Adapter(_tapered, generator=True)),
 )
 # The methods that hand a maker shapes after it is constructed, and those that hand back
 # what it made; each patched where the class has it.

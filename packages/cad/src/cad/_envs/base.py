@@ -81,7 +81,7 @@ LIBRARY = "cad"
 EXTRA = "build123d"
 SERVER = "cad-server"
 # The modules whose presence makes an environment carry the CAD kernel.
-KERNEL_MODULES = ("OCP", "build123d")
+KERNEL_MODULES = ("nanocct", "build123d")
 # How the base's installed files are made from uv's cache: hard links, as uv makes them on Linux and
 # Windows anyway. On macOS uv clones them, new files each, and the system looks at each native library
 # a process first loads once per file: a new environment's first kernel load measured 44 s with clones,

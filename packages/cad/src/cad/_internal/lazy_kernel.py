@@ -33,7 +33,7 @@ import types
 from importlib.machinery import PathFinder
 from typing import Any
 
-KERNEL = ("build123d", "OCP")
+KERNEL = ("build123d", "nanocct")
 
 
 _SWAP = threading.Lock()

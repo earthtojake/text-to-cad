@@ -382,19 +382,19 @@ _FILE_OPS = {"import_step", "import_brep", "import_stl", "read_step", "read_xbf"
 # class, method, whether it is static). XSControl_Reader's is IGES's readers' too, and
 # RWMesh_CafReader's glTF's and OBJ's; ``Mesher.read`` is build123d's 3MF and STL reader (lib3mf).
 _READER_TARGETS = (
-    ("OCP.STEPControl", "STEPControl_Reader", "ReadFile", False),
-    ("OCP.STEPCAFControl", "STEPCAFControl_Reader", "ReadFile", False),
-    ("OCP.STEPCAFControl", "STEPCAFControl_Reader", "Perform", False),
-    ("OCP.XSControl", "XSControl_Reader", "ReadFile", False),
-    ("OCP.IGESCAFControl", "IGESCAFControl_Reader", "Perform", False),
-    ("OCP.RWStl", "RWStl", "ReadFile_s", True),
-    ("OCP.RWStl", "RWStl", "ReadAscii_s", True),
-    ("OCP.RWStl", "RWStl", "ReadBinary_s", True),
-    ("OCP.StlAPI", "StlAPI", "Read_s", True),
-    ("OCP.StlAPI", "StlAPI_Reader", "Read", False),
-    ("OCP.BRepTools", "BRepTools", "Read_s", True),
-    ("OCP.BinTools", "BinTools", "Read_s", True),
-    ("OCP.RWMesh", "RWMesh_CafReader", "Perform", False),
+    ("nanocct.STEPControl", "STEPControl_Reader", "ReadFile", False),
+    ("nanocct.STEPCAFControl", "STEPCAFControl_Reader", "ReadFile", False),
+    ("nanocct.STEPCAFControl", "STEPCAFControl_Reader", "Perform", False),
+    ("nanocct.XSControl", "XSControl_Reader", "ReadFile", False),
+    ("nanocct.IGESCAFControl", "IGESCAFControl_Reader", "Perform", False),
+    ("nanocct.RWStl", "RWStl", "ReadFile_s", True),
+    ("nanocct.RWStl", "RWStl", "ReadAscii_s", True),
+    ("nanocct.RWStl", "RWStl", "ReadBinary_s", True),
+    ("nanocct.StlAPI", "StlAPI", "Read_s", True),
+    ("nanocct.StlAPI", "StlAPI_Reader", "Read", False),
+    ("nanocct.BRepTools", "BRepTools", "Read_s", True),
+    ("nanocct.BinTools", "BinTools", "Read_s", True),
+    ("nanocct.RWMesh", "RWMesh_CafReader", "Perform", False),
     ("build123d.mesher", "Mesher", "read", False),
 )
 _BOOLEAN_LABELS = ("bool_op", "bool_op_list")
@@ -406,13 +406,13 @@ _BOOLEANS = {"BRepAlgoAPI_Cut": "cut", "BRepAlgoAPI_Fuse": "fuse", "BRepAlgoAPI_
 # whether ``Shape()`` runs it when it has not run, and the setters whose arguments its
 # key names).
 _MAKER_TARGETS = (
-    ("OCP.ShapeFix", "ShapeFix_Shape", "Perform", (), False, ("SetPrecision", "SetMinTolerance", "SetMaxTolerance")),
-    ("OCP.ShapeUpgrade", "ShapeUpgrade_UnifySameDomain", "Build", (), False,
+    ("nanocct.ShapeFix", "ShapeFix_Shape", "Perform", (), False, ("SetPrecision", "SetMinTolerance", "SetMaxTolerance")),
+    ("nanocct.ShapeUpgrade", "ShapeUpgrade_UnifySameDomain", "Build", (), False,
      ("SetLinearTolerance", "SetAngularTolerance", "AllowInternalEdges", "SetSafeInputMode", "KeepShape")),
-    ("OCP.BRepFilletAPI", "BRepFilletAPI_MakeFillet", "Build", (), True, ("Add", "SetParams", "SetContinuity")),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_Transform", None, (1,), True, ()),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_GTransform", None, (1,), True, ()),
-    ("OCP.BRepBuilderAPI", "BRepBuilderAPI_Copy", None, (), True, ()),
+    ("nanocct.BRepFilletAPI", "BRepFilletAPI_MakeFillet", "Build", (), True, ("Add", "SetParams", "SetContinuity")),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_Transform", None, (1,), True, ()),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_GTransform", None, (1,), True, ()),
+    ("nanocct.BRepBuilderAPI", "BRepBuilderAPI_Copy", None, (), True, ()),
 )
 # Every one of them is a feature when the model runs it, as a build123d call is, by the operation
 # its name spells: a shape placed, copied, fixed, unified or filleted past build123d is named.
@@ -526,9 +526,10 @@ def install() -> bool:
             if method not in cls.__dict__:
                 raise TypeError(f"{class_name}.{method} is not {class_name}'s own")
             found = inspect.getattr_static(cls, method)
-            original = found.__func__ if static else found
+            # A static method in OCP's class dict was a staticmethod; nanocct's is the bound function itself.
+            original = found.__func__ if static and isinstance(found, staticmethod) else found
             if not getattr(original, "__kernel_memo__", False):
-                owner = "OCCT's" if module_name.startswith("OCP.") else "build123d's"
+                owner = "OCCT's" if module_name.startswith("nanocct.") else "build123d's"
                 hooked = _reader(f"{owner} {class_name}.{method}", original, static)
                 setattr(cls, method, staticmethod(hooked) if static else hooked)
         for module in list(sys.modules.values()):
@@ -2345,7 +2346,7 @@ class _CheckSpec(_Spec):
     the key reads it from there) and the oriented boxes. Nothing else: no global tolerance,
     no randomness; it copies nothing into its arguments."""
 
-    module, name = "OCP.BRepAlgoAPI", "BRepAlgoAPI_Check"
+    module, name = "nanocct.BRepAlgoAPI", "BRepAlgoAPI_Check"
     answers = ("IsValid",)
     perform = "Perform"
     loads = ("SetData",)
@@ -2402,7 +2403,7 @@ class _AnalyzerSpec(_Spec):
     parallel mode only spreads the sub-shapes over threads; keyed all the same. Nothing else:
     no global tolerance, no randomness, and it writes nothing into the shape."""
 
-    module, name = "OCP.BRepCheck", "BRepCheck_Analyzer"
+    module, name = "nanocct.BRepCheck", "BRepCheck_Analyzer"
     answers = ("IsValid",)
     runs = ("Init",)
     settings = (("IsParallel", "SetParallel", None), ("IsExactMethod", "SetExactMethod", None))
@@ -2439,14 +2440,14 @@ class _DistanceSpec(_Spec):
     ``NbSolution``) does depend on that order, so a point is not recorded: asking one runs it.
     No global tolerance, no randomness; it writes nothing into the shapes."""
 
-    module, name = "OCP.BRepExtrema", "BRepExtrema_DistShapeShape"
+    module, name = "nanocct.BRepExtrema", "BRepExtrema_DistShapeShape"
     answers = ("IsDone", "Value")
     perform = "Perform"
     loads = ("LoadS1", "LoadS2")
 
-    settings = ((None, "SetDeflection", lambda: _occt("OCP.Precision", "Precision").Confusion_s()),
-                (None, "SetFlag", lambda: _occt("OCP.Extrema", "Extrema_ExtFlag").Extrema_ExtFlag_MINMAX),
-                (None, "SetAlgo", lambda: _occt("OCP.Extrema", "Extrema_ExtAlgo").Extrema_ExtAlgo_Grad),
+    settings = ((None, "SetDeflection", lambda: _occt("nanocct.Precision", "Precision").Confusion_s()),
+                (None, "SetFlag", lambda: _occt("nanocct.Extrema", "Extrema_ExtFlag").Extrema_ExtFlag_MINMAX),
+                (None, "SetAlgo", lambda: _occt("nanocct.Extrema", "Extrema_ExtAlgo").Extrema_ExtAlgo_Grad),
                 ("IsMultiThread", "SetMultiThread", None))
 
     def parse(self, args: tuple) -> tuple[tuple | None, dict]:
@@ -2654,6 +2655,7 @@ def _store_pcurves(result: Any, given: tuple) -> None:
     has its p-curve on each plane of the result written once (``BRepLib``, which writes one
     only where the face is a plane and none is stored): the result's own edges, never an
     input's, so the boolean still leaves its inputs as it was given them."""
+    from nanocct.TopoDS import TopoDS_Shape
     from nanocct.BRepLib import BRepLib
     from nanocct.TopExp import TopExp_Explorer
     import nanocct.TopoDS as TopoDS
@@ -3430,16 +3432,12 @@ class _Leaf:
 def _brep(shape: Any) -> bytes:
     """A shape's binary BRep with its bookkeeping flags at one value (``mesh._settled``): one shape's bytes, compared
     with another's in this process, never a key."""
-    import io
-
     from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
 
     from cad._engine.mesh import _settled
 
-    stream = io.BytesIO()
     with _settled(shape):
-        BinTools.Write_s(shape, stream, False, False, BinTools_FormatVersion_VERSION_4)
-    return stream.getvalue()
+        return BinTools.Write_s(shape, False, False, BinTools_FormatVersion_VERSION_4)
 
 
 def _measured(shape: Any) -> tuple:
@@ -3456,6 +3454,7 @@ def _measured(shape: Any) -> tuple:
     import nanocct.TopoDS as TopoDS
 
     def each(kind: Any) -> list:
+        from nanocct.TopoDS import TopoDS_Shape
         found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
         TopExp.MapShapes_s(shape, kind, found)
         return [found.FindKey(index) for index in range(1, found.Size() + 1)]
@@ -4161,6 +4160,7 @@ _IN_PLACE = frozenset({"ShapeFix_Shape"})
 
 def _placed_twice(handle: Any) -> bool:
     """Whether ``handle`` holds one edge's or one vertex's TShape at two places or more."""
+    from nanocct.TopoDS import TopoDS_Shape
     for kind in (TopAbs_EDGE, TopAbs_VERTEX):
         found = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()  # by TShape and place: an edge two faces share is one
         TopExp.MapShapes_s(handle, kind, found)
@@ -5124,6 +5124,7 @@ def _held_head(tshape: Any, kind: int) -> tuple:
 def _holder(tshape: Any, kind: int) -> tuple["_Made", int]:
     """The persistent root holding ``tshape`` (``_SUBS``) and the TShape's first ordinal
     among the root's sub-shapes of ``kind``."""
+    from nanocct.TopoDS import TopoDS_Shape
     from nanocct.TopAbs import TopAbs_ShapeEnum
 
     root = _SUBS.get(tshape)
@@ -5151,6 +5152,7 @@ def _holder(tshape: Any, kind: int) -> tuple["_Made", int]:
 def _sub_map(parent_wrapped: Any, kind: int) -> Any:
     """``TopExp.MapShapes`` of a located shape for one kind, kept for the shapes
     a model keeps extracting from."""
+    from nanocct.TopoDS import TopoDS_Shape
     from nanocct.TopAbs import TopAbs_ShapeEnum
 
     key = (hash(parent_wrapped), kind)
@@ -5992,6 +5994,7 @@ def _effects(captured: list[_Captured], state: _Run) -> tuple[list[tuple[int, "_
 
 def _mapped(handle: Any) -> tuple[Any, list]:
     """A shape's full ``TopExp`` map, and the TShape of each sub-shape by ordinal."""
+    from nanocct.TopoDS import TopoDS_Shape
     mapped = NCollection_IndexedMap[TopoDS_Shape, TopTools_ShapeMapHasher]()
     TopExp.MapShapes_s(handle, mapped)
     find = mapped.FindKey
@@ -6066,24 +6069,11 @@ def _representations(tshape: Any, kind: int) -> Any:
 
 def _appended(tshape: Any, kind: int, count: int) -> tuple:
     """The representations an edge or a vertex holds past the first ``count``:
-    the ones the operation appended. The kernel's list reads from its head, and
-    iterating it from Python costs milliseconds however short it is: it is
-    reversed in place, its head taken as many times, reversed back and the tail
-    put back -- nothing rebuilt, every read a step."""
+    the ones the operation appended."""
     representations = _representations(tshape, kind)
-    extra = representations.Extent() - count
-    if extra <= 0:
+    if representations.Extent() <= count:
         return ()
-    representations.Reverse()
-    taken = []
-    for _ in range(extra):
-        taken.append(representations.First())
-        representations.RemoveFirst()
-    representations.Reverse()
-    taken.reverse()
-    for representation in taken:
-        representations.Append(representation)
-    return tuple(taken)
+    return tuple(list(representations)[count:])
 
 
 def _truncate(representations: Any, count: int) -> None:

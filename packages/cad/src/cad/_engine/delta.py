@@ -41,9 +41,6 @@ from collections import OrderedDict
 from typing import Any
 
 from cad._engine.kernel.bounds import box_limits, optimal_box
-from nanocct.NCollection import NCollection_IndexedMap
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 # Per part geometry key, what is known of its box in its own frame (``_Box``), or None for no geometry.
 _BOXES: "OrderedDict[str, _Box | None]" = OrderedDict()

@@ -28,13 +28,6 @@ import numpy as np
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
 from tests.python.support.canonical import differences
-from nanocct.NCollection import (
-    NCollection_IndexedMap,
-    NCollection_List,
-)
-from nanocct.TDF import TDF_Label
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 HINGE = """
 import build123d as bd

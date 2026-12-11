@@ -54,12 +54,6 @@ import sys
 from typing import Callable, Iterable, Sequence
 
 import build123d as bd
-from nanocct.NCollection import (
-    NCollection_IndexedDataMap,
-    NCollection_List,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 
 # Run BRepAlgoAPI_Check as part of is_sound(). Costs real time on big

@@ -52,11 +52,6 @@ from contextlib import contextmanager
 from typing import Any, Iterator
 
 from cad._engine.said import plain
-from nanocct.NCollection import (
-    NCollection_IndexedMap,
-    NCollection_Sequence,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
 
 __all__ = ["MESH_SUFFIXES", "Mesh", "Reader", "assemble", "describe", "main", "read_mesh", "read_step", "read_xbf",
            "refuse_written", "session", "written_by_build"]
@@ -158,6 +153,7 @@ def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list
 
     def faces_given(label: Any, shape: Any) -> tuple[dict[str, list[float]], dict[str, Any], Any]:
         """A part's painted faces and material styles, by ordinal."""
+        from nanocct.TopoDS import TopoDS_Shape
         paints: dict[str, list[float]] = {}
         given: dict[int, Any] = {}
         holding: list[tuple[Any, Any]] = []
@@ -333,9 +329,7 @@ def pack(shapes: list[Any], locations: list[Any]) -> bytes:
         marker = TopoDS_Compound()
         builder.MakeCompound(marker)
         builder.Add(holder, marker.Located(location))
-    stream = io.BytesIO()
-    BinTools.Write_s(holder, stream, False, False, BinTools_FormatVersion_VERSION_4)
-    return stream.getvalue()
+    return BinTools.Write_s(holder, False, False, BinTools_FormatVersion_VERSION_4)
 
 
 def unpack(data: bytes, shapes: int) -> tuple[list[Any], list[Any]]:

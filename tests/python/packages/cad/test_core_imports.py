@@ -49,7 +49,7 @@ APP_PACKAGE = "cad._mcp"
 # What cad keeps on disk: the library's, read by the server too, and no kernel's.
 STATE_PACKAGE = "cad._state"
 # The build123d extra's distributions, as their modules are named, and what build123d brings.
-KERNEL = ("OCP", "build123d", "bd_materials", "threejs_materials", "matplotlib", "shapely", "lib3mf", "scipy",
+KERNEL = ("nanocct", "build123d", "bd_materials", "threejs_materials", "matplotlib", "shapely", "lib3mf", "scipy",
           "sklearn", "IPython")
 # What a model's process and a worker import first: none of them may bring a module of the server's.
 MODEL_ENTRY_POINTS = ("cadgen", "cad", "cad._engine", "cad._engine.api", "cad._engine.model", "cad._engine.build",
@@ -188,7 +188,7 @@ class SidesTest(unittest.TestCase):
 
 
 # Each extra's distributions, as their modules are named (``packages/cad/pyproject.toml``).
-EXTRA_MODULES = {"build123d": {"build123d", "OCP", "bd_materials", "threejs_materials", "matplotlib", "shapely", "ezdxf",
+EXTRA_MODULES = {"build123d": {"build123d", "nanocct", "bd_materials", "threejs_materials", "matplotlib", "shapely", "ezdxf",
                                "PIL", "scipy"},
                  "kicad": {"kicode"},
                  "mujoco": {"mujoco"},

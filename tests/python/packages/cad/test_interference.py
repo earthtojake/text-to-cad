@@ -52,7 +52,7 @@ class OverlapVolumeTests(unittest.TestCase):
     def test_failed_boolean_is_not_reported_as_zero(self):
         boolean = mock.Mock()
         boolean.IsDone.return_value = False
-        with mock.patch("OCP.BRepAlgoAPI.BRepAlgoAPI_Common", return_value=boolean):
+        with mock.patch("nanocct.BRepAlgoAPI.BRepAlgoAPI_Common", return_value=boolean):
             with self.assertRaisesRegex(GeometryError, "did not complete"):
                 overlap_volume(self.a, self.a)
 
@@ -62,7 +62,7 @@ class OverlapVolumeTests(unittest.TestCase):
         def common(left, right):
             seen.extend((left, right))
             return BRepAlgoAPI_Common(left, right)
-        with mock.patch("OCP.BRepAlgoAPI.BRepAlgoAPI_Common", side_effect=common):
+        with mock.patch("nanocct.BRepAlgoAPI.BRepAlgoAPI_Common", side_effect=common):
             overlap_volume(self.a, self.a)
         self.assertFalse(seen[0].IsPartner(self.a.wrapped))
         self.assertFalse(seen[1].IsPartner(self.a.wrapped))

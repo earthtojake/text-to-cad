@@ -67,12 +67,6 @@ from typing import Any, Callable, Iterable, Iterator
 
 from cad._engine.atomic_replace import put
 from cad._engine.said import plain
-from nanocct.NCollection import (
-    NCollection_IndexedMap,
-    NCollection_Sequence,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["Assembly", "Component", "Loaded", "Part", "Tree", "collect", "describe", "load", "merge", "mesh_faces",
            "part_key", "read_step_shape", "read_xbf_shape", "save", "saved_bytes"]
@@ -657,9 +651,9 @@ def _read_extra(label: Any) -> Any:
     from nanocct.TCollection import TCollection_ExtendedString
     from nanocct.TDataStd import TDataStd_NamedData
 
-    data = TDataStd_NamedData()
     key = TCollection_ExtendedString("bd_materials")
-    if _find(label, data, TDataStd_NamedData.GetID_s()) and data.HasString(key):
+    data = _find(label, TDataStd_NamedData.GetID_s())
+    if data is not None and data.HasString(key):
         return material_from_json(json.loads(data.GetString(key).ToExtString()))
     return None
 
@@ -1636,8 +1630,8 @@ def correct_step_densities(doc: Any, path: Any) -> int:
     tool = XCAFDoc_DocumentTool.MaterialTool_s(doc.Main())
     children = TDF_ChildIterator(tool.Label())
     while children.More():
-        material = XCAFDoc_Material()
-        if children.Value().FindAttribute(XCAFDoc_Material.GetID_s(), material):
+        found, material = children.Value().FindAttribute(XCAFDoc_Material.GetID_s())
+        if found:
             density = material.GetDensity()
             close = lambda a, b: abs(a - b) <= 1e-9 * max(abs(a), abs(b), 1e-300)  # noqa: E731
             if density > 0 and not any(close(density, right) for right, _ in expected):
@@ -1680,8 +1674,8 @@ def forget_step_attributes(doc: Any, path: Any) -> int:
     tool = XCAFDoc_DocumentTool.MaterialTool_s(doc.Main())
     children = TDF_ChildIterator(tool.Label())
     while children.More():
-        material = XCAFDoc_Material()
-        if children.Value().FindAttribute(XCAFDoc_Material.GetID_s(), material):
+        found, material = children.Value().FindAttribute(XCAFDoc_Material.GetID_s())
+        if found:
             name = material.GetName().ToCString() if material.GetName() is not None else ""
             value = material.GetDescription().ToCString() if material.GetDescription() is not None else ""
             if name in attributes and not material.GetDensity() > 0:
@@ -1794,15 +1788,18 @@ def unsupported(name: str, writer: str | None) -> str:
 
 def _label_text(label: Any, guid: str) -> str | None:
     from nanocct.Standard import Standard_GUID
-    from nanocct.TDataStd import TDataStd_AsciiString
 
-    found = TDataStd_AsciiString()
-    return found.Get().ToCString() if _find(label, found, Standard_GUID(guid)) else None
+    found = _find(label, Standard_GUID(guid))
+    return found.Get().ToCString() if found is not None else None
 
 
-def _find(label: Any, attribute: Any, guid: Any) -> bool:
+def _find(label: Any, guid: Any) -> Any:
+    """The label's attribute of ``guid``, as its own type, or None."""
     # FindAttribute faults on a label without the attribute: ask IsAttribute first.
-    return label.IsAttribute(guid) and label.FindAttribute(guid, attribute)
+    if not label.IsAttribute(guid):
+        return None
+    found, attribute = label.FindAttribute(guid)
+    return attribute if found else None
 
 
 def _entry(label: Any) -> str:
@@ -1817,8 +1814,8 @@ def _entry(label: Any) -> str:
 def _label_name(label: Any) -> str:
     from nanocct.TDataStd import TDataStd_Name
 
-    found = TDataStd_Name()
-    if _find(label, found, TDataStd_Name.GetID_s()):
+    found = _find(label, TDataStd_Name.GetID_s())
+    if found is not None:
         return found.Get().ToExtString()
     return ""
 
@@ -2119,7 +2116,6 @@ def _label_material(label: Any) -> Any:
     ``XCAFDoc_Material`` (name, description, density, and the rest of the material's record beside
     it, ``_read_extra``) and its ``XCAFDoc_VisMaterial`` (PBR), either alone too -- a STEP the engine did
     not write has no PBR, and is drawn in the label's colour."""
-    from nanocct.TDataStd import TDataStd_TreeNode
     from nanocct.XCAFDoc import XCAFDoc, XCAFDoc_Material, XCAFDoc_VisMaterialTool
 
     from cad._engine.colors import Linear
@@ -2130,11 +2126,11 @@ def _label_material(label: Any) -> Any:
     name = description = ""
     density = None
     extra = None
-    node = TDataStd_TreeNode()
-    if _find(label, node, XCAFDoc.MaterialRefGUID_s()) and node.HasFather():
-        physical = XCAFDoc_Material()
+    node = _find(label, XCAFDoc.MaterialRefGUID_s())
+    if node is not None and node.HasFather():
         held = node.Father().Label()
-        if _find(held, physical, XCAFDoc_Material.GetID_s()):
+        physical = _find(held, XCAFDoc_Material.GetID_s())
+        if physical is not None:
             name = physical.GetName().ToCString() if physical.GetName() is not None else ""
             description = physical.GetDescription().ToCString() if physical.GetDescription() is not None else ""
             density = round(physical.GetDensity() * 1000.0, 6) or None
@@ -2168,6 +2164,7 @@ def _label_material(label: Any) -> Any:
 
 
 def _prototype(index: int, label: Any, shape: Any, entry: str, loaded: Loaded) -> Prototype:
+    from nanocct.TDF import TDF_Label
     from nanocct.NCollection import NCollection_Sequence
     from nanocct.TopAbs import TopAbs_EDGE, TopAbs_FACE, TopAbs_VERTEX
     from nanocct.TopExp import TopExp

@@ -26,8 +26,6 @@ import time
 import build123d as bd
 
 from lib import kin, spec as S
-from nanocct.NCollection import NCollection_List
-from nanocct.TopoDS import TopoDS_Shape
 
 TOL_MM3 = 0.05
 DIST_SKIP = 0.05      # mm; pairs farther apart than this are not booleaned

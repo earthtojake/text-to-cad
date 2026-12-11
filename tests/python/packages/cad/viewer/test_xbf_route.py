@@ -185,7 +185,7 @@ try:
         for gone in ('/mesh', '/pose'):
             get(api+gone, b'{}', status=404)
     get('/api/server')
-    assert not any(n == 'OCP' or n.startswith('OCP.') or n == 'build123d'
+    assert not any(n == 'nanocct' or n.startswith('nanocct.') or n == 'build123d'
                    or n.startswith('build123d.') for n in sys.modules), sorted(sys.modules)
 finally:
     server.stop()

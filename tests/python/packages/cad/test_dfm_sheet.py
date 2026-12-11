@@ -30,8 +30,6 @@ from cad._internal.dfm import sheet as sheet_rules
 from cad.build123d import _dfm_brep as brep
 from cad.build123d import _dfm_sheet as sheet
 from tests.python.support import operations
-from nanocct.NCollection import NCollection_List
-from nanocct.TopoDS import TopoDS_Shape
 
 # --- parts, built here -----------------------------------------------------------------------------------
 

@@ -505,13 +505,13 @@ def keeps(backend: str, document_type: str) -> bool:
 #: Every integration, by name.
 INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
     "build123d": Integration(
-        "build123d", "build123d and the OCCT kernel under it (OCP): model code builds with it, and the engine "
+        "build123d", "build123d and the OCCT kernel under it (nanocct): model code builds with it, and the engine "
                      "makes, reads, writes and draws documents with it", extra="build123d", process="in-process",
         # bd_materials too: the materials a model gives its parts, which a script may import before build123d.
-        modules=("build123d", "OCP", "bd_materials"),
-        distributions=("build123d", "cadquery-ocp-novtk", "bd_materials", "threejs-materials", "matplotlib", "shapely",
+        modules=("build123d", "nanocct", "bd_materials"),
+        distributions=("build123d", "nanocct", "bd_materials", "threejs-materials", "matplotlib", "shapely",
                        "ezdxf", "pillow", "scipy"),
-        identity=("build123d", "cadquery-ocp", "cadquery-ocp-novtk", "cadquery-ocp-proxy"),
+        identity=("build123d", "nanocct"),
         holds="the CAD kernel", download_mb=240),
     "kicad": Integration(
         "kicad", "KiCad's command line, kicad-cli, and its IPC API, both kicode's: a board's design rule check and "

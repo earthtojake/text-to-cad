@@ -13,13 +13,6 @@ from typing import Any
 
 from cad._engine.kernel.bounds import box_limits, optimal_box
 from cad._engine.mesh import BOUNDARY, CLASS_NAMES, _unique_faces, check, edge_class, read_shape, shape_bytes
-from nanocct.NCollection import (
-    NCollection_IndexedDataMap,
-    NCollection_IndexedMap,
-    NCollection_List,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["Topology", "measured"]
 

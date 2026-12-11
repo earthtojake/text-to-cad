@@ -28,12 +28,6 @@ from cad._engine import api, document, export, mesh
 from bd_materials import metals
 from cad._engine import build as engine_build
 from cad._engine.export import ExportRefused, Source, translate
-from nanocct.NCollection import (
-    NCollection_IndexedMap,
-    NCollection_Sequence,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 BOARD = """
 import build123d as bd
@@ -1313,6 +1307,7 @@ class StepUsagesTest(unittest.TestCase):
     @classmethod
     def components(cls) -> list:
         """Each component of the held document with its placement, the datum it holds."""
+        from nanocct.TDF import TDF_Label
         from nanocct.NCollection import NCollection_Sequence
         from nanocct.XCAFDoc import XCAFDoc_DocumentTool, XCAFDoc_ShapeTool
 

@@ -508,7 +508,6 @@ class CadOcct(unittest.TestCase):
 
     def test_a_document_opens_while_a_part_it_names_twice_is_meshed(self):
         self.needs_cad()
-        import io
 
         from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
         from nanocct.BRep import BRep_Builder
@@ -517,13 +516,13 @@ class CadOcct(unittest.TestCase):
         from nanocct.TopoDS import TopoDS_Compound
 
         # A part that takes seconds to mesh: fifteen hundred tori.
-        compound, builder, written = TopoDS_Compound(), BRep_Builder(), io.BytesIO()
+        compound, builder = TopoDS_Compound(), BRep_Builder()
         builder.MakeCompound(compound)
         for at in range(1500):
             builder.Add(compound, BRepPrimAPI_MakeTorus(gp_Ax2(gp_Pnt(30.0 * at, 0, 0), gp_Dir(0, 0, 1)), 10.0, 3.0).Shape())
-        BinTools.Write_s(compound, written, False, False, BinTools_FormatVersion_VERSION_4)
+        written = BinTools.Write_s(compound, False, False, BinTools_FormatVersion_VERSION_4)
         self.addCleanup(cad._libcad.parts_keep, [])
-        key = cad._libcad.part_give(written.getvalue())
+        key = cad._libcad.part_give(written)
         with cad._libcad.open_parts(self.described([key])) as doc:
             meshing = threading.Thread(target=doc.mesh, args=(0,))
             meshing.start()

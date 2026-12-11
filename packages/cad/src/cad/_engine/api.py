@@ -878,7 +878,7 @@ def _carries_kernel() -> bool:
     import importlib.util
 
     try:
-        return importlib.util.find_spec("OCP") is not None and importlib.util.find_spec("build123d") is not None
+        return importlib.util.find_spec("nanocct") is not None and importlib.util.find_spec("build123d") is not None
     except (ImportError, ValueError):
         return False
 

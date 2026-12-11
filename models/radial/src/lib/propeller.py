@@ -46,11 +46,6 @@ from lib import fasteners as F
 from lib import geo
 from lib import palette as P
 from lib import spec as S
-from nanocct.NCollection import (
-    NCollection_Array1,
-    NCollection_Array2,
-    NCollection_HArray1,
-)
 
 MATERIALS = ("fastener", "polished_alu", "safety_wire", "steel_machined", "steel_polished")
 
@@ -249,6 +244,7 @@ def _blade_surface():
     with the SAME parameters (the cosine-spacing index, so all sections share one
     knot vector), then each pole row is interpolated across the stations with
     the station radius as parameter. Exact through every grid point."""
+    from nanocct.gp import gp_Pnt
     from nanocct.Geom import Geom_BSplineSurface
     from nanocct.NCollection import NCollection_Array2
     from nanocct.NCollection import NCollection_Array1

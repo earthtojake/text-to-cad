@@ -25,12 +25,6 @@ from lib import geo
 from lib import kin
 from lib import palette as P
 from lib import spec as S
-from nanocct.NCollection import (
-    NCollection_IndexedDataMap,
-    NCollection_List,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 MATERIALS = ("cast_alu", "machined_alu", "section_red", "steel_dark", "steel_machined")
 

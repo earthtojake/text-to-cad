@@ -1188,9 +1188,6 @@ def check_result(model: Model, result: Any) -> None:
 # after an explicit import of cad._engine.model (as with engine.materials).
 import sys as _sys
 from types import ModuleType as _ModuleType
-from nanocct.NCollection import NCollection_IndexedMap
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 
 class _ModelModule(_ModuleType):

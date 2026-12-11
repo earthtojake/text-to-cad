@@ -418,9 +418,9 @@ def _kernel() -> dict:
         where = "this installation carries it" if found.own else f"the CAD kernel environment, {found.prefix}"
     state, detail = _probe_kernel(found.python)
     if state == KERNEL_OK:
-        return _check("kernel", OK, f"OK — OCP at {detail} ({where})")
+        return _check("kernel", OK, f"OK — nanocct at {detail} ({where})")
     if state == KERNEL_MISSING:
-        return _check("kernel", WARNING, f"not installed — OCP is absent from {found.python} ({where})")
+        return _check("kernel", WARNING, f"not installed — nanocct is absent from {found.python} ({where})")
     return _check("kernel", FAILED, f"FAILED — {detail}", list(kernel_load_hint(detail) or system_library_hint(detail)
                                                                  or ()))
 
@@ -441,14 +441,14 @@ def _reader() -> tuple[str, str]:
 
 
 def _probe_kernel(python: str | None = None) -> tuple[str, str]:
-    """Import OCP in a fresh interpreter (``python``'s, else this one's), writing no bytecode: ``(state, detail)``,
+    """Import nanocct in a fresh interpreter (``python``'s, else this one's), writing no bytecode: ``(state, detail)``,
     ``KERNEL_OK`` with the module's path, ``KERNEL_MISSING`` (``ModuleNotFoundError``) or ``KERNEL_FAILED`` with the
     last line of its stderr. A subprocess, so a kernel that crashes the interpreter cannot take the report down."""
     import subprocess
 
     try:
         # Both ends utf-8: on Windows the child's stdio would otherwise be the ANSI code page.
-        result = subprocess.run([python or sys.executable, "-P", "-B", "-c", "import OCP; print(OCP.__file__)"],
+        result = subprocess.run([python or sys.executable, "-P", "-B", "-c", "import nanocct; print(nanocct.__file__)"],
                                 capture_output=True, text=True, encoding="utf-8", errors="backslashreplace",
                                 env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=300)
     except (OSError, subprocess.TimeoutExpired) as error:

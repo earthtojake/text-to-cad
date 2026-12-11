@@ -74,7 +74,7 @@ class EngineTelemetryTest(unittest.TestCase):
         # Why it failed, from the error's class and whose code raised it, never from what it said.
         model = error(frames=[{"file": str(self.model), "line": 3, "function": "secret_model"}])
         self.assertEqual(reason(model), "model_error")
-        self.assertEqual(reason({**model, "type": "OCP.Standard.Standard_Failure"}), "kernel_error")
+        self.assertEqual(reason({**model, "type": "nanocct.Standard.Standard_Failure"}), "kernel_error")
         self.assertEqual(reason({**model, "type": "SyntaxError"}), "script_error")
         self.assertEqual(reason({**model, "type": "ModuleNotFoundError"}), "missing_module")
         self.assertEqual(reason({**model, "type": "RuntimeError", "engine": True}), "export_error")  # a file it wrote

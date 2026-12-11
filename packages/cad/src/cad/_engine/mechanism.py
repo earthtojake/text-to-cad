@@ -136,8 +136,6 @@ from typing import Any, Callable
 import numpy as np
 
 from cad._engine.arithmetic import dot, inverse, matmul, norm
-from nanocct.NCollection import NCollection_List
-from nanocct.TDF import TDF_Label
 
 __all__ = ["CONFIGURATIONS", "COUPLINGS", "GUID", "MOTIONS", "Coupling", "KinematicsError", "Link", "LinkWorlds", "Mechanism",
            "Motion", "Pair", "Timeline", "block", "configuration_sequence", "gear_pair", "harvest", "mechanism_state",
@@ -2066,8 +2064,8 @@ def _named(label: Any) -> Any:
 
     from cad._engine.document import _find
 
-    data = TDataStd_NamedData()
-    if not _find(label, data, TDataStd_NamedData.GetID_s()):
+    data = _find(label, TDataStd_NamedData.GetID_s())
+    if data is None:
         return None
     data.LoadDeferredData()
     return data
@@ -2089,25 +2087,13 @@ def _array(data: Any, key: str) -> tuple[float, ...] | None:
 
 
 def _references(label: Any) -> list[str]:
-    """The label's reference list as entries, in order. Read off a copy with ``First``/
-    ``RemoveFirst``: the bound list's Python iterator ends in a C++ exception, about 3 ms a
-    list, which over a large mechanism's thousands of lists was most of a read."""
+    """The label's reference list as entries, in order."""
     from nanocct.TDataStd import TDataStd_ReferenceList
-    from nanocct.NCollection import NCollection_List
-    from nanocct.TDF import TDF_Label
 
     from cad._engine.document import _entry, _find
 
-    found = TDataStd_ReferenceList()
-    if not _find(label, found, TDataStd_ReferenceList.GetID_s()):
-        return []
-    rest = NCollection_List[TDF_Label]()
-    rest.Assign(found.List())
-    entries = []
-    while not rest.IsEmpty():
-        entries.append(_entry(rest.First()))
-        rest.RemoveFirst()
-    return entries
+    found = _find(label, TDataStd_ReferenceList.GetID_s())
+    return [] if found is None else [_entry(reference) for reference in found.List()]
 
 
 def _read_state(label: Any, references: list[str], pair_at: dict[str, int],
@@ -2118,9 +2104,9 @@ def _read_state(label: Any, references: list[str], pair_at: dict[str, int],
 
     from cad._engine.document import _find
 
-    reals, dofs = TDataStd_RealArray(), TDataStd_IntegerArray()
-    if not references or not _find(label, reals, TDataStd_RealArray.GetID_s()) \
-            or not _find(label, dofs, TDataStd_IntegerArray.GetID_s()):
+    reals = _find(label, TDataStd_RealArray.GetID_s()) if references else None
+    dofs = _find(label, TDataStd_IntegerArray.GetID_s()) if reals is not None else None
+    if dofs is None:
         return {}
     rows: dict[str, list[float]] = {}
     for row, entry in enumerate(references):
@@ -2148,8 +2134,8 @@ def read(doc: Any, occurrences: dict[str, tuple[int, ...]]) -> Mechanism | None:
     for label in _children_of(links_label):
         members = []
         for member in _children_of(label):
-            item = XCAFDoc_AssemblyItemRef()
-            if _find(member, item, XCAFDoc_AssemblyItemRef.GetID_s()):
+            item = _find(member, XCAFDoc_AssemblyItemRef.GetID_s())
+            if item is not None:
                 path = occurrences.get(item.GetItem().ToString().ToCString())
                 if path is not None:
                     members.append(path)

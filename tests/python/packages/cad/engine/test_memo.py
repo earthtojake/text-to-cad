@@ -4,19 +4,11 @@ changed, a container registers and is forgotten at its children's cost, a maker 
 
 from __future__ import annotations
 
-import io
 import os
 import unittest
 from unittest import mock
 
 from cad._engine.kernel import memo
-from nanocct.NCollection import (
-    NCollection_IndexedDataMap,
-    NCollection_IndexedMap,
-    NCollection_List,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 
 def _delta(before: dict, after: dict) -> dict:
@@ -34,9 +26,7 @@ def _run(function, *args, program=None, model=None):
 def _bytes(shape) -> bytes:
     from nanocct.BinTools import BinTools
 
-    stream = io.BytesIO()
-    BinTools.Write_s(shape, stream)
-    return stream.getvalue()
+    return BinTools.Write_s(shape)
 
 
 def _counted(cls, name):

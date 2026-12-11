@@ -21,9 +21,6 @@ from cad._engine.kernel import memo
 from cad._engine.kernel.trace import folded_atoms
 from cad._engine.refs import ELEMENT_NAME
 from tests.python.support.paths import SOURCE_PATH
-from nanocct.NCollection import NCollection_IndexedMap
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 # The viewer's ref grammar's shared cases (read, never imported: the engine stands alone).
 PARITY = Path(__file__).resolve().parents[5] / "packages/core/src/lib/cadRefs.parity.json"

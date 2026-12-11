@@ -1372,7 +1372,7 @@ def told_signature(found: Mapping[str, Any], where: str, *, handled: bool = True
 
 # The CAD kernel's packages, by their import names: an error of one of theirs is the kernel refusing what a model
 # asked (``told_failure``), even where cadgen's dependencies cannot be read (``_places``).
-_KERNEL = frozenset({"OCP", "build123d"})
+_KERNEL = frozenset({"nanocct", "build123d"})
 
 
 def told_failure(found: Mapping[str, Any]) -> str:

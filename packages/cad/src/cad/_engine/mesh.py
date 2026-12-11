@@ -117,11 +117,6 @@ from cad._engine.mesh_format import (
     VERSION,
     Mesh,
 )
-from nanocct.NCollection import (
-    NCollection_IndexedDataMap,
-    NCollection_IndexedMap,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
 
 
 def deflection(shape: Any) -> float:
@@ -143,9 +138,7 @@ def _write(shape: Any) -> bytes:
     from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
     from nanocct.TopLoc import TopLoc_Location
 
-    stream = io.BytesIO()
-    BinTools.Write_s(shape.Located(TopLoc_Location()), stream, False, False, BinTools_FormatVersion_VERSION_4)
-    return stream.getvalue()
+    return BinTools.Write_s(shape.Located(TopLoc_Location()), False, False, BinTools_FormatVersion_VERSION_4)
 
 
 # The bookkeeping flags of every sub-shape, as the canonical bytes hold them: (Free,
@@ -160,6 +153,7 @@ def _settled(shape: Any) -> Iterator[None]:
     """``shape`` with every sub-shape's bookkeeping flags at ``_BOOKKEEPING``, set back after: what libcad writes of
     a part's shape, and the shape a kernel operation that clears flags as it walks (``document.direct``) or a
     comparison of two shapes' bytes (the memo's) is given, the model's own flags left as they were."""
+    from nanocct.TopoDS import TopoDS_Shape
     from nanocct.TopExp import TopExp
     from nanocct.NCollection import NCollection_IndexedMap
     from nanocct.TopTools import TopTools_ShapeMapHasher
@@ -239,20 +233,8 @@ def mesh_shape(shape: Any, *, parallel: bool = True, tolerance: float | None = N
 
 
 def _unique_faces(owners: Any) -> list[Any]:
-    """The distinct faces of an ancestor list (a seam's face is in it twice). Read with
-    ``First``/``Last``: the bound list's Python iterator costs milliseconds per list."""
-    size = owners.Size()
-    if size == 0:
-        listed = []
-    elif size <= 2:
-        listed = [owners.First(), owners.Last()][:size]
-    else:
-        rest = NCollection_List[TopoDS_Shape]()
-        rest.Assign(owners)
-        listed = []
-        while not rest.IsEmpty():
-            listed.append(rest.First())
-            rest.RemoveFirst()
+    """The distinct faces of an ancestor list (a seam's face is in it twice)."""
+    listed = list(owners)
     found: list[Any] = []
     for owner in listed:
         if not any(owner.IsSame(held) for held in found):
@@ -343,6 +325,7 @@ def _transform(location: Any) -> np.ndarray | None:
 
 
 def _extract(shape: Any, mesher_status: str = "no status") -> Mesh:
+    from nanocct.TopoDS import TopoDS_Shape
     from nanocct.BinTools import BinTools, BinTools_FormatVersion_VERSION_4
     from nanocct.BRep import BRep_Builder, BRep_Tool
     from nanocct.BRepLib import BRepLib, BRepLib_ToolTriangulatedShape
@@ -442,9 +425,7 @@ def _extract(shape: Any, mesher_status: str = "no status") -> Mesh:
         point = BRep_Tool.Pnt_s(TopoDS.Vertex(vertex_map.FindKey(ordinal)))
         vertices[ordinal - 1] = (ordinal, point.X(), point.Y(), point.Z())
 
-    stream = io.BytesIO()
-    BinTools.Write_s(holder, stream, True, True, BinTools_FormatVersion_VERSION_4)
-    read = _read_dump(stream.getvalue(), len(held), len(polygon_list))
+    read = _read_dump(BinTools.Write_s(holder, True, True, BinTools_FormatVersion_VERSION_4), len(held), len(polygon_list))
     if read is None:
         read = _read_accessors(held, [polygon for polygon, _index in polygon_list])
     mesh = _assemble(face_rows, edge_rows, polygon_list, *read, vertices)

@@ -239,7 +239,7 @@ class UndercutTest(unittest.TestCase):
                 return getattr(self.inner, name)
 
         part = _tray() - bd.Pos(30, 0, 10) * bd.Rotation(0, 90, 0) * bd.Cylinder(2, 12)
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing):
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing):
             result = _check(part)
         self.assertEqual(result.measurements["partial_sections"], [])
         (said,) = [f for f in result.findings if f.code == "rays_unintersected"]
@@ -270,7 +270,7 @@ class UndercutTest(unittest.TestCase):
             def __getattr__(self, name: str) -> Any:
                 return getattr(self.inner, name)
 
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing):
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing):
             result = _check(part)
         ref = next(f.location for f in result.findings if f.code == "rays_unintersected")
         self.assertIn(ref, result.measurements["thickness"]["unmeasured_faces"])
@@ -316,7 +316,7 @@ class UndercutTest(unittest.TestCase):
             finally:
                 ranking["now"] = False
 
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
                 mock.patch.object(_dfm_molding, "_pull_check", ranked):
             result = _check(bar)
         said = [f for f in result.findings if f.code == "rays_unintersected"]
@@ -362,7 +362,7 @@ class UndercutTest(unittest.TestCase):
             finally:
                 searching["now"] = False
 
-        with mock.patch("OCP.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
+        with mock.patch("nanocct.IntCurvesFace.IntCurvesFace_Intersector", Failing), \
                 mock.patch.object(_dfm_molding, "_undercut_part", failing):
             result = _check(bd.Compound(label="pair", children=[tray, plate]))
         self.assertEqual([part["own"] for part in result.measurements["pulls"]], [False, False])

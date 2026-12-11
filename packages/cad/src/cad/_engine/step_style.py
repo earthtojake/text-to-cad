@@ -11,7 +11,6 @@ from __future__ import annotations
 import io
 import math
 from typing import Any
-from nanocct.NCollection import NCollection_Sequence
 
 
 def _styles(ws: Any) -> Any:
@@ -59,7 +58,7 @@ def _template(looks: list[tuple]) -> list[Any]:
             "FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\n"
             "ENDSEC;\nDATA;\n" + "\n".join(records) + "\nENDSEC;\nEND-ISO-10303-21;")
     reader = STEPCAFControl_Reader()
-    if reader.ReadStream('appearance', io.BytesIO(text.encode('ascii'))) != IFSelect_RetDone:
+    if reader.ReadStream('appearance', io.StringIO(text)) != IFSelect_RetDone:
         raise ValueError('could not construct STEP appearance records')
     model = reader.Reader().Model()
     return [model.Value(2 * i + 1) for i in range(len(looks))]
@@ -67,6 +66,7 @@ def _template(looks: list[tuple]) -> list[Any]:
 
 def write_visual_styles(writer: Any, doc: Any) -> bool:
     """Attach standard reflectance to styled products and material-painted faces."""
+    from nanocct.TDF import TDF_Label
     from nanocct.NCollection import NCollection_Sequence
     from nanocct.STEPConstruct import STEPConstruct
     from nanocct.TopAbs import TopAbs_COMPOUND, TopAbs_COMPSOLID, TopAbs_FACE, TopAbs_SOLID
@@ -130,6 +130,7 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
                                 StepVisual_RenderingPropertiesSelect, StepVisual_SurfaceSideStyle,
                                 StepVisual_SurfaceStyleElementSelect, StepVisual_SurfaceStyleUsage)
 
+    from nanocct.NCollection import NCollection_HArray1
     from nanocct.Quantity import Quantity_Color, Quantity_TOC_RGB
 
     looks = {}
@@ -166,7 +167,7 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
                if not original_side.StylesValue(i).SurfaceStyleRendering()]
         rendering_select = StepVisual_SurfaceStyleElementSelect()
         rendering_select.SetValue(rendering)
-        values = HArray1_StepVisual_SurfaceStyleElementSelect(1, len(old) + 1)
+        values = NCollection_HArray1[StepVisual_SurfaceStyleElementSelect](1, len(old) + 1)
         for i, value in enumerate([*old, rendering_select], 1):
             values.SetValue(i, value)
         side = StepVisual_SurfaceSideStyle()
@@ -175,12 +176,12 @@ def write_visual_styles(writer: Any, doc: Any) -> bool:
         replacement_usage.Init(usage.Side(), side)
         newselect = StepVisual_PresentationStyleSelect()
         newselect.SetValue(replacement_usage)
-        choices = HArray1_StepVisual_PresentationStyleSelect(1, assignment.NbStyles())
+        choices = NCollection_HArray1[StepVisual_PresentationStyleSelect](1, assignment.NbStyles())
         for i in range(1, assignment.NbStyles() + 1):
             choices.SetValue(i, newselect if i == selected else assignment.StylesValue(i))
         replacement = StepVisual_PresentationStyleAssignment()
         replacement.Init(choices)
-        assignments = HArray1_StepVisual_PresentationStyleAssignment(1, styled.NbStyles())
+        assignments = NCollection_HArray1[StepVisual_PresentationStyleAssignment](1, styled.NbStyles())
         for i in range(1, styled.NbStyles() + 1):
             assignments.SetValue(i, replacement if styled.StylesValue(i) == assignment else styled.StylesValue(i))
         styled.SetStyles(assignments)

@@ -7,13 +7,6 @@ made (``trace._read_structure``)."""
 from __future__ import annotations
 
 from typing import Any
-from nanocct.NCollection import (
-    NCollection_IndexedMap,
-    NCollection_Sequence,
-)
-from nanocct.TDF import TDF_Label
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["ELEMENT_NAMES", "names"]
 
@@ -58,8 +51,8 @@ def names(label: Any, shape: Any, held: dict[Any, dict]) -> dict[int, dict[int, 
         kind = None if element.IsNull() else kinds.get(element.ShapeType())
         if kind is None or not sub.IsAttribute(guid):
             continue
-        name = TDataStd_Name()
-        if not sub.FindAttribute(guid, name):
+        named, name = sub.FindAttribute(guid)
+        if not named:
             continue
         text = name.Get().ToExtString()
         if not text:

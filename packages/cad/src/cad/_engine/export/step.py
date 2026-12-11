@@ -52,7 +52,6 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
-from nanocct.NCollection import NCollection_Sequence
 
 __all__ = ["SCHEMA", "WRITTEN_STAMP", "write"]
 

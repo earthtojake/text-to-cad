@@ -115,7 +115,7 @@ FORMAT = "xbf/10"
 # (``document.opened``); libcad reads it as it is.
 EARLIER = "xbf/9"
 # The libraries a key covers: what decides the geometry and native material payload.
-KEYED_LIBRARIES = ("build123d", "OCP", "bd_materials", "threejs_materials")
+KEYED_LIBRARIES = ("build123d", "nanocct", "bd_materials", "threejs_materials")
 # The keyed platform fields; the closure also records Python as information only.
 KEYED_PLATFORM = ("system", "arch")
 # The start of a closure's text: the schema first, so a head scan finds it.
@@ -171,7 +171,7 @@ def _libraries() -> dict[str, str]:
 
     found = {}
     # OCP ships as two distributions, with VTK and without: either is the OCP a body runs on.
-    for shown, names in (("build123d", ("build123d",)), ("OCP", ("cadquery-ocp", "cadquery-ocp-novtk")),
+    for shown, names in (("build123d", ("build123d",)), ("nanocct", ("nanocct",)),
                          ("bd_materials", ("bd_materials",)), ("threejs_materials", ("threejs-materials",))):
         for name in names:
             try:

@@ -11,12 +11,6 @@ from __future__ import annotations
 from dataclasses import dataclass
 from math import isfinite
 from typing import TYPE_CHECKING, Iterable
-from nanocct.NCollection import (
-    NCollection_IndexedMap,
-    NCollection_List,
-)
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 if TYPE_CHECKING:
     from build123d import Compound, Edge, Shape, Shell, Solid, Vector

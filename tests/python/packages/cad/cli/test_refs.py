@@ -186,7 +186,7 @@ class WhereTest(unittest.TestCase):
                 "sys.argv = ['cadgen', 'inspect', 'XBF/hand.xbf', 'hand/finger.2/face 1']\n"
                 "try:\n    runpy.run_module('cad._cli', run_name='__main__')\n"
                 "except SystemExit as stop:\n    assert not stop.code, stop.code\n"
-                "print(sorted(name for name in sys.modules if name.startswith('OCP.') or name == 'cad._engine.kernel.trace'),"
+                "print(sorted(name for name in sys.modules if name.startswith('nanocct.') or name == 'cad._engine.kernel.trace'),"
                 " file=sys.stderr)\n")
         done = viewer_service.run([sys.executable, "-c", code], cwd=self.folder, env=self.env)
         self.assertEqual(done.returncode, 0, done.stderr)

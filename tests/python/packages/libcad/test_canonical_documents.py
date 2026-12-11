@@ -32,8 +32,6 @@ from cad._engine import build as engine_build
 from cad._engine import document
 from tests.python.support.canonical import differences
 from tests.python.support.documents import kernel_bytes
-from nanocct.NCollection import NCollection_IndexedMap
-from nanocct.TopTools import TopTools_ShapeMapHasher
 
 REPO = Path(__file__).resolve().parents[4]
 FIXTURES = REPO / "packages" / "libcad" / "tools" / "fixtures"

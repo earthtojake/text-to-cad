@@ -26,9 +26,6 @@ import numpy as np
 from cad._engine import build as engine_build
 from cad._engine import document, mechanism
 from tests.python.support.canonical import differences
-from nanocct.NCollection import NCollection_IndexedMap
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 # The spec's finger: four bones along +X, a knuckle across each joint between two, straight as
 # built, and one control curling all three knuckles.

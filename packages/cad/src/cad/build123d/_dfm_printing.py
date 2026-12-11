@@ -40,8 +40,6 @@ import numpy as np
 from cad._internal import meshops_printing as mo
 from cad._internal.dfm import printing as rules
 from cad.build123d import _dfm_brep as brep
-from nanocct.NCollection import NCollection_List
-from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["measure", "measure_each"]
 

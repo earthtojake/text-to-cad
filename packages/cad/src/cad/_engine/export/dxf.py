@@ -57,9 +57,6 @@ from typing import Any, Iterable
 
 from cad._engine.atomic_replace import put
 from cad._engine.export import ExportRefused
-from nanocct.NCollection import NCollection_IndexedMap
-from nanocct.TopTools import TopTools_ShapeMapHasher
-from nanocct.TopoDS import TopoDS_Shape
 
 __all__ = ["DEFAULT_LAYER", "DrawingFinding", "DrawingValidationError", "DxfDeterminismError", "DxfUnreadable",
            "check_file", "document_is_drawing", "drawing_apparatus", "dxf_bytes", "layer_allows_open_geometry", "layer_intent", "layer_table_intents",

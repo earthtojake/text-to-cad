@@ -24,8 +24,6 @@ Parts are numbered by document.Loaded.prototypes; parts sharing a key hold the s
 """
 import hashlib, json, os, sys, time
 from pathlib import Path
-from nanocct.NCollection import NCollection_Sequence
-from nanocct.TDF import TDF_Label
 
 
 
