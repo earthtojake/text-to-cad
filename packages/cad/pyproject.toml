@@ -11,7 +11,7 @@ readme = "README.md"
 # link Open CASCADE Technology, under the LGPL 2.1 with the Open CASCADE exception 1.0, whose texts ship beside them.
 license = "MIT AND LGPL-2.1-only WITH OCCT-exception-1.0"
 license-files = ["LICENSE", "src/cad/_libcad/licenses/*.txt"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 authors = [{ name = "earthtojake" }]
 keywords = ["cad", "step", "glb", "build123d", "parametric", "agent-skills"]
 classifiers = [
@@ -19,7 +19,6 @@ classifiers = [
   "Intended Audience :: Developers",
   "Intended Audience :: Manufacturing",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
@@ -59,18 +58,22 @@ dependencies = [
 build123d = [
   "bd_materials>=0.2.5,<0.3",
   "threejs-materials>=1.2.5,<1.3",
-  # Bounded above on purpose. The library does not merely CALL build123d, it reaches into it: the
+  # Bounded on purpose. The library does not merely CALL build123d, it reaches into it: the
   # engine's memo wraps the kernel's constructors and reads their arguments BY POSITION. A minor
   # release is free to reorder those signatures or rename those choke points, and the failure mode
-  # is silent: a patch that no longer matches simply stops applying. Raise the ceiling
-  # deliberately, after re-running the suite against the new minor, with the line the memo refuses
-  # any other than (`cad._engine.kernel.memo.BUILD123D`: a build123d installed past this pin).
-  "build123d>=0.14.0,<0.15",
-  # The library imports OCP directly for STEP/XCAF, topology and BREP work. Match build123d's
-  # non-VTK provider: the library does not import VTK or cadquery, and this keeps the optional
-  # visualization stack out of every CAD install. OCP 8 collection, vector and downcast names are
-  # used directly.
-  "cadquery-ocp-novtk>=8.0,<8.1",
+  # is silent: a patch that no longer matches simply stops applying. Move it deliberately, after
+  # re-running the suite against the new build123d, with the line the memo refuses any other than
+  # (`cad._engine.kernel.memo.BUILD123D`: a build123d installed past this pin).
+  # TRIAL: build123d's main (0.15 to be), whose kernel binding is nanocct, at a fixed commit, until
+  # 0.15 is released. A direct reference cannot be published to PyPI.
+  "build123d @ git+https://github.com/gumyr/build123d.git@c2f98b13e8bb3f2e0ab9f49ec31a352cc4dcb2ad",
+  # The library imports the kernel binding directly for STEP/XCAF, topology and BREP work: nanocct,
+  # the binding build123d is built on, whose release leads with OCCT's (8.0.2). Its collections are
+  # generics (`NCollection_List[TopoDS_Shape]`), out-parameters are results and streams are bytes.
+  "nanocct>=8.0.2.1,<8.1",
+  # build123d's own companions on the same binding, at the ranges its main names.
+  "ocpsvg>=0.8,<0.9",
+  "ocp_gordon>=0.4.0,<0.5",
   # @eng_drawing renders its PDF through ezdxf's drawing add-on, whose matplotlib backend is the page
   # renderer. The add-on also imports Pillow at module level and ezdxf declares neither, so a module
   # of the library would otherwise import packages it does not depend on -- and the drawing IS the
