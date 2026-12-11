@@ -43,7 +43,7 @@ __all__ = ["DEFAULT_DEPTH", "MESHES_KEPT", "body_names", "bound", "digest", "key
 #: The octree depth ``gsl`` meshes at when none is named (its ``--subdivision``).
 DEFAULT_DEPTH = 9
 #: What a kept mesh is keyed with besides its inputs: raised when what is kept, or how it is judged, changes.
-_KEPT = 4
+_KEPT = 5
 #: How many meshes cad's cache keeps, the least recently used removed past them: a mesh is megabytes, made again
 #: on request (``cad cache clean`` removes them all).
 MESHES_KEPT = 32
@@ -255,21 +255,56 @@ def _renamed(glb: Path, names: dict[str, str]) -> None:
                     + b"JSON" + text + rest)
 
 
+#: What gsl reads as an axis's box when it cannot bound the field along it (its ``nothing``) is at least this, mm.
+_UNBOUNDED = 1.0e5
+
+
+def region(session, target: Path, defs: str, depth: int, half: float) -> list[float]:
+    """The box to mesh ``target`` in: the box gsl reads for its returns (``.box``, as ``gsl compile`` meshes),
+    grown two cells and kept inside the ``@scene`` box, axis by axis; the scene's extent where an axis is unbounded.
+    gsl cuts every axis of the box into the same number of cells, so a thin part meshed in the whole scene cube
+    gets cells as thick as its walls, and a mesh with holes or seams three triangles share."""
+    import omega_core
+
+    low, high = [math.inf] * 3, [-math.inf] * 3
+    try:
+        names = [str(name) for name in session.request({"op": "describe", "source": str(target)}).get("returns") or ()]
+        for name in names:
+            asked: dict[str, Any] = {"op": "eval", "source": str(target), "exprs": [f"({name}).box"],
+                                     "points": [[0.0, 0.0, 0.0]]}
+            if defs:
+                asked["defs"] = defs
+            values = [float(value[0]) for value in session.request(asked)["groups"][0]["values"]]
+            low = [min(a, b) for a, b in zip(low, values[:3])]
+            high = [max(a, b) for a, b in zip(high, values[3:])]
+    except (omega_core.EvalError, KeyError, IndexError, TypeError, ValueError):
+        low, high = [math.inf] * 3, [-math.inf] * 3
+    box_low, box_high = [], []
+    for lo, hi in zip(low, high):
+        if not (math.isfinite(lo) and math.isfinite(hi)) or hi <= lo:
+            lo, hi = -half, half
+        grow = 2.0 * (hi - lo) / 2 ** depth
+        box_low.append(-half if lo <= -_UNBOUNDED else max(-half, lo - grow))
+        box_high.append(half if hi >= _UNBOUNDED else min(half, hi + grow))
+    return box_low + box_high
+
+
 def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, out: Path) -> dict[str, Any]:
     """``gsl eval``'s ``mesh`` of ``target`` with ``defs`` over its ``@scene`` box, written to ``out``: its
     answer (the bodies and what their triangles say), each body and its node in the GLB named short
     (``body_names``). Raises ``omega_core.EvalError`` in gsl's words."""
     import omega_core
 
-    request: dict[str, Any] = {"op": "mesh", "source": str(target), "out": str(out),
-                               "region": [-half, -half, -half, half, half, half]}
+    request: dict[str, Any] = {"op": "mesh", "source": str(target), "out": str(out)}
     if defs:
         request["defs"] = defs
     if depth:
         request["subdivision"] = int(depth)
     with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
+        request["region"] = region(session, target, defs, depth or DEFAULT_DEPTH, half)
         answer = dict(session.request(request))
         described = session.document(target).describe()
+    answer["region"] = request["region"]
     returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
     short = dict(zip(returns, body_names(returns, {name for name in described.names if name != "return"})))
     _renamed(out, short)
@@ -407,6 +442,7 @@ def _mesh(path: Path, out: Path | None, *, define: tuple[str, ...], depth: int |
                 return refused()
             measurements = measure(triangles)
             measurements.update(scene_half_mm=half, depth=depth or DEFAULT_DEPTH, defs=defs,
+                                region=answer.get("region"),
                                 bodies=[{"name": body.get("name"), "triangles": body.get("triangles"),
                                          "volume_mm3": body.get("volumeMm3")} for body in answer.get("bodies") or ()])
             _judge(findings, measurements, half, where)

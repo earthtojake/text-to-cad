@@ -398,6 +398,19 @@ class Mesh(unittest.TestCase):
         self.assertTrue(kept.is_file())
         self.assertEqual(self.folder / "cache" / "omega", kept.parent)
 
+    def test_a_thin_part_is_meshed_in_its_own_box_not_the_whole_scene(self) -> None:
+        from cad.omega._mesh import mesh
+
+        # Over the @scene cube, depth 6 makes 1.6 mm cells, thicker than the plate.
+        model = self.model("plate", "@scene(100)\nplate = box([-30.0, -30.0, 0.0], [30.0, 30.0, 0.6]);\n"
+                                    "return plate;\n")
+        result = mesh(model, depth=6)
+        self.assertTrue(result.ok, result.findings)
+        self.assertAlmostEqual(60 * 60 * 0.6, result.measurements["volume_mm3"], delta=60 * 60 * 0.6 * 0.02)
+        low, high = result.measurements["region"][:3], result.measurements["region"][3:]
+        self.assertLess(high[2] - low[2], 2.0)
+        self.assertTrue(all(-50.0 <= value <= 50.0 for value in result.measurements["region"]))
+
     def test_a_part_that_leaves_its_scene_is_refused_and_nothing_is_written_or_kept(self) -> None:
         from cad.omega._mesh import mesh
 
