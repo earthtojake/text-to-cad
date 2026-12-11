@@ -219,7 +219,8 @@ A named process is part of the design, not a review at the end:
 A STEP or mesh file is checked by its own type (`cad step dfm part.step --process ...`); a mesh, for
 printing only. For a review, a shop's own limits or the result in full, read
 [manufacturing review](references/manufacturing-review.md). A SendCutSend order is the sendcutsend
-skill's; slicing a print, the print3d skill's.
+skill's; slicing a print, the print3d skill's; a CNC machined part from KinetiCAD, the kineticad
+skill's.
 
 ## Show the model
 

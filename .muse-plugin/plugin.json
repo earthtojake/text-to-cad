@@ -27,6 +27,10 @@
         "path": "skills/implicits/SKILL.md"
       },
       {
+        "id": "kineticad",
+        "path": "skills/kineticad/SKILL.md"
+      },
+      {
         "id": "pcb",
         "path": "skills/pcb/SKILL.md"
       },

@@ -98,6 +98,7 @@ HEAVY_POLICY = {
 }
 # Skill suites that need nothing installed: they read their skill's files.
 LIGHT_SKILL_TESTS = (
+    f"{SKILL_SUITES}/kineticad",
     f"{SKILL_SUITES}/render",
     f"{SKILL_SUITES}/sendcutsend",
 )

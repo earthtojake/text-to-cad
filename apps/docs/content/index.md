@@ -15,7 +15,7 @@ It works with any agent that supports plugins or skills. See [supported agents](
 - **Stress checks**: whether a part, or an assembly of bonded parts, holds under its loads, solved with CalculiX. See [fea](/docs/fea).
 - **Engineering drawings**: dimensioned PDF sheets projected from the part's geometry. See [engineering-drawing](/docs/engineering-drawing).
 - **Renders**: photoreal stills, turntables and films made with Blender. See [render](/docs/render).
-- **Fabrication services**: checks of DXF and STEP files against SendCutSend's guide, and sliced 3D prints sent to Bambu Connect or Bambu Studio. See [sendcutsend](/docs/sendcutsend) and [print3d](/docs/print3d).
+- **Fabrication services**: checks of DXF and STEP files against SendCutSend's guide, sliced 3D prints sent to Bambu Connect or Bambu Studio, and CNC machined parts priced and ordered from KinetiCAD. See [sendcutsend](/docs/sendcutsend), [print3d](/docs/print3d) and [kineticad](/docs/kineticad).
 - **Robotics and simulation**: URDF for ROS, SRDF for MoveIt and MJCF for MuJoCo. See [robot-simulation](/docs/robot-simulation).
 
 ## How it works

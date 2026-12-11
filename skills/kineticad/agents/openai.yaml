@@ -1,0 +1,4 @@
+interface:
+  display_name: "KinetiCAD"
+  short_description: "Price and order CNC machined parts."
+  default_prompt: "Use $kineticad to price this part for CNC machining in aluminum, 4 pieces."
