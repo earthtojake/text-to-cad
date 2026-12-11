@@ -61,3 +61,19 @@ def page_url(origin: str, link: str | None, path: str = "/", *, public: bool = T
     if given is not None:
         origin, link = given, None
     return f"{origin}{path}" + (f"?{urlencode({'token': link})}" if link is not None else "")
+
+
+def viewer_base(environ: Mapping[str, str] | None = None) -> str:
+    """The path ``CAD_VIEWER_URL`` names, with its trailing ``/``, or ``/`` where it names none or the
+    setting is unset: where the page's own client reaches this engine, which the page is told as its
+    ``<base>``.
+
+    A proxy that serves the viewer under a sub-path (``https://cad.example.com/cad-viewer``) forwards
+    ``/cad-viewer/<id>`` to the engine's ``/<id>``, so the page's own client -- every ``/api/v1`` read and
+    every asset it asks for -- has to name that prefix too, or the proxy has to rewrite the bundle."""
+    given = viewer_url(environ)
+    if given is None:
+        return "/"
+    path = urlsplit(given).path.rstrip("/")
+    return f"{path}/" if path else "/"
+

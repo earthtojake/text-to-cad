@@ -103,9 +103,18 @@ such address (`engine/pages.py`: `page_url`, `viewer_url`), and a value that is 
 where the engine starts to serve (`daemon.bind`), as a `CAD_ENGINE_PORT` that names no port is. Nothing
 else changes: the bind, the token and what the engine admits are as they are without it. An address a
 client of this machine reads the engine at stays the engine's own (`page_url`'s `public=False`: a `serve`
-answer, whose reader is `cad.engine.render.meshes`, and a card's `engine` origin). A page's own **Copy
-link** and the link it keeps in its address are still the page's origin and `GET /api/v1/local/link`: a
-proxy that forwards that route hands its caller a link.
+answer, whose reader is `cad.engine.render.meshes`). A page's own **Copy link** and the link it keeps in
+its address are still the page's origin and `GET /api/v1/local/link`: a proxy that forwards that route
+hands its caller a link.
+
+**A sub-path is the page's own base.** The setting's path is where the page's client reaches the engine,
+and the page is told it as its `<base href>` as the server writes it (`pages.viewer_base`,
+`http_app.CadApp._serve_page`), so the same bundle asks for `/api/v1/...` at `/` on a person's machine and
+at `/cad-viewer/api/v1/...` behind the proxy. The viewer's client joins every address it builds onto that
+base, which is what lets a proxy forward what the page asks for instead of rewriting the bundle it serves.
+The document a page shows is the path's last segment, so `/cad-viewer/<id>` names the same document as
+`/<id>`.
+
 
 **A link outlives its engine.** The port is the device's and the page token the user's, not one
 engine's (`daemon.bind`). A port named -- `--port` (`cad server --port`, or a `serve`/`viewer`

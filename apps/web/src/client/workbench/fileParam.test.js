@@ -13,6 +13,14 @@ test("a page names its document by id in its path, and every other path is the h
   assert.equal(readDocumentId(`/${ID.toUpperCase()}`), null);
 });
 
+test("under a deployment's sub-path the id is the path's last segment", () => {
+  assert.equal(readDocumentId(`/cad-viewer/${ID}`), ID);
+  assert.equal(readDocumentId(`/a/b/cad/${ID}`), ID);
+  assert.equal(readDocumentId("/cad-viewer/"), null);
+  assert.equal(readDocumentId("/cad-viewer"), null);
+  assert.equal(readDocumentId("/cad-viewer/part.step"), null);
+});
+
 test("the URL is /<id> for a document and / for the home, a step pushed for each, its link kept", () => {
   const originalWindow = globalThis.window;
   const calls = [];

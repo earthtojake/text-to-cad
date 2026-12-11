@@ -24,6 +24,7 @@ card's own origin and no credentials (``engine_app.EngineApp.preflight``).
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import os
 import re
@@ -538,8 +539,30 @@ class CadApp:
             response.send_plain(404, "Not found")
             return
         index_html = os.path.join(self.dist_dir, "index.html")
-        if not self._serve_file(response, index_html, content_type_for_static_asset(index_html)):
-            response.send_plain(404, "Not found")
+        if self._serve_page(response, index_html):
+            return
+        response.send_plain(404, "Not found")
+
+    def _serve_page(self, response, index_html) -> bool:
+        """The page, with the ``<base>`` its deployment serves it under (``pages.viewer_base``).
+
+        Read and rewritten rather than streamed, since the path the viewer is served at is the
+        engine's to tell the page and no build can know it: a proxy under a sub-path forwards
+        ``/cad-viewer/<id>`` here, and the page's own client has to ask for ``/cad-viewer/api/v1``.
+        ``/`` is the text an unset setting leaves, so a plain deployment serves its file as built.
+        """
+        from cad_server.engine.pages import viewer_base
+
+        try:
+            with open(index_html, "rb") as handle:
+                page = handle.read()
+        except (OSError, ValueError):
+            return False
+        base = viewer_base()
+        if base != "/":
+            page = page.replace(b"<head>", f'<head><base href="{html.escape(base, quote=True)}">'.encode("utf-8"), 1)
+        response.send_bytes(200, page, "text/html; charset=utf-8", PAGE_HEADERS)
+        return True
 
     # --- dispatch ---------------------------------------------------------
 
