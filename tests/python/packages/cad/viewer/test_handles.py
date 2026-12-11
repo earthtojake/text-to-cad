@@ -57,13 +57,13 @@ import cad
 import parts
 
 handle = parts.base()
-before = "OCP" in sys.modules
+before = "nanocct" in sys.modules
 shape = handle.shape
 handle.export("out/a.step")
 cad.export(handle, "out/b.step")
 print("RESULT " + json.dumps({
     "type": type(handle).__name__, "id": handle.id, "name": handle.name,
-    "kernel_before": before, "kernel_after": "OCP" in sys.modules, "volume": shape.volume,
+    "kernel_before": before, "kernel_after": "nanocct" in sys.modules, "volume": shape.volume,
     "labels": sorted(child.label for child in shape.children), "again": handle.shape is shape}))
 """
 
