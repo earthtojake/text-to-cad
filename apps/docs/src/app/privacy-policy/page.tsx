@@ -249,8 +249,7 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>
             <strong>Amazon Web Services, Inc.</strong> and <strong>Cloudflare, Inc.</strong>, which host
-            this website and api.texttocad.dev, process their requests and keep the feedback you send for us,
-            and{" "}
+            this website and api.texttocad.dev and process their requests for us, and{" "}
             <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
@@ -301,7 +300,7 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             Feedback, and any screenshots with it, is kept until we have dealt with it, or until you ask us
-            to delete it; our host’s backups keep a deleted report for up to 35 days more.
+            to delete it.
           </li>
           <li>Everything text-to-cad stores locally stays on your computer until you delete it.</li>
         </ul>
