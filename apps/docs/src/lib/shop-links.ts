@@ -10,7 +10,7 @@ export const shopLinks = {
   "prusa-mk4s": "https://prusaresearchas.pxf.io/c/8271003/4058788/58548?u=https%3A%2F%2Fwww.prusa3d.com%2Fproduct%2Foriginal-prusa-mk4s-3d-printer-5%2F",
   "prusa-core-one-l": "https://prusaresearchas.pxf.io/c/8271003/4058788/58548?u=https%3A%2F%2Fwww.prusa3d.com%2Fproduct%2Fprusa-core-one-l-2%2F",
   "anycubic-kobra-s1-max": "https://store.anycubic.com/products/kobra-s1-max-combo",
-  "snapmaker-u1": "https://us.snapmaker.com/products/snapmaker-u1-3d-printer",
+  "snapmaker-u1": "https://snapmaker.sjv.io/c/8271003/1346054/16240?u=https%3A%2F%2Fus.snapmaker.com%2Fproducts%2Fsnapmaker-u1-3d-printer",
   "bambu-lab-p2s": "https://us.store.bambulab.com/products/p2s",
   "prusa-core-one-plus": "https://prusaresearchas.pxf.io/c/8271003/4058788/58548?u=https%3A%2F%2Fwww.prusa3d.com%2Fproduct%2Fprusa-core-one%2F",
   "creality-k2-plus": "https://store.creality.com/products/creality-k2-plus-combo-3d-printer",
