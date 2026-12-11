@@ -348,7 +348,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // **Preview**, a play triangle: the file's navbar's right end, a phone's too. How the picture is drawn is the display
   // column's, at the right midpoint at both scales.
   const viewControls = shell.previewable && !previewing;
-  const viewSettings = viewControls ? <NavbarViewControls>{previewFrame.navbarButton}</NavbarViewControls> : null;
+  const viewSettings = viewControls ? <NavbarViewControls rows={[previewFrame.navbarRow]}>{previewFrame.navbarButton}</NavbarViewControls> : null;
   const column = <DisplayColumn groups={viewControls ? viewGroups : []} tools={columnTools} mobile={mobile} disabled={shell.idle} />;
   // Under Select a press on the canvas picks, front to back: the renderer's own overlays (a
   // measurement), then the annotation's mark (and the marks drawn with it), then a part. Shift adds or
@@ -411,7 +411,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
           idle={previewIdle} scheme={previewScheme} /> : null}
       </>}
       loading={frame.presentationState?.file === frame.modelKey && frame.presentationState?.covering ? null : frame.loading}
-      // The card: the file as the alert names it (the catalog's absolute path), which Report Issue keeps out of its issue.
+      // The card: the file as the alert names it (the catalog's absolute path), which Report bug keeps out of its report.
       alert={{ alert: frame.viewerAlert, hasContent, dismissed: alertDismissal.dismissed, onDismiss: alertDismissal.dismiss,
         onReload: view.reload, file: frame.modelKey || view.file?.path }}>
       {/* The canvas is clipped to the stage; the strip is not, so it reaches over the docked panel. Its

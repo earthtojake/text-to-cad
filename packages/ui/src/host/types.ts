@@ -1,4 +1,4 @@
-import type { ViewportBackground } from '@cad/core/client';
+import type { CadFeedbackContext, CadFeedbackReport, ViewportBackground } from '@cad/core/client';
 import type { PromptContextPort, ResourceRef } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
@@ -30,7 +30,7 @@ export interface PromptSubject {
  */
 export interface ViewerLinks {
   /**
-   * The version this host runs, as Settings' About shows it and a new issue names it: `0.7.4` for the
+   * The version this host runs, as Settings' About shows it: `0.7.4` for the
    * release's own build, `0.7.4-dev.<build>` for a custom build of it (`viewerLinks`' `build`).
    */
   version: string;
@@ -42,13 +42,6 @@ export interface ViewerLinks {
   discord: string;
   /** Where a person donates to the project: the navbar's Donate button. Absent or empty: none is offered. */
   donate?: string;
-  /**
-   * Where a person opens a new issue (GitHub's `issues/new`): Settings' About's Send feedback (over
-   * every file and on the home) and an alert's Report Issue fill one in for them to finish, through GitHub's `title`, `labels`
-   * and `body` parameters: a title begun ("Feedback: ", "Issue: ") and, for Report Issue, the
-   * `bug` label. Empty: none of them is offered.
-   */
-  issues: string;
   /**
    * Follow a link. A host whose page cannot open one itself (a page in a sandboxed frame) supplies
    * this; without it a link opens the ordinary way, in a new tab.
@@ -75,6 +68,18 @@ export interface AccountPort {
   manage?: string | null;
   /** Sign out, as the host signs out: the page goes where the host sends it. */
   signOut(): Promise<void>;
+}
+/**
+ * Send feedback: the feedback dialog's report, sent to the project (`FeedbackDialog`, opened from the navbar's Feedback,
+ * Settings' About and an alert card's Report bug). `send` answers the report's id, or rejects with the status the
+ * report was refused with (`CadFeedbackError`, `@cad/core/client`: `status`, `error`, a 429's `retryAfter`). `context`
+ * is what goes with a report the person leaves its diagnostics in, as the service will add it (its `version`,
+ * `platform` and agent `app`), which the dialog shows before it is sent. A workspace's `feedback` is both
+ * (`@cad/core/client`'s `createWorkspace`).
+ */
+export interface FeedbackPort {
+  send(report: CadFeedbackReport): Promise<{ id: string }>;
+  context?(): Promise<Omit<CadFeedbackContext, 'source'> & { source?: CadFeedbackContext['source'] }>;
 }
 /** The browser's own downloads. No picker, handle or server path crosses this port. */
 export interface DownloadPort {
@@ -153,8 +158,10 @@ export interface ViewerHost {
     donate: { value: boolean; onChange(value: boolean): void } | null;
     discord: { value: boolean; onChange(value: boolean): void } | null;
   } | null;
-  /** The links Settings' About and the navbar show: the version, Discord, Donate, GitHub and new issues. A host with none gets none. */
+  /** The links Settings' About and the navbar show: the version, Discord, Donate and GitHub. A host with none gets none. */
   links?: ViewerLinks;
+  /** Where a report goes: Settings' About's Send feedback and an alert card's Report bug. Absent: neither is offered. */
+  feedback?: FeedbackPort;
   /**
    * The navbar's logo, where the host's pages wear a mark of their own (a hosted service's): the address of a picture
    * drawn at 16px square in the logo's place, doing all the logo does. Absent: the text-to-cad "C".

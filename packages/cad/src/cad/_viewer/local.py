@@ -163,6 +163,24 @@ class Server(_Part):
     def handover(self) -> dict:
         return self.app.handover()
 
+    @property
+    def feedback_seconds(self) -> float:
+        from cad._service.feedback import SCREENSHOTS_TIMEOUT_SECONDS
+
+        return SCREENSHOTS_TIMEOUT_SECONDS
+
+    def feedback(self, request) -> dict:
+        """Where the report comes from (``source``: the browser page's, or the CAD app's, whose MCP session's
+        requests this router serves as its ``Caller``: ``CadApp.consent_by``), the release this installation runs
+        as, this computer's platform, and the agent app the asker's use is counted under (where it has a
+        recorder, and one is detected)."""
+        from cad._service.feedback import context
+        from cad._telemetry.recorder import installation_version, platform_name
+
+        app = self.app
+        return context(source=app.consent_by, version=installation_version(), platform=platform_name(),
+                       app=app.analytics.app() if app.analytics is not None else None)
+
     def failed(self, error: Exception) -> ApiError:
         """Counted as a crash where it is one (a bad request is the caller's; a mistake in our code is a crash),
         and said whole: the one person it is said to is the one whose computer it failed on."""

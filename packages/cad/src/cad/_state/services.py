@@ -1,8 +1,10 @@
 """The two services cad talks to.
 
-api.texttocad.dev: telemetry (``cad/_telemetry/recorder.py``: ``/events`` and ``/forget``) and the project's notices,
-read with the hourly version check (``cad/_update/newest.py``: ``/notices``; the releases it reads are PyPI's). It is ours, so the service behind it can change without a release.
-``CAD_API_URL`` points both at another -- a local receiver -- when it is http(s).
+api.texttocad.dev: telemetry (``cad/_telemetry/recorder.py``: ``/events`` and ``/forget``), the project's notices,
+read with the hourly version check (``cad/_update/newest.py``: ``/notices``; the releases it reads are PyPI's), and a
+page's Send feedback, which the service that serves the page forwards (``cad/_service/feedback.py``: ``/feedback``).
+It is ours, so the service behind it can change without a release. ``CAD_API_URL`` points all three at another -- a
+local receiver -- when it is http(s).
 
 The remote, ``https://cad.fun``: the hosted service ``cad login`` signs in to and the account's commands reach
 (``cad/_account``; ``cad push``, ``cad clone``, ``cad list --remote`` and ``cad delete LINK``:

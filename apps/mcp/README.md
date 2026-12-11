@@ -541,8 +541,9 @@ the one the web Viewer shows) showing the launch's model, with this host's ports
 tunnel, the documents and the viewer service's workspace over it (`host/tunnel.ts`: `createTunnelClient`,
 `createTunnelWorkspace`, whose pictures are their bytes: a frame cannot load the tunnel's addresses), what every page
 with a viewer service does alike (the shared shell, `@cad/ui/shell`: the person's settings, cad's update, the file menu,
-usage, the folders a Quick Edit names this computer's files from), its chat, Settings' links (its Send feedback
-and an alert's Report Issue open a new issue), followed through `ui/open-link`, and its history, in memory
+usage, feedback, the folders a Quick Edit names this computer's files from), its chat, Settings' links, followed
+through `ui/open-link`, its feedback (Settings' Send feedback and an alert's Report bug: the report goes to the viewer
+service through the tunnel, as every request does, and the service sends it on to the project's API), and its history, in memory
 (`createMemoryHistory`: every document and each place of the home the view went to, the agent's shows among them, a
 show of what is on screen adding none). A view keeps its tab record in memory (`App.tsx`): the model on screen keeps
 its view — camera, Display settings, pose — through updates of it, and leaving it for

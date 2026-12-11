@@ -217,7 +217,9 @@ drawing an opened document's picture and counting its parts itself, but a board'
 page draws and keeps by the version of the document's own file), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
 `inline`), a document deleted (`remove(id)`: `DELETE /api/documents/<id>`, a refusal thrown with its `code`), the
 person's settings (`settings.read()`, `settings.write(change)`, each asked as it is called), the service read again
-(`engine.read()`), and a member for each feature a service may have, null where this one has none of it: a
+(`engine.read()`), Send feedback, which every service has (`feedback.send(report)`: the person's report, which the
+service forwards to the project's API, answering its `id` or rejecting with a `CadFeedbackError` that carries the
+status and a 429's `retryAfter`; `feedback.context()`, what the service adds to it), and a member for each feature a service may have, null where this one has none of it: a
 computer's own actions (`computer`: Import's `pick('file' | 'folder' | 'any', { start })`, a folder's chooser
 opening in `start`, either where `pickAny`; `reveal(path)`; the page's `link()`; each null where this computer has
 none of it; and `file(id)`, the file a document is), Open in (`openIn.apps(id)`, `openIn.open(id, target, app)`),

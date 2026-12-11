@@ -23,7 +23,7 @@ the cad skill's.
 
 ## Setup
 
-Written for `cad==0.11.24`. The `cad_*` tools, where your app offers them, need no install. Before your first
+Written for `cad==0.11.25`. The `cad_*` tools, where your app offers them, need no install. Before your first
 `cad` command in a chat, run `cad --version`. If it fails, or `cad` is missing or older than 0.11.12,
 run `uv tool install --force cad`. If it is older than the release this skill was written for, run `cad update`.
 

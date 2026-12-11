@@ -1,15 +1,6 @@
-import { issueUrl } from "../../../file-viewer/navigation/links.js";
-
-// Report Issue opens as "Issue: ", for the person to finish, labelled `bug` — the label GitHub gives
-// every repository for "Something isn't working". GitHub applies a URL's labels only for someone
-// with triage access to the repository and drops them for everyone else, who open the issue
-// unlabelled, so naming one costs nobody anything.
-const TITLE = "Issue: ";
-const LABELS = ["bug"];
-
-// The failure as the card shows it, bold: its first line, no longer than the card lets it be.
-const firstLine = (text) => String(text || "").split("\n").map((line) => line.trim()).find(Boolean) || "";
-const clip = (text, length) => (text.length > length ? `${text.slice(0, length)}…` : text);
+// A report's words with nothing of this machine in them: a file's path written as its name, and so is every other path
+// of this machine. A bug report's alert is scrubbed so (`bugReport.js`), and so is the text a picture of the page shows
+// (`pageShot.ts`).
 
 // A path separator as it is written, or as a request's URL spells it; where more than one stand
 // together, they are one.
@@ -20,6 +11,7 @@ const WORD = String.raw`(?:(?!${SLASH})\S)+`;
 // A home directory: `/Users/ada/`, `/home/ada/`, or on a drive `C:\Users\Ada Lovelace\`, whose name may
 // hold spaces. A letter is a drive only on its own: what comes before it is kept.
 const HOME = new RegExp(String.raw`(?:(^|\W)[a-z](?::|%3a)${SLASH}users${SEPARATOR}${WORD}(?: ${WORD})*|${SLASH}(?:users|home)${SEPARATOR}${WORD})${SEPARATOR}`, "giu");
+const homeAsTilde = (text) => text.replace(HOME, (_, before = "") => `${before}~/`);
 
 // Any other path of a file on this machine, written whole: a POSIX one (`/Volumes/Work/arm.py`, `//host/share/a`), one
 // from a home folder (`~/arm.py`), a drive's (`C:\a\b`, `C:/a/b`), a share's (`\\host\share\a`) or a file URL's
@@ -48,6 +40,12 @@ const withoutLocalPaths = (text) => text
   .replace(QUOTED, (_, open, path, close) => `${open}${lastName(path)}${close}`)
   .replace(LOCAL, (found, before) => `${before}${lastName(found.slice(before.length))}`);
 
+// One part of a path as a page writes it: no separator, no space, no quote.
+const PART = String.raw`[^\s\\/:*?"<>|“”‘’]+`;
+// A path from a root (`/`, a drive's, or `~`'s) through at least one directory, standing on its own: after a space, a
+// quote, a bracket or a sign, never after a word or a scheme's `:` (a URL's own path is no file's).
+const ABSOLUTE = new RegExp(String.raw`(^|[\s"'“‘(\[{<=,;])(?:[a-z]:|~)?[\\/]+(?:${PART}[\\/]+)+(?:${PART})?`, "giu");
+
 const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 // One part of a path as it is written, and as a request's URL spells it (`%20`, or `+`).
 const spellings = (part) => {
@@ -57,14 +55,17 @@ const spellings = (part) => {
 };
 
 /**
- * What of the card's text may leave the machine. `file`, the path the alert names the file by
+ * What of a text about `file` may leave the machine. `file`, the path the text names the file by
  * (absolute, as the catalog lists it), is written as its name wherever it stands — with either
  * slash, or in a request's URL, spaces and all —; then any home directory left as `~/`; then every
  * other path of this machine (`withoutLocalPaths`: a traceback's, a package's, a project's anywhere) as
  * its last name. A URL, a version, a fraction and words joined by a slash are no paths and stay.
  * Returns `file`'s name and the function that does this to a text.
+ *
+ * @param {string} [file]
+ * @returns {{ name: string, scrub: (text: unknown) => string }}
  */
-function withoutPaths(file) {
+export function withoutPaths(file) {
   const parts = String(file || "").split(/[\\/]+/u).filter(Boolean);
   const name = parts[parts.length - 1] || "";
   // A path of one part is its name already. Found whole: not after a word or a directory, not before more of a word.
@@ -72,38 +73,23 @@ function withoutPaths(file) {
     ? new RegExp(String.raw`(^|[^\w.~/\\-])(?:${SEPARATOR})?${parts.map((part) => `(?:${spellings(part)})`).join(SEPARATOR)}(?![\w-])`, "giu") : null;
   const scrub = (text) => {
     const written = String(text ?? "");
-    return withoutLocalPaths((path ? written.replace(path, (_, before) => `${before}${name}`) : written)
-      .replace(HOME, (_, before = "") => `${before}~/`));
+    return withoutLocalPaths(homeAsTilde(path ? written.replace(path, (_, before) => `${before}${name}`) : written));
   };
   return { name, scrub };
 }
 
 /**
- * Report Issue's address, from the alert card (`ViewerAlertCard`): a new issue on `issues` saying
- * what the card says. It opens as "Issue: " for the person to finish, labelled `bug`; its body asks
- * what the person was doing, quotes the card — title, message, failure — and names the file (by
- * its name, never its path), the version and the platform; the card's Details close it, and are
- * what gives way when the address grows too long (`issueUrl`). Nothing of this machine goes with
- * it: the file's path is written as its name wherever the card writes it, and any other path of
- * this machine in anything else as its last name. "" where the host has no tracker.
+ * `text` with every path a page shows written as its name: a home directory first as `~/`, then any path from a root
+ * through a directory (`/work/parts/gear.step`, `C:\models\gear.step`, `~/parts/gear.step`) as its last part. What a
+ * page says of a file it does not name (`withoutPaths` finds the one it does, spaces and all); a path whose part holds
+ * a space keeps what follows the space.
  *
- * @param {string | undefined} issues `ViewerLinks.issues`.
- * @param {{ title: string, message?: string, reason?: string, details?: string }} alert
- *   The card's alert, its `title` as the card shows it.
- * @param {{ file?: string, version?: string, platform?: string }} [about]
- *   The file's path as the alert names it (absolute), the host's version and platform.
+ * @param {unknown} text
+ * @returns {string}
  */
-export function alertIssueUrl(issues, alert, { file = "", version = "", platform = "" } = {}) {
-  const { name, scrub } = withoutPaths(file);
-  // Scrubbed whole, then cut: a path cut in half is no longer one to find.
-  const reason = clip(firstLine(scrub(alert.reason)), 360);
-  const quote = [`**${scrub(alert.title)}**`, scrub(alert.message).trim(), reason].filter(Boolean)
-    .join("\n").split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
-  return issueUrl(issues, {
-    title: TITLE,
-    labels: LABELS,
-    body: `**What were you doing?**\n\n\n\n**Error**\n\n${quote}`,
-    about: { File: name, CAD: version, Platform: platform },
-    details: scrub(alert.details)
+export function pathsAsNames(text) {
+  return homeAsTilde(String(text ?? "")).replace(ABSOLUTE, (whole, before) => {
+    const parts = whole.slice(before.length).split(/[\\/]+/u).filter((part) => part && !/^(?:[a-z]:|~)$/iu.test(part));
+    return `${before}${parts[parts.length - 1]}`;
   });
 }

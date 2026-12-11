@@ -132,14 +132,17 @@ folder tile (its name).
 
 At the right, left to right, only what a host or a file adds: a renderer's actions; Donate and Discord
 (`navigation/CommunityButtons.jsx`), on desktop layouts, each where the host links to it (`links.donate`,
-`links.discord`) and the person has not hidden it in Settings' Community (`community`); the account, where the host's
+`links.discord`) and the person has not hidden it in Settings' Community (`community`); Feedback
+(`navigation/FeedbackButton.jsx`), on desktop layouts, where the host sends reports (`feedback`); the account, where the host's
 pages are a service's that people sign in to (`AccountMenu.jsx`); the Settings cog (`navigation/SettingsButton.jsx`,
-⌘, or Ctrl+,), which opens the person's settings (their About holds Send feedback and GitHub, where the host links to
-them); a 3D view's or a board's Preview, which the view portals into the navbar's view slot (`navbarSlots.js`); the
+⌘, or Ctrl+,), which opens the person's settings (their About holds Send feedback, where the host sends
+reports, and GitHub, where it links to it); a 3D view's or a board's Preview, which the view portals into the navbar's view slot (`navbarSlots.js`); the
 host's own (`navbarActions`: `CadViewer`'s mark that the view is not live); and last, outermost, the host's update
 button (`update`). How the picture is drawn is the view's display column's, at the right edge of the view, never the
 navbar's. Back and Forward are a desktop row's alone: a phone's has no room
-for them. Preview's settings and Exit preview are Preview's bar's.
+for them. Nor for Preview, Donate, Discord, Feedback or Settings: on a phone the file's ⋯ moves to the row's right end,
+last but the update button, and holds them as rows, Preview first (`navbarSlots.js`'s `NavbarViewRowsContext`), then
+the file's actions, then Feedback, Settings, Discord and Donate. Preview's settings and Exit preview are Preview's bar's.
 
 The view's panel is the document's own: no project list leads it. `[` and `]` move to the previous and next file of
 the folder the document is in (`project.documents`, in the host's order, the home's Sort; the document on screen found

@@ -396,12 +396,13 @@ it('makes the logo Home where the host has a home, a real link where the home ha
   const home = vi.fn();
   const perform = { 'copy-path': vi.fn(), reveal: vi.fn() };
   const links = viewerLinks({ version: '0.7.4', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x' });
-  const homed = (navigation: object = {}) => ({ ...host, links, environment: { colorScheme: 'light', platform: 'win32' },
+  const feedback = { send: vi.fn(async () => ({ id: '3f2a9c1e-0000-4000-8000-000000000000' })) };
+  const homed = (navigation: object = {}) => ({ ...host, links, feedback, environment: { colorScheme: 'light', platform: 'win32' },
     navigation: { openFile() {}, home, ...navigation }, fileActions: { platform: 'win32', perform } });
   // A host whose pages have no address (an app's frame): a button, named Home.
   open({ host: homed() } as any);
   await screen.findByText('shown');
-  expect(labels()).toEqual(['Home', 'File actions', 'Donate', 'Discord', 'Settings']);
+  expect(labels()).toEqual(['Home', 'File actions', 'Donate', 'Discord', 'Feedback', 'Settings']);
   const button = screen.getByRole('button', { name: 'Home' });
   expect([button.tagName, button.getAttribute('data-navbar-logo'), button.getAttribute('aria-haspopup')]).toEqual(['BUTTON', 'home', null]);
   // Its hint says where it goes.
@@ -410,19 +411,22 @@ it('makes the logo Home where the host has a home, a real link where the home ha
   await user.click(button);
   // It goes home, and opens no menu.
   expect([home.mock.calls.length, document.querySelector('[data-settings-dialog]'), screen.queryByRole('menu')]).toEqual([1, null, null]);
-  // Settings' About: Send feedback, a new issue on the project's tracker, begun "Feedback: ", for the person to finish,
-  // naming the version and the platform, with no label (the project has none for feedback); then GitHub.
+  // Settings' About: Send feedback, the feedback dialog over Settings (the host sends reports); then GitHub. Escape
+  // closes the topmost: the feedback dialog, then Settings.
   await user.click(screen.getByRole('button', { name: 'Settings' }));
   const dialog = await screen.findByRole('dialog', { name: 'Settings' });
   await user.click(within(dialog).getByRole('tab', { name: 'About' }));
   expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['version', 'feedback', 'github']);
-  const feedback = new URL(within(dialog.querySelector<HTMLElement>('[data-setting="feedback"]')!).getByRole('link').getAttribute('href')!);
-  expect([`${feedback.origin}${feedback.pathname}`, feedback.searchParams.get('title'), feedback.searchParams.get('labels')])
-    .toEqual(['https://github.com/earthtojake/text-to-cad/issues/new', 'Feedback: ', null]);
-  expect(feedback.searchParams.get('body')).toMatch(/- CAD: 0\.7\.4\n- Platform: win32$/);
   expect(within(dialog.querySelector<HTMLElement>('[data-setting="github"]')!).getByRole('link').getAttribute('href')).toBe('https://github.com/earthtojake/text-to-cad');
+  await user.click(within(dialog.querySelector<HTMLElement>('[data-setting="feedback"]')!).getByRole('button', { name: 'Open' }));
+  await screen.findByRole('dialog', { name: 'Send feedback' });
+  expect(document.activeElement?.hasAttribute('data-feedback-message')).toBe(true);
+  await user.keyboard('{Escape}');
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Send feedback' })).toBeNull());
+  expect(screen.getByRole('dialog', { name: 'Settings' })).toBeTruthy();
   await user.keyboard('{Escape}');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(feedback.send).not.toHaveBeenCalled();
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   // Copy path, then Open in: the file manager by its name (Windows': File Explorer), no Browser where the host has none.
   expect(screen.getAllByRole('menuitem').map(item => item.textContent)).toEqual(['Copy path', 'Open in']);
@@ -479,16 +483,10 @@ it("opens Settings from the logo where the host has no home (a view that shows o
   await user.click(within(dialog).getByRole('tab', { name: 'Privacy' }));
   await user.click(within(dialog).getByRole('switch', { name: 'Share anonymous usage data' }));
   expect([share.mock.calls, document.querySelector('[data-settings-dialog]') !== null]).toEqual([[[false]], true]);
-  // About: the version, then Send feedback and GitHub (Discord is the navbar's).
+  // About: the version, then GitHub (Discord is the navbar's); no Send feedback, as the host sends no reports.
   await user.click(within(dialog).getByRole('tab', { name: 'About' }));
-  expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['version', 'feedback', 'github']);
+  expect([...dialog.querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'))).toEqual(['version', 'github']);
   expect(dialog.querySelector('[data-setting="version"]')!.textContent).toContain('v0.7.4');
-  // Send feedback: a new issue on the project's tracker, begun "Feedback: ", for the person to
-  // finish, naming the version and the platform; no label: the project has none for feedback.
-  const feedback = new URL(dialog.querySelector('[data-setting="feedback"] a')!.getAttribute('href')!);
-  expect([`${feedback.origin}${feedback.pathname}`, feedback.searchParams.get('title'), feedback.searchParams.get('labels')])
-    .toEqual(['https://github.com/earthtojake/text-to-cad/issues/new', 'Feedback: ', null]);
-  expect(feedback.searchParams.get('body')).toMatch(/- CAD: 0\.7\.4\n- Platform: win32$/);
   // Escape closes it, the focus back on the logo.
   await user.keyboard('{Escape}');
   await waitFor(() => expect(document.querySelector('[data-settings-dialog]')).toBeNull());

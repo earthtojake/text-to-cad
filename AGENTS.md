@@ -17,7 +17,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
 | `apps/web/` | The viewer's React client, which the viewer serves |
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
-| `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics and a failed install's one report) |
+| `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics, a failed install's one report and the feedback people send from the viewer and the CAD app) |
 | `apps/hosted/` | `cad.fun`, the hosted service: the local viewer service's API for accounts' documents, kept in S3 and DynamoDB and answered by Lambda behind CloudFront (in Python: `apps/hosted/service`); built so far: its storage, documents and their sharing by link, signing in (GitHub, Google, an email code), sessions, the OAuth authorization server with the device flow `cad login` speaks, personal tokens, and the account, read and deleted; its event socket; the viewer's page of an account's home and a document; the MCP server's account tools; its front pages, Terms of Use, Privacy Policy and acceptable use rules (`apps/hosted/site`); suspensions by its operator; its stack and its deploy ([apps/hosted](apps/hosted/README.md), [docs/design/hosted.md](docs/design/hosted.md)) |
 | `models/` | Sample models, built by hand; no test reads what they build |
 | `scripts/` | Durable repo commands, by purpose: `test/`, `bundle/`, `release/`, `install/`, `bench/` |
@@ -53,7 +53,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 **Branches and releases**
 
 - Branch from `main` and open pull requests against it; never push `main`. Never commit to `latest`,
-  `claude-plugin` or `codex-plugin`: a release writes them.
+  `claude-plugin`, `codex-plugin` or `release` (the docs site's source): a release writes them.
 - A pull request that changes `VERSION` is a release, and merging it ships it to every computer. Never
   bump it during other work, never pick the bump yourself (ask: patch, minor or major), and merge a
   release only on the user's explicit word. Never hand-edit a stamped version.

@@ -405,8 +405,8 @@ A STEP or an `.xbf` loads its structure and its parts, each meshed by the docume
 tessellation and read from the viewer's store, and a new version reads only the parts it changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
 viewport carries the opening as its one loading indicator, centred in it, and an update's status centred under
 the strip (a progress icon on mobile); an error is a card over the viewport whose Details keep the complete
-compiler output, whose Retry reloads only that file and whose Report Issue opens a
-new issue titled "Issue: ", labelled `bug`, filled in from the card. A failed update the
+compiler output, whose Retry reloads only that file and whose Report bug opens the
+feedback dialog on Bug with what the card says attached. A failed update the
 model survives can be dismissed, leaving the previous version to inspect.
 
 The page hears its engine on its one event socket and asks it nothing on a timer (`host/useEngine.ts`): the socket
@@ -610,17 +610,20 @@ left the logo (the C mark, on the home and over a file alike), Home, a link to `
 over a file and over the home; then, for a document in a project, the project's name and a slash (to that project's
 page on the home), then the open file's name (plain text, no glyph), with its ⋯ (Export, over a file that writes
 formats; Search documents, ⌘K; Import its folder as a project, for a document in no project). At its right, on
-desktop layouts, Donate and Discord, each where the build links to it and the person has not hidden it; then, at every
-width, the Settings cog (⌘, or Ctrl+,), which opens the person's settings in a dialog of sections (Appearance: Theme,
+desktop layouts, Donate and Discord, each where the build links to it and the person has not hidden it, Feedback (the
+feedback dialog), then the Settings cog (⌘, or Ctrl+,), which opens the person's settings in a dialog of sections (Appearance: Theme,
 Background, Navigation, Show grid; Language — Automatic or a named language; Privacy: Telemetry, Share by link;
 Community: Show Donate button, Show Discord button; Updates: Automatic updates, where cad updates itself; About: the
-version and its release notes, Send feedback, a new issue titled "Feedback: ", and GitHub), as in the CAD app.
+version and its release notes, Send feedback (the feedback dialog), and GitHub), as in the CAD app. A phone's row
+keeps the panel's toggle and the file's name at its left and moves the file's ⋯ to its right end, its rows the view's
+Preview, the file's actions, then Feedback, Settings, Discord and Donate. Send feedback and an error card's Report bug
+send the person's report through the shared shell's `feedback` (`@cad/ui/shell`): `POST /api/feedback` to the viewer
+service, which sends it on to the project's API ([backend](docs/backend.md)).
 The logo leads, the way home in one place on every page; after the cog the view portals a 3D file's or a board's
 Preview;
 in Preview the navbar gives way to Preview's own bar. This host
 supplies the links (`src/host/viewerLinks.js`): its version (with its build's id,
-`v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub (where new
-issues open), Discord and Donate its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`,
+`v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub, Discord and Donate its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`,
 `VIEWER_DONATE_URL`);
 links open in a new tab. Outermost at the navbar's right end, over a file and on the home, is the update button
 (`@cad/ui/update`) while a global install of cad is behind a newer release of its own major (`GET /api/server`'s
@@ -633,7 +636,7 @@ server that comes back on the new release once nothing on it is unsaved (`reload
 the release it followed the update from across the reload (`host/followedUpdate.js`). An automatic update the page
 finds underway is followed the same way. A failed one, automatic or not, is the viewer's alert card, the one every
 error is said in (`CadViewer`'s `alert`, `useUpdate`'s), over a file and on the home, from the server's record (so
-through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report Issue
+through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report bug
 where the cause is cad's own. Its X puts it away on the server (`POST /api/local/update {dismiss}`), so every page
 keeps it behind its icon in the navbar until another attempt begins. The project's notices for this cad
 (`notices`, `cad/_update/notices.py`) are said in the same card, one at a time, after a failure on screen: the

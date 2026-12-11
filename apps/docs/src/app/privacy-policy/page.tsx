@@ -6,13 +6,13 @@ const LINK = "underline underline-offset-4 hover:text-foreground";
 export const metadata: Metadata = {
   title: "Privacy notice for the text-to-cad software",
   description:
-    "How Thompson Labs LLC handles personal data for the text-to-cad software: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, why, who receives it, how long it is kept, and your controls.",
+    "How Thompson Labs LLC handles personal data for the text-to-cad software: what is collected, including text-to-cad's telemetry (usage counts and crash reports), its install command's failure report, its hourly version check and its automatic updates, and the feedback you send, why, who receives it, how long it is kept, and your controls.",
   alternates: { canonical: "/privacy-policy" },
 };
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy notice for the text-to-cad software" updated="December 9, 2026">
+    <LegalPage title="Privacy notice for the text-to-cad software" updated="December 11, 2026">
       <LegalSection>
         <p>
           This notice describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -170,6 +170,19 @@ export default function PrivacyPolicyPage() {
             Python part runs. Section 5 says when none is sent.
           </li>
           <li>
+            <strong>Feedback, when you send it:</strong> the feedback form in the CAD app and the viewer
+            sends nothing until you press Send. Then it sends to api.texttocad.dev: whether it is a bug, an
+            idea or something else; what you wrote (which a bug reported from an error may leave out); your
+            email address, only if you give one so we can reply; up to three screenshots, only if you take
+            or add them, shown with a file’s name instead of its path and drawn again in your browser, which
+            drops a photo’s metadata, such as where it was taken; and, unless you turn off Include
+            diagnostics, the text-to-cad version, your operating system, which agent app ran it, its
+            language and, for a bug, the error you were shown, with every file and folder path taken out.
+            Our server adds the country the request comes from, which it works out from your IP address; it
+            keeps neither the address nor the user agent. Feedback is kept privately and never
+            combined with telemetry.
+          </li>
+          <li>
             <strong>The version check and automatic updates:</strong> at most once an hour, text-to-cad’s
             software on your computer asks the Python Package Index (PyPI) which text-to-cad release is the
             newest, and asks api.texttocad.dev for any notice we have posted for older releases (releases
@@ -221,6 +234,10 @@ export default function PrivacyPolicyPage() {
             The install command’s failure reports: only to see, in aggregate, where installs fail before
             text-to-cad works, and to fix that.
           </li>
+          <li>
+            Feedback: only to read it, to fix what it reports and weigh what it asks for, and, when you
+            gave your email, to reply to you.
+          </li>
         </ul>
         <p>
           We do not sell personal data, use it for advertising, or build profiles of you, and we do
@@ -232,7 +249,8 @@ export default function PrivacyPolicyPage() {
         <ul>
           <li>
             <strong>Amazon Web Services, Inc.</strong> and <strong>Cloudflare, Inc.</strong>, which host
-            this website and api.texttocad.dev and process their requests for us, and{" "}
+            this website and api.texttocad.dev, process their requests and keep the feedback you send for us,
+            and{" "}
             <strong>PostHog, Inc.</strong>, which stores and
             analyzes telemetry and the install command’s failure reports for us. PostHog never sees your
             IP address: only our server sends them to it, with the country it worked out and PostHog’s
@@ -280,6 +298,10 @@ export default function PrivacyPolicyPage() {
             do not store IP addresses with them. A report carries no install ID and nothing that lasts
             beyond its one run, so turning telemetry off cannot find one that was already sent; a
             malformed report is logged as a malformed batch is, by the name of the rule it broke alone.
+          </li>
+          <li>
+            Feedback, and any screenshots with it, is kept until we have dealt with it, or until you ask us
+            to delete it; our host’s backups keep a deleted report for up to 35 days more.
           </li>
           <li>Everything text-to-cad stores locally stays on your computer until you delete it.</li>
         </ul>
@@ -365,6 +387,10 @@ export default function PrivacyPolicyPage() {
             including its recent-files list, but for a cad.fun sign-in kept in your system’s keychain, which{" "}
             <code>cad logout</code> removes; what its pages keep in your browser (section 1) goes when you
             clear that browser’s data for them. Uninstalling deletes nothing on cad.fun.
+          </li>
+          <li>
+            Feedback is sent only when you press Send. To have feedback you sent deleted, send feedback
+            quoting the reference it gave you; we delete it.
           </li>
           <li>
             You can ask us what personal data we hold about you, or ask us to delete it, using the

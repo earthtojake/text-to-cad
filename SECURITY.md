@@ -143,6 +143,16 @@ the package index uv already uses, never an older one; or it marks a
 failed attempt put away in the update's record. So whoever holds a credential can have cad update
 itself now, as it would by itself, and nothing more.
 
+**The route that sends feedback.** The feedback dialog's `POST /api/feedback` is behind the same
+Host check, guard header and credentials as every route that changes something. Its body is the person's report,
+`{kind, message, email?, language?, alert?, screenshots?, include_context}` (24 MiB at most: up to three images the
+person added, 5 MiB each), and the viewer service forwards it to `api.texttocad.dev/v1/feedback` with its own release,
+platform and agent app unless the person left them out. It names no URL, path or file the service reads: the service
+sends what the page wrote and what it knows of itself, and answers with what the API said. So whoever holds a
+credential can send the project a report, as the person can, and nothing more. `cad.fun` answers the same route the
+same way for a signed-in account (a read-only token too, counted as its other requests are), with its release and
+nothing of the person's computer; a visitor of a shared document cannot send one.
+
 **The CAD app in agent hosts.** The agent's verb tools (`cad_inspect`, `cad_snapshot`, `cad_export`, `cad_dfm`) run
 the `cad` command of their name, with the call's arguments as its options, in a process of their own from the agent's
 folder: they read and write what that command run in the agent's shell would, a file by an absolute path, and nothing
@@ -292,12 +302,13 @@ plugin install` installs, is `latest`, the newest of all.
   that can act as its host.
 - A way to publish to PyPI or the install branches (`latest`, `claude-plugin`,
   `codex-plugin`) other than a merged release, or to change what texttocad.dev
-  serves as the install scripts.
+  serves as the install scripts (it is built from the `release` branch, which only
+  a release writes).
 - A way to make cad install, by itself, anything but a release of `cad` from
   PyPI and the plugin from this repository's `latest` branch, or to make it move
   to an older release than the one that ran.
 - `api.texttocad.dev`: anything beyond its documented behaviour (version feed,
-  consented analytics), including a way to make the feed name a release it should
+  consented analytics, the reports people send), including a way to make the feed name a release it should
   not.
 - The hosted service (`cad.fun`, [apps/hosted](apps/hosted/README.md)):
   a way to read an account's documents without its sign-in, or a shared document without its

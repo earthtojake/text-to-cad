@@ -658,17 +658,21 @@ Resources:
             Effect: Allow
             Action: [logs:CreateLogStream, logs:PutLogEvents]
             Resource: !Sub "arn:${AWS::Partition}:logs:${AWS::Region}:${AWS::AccountId}:log-group:/aws/lambda/texttocad-api-${Stage}:*"
-          - Sid: TheApisCounts
+          - Sid: TheApisCountsAndFeedback
             Effect: Allow
-            Action: dynamodb:UpdateItem
+            Action: [dynamodb:UpdateItem, dynamodb:PutItem]
             Resource: !Sub "arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/texttocad-api-${Stage}-*"
+          - Sid: TheApisScreenshots
+            Effect: Allow
+            Action: [s3:PutObject, s3:DeleteObject]
+            Resource: !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-feedbackfiles-*/*"
           - Sid: TheApisSettings
             Effect: Allow
             Action: ssm:GetParametersByPath
             Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/texttocad-api/${Stage}/"
 
   # The API's stack (apps/api/template.yaml, scripts/deploy/api_aws.py): its bucket and packages, its limits
-  # table, its function with its role and log, its HTTP API, and its origin secret. CloudFront's part of it is
+  # table, its feedback table and bucket (made and changed, never read), its function with its role and log, its HTTP API, and its origin secret. CloudFront's part of it is
   # DeployEdge's, beside the hosted stack's. The API's other settings (PostHog's keys, a held release, a notice) are
   # the operator's to put: this role reads none of them.
   DeployApi:
@@ -699,16 +703,19 @@ Resources:
               - s3:Get*Configuration
               - s3:PutEncryptionConfiguration
               - s3:PutLifecycleConfiguration
+              - s3:DeleteBucketPolicy
               - s3:ListBucket
               - s3:TagResource
               - s3:UntagResource
               - s3:ListTagsForResource
-            Resource: !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-bucket-*"
+            Resource:
+              - !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-bucket-*"
+              - !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-feedbackfiles-*"  # never an object of it
           - Sid: TheApisPackages
             Effect: Allow
             Action: [s3:PutObject, s3:GetObject]
             Resource: !Sub "arn:${AWS::Partition}:s3:::texttocad-api-${Stage}-bucket-*/deploy/*"
-          - Sid: TheApisLimits
+          - Sid: TheApisTables  # the limits and the feedback, never an item of either
             Effect: Allow
             Action:
               - dynamodb:CreateTable
@@ -717,6 +724,7 @@ Resources:
               - dynamodb:DescribeTable
               - dynamodb:UpdateTimeToLive
               - dynamodb:DescribeTimeToLive
+              - dynamodb:UpdateContinuousBackups
               - dynamodb:DescribeContinuousBackups
               - dynamodb:DescribeContributorInsights
               - dynamodb:DescribeKinesisStreamingDestination

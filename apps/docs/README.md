@@ -56,7 +56,9 @@ that is no file is a redirect of the site's or its own 404 page, which the servi
   address, `out/docs/<page>.md`, after the build (`scripts/markdown-pages.mjs`); `/docs.md` is its own route.
   `next dev` serves them at `/docs-md/<page>.md` alone.
 - **The GitHub star count** in the header and the hero is read as the site builds, so it is the deploy's;
-  where GitHub does not answer, the page shows none.
+  where GitHub does not answer, the page shows none and the build goes on. `GITHUB_TOKEN`, where it is set,
+  is sent with the request; without it the request is anonymous, which GitHub allows an address 60 times an
+  hour.
 - **Images** are served as the files they are (`images.unoptimized`): the one `next/image`, the header's
   logo, already was, and the rest are plain `<img>` of small SVGs, PNGs and WebPs.
 - **Visits** are not counted: nothing in the code counts them, and the stage keeps no access log.

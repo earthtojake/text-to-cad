@@ -1,7 +1,7 @@
 name: Deploy API
 
-# Deploys api.texttocad.dev -- cad's version feed, its notices and its telemetry receiver (apps/api) -- on AWS, as
-# the stack texttocad-api-<stage> (apps/api/template.yaml, scripts/deploy/api_aws.py), whenever main changes it.
+# Deploys api.texttocad.dev -- cad's version feed, its notices, its telemetry receiver and the feedback people send
+# (apps/api) -- on AWS, as the stack texttocad-api-<stage> (apps/api/template.yaml, scripts/deploy/api_aws.py), whenever main changes it.
 # Nothing about it is tied to a release: the feed reads PyPI and names a release once every file of it there is an
 # hour old, unless the API holds it back (CAD_HELD_RELEASES; apps/api/README.md), and the receiver reads every schema
 # any release sends. A push to main deploys production; a dispatch deploys the ref it runs on, to the stage it names.

@@ -498,6 +498,17 @@ export interface Workspace {
     read(): Promise<CadSettings>;
     write(change: CadSettingsChange): Promise<CadSettings>;
   };
+  /**
+   * Send feedback (`POST /api/feedback`), which every service has: the person's report, which the service forwards to
+   * the project's API with its release, platform and agent app (unless `include_context` is false). `send` answers the
+   * report's `id`; a report not taken rejects with a `CadFeedbackError`. Sent whatever the telemetry setting: the person
+   * pressed Send. `context` is what the service adds to a report (`GET /api/feedback`): where it comes from, and its
+   * release, platform and agent app where known, which the dialog shows before it is sent.
+   */
+  readonly feedback: {
+    send(report: CadFeedbackReport): Promise<{ id: string }>;
+    context(): Promise<CadFeedbackContext>;
+  };
   readonly engine: {
     /** `GET /api/server` read again. */
     read(options?: CadRequestOptions): Promise<WorkspaceServer>;
@@ -545,6 +556,35 @@ export interface CadPageCrash {
    * one of the page's own chunks its debug id, by which PostHog finds the chunk's source map. */
   frames: { file: string; function: string; line: number; column: number; chunk_id?: string }[];
 }
+
+/**
+ * A report as the page sends it (`Workspace.feedback.send`), as JSON: up to 24 MiB with its screenshots. `alert` is a
+ * bug's error card, its paths already written as the file's name (`@cad/ui`'s `bugReport.js`); `language` the locale
+ * the page reads in. The service adds `source`, `version`, `platform` and `app`, the last three only where
+ * `include_context` is true, and refuses a report naming any of them.
+ */
+export interface CadFeedbackReport {
+  kind: 'bug' | 'idea' | 'other';
+  /** What the person wrote: required, but where `alert` is sent, which is then the report (absent, not empty). */
+  message?: string;
+  email?: string;
+  language?: string;
+  alert?: CadFeedbackAlert;
+  /** The person's own screenshots, sent whatever `include_context` says: at most 3, each at most 5 MiB decoded. */
+  screenshots?: CadFeedbackScreenshot[];
+  include_context: boolean;
+}
+export interface CadFeedbackAlert { title: string; message?: string; reason?: string; details?: string; file?: string }
+/** A screenshot as a report carries it: its type and its bytes in standard base64, with no `data:` prefix. */
+export interface CadFeedbackScreenshot { type: 'image/png' | 'image/jpeg' | 'image/webp'; data: string }
+/** What a service adds to a report (`GET /api/feedback`): where it comes from, and its release, platform and agent app where known. */
+export interface CadFeedbackContext { source: 'viewer' | 'app'; version?: string; platform?: string; app?: string }
+/**
+ * A report not taken: `status` as the service answered it (`0`: no answer from the page's own service; `502` with
+ * `error` `unreachable`: none from the API), `error` the answer's words, and `retryAfter`, in seconds, where a 429
+ * said when to try again.
+ */
+export interface CadFeedbackError extends Error { status: number; error: string; retryAfter?: number }
 
 /** What `reportActivity` tells the page's server. */
 export interface CadActivity {

@@ -7,11 +7,15 @@ from __future__ import annotations
 import base64
 import gzip
 import hashlib
+import http.server
 import json
+import os
 import struct
+import threading
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from tests.python.hosted.aws_service import BUCKET, ORIGIN, SECRETS, Service, payload
 from tests.python.hosted.aws_tasks import PNG, TaskService, stub_python
@@ -491,6 +495,44 @@ class TunnelTest(unittest.TestCase):
         self.assertEqual(self.alice.http(self.app, "POST", "/api/home", {"x-cad-viewer": "1"}, star)["status"], 200)
         reader = Agent(self.service, self.alice.account, ["cad:read"])
         self.assertEqual(reader.http(self.app, "POST", "/api/home", {"x-cad-viewer": "1"}, star)["status"], 403)
+
+    def test_feedback_from_the_cad_apps_page_is_the_apps_and_goes_to_the_api(self) -> None:
+        # What the service adds to a report: the CAD app's page's through cad_http, the viewer's by its own address;
+        # the release it answers as, and no platform or agent app (it is no computer of the asker's).
+        added = json.loads(body_of(self.alice.http(self.app, "GET", "/api/feedback")))
+        self.assertEqual(added, {"source": "app", "version": "0.0.0-test"})
+        viewers = self.service.call("GET", "/api/feedback", token=self.alice.token)
+        self.assertEqual(payload(viewers), {"source": "viewer", "version": "0.0.0-test"})
+        # A report is forwarded to the API (a stand-in here: CAD_API_URL) as the computer's service forwards one, and
+        # the API's answer is the page's.
+        received: list[dict] = []
+
+        class Api(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                body = self.rfile.read(int(self.headers["Content-Length"]))
+                received.append({"path": self.path, "report": json.loads(body)})
+                answer = b'{"id": "0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e"}'
+                self.send_response(201)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *args) -> None:
+                pass
+
+        api = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        self.addCleanup(api.server_close)
+        self.addCleanup(api.shutdown)
+        report = json.dumps({"kind": "idea", "message": "Bolts.", "include_context": True}).encode()
+        with mock.patch.dict(os.environ, {"CAD_API_URL": f"http://127.0.0.1:{api.server_address[1]}/v1"}):
+            sent = self.alice.http(self.app, "POST", "/api/feedback", {"x-cad-viewer": "1", **JSON}, report)
+            # No account, no relay: a report needs whoever sends it signed in.
+            refused = self.service.call("POST", "/api/feedback", headers={"x-cad-viewer": "1", **JSON}, body=report)
+        self.assertEqual((sent["status"], json.loads(body_of(sent))), (201, {"id": "0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e"}))
+        self.assertEqual(received, [{"path": "/v1/feedback", "report": {
+            "schema": 1, "kind": "idea", "message": "Bolts.", "source": "app", "version": "0.0.0-test"}}])
+        self.assertEqual(refused["statusCode"], 401)
 
     def test_a_reply_past_one_cad_http_reply_is_not_sent(self) -> None:
         # The app packed is 121 bytes, the refusal 75.

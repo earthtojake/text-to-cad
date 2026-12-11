@@ -1422,7 +1422,8 @@ function page({ width = 1200, panel, onPanelChange, onPlaceChange, links = true,
   });
   const home = vi.fn();
   const host = testHost({ navigation: { openFile() {}, home }, environment: { colorScheme: 'light', platform },
-    ...(links ? { links: links === true ? viewerLinks({ version: '0.7.4', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x' }) : links as any } : null) });
+    ...(links ? { links: links === true ? viewerLinks({ version: '0.7.4', github: 'https://github.com/earthtojake/text-to-cad', discord: 'https://discord.gg/x' }) : links as any,
+      feedback: { send: async () => ({ id: '3f2a9c1e-0000-4000-8000-000000000000' }) } } : null) });
   const source = library([model('loose.step')], hosted(projects));
   const share = vi.fn(), theme = vi.fn();
   const view = render(<ControlUsageProvider report={report}><FileViewer file={null} host={host} renderers={[]} state={{}} onStateChange={() => {}}
@@ -1675,10 +1676,16 @@ it('Escape puts a peek of the sidebar away before it goes back to the document j
 });
 
 // Settings and the host's links are the navbar's over the home as over a document: its Donate and Discord, and the cog
-// at its right end, which opens the Settings dialog (`SettingsDialog`), whose About has Send feedback and GitHub.
+// at its right end, which opens the Settings dialog (`SettingsDialog`), whose About has Send feedback and GitHub. A
+// phone's row has no cog: Settings is a row of its ⋯ ("More") there.
 const navbarCog = () => document.querySelector<HTMLElement>('[data-viewer-navbar] [data-navbar-settings]');
+const navbarMore = () => document.querySelector<HTMLElement>('[data-viewer-navbar] [data-navbar-more]');
 async function settings() {
-  await act(async () => { fireEvent.click(navbarCog()!); });
+  if (navbarCog()) await act(async () => { fireEvent.click(navbarCog()!); });
+  else {
+    await act(async () => { fireEvent.pointerDown(navbarMore()!, { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
+    await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name: 'Settings' })); });
+  }
   return screen.findByRole('dialog', { name: 'Settings' });
 }
 // The dialog's sections, and the rows of the one shown.
@@ -1714,7 +1721,7 @@ it("ends its sidebar in its places, nothing pinned under them: the host's links 
   } finally { home.restore(); cleanup(); }
 });
 
-it("has nothing pinned under the places in the peek and in a phone's sheet either, the cog the navbar's there too", async () => {
+it("has nothing pinned under the places in the peek and in a phone's sheet either, Settings the navbar's there too (a phone's in its ⋯)", async () => {
   const home = page({ width: 1200, panel: { open: false } });
   try {
     await screen.findByRole('button', { name: 'Open loose.step' });
@@ -1729,7 +1736,7 @@ it("has nothing pinned under the places in the peek and in a phone's sheet eithe
     await waitFor(() => expect(document.querySelector('[data-viewer-layout]')?.getAttribute('data-viewer-layout')).toBe('mobile'));
     fireEvent.click(phone.toggle());
     const sheet = await waitFor(() => { const found = document.querySelector<HTMLElement>('[data-panel-sheet]'); expect(found).not.toBeNull(); return found!; });
-    expect([sheet.querySelector('[data-app-foot], [data-app-settings]'), navbarCog() !== null]).toEqual([null, true]);
+    expect([sheet.querySelector('[data-app-foot], [data-app-settings]'), navbarCog(), navbarMore() !== null]).toEqual([null, null, true]);
     expect(dialogRows(await settings())[0]).toEqual(['Appearance', 'Privacy', 'About']);
   } finally { phone.restore(); cleanup(); }
 });

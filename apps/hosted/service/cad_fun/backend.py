@@ -62,6 +62,18 @@ class Server(_Part):
     def handover(self) -> None:
         return None  # no page of an earlier release reads a deployment: its page is deployed with it
 
+    # Feedback is forwarded within the function's own time (29 s, as long as API Gateway waits for it), with room
+    # to read the report and write the API's answer.
+    feedback_seconds = 20
+
+    def feedback(self, request) -> dict[str, Any]:
+        """Where the report comes from (``source``: the viewer's page, or the CAD app's through ``cad_http``:
+        ``HostedApp.page_of``) and the release this deployment answers as. No platform and no agent app: the
+        service is no computer of the asker's, and counts no app's use."""
+        from cad.hosted import feedback
+
+        return feedback.context(source=self.app.page_of, version=self.app.facts.release)
+
     def failed(self, error: Exception) -> wire.ApiError:
         """A mistake of ours: logged whole, said by its kind alone (what a backend's error says, its resources'
         names, is not the caller's)."""

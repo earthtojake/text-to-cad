@@ -1,6 +1,7 @@
 // A service's workspace (`Workspace`): what a page with a service behind it reads and changes beside its documents --
 // the home, a place at a time (`GET /api/home?place=`, one row for every list, its revision), what a person does to it
 // (`POST /api/home`, a document deleted), the person's settings, the service itself (who it is, the features it has),
+// a person's feedback, which every service forwards to the project (`POST /api/feedback`),
 // and a member for each feature a service may have, null where this one has none of it (`GET /api/server`'s
 // `features`): a computer's own actions (Import's chooser, Reveal, the page's link, the file a document is), Open in,
 // projects, cad's update of itself, usage counted, an account (who is signed in, its addresses, a document's share) --
@@ -146,6 +147,20 @@ function settingsOf(value) {
 }
 
 /**
+ * A report the feedback route did not take (`CadFeedbackError`): the status, the answer's words and, for a 429, when to
+ * try again, in seconds.
+ */
+function feedbackError(status, error, retryAfter, cause) {
+  const failure = new Error(`Feedback not sent: ${error}`, cause ? { cause } : undefined);
+  failure.name = 'CadFeedbackError';
+  failure.status = status;
+  failure.error = error;
+  const wait = Number.parseInt(String(retryAfter ?? ''), 10);
+  if (Number.isFinite(wait) && wait >= 0) failure.retryAfter = wait;
+  return failure;
+}
+
+/**
  * The workspace of the engine at `origin`, each request made with `fetch`. `server`: the engine's `GET /api/server`
  * as the host read it (the web's boot) or was handed it (the CAD app's launch): the features it has for who asks
  * (`features`) are that, as data, and a feature's member here is null while the service names none of it. `events`: the host's events port, without which nothing is watched. `inline`: a
@@ -205,6 +220,25 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       .then(answer => (Array.isArray(answer?.projects) ? answer.projects.map(projectOf) : [])),
   });
   const update = Object.freeze({ run: () => engineChange({}), dismiss: at => engineChange({ dismiss: at }) });
+  // Send feedback (`POST /api/feedback`): the service forwards the report to the project's API and answers what it
+  // said; every service has it. Through `fetchImpl`, as every request of the page's goes (the CAD app's through its
+  // host's channel).
+  const feedback = Object.freeze({
+    async send(report) {
+      let response;
+      try {
+        response = await fetchImpl(at('/api/feedback'), { method: 'POST', headers: JSON_POST, body: JSON.stringify(report) });
+      } catch (cause) {
+        throw feedbackError(0, 'unreachable', null, cause);
+      }
+      const answer = await response.json().catch(() => null);
+      if (response.ok && typeof answer?.id === 'string' && answer.id) return { id: answer.id };
+      throw feedbackError(response.ok ? 502 : response.status, typeof answer?.error === 'string' ? answer.error : `HTTP ${response.status}`,
+        response.headers?.get?.('retry-after'));
+    },
+    // What the service adds to a report (`GET /api/feedback`), which the feedback dialog shows before it is sent.
+    context: () => json('/api/feedback', { operation: 'feedback' }),
+  });
   const usage = Object.freeze({
     activity(activity) {
       void Promise.resolve(fetchImpl(at('/api/local/activity'), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
@@ -278,6 +312,7 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       read: () => json('/api/settings', { operation: 'settings' }).then(settingsOf),
       write: changed => json('/api/settings', { method: 'PUT', body: changed, operation: 'settings' }).then(settingsOf),
     }),
+    feedback,
     engine: Object.freeze({
       async read({ signal } = {}) {
         known = serverOf(await json('/api/server', { signal, operation: 'server' }));

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Ellipsis, Folder, Search } from "lucide-react";
+import { ArrowLeft, ArrowRight, Ellipsis, Folder, MessageCircle, Search, Settings } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@cad/ui/primitives/dropdown-menu";
@@ -14,8 +14,12 @@ import { NAVBAR_CONTROLS_CLASS, NAVBAR_ROW_CLASS } from "../../lib/navbarRow.js"
 import { useViewerMobile } from "../responsive.js";
 
 import { AccountMenu } from "../AccountMenu.jsx";
-import { CommunityButtons } from "./CommunityButtons.jsx";
-import { SettingsButton } from "./SettingsButton.jsx";
+import { CommunityButtons, DonateMark } from "./CommunityButtons.jsx";
+import { FeedbackButton, useFeedbackOpener } from "./FeedbackButton.jsx";
+import { SettingsButton, useSettingsShortcut } from "./SettingsButton.jsx";
+import { DiscordMark } from "./brandMarks.jsx";
+import { useFollow } from "./NavbarLinks.jsx";
+import { FeedbackDialog } from "../../feedback/FeedbackDialog.js";
 import { SettingsDialog } from "./SettingsDialog.jsx";
 import { OpenInItems, WhyDisabled, useOpenInApps } from "./OpenInItems.jsx";
 import { openInMenu } from "./entry-menu.js";
@@ -53,13 +57,19 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * Right, left to right: the file's own actions, where it has one (the viewer's one: a dismissed alert's icon, which
  * brings its card back); the project's Donate and Discord (`CommunityButtons`, each where the host links to it and the
  * person has not hidden it in Settings: Donate a button in the brand's fill, the update button's; Discord an icon, in
- * Discord's colour); the account, where the host's pages are a service's that people sign in to (`../AccountMenu.jsx`:
- * its tile and its menu); Settings (`SettingsButton`: the cog, the one way into the person's settings); the view's own
- * controls, Preview where the view has it, which the view on screen portals into the row's view slot
- * (`../navbarSlots.js`); the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the
- * host's update button while its install is behind or an update is underway or failed (`update`, the blue
- * `UpdateButton` from `@cad/ui/update`). Over the home the same, without the view's controls. How the picture is drawn
- * is the view's display column's, at the right edge of the view, never the navbar's.
+ * Discord's colour); Feedback (`FeedbackButton`, where the host sends reports: the feedback dialog); the account,
+ * where the host's pages are a service's that people sign in to (`../AccountMenu.jsx`: its tile and its menu); Settings
+ * (`SettingsButton`: the cog, the one way into the person's settings); the view's own controls, Preview where the view
+ * has it, which the view on screen portals into the row's view slot (`../navbarSlots.js`); the host's own actions
+ * (`actions`: the CAD app's Full size, inline); last, outermost, the host's update button while its install is behind
+ * or an update is underway or failed (`update`, the blue `UpdateButton` from `@cad/ui/update`). Over the home the same,
+ * without the view's controls. How the picture is drawn is the view's display column's, at the right edge of the view,
+ * never the navbar's.
+ *
+ * A phone's row has no room for Back and Forward, nor for Donate, Discord, Feedback and Settings: left, the logo, the
+ * panel's toggle, the project and the document's name; right, the account, the host's actions and one ⋯ at the row's
+ * end (only the update button, while it shows, is past it), which holds the view's controls (Preview), the file's
+ * actions, and then Feedback, Settings, Discord and Donate (`PhoneMenu`).
  *
  * Nothing here is drawn for its own sake: a control appears only where it does something.
  */
@@ -155,7 +165,7 @@ const DISABLED_ROW_CLASS = "data-[disabled]:pointer-events-none data-[disabled]:
  * picks the level). Each only where the host can do it, and no ⋯ where
  * it can do none.
  */
-function FileMenu({ platform, capabilities, apps = null, onAction, items: hostItems = null, onImportFolder = null, beside = null, neighbours = null, search = null }) {
+function FileMenu({ platform = "linux", capabilities = NO_CAPABILITIES, apps = null, onAction = () => {}, items: hostItems = null, onImportFolder = null, beside = null, neighbours = null, search = null, more = null, triggerRef = null }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const [open, setOpen] = useState(false);
@@ -164,7 +174,8 @@ function FileMenu({ platform, capabilities, apps = null, onAction, items: hostIt
   // A link to the page needs no source: always there where the host can make one.
   const copyLink = capabilities.has("copy-link");
   const openIn = openInMenu(platform, capabilities, t, { files });
-  if (!copy && !copyLink && !openIn.length && !hostItems && !onImportFolder && !beside && !neighbours && !search) return null;
+  const own = copy || copyLink || openIn.length > 0 || Boolean(hostItems) || Boolean(onImportFolder) || Boolean(beside) || Boolean(neighbours) || Boolean(search);
+  if (!own && !more) return null;
   // A touch screen has no keys to hint at.
   const keys = !prefersCoarsePointer();
   const perform = (action, app) => { if (FILE_ACTION_CONTROLS[action]) usage.used(FILE_ACTION_CONTROLS[action]); onAction(action, app); };
@@ -172,11 +183,15 @@ function FileMenu({ platform, capabilities, apps = null, onAction, items: hostIt
   const label = t("file.openIn");
   const trigger = <DropdownMenuSubTrigger data-open-in-menu="" disabled={!openable} className={DISABLED_ROW_CLASS}>{label}</DropdownMenuSubTrigger>;
   return <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
-    <DropdownMenuTrigger asChild><button aria-label={t("navbar.fileActions")} data-testid="file-actions" type="button"
-      className={cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-foreground")}>
-      <Ellipsis className="size-3.5" />
+    <DropdownMenuTrigger asChild><button ref={triggerRef} aria-label={more ? t("navbar.more") : t("navbar.fileActions")} data-testid="file-actions" type="button"
+      className={cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-foreground")} data-navbar-more={more ? "" : undefined} data-settings-key={more?.settings ? "" : undefined}>
+      <Ellipsis className={more ? "size-4" : "size-3.5"} aria-hidden="true" />
     </button></DropdownMenuTrigger>
-    <DropdownMenuContent align="start" sideOffset={6}>
+    <DropdownMenuContent align={more ? "end" : "start"} sideOffset={6} collisionPadding={8}>
+      {more?.view?.length ? <>
+        {more.view.map(row => <DropdownMenuItem key={row.id} disabled={row.disabled} onSelect={row.onSelect} data-more-row={row.id}>{row.icon}{row.label}</DropdownMenuItem>)}
+        {own || more.feedback || more.settings || more.links?.discord || more.links?.donate ? <DropdownMenuSeparator /> : null}
+      </> : null}
       {copy ? <DropdownMenuItem onSelect={() => perform("copy-path")}>{t("file.copyPath")}</DropdownMenuItem> : null}
       {copyLink ? <DropdownMenuItem onSelect={() => perform("copy-link")}>{t("file.copyLink")}</DropdownMenuItem> : null}
       {beside ? <DropdownMenuItem onSelect={beside.onSelect} data-open-beside="">{beside.label}</DropdownMenuItem> : null}
@@ -202,8 +217,63 @@ function FileMenu({ platform, capabilities, apps = null, onAction, items: hostIt
         {onImportFolder ? <DropdownMenuItem data-import-folder="" onSelect={() => { usage.used("file_import_folder"); onImportFolder(); }}>
           {t("project.importFolder")}</DropdownMenuItem> : null}
       </> : null}
+      {more ? <>
+        {own ? <DropdownMenuSeparator /> : null}
+        <AppRows {...more} />
+      </> : null}
     </DropdownMenuContent>
   </DropdownMenu>;
+}
+
+const NO_CAPABILITIES = Object.freeze(new Set());
+const NO_ROWS = Object.freeze([]);
+
+/**
+ * What a desktop's row shows at its right and a phone's has no room for, as a phone's ⋯ menu's last rows, each with
+ * its icon: Feedback (where the host sends reports), Settings, Discord and Donate (where the host links to them, even
+ * where the person put their buttons away: that only clears the row). Feedback and Settings open their dialogs, which
+ * the row keeps (`PhoneMenu`); Discord and Donate follow their links the host's way.
+ */
+function AppRows({ feedback, settings, links }) {
+  const { t } = useI18n();
+  const usage = useControlUsage();
+  const follow = useFollow(links ?? undefined);
+  // A link's row is the link itself, opened in a new tab, or handed to the host where it opens links (`useFollow`).
+  const link = (name, url, children) => <DropdownMenuItem asChild data-more-row={name}>
+    <a href={url} target="_blank" rel="noreferrer" onClick={event => { usage.used(name); follow?.(event); }}>{children}</a>
+  </DropdownMenuItem>;
+  return <>
+    {feedback ? <DropdownMenuItem onSelect={feedback} data-more-row="feedback"><MessageCircle aria-hidden="true" />{t("navbar.feedback")}</DropdownMenuItem> : null}
+    {settings ? <DropdownMenuItem onSelect={settings} data-more-row="settings"><Settings aria-hidden="true" />{t("menu.settings")}</DropdownMenuItem> : null}
+    {links?.discord ? link("discord", links.discord, <><DiscordMark />Discord</>) : null}
+    {links?.donate ? link("donate", links.donate, <><DonateMark />{t("community.donate")}</>) : null}
+  </>;
+}
+
+/**
+ * A phone's ⋯, at the row's right end (only the update button, while it shows, is past it): first the view's controls
+ * the row has no room for (`view`: Preview, where the view has it), then the file's ⋯ moved there (`FileMenu`, the
+ * file's actions as on a desktop), then
+ * a rule and what the desktop's row has at its right (`AppRows`); over the home, those alone. One ⋯ on the row, never
+ * two. Settings and Feedback open from it as from their buttons, their dialogs kept here, the focus going back to the ⋯
+ * as they close, and Settings' key opens Settings here too.
+ */
+function PhoneMenu({ fileMenu, menu, view }) {
+  const trigger = useRef(null);
+  const usage = useControlUsage();
+  const feedback = useFeedbackOpener();
+  const [settings, setSettings] = useState(false);
+  const mac = menu?.platform === "darwin";
+  const openSettings = () => { usage.used("settings"); setSettings(true); };
+  useSettingsShortcut({ anchor: trigger, mac, onOpen: menu ? openSettings : () => {} });
+  const links = menu?.links ?? null;
+  const rows = { view, feedback: feedback.sends ? () => feedback.start(trigger.current) : null, settings: menu ? openSettings : null, links };
+  const more = view.length || rows.feedback || rows.settings || links?.discord || links?.donate ? rows : null;
+  return <>
+    <FileMenu {...fileMenu} more={more} triggerRef={trigger} />
+    {menu ? <SettingsDialog {...menu} open={settings} onOpenChange={setSettings} returnFocus={trigger} /> : null}
+    <FeedbackDialog open={feedback.open} onOpenChange={feedback.setOpen} request={feedback.request} />
+  </>;
 }
 
 /**
@@ -353,9 +423,11 @@ function PanelToggleButton({ toggle }) {
  *   The panel's toggle, where the page has a panel (`../panelToggles.js`): a file's view's, and the home's sidebar's.
  * @param {((element: HTMLElement | null) => void) | null} [props.viewSlot] Over a file: where its view puts its view settings
  *   (`../navbarSlots.js`'s `NavbarViewSlotContext`).
+ * @param {readonly import("../navbarSlots.js").NavbarViewRow[]} [props.viewRows] Over a file on a phone: its view's
+ *   controls, as the ⋯'s first rows (`NavbarViewRowsContext`).
  * @param {string} [props.className]
  */
-export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mark = null, history = null, file = null, name, project = null, fileMenu = null, trailing = null, actions = null, update = null, panels = null, homeSlots = null, viewSlot = null, className }) {
+export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mark = null, history = null, file = null, name, project = null, fileMenu = null, trailing = null, actions = null, update = null, viewRows = NO_ROWS, panels = null, homeSlots = null, viewSlot = null, className }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const onHome = goHome ? () => { usage.used("home"); goHome(); } : goHome;
@@ -364,7 +436,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mar
   const homing = Boolean(homeSlots && !file);
   // The row's controls at THE scale (`globals.css`), one rule on a desktop and a phone: the logo, the toggle, the name
   // and its ⋯, 4px apart, each the control tall, every icon centred in its tile.
-  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center gap-1 overflow-hidden text-sm", homing ? "shrink-0" : "flex-1")}>
+  const leadNav = <nav ref={lead} aria-label={t("navbar.viewer")} className={cn("flex min-w-0 items-center gap-1 overflow-hidden text-sm", mobile && "gap-2", homing ? "shrink-0" : "flex-1")}>
     {/* The logo first, on every page, so the way home never moves; then the panel's toggle where the page has a panel
         (a file's, the home's sidebar). */}
     {onHome || menu ? <Logo onHome={onHome} href={homeHref} menu={menu} src={mark} /> : null}
@@ -374,7 +446,8 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mar
     {file ? <span className="flex min-w-0 items-center gap-1">
       {project ? <ProjectCrumb project={project} /> : null}
       <FileName path={file} name={name} after={Boolean(project)} />
-      {fileMenu ? <FileMenu {...fileMenu} /> : null}
+      {/* A phone's file ⋯ is the row's last (`PhoneMenu`). */}
+      {fileMenu && !mobile ? <FileMenu {...fileMenu} /> : null}
     </span> : null}
   </nav>;
   return (
@@ -383,7 +456,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mar
     // its button's 6px, and the 2px the mark's artwork sits in from its 16px image's edge.
     // On the chrome's colour, a step off the canvas's (`--sidebar`: lighter than white's off-white, a
     // step above the dark canvas), as the panel beside a board or a model is: the frame reads as frame.
-    <header ref={header} className={cn(NAVBAR_ROW_CLASS, "relative border-border bg-sidebar text-foreground", className)} data-viewer-navbar=""
+    <header ref={header} className={cn(NAVBAR_ROW_CLASS, "relative border-border bg-sidebar text-foreground", mobile && "gap-2", className)} data-viewer-navbar="" data-navbar-touch={mobile ? "" : undefined}
       style={homing ? HOME_ROW_STYLE : undefined}>
       {leadNav}
       {/* Over the home: the search and Import at the row's right. No "Home" after the logo and the toggle: the place's
@@ -391,15 +464,21 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, mar
       {homing ? <div className="flex min-w-0 flex-1 items-center justify-end gap-1" data-navbar-home="">
         <div ref={homeSlots.right} className={NAVBAR_CONTROLS_CLASS} data-navbar-home-right="" />
       </div> : null}
-      <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, homing && "empty:hidden")}>
+      <div ref={trail} className={cn(NAVBAR_CONTROLS_CLASS, mobile && "gap-2", homing && "empty:hidden")}>
         {trailing}
-        <CommunityButtons links={menu?.links} community={menu?.community} />
+        {/* A phone's row has no room for them: they are its ⋯'s rows (`PhoneMenu`). */}
+        {mobile ? null : <>
+          <CommunityButtons links={menu?.links} community={menu?.community} />
+          <FeedbackButton />
+        </>}
         {menu?.account ? <AccountMenu account={menu.account} /> : null}
-        {menu ? <SettingsButton menu={menu} /> : null}
+        {menu && !mobile ? <SettingsButton menu={menu} /> : null}
         {/* The view's own controls (Preview, where the view has it), portalled in by the view on screen
             (`../navbarSlots.js`); before the host's actions. */}
         {file && viewSlot ? <div ref={viewSlot} className={cn(NAVBAR_CONTROLS_CLASS, "empty:hidden")} data-navbar-view="" /> : null}
         {actions}
+        {/* A phone's ⋯: the row's last control but the update button, which keeps the corner. */}
+        {mobile ? <PhoneMenu fileMenu={file ? fileMenu : null} menu={menu} view={file ? viewRows : NO_ROWS} /> : null}
         {update}
       </div>
     </header>

@@ -36,7 +36,8 @@ Detail defaults to Balanced and can also be changed in Preview's settings.
 
 ## Ownership and dependencies
 
-UI may import `@cad/core` and browser-safe React dependencies. It must not
+UI may import `@cad/core` and browser-safe React dependencies (the feedback dialog's picture of the page is
+`modern-screenshot`'s, MIT, which reads only the page). It must not
 import an application, Node services, desktop IPC schemas, app stores,
 or `window.textToCad`. Hosts inject file access, capabilities, navigation,
 persistence, appearance and CAD services. Importing a package starts no polling,
@@ -395,9 +396,9 @@ card centred over the whole view (no panel moves it); a failed update the
 model survives can be dismissed, leaving the previous version to inspect, and the card's own
 icon, the first of the navbar's right-hand controls for as long as the alert stands,
 toggles it: it brings it back, or puts it away as its X does.
-Retry reloads only the selected renderer; Report Issue, where the host has a tracker, opens a
-new issue titled "Issue: ", labelled `bug`, filled in from the card, with the file's name and
-no path of the machine. The card's Details have a copy icon at their top-right corner, which
+Retry reloads only the selected renderer; Report bug, where the host sends reports
+(`ViewerHost.feedback`), opens the feedback dialog on Bug with what the card says attached, with the
+file's name and no path of the machine; Settings' Send feedback opens the same dialog. The card's Details have a copy icon at their top-right corner, which
 copies all of them through the host's clipboard.
 
 The native `.kicad_pcb` renderer lives in `src/renderers/board/`, using the same file service,

@@ -34,6 +34,7 @@ from unittest import mock
 from tests.python.hosted.conformance import NO_DOCUMENT, Answer, Hosted, Local
 
 from cad._service import backend, wire
+from cad._telemetry.recorder import installation_version, platform_name
 from cad._viewer import derived, local, making
 from cad_fun import backend as hosted_backend
 from cad_fun import events as hosted_events
@@ -149,8 +150,9 @@ class SameTest(Both):
                                  "hint": "send 'x-cad-viewer: 1'"}))
 
     def test_no_route_is_the_one_404_that_names_the_apis_routes(self) -> None:
-        hint = ("the API's routes are under /api/derived, /api/documents, /api/events, /api/home, /api/local, "
-                "/api/look/environment, /api/projects, /api/server, /api/settings, /api/tasks and /api/uploads")
+        hint = ("the API's routes are under /api/derived, /api/documents, /api/events, /api/feedback, /api/home, "
+                "/api/local, /api/look/environment, /api/projects, /api/server, /api/settings, /api/tasks and "
+                "/api/uploads")
         for path in ("/api/nothing", "/api", "/api/", "/api/local/nothing", "/api/tasks/a/b", "/api/server/more"):
             with self.subTest(path=path):
                 self.same(lambda service: said(service.call("GET", path)),
@@ -679,6 +681,12 @@ DIFFERENCES: tuple[Difference, ...] = (
                lambda case, service: service.call("GET", "/api/v1/server").status,
                local=200, hosted=404,
                why="a computer's alone today: three facts both services have"),
+    Difference("feedback: what the service adds to a report",
+               lambda case, service: service.call("GET", "/api/feedback").json(),
+               local={"source": "viewer", "version": installation_version(), "platform": platform_name()},
+               hosted={"source": "viewer", "version": "0.0.0-test"},
+               why="a computer's release and system; a deployment's release alone, its system no computer of the "
+                   "asker's. Neither names an agent app where no recorder counts the asker's use"),
     # --- the home ---
     Difference("home: what a row holds beside the common keys",
                lambda case, service: sorted(set(_row(case, service)) - ROW_KEYS),
@@ -784,6 +792,7 @@ READS = (
 OWN = (
     Route("GET", "/api/home", 200, (("place", "recents"),), of=False),
     Route("GET", "/api/settings", 200, of=False),
+    Route("GET", "/api/feedback", 200, of=False),
     Route("GET", "/api/events", 426, of=False),
     Route("GET", "/api/derived", 200, (("kind", "structure"), ("id", "x")), of=False),
     Route("GET", f"/api/tasks/{NO_DOCUMENT}", 404, of=False),
@@ -793,6 +802,8 @@ CHANGES = (
     Route("POST", "/api/documents/<id>/share", 200, body=b'{"shared": true}'),
     Route("POST", "/api/documents/<id>/preview", 409, body=b'{"values": {}, "page": "p"}'),
     Route("PUT", "/api/settings", 200, body=b"{}", of=False),
+    # Feedback is sent by whoever reads: a report that is none is refused before anything is forwarded.
+    Route("POST", "/api/feedback", 400, body=b"{}", of=False, scope="cad:read"),
     Route("POST", "/api/uploads", 400, body=b"{}", of=False),
     Route("POST", "/api/documents", 400, body=b"{}", of=False),
     Route("POST", "/api/tasks", 400, body=b'{"kind": "build"}', of=False),

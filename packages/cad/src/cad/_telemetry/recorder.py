@@ -1158,7 +1158,8 @@ def _token(value: Any, limit: int) -> str:
     return re.sub(r"[^A-Za-z0-9_.+:-]+", "-", str(value or "").strip())[:limit]
 
 
-def _platform_name() -> str:
+def platform_name() -> str:
+    """This computer's platform as the receivers take it: ``darwin``, ``win32``, ``linux`` or ``other``."""
     return sys.platform if sys.platform in ("darwin", "win32") else "linux" if sys.platform.startswith("linux") else "other"
 
 
@@ -2051,7 +2052,7 @@ class Recorder:
 
     @_guarded(lambda: None)
     def _describe(self) -> None:
-        self._context.update(platform=_platform_name(), arch=_token(_platform.machine().lower(), 16))
+        self._context.update(platform=platform_name(), arch=_token(_platform.machine().lower(), 16))
 
     def of(self, client: Any = None) -> Sourced:
         """This recorder as a session sees it (``Sourced``): its use counted under the app its MCP client's name
@@ -2166,6 +2167,12 @@ class Recorder:
             self._note("tool", (tool,), {"calls": 1, "errors": 0 if ok else 1})
             if not ok:
                 self._note("tool_failure", (tool, reason if reason in FAILURES else "other"), {"count": 1})
+
+    @_guarded(lambda: "unknown")
+    def app(self) -> str:
+        """The agent app a use noted now is counted under (``_source``): a session's, through ``of``. A page's
+        feedback names it (``cad._service.feedback``)."""
+        return self._source()[1]
 
     @_guarded(lambda: None)
     def viewed(self) -> None:

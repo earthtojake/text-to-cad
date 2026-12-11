@@ -32,8 +32,9 @@ stage is deployed it then has the function read them (the stack's ``SettingsRevi
 and CloudFront forget the feeds: a hold or a notice is everyone's within minutes. The operator's, on their own
 credentials: the deploy workflow's role reads no setting but the origin secret.
 
-``delete`` empties the stack's bucket, deletes the stack (never production's) and then the stage's origin secret;
-the settings ``settings`` put are the operator's, and stay.
+``delete`` empties the stack's buckets (its packages', and the feedback's screenshots), deletes the stack (never
+production's, whose feedback table cannot be deleted with it either) and then the stage's origin secret; the settings
+``settings`` put are the operator's, and stay.
 
 Every command uses the AWS credentials and region of the environment it runs in (the AWS CLI's, ``aws`` on PATH).
 Nothing here names an account: each resource is found by the stack's name. The role's boundary is as the hosted
@@ -250,7 +251,11 @@ def delete(stage: str) -> None:
     if found is None:
         print(f"there is no stack {stack(stage)}")
     else:
-        aws("s3", "rm", f"s3://{found['Bucket']}", "--recursive", "--only-show-errors")
+        # Its buckets emptied first, or the stack's delete fails on them: the packages', and the feedback's
+        # screenshots (a stage that is not production's holds only what was sent to try it).
+        for bucket in (found["Bucket"], found.get("FeedbackBucket")):
+            if bucket:
+                aws("s3", "rm", f"s3://{bucket}", "--recursive", "--only-show-errors")
         aws("cloudformation", "delete-stack", "--stack-name", stack(stage))
         aws("cloudformation", "wait", "stack-delete-complete", "--stack-name", stack(stage))
         print(f"deleted {stack(stage)}")

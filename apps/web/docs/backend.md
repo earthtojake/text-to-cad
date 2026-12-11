@@ -196,6 +196,8 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `POST /api/local/activity` | What the page did, for telemetry, where the engine counts usage (`features.usage`): `{touched: true}`, `{quickEdit: true}`, `{controls: [{control, count, seconds}]}`. |
 | `POST /api/local/browser/open` | The CAD app's alone, through its `cad_http` (no HTTP listener answers it): `{model}`, a document's page opened in the person's browser by the CAD app's server, where a launch carried a page. |
 | `GET /api/look/environment` | The Radiance image of the regular display modes' look; the page holds its own copy and asks for none. |
+| `GET /api/feedback` | What the service adds to a report, which the feedback dialog shows before it is sent: `{source, version?, platform?, app?}`. |
+| `POST /api/feedback` | Send feedback: the feedback dialog's report, `{kind, message, email?, language?, alert?, screenshots?, include_context}` (`kind` `bug`, `idea` or `other`; `message` may be left out where an `alert` is given; a bug's `alert` the error card, its paths written as the file's name; `screenshots` up to three `{type, data}`, PNG, JPEG or WebP in base64, 5 MiB each), forwarded to the API with the service's `source` (`viewer`; `app` for the CAD app's page) and, unless `include_context` is false, its release, platform and agent app. Answers what the API answered (`201 {id}`, or `400`, `413`, `429` with `Retry-After`, `503` and `{error}`), or `502 {error: "unreachable"}`. Its body may run to 24 MiB. |
 | `GET /app` | The CAD app's module (`app.js`), which the shell a host keeps loads (`cad._mcp.ui`); 404 with none built. |
 
 The API has no version number: the page, the CAD app and the engine ship together, and it changes with them. One

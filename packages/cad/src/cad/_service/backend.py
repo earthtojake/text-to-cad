@@ -174,6 +174,15 @@ class Server(Protocol):
         """What a page of an earlier release, left open while the service became this one, reads to reload
         (``GET /api/v1/server``); None where no such page reads this service."""
 
+    #: The longest a report with screenshots is waited on at the API, in seconds (``feedback.send``): its
+    #: ``SCREENSHOTS_TIMEOUT_SECONDS``, or less where the service is held to less.
+    feedback_seconds: float
+
+    def feedback(self, request) -> dict:
+        """What the service adds to a person's report (``GET`` and ``POST /api/feedback``; ``feedback.context``):
+        where it comes from (``source``: ``viewer``, a viewer's page, or ``app``, the CAD app's) and, where the
+        service knows them, the release it runs (``version``), the platform and the agent app."""
+
     def failed(self, error: Exception) -> Any:
         """A request failed with ``error``, which no route answered: what the backend does of it (counts it, logs
         it), and the ``wire.ApiError`` a mistake of the service's own is answered with, in as many of the

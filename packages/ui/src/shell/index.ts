@@ -19,7 +19,7 @@ import { useWhatsNew } from '../whats-new/useWhatsNew.js';
  * their usage stats answer, whether sharing is on and cad updates itself, What's new, the notices they dismissed,
  * the Background, Navigation and Show grid, the same in every view, and whether the navbar shows Donate and Discord), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
  * appearance (the person's theme over the system's colour scheme, on the document); and the host's ports a view's
- * engine answers (its file actions, the usage it counts, how a Quick Edit names this computer's files).
+ * engine answers (its file actions, the usage it counts, Send feedback, how a Quick Edit names this computer's files).
  */
 
 /** The person's theme as the engine keeps it, for `useAppearance`: `mode` undefined until read, null where none is chosen. */
@@ -96,7 +96,7 @@ export interface ShellUpdate {
 }
 
 /** The pieces of a `ViewerHost` a page's engine answers. */
-export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage'>>;
+export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage' | 'feedback'>>;
 
 /** The person's settings as the shell holds them (`useEngineSettings`): null before they are read. */
 interface ShellSettings {
@@ -295,12 +295,14 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const person = useMemo<PersonTheme | null>(() => (keepsTheme ? { mode: themeMode, write: writeTheme } : null), [keepsTheme, themeMode, writeTheme]);
   const { colorScheme, scheme } = useAppearance(tabStore, system, person);
 
-  // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in) and what a person
-  // used, counted where the engine counts usage; made again once the engine's description is.
+  // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in), what a person
+  // used, counted where the engine counts usage, and Send feedback and Report bug, which every engine forwards to
+  // text-to-cad's API (the CAD app's frame reaches nothing else); made again once the engine's description is.
   const host = useMemo<ShellHost>(() => ({
     fileActions: createCadFileActions({ workspace, clipboard, origin }),
     usage: { used: feature => { if (feature === 'quickEdit') workspace.usage?.activity({ quickEdit: true }); },
       controls: counts => workspace.usage?.activity({ controls: counts }) },
+    feedback: { send: report => workspace.feedback.send(report), context: () => workspace.feedback.context() },
   }), [workspace, clipboard, origin, server]);
   const updating = updater.phase.phase !== 'idle';
   const offered = updates.button !== false && workspace.update !== null;

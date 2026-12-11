@@ -206,7 +206,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const updating = updater.phase.phase !== 'idle';
   // What's new is not said over the notice that the engine is gone.
   const viewerShell = useMemo(() => (lost ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [lost, shell.viewer]);
-  // The navbar's links: the same as every app's (Discord, Donate, GitHub and a new issue), followed through the
+  // The navbar's links: the same as every app's (Discord, Donate and GitHub), followed through the
   // host where it says it opens links (`ui/open-link`; a refusal opens a new window instead), else as ordinary links
   // that open a new window themselves.
   const links = useMemo(() => viewerLinks({ version, build: BUILD, open: declaresOpenLinks(bridge.hostCapabilities)

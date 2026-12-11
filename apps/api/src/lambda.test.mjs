@@ -1,11 +1,13 @@
-// The function's entry (lambda.mjs): what it adds to the handler, whose own contract handler.test.mjs holds. An HTTP
-// API's request in and its answer out, the origin secret, the country and address CloudFront gives, the two limits
-// over a counter as the stage's table keeps one, and robots.txt. PostHog and PyPI are this file's fetch; nothing
-// reaches the network, and nothing here asks AWS (aws.mjs is the deployed function's alone).
+// The function's entry (lambda.mjs): what it adds to the handler, whose own contract handler.test.mjs and
+// feedback.test.mjs hold. An HTTP API's request in and its answer out, the origin secret, the country and address
+// CloudFront gives, the three limits over a counter as the stage's table keeps one, feedback kept in a table and a
+// bucket as the stage's are written, and robots.txt. PostHog and PyPI are this file's fetch; nothing reaches the
+// network, and nothing here asks AWS (aws.mjs is the deployed function's alone).
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
+import { feedbackStore } from './feedback.mjs';
 import { answerOf, entry, envOf, keptOf, ORIGIN_SECRET, requestOf, SETTING_NAMES } from './lambda.mjs';
 import { SETTINGS } from './posthog.mjs';
 
@@ -33,7 +35,7 @@ const counterOf = () => {
 };
 
 /** The function over stand-ins: `services` answers what it fetches, by address; `sent` is every request it made. */
-function made({ parameters = PARAMETERS, services = {}, counter = counterOf() } = {}) {
+function made({ parameters = PARAMETERS, services = {}, counter = counterOf(), feedback } = {}) {
   const sent = [];
   const fetch = async (input, init) => {
     const request = new Request(input, init);
@@ -41,7 +43,7 @@ function made({ parameters = PARAMETERS, services = {}, counter = counterOf() } 
     const answer = services[request.url];
     return answer ? answer(request) : new Response('not stubbed', { status: 599 });
   };
-  const handler = entry(async () => keptOf(envOf(parameters), { counter, salt: 'deploy-a', fetch }));
+  const handler = entry(async () => keptOf(envOf(parameters), { counter, salt: 'deploy-a', fetch, feedback }));
   // A request as the HTTP API hands CloudFront's to the function (payload 2.0).
   const ask = (path, { address = '203.0.113.7', country = 'DE', body, method, headers = {}, secret = SECRET } = {}) => handler({
     version: '2.0', rawPath: path, rawQueryString: '',
@@ -211,4 +213,78 @@ test("an HTTP API's request is the handler's Request, its body as it was sent; a
   assert.equal(requestOf({}).url, 'https://api.texttocad.dev/');
   assert.deepEqual(await answerOf(new Response('{"a":1}', { status: 503, headers: { 'retry-after': '3600', 'content-type': 'application/json' } })),
     { statusCode: 503, headers: { 'content-type': 'application/json', 'retry-after': '3600' }, body: '{"a":1}', isBase64Encoded: false });
+});
+
+// The stage's feedback table and bucket as aws.mjs writes them: an item by its id, an object by its key with its type.
+const keptFeedback = () => {
+  const items = new Map();
+  const objects = new Map();
+  const table = { async put(item) { items.set(item.id, item); } };
+  const bucket = { async put(key, bytes, type) { objects.set(key, { bytes: new Uint8Array(bytes), type }); },
+    async delete(keys) { for (const key of keys) objects.delete(key); } };
+  return { items, objects, store: feedbackStore(table, bucket) };
+};
+const BUG = {
+  schema: 1, kind: 'bug', message: 'The part vanished when I turned on Clip.', email: 'someone@example.com', source: 'viewer',
+  version: '0.11.24', platform: 'linux', app: 'codex', language: 'en',
+  alert: { title: 'Could not draw the model', details: 'TypeError: x is undefined', file: 'bracket.step' },
+};
+
+test('keeps feedback as one item under the id it answers, with the country CloudFront gives and status new, and no address', async () => {
+  const kept = keptFeedback();
+  const { ask } = made({ feedback: kept.store });
+  const answer = await ask('/v1/feedback', { body: BUG, address: '203.0.113.20', country: 'NZ' });
+  assert.equal(answer.statusCode, 201);
+  const { id } = JSON.parse(answer.body);
+  const item = kept.items.get(id);
+  assert.deepEqual({ ...item, created_at: undefined }, {
+    id, created_at: undefined, kind: 'bug', message: BUG.message, email: 'someone@example.com', source: 'viewer',
+    version: '0.11.24', platform: 'linux', app: 'codex', language: 'en', alert: JSON.stringify(BUG.alert),
+    screenshots: null, country: 'NZ', status: 'new',
+  });
+  assert.ok(Date.parse(item.created_at) > Date.now() - 60_000);
+  assert.ok(!JSON.stringify(item).includes('203.0.113.20') && !JSON.stringify(item).includes('198.51.100.99'));
+});
+
+test('keeps a screenshot as an object of the bucket, its type with it, which the item names', async () => {
+  // A whole PNG of one pixel, as a canvas writes it.
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+  const bytes = Uint8Array.from(Buffer.from(png, 'base64'));
+  const kept = keptFeedback();
+  const { ask } = made({ feedback: kept.store });
+  const answer = await ask('/v1/feedback', { body: { ...BUG, screenshots: [{ type: 'image/png', data: png }] } });
+  assert.equal(answer.statusCode, 201);
+  const { id } = JSON.parse(answer.body);
+  assert.deepEqual(kept.objects.get(`${id}/1.png`), { bytes, type: 'image/png' });
+  assert.deepEqual(JSON.parse(kept.items.get(id).screenshots), [{ key: `${id}/1.png`, type: 'image/png', size: bytes.length }]);
+});
+
+test("keeps a bug sent from the error card alone, its message null; refuses a browser, keeping nothing", async () => {
+  const kept = keptFeedback();
+  const { ask } = made({ feedback: kept.store });
+  const answer = await ask('/v1/feedback', { body: { ...BUG, message: undefined } });
+  assert.equal(answer.statusCode, 201);
+  const item = kept.items.get(JSON.parse(answer.body).id);
+  assert.deepEqual([item.message, item.alert], [null, JSON.stringify(BUG.alert)]);
+  const page = await ask('/v1/feedback', { body: BUG, headers: { origin: 'https://texttocad.dev' } });
+  assert.deepEqual([...said(page), page.headers['access-control-allow-origin']], [403, { error: 'not from a browser' }, undefined]);
+  assert.equal(kept.items.size, 1);
+});
+
+test('lets an address send five reports a minute, then answers 429, wait 60 seconds; with no table, 503', async () => {
+  const kept = keptFeedback();
+  const { ask } = made({ feedback: kept.store });
+  for (let i = 0; i < 5; i += 1) assert.equal((await ask('/v1/feedback', { body: BUG, address: '192.0.2.40' })).statusCode, 201);
+  const refused = await ask('/v1/feedback', { body: BUG, address: '192.0.2.40' });
+  assert.deepEqual([refused.statusCode, refused.headers['retry-after']], [429, '60']);
+  assert.equal((await ask('/v1/feedback', { body: BUG, address: '192.0.2.41' })).statusCode, 201);
+  assert.equal(kept.items.size, 6);
+  // A stage with no table for it keeps nothing, and says so; the form keeps the report for the person to send again.
+  const error = console.error;
+  console.error = () => {};
+  try {
+    assert.deepEqual(said(await made().ask('/v1/feedback', { body: BUG })), [503, { error: 'feedback not stored' }]);
+  } finally {
+    console.error = error;
+  }
 });

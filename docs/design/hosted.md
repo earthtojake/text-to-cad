@@ -107,7 +107,8 @@ API passes an answer's headers on as the function gave them (a function's own UR
 a client's sign-in discovery reads), and waits for one at most 30 seconds, as CloudFront waits for an origin at most
 60: the function's timeout is 29 seconds, and **every long piece of work is asynchronous**. A build or a long read is
 a task of its own, which a route starts and another reads; an artifact's read answers what is ready and leaves the
-rest for the next read. No route holds a request open on work. Routes:
+rest for the next read. No route holds a request open on work; one waits on another service, a person's feedback
+forwarded to api.texttocad.dev, for at most 20 seconds (`Server.feedback_seconds`), within the function's own time. Routes:
 
 | Route | What it answers |
 | --- | --- |
@@ -115,6 +116,7 @@ rest for the next read. No route holds a request open on work. Routes:
 | `GET /api/home?place=&q=` | the local read: `recents` and `starred` are the account's documents (at most 200, starred first in Recents, then the last changed), a row the local row's keys, its `name` its own file's, its `path` the document's link, `project` null, and beside them `location` (the account's name of it: its folder is what comes before the last `/`), `shared` and, for one taken down, `takenDown` (`{"reason", "at"}`); a search matches the name, the link and the location; `projects` none; a project's place 404 |
 | `POST /api/home` | a change to what the home shows, the local wire (**The account's documents**) |
 | `GET`, `PUT /api/settings` | the account's settings, the local wire (**The account's documents**) |
+| `GET`, `POST /api/feedback` | a person's feedback, the local route and its handler (`cad._service.feedback`): what the service adds to a report (`source` `viewer`, or `app` through the CAD app's `cad_http`; `version` the release it answers as; no platform and no agent app: it is no computer of the asker's), and the report forwarded to the API's `POST /v1/feedback`, its answer the page's. An account's, as every route but a visitor's (401 to no one; a credential that only reads may send one); the API's own limit, five a minute an address, counts the function's address, which every account's report shares |
 | `POST /api/uploads` | links to PUT the bytes of files the account does not hold (**The account's documents**) |
 | `POST /api/documents` | a commit: the next version of the account's document of a name, or a new one (**The account's documents**) |
 | `GET /api/documents/<id>` | the local read with no `local` (no computer knows it); `parameters`, where the document records them, as the local service answers a model no live worker holds: none writable, `reason` `no_worker`; `source`, a model's sent with its source; and, to its owner alone, `location`, `shared`, `link` and, where it was taken down, `takenDown` |

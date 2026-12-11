@@ -119,6 +119,9 @@ class HostedApp:
         # its bytes instead: the CAD app's page's reads (``tunnel.py``), ``inline(key, content_type, version)``, the
         # bytes to send (``backend.Bytes``).
         self.inline: Any = None
+        # Whose page the requests are: the viewer's (``viewer``), or the CAD app's (``app``, through ``tunnel.py``),
+        # which a person's feedback names as its ``source`` (``backend.Server.feedback``).
+        self.page_of = "viewer"
         # The MCP server at /mcp (``mcp.py``), where there is a views table: sign-in hands it its callers.
         self.mcp = McpServer(self, views, secret=auth.origin_secret if auth is not None else None) \
             if views is not None else None

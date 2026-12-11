@@ -6,7 +6,8 @@ short, and this is all of it:
 
 - **The API** (``cad._service``): its ``wire`` (what both must say alike: the refusal ``wire.ApiError``, a change
   checked, the read of a document), its handlers, written once (``service``), and what a backend of them holds and
-  answers (``Held``, ``Listed``, ``Stale``). The hosted backend implements the rest in its own code.
+  answers (``Held``, ``Listed``, ``Stale``); and a person's feedback, what a service adds to it and its sending to the
+  project's API (``feedback``). The hosted backend implements the rest in its own code.
 - **The document types** (``document_types``, ``cad._documents``): what cad does of each type, and which a backend
   keeps (``document_types.kept``).
 - **MCP** as both servers of the CAD app answer it (``mcp_protocol``), and the command's catalogue of verbs as a
@@ -38,7 +39,7 @@ from __future__ import annotations
 
 # The API: its wire, its handlers written once, and what a backend of them holds and answers.
 from cad._service import app as service
-from cad._service import wire
+from cad._service import feedback, wire
 from cad._service.backend import Held, Listed, Stale
 
 # What cad does of each document type, and which a backend keeps.
@@ -71,7 +72,7 @@ from cad._viewer.pages import PAGE_PREFIX, document_page
 __all__ = [
     "PAGE_PREFIX", "Captured", "Held", "Listed", "Query", "Request", "Response", "Stale",
     "background", "catalog", "community", "content_type_for_path", "derived", "dismissed_notices", "document_page",
-    "document_types", "exporting", "files_version", "home", "ids", "kinds", "language", "making", "mcp_protocol",
-    "mesh_format", "navigation", "parameters_record", "parameters_recorded", "parameters_served", "pictures",
-    "request_pathname", "request_query", "service", "sharing", "theme", "whats_new", "wire", "with_page_base",
+    "document_types", "exporting", "feedback", "files_version", "home", "ids", "kinds", "language", "making",
+    "mcp_protocol", "mesh_format", "navigation", "parameters_record", "parameters_recorded", "parameters_served",
+    "pictures", "request_pathname", "request_query", "service", "sharing", "theme", "whats_new", "wire", "with_page_base",
 ]

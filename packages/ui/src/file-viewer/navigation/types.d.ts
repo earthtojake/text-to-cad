@@ -118,6 +118,8 @@ export const ViewerNavbar: ComponentType<{
   /** Over the home: where its controls go (the search and Import), at the row's right end (`../navbarSlots.js`). */
   homeSlots?: { right(element: HTMLElement | null): void } | null;
   viewSlot?: ((element: HTMLElement | null) => void) | null;
+  /** Over a file on a phone: its view's controls (Preview), as the ⋯'s first rows (`../navbarSlots.js`). */
+  viewRows?: readonly import("../navbarSlots.js").NavbarViewRow[];
   className?: string;
 }>;
 

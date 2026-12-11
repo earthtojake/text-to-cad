@@ -38,7 +38,7 @@ export interface NoticeDismissals {
 /**
  * A notice as the viewer's alert card says it (`ViewerAlertCard`, through `CadViewer`'s `alert`): a warning that
  * blocks nothing, headed by the notice's own words, shown as text; "Learn more", its link, where it has one; and
- * Dismiss. No Report Issue: it is the project's own word.
+ * Dismiss. No Report bug: it is the project's own word.
  */
 export function noticeAlert(notice: Notice, t: (key: string, params?: Record<string, unknown>) => string): ViewerAlert {
   return {

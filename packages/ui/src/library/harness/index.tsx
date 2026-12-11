@@ -144,7 +144,9 @@ const host = testHost({ navigation: { openFile() {}, home: () => showPlace({ vie
   environment: { colorScheme: scheme, platform: "linux" },
   // Its links, followed the host's way: what was opened is on `window.homeOpened`, and the page goes nowhere.
   links: viewerLinks({ version: "0.7.4", github: "https://github.com/example/cad", discord: "https://discord.gg/example",
-    open: async url => { const page = window as unknown as { homeOpened?: string[] }; (page.homeOpened ??= []).push(url); } }) });
+    open: async url => { const page = window as unknown as { homeOpened?: string[] }; (page.homeOpened ??= []).push(url); } }),
+  // Where a report goes (Send feedback): nowhere, an id answered.
+  feedback: { send: async () => ({ id: "3f2a9c1e-0000-4000-8000-000000000000" }) } });
 const keptPanel = (() => { try { return JSON.parse(params.get("panel") ?? "null") as object | null; } catch { return null; } })();
 
 function Home() {

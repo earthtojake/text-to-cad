@@ -42,6 +42,7 @@ What a release builds, and where it goes:
   ([Submitting the plugin to OpenAI](#submitting-the-plugin-to-openai)).
 - **The pages' source maps**, to PostHog and the GitHub Release.
 - **The docs site**, deployed from the release commit.
+- **The release commit**, onto the `release` branch ([The release branch](#the-release-branch)).
 
 ## Versions a release cannot take
 
@@ -468,7 +469,8 @@ On the merge commit, in this order (the workflow's comments say why each step is
    holds is downloaded and checked against PyPI's sha256 for the GitHub Release to attach; a file
    PyPI holds that the run did not build stops the release.
 6. **Install branches.** `plugin_branch.py` commits the plugin alone onto `latest`, `claude-plugin`
-   and `codex-plugin`, in one atomic push. Only now does an installer see the version.
+   and `codex-plugin`, in one atomic push. Only now does an installer see the version. The same push
+   moves `release` to the release commit ([The release branch](#the-release-branch)).
 7. **Announce**, in the same job. The `v<VERSION>` tag and the GitHub Release, with these assets:
    `cad`'s wheels as PyPI serves them (the `pypi` job's artifact,
    `dist-<version>-released`; the aliases' are empty, and PyPI keeps them), the plugin ZIP, the
@@ -659,6 +661,15 @@ a push of any commit to `deploy/hosted-aws-staging` or `deploy/hosted-aws-produc
 its own (`hosted-staging`, `hosted-production`, which asks its reviewer first). It follows no release; its
 one-time set-up is in its [README](../../apps/hosted/README.md#deploy).
 
+## The release branch
+
+`release` is the newest release's commit. `Publish Release` moves it there in the push that moves the install
+branches, after PyPI lists the release, and nothing else writes it; each release commit is on `main` after the last,
+so it only fast-forwards. It is the tree a release's site is built from (the stamped `apps/docs/package.json` its
+header reads, the install command it serves), for a deploy that follows a branch rather than a workflow. Nothing on
+AWS builds from it: on this line `Deploy Docs` deploys the site, from the same commit, when `Publish Release` calls it
+once the branches have moved ([Redeploying the docs site](#redeploying-the-docs-site)).
+
 ## The core in cad's wheels
 
 libcad (`packages/libcad`), the C++ core on OCCT every kernel file is read with, is built into cad's wheels and
@@ -841,7 +852,8 @@ What the workflows count on, in GitHub's, PyPI's and AWS's settings and not in t
   takes a pending publisher, the same three names, before its first release. No other job of that workflow's own
   asks for `id-token`; its call of `Deploy Docs` is granted one, which that workflow's two jobs in the environment
   `hosted-production` take the AWS deploy role with, and PyPI takes no token of another environment.
-- **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
+- **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, and `release`
+  ([The release branch](#the-release-branch)), have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their
   only writer: it pushes them with its own write deploy key, whose private half is the

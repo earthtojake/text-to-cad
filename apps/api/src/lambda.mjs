@@ -2,7 +2,8 @@
 // (handler.mjs), beside robots.txt, its one static file. This file and aws.mjs are all that tie the API to AWS: an
 // HTTP API's request (payload 2.0) as the handler's `Request` and its `Response` back; where the request comes from
 // (its country and its address, which CloudFront gives); the limits on who may ask what (limit.mjs: `tableLimiter`);
-// and the settings, read once an instance.
+// where a person's feedback is kept (feedback.mjs: `feedbackStore`, over the stage's table and bucket); and the
+// settings, read once an instance.
 //
 // Only through CloudFront. CloudFront adds the stage's origin secret to every request it forwards
 // (`x-texttocad-origin-secret`); one without it came by the HTTP API's own address and is refused, 403, on every
@@ -11,6 +12,7 @@
 // follows). With no secret to hold a request to, nothing is answered.
 import { readFileSync } from 'node:fs';
 
+import { feedbackStore } from './feedback.mjs';
 import { handle } from './handler.mjs';
 import { clientOf, LIMITS, tableLimiter } from './limit.mjs';
 import { noticesOf } from './notices.mjs';
@@ -47,14 +49,15 @@ export function envOf(parameters) {
  * What an instance keeps for its life, made from its settings on its first request (a deploy after a changed setting
  * makes new instances: template.yaml's SettingsRevision): PostHog's store, which keeps health's answer a minute; the
  * version feed's two addresses, from one read of PyPI kept five minutes, holding back the releases
- * `CAD_HELD_RELEASES` names (README, "Holding a release"); the notices `CAD_NOTICES` posts ("Posting a notice"); and
- * the two limits, counted in the stage's table under a hash salted with this deployment's name (`salt`), so no
- * address is kept as it is and a new deployment counts afresh.
+ * `CAD_HELD_RELEASES` names (README, "Holding a release"); the notices `CAD_NOTICES` posts ("Posting a notice"); the
+ * three limits, counted in the stage's table under a hash salted with this deployment's name (`salt`), so no
+ * address is kept as it is and a new deployment counts afresh; and where feedback is kept (`feedback`, a
+ * `feedbackStore`), none where the stage has no table for it.
  * @param {Record<string, string>} env
  * @param {{ counter?: { count(id: string, limit: number, expires: number): Promise<boolean> }, salt?: string,
- *   fetch?: typeof globalThis.fetch, now?: () => number }} [options]
+ *   feedback?: ReturnType<typeof feedbackStore>, fetch?: typeof globalThis.fetch, now?: () => number }} [options]
  */
-export function keptOf(env, { counter, salt = '', fetch = globalThis.fetch, now = Date.now } = {}) {
+export function keptOf(env, { counter, salt = '', feedback, fetch = globalThis.fetch, now = Date.now } = {}) {
   return {
     store: posthogStore(settingsOf(env), { fetch, now }),
     // Names only: what /v1/health reports missing, so a deploy without them fails its check.
@@ -62,9 +65,11 @@ export function keptOf(env, { counter, salt = '', fetch = globalThis.fetch, now 
     notices: noticesOf(env),
     ...pypiFeeds({ held: heldOf(env), fetch, now }),
     secret: env.ORIGIN_SECRET || null,
-    // Who is asking to forget, or reporting a failed install, by the address CloudFront saw.
+    // Who is asking to forget, reporting a failed install or sending feedback, by the address CloudFront saw.
     limiter: counter && tableLimiter(counter, { ...LIMITS.forget, name: 'forget', salt, now }),
     installLimiter: counter && tableLimiter(counter, { ...LIMITS.install, name: 'install', salt, now }),
+    feedbackLimiter: counter && tableLimiter(counter, { ...LIMITS.feedback, name: 'feedback', salt, now }),
+    feedback: feedback ?? null,
   };
 }
 
@@ -128,7 +133,7 @@ export function entry(kept, { robots = readFileSync(ROBOTS, 'utf8') } = {}) {
       return { statusCode: 200, headers: { 'cache-control': 'public, max-age=0, must-revalidate', 'content-type': 'text/plain' },
         body: robots, isBase64Encoded: false };
     }
-    const { store, missing, notices, releases, versions, limiter, installLimiter } = held;
+    const { store, missing, notices, releases, versions, limiter, installLimiter, feedbackLimiter, feedback } = held;
     return answerOf(await handle(request, store, {
       missing,
       // Where CloudFront places the request, from its IP address: passed on with the batch's events as a country,
@@ -139,16 +144,21 @@ export function entry(kept, { robots = readFileSync(ROBOTS, 'utf8') } = {}) {
       notices,
       limiter,
       installLimiter,
+      feedback,
+      feedbackLimiter,
       client: clientOf(request.headers),
     }));
   };
 }
 
-// The deployed function: its settings from the stage's parameters, its limits in the stage's table (aws.mjs, which
-// asks the runtime's own AWS SDK), the salt this deployment's name (its package's digest and its settings' revision).
+// The deployed function: its settings from the stage's parameters, its limits in the stage's table, feedback in the
+// stage's feedback table and bucket (aws.mjs, which asks the runtime's own AWS SDK), the salt this deployment's name
+// (its package's digest and its settings' revision).
 export const handler = entry(async () => {
-  const { readSettings, tableCounter } = await import('./aws.mjs');
+  const { feedbackBucket, feedbackTable, readSettings, tableCounter } = await import('./aws.mjs');
   const env = envOf(await readSettings(process.env.SETTINGS_PATH));
+  const { FEEDBACK_TABLE: table, FEEDBACK_BUCKET: bucket } = process.env;
   return keptOf(env, { counter: await tableCounter(process.env.LIMITS_TABLE),
+    feedback: table ? feedbackStore(await feedbackTable(table), bucket ? await feedbackBucket(bucket) : undefined) : undefined,
     salt: `${process.env.CODE_DIGEST ?? ''}.${process.env.SETTINGS_REVISION ?? ''}` });
 });

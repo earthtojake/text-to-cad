@@ -80,8 +80,8 @@ export function flatViewTools(tools, { colorScheme, shown, selectMenu = null, se
  *   `contextMenuItems`: the view's menu on a secondary tap over its canvas (`canvasRef`), every view's
  *   (`ViewportContextMenu.jsx`, its entries `viewMenu.js`'s); a right drag still pans.
  *   `preview`: Preview, for a view that can offer it (`useFlatPreview.jsx`'s result: `offered`, whether this file does;
- *   `frame`, what `ViewFrame` takes while it is up; `navbarButton`, its button; `rootRef`, the frame's
- *   root, where its chrome watches the pointer); null or omitted, or not `offered`, the view has no Preview at all.
+ *   `frame`, what `ViewFrame` takes while it is up; `navbarButton`, its button, and `navbarRow`, a phone's ⋯ row;
+ *   `rootRef`, the frame's root, where its chrome watches the pointer); null or omitted, or not `offered`, the view has no Preview at all.
  */
 export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel, loadingProgress = null,
   updating, updateStatus, tools, toolRow = null, panel = null, panelControl = null, toolStack, onToolStackChange, notice = null, quickEdit,
@@ -92,7 +92,7 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
   const status = { update: updating ? updateStatus : null };
   // The corner holds the zoom, on a desktop and a phone alike.
   const previewOffered = Boolean(preview?.offered);
-  const navbarNode = shown && previewOffered ? <NavbarViewControls>{preview.navbarButton}</NavbarViewControls> : null;
+  const navbarNode = shown && previewOffered ? <NavbarViewControls rows={[preview.navbarRow]}>{preview.navbarButton}</NavbarViewControls> : null;
   const cornerNode = shown && zoom ? <ZoomPill zoom={zoom} /> : null;
   const columnNode = shown && viewGroups?.length ? <DisplayColumn groups={viewGroups} mobile={mobile} /> : null;
   return (

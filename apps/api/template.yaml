@@ -1,11 +1,13 @@
 # api.texttocad.dev on AWS: one stack a stage (texttocad-api-<stage>), made and changed by scripts/deploy/api_aws.py.
 # It depends on nothing of the hosted service's stack, and that stack on nothing of this one: what installed copies
-# of cad ask (the version feed, the notices, the telemetry receiver) answers whatever becomes of anything else.
+# of cad ask (the version feed, the notices, the telemetry receiver, the feedback people send) answers whatever
+# becomes of anything else.
 #
-# What it holds: a bucket for the function's packages; the table the two limits count in; the function (Node.js,
-# src/lambda.mjs), its role and its log; the HTTP API in front of it; and CloudFront in front of that, the one address
-# a caller reaches. Nothing here costs anything while nothing asks it: on-demand table, requests and the milliseconds
-# the function runs.
+# What it holds: a bucket for the function's packages; the table the three limits count in; the feedback people send,
+# a table of reports and a private bucket of their screenshots; the function (Node.js, src/lambda.mjs), its role and
+# its log; the HTTP API in front of it; and CloudFront in front of that, the one address a caller reaches. Nothing here
+# costs anything while nothing asks it: on-demand tables, requests, the milliseconds the function runs, and what the
+# feedback keeps.
 #
 # A stack is made in two steps, because the function's package is kept in the stack's own bucket: first the bucket
 # alone (the deploy script cuts this file to it), then, the package uploaded to deploy/, everything.
@@ -17,10 +19,12 @@
 #   * the caller's address and country: CloudFront's own headers (ForwardedToTheFunction), which the function reads
 #     only on a request that carries the stage's origin secret, as every request through CloudFront does;
 #   * the limits by address and install id: the Limits table, one conditional write a request (src/limit.mjs);
+#   * the feedback people send: an item of the Feedback table a report, its screenshots objects of the FeedbackFiles
+#     bucket (src/feedback.mjs), read by the operator alone (README.md, "Reading feedback");
 #   * no request log: the HTTP API and CloudFront keep none, and the function's log holds its own lines alone.
 
 AWSTemplateFormatVersion: "2010-09-09"
-Description: api.texttocad.dev, the version feed, the notices and the telemetry receiver, on AWS (apps/api)
+Description: api.texttocad.dev, the version feed, the notices, the telemetry receiver and feedback, on AWS (apps/api)
 
 Parameters:
   Stage:
@@ -77,6 +81,7 @@ Parameters:
 
 Conditions:
   HasCode: !Not [!Equals [!Ref CodeKey, ""]]
+  IsProduction: !Equals [!Ref Stage, production]
   HasDomain: !And [!Not [!Equals [!Ref Domain, ""]], !Not [!Equals [!Ref CertificateArn, ""]]]
   HasBoundary: !Not [!Equals [!Ref Boundary, ""]]
 
@@ -115,6 +120,57 @@ Resources:
         - {AttributeName: id, KeyType: HASH}
       TimeToLiveSpecification: {AttributeName: expires, Enabled: true}
 
+  # id -> created_at, kind, message, email, source, version, platform, app, language, alert, screenshots, country and
+  # status (src/feedback.mjs: COLUMNS, and `new` until someone has read it): one report a person sent, each field a
+  # string or null. Never an address or a user agent. Kept until it has been dealt with, or its sender asks for it to
+  # be deleted (the privacy policy): no expiry. Encrypted at rest, as every DynamoDB table is, by DynamoDB's own key.
+  # Production's, as the hosted service's tables that keep what people gave, cannot be deleted with its stack and can
+  # be restored to any second of the last 35 days.
+  Feedback:
+    Type: AWS::DynamoDB::Table
+    Condition: HasCode
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      DeletionProtectionEnabled: !If [IsProduction, true, false]
+      PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}
+      AttributeDefinitions:
+        - {AttributeName: id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: id, KeyType: HASH}
+
+  # <id>/<n>.<png|jpg|webp>: the screenshots of a report, each with its type, which its item names. Private: no public
+  # address, no policy that lets anyone read it, nothing that serves it; the function only writes (and takes back what
+  # a report that was not kept wrote), and only over TLS. Kept as long as its report.
+  FeedbackFiles:
+    Type: AWS::S3::Bucket
+    Condition: HasCode
+    Properties:
+      OwnershipControls:
+        Rules: [{ObjectOwnership: BucketOwnerEnforced}]
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}
+
+  FeedbackFilesPolicy:
+    Type: AWS::S3::BucketPolicy
+    Condition: HasCode
+    Properties:
+      Bucket: !Ref FeedbackFiles
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: TlsOnly
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource: [!GetAtt FeedbackFiles.Arn, !Sub "${FeedbackFiles.Arn}/*"]
+            Condition: {Bool: {"aws:SecureTransport": "false"}}
+
   # The function's own lines (a refused batch's rule, a failed read of PyPI), never a request: Lambda's line for each
   # invocation is off (SystemLogLevel), so no log keeps when a request came.
   ApiLog:
@@ -146,6 +202,12 @@ Resources:
               - Effect: Allow
                 Action: dynamodb:UpdateItem
                 Resource: !GetAtt Limits.Arn
+              - Effect: Allow  # a report, written once; never read
+                Action: dynamodb:PutItem
+                Resource: !GetAtt Feedback.Arn
+              - Effect: Allow  # its screenshots, written, and taken back when the report is not kept; never read
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource: !Sub "${FeedbackFiles.Arn}/*"
               - Effect: Allow  # the path is asked for with its slash, which its ARN keeps
                 Action: ssm:GetParametersByPath
                 Resource: !Sub "arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter/texttocad-api/${Stage}/"
@@ -155,7 +217,7 @@ Resources:
     Condition: HasCode
     Properties:
       FunctionName: !Sub texttocad-api-${Stage}
-      Description: api.texttocad.dev, the version feed, the notices and the telemetry receiver
+      Description: api.texttocad.dev, the version feed, the notices, the telemetry receiver and feedback
       Runtime: nodejs22.x
       Architectures: [arm64]
       Handler: src/lambda.handler
@@ -174,6 +236,8 @@ Resources:
         Variables:
           SETTINGS_PATH: !Sub /texttocad-api/${Stage}/
           LIMITS_TABLE: !Ref Limits
+          FEEDBACK_TABLE: !Ref Feedback
+          FEEDBACK_BUCKET: !Ref FeedbackFiles
           CODE_DIGEST: !Ref CodeDigest
           SETTINGS_REVISION: !Ref SettingsRevision
 
@@ -319,6 +383,14 @@ Outputs:
   LimitsTable:
     Condition: HasCode
     Value: !Ref Limits
+  FeedbackTable:
+    Condition: HasCode
+    Description: The feedback people send, an item a report (README.md, "Reading feedback").
+    Value: !Ref Feedback
+  FeedbackBucket:
+    Condition: HasCode
+    Description: The screenshots of those reports, under <id>/.
+    Value: !Ref FeedbackFiles
   ApiEndpoint:
     Condition: HasCode
     Description: The HTTP API's own address, which answers nothing that did not come through CloudFront.

@@ -69,7 +69,7 @@ test("a document in a project has the project's name before its own: in a narrow
 
 // A document in a project, its name too long for the row, and a failed update put away (its icon the first of the
 // right-hand controls): the name gives way, so the ⋯ and every control at the right keep their room at every width.
-test("a long name gives way at every width from 320 up: the ⋯ and every right-hand control keep their room", async () => {
+test("a long name gives way at every width from 320 up: the ⋯ (a phone's at the right end) and every right-hand control keep their room", async () => {
   await reset();
   await page.evaluate(() => window.harness.open("/work/an-enclosure-with-a-long-name.txt"));
   await waitPayload("root-a an-enclosure-with-a-long-name");
@@ -91,15 +91,20 @@ test("a long name gives way at every width from 320 up: the ⋯ and every right-
       const right = [...row.lastElementChild.querySelectorAll("button")];
       // What a press at a control's centre reaches: the control itself, uncovered.
       const reached = (node) => { const at = box(node); const hit = document.elementFromPoint(at.x + at.width / 2, at.y + at.height / 2); return node === hit || node.contains(hit); };
-      return { row: box(row).toJSON(), lead: box(lead).toJSON(), menu: box(menu).toJSON(), menuReached: reached(menu),
+      return { row: box(row).toJSON(), lead: box(lead).toJSON(), menu: box(menu).toJSON(), menuReached: reached(menu), phone: row.lastElementChild.contains(menu),
         right: right.map((node) => ({ name: node.getAttribute("aria-label") || node.textContent, box: box(node).toJSON(), reached: reached(node) })),
         name: (({ scrollWidth, clientWidth }) => ({ scrollWidth, clientWidth }))(row.querySelector("[data-file-name] span")) };
     });
     const at = `at ${width}: ${JSON.stringify(drawn)}`;
-    assert.equal(drawn.right.length, 4, `the alert's icon, Display, Preview and the update button ${at}`);
+    // A phone's ⋯ is the row's last control but the update button; a wider row's is the name's, at its left.
+    assert.equal(drawn.phone, width <= 430, `the ⋯ at the right end on a phone alone ${at}`);
+    assert.equal(drawn.right.length, drawn.phone ? 5 : 4, `the alert's icon, Display, Preview, a phone's ⋯ and the update button ${at}`);
     assert.ok(drawn.menuReached, `the ⋯ uncovered ${at}`);
-    assert.ok(drawn.menu.right <= drawn.lead.right + 0.5, `the ⋯ whole, inside its side of the row ${at}`);
-    assert.ok(drawn.menu.right <= drawn.right[0].box.left, `the ⋯ short of the right-hand controls ${at}`);
+    if (drawn.phone) assert.equal(drawn.right.at(-2).box.left, drawn.menu.left, `the ⋯ last but the update button ${at}`);
+    else {
+      assert.ok(drawn.menu.right <= drawn.lead.right + 0.5, `the ⋯ whole, inside its side of the row ${at}`);
+      assert.ok(drawn.menu.right <= drawn.right[0].box.left, `the ⋯ short of the right-hand controls ${at}`);
+    }
     for (const [index, control] of drawn.right.entries()) {
       assert.ok(control.reached, `${control.name} uncovered ${at}`);
       assert.ok(control.box.width >= 24 && control.box.right <= drawn.row.right + 0.5, `${control.name} whole, in the row ${at}`);
@@ -218,7 +223,7 @@ test("the update button is the navbar's top-right corner, over a file and over t
   await page.evaluate(() => { document.querySelector("#root > div").style.width = "1000px"; window.harness.update("none"); window.harness.open("/work/notes.txt"); });
 });
 
-test("the navbar's right end is one row of equal controls, 4px apart: desktop community links, Settings and the update button over a file and the home; the phone leaves out both links", async () => {
+test("the navbar's right end is one row of equal controls: a desktop's community links, Settings and the update button 4px apart over a file and the home; a phone's 8px apart, its ⋯ last, holding the rest", async () => {
   await reset();
   await waitPayload("root-a notes");
   const navbar = pane().locator("[data-viewer-navbar]");
@@ -231,25 +236,27 @@ test("the navbar's right end is one row of equal controls, 4px apart: desktop co
       await page.evaluate((path) => window.harness.open(path), where === "home" ? null : "/work/notes.txt");
       if (where === "home") await navbar.locator("[data-navbar-home-right]").getByRole("button", { name: "Import", exact: true }).waitFor();
       else await waitPayload("root-a notes");
-      await navbar.locator("[data-navbar-settings]").waitFor();
+      await navbar.locator(width === 390 ? "[data-navbar-more]" : "[data-navbar-settings]").waitFor();
       await settle();
-      const controls = await navbar.evaluate((row) => [...row.lastElementChild.querySelectorAll('[data-community], [data-navbar-settings], [data-navbar-view-controls] button, [data-update]')]
+      const controls = await navbar.evaluate((row) => [...row.lastElementChild.querySelectorAll('[data-community], [data-navbar-settings], [data-navbar-view-controls] button, [data-update], [data-navbar-more]')]
         .map((node) => { const box = node.getBoundingClientRect(); return { name: node.getAttribute("data-community") ?? node.getAttribute("aria-label"), left: box.left, right: box.right, top: box.top, height: box.height }; }));
       const size = await navbar.evaluate((row) => parseFloat(getComputedStyle(row).getPropertyValue("--cad-control")));
       const at = `${where} at ${width}: ${JSON.stringify(controls)}`;
       const names = controls.map(control => control.name);
       const community = names.filter(name => name === "donate" || name === "discord");
       assert.deepEqual(community, width === 390 ? [] : ["donate", "discord"], at);
-      assert.equal(names.indexOf("Settings"), community.length, at);
+      // A phone's ⋯ last, but for the update button, which keeps the corner.
+      if (width === 390) assert.deepEqual([names.includes("Settings"), names.filter(name => !String(name).startsWith("Update")).at(-1), names.at(-1)?.startsWith("Update")], [false, "More", true], at);
+      else assert.equal(names.indexOf("Settings"), community.length, at);
       // Donate, Discord and Settings (and the view's, where there are some) the control tall, on one line; the update its own 24px.
       for (const control of controls.filter((control) => !String(control.name).startsWith("Update"))) assert.equal(control.height, size, `${control.name}: ${at}`);
       assert.equal(new Set(controls.filter((control) => control.height === size).map((control) => control.top)).size, 1, `one line: ${at}`);
       // Discord the icon buttons' square.
       const discord = controls.find(control => control.name === "discord");
       if (discord) assert.equal(discord.right - discord.left, size, `Discord's square: ${at}`);
-      // Every pair of neighboring controls has the same 4px gap.
+      // Every pair of neighboring controls has the same gap: 4px, a phone's 8px (each takes 44px to press there).
       const gaps = controls.slice(1).map((control, index) => Math.round((control.left - controls[index].right) * 10) / 10);
-      assert.deepEqual([...new Set(gaps)], [4], `one gap: ${at}`);
+      assert.deepEqual([...new Set(gaps)], [width === 390 ? 8 : 4], `one gap: ${at}`);
     }
   }
   await page.setViewportSize({ width: 1280, height: 720 });

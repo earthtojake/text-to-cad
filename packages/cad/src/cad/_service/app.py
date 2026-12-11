@@ -13,11 +13,11 @@ say (``Server.failed``).
 
 A handler reads the request, refuses what the API refuses of it in the API's own words, asks the backend for what
 only it knows -- who asks, the document, its pieces, its bytes -- and writes the one answer. Written once: who the
-service is (``Service.server``), the settings, the home and a change to it, a document's read, its files, its
-picture, a preview of it, its deletion, what a page draws of it (``read_pieces``: ``GET /api/derived``), the document
-written as another format (``export``), the look's environment and the event socket's handshake (the socket itself
-is each backend's). The routes of a family one backend alone has so far are answered by their part of the backend,
-each by its own function (``backend``).
+service is (``Service.server``), the settings, a person's feedback (forwarded to the API: ``feedback``), the home
+and a change to it, a document's read, its files, its picture, a preview of it, its deletion, what a page draws of
+it (``read_pieces``: ``GET /api/derived``), the document written as another format (``export``), the look's
+environment and the event socket's handshake (the socket itself is each backend's). The routes of a family one
+backend alone has so far are answered by their part of the backend, each by its own function (``backend``).
 """
 
 from __future__ import annotations
@@ -296,6 +296,37 @@ class Service:
                     raise wire.absent_setting(name)
         send_json(response, 200, settings.change(asker, change))
 
+    # --- feedback ---
+
+    def _feedback_context(self, request, response) -> None:
+        """``GET /api/feedback``: what this service adds to a person's report (``Server.feedback``), which the
+        feedback dialog shows before it is sent; to whoever may send one (``_feedback``)."""
+        self.backend.who.admit(request, "cad:read")
+        send_json(response, 200, self.backend.server.feedback(request))
+
+    def _feedback(self, request, response) -> None:
+        """``POST /api/feedback``: a person's report from the page's feedback dialog, ``{"kind", "message",
+        "email"?, "language"?, "alert"?, "screenshots"?, "include_context"}`` (``feedback.MAX_BODY_BYTES`` at most,
+        each screenshot ``feedback.MAX_SCREENSHOT_BYTES``: 413 past either), forwarded to the API (``feedback``)
+        with what the service adds (``Server.feedback``; all but ``source`` left out where ``include_context`` is
+        false). A field that is the service's to say (``source``, ``version``) is refused, as is any other a page
+        does not send. Answered with the API's status and JSON (``{"id"}`` or ``{"error"}``, and a 429's
+        ``Retry-After``), or ``502 {"error": "unreachable"}``. Sent whatever the telemetry setting: the person
+        pressed Send. Whoever sends one is admitted first, as one who reads (``Who.admit``): a computer's one
+        person, an account on the hosted service, whose requests it counts (the service is no relay for anyone
+        else); the API keeps its own limit beside."""
+        from . import feedback
+
+        self.backend.who.admit(request, "cad:read")
+        server = self.backend.server
+        payload = wire.body(request, feedback.MAX_BODY_BYTES)
+        try:
+            sent = feedback.report(payload, server.feedback(request))
+        except feedback.TooLarge as refusal:
+            raise ApiError(413, str(refusal), "add a smaller screenshot") from None
+        status, answer, headers = feedback.send(sent, server.feedback_seconds)
+        send_json(response, status, answer, headers)
+
     # --- the home ---
 
     def _home(self, request, response) -> None:
@@ -438,6 +469,8 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/server", Service._handover),
     Route("GET", "/api/settings", Service._settings),
     Route("PUT", "/api/settings", Service._change_settings),
+    Route("GET", "/api/feedback", Service._feedback_context),
+    Route("POST", "/api/feedback", Service._feedback),
     Route("GET", "/api/home", Service._home),
     Route("POST", "/api/home", Service._change_home),
     Route("GET", "/api/events", Service._events),

@@ -18,7 +18,8 @@ documents: no view opens one, and no project lists one.
 The host contains `files`, optional native `fileActions`, `clipboard`,
 `promptContext`, the optional
 `promptSubject` (what a prompt names the document on screen by: [Prompt handoff](#prompt-handoff)), `navigation` (the optional `openFile(path)` and
-`home()`), the optional `links` (Settings' About and the navbar's Donate and Discord), the optional `community` (whether the person shows Donate and Discord: [below](#host-chrome-slots)), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
+`home()`), the optional `links` (Settings' About and the navbar's Donate and Discord), the optional
+`feedback` (where a report goes: Send feedback and Report bug, [below](#host-chrome-slots)), the optional `community` (whether the person shows Donate and Discord: [below](#host-chrome-slots)), the optional `navigationGizmo` and `showGrid` (the person's navigation and grid: [below](#host-chrome-slots)), the optional `usage`
 (`used(feature)`: what the person used, for the host's telemetry to count, never what
 they made; absent, nothing is counted; and `controls(counts)`: which of the view's controls a
 person used, counted once by the shared UI for every host — see below), the optional `background` (Settings'
@@ -100,7 +101,8 @@ are for reading and maintaining the contracts.
 | `CadViewer` (FileViewer over a CAD service and its engine's workspace, where it is in its host's history (`history`): one document by its id, or the home at a place: the seven CAD renderers, the home, the "File does not exist" and "Could not open that file" pages, the home's pictures; `shell`: what the host's shell shows, `ViewerShell`), `ViewerShown` | [viewer](../src/cad-viewer/CadViewer.tsx) | `@cad/ui/cad-viewer` |
 | `HistoryPort`, `ViewStep`, `createMemoryHistory`, `useViewerHistory`, `sameStep`, `RECENTS_PLACE` (where a view is -- a document by its id, or the home at a place -- and how it goes elsewhere and back: the browser's address on the web, memory in an app's frame) | [History](../src/host/history.ts) | `@cad/ui/host` |
 | `createCadFileSource` (a document's `FileSource` over the CAD service's `documents`: `stat` is the document's ONE read, kept for its view), `createCadFileActions` (the file menu's Copy path, Reveal, Copy link and Open in, over the workspace), `normalizePath`, `baseName`, `joinPath` | [Catalog](../src/cad-viewer/catalog.ts) | `@cad/ui/catalog` |
-| `ViewerLinks`, `viewerLinks` (the version, X, GitHub, Discord, where a new issue opens, and how a link is followed), `issueUrl` (a new issue filled in — its title, labels and body — its address kept under `ISSUE_URL_MAX`) | [Host types](../src/host/types.ts), [links](../src/file-viewer/navigation/links.js) | `@cad/ui/links` |
+| `ViewerLinks`, `viewerLinks` (the version, GitHub, Discord, and how a link is followed) | [Host types](../src/host/types.ts), [links](../src/file-viewer/navigation/links.js) | `@cad/ui/links` |
+| `FeedbackPort` (`ViewerHost.feedback`: `send(report)`, answering the report's id, and `context()`, what the sender adds to it) | [Host types](../src/host/types.ts), [the dialog](../src/feedback/FeedbackDialog.tsx) | `@cad/ui/host` |
 | `buildId` (for an app's Vite config: which build this is, "" for the release's own, whose environment names its version in `CAD_RELEASE`, else the checkout's commit) | [Build id](../scripts/build-id.mjs) | `@cad/ui/build-id` |
 
 Start with the actual compositions: [web App](../../../apps/web/src/App.tsx) and the
@@ -608,14 +610,18 @@ can do none (no right-click on the name). `CadViewer` finds the project from the
 (`usePlace`), again only when the engine says it changed: its files, in the home's Sort, are what `[` and `]` step through. Right, left to right: the file's own actions first (the renderer's navigation actions, a dismissed alert's icon), only
 where there are some; then **Donate** and **Discord** (`navigation/CommunityButtons.jsx`) on desktop layouts, where the
 host links to them (`links.donate`, `links.discord`) and the person has not hidden them (`community`, below); then
-the account, where the host gives one (`account`, an `AccountPort`: `name`, `email`, `username` where it has one, `usage` (each
+**Feedback** (`navigation/FeedbackButton.jsx`), on desktop layouts, where the host takes reports (`feedback`, below),
+which opens the feedback dialog, on Bug while an error's card shows; then the account, where the host gives one (`account`, an `AccountPort`: `name`, `email`, `username` where it has one, `usage` (each
 `{id: "time" | "storage", used, limit}`, seconds or bytes), `manage` (the account's page) and `signOut()`), a tile
 whose menu says who is signed in, what it used against its limits, the account's page and Sign out
 (`file-viewer/AccountMenu.jsx`); then the **Settings** cog (`navigation/SettingsButton.jsx`, ⌘, or Ctrl+,), which
 opens the person's settings; then the view's own Preview, which the view portals into the navbar's view slot (below);
 then the host's actions (`navbarActions`: `CadViewer` puts the "Not live" mark there while its host says it does not
 hear its backend, `connected={false}`); and the update button outermost, while it shows. Over the home the same,
-without the view's. Where the host has no home the navbar's logo opens Settings too; a host with no home and nothing
+without the view's. On a phone the row has no Preview, Donate, Discord, Feedback or Settings: the ⋯ moves to its right
+end, after the account, last but the update button, and holds them as rows, Preview first (the view hands it over,
+`navbarSlots.js`'s `NavbarViewRowsContext`), then the file's actions, then the rest (Discord and Donate where the host
+links to them, whatever `community` says); over the home it holds those rows alone. Where the host has no home the navbar's logo opens Settings too; a host with no home and nothing
 for Settings to show has no logo. There is no foot under the panel: the sidebar on the home and a document's panel
 end in their scroller.
 
@@ -628,14 +634,13 @@ view's Background, Navigation and Show grid, each where the host hands it) and *
 (the host's switches, `appSettings` whose `section` is `"privacy"` or absent) and **Community** (Show Donate button,
 Show Discord button, each where the host links to it and hands `community`); **Updates** (`appSettings` whose
 `section` is `"updates"`) and **About**: the version, "v<version>" with a link to its release notes
-(`links.release`), **Send feedback**, a link to a new issue titled "Feedback: " (`feedbackUrl`, `links.js`, where the
-host has a tracker: `links.issues`), for the person to finish, naming the version and `environment.platform` — it has
-no label: the project has none for feedback, and what is said may be a bug, a request or a question — then
+(`links.release`), where the host sends
+reports (`feedback`), **Send feedback**, which opens the feedback dialog over Settings (Feedback, below); then
 **GitHub** (`links.github`). A section with no rows is left out; a search finds rows across every section. A change
 is made at once, the dialog kept open. The version is the release's own build's as it is
 (`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit it was built from, `-dirty` with
 uncommitted changes): `viewerLinks({ version, build })`, where each app's Vite config names the build through
-`@cad/ui/build-id`, and a new issue names it the same way. The home has no links of its own: they are Settings' and
+`@cad/ui/build-id`. The home has no links of its own: they are Settings' and
 the navbar's, over the home as over a file.
 
 **The home's sidebar is the viewer's panel** (`viewer-ux.md`, "The panel"): the same toggle, pinned and collapsed
@@ -646,14 +651,29 @@ beside the home's layout and Sort), so it lasts as long as the tab and comes bac
 nothing gets a sidebar that remembers for as long as the home is mounted. A page drawn before its app takes over
 draws the same frame with `LibraryFrame` (`@cad/ui/library`, `places` null: placeholder rows).
 
-An alert card's Report Issue opens a new issue too,
-titled "Issue: " and labelled `bug`, filled in from the card (`kit/status/reportIssue.js`): its
-title, message and failure, the file's name, the version and platform, then its Details, cut from
-their end to keep the address, title and labels included, under `ISSUE_URL_MAX`. No path of the
-machine goes with it: the file's path is its name wherever the card writes it, and so is every
-other path of this machine (POSIX, a drive's with either slash, a share's, a file URL's, one quoted with
-spaces, one encoded in a request's URL); a URL, a version, a fraction and words joined by a slash stay. A label is a suggestion: GitHub applies a URL's labels only
-for someone with triage access to the repository and drops them for everyone else. A link opens
+**Feedback** (`feedback/FeedbackDialog.tsx`) is the one dialog a person tells the project
+something in, opened by Settings' Send feedback, the navbar's Feedback and an alert card's Report bug (on Bug, with the
+card attached), each only where the host has `feedback`. It sends the report through the host's `feedback.send`, never
+to the network itself: both apps take it from the shared shell (`@cad/ui/shell`), which hands it the workspace's
+`feedback` (`@cad/core/client`), which posts it to the viewer service (`POST /api/feedback`, through the tunnel in the
+CAD app, whose frame reaches nothing else), and the service sends it on to the project's API, adding its version,
+platform and agent app where the person leaves diagnostics in. `feedback.context()` answers what it would add, which
+the dialog shows under What's sent before it goes. A refused report rejects with a `CadFeedbackError` (`status`,
+`error`, a 429's `retryAfter`; status 0, or 502 `unreachable`, where the API was not reached). What an alert attaches
+is `kit/status/bugReport.js`'s `alertReport`: its title, message, failure and Details, and the file's name, each cut
+to the API's limits. No path of the machine goes with it: the file's path is its name wherever the card writes it,
+and so is every other path of this machine (POSIX, a drive's with either slash, a share's, a file URL's, one quoted
+with spaces, one encoded in a request's URL: `feedback/paths.js`); a URL, a version, a fraction and words joined by a
+slash stay. The dialog's Take screenshot takes a picture of the page (`feedback/pageShot.ts`, with
+`modern-screenshot`), the dialog standing aside while it is read (`DialogContent`'s `overlayClassName` hides its
+overlay with it), and it reads only the page: no font is fetched and an image from another origin is drawn blank, so
+it works in a sandboxed frame. Where there is a view on screen, `CadViewer` gives it the view's own picture
+(`ViewCaptureContext`: the live view's `capture`, as a copy of the view makes it), put in where the view's canvas
+(`data-cad-view`, which `useViewerRuntime.js` marks) stands, since a rasteriser reads a WebGL canvas as blank. Nor
+does the picture show a path of the machine: its copy of the page is scrubbed as the report is (`feedback/paths.js`),
+an alert card's words as `alertReport` has them (the card names its file, `data-alert-file`) and any other path as
+its name, while the page itself is untouched. What the person sees and does is
+[viewer-ux.md](viewer-ux.md#feedback)'s. A link opens
 the ordinary way unless the host supplies
 `links.open` (a page in a sandboxed frame hands it to its host), which every link of
 Settings and the navbar follows. The colour scheme is Settings' Theme row (`colorScheme`, of `CadViewer`'s

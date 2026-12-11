@@ -373,13 +373,16 @@ test("on a phone the sidebar is the panel's sheet under the navbar, its places t
     const at = await box(sheet);
     assert.deepEqual([at.x, at.y, at.width, at.bottom], [0, navbar.bottom, 320, 844]);
     assert.deepEqual([(await style(page.locator('[data-slot="sheet-overlay"]'), "backgroundColor"))[0], await page.locator(TOGGLE).getAttribute("aria-expanded")], ["rgba(0, 0, 0, 0)", "true"]);
-    // The same places at a finger's size, nothing pinned under them; Settings is the navbar's cog, a finger's 36px.
+    // The same places at a finger's size, nothing pinned under them; Settings is a row of the navbar's ⋯, a finger's 36px.
     assert.equal((await box(sheet.locator('[data-place="pinned"]'))).height, 36);
     assert.equal(await sheet.locator("[data-app-foot], [data-app-settings]").count(), 0);
-    const row = page.locator("[data-viewer-navbar] [data-navbar-settings]");
-    assert.deepEqual([(await box(row)).height, (await box(row)).y < navbar.bottom], [36, true]);
-    // The cog is a navbar control other than the toggle: its tap puts the sheet away and is the cog's, Settings opening.
-    await row.tap();
+    assert.equal(await page.locator("[data-viewer-navbar] [data-navbar-settings]").count(), 0);
+    const more = page.locator("[data-viewer-navbar] [data-navbar-more]");
+    assert.deepEqual([(await box(more)).height, (await box(more)).y < navbar.bottom], [36, true]);
+    // The ⋯ is a navbar control other than the toggle: its tap puts the sheet away and is the ⋯'s, its menu opening;
+    // its Settings opens Settings.
+    await more.tap();
+    await page.locator('[role=menu] [data-more-row="settings"]').tap();
     const dialog = page.getByRole("dialog", { name: "Settings" });
     await dialog.waitFor();
     await sheet.waitFor({ state: "detached" });

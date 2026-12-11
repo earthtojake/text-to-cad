@@ -7,6 +7,7 @@ import { ViewerMobileContext } from '../../../file-viewer/responsive.js';
 import { viewerLinks } from '../../../file-viewer/navigation/links.js';
 import { ViewerHostContext } from '../../../host/context.js';
 import { testHost } from '../../../host/testing/host.js';
+import { forgetFeedbackDraft } from '../../../feedback/FeedbackDialog.js';
 Object.assign(globalThis, { React });
 afterEach(cleanup);
 
@@ -98,7 +99,7 @@ it('the icon goes with the view', () => {
   expect(actions.mock.lastCall?.[0]).toEqual([]);
 });
 
-it('offers Retry, and beside it, where the host has a tracker, Report Issue: a new issue saying what the card says', () => {
+it('offers Retry, and beside it, where the host sends reports, Report bug: the feedback dialog on Bug, with what the card says', async () => {
   const alert = { severity: 'error', title: 'Couldn’t load the model', message: 'No model', reason: 'EOFError', details: 'File: /Users/ada/parts/gear.step', reload: true };
   const onReload = vi.fn();
   const card = (host?: object) => render(<ViewerHostContext.Provider value={host as any ?? null}>
@@ -107,29 +108,42 @@ it('offers Retry, and beside it, where the host has a tracker, Report Issue: a n
   card();
   fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
   expect(onReload).toHaveBeenCalledOnce();
-  expect(screen.queryByRole('link', { name: 'Report Issue' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Report bug' })).toBeNull();
   cleanup();
-  card(testHost({ links: viewerLinks({ version: '0.7.5', issues: '' }) }));
-  expect(screen.queryByRole('link', { name: 'Report Issue' })).toBeNull();
+  // A host with links but no way to send a report: none.
+  card(testHost({ links: viewerLinks({ version: '0.7.5' }) }));
+  expect(screen.queryByRole('button', { name: 'Report bug' })).toBeNull();
   cleanup();
-  card(testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'linux' } }));
-  const report = new URL(screen.getByRole('link', { name: 'Report Issue' }).getAttribute('href')!);
-  expect(`${report.origin}${report.pathname}`).toBe('https://github.com/earthtojake/text-to-cad/issues/new');
-  // Opened as "Issue: ", labelled bug; the card's own words and the file's name are the body's, no path of the machine.
-  expect(report.searchParams.get('title')).toBe('Issue: ');
-  expect(report.searchParams.get('labels')).toBe('bug');
-  const body = report.searchParams.get('body')!;
-  expect(body).toContain('> **Couldn’t load the model**\n> No model\n> EOFError');
-  expect(body).toContain('- File: gear.step\n- CAD: 0.7.5\n- Platform: linux');
-  expect(body).toContain('```\nFile: gear.step\n```');
-  expect(body).not.toContain('/Users/ada');
+  vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });  // the dialog's scroll region
+  const send = vi.fn(async (_report: unknown) => ({ id: '3f2a9c1e-0000-4000-8000-000000000000' }));
+  card(testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'linux' }, feedback: { send } }));
+  const report = screen.getByRole('button', { name: 'Report bug' });
+  expect([report.getAttribute('aria-haspopup'), report.getAttribute('aria-expanded')]).toEqual(['dialog', 'false']);
+  await act(async () => { fireEvent.click(report); });
+  const dialog = screen.getByRole('dialog', { name: 'Send feedback' });
+  // On Bug, its message asked for as a bug's; What's sent: the card's words and the file's name, no path of the machine.
+  expect(screen.getByRole('button', { name: 'Bug' }).getAttribute('aria-pressed')).toBe('true');
+  // The card is the report: a message is theirs to add, or not.
+  const field = screen.getByLabelText('Anything to add? (optional)') as HTMLTextAreaElement;
+  expect([field.placeholder, field.required]).toEqual(['What were you doing when it happened?', false]);
+  const sent = (name: string) => dialog.querySelector(`[data-feedback-sent="${name}"]`)?.textContent;
+  expect(['error-title', 'error-message', 'error-reason', 'error-file', 'error-details'].map(sent))
+    .toEqual(['Couldn’t load the model', 'No model', 'EOFError', 'gear.step', 'File: gear.step']);
+  expect(dialog.textContent).not.toContain('/Users/ada');
+  fireEvent.change(field, { target: { value: 'It would not open.' } });
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Send' })); });
+  expect(send).toHaveBeenCalledWith({ kind: 'bug', message: 'It would not open.', include_context: true, language: 'en',
+    alert: { title: 'Couldn’t load the model', message: 'No model', reason: 'EOFError', details: 'File: gear.step', file: 'gear.step' } });
+  expect(screen.getByText('Thanks! Your reference is 3F2A9C1E.')).toBeTruthy();
   cleanup();
-  // An error that is the model's to correct is no issue of the project's: no Report Issue, Retry stays.
-  render(<ViewerHostContext.Provider value={testHost({ links: viewerLinks({ version: '0.7.5' }) }) as any}>
+  forgetFeedbackDraft();
+  // An error that is the model's to correct is no bug of the project's: no Report bug, Retry stays.
+  render(<ViewerHostContext.Provider value={testHost({ links: viewerLinks({ version: '0.7.5' }), feedback: { send } }) as any}>
     <ViewerAlertCard alert={{ ...alert, reportable: false }} hasContent={false} onReload={onReload} file="/Users/ada/parts/gear.step" />
   </ViewerHostContext.Provider>);
-  expect(screen.queryByRole('link', { name: 'Report Issue' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Report bug' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  vi.unstubAllGlobals();
 });
 
 it('copies the whole of Details, however far they scroll, from the icon in their corner, through the host\'s clipboard', async () => {

@@ -279,8 +279,10 @@ renumbers the list and every citation in the same change.
     push`, which uploads a file to the account's remote, `cad clone`, which downloads a link's files
     from it, `cad list --remote`, which lists the account's documents there, and `cad delete LINK`, which deletes
     one, each failing loudly, in one line, where the network does not reach it) and the first fetch of
-    an integration's environment, which says so in a line. The
-    pages load nothing from the internet (the viewer service's **cad's own update** and **Telemetry**).
+    an integration's environment, which says so in a line. A page's Send feedback is one too: the service
+    that serves the page forwards the report and waits on the API for its answer, for at most 10 s (30 s with
+    screenshots), only because the person pressed Send. The pages load nothing from the internet (the viewer
+    service's **cad's own update**, **Telemetry** and **Send feedback**).
     *Pressure-test*: with every integration's environment made, and every request refused, then
     hanging, start the viewer, open a view, call each tool, and run a build, a snapshot and each
     integration's operation: each works, and nothing waits on a request.

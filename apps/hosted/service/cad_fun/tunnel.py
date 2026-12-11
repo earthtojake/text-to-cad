@@ -179,7 +179,7 @@ class Tunnel:
         else:
             # Counted once, as the MCP call it rides in: no limits here.
             app = self.app.over(
-                who=_As(asker), limits=None,
+                who=_As(asker), limits=None, page_of="app",
                 inline=lambda key, content_type, version: _Inline(self, request, key, content_type, version))
             app.handle(request, response)
         if not response.written:

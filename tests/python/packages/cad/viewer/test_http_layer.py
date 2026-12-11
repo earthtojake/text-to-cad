@@ -629,9 +629,9 @@ class StaticDistAndSpa(HttpLayerTestCase):
                 self.assertEqual(set(answer), {"error", "hint"})
         self.assertEqual(json.loads(self.fixture.request("GET", "/api/v1/nope")[2]),
                          {"error": "no route /api/v1/nope",
-                          "hint": "the API's routes are under /api/derived, /api/documents, /api/events, /api/home, "
-                                  "/api/local, /api/look/environment, /api/projects, /api/server, /api/settings, "
-                                  "/api/tasks and /api/uploads"})
+                          "hint": "the API's routes are under /api/derived, /api/documents, /api/events, "
+                                  "/api/feedback, /api/home, /api/local, /api/look/environment, /api/projects, "
+                                  "/api/server, /api/settings, /api/tasks and /api/uploads"})
 
     def test_every_route_of_the_api_is_answered_or_refused_as_one_this_service_lacks(self):
         # The routes are one table (``cad._service.app.ROUTES``): each is a route here (PATCH, which no route takes,

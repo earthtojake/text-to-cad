@@ -25,6 +25,7 @@ import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
 import { DocumentSearch, useDocumentSearch } from '../search/DocumentSearch.js';
+import { ViewCaptureContext } from '../feedback/screenshots.js';
 import { hostAlertSlot } from './hostAlert.js';
 import { sayUnreachable, UnreachableLine } from '../file-viewer/unreachable.jsx';
 import { NotLiveMark } from '../file-viewer/navigation/NotLiveMark.jsx';
@@ -215,6 +216,8 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   // page), never a file that would not open.
   const viewing = useSyncExternalStore(live.subscribe, live.current, live.current);
   const onScreen = !file || Boolean(viewing);
+  // The view's own picture, which a picture of the page for a report puts in the view's place (`feedback/pageShot.ts`).
+  const captureView = useMemo(() => (file && viewing ? () => viewing.capture() : null), [file, viewing]);
 
   // The home, at a place on it: a step of the history.
   const home = useCallback((location?: HomeLocation) => {
@@ -363,12 +366,14 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   return <I18nProvider locale={locale}>
     <WorkspaceContext.Provider value={workspace}>
     <ControlUsageProvider report={host.usage?.controls}>
+    <ViewCaptureContext.Provider value={captureView}>
     <ExportControls downloads={host.downloads} file={shownPath ?? file}>{({ menu, overlay }) => <FileViewer update={update} alert={hostAlert}
       fileMenuItems={menu || report ? <>{menu}{report}</> : null}
       overlay={<>{overlay}{homed && workspace ? <DocumentSearch search={search} workspace={workspace} onOpen={open} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={homed ? search.show : null} file={file || null} name={name} filePath={shownPath} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={homed ? history : undefined} project={project} onImportFolder={onImportFolder} notice={notice} onError={onError} presentation={presentation}
       navbarActions={connected ? null : <NotLiveMark />} />}</ExportControls>
+    </ViewCaptureContext.Provider>
     </ControlUsageProvider>
     {whatsNew && onScreen ? <WhatsNewDialog entry={whatsNew.entry} onDismiss={whatsNew.onDismiss} /> : null}
     <UnreachableLine />

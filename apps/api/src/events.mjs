@@ -141,7 +141,7 @@ const CHANNELS = new Set(['claude-github', 'codex-github', 'cursor-github', 'gem
 const SOURCES = new Set(['store', 'manual']);
 // Schema 11's: the agent app running the copy. An open set, checked by its shape (`cad_server/_internal/engine_host.py`
 // makes it).
-const APP = /^[a-z0-9][a-z0-9._-]{0,39}$/;
+export const APP = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 // The app an MCP client's name stands for, where the name is not the app's own: the same table as the server's
 // (`cad_server/_internal/engine_host.py`: `APPS`). Any other client's name is its own app, made a token (`appOfClient`).
 export const AGENT_APPS = {

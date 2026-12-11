@@ -94,18 +94,31 @@ class TemplateTest(unittest.TestCase):
         notice = (REPO_ROOT / "apps" / "docs" / "src" / "app" / "privacy-policy" / "page.tsx").read_text(encoding="utf-8")
         self.assertIn("they are deleted within 7 days", notice)
 
-    def test_the_function_may_write_its_log_count_its_limits_and_read_its_settings(self) -> None:
+    def test_the_function_may_write_its_log_count_its_limits_keep_feedback_and_read_its_settings(self) -> None:
         role = _resource("ApiRole")
         self.assertIn("PermissionsBoundary: !If [HasBoundary, !Ref Boundary, !Ref AWS::NoValue]", role)
         policy = role.split("Policies:", 1)[1]
         self.assertEqual(set(re.findall(r"\b([a-z0-9]+:[A-Z][A-Za-z]+)\b", policy)),
-                         {"logs:CreateLogStream", "logs:PutLogEvents", "dynamodb:UpdateItem", "ssm:GetParametersByPath"})
+                         {"logs:CreateLogStream", "logs:PutLogEvents", "dynamodb:UpdateItem", "dynamodb:PutItem",
+                          "s3:PutObject", "s3:DeleteObject", "ssm:GetParametersByPath"})
+        # Each on its own resource: a count on the limits, a report on the feedback table, a screenshot in its bucket;
+        # nothing of feedback is ever read back.
+        statements = re.findall(r"(?ms)^              - Effect: Allow.*?(?=^              - |\Z)", policy)
+        by_action = {tuple(re.findall(r"\b([a-z0-9]+:[A-Z][A-Za-z]+)\b", each)): each for each in statements}
+        self.assertIn("Resource: !GetAtt Limits.Arn", by_action[("dynamodb:UpdateItem",)])
+        self.assertIn("Resource: !GetAtt Feedback.Arn", by_action[("dynamodb:PutItem",)])
+        self.assertIn('Resource: !Sub "${FeedbackFiles.Arn}/*"', by_action[("s3:PutObject", "s3:DeleteObject")])
+        self.assertNotRegex(policy, r"s3:GetObject|s3:ListBucket|dynamodb:(?:GetItem|Scan|Query)")
         self.assertNotIn('"*"', policy)
         self.assertIn(":parameter/texttocad-api/${Stage}/\"", policy)
         function = _resource("Api")
         for line in ("Runtime: nodejs22.x", "Handler: src/lambda.handler", "SETTINGS_PATH: !Sub /texttocad-api/${Stage}/",
-                     "LIMITS_TABLE: !Ref Limits", "CODE_DIGEST: !Ref CodeDigest", "SETTINGS_REVISION: !Ref SettingsRevision"):
+                     "LIMITS_TABLE: !Ref Limits", "FEEDBACK_TABLE: !Ref Feedback", "FEEDBACK_BUCKET: !Ref FeedbackFiles",
+                     "CODE_DIGEST: !Ref CodeDigest", "SETTINGS_REVISION: !Ref SettingsRevision"):
             self.assertIn(line, function)
+        # Each table and bucket the function is given is one its entry reads.
+        for name in ("LIMITS_TABLE", "FEEDBACK_TABLE", "FEEDBACK_BUCKET"):
+            self.assertRegex(ENTRY, rf"\b{name}\b", name)
         # The limits' table deletes a count by its `expires`, and is paid by the request.
         limits = _resource("Limits")
         self.assertIn("TimeToLiveSpecification: {AttributeName: expires, Enabled: true}", limits)
@@ -116,12 +129,45 @@ class TemplateTest(unittest.TestCase):
         self.assertEqual(named, {**script.SECRETS, **script.PLAIN, "origin-secret": "ORIGIN_SECRET"})
         self.assertEqual(script.path("staging"), "/texttocad-api/staging/")
 
+    def test_feedback_is_kept_privately_encrypted_and_until_dealt_with(self) -> None:
+        table = _resource("Feedback")
+        for line in ("Type: AWS::DynamoDB::Table", "BillingMode: PAY_PER_REQUEST", "- {AttributeName: id, KeyType: HASH}",
+                     "DeletionProtectionEnabled: !If [IsProduction, true, false]",
+                     "PointInTimeRecoverySpecification: {PointInTimeRecoveryEnabled: !If [IsProduction, true, false]}"):
+            self.assertIn(line, table)
+        # Kept until dealt with or asked to be deleted (the privacy policy): nothing expires it. DynamoDB encrypts
+        # every table at rest; no setting turns that off.
+        self.assertNotIn("TimeToLive", table)
+        self.assertNotRegex(table, r"SSEEnabled: false")
+        self.assertIn("IsProduction: !Equals [!Ref Stage, production]", TEMPLATE)
+        files = _resource("FeedbackFiles")
+        for line in ("Type: AWS::S3::Bucket", "Rules: [{ObjectOwnership: BucketOwnerEnforced}]", "BlockPublicAcls: true",
+                     "BlockPublicPolicy: true", "IgnorePublicAcls: true", "RestrictPublicBuckets: true",
+                     "- ServerSideEncryptionByDefault: {SSEAlgorithm: AES256}"):
+            self.assertIn(line, files)
+        self.assertNotIn("Expiration", files)
+        self.assertNotIn("WebsiteConfiguration", files)
+        # Its one policy denies all but TLS, and grants nothing.
+        policy = _resource("FeedbackFilesPolicy")
+        self.assertIn("Bucket: !Ref FeedbackFiles", policy)
+        self.assertEqual(re.findall(r"Effect: (\w+)", policy), ["Deny"])
+        self.assertIn('Condition: {Bool: {"aws:SecureTransport": "false"}}', policy)
+        # What an item holds, as the template says it, is every field the function writes and its status.
+        feedback = (API / "src" / "feedback.mjs").read_text(encoding="utf-8")
+        columns = re.findall(r"'(\w+)'", re.search(r"(?s)export const COLUMNS = \[(.*?)\];", feedback).group(1))
+        said = re.search(r"(?ms)^  # id -> (.*?)^  Feedback:\n", TEMPLATE).group(1)
+        for name in [*columns[1:], "status"]:
+            self.assertRegex(said, rf"\b{name}\b", name)
+        outputs = TEMPLATE.split("\nOutputs:\n", 1)[1]
+        self.assertIn("FeedbackTable:", outputs)
+        self.assertIn("FeedbackBucket:", outputs)
+
     def test_the_stack_stands_alone(self) -> None:
         # Nothing of the hosted service's stack is named: no import, no export, no parameter that is its.
         self.assertNotRegex(TEMPLATE, r"ImportValue|Export:|cad-fun")
         kinds = set(re.findall(r"Type: (AWS::\w+::\w+)", TEMPLATE))
         self.assertEqual(kinds, {
-            "AWS::S3::Bucket", "AWS::DynamoDB::Table", "AWS::Logs::LogGroup", "AWS::IAM::Role", "AWS::Lambda::Function",
+            "AWS::S3::Bucket", "AWS::S3::BucketPolicy", "AWS::DynamoDB::Table", "AWS::Logs::LogGroup", "AWS::IAM::Role", "AWS::Lambda::Function",
             "AWS::Lambda::Permission", "AWS::ApiGatewayV2::Api", "AWS::ApiGatewayV2::Integration",
             "AWS::ApiGatewayV2::Route", "AWS::ApiGatewayV2::Stage", "AWS::CloudFront::CachePolicy",
             "AWS::CloudFront::OriginRequestPolicy", "AWS::CloudFront::Distribution"})
@@ -160,7 +206,7 @@ class ScriptTest(unittest.TestCase):
                 imported |= set(re.findall(r"""(?m)^(?:import|export)\b[^;]*?\bfrom\s+['"]([^'"]+)['"];""", text))
                 imported |= set(re.findall(r"""\bimport\(\s*['"]([^'"]+)['"]\s*\)""", text))
         self.assertEqual({name for name in imported if not name.startswith(("./", "node:"))},
-                         {"@aws-sdk/client-ssm", "@aws-sdk/client-dynamodb"})
+                         {"@aws-sdk/client-ssm", "@aws-sdk/client-dynamodb", "@aws-sdk/client-s3"})
         self.assertNotIn("dependencies", json.loads((API / "package.json").read_text(encoding="utf-8")))
 
     def _run(self, stack: dict | None, call, *, secret: bool = True):
@@ -288,6 +334,15 @@ class ScriptTest(unittest.TestCase):
             self._run(None, lambda script: script.delete("production"))
         self.assertIn("production is not deleted", str(refused.exception))
 
+    def test_a_stage_deleted_has_both_its_buckets_emptied_first(self) -> None:
+        there = {"Outputs": [{"OutputKey": "Bucket", "OutputValue": "the-bucket"},
+                             {"OutputKey": "FeedbackBucket", "OutputValue": "the-feedback"}], "Parameters": []}
+        asked, _ = self._run(there, lambda script: script.delete("staging"))
+        emptied = [each[2] for each in asked if each[:2] == ("s3", "rm")]
+        self.assertEqual(emptied, ["s3://the-bucket", "s3://the-feedback"])
+        self.assertLess(max(asked.index(each) for each in asked if each[:2] == ("s3", "rm")),
+                        asked.index(next(each for each in asked if each[:2] == ("cloudformation", "delete-stack"))))
+
 
 class RoleTest(unittest.TestCase):
     def setUp(self) -> None:
@@ -311,9 +366,15 @@ class RoleTest(unittest.TestCase):
         # Its role is made only within the API's own boundary.
         self.assertIn('Condition: {StringEquals: {"iam:PermissionsBoundary": !Ref ApiBoundary}}', self.policy)
         # Every kind of resource the template makes is one the role reaches; CloudFront's are the edge policy's.
-        for action in ("cloudformation:CreateChangeSet", "s3:CreateBucket", "dynamodb:CreateTable", "logs:CreateLogGroup",
+        for action in ("cloudformation:CreateChangeSet", "s3:CreateBucket", "s3:PutBucket*", "s3:DeleteBucketPolicy",
+                       "dynamodb:CreateTable", "dynamodb:UpdateContinuousBackups", "logs:CreateLogGroup",
                        "lambda:CreateFunction", "iam:CreateRole", "iam:PassRole", "apigateway:POST"):
             self.assertIn(action, self.policy)
+        # Both buckets are the stack's, by the names CloudFormation gives them; the role reaches no object of the
+        # feedback's, and no item of any table.
+        for bucket in ("bucket", "feedbackfiles"):
+            self.assertIn(f'"arn:${{AWS::Partition}}:s3:::texttocad-api-${{Stage}}-{bucket}-*"', self.policy)
+        self.assertNotRegex(self.policy, r"feedbackfiles-\*/|dynamodb:(?:GetItem|PutItem|Scan|Query|UpdateItem)")
         for action in ("cloudfront:CreateCachePolicy", "cloudfront:CreateOriginRequestPolicy", "cloudfront:CreateInvalidation",
                        "cloudfront:UpdateCachePolicy", "cloudfront:UpdateOriginRequestPolicy"):
             self.assertIn(action, ROLE.split("  DeployEdge:\n", 1)[1].split("  DeployCadFunctions:\n")[0])

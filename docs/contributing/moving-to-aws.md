@@ -177,8 +177,10 @@ The Worker answers as it did, with the settings it kept. `cad.fun` goes back by 
 needs undoing; to take a name off a stack all the same, `$api deploy --stage production --no-domain` and `$hosted
 deploy --stage production --no-domain`.
 
-Going back loses nothing: the API keeps no state but a minute's counts, both receivers write to the same PostHog
-project, and the site is static.
+Going back loses nothing: both receivers write to the same PostHog project, the site is static, and the API keeps no
+state but a minute's counts and the feedback people send, which stays where it was sent: in the Worker's D1 database
+and R2 bucket while the Worker answered, in the stack's table and bucket ([Reading
+feedback](../../apps/api/README.md#reading-feedback)) once AWS did. Read both until the Worker is deleted.
 
 ## After
 
@@ -186,6 +188,9 @@ Once the three hosts have answered from AWS for a week:
 
 - **GitHub (owner):** delete the secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` and the variables
   `DOCS_ORIGIN` and `API_ORIGIN`. No workflow reads them.
+- **Feedback (owner):** before `texttocad-api` is deleted, export what its D1 database (`feedback`) and R2 bucket hold
+  and has not been dealt with (`wrangler d1 export`, and the bucket's objects); then delete the database and the
+  bucket, which outlive the Worker.
 - **Cloudflare (owner):** delete the Workers `texttocad-docs` and `texttocad-api` (their `workers.dev` addresses go
   with them, and with `texttocad-api` its secrets and its two rate-limit bindings); revoke the API token the deploys
   used; delete any rate limiting rule of the zone `texttocad.dev` over `/v1/*` (a DNS-only record is not behind

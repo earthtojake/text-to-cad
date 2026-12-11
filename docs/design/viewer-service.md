@@ -558,6 +558,26 @@ to `_viewer/clipboard.py`. It never reads the clipboard. Where this computer has
 on (Windows; a Linux with neither `wl-copy` nor `xclip`, or with no display for them) it answers 501 in words, and
 the page copies the picture with the browser's own clipboard instead.
 
+**Send feedback** (`POST /api/feedback`, `_service/feedback.py`, every service's route: the hosted service answers it
+too). The page's feedback dialog cannot reach the API itself (the CAD app's page is in a frame whose policy reaches
+only its service), so it posts the report here: `{kind, message?, email?, language?, alert?, screenshots?,
+include_context}`, `kind` one of `bug`, `idea`, `other`; `message` what the person wrote, which a bug that carries its
+`alert` may leave out (empty, it is sent as none); `alert`, a bug's, the error card it came from (`title`, `message`,
+`reason`, `details`, `file`: the page writes the file's path as its name before it sends); `screenshots`, up to three
+the person added, each `{type, data}` (`image/png`, `image/jpeg` or `image/webp`, its bytes in standard base64 with
+no `data:` prefix, 5 MiB at most decoded), passed on as they came. The service adds where it comes from (`source`:
+`viewer`, or `app` for the CAD app's page, whose requests are its MCP session's) and, unless the person left them out
+(`include_context: false`), the release it runs (`version`), the platform and the agent app its telemetry counts the
+asker's use under (`app`, none where it detects none), from its backend (`backend.Server.feedback`); and posts it to
+the API's `/feedback` (`_state/services.py`) with a 10 s timeout, 30 s with screenshots. `GET /api/feedback`
+answers what it adds, which the dialog shows before the person sends it. A field that is the service's to say
+(`source`, `version`, `platform`, `app`, `schema`), and any the page does not send, is refused (400), as is a
+screenshot of another type, a fourth, or one that is not base64; a screenshot over 5 MiB, or a body over 24 MiB, is
+413. Lengths are otherwise the API's to check. The page gets the API's answer as it came: `201 {"id"}`, `400
+{"error"}`, `413`, `429` with its `Retry-After`, `503`; no answer at all is `502 {"error": "unreachable"}`. It is
+sent whatever the telemetry setting says, since the person pressed Send, and nothing is kept: a report that did not
+go is the page's to send again. A test points `CAD_API_URL` at a receiver of its own.
+
 A page hears what changes on one WebSocket, its event socket (`GET /api/events` upgraded, **Wire format**), written on
 the standard library (`_viewer/websocket.py`): the handshake, text frames whole or in parts, a ping answered and one
 sent after 15 seconds of silence, a close answered with its own, a client's frames held to the RFC's mask and to the

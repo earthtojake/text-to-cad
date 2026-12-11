@@ -58,7 +58,7 @@ const counterOf = () => {
 };
 
 test("the function's limiter counts a minute's requests under a salted hash of the key, and a refusal waits the period", async () => {
-  assert.deepEqual(LIMITS, { forget: { limit: 1, period: 60 }, install: { limit: 30, period: 60 } });
+  assert.deepEqual(LIMITS, { forget: { limit: 1, period: 60 }, install: { limit: 30, period: 60 }, feedback: { limit: 5, period: 60 } });
   const counter = counterOf();
   const now = clock(1_800_000_000_000);
   const limiter = tableLimiter(counter, { ...LIMITS.forget, name: 'forget', salt: 'deploy-a', now });
@@ -81,4 +81,7 @@ test("the function's limiter counts a minute's requests under a salted hash of t
   const install = tableLimiter(counter, { ...LIMITS.install, name: 'install', salt: 'deploy-a', now });
   for (let i = 0; i < 30; i += 1) assert.deepEqual(await install.take('address 203.0.113.7'), { ok: true });
   assert.deepEqual(await install.take('address 203.0.113.7'), { ok: false, retryAfter: 60 });
+  const feedback = tableLimiter(counter, { ...LIMITS.feedback, name: 'feedback', salt: 'deploy-a', now });
+  for (let i = 0; i < 5; i += 1) assert.deepEqual(await feedback.take('address 203.0.113.7'), { ok: true });
+  assert.deepEqual(await feedback.take('address 203.0.113.7'), { ok: false, retryAfter: 60 });
 });
