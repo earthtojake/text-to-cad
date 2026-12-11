@@ -21,6 +21,8 @@ from urllib.parse import urlencode
 
 from cad.engine.ids import is_id
 
+from cad_server.engine.pages import page_url, viewer_url
+
 from .documents import EngineDocuments
 from .scanner import to_posix_path
 from .http_app import CadApp, RAW_FILE_HEADERS, host_is_allowed
@@ -315,7 +317,8 @@ class EngineApp:
         ``--api-only``): each file it names (``files``: on-disk CAD files, a relative one read from its
         folder, ``start``, or ids the engine holds) is registered and given its page, ``/<id>``. ``url`` is the first file's page, else the home's, each with the link
         (``link``), which ``token`` is too -- the user's token itself only for the dev client's ``--api-only``,
-        whose proxy outlives a link."""
+        whose proxy outlives a link. Behind ``CAD_VIEWER_URL`` each page is at that address with no link, and
+        there is no ``token`` but ``--api-only``'s (``page_url``)."""
         from .main import Unopened, resolve_dist_dir
         start = os.path.abspath(options.get('start') or os.path.expanduser('~'))
         dist = '' if options.get('api_only') else resolve_dist_dir(options.get('dist') or '')
@@ -334,7 +337,7 @@ class EngineApp:
             app.start = to_posix_path(start)
         link = self.link()
         for document in documents:
-            document['url'] = f'{self.server.url}/{document["id"]}?token={link}'
+            document['url'] = page_url(self.server.url, link, f'/{document["id"]}')
             if document['file'] is not None:
                 # Its record (``RecentStore.registered``), so the link printed outlives this engine. One the
                 # state folder will not take leaves the link this engine's alone, as before: never a failed launch.
@@ -342,8 +345,13 @@ class EngineApp:
                     app.recents.registered(self.server.file_of(document['id']))
                 except OSError:
                     pass
-        return {'ok': True, 'url': documents[0]['url'] if documents else f'{self.server.url}/?token={link}',
-                'apiUrl': self.server.url, 'token': self.token if options.get('api_only') else link,
+        home = page_url(self.server.url, link)
+        # The link is said beside the pages only where they carry it: behind ``CAD_VIEWER_URL`` the deployment's
+        # proxy holds the credential, so nothing printed does. The development client's ``--api-only`` is given the
+        # token either way (its proxy is on this machine).
+        token = self.token if options.get('api_only') else None if viewer_url() is not None else link
+        return {'ok': True, 'url': documents[0]['url'] if documents else home,
+                'apiUrl': self.server.url, **({'token': token} if token is not None else {}),
                 'port': self.server.port, 'pid': os.getpid(),
                 'start': app.start, 'documents': documents, 'action': 'reused' if reused else 'started'}
 
