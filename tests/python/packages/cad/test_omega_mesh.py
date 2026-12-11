@@ -411,6 +411,21 @@ class Mesh(unittest.TestCase):
         self.assertLess(high[2] - low[2], 2.0)
         self.assertTrue(all(-50.0 <= value <= 50.0 for value in result.measurements["region"]))
 
+    def test_with_no_depth_the_cells_are_cubes_sized_to_the_thinnest_wall(self) -> None:
+        from cad.omega._mesh import mesh
+
+        model = self.model("plate", "@scene(100)\nplate = box([-30.0, -30.0, 0.0], [30.0, 30.0, 0.6]);\n"
+                                    "return plate;\n")
+        result = mesh(model)
+        self.assertTrue(result.ok, result.findings)
+        measured = result.measurements
+        self.assertAlmostEqual(0.6, measured["thinnest_wall_mm"], delta=0.05)
+        self.assertLessEqual(measured["cell_mm"], measured["thinnest_wall_mm"] / 2)
+        sides = [high - low for low, high in zip(measured["region"][:3], measured["region"][3:])]
+        self.assertAlmostEqual(min(sides), max(sides), places=6)
+        self.assertAlmostEqual(measured["cell_mm"] * 2 ** measured["depth"], sides[0], places=6)
+        self.assertAlmostEqual(60 * 60 * 0.6, measured["volume_mm3"], delta=60 * 60 * 0.6 * 0.02)
+
     def test_a_part_that_leaves_its_scene_is_refused_and_nothing_is_written_or_kept(self) -> None:
         from cad.omega._mesh import mesh
 

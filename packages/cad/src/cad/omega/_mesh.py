@@ -30,6 +30,7 @@ import hashlib
 import json
 import math
 import os
+import random
 import re
 import sys
 from pathlib import Path
@@ -43,7 +44,7 @@ __all__ = ["DEFAULT_DEPTH", "MESHES_KEPT", "body_names", "bound", "digest", "key
 #: The octree depth ``gsl`` meshes at when none is named (its ``--subdivision``).
 DEFAULT_DEPTH = 9
 #: What a kept mesh is keyed with besides its inputs: raised when what is kept, or how it is judged, changes.
-_KEPT = 5
+_KEPT = 6
 #: How many meshes cad's cache keeps, the least recently used removed past them: a mesh is megabytes, made again
 #: on request (``cad cache clean`` removes them all).
 MESHES_KEPT = 32
@@ -259,11 +260,20 @@ def _renamed(glb: Path, names: dict[str, str]) -> None:
 _UNBOUNDED = 1.0e5
 
 
-def region(session, target: Path, defs: str, depth: int, half: float) -> list[float]:
-    """The box to mesh ``target`` in: the box gsl reads for its returns (``.box``, as ``gsl compile`` meshes),
-    grown two cells and kept inside the ``@scene`` box, axis by axis; the scene's extent where an axis is unbounded.
-    gsl cuts every axis of the box into the same number of cells, so a thin part meshed in the whole scene cube
-    gets cells as thick as its walls, and a mesh with holes or seams three triangles share."""
+#: Cells across the thinnest wall when the mesher's cells are sized to the part.
+_CELLS_PER_WALL = 3.0
+#: Meshes tried with cells sized to the part, each with finer cells than the last, before the part's box at depth 9.
+_TRIES = 3
+#: Cells across the part's longest side at the least, so a chunky part keeps its curves.
+_MIN_CELLS = 256
+#: The finest subdivision a mesh sized to its part asks for (gsl's own is 9).
+_MAX_DEPTH = 11
+#: Triangles past which a mesh is made again with coarser cells, while a cell stays under half the thinnest wall.
+TRIANGLE_CAP = 3_000_000
+
+
+def _part_box(session, target: Path, defs: str) -> tuple[list[float], list[float]]:
+    """The box gsl reads for ``target``'s returns (their ``.box``); infinite where it reads none."""
     import omega_core
 
     low, high = [math.inf] * 3, [-math.inf] * 3
@@ -278,7 +288,88 @@ def region(session, target: Path, defs: str, depth: int, half: float) -> list[fl
             low = [min(a, b) for a, b in zip(low, values[:3])]
             high = [max(a, b) for a, b in zip(high, values[3:])]
     except (omega_core.EvalError, KeyError, IndexError, TypeError, ValueError):
-        low, high = [math.inf] * 3, [-math.inf] * 3
+        return [math.inf] * 3, [-math.inf] * 3
+    return low, high
+
+
+def _field(session, target: Path, defs: str, points: list[list[float]]) -> list[tuple[float, list[float]] | None]:
+    """The union of ``target``'s returns at each point: its value and unit gradient, or None where either is not
+    finite."""
+    asked: dict[str, Any] = {"op": "eval", "source": str(target), "points": points}
+    if defs:
+        asked["defs"] = defs
+    groups = session.request(asked)["groups"]
+    out: list[tuple[float, list[float]] | None] = []
+    for i in range(len(points)):
+        found = [(group["values"][0][i], group["gradients"][0][i]) for group in groups
+                 if group["values"][0][i] is not None and group["gradients"][0][i] is not None]
+        if not found:
+            out.append(None)
+            continue
+        value, gradient = min(found, key=lambda pair: pair[0])
+        size = math.sqrt(sum(c * c for c in gradient))
+        out.append((value, [c / size for c in gradient]) if size > 1e-9 else None)
+    return out
+
+
+def thinnest_wall(session, target: Path, defs: str, low: list[float], high: list[float], *,
+                  samples: int = 20000, rays: int = 2000, steps: int = 24) -> float | None:
+    """The thinnest wall of ``target`` in the box ``low``..``high``, mm: from points inside it, the chord along the
+    field's gradient out to the surface both ways, sphere-traced with the field's value over its slope; the 2nd
+    percentile of those chords, so a stray short one does not rule. None where too few chords close."""
+    import omega_core
+
+    rng = random.Random(0)
+    points = [[rng.uniform(lo, hi) for lo, hi in zip(low, high)] for _ in range(samples)]
+    try:
+        fields = _field(session, target, defs, points)
+        starts = [(point, sample[1]) for point, sample in zip(points, fields)
+                  if sample is not None and sample[0] < 0][:rays]
+        travelled = [0.0] * (2 * len(starts))
+        closed = [False] * (2 * len(starts))
+        far = math.dist(low, high)
+        for _ in range(steps):
+            live = [i for i in range(len(travelled)) if not closed[i] and travelled[i] < far]
+            if not live:
+                break
+            asked = []
+            for i in live:
+                point, normal = starts[i // 2]
+                sign = 1.0 if i % 2 == 0 else -1.0
+                asked.append([p + sign * travelled[i] * n for p, n in zip(point, normal)])
+            for i, sample in zip(live, _field(session, target, defs, asked)):
+                if sample is None:
+                    travelled[i] = math.inf
+                elif sample[0] >= 0:
+                    closed[i] = True
+                else:
+                    travelled[i] += max(0.9 * -sample[0], 0.01)
+    except (omega_core.EvalError, KeyError, IndexError, TypeError, ValueError):
+        return None
+    chords = sorted(travelled[2 * j] + travelled[2 * j + 1] for j in range(len(starts))
+                    if closed[2 * j] and closed[2 * j + 1])
+    return chords[int(0.02 * (len(chords) - 1))] if len(chords) >= 20 else None
+
+
+def _cube(low: list[float], high: list[float], cell: float) -> tuple[list[float], int]:
+    """A cube about the box ``low``..``high`` cut into cubic cells of about ``cell`` mm, two cells clear of the box
+    on every side, at a depth of at most ``_MAX_DEPTH``: the region and the subdivision to mesh it at."""
+    longest = max(hi - lo for lo, hi in zip(low, high))
+    depth = max(1, math.ceil(math.log2((longest + 4 * cell) / cell)))
+    if depth > _MAX_DEPTH:
+        depth = _MAX_DEPTH
+        cell = longest / (2 ** depth - 4)
+    side = cell * 2 ** depth
+    centre = [(lo + hi) / 2 for lo, hi in zip(low, high)]
+    return [c - side / 2 for c in centre] + [c + side / 2 for c in centre], depth
+
+
+def region(session, target: Path, defs: str, depth: int, half: float) -> list[float]:
+    """The box to mesh ``target`` in at a named depth: the box gsl reads for its returns (``.box``, as ``gsl compile``
+    meshes), grown two cells and kept inside the ``@scene`` box, axis by axis; the scene's extent where an axis is
+    unbounded. gsl cuts every axis of the box into the same number of cells, so a thin part meshed in the whole
+    scene cube gets cells as thick as its walls, and a mesh with holes or seams three triangles share."""
+    low, high = _part_box(session, target, defs)
     box_low, box_high = [], []
     for lo, hi in zip(low, high):
         if not (math.isfinite(lo) and math.isfinite(hi)) or hi <= lo:
@@ -289,28 +380,79 @@ def region(session, target: Path, defs: str, depth: int, half: float) -> list[fl
     return box_low + box_high
 
 
-def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float, out: Path) -> dict[str, Any]:
-    """``gsl eval``'s ``mesh`` of ``target`` with ``defs`` over its ``@scene`` box, written to ``out``: its
-    answer (the bodies and what their triangles say), each body and its node in the GLB named short
-    (``body_names``). Raises ``omega_core.EvalError`` in gsl's words."""
+def _meshed(gsl: Path, target: Path, defs: str, depth: int | None, half: float,
+            out: Path) -> tuple[dict[str, Any], Any]:
+    """``gsl eval``'s ``mesh`` of ``target`` with ``defs``, written to ``out``: its answer (the bodies and what their
+    triangles say, the region, subdivision, cell and thinnest wall it was meshed with) and its triangles, each body
+    and its node in the GLB named short (``body_names``). Raises ``omega_core.EvalError`` in gsl's words.
+
+    With no ``depth`` the cells are cubes sized to the part's thinnest wall (``thinnest_wall``), in a cube about its
+    box; a mesh with a stray seam or hole is made again with finer cells, one past ``TRIANGLE_CAP`` with coarser
+    ones, and the box-at-depth-9 mesh is the last resort. A named ``depth`` meshes the part's own box at it."""
     import omega_core
 
-    request: dict[str, Any] = {"op": "mesh", "source": str(target), "out": str(out)}
-    if defs:
-        request["defs"] = defs
-    if depth:
-        request["subdivision"] = int(depth)
+    from cad.omega._check import measure
+
+    def sound(measured: dict) -> bool:
+        return not measured.get("non_manifold_edges") and not measured.get("open_edges")
+
     with omega_core.Session(source_paths=(target.parent,), program=str(gsl)) as session:
-        request["region"] = region(session, target, defs, depth or DEFAULT_DEPTH, half)
-        answer = dict(session.request(request))
+
+        def made(where: list[float], subdivision: int, path: Path) -> tuple[dict[str, Any], Any, dict]:
+            request: dict[str, Any] = {"op": "mesh", "source": str(target), "out": str(path), "region": where,
+                                       "subdivision": subdivision}
+            if defs:
+                request["defs"] = defs
+            answer = dict(session.request(request), region=where, subdivision=subdivision)
+            triangles = read_glb(path)
+            return answer, triangles, measure(triangles)
+
+        plans: list[tuple[list[float], int, float | None]] = []
+        wall = None
+        if not depth:
+            low, high = _part_box(session, target, defs)
+            low = [-half if not math.isfinite(lo) or lo <= -_UNBOUNDED else max(-half, lo) for lo in low]
+            high = [half if not math.isfinite(hi) or hi >= _UNBOUNDED else min(half, hi) for hi in high]
+            if all(lo < hi for lo, hi in zip(low, high)):
+                wall = thinnest_wall(session, target, defs, low, high)
+            if wall:
+                longest = max(hi - lo for lo, hi in zip(low, high))
+                cell = min(wall / _CELLS_PER_WALL, longest / _MIN_CELLS)
+                while len(plans) < _TRIES:
+                    where, subdivision = _cube(low, high, cell)
+                    plans.append((where, subdivision, (where[3] - where[0]) / 2 ** subdivision))
+                    if subdivision >= _MAX_DEPTH:
+                        break
+                    cell *= 0.8
+        plans.append((region(session, target, defs, depth or DEFAULT_DEPTH, half), depth or DEFAULT_DEPTH, None))
+
+        answer: dict[str, Any] = {}
+        triangles: Any = None
+        for where, subdivision, cell in plans:
+            answer, triangles, measured = made(where, subdivision, out)
+            answer["cell_mm"] = cell
+            if not sound(measured):
+                continue
+            if cell and wall and measured["triangles"] > TRIANGLE_CAP and cell < wall / 2:
+                coarser = min(wall / 2, cell * math.sqrt(measured["triangles"] / TRIANGLE_CAP))
+                trying = out.with_name(out.stem + ".coarser.glb")
+                try:
+                    where, subdivision = _cube(low, high, coarser)
+                    tried = made(where, subdivision, trying)
+                    if sound(tried[2]):
+                        trying.replace(out)
+                        answer, triangles = dict(tried[0], cell_mm=(where[3] - where[0]) / 2 ** subdivision), tried[1]
+                finally:
+                    trying.unlink(missing_ok=True)
+            break
+        answer["wall_mm"] = wall
         described = session.document(target).describe()
-    answer["region"] = request["region"]
     returns = [str(body.get("name")) for body in answer.get("bodies") or ()]
     short = dict(zip(returns, body_names(returns, {name for name in described.names if name != "return"})))
     _renamed(out, short)
     answer["bodies"] = [dict(body, name=short.get(str(body.get("name")), body.get("name")))
                         for body in answer.get("bodies") or ()]
-    return answer
+    return answer, triangles
 
 
 def mesh(path: Path, out: Path | None = None, *, define: tuple[str, ...] = (), depth: int | None = None,
@@ -431,18 +573,17 @@ def _mesh(path: Path, out: Path | None, *, define: tuple[str, ...], depth: int |
         making = kept / f"{kept_under}{suffix}.glb"
         try:
             try:
-                answer = _meshed(gsl, target, defs, depth, half, making)
+                answer, triangles = _meshed(gsl, target, defs, depth, half, making)
             except omega_core.EvalError as error:
                 _refused_by(findings, error, where)
                 return refused()
-            try:
-                triangles = read_glb(making)
             except (OSError, ValueError) as error:
                 findings.add("error", "unreadable_mesh", f"gsl's mesh does not read: {error}", path=where)
                 return refused()
             measurements = measure(triangles)
-            measurements.update(scene_half_mm=half, depth=depth or DEFAULT_DEPTH, defs=defs,
-                                region=answer.get("region"),
+            measurements.update(scene_half_mm=half, depth=answer.get("subdivision"), defs=defs,
+                                region=answer.get("region"), cell_mm=answer.get("cell_mm"),
+                                thinnest_wall_mm=answer.get("wall_mm"),
                                 bodies=[{"name": body.get("name"), "triangles": body.get("triangles"),
                                          "volume_mm3": body.get("volumeMm3")} for body in answer.get("bodies") or ()])
             _judge(findings, measurements, half, where)
