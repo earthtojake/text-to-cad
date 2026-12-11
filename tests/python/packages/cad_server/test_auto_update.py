@@ -1408,6 +1408,39 @@ class WorkerTest(unittest.TestCase):
                      "| Updated cad v0.1.0 -> v0.2.0", "$ cad server start", "stopped: gone", "ended ", ": installed"):
             self.assertIn(said, log)
 
+    def test_off_windows_the_upgrade_runs_before_the_server_stops(self) -> None:
+        """A service manager stops the update with the server (its control group: a new session is no escape from
+        it), so off Windows the upgrade runs while the server still runs, and the server stops only after the new
+        release is installed: a supervisor restarts it on the new release, and without one the worker starts it
+        as it does today."""
+        run = self.cad
+
+        def recording(command, timeout):
+            if command[:3] == ["uv", "tool", "upgrade"]:
+                self.calls.append(("upgrade",))
+            return run(command, timeout)
+
+        with mock.patch.object(helper, "WINDOWS", False):
+            found = helper.update(self.told, run=recording, mark=self.phases.append)
+        self.assertEqual(found["outcome"], "installed")
+        self.assertEqual(self.calls, [("upgrade",), ("stop", "0.1.0")])
+        self.assertEqual(self.commands(), ["tool upgrade cad", "server start"])
+
+    def test_on_windows_the_server_stops_before_the_upgrade(self) -> None:
+        """Windows holds a running program's files, so the order there stays as it was: the server stops first,
+        then the upgrade runs."""
+        run = self.cad
+
+        def recording(command, timeout):
+            if command[:3] == ["uv", "tool", "upgrade"]:
+                self.calls.append(("upgrade",))
+            return run(command, timeout)
+
+        with mock.patch.object(helper, "WINDOWS", True):
+            found = helper.switch({**self.told, "spare": []}, recording, helper.Log(None), system=FakeWindows({}))
+        self.assertEqual(found["outcome"], "installed")
+        self.assertEqual(self.calls, [("stop", "0.1.0"), ("upgrade",)])
+
     def test_with_no_server_wanted_the_command_confirms_the_release(self) -> None:
         self.serving = None
         found = self.update(start=False)
@@ -1491,15 +1524,15 @@ class WorkerTest(unittest.TestCase):
         self.assertEqual(auto_update.event(found)["reason"], "put_back")
 
     def test_a_server_that_came_up_during_the_switch_is_stopped_before_the_new_one_starts(self) -> None:
-        upgrade = self.cad
+        stopped = client.sweep
 
-        def run(command, timeout):
-            done = upgrade(command, timeout)
-            if command[:3] == ["uv", "tool", "upgrade"]:
-                self.serving = "0.1.0"  # a start of the release before, from a process the stop did not reach
+        def coming_up(*args, **kwargs):
+            done = stopped(*args, **kwargs)
+            self.serving = "0.1.0"  # a start of the release before, from a process the stop did not reach
             return done
 
-        found = helper.update(self.told, run=run, mark=self.phases.append)
+        with mock.patch.object(client, "sweep", side_effect=coming_up):
+            found = helper.update(self.told, run=self.cad, mark=self.phases.append)
         self.assertEqual(self.calls, [("stop", "0.1.0"), ("stop", "0.1.0")])
         self.assertEqual((found["outcome"], self.serving), ("installed", "0.2.0"))
 
