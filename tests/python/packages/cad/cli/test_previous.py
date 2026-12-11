@@ -2587,7 +2587,7 @@ class StatementsThatActTest(unittest.TestCase):
                        "import build123d as bd\nfrom pathlib import Path\nwith bd.BuildPart() as PART:\n"
                        "    bd.Box(1, 1, 1)\nbd.export_brep(PART.part, str(Path(__file__).with_suffix('.brep')))\n",
                        "import build123d as bd\nBOX = bd.Box(1, 1, 1)\nbd.Box.move(BOX, bd.Location((1, 0, 0)))\n",
-                       "from OCP.Interface import Interface_Static\nInterface_Static.IVal_s('write.precision.mode')\n",
+                       "from nanocct.Interface import Interface_Static\nInterface_Static.IVal_s('write.precision.mode')\n",
                        "import build123d as bd\nfrom acts_helpers import labelled\nPART = labelled(bd.Box(1, 1, 1))\n",
                        "from acts_helpers import SeededChild\nCHILD = SeededChild()\n",
                        "from acts_helpers import SeededGrandchild\nGRANDCHILD = SeededGrandchild()\n",

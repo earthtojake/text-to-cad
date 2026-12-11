@@ -164,11 +164,11 @@ READS = """
 from pathlib import Path
 
 import build123d as bd
-from OCP.BRep import BRep_Builder
-from OCP.BRepTools import BRepTools
-from OCP.gp import gp_Pnt
-from OCP.Poly import Poly_Triangle, Poly_Triangulation
-from OCP.TopoDS import TopoDS_Face, TopoDS_Shape
+from nanocct.BRep import BRep_Builder
+from nanocct.BRepTools import BRepTools
+from nanocct.gp import gp_Pnt
+from nanocct.Poly import Poly_Triangle, Poly_Triangulation
+from nanocct.TopoDS import TopoDS_Face, TopoDS_Shape
 from cad._engine import model, read_mesh
 
 HERE = Path(__file__).resolve().parent

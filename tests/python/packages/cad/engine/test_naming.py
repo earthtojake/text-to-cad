@@ -105,9 +105,9 @@ OFFSET = {offset}
 
 
 def bake(shape, kind):
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_Transform
-    from OCP.gp import gp_GTrsf
-    from OCP.TopLoc import TopLoc_Location
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_Copy, BRepBuilderAPI_GTransform, BRepBuilderAPI_Transform
+    from nanocct.gp import gp_GTrsf
+    from nanocct.TopLoc import TopLoc_Location
 
     occt = shape.wrapped
     if kind == "copy":
@@ -437,7 +437,7 @@ def placed():
 
 @model("XBF/unified.xbf")
 def unified():
-    from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
+    from nanocct.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 
     block = bd.Box(10, 6, 2) + bd.Pos(5, 0, 0) * bd.Box(10, 6, 2)
     merged = ShapeUpgrade_UnifySameDomain(block.wrapped, True, True, True)
@@ -591,10 +591,10 @@ class RunOrderTest(unittest.TestCase):
 
         def where(element, kind) -> tuple:
             if kind == TopAbs_VERTEX:
-                return tuple(round(value, 4) for value in BRep_Tool.Pnt_s(TopoDS.Vertex(element)).Coord())
+                return tuple(round(value, 4) for value in BRep_Tool.Pnt_s(TopoDS.Vertex(element)).Coord__float__float__float())
             props = GProp_GProps()
             (BRepGProp.SurfaceProperties_s if kind == TopAbs_FACE else BRepGProp.LinearProperties_s)(element, props)
-            return tuple(round(value, 4) for value in props.CentreOfMass().Coord())
+            return tuple(round(value, 4) for value in props.CentreOfMass().Coord__float__float__float())
 
         def named(seed: str) -> dict:
             # A cold build in a process of its own: no daemon, no memo carried over.

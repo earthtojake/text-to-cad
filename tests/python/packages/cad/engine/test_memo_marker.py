@@ -353,7 +353,7 @@ NATIVE = """
 from pathlib import Path
 
 import build123d as bd
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
+from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
 from cad._engine import memo, model
 
 HERE = Path(__file__).resolve().parent

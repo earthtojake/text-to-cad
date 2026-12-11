@@ -490,7 +490,7 @@ def _read_accessors(held: list, polygons: list) -> tuple[list, list]:
     triangulations = []
     for triangulation in held:
         nodes = triangulation.NbNodes()
-        points = np.array([triangulation.Node(i).Coord() for i in range(1, nodes + 1)], dtype=float).reshape(-1, 3)
+        points = np.array([triangulation.Node(i).Coord__float__float__float() for i in range(1, nodes + 1)], dtype=float).reshape(-1, 3)
         corners = np.array([triangulation.Triangle(i).Get() for i in range(1, triangulation.NbTriangles() + 1)],
                            dtype=np.int32).reshape(-1, 3)
         normals = None

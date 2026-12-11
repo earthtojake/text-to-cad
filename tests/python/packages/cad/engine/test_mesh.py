@@ -195,8 +195,8 @@ from cad._engine import model
 
 @model("XBF/plate.xbf")
 def plate():
-    from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
-    from OCP.gp import gp_Pnt
+    from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon
+    from nanocct.gp import gp_Pnt
 
     polygon = BRepBuilderAPI_MakePolygon()
     for x, y in ((0, 0), (1, 1), (1, 0), (0, 1)):

@@ -586,8 +586,8 @@ def piped():
 RAW = """
 import build123d as bd
 from build123d.topology.shape_core import downcast
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt
+from nanocct.BRepPrimAPI import BRepPrimAPI_MakeCylinder
+from nanocct.gp import gp_Ax2, gp_Dir, gp_Pnt
 from cad._engine import model
 
 

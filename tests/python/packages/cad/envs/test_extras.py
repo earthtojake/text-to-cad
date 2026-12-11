@@ -345,7 +345,7 @@ class ChoosingTest(unittest.TestCase):
         self.assertEqual(scan.scan(script=self.folder / "dynamic.py"), set(), "an import by name is not seen")
         self.assertEqual(scan.scan(script=self.folder / "marked.py"), {"build123d"}, "read as Python reads it")
         self.assertEqual(scan.scan(module="lib", cwd=self.folder), {"build123d"})
-        self.assertEqual(scan.scan(code="import OCP.TopoDS", cwd=self.folder), {"build123d"})
+        self.assertEqual(scan.scan(code="import nanocct.TopoDS", cwd=self.folder), {"build123d"})
         # The materials a model gives its parts are the kernel's, imported alone too, and a run that lacks them says so.
         self.assertEqual(scan.scan(code="from bd_materials import plastics", cwd=self.folder), {"build123d"})
         from cad._internal.integrations import missing

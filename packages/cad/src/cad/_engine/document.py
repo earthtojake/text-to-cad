@@ -1717,10 +1717,10 @@ def read_bytes(data: bytes, named: str | None = None) -> Any:
     named = named or "the document read"
     _whole(named, len(data), lambda at, count: data[at:at + count])
     with _XCAF_LOCK:
-        doc = _new_document()
         try:
-            status = _application().Open(io.BytesIO(data), doc,
-                                         PCDM_ReaderFilter(PCDM_ReaderFilter.AppendMode_e.AppendMode_Overwrite))
+            # nanocct returns the document the read makes (OCP filled one made here, ``_new_document``).
+            status, doc = _application().Open(io.BytesIO(data),
+                                              PCDM_ReaderFilter(PCDM_ReaderFilter.AppendMode_Overwrite))
         except Exception as error:  # noqa: BLE001 - OCCT's own failures (Standard_Failure, Storage_*)
             raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short or damaged ({type(error).__name__})") from None
     if status != PCDM_ReaderStatus.PCDM_RS_OK:

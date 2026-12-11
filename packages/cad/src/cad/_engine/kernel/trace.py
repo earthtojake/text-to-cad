@@ -2325,7 +2325,7 @@ def _place(shape: Any) -> tuple:
         centre = centre.Transformed(transform)
         size *= abs(transform.ScaleFactor()) ** dimension
     return (int(shape.ShapeType()), int(round(size / _POSITION_QUANTUM)),
-            *(int(round(value / _POSITION_QUANTUM)) for value in centre.Coord()))
+            *(int(round(value / _POSITION_QUANTUM)) for value in centre.Coord__float__float__float()))
 
 
 # Where each TShape is in its own frame (``_place``): the dimension its size is measured

@@ -3471,7 +3471,7 @@ def _measured(shape: Any) -> tuple:
     counts = tuple(len(each(kind)) for kind in (TopAbs_SOLID, TopAbs_SHELL))
     faces = sorted(props(face, True) for face in each(TopAbs_FACE))
     edges = sorted(props(edge, False) for edge in each(TopAbs_EDGE))
-    points = sorted(rounded(*BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)).Coord()) for vertex in each(TopAbs_VERTEX))
+    points = sorted(rounded(*BRep_Tool.Pnt_s(TopoDS.Vertex(vertex)).Coord__float__float__float()) for vertex in each(TopAbs_VERTEX))
     return counts, tuple(faces), tuple(edges), tuple(points)
 
 
@@ -6067,13 +6067,18 @@ def _representations(tshape: Any, kind: int) -> Any:
     return tshape.ChangeCurves() if kind == _EDGE else tshape.ChangePoints()
 
 
-def _appended(tshape: Any, kind: int, count: int) -> tuple:
+def _appended(tshape: Any, kind: int, count: int) -> Any:
     """The representations an edge or a vertex holds past the first ``count``:
-    the ones the operation appended."""
+    the ones the operation appended, in a list of their own (an element of the
+    TShape's own list held from Python would keep nanocct from editing it), or ()."""
     representations = _representations(tshape, kind)
     if representations.Extent() <= count:
         return ()
-    return tuple(list(representations)[count:])
+    taken = type(representations)()
+    for at, representation in enumerate(representations):
+        if at >= count:
+            taken.Append(representation)
+    return taken
 
 
 def _truncate(representations: Any, count: int) -> None:
@@ -6109,7 +6114,7 @@ def _delta(item: _Captured, tshapes: list, rows: list[tuple], rowed: set) -> "_E
             _STATE[tshape] = after
         if tshape in rowed:
             continue
-        appended: tuple = ()
+        appended: Any = ()
         if before[3] is not None:
             if after[3] < before[3]:
                 return None
@@ -6125,7 +6130,7 @@ class _Row:
 
     __slots__ = ("tshape", "before", "after", "appended", "seq", "run")
 
-    def __init__(self, tshape: Any, before: tuple, after: tuple, appended: tuple) -> None:
+    def __init__(self, tshape: Any, before: tuple, after: tuple, appended: Any) -> None:
         self.tshape = tshape
         self.before = before
         self.after = after

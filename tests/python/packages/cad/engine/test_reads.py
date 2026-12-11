@@ -810,19 +810,20 @@ def turned():
 # Two solids cut from one, each a part: the face between them is one face of both.
 SHARED = """
 import build123d as bd
-from OCP.BRepAlgoAPI import BRepAlgoAPI_Splitter
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeFace
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
-from OCP.collections import List_TopoDS_Shape
-from OCP.gp import gp_Dir, gp_Pln, gp_Pnt
-from OCP.TopAbs import TopAbs_SOLID
-from OCP.TopExp import TopExp_Explorer
+from nanocct.BRepAlgoAPI import BRepAlgoAPI_Splitter
+from nanocct.BRepBuilderAPI import BRepBuilderAPI_MakeFace
+from nanocct.BRepPrimAPI import BRepPrimAPI_MakeBox
+from nanocct.NCollection import NCollection_List
+from nanocct.TopoDS import TopoDS_Shape
+from nanocct.gp import gp_Dir, gp_Pln, gp_Pnt
+from nanocct.TopAbs import TopAbs_SOLID
+from nanocct.TopExp import TopExp_Explorer
 from cad import xbf
 
 
 @xbf("shared.xbf")
 def shared():
-    splitter, objects, tools = BRepAlgoAPI_Splitter(), List_TopoDS_Shape(), List_TopoDS_Shape()
+    splitter, objects, tools = BRepAlgoAPI_Splitter(), NCollection_List[TopoDS_Shape](), NCollection_List[TopoDS_Shape]()
     objects.Append(BRepPrimAPI_MakeBox(10, 8, 6).Shape())
     tools.Append(BRepBuilderAPI_MakeFace(gp_Pln(gp_Pnt(4, 0, 0), gp_Dir(1, 0.2, 0)), -50, 50, -50, 50).Face())
     splitter.SetArguments(objects)

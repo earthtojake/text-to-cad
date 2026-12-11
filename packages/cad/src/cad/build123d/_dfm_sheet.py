@@ -589,8 +589,8 @@ def _merged_flat(shape: Any) -> Any:
     read back from a STEP leaves a flange's laid plane tilted some 3e-12 rad (its directions rounded), above the
     kernel's 1e-12 for one plane, and the flange would stay a face of its own (its outline read as a cutout)."""
     import build123d as bd
-    # OCCT #1541 workaround; back to nanocct.ShapeUpgrade once OCCT is fixed
-    from nanocct.AddOns.ShapeClean import ShapeUpgrade_UnifySameDomain
+    # OCCT's own class: nanocct's ShapeClean add-on has no SetAngularTolerance.
+    from nanocct.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
 
     unify = ShapeUpgrade_UnifySameDomain(shape.wrapped, True, True, True)
     unify.AllowInternalEdges(False)

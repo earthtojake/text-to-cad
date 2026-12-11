@@ -435,6 +435,8 @@ _ADAPTERS = (
     ("nanocct.BRepAlgoAPI", "BRepAlgoAPI_Splitter", _MAKER),
     ("nanocct.BOPAlgo", "BOPAlgo_Splitter", _MAKER),
     ("nanocct.ShapeUpgrade", "ShapeUpgrade_UnifySameDomain", _Adapter(_recorded)),
+    # build123d's own unify on nanocct: the ShapeClean add-on's class, no subclass of OCCT's.
+    ("nanocct.AddOns.ShapeClean", "ShapeUpgrade_UnifySameDomain", _Adapter(_recorded)),
     ("nanocct.BRepTools", "BRepTools_ReShape", _Adapter(_recorded)),
     ("nanocct.ShapeFix", "ShapeFix_Shape", _Adapter(_fixed)),
     ("nanocct.ShapeFix", "ShapeFix_Face", _Adapter(_fixed)),

@@ -400,7 +400,7 @@ def _axis_length(model: Model, ordinal: int, a: np.ndarray) -> float | None:
         try:
             curve = BRepAdaptor_Curve(edge.wrapped)
             first, last = curve.FirstParameter(), curve.LastParameter()
-            t = [float(np.array(curve.Value(first + (last - first) * k / 16).Coord()) @ a) for k in range(17)]
+            t = [float(np.array(curve.Value(first + (last - first) * k / 16).Coord__float__float__float()) @ a) for k in range(17)]
         except Exception:  # noqa: BLE001
             return None
         if max(t) - min(t) > 0.5 * whole:
@@ -540,7 +540,7 @@ def _edge_points(model: Model, edge: brep.Edge) -> np.ndarray:
 
     curve = BRepAdaptor_Curve(model.part.edges()[edge.ordinal - 1].wrapped)
     first, last = curve.FirstParameter(), curve.LastParameter()
-    return np.array([curve.Value(first + (last - first) * k / 16).Coord() for k in range(17)])
+    return np.array([curve.Value(first + (last - first) * k / 16).Coord__float__float__float() for k in range(17)])
 
 
 def _crossings(levels: np.ndarray, angles: np.ndarray, middle: float) -> list[float]:
