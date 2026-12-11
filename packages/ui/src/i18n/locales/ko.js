@@ -474,6 +474,7 @@ export default {
   "mode.xray": "X선",
   "mode.hidden-line": "숨은선",
   "mode.wireframe": "와이어프레임",
+  "mode.scribble": "낙서",
 
   "projection.label": "투영",
   "projection.orthographic": "직교 투영",

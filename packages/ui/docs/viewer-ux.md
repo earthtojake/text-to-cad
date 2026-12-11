@@ -280,7 +280,7 @@ no home).
 its setting or the current choice. A desktop tooltip opens to its left.
 
 - **Mesh and CAD models** show Style, Projection, Clip and Explode in that order, wherever supported. Style opens a menu on the
-  left with the current mode checked. A STEP assembly offers Solid, Shaded, Parts, X-ray, Hidden line and Wireframe.
+  left with the current mode checked. A STEP assembly offers Solid, Shaded, Parts, X-ray, Hidden line, Wireframe and Scribble.
   Projection switches between Orthographic (the default) and Perspective with one press or the **5** key.
 - **Clip and Explode** open a popover to the left of their button. A second press, Escape, or a press outside closes it.
   The current tool stays active and a dot marks each applied effect. Each row has its own Reset.
