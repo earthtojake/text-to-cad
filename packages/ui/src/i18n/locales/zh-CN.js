@@ -334,7 +334,6 @@ export default {
   "feedback.screenshots.alt": "截图 {number}",
   "feedback.screenshots.remove": "移除{name}",
   "feedback.screenshots.tooMany": "最多可添加 {max} 张截图。",
-  "feedback.screenshots.tooLarge": "这张截图即使缩小后仍超过 5 MB。",
   "feedback.screenshots.wrongType": "请添加 PNG、JPEG 或 WebP 图片。",
   "feedback.screenshots.unreadable": "无法读取这张图片。",
   "feedback.diagnostics": "包含诊断信息",

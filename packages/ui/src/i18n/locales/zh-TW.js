@@ -334,7 +334,6 @@ export default {
   "feedback.screenshots.alt": "螢幕截圖 {number}",
   "feedback.screenshots.remove": "移除{name}",
   "feedback.screenshots.tooMany": "最多可加入 {max} 張螢幕截圖。",
-  "feedback.screenshots.tooLarge": "這張螢幕截圖即使縮小後仍超過 5 MB。",
   "feedback.screenshots.wrongType": "請加入 PNG、JPEG 或 WebP 圖片。",
   "feedback.screenshots.unreadable": "無法讀取這張圖片。",
   "feedback.diagnostics": "包含診斷資訊",

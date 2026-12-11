@@ -333,7 +333,6 @@ export default {
   "feedback.screenshots.alt": "スクリーンショット {number}",
   "feedback.screenshots.remove": "{name} を削除",
   "feedback.screenshots.tooMany": "スクリーンショットは {max} 枚まで追加できます。",
-  "feedback.screenshots.tooLarge": "このスクリーンショットは縮小しても 5 MB を超えます。",
   "feedback.screenshots.wrongType": "PNG、JPEG、WebP の画像を追加してください。",
   "feedback.screenshots.unreadable": "この画像を読み込めませんでした。",
   "feedback.diagnostics": "診断情報を含める",

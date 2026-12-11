@@ -17,6 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+from cad._service import feedback
 from cad._telemetry.recorder import Recorder, installation_version, platform_name
 from cad._viewer import handler as handler_module
 from cad._viewer.http_app import Caller, CadApp
@@ -197,12 +198,50 @@ class FeedbackRouteTest(unittest.TestCase):
                       [{"type": "image/png", "data": ""}], {"type": "image/png", "data": png}):
             with self.subTest(wrong=str(wrong)[:60]):
                 self.assertEqual(self.post({**good, "screenshots": wrong})[0], 400)
-        # One past 5 MiB decoded is refused unread, as the API would refuse it.
-        large = base64.b64encode(b"\0" * (5 * 1024 * 1024 + 1)).decode("ascii")
+        # One past what can arrive is refused unread, in the service's words, before anything is sent on; a body past
+        # its ceiling likewise.
+        large = base64.b64encode(b"\0" * (feedback.MAX_SCREENSHOT_BYTES + 1)).decode("ascii")
         status, answer, _ = self.post({**good, "screenshots": [{"type": "image/png", "data": large}]})
-        self.assertEqual(status, 413)
-        self.assertIn("5 MiB", answer["error"])
+        self.assertEqual((status, answer["error"]), (413, f"a screenshot is over {feedback.MAX_SCREENSHOT_BYTES} bytes"))
+        over = base64.b64encode(b"\0" * feedback.MAX_SCREENSHOT_BYTES).decode("ascii")
+        status, answer, _ = self.post({**good, "message": "x" * 100_000, "screenshots": [{"type": "image/png", "data": over}]})
+        self.assertEqual((status, answer["error"]), (413, f"the request's body is over {feedback.MAX_BODY_BYTES} bytes"))
         self.assertEqual(self.received, [])
+
+
+class SizesTest(unittest.TestCase):
+    """What a report may be, the same from the page to the API: the page's screenshots fit the service's body, which,
+    with what the service adds, fits the API's, which fits one request to a Lambda function (6 MB)."""
+
+    def test_the_page_fits_the_service_and_the_service_fits_the_api(self) -> None:
+        from tests.python.support.paths import REPO_ROOT
+
+        page = (REPO_ROOT / "packages/ui/src/feedback/screenshots.ts").read_text(encoding="utf-8")
+        api = (REPO_ROOT / "apps/api/src/feedback.mjs").read_text(encoding="utf-8")
+        self.assertIn("export const SCREENSHOTS_MAX_BYTES = 4 * 1024 * 1024;", page)
+        self.assertIn("export const SCREENSHOT_SHARE_BYTES = Math.floor(SCREENSHOTS_MAX_BYTES / MAX_SCREENSHOTS);", page)
+        self.assertIn(f"export const MAX_SCREENSHOTS = {feedback.MAX_SCREENSHOTS};", page)
+        total = 4 * 1024 * 1024
+        share = total // feedback.MAX_SCREENSHOTS
+        # The API's ceilings, from its own arithmetic: 6 MB less the event's 64 KiB; less the text's 96 KiB, as base64.
+        self.assertIn("const LAMBDA_REQUEST_BYTES = 6_000_000;", api)
+        self.assertIn("const EVENT_BYTES = 64 * 1024;", api)
+        self.assertIn("const TEXT_BYTES = 96 * 1024;", api)
+        self.assertIn("export const MAX_FEEDBACK_BYTES = LAMBDA_REQUEST_BYTES - EVENT_BYTES;", api)
+        api_body = 6_000_000 - 64 * 1024
+        self.assertEqual((feedback.LAMBDA_REQUEST_BYTES, feedback.EVENT_BYTES, feedback.TEXT_BYTES),
+                         (6_000_000, 64 * 1024, 96 * 1024))
+        # A page's report at its largest: three shares as base64 (each padded to 4), and the text at its longest.
+        page_body = feedback.MAX_SCREENSHOTS * 4 * -(-share // 3) + feedback.TEXT_BYTES
+        self.assertLessEqual(page_body, feedback.MAX_BODY_BYTES)
+        self.assertLessEqual(share, feedback.MAX_SCREENSHOT_BYTES)
+        # What the service sends on: the page's body and what it adds, within the API's.
+        self.assertLessEqual(feedback.MAX_BODY_BYTES + feedback.ADDED_BYTES, api_body)
+        self.assertEqual(feedback.MAX_BODY_BYTES, 5_933_440)
+        self.assertEqual(feedback.MAX_SCREENSHOT_BYTES, (feedback.MAX_BODY_BYTES - feedback.TEXT_BYTES) * 3 // 4)
+        # What the service adds is within its 1 KiB at its longest: a version of 64, a platform of 32, an app of 40.
+        added = feedback.context(source="viewer", version="v" * 64, platform="p" * 32, app="a" * 40)
+        self.assertLess(len(json.dumps({**added, "schema": 1}, separators=(",", ":"))), feedback.ADDED_BYTES)
 
 
 if __name__ == "__main__":

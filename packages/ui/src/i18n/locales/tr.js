@@ -339,7 +339,6 @@ export default {
   "feedback.screenshots.alt": "Ekran görüntüsü {number}",
   "feedback.screenshots.remove": "Kaldır: {name}",
   "feedback.screenshots.tooMany": "En fazla {max} ekran görüntüsü ekleyebilirsiniz.",
-  "feedback.screenshots.tooLarge": "Bu ekran görüntüsü küçültülse de 5 MB'tan büyük.",
   "feedback.screenshots.wrongType": "PNG, JPEG ya da WebP bir görüntü ekleyin.",
   "feedback.screenshots.unreadable": "Bu görüntü okunamadı.",
   "feedback.diagnostics": "Tanılama bilgilerini ekle",

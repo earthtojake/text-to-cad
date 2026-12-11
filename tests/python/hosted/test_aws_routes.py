@@ -149,6 +149,25 @@ class FeedbackTest(unittest.TestCase):
         self.assertEqual(received, [("/stage/v1/feedback", {"schema": 1, "kind": "idea", "message": "Bolts.",
                                                             "source": "viewer", "version": FACTS.release})])
 
+    def test_a_report_past_what_can_arrive_is_the_services_own_413_and_nothing_is_sent(self) -> None:
+        # The same ceilings as a computer's service (``cad._service.feedback``): a body within 6 MB less the event's
+        # wrapping and what the service adds, a screenshot within that less the text, as base64.
+        from cad.hosted import feedback
+
+        service = Service()
+        token = service.token("alice")
+        self.assertEqual((feedback.MAX_BODY_BYTES, feedback.MAX_SCREENSHOT_BYTES), (5_933_440, 4_376_352))
+        large = base64.b64encode(b"\0" * (feedback.MAX_SCREENSHOT_BYTES + 1)).decode("ascii")
+        body = json.dumps({"kind": "bug", "message": "Hi", "include_context": True,
+                           "screenshots": [{"type": "image/png", "data": large}]}).encode()
+        answered = service.call("POST", "/api/feedback", token=token, headers=self.SEND, body=body)
+        self.assertEqual((answered["statusCode"], payload(answered)["error"]),
+                         (413, f"a screenshot is over {feedback.MAX_SCREENSHOT_BYTES} bytes"))
+        answered = service.call("POST", "/api/feedback", token=token, headers=self.SEND,
+                                body=b" " * (feedback.MAX_BODY_BYTES + 1))
+        self.assertEqual((answered["statusCode"], payload(answered)["error"]),
+                         (413, f"the request's body is over {feedback.MAX_BODY_BYTES} bytes"))
+
     def test_the_function_reads_the_address_its_stack_names(self) -> None:
         from cad_fun import function
 

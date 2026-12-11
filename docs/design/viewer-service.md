@@ -566,15 +566,19 @@ include_context}`, `kind` one of `bug`, `idea`, `other`; `message` what the pers
 `alert` may leave out (empty, it is sent as none); `alert`, a bug's, the error card it came from (`title`, `message`,
 `reason`, `details`, `file`: the page writes the file's path as its name before it sends); `screenshots`, up to three
 the person added, each `{type, data}` (`image/png`, `image/jpeg` or `image/webp`, its bytes in standard base64 with
-no `data:` prefix, 5 MiB at most decoded), passed on as they came. The service adds where it comes from (`source`:
+no `data:` prefix), passed on as they came; the page keeps them to 4 MiB together decoded, re-encoding each to fit a third
+of it. The service adds where it comes from (`source`:
 `viewer`, or `app` for the CAD app's page, whose requests are its MCP session's) and, unless the person left them out
 (`include_context: false`), the release it runs (`version`), the platform and the agent app its telemetry counts the
 asker's use under (`app`, none where it detects none), from its backend (`backend.Feedback.context`); and posts it to
 the API's `/feedback` (`_state/services.py`) with a 10 s timeout, 30 s with screenshots. `GET /api/feedback`
 answers what it adds, which the dialog shows before the person sends it. A field that is the service's to say
 (`source`, `version`, `platform`, `app`, `schema`), and any the page does not send, is refused (400), as is a
-screenshot of another type, a fourth, or one that is not base64; a screenshot over 5 MiB, or a body over 24 MiB, is
-413. Lengths are otherwise the API's to check. The page gets the API's answer as it came: `201 {"id"}`, `400
+screenshot of another type, a fourth, or one that is not base64; a screenshot over 4,376,352 bytes decoded, or a body
+over 5,933,440 bytes, is 413 in the service's words, before anything is sent on: what one request on AWS can carry (6
+MB), less the event's wrapping (64 KiB) and what the service adds (1 KiB), and of that the text at its longest (96
+KiB) the rest as base64 (`MAX_BODY_BYTES`, `MAX_SCREENSHOT_BYTES`, the arithmetic beside them), so the API, held to
+the same 6 MB, takes whatever a service sends on. Lengths are otherwise the API's to check. The page gets the API's answer as it came: `201 {"id"}`, `400
 {"error"}`, `413`, `429` with its `Retry-After`, `503`; no answer at all is `502 {"error": "unreachable"}`. It is
 sent whatever the telemetry setting says, since the person pressed Send, and nothing is kept: a report that did not
 go is the page's to send again. A test points `CAD_API_URL` at a receiver of its own.

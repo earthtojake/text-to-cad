@@ -157,7 +157,7 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
         if (mounted.current) setScreenshots(held => [...held, shot].slice(0, MAX_SCREENSHOTS));
       } catch (error) {
         const reason = error instanceof ScreenshotRefused ? error.reason : "unreadable";
-        if (mounted.current) setShotNote(t(`feedback.screenshots.${reason === "type" ? "wrongType" : reason === "large" ? "tooLarge" : "unreadable"}`));
+        if (mounted.current) setShotNote(t(`feedback.screenshots.${reason === "type" ? "wrongType" : "unreadable"}`));
       } finally {
         room.current.making -= 1;
         if (mounted.current) setMaking(count => count - 1);
@@ -196,9 +196,8 @@ function FeedbackCard({ port, request, onClose }: { port: FeedbackPort; request:
       const shot = await remadeScreenshot(image);
       if (!mounted.current) return;
       setScreenshots(held => held.map(old => (old === which ? shot : old)));
-    } catch (error) {
-      const reason = error instanceof ScreenshotRefused ? error.reason : "unreadable";
-      if (mounted.current) setShotNote(t(`feedback.screenshots.${reason === "large" ? "tooLarge" : "unreadable"}`));
+    } catch {
+      if (mounted.current) setShotNote(t("feedback.screenshots.unreadable"));
     }
   };
   // A pasted image is added; a paste of text into a field is the field's.

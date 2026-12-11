@@ -173,7 +173,7 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     [{ ...BUG, screenshots: [{ type: 'image/png', data: base64(PNG).replace(/=+$/, '') + '!' }] }, 'screenshots[0].data is not base64'],
     [{ ...BUG, screenshots: [{ type: 'image/png', data: '' }] }, 'screenshots[0].data is not base64'],
     [{ ...BUG, screenshots: [shot('image/png', Buffer.concat([PNG, Buffer.alloc(MAX_SCREENSHOT_BYTES - PNG.length + 1)]))] },
-      'screenshots[0] is larger than 5 MiB'],
+      `screenshots[0] is larger than ${MAX_SCREENSHOT_BYTES} bytes`],
     [[BUG], 'feedback is an object'],
     [null, 'feedback is an object'],
     ['{', 'the body is not JSON'],
@@ -191,7 +191,17 @@ test('anything outside the contract is refused by its rule, and nothing is kept'
     && !line.includes('someone')));
 });
 
-test('a body past 24 MiB is 413, by its length or its size; one that is not JSON is 415', async () => {
+test('the ceilings are what a 6 MB request can carry, and a page\'s report and a viewer service\'s fit them', () => {
+  // Lambda hands the function at most 6 MB, the body as text, the event's own wrapping given 64 KiB.
+  assert.equal(MAX_FEEDBACK_BYTES, 6_000_000 - 64 * 1024);
+  // One screenshot may take all but the text's 96 KiB, as base64 (4/3 of its bytes).
+  assert.equal(MAX_SCREENSHOT_BYTES, Math.floor((MAX_FEEDBACK_BYTES - 96 * 1024) * 3 / 4));
+  // A page's three screenshots, 4 MiB together, as base64 (each padded to 4), with the longest text, fit.
+  const page = 3 * 4 * Math.ceil(Math.ceil(4 * 1024 * 1024 / 3) / 3) + 96 * 1024;
+  assert.ok(page <= MAX_FEEDBACK_BYTES - 1024, `${page}`);
+});
+
+test('a body past its ceiling is 413, by its length or its size; one that is not JSON is 415', async () => {
   const db = table();
   await quietly(async () => {
     const said = await post(BUG, { db, headers: { 'content-length': String(MAX_FEEDBACK_BYTES + 1) } });
@@ -203,15 +213,20 @@ test('a body past 24 MiB is 413, by its length or its size; one that is not JSON
     assert.deepEqual([text.status, await text.json()], [415, { error: 'the body must be application/json' }]);
   });
   assert.deepEqual(db.rows, []);
-  // At its longest a report fits.
+  // At its longest a report fits, its text in characters of three bytes each and a screenshot at its largest beside.
   const longest = { ...BUG, message: 'x'.repeat(5000), alert: { title: 't'.repeat(200), message: 'm'.repeat(2000), reason: 'r'.repeat(2000),
     details: 'd'.repeat(16_000), file: 'f'.repeat(255) } };
   assert.equal((await post(longest, { db })).status, 201);
+  const wide = { ...BUG, message: '図'.repeat(5000), alert: { title: '図'.repeat(200), message: '図'.repeat(2000), reason: '図'.repeat(2000),
+    details: '図'.repeat(16_000), file: 'f'.repeat(255) },
+  screenshots: [shot('image/jpeg', Buffer.concat([JPEG, Buffer.alloc(MAX_SCREENSHOT_BYTES - JPEG.length, 7)]))] };
+  assert.ok(Buffer.byteLength(JSON.stringify(wide)) <= MAX_FEEDBACK_BYTES);
+  assert.equal((await post(wide, { db, files: bucket() })).status, 201);
 });
 
 test('screenshots are objects of the bucket under the report id, PNG, JPEG and WebP, and the item names them', async () => {
   const [db, files] = [table(), bucket()];
-  const big = Buffer.concat([JPEG, Buffer.alloc(MAX_SCREENSHOT_BYTES - JPEG.length, 7)]); // 5 MiB exactly: the most
+  const big = Buffer.concat([JPEG, Buffer.alloc(MAX_SCREENSHOT_BYTES - JPEG.length, 7)]); // the most one may be
   const reply = await post({ ...IDEA, kind: 'other', screenshots: [shot('image/png', PNG), shot('image/jpeg', big), shot('image/webp', WEBP)] },
     { db, files });
   assert.equal(reply.status, 201);

@@ -20,11 +20,21 @@ import { Buffer } from 'node:buffer';
 import { APP, Invalid, matches, only, oneOf } from './events.mjs';
 
 export const SCHEMA = 1;
-// Three screenshots at their largest, as base64, and the text at its longest (a message of 5000 characters, an
-// email and an alert with its details: about 25 KiB).
-export const MAX_FEEDBACK_BYTES = 24 * 1024 * 1024;
+// What can arrive: this function is handed a request inside its invocation's event, at most 6 MB (Lambda's payload), a
+// JSON body in it as text. The event's own wrapping (the request's headers, the client's address, the route's context)
+// is given 64 KiB, so a report is at most 6,000,000 - 65,536 = 5,934,464 bytes (MAX_FEEDBACK_BYTES), one past it 413
+// in the API's words before it is read. Of that, the text of a report at its longest is about 25,500 characters (a
+// message of 5000, an alert's 20,455, an email's 254 and the short fields), 3 bytes each at most in UTF-8: 96 KiB is
+// given it. The rest is screenshots, base64 being 4/3 of their bytes: (5,934,464 - 98,304) * 3 / 4 = 4,377,120 bytes
+// decoded (MAX_SCREENSHOT_BYTES), which one may take whole, the body's ceiling holding them together. A viewer service
+// sends a page's report on within the same ceiling less 1 KiB for what it adds (cad/_service/feedback.py), and a page
+// holds its screenshots to 4 MiB together.
+const LAMBDA_REQUEST_BYTES = 6_000_000;
+const EVENT_BYTES = 64 * 1024;
+const TEXT_BYTES = 96 * 1024;
+export const MAX_FEEDBACK_BYTES = LAMBDA_REQUEST_BYTES - EVENT_BYTES;
 export const MAX_SCREENSHOTS = 3;
-export const MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024; // each, decoded
+export const MAX_SCREENSHOT_BYTES = Math.floor((MAX_FEEDBACK_BYTES - TEXT_BYTES) * 3 / 4); // one, decoded
 // The images a screenshot may be, the name each is kept under, and how its bytes begin: never SVG, GIF or anything
 // a browser would run.
 const IMAGES = {
@@ -85,7 +95,7 @@ const screenshotOf = (screenshot, name) => {
   const { data } = screenshot;
   if (typeof data !== 'string' || !data || data.length % 4 || !BASE64.test(data)) fail(`${name}.data is not base64`);
   if ((data.length / 4) * 3 - (data.endsWith('==') ? 2 : data.endsWith('=') ? 1 : 0) > MAX_SCREENSHOT_BYTES) {
-    fail(`${name} is larger than 5 MiB`);
+    fail(`${name} is larger than ${MAX_SCREENSHOT_BYTES} bytes`);
   }
   // Decoded natively (node:buffer): megabytes a byte at a time would spend the request's time.
   const decoded = Buffer.from(data, 'base64');

@@ -1017,8 +1017,10 @@ nothing opens in a browser and no account is asked for.
 - **Screenshots of their own** are added with Add screenshot (on a phone, its photos), pasted (an image; a paste of
   text into a field stays the field's), or dropped on the dialog: three at most, those taken with Take screenshot among them. Each is drawn
   again in the page, which leaves what its file said beside its pixels (where and when a photo was taken) behind,
-  at most 2560px on its longest side; a PNG stays a PNG, anything else is a JPEG. A fourth, one over 5 MB, or one
-  that is no PNG, JPEG or WebP is said under them, and not added.
+  at most 2560px on its longest side, and made to fit its share of a report, a third of 4 MiB (what one request on
+  AWS carries, as base64, with the text): a PNG where it fits, else a JPEG, else the JPEG smaller, step by step, until
+  it fits. None is refused for its size, so Send never fails for it. A fourth, or one that is no PNG, JPEG or WebP, or
+  cannot be read, is said under them, and not added.
 - **Marking one up**: a press on a thumbnail opens it in the dialog (`ScreenshotEditor.tsx`), 48rem wide at most,
   the picture fitted to it with Done always in sight: Box (a rectangle round what matters), Pen (a line by hand) and
   Crop (what is cut away dimmed), in one red that reads on light and dark, Undo (⌘/Ctrl+Z), then Cancel or Done,

@@ -561,7 +561,8 @@ export interface CadPageCrash {
 }
 
 /**
- * A report as the page sends it (`Workspace.feedback.send`), as JSON: up to 24 MiB with its screenshots. `alert` is a
+ * A report as the page sends it (`Workspace.feedback.send`), as JSON: up to 5,933,440 bytes with its screenshots (what one
+ * request on AWS carries, less its wrapping and what the service adds: `cad/_service/feedback.py`). `alert` is a
  * bug's error card, its paths already written as the file's name (`@cad/ui`'s `bugReport.js`); `language` the locale
  * the page reads in. The service adds `source`, `version`, `platform` and `app`, the last three only where
  * `include_context` is true, and refuses a report naming any of them.
@@ -573,7 +574,7 @@ export interface CadFeedbackReport {
   email?: string;
   language?: string;
   alert?: CadFeedbackAlert;
-  /** The person's own screenshots, sent whatever `include_context` says: at most 3, each at most 5 MiB decoded. */
+  /** The person's own screenshots, sent whatever `include_context` says: at most 3, which `@cad/ui`'s dialog keeps to 4 MiB together decoded (the service takes up to 4,376,352 bytes). */
   screenshots?: CadFeedbackScreenshot[];
   include_context: boolean;
 }

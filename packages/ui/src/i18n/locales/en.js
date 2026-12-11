@@ -346,7 +346,6 @@ export default {
   "feedback.screenshots.alt": "Screenshot {number}",
   "feedback.screenshots.remove": "Remove {name}",
   "feedback.screenshots.tooMany": "You can add up to {max} screenshots.",
-  "feedback.screenshots.tooLarge": "That screenshot is over 5 MB, even made smaller.",
   "feedback.screenshots.wrongType": "Add a PNG, JPEG or WebP image.",
   "feedback.screenshots.unreadable": "That image couldn’t be read.",
   "feedback.diagnostics": "Include diagnostics",

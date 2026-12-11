@@ -145,8 +145,8 @@ itself now, as it would by itself, and nothing more.
 
 **The route that sends feedback.** The feedback dialog's `POST /api/feedback` is behind the same
 Host check, guard header and credentials as every route that changes something. Its body is the person's report,
-`{kind, message, email?, language?, alert?, screenshots?, include_context}` (24 MiB at most: up to three images the
-person added, 5 MiB each), and the viewer service forwards it to `api.texttocad.dev/v1/feedback` with its own release,
+`{kind, message, email?, language?, alert?, screenshots?, include_context}` (5,933,440 bytes at most, what one request
+on AWS can carry: up to three images the person added, which the page keeps to 4 MiB together), and the viewer service forwards it to `api.texttocad.dev/v1/feedback` with its own release,
 platform and agent app unless the person left them out. It names no URL, path or file the service reads: the service
 sends what the page wrote and what it knows of itself, and answers with what the API said. So whoever holds a
 credential can send the project a report, as the person can, and nothing more. `cad.fun` answers the same route the

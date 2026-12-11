@@ -38,12 +38,27 @@ KINDS = frozenset({"bug", "idea", "other"})
 PAGE_FIELDS = frozenset({"kind", "message", "email", "language", "alert", "screenshots", "include_context"})
 ALERT_FIELDS = frozenset({"title", "message", "reason", "details", "file"})
 # The person's own screenshots, any kind of report's: at most three, each an image of one of these types, its bytes
-# standard base64 with no ``data:`` prefix, at most 5 MiB decoded.
+# standard base64 with no ``data:`` prefix.
 SCREENSHOT_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
 MAX_SCREENSHOTS = 3
-MAX_SCREENSHOT_BYTES = 5 * 1024 * 1024
-# The API takes a report of up to 24 MiB, its screenshots and all; a page's is refused past it before it is read.
-MAX_BODY_BYTES = 24 * 1024 * 1024
+# What can arrive, from the one ceiling a report meets on its way: on AWS a request reaches its function inside the
+# invocation's event, at most 6 MB (Lambda's payload; the hosted service's function and the API's alike), a JSON body in
+# it as text. The event's own wrapping (the request's headers, its address, the route's context) is given 64 KiB, and
+# what this service adds to a report (``source``, ``version``, ``platform``, ``app``, ``schema``) 1 KiB, so the API
+# takes whatever a service here sends on: a page's body is at most 6,000,000 - 65,536 - 1,024 = 5,933,440 bytes
+# (``MAX_BODY_BYTES``), 413 past it in the service's own words, before anything is sent on. Of that, the text of a
+# report at its longest is about 25,500 characters (a message of 5000, an alert's 20,455, an email's 254 and the short
+# fields), 3 bytes each at most in UTF-8: 96 KiB is given it. The rest is screenshots, base64 being 4/3 of their bytes:
+# (5,933,440 - 98,304) * 3 / 4 = 4,376,352 bytes decoded (``MAX_SCREENSHOT_BYTES``), which one may take whole, the
+# body's ceiling holding them together. A page holds itself to less: 4 MiB together, a third of it each
+# (``packages/ui/src/feedback/screenshots.ts``); the API's ceilings are these without this service's 1 KiB
+# (``apps/api/src/feedback.mjs``).
+LAMBDA_REQUEST_BYTES = 6_000_000
+EVENT_BYTES = 64 * 1024
+ADDED_BYTES = 1024
+TEXT_BYTES = 96 * 1024
+MAX_BODY_BYTES = LAMBDA_REQUEST_BYTES - EVENT_BYTES - ADDED_BYTES
+MAX_SCREENSHOT_BYTES = (MAX_BODY_BYTES - TEXT_BYTES) * 3 // 4
 # How long the API is waited on: longer for a report that carries screenshots up.
 TIMEOUT_SECONDS = 10
 SCREENSHOTS_TIMEOUT_SECONDS = 30
@@ -55,7 +70,7 @@ _SHAPE = ('a report is {"kind": "bug" | "idea" | "other", "message" (optional wh
 
 
 class TooLarge(ValueError):
-    """A screenshot past ``MAX_SCREENSHOT_BYTES``: answered 413, as the API would."""
+    """A screenshot past ``MAX_SCREENSHOT_BYTES``: answered 413, before anything is sent on."""
 
 
 def context(*, source: str, version: str = "", platform: str = "", app: str | None = None) -> dict[str, str]:
@@ -116,7 +131,7 @@ def _screenshots(screenshots: Any) -> list[dict[str, str]]:
             raise ValueError(_SHAPE)
         # Its decoded size from its length, before anything is decoded: a screenshot too large is refused unread.
         if len(shot["data"]) // 4 * 3 - shot["data"].count("=", -2) > MAX_SCREENSHOT_BYTES:
-            raise TooLarge(f"a screenshot is over {MAX_SCREENSHOT_BYTES // (1024 * 1024)} MiB")
+            raise TooLarge(f"a screenshot is over {MAX_SCREENSHOT_BYTES} bytes")
         try:
             base64.b64decode(shot["data"], validate=True)
         except (ValueError, binascii.Error):

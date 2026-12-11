@@ -333,7 +333,6 @@ export default {
   "feedback.screenshots.alt": "스크린샷 {number}",
   "feedback.screenshots.remove": "{name} 삭제",
   "feedback.screenshots.tooMany": "스크린샷은 최대 {max}개까지 추가할 수 있습니다.",
-  "feedback.screenshots.tooLarge": "이 스크린샷은 줄여도 5MB를 넘습니다.",
   "feedback.screenshots.wrongType": "PNG, JPEG 또는 WebP 이미지를 추가하세요.",
   "feedback.screenshots.unreadable": "이 이미지를 읽을 수 없습니다.",
   "feedback.diagnostics": "진단 정보 포함",
