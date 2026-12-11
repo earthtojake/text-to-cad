@@ -1706,23 +1706,25 @@ def refuse_external_files(reader: Any, path: Any) -> None:
 
 
 def read_bytes(data: bytes, named: str | None = None) -> Any:
-    """An xbf's bytes read into a document, in memory: the application's stream read, overwriting
-    into a document made here (``PCDM_ReaderFilter.AppendMode_e.AppendMode_Overwrite``), since the document a
-    plain stream read makes is one OCP cannot hand back (``_new_document``). Bytes that are no document cad wrote
-    are refused first, as a file's are (``_whole``), ``named`` as the refusal says them (an ``.xbf``'s path)."""
+    """An xbf's bytes read into a document, in memory: the application's stream read, the document it makes
+    closed in the application at once, so that no read stays in its session (the document's data stays readable).
+    Bytes that are no document cad wrote are refused first, as a file's are (``_whole``), ``named`` as the refusal
+    says them (an ``.xbf``'s path)."""
     import io
 
-    from nanocct.PCDM import PCDM_ReaderFilter, PCDM_ReaderStatus
+    from nanocct.PCDM import PCDM_ReaderStatus
 
     named = named or "the document read"
     _whole(named, len(data), lambda at, count: data[at:at + count])
     with _XCAF_LOCK:
         try:
-            # nanocct returns the document the read makes (OCP filled one made here, ``_new_document``).
-            status, doc = _application().Open(io.BytesIO(data),
-                                              PCDM_ReaderFilter(PCDM_ReaderFilter.AppendMode_Overwrite))
+            # nanocct returns the document the read makes; it binds no form that fills a document made here
+            # (OCCT's in/out handle is an out-parameter, so the overwriting read meets no document).
+            status, doc = _application().Open(io.BytesIO(data))
         except Exception as error:  # noqa: BLE001 - OCCT's own failures (Standard_Failure, Storage_*)
             raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short or damaged ({type(error).__name__})") from None
+        if doc is not None:
+            _application().Close(doc)
     if status != PCDM_ReaderStatus.PCDM_RS_OK:
         raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short or damaged ({status.name})")
     return doc
