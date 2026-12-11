@@ -11,10 +11,18 @@ bracket it and no other line is as near.
   sample lies on that circle within the tolerance; consecutive arcs of a subpath on one circle are joined, and a
   join that turns a whole turn is a circle. A cubic no circle fits stays a curve, its four control points given as
   they are.
+- **Dashes.** A program may draw a dashed line as its dashes, each a path of its own, with no dash pattern left
+  in the PDF, and a dash as several fragments end to end. Three or more dashes of one width, drawn one after
+  the other along one line, each gap no longer than ``DASH_GAP`` and than twice the longer dash beside it, with
+  nothing else ending at the ends a gap lies between, are one line again: ``dashed``, and saying how many
+  ``dashes`` it was joined from. Dashed lines that lie over each other stay each its own.
 - **Texts.** Characters are joined into a string while each starts where the one before ended, on one baseline,
   at one height, whatever the angle.
 - **Dimensions.** A text that reads as a value (``349.3 ±1.5``, ``Ø40 H7``, ``4x M8``, ``45°``) is one; it names
-  the two points it measures between only where two filled-triangle arrowheads on one line bracket it.
+  the two points it measures between only where two filled-triangle arrowheads on one line bracket it. Two
+  arrowheads that point apart at the ends of one stroked line, with none between them, are a dimension whatever
+  the text layer holds: where no value names them, they are one with its value null, so a page of outlined text
+  still says what each dimension measures on the page.
 """
 
 from __future__ import annotations
@@ -34,6 +42,9 @@ DECIMALS = 4
 SAMPLES = 8  # a cubic is sampled at SAMPLES + 1 points
 FULL_TURN = 359.5  # degrees of sweep from which joined arcs are a circle
 ARROW_SIDE = 12.0  # the longest side of an arrowhead, mm
+ARROW_SHORT = 0.5  # the shortest an arrowhead's long sides are, mm: a smaller filled triangle is a point's mark
+DASH_GAP = 3.0  # the longest gap between two dashes of one line, mm
+ON_LINE = 0.01  # how far a point may lie from a line and be on it, mm
 ARROW_ANGLE = 45.0  # the widest tip of an arrowhead, degrees
 
 
@@ -241,14 +252,121 @@ def _entities(path: Path) -> tuple[list[dict[str, Any]], list[dict[str, Any]], l
     return lines, circles, arcs, curves
 
 
+class _Grid:
+    """Points kept by the cell they lie in, to find those near another without looking at every one."""
+
+    def __init__(self, cell: float) -> None:
+        self.cell = cell
+        self.cells: dict[tuple[int, int], list[Point]] = {}
+
+    def add(self, point: Point) -> None:
+        key = (math.floor(point[0] / self.cell), math.floor(point[1] / self.cell))
+        self.cells.setdefault(key, []).append(point)
+
+    def near(self, point: Point, reach: float) -> list[Point]:
+        """Every point kept within ``reach`` of ``point``."""
+        span = math.ceil(reach / self.cell)
+        x, y = math.floor(point[0] / self.cell), math.floor(point[1] / self.cell)
+        return [other for dx in range(-span, span + 1) for dy in range(-span, span + 1)
+                for other in self.cells.get((x + dx, y + dy), ()) if math.dist(point, other) <= reach]
+
+
+def _off_line(point: Point, start: Point, end: Point) -> float:
+    """How far ``point`` lies from the line through ``start`` and ``end``."""
+    length = math.dist(start, end)
+    if length < 1e-9:
+        return math.dist(point, start)
+    return abs((point[0] - start[0]) * (end[1] - start[1]) - (point[1] - start[1]) * (end[0] - start[0])) / length
+
+
+def _ends(lines: list[dict[str, Any]], arcs: list[dict[str, Any]], curves: list[dict[str, Any]]) -> _Grid:
+    """Where every line, arc and curve ends: an end another one shares is a corner or a joint, and no dash's."""
+    ends = _Grid(1.0)
+    for line in lines:
+        ends.add(tuple(line["start"]))
+        ends.add(tuple(line["end"]))
+    for arc in arcs:
+        for angle in (arc["start_angle"], arc["end_angle"]):
+            ends.add((arc["center"][0] + arc["radius"] * math.cos(math.radians(angle)),
+                      arc["center"][1] + arc["radius"] * math.sin(math.radians(angle))))
+    for curve in curves:
+        ends.add(tuple(curve["points"][0]))
+        ends.add(tuple(curve["points"][3]))
+    return ends
+
+
+def _join_dashes(lines: list[dict[str, Any]], arcs: list[dict[str, Any]], curves: list[dict[str, Any]]
+                 ) -> list[dict[str, Any]]:
+    """``lines`` with every run of dashes one line again (the module's **Dashes**), where its first fragment
+    was."""
+    ends = _ends(lines, arcs, curves)
+
+    def gap_to(one: dict[str, Any], other: dict[str, Any]) -> float | None:
+        """The gap from ``one``'s end to ``other``'s start where ``other`` goes on as ``one``, straight: 0 where
+        they touch and nothing else ends there. None where it does not go on."""
+        if one["dashed"] or other["dashed"] or one["width"] != other["width"]:
+            return None
+        back, here, there, far = tuple(one["start"]), tuple(one["end"]), tuple(other["start"]), tuple(other["end"])
+        gap = math.dist(here, there)
+        if (gap > DASH_GAP or max(_off_line(here, back, far), _off_line(there, back, far)) > ON_LINE
+                or abs(math.dist(back, here) + gap + math.dist(there, far) - math.dist(back, far)) > ON_LINE):
+            return None
+        shared = len(ends.near(here, ON_LINE / 2))
+        if gap <= ON_LINE / 2:
+            return 0.0 if shared == 2 else None
+        return gap if shared == 1 and len(ends.near(there, ON_LINE / 2)) == 1 else None
+
+    def whole(run: list[dict[str, Any]], gaps: list[float]) -> dict[str, Any] | None:
+        """The one line a run of fragments is, each going on as the one before: None where it is no dashed
+        line."""
+        start, end = tuple(run[0]["start"]), tuple(run[-1]["end"])
+        dashes: list[float] = []
+        between: list[float] = []
+        dash_from = start
+        for fragment, gap, after in zip(run, gaps, run[1:]):
+            if gap:
+                dashes.append(math.dist(dash_from, tuple(fragment["end"])))
+                between.append(gap)
+                dash_from = tuple(after["start"])
+        dashes.append(math.dist(dash_from, end))
+        if (len(dashes) < 3 or any(gap > 2 * max(dashes[place], dashes[place + 1]) for place, gap in enumerate(between))
+                or any(_off_line(tuple(fragment[side]), start, end) > ON_LINE
+                       for fragment in run for side in ("start", "end"))):
+            return None
+        return {"start": list(start), "end": list(end), "width": run[0]["width"], "dashed": True,
+                "dashes": len(dashes)}
+
+    joined: list[dict[str, Any]] = []
+    run: list[dict[str, Any]] = []
+    gaps: list[float] = []
+
+    def close() -> None:
+        line = whole(run, gaps) if len(run) >= 3 else None
+        joined.extend(run if line is None else [line])
+        run.clear()
+        gaps.clear()
+
+    for line in lines:
+        gap = gap_to(run[-1], line) if run else None
+        if gap is None:
+            close()
+        else:
+            gaps.append(gap)
+        run.append(line)
+    close()
+    return joined
+
+
 @dataclass(frozen=True)
 class _Arrow:
     tip: Point
     axis: Point  # a unit vector, from the middle of its base to its tip
+    length: float  # from the middle of its base to its tip
 
 
 def _arrow(path: Path) -> _Arrow | None:
-    """A filled triangle that is an arrowhead: two long sides of one length meeting at a sharp tip."""
+    """A filled triangle that is an arrowhead: two long sides of one length meeting at a sharp tip, neither
+    shorter than ``ARROW_SHORT`` (the filled triangle that marks a point is a tenth of that)."""
     if not path.fill or any(segment[0] != "l" for segment in path.segments):
         return None
     corners: list[Point] = []
@@ -269,11 +387,12 @@ def _arrow(path: Path) -> _Arrow | None:
     angle, index = best
     tip, one, other = corners[index], corners[(index + 1) % 3], corners[(index + 2) % 3]
     a, b = math.dist(tip, one), math.dist(tip, other)
-    if angle > ARROW_ANGLE or max(a, b) > ARROW_SIDE or abs(a - b) > 0.15 * max(a, b):
+    if (angle > ARROW_ANGLE or max(a, b) > ARROW_SIDE or min(a, b) < ARROW_SHORT
+            or abs(a - b) > 0.15 * max(a, b)):
         return None
     middle = ((one[0] + other[0]) / 2, (one[1] + other[1]) / 2)
     length = math.dist(tip, middle)
-    return _Arrow(tip, ((tip[0] - middle[0]) / length, (tip[1] - middle[1]) / length))
+    return _Arrow(tip, ((tip[0] - middle[0]) / length, (tip[1] - middle[1]) / length), length)
 
 
 def _strings(chars: list[Char]) -> list[dict[str, Any]]:
@@ -353,6 +472,38 @@ def _pairs(arrows: list[_Arrow]) -> list[tuple[Point, Point, float]]:
     return pairs
 
 
+def _spans(arrows: list[_Arrow], lines: list[dict[str, Any]]) -> list[tuple[Point, Point, float]]:
+    """The arrowhead pairs that are a dimension by the vectors alone: the two point apart, no other arrowhead's
+    tip lies between them, and one stroked line runs on their line from one head to the other."""
+    spans = []
+    tips = [arrow.tip for arrow in arrows]
+    for index, one in enumerate(arrows):
+        for other in arrows[index + 1:]:
+            length = math.dist(one.tip, other.tip)
+            if length < 1e-3 or one.axis[0] * other.axis[0] + one.axis[1] * other.axis[1] > -0.995:
+                continue
+            dx, dy = (other.tip[0] - one.tip[0]) / length, (other.tip[1] - one.tip[1]) / length
+            if abs(one.axis[0] * dy - one.axis[1] * dx) >= 0.05 or one.axis[0] * dx + one.axis[1] * dy > 0:
+                continue  # not on one line, or pointing at each other
+            if one.length + other.length >= length:
+                continue
+
+            def along(point: Point) -> float:
+                return (point[0] - one.tip[0]) * dx + (point[1] - one.tip[1]) * dy
+
+            if any(1e-3 < along(tip) < length - 1e-3 and _off_line(tip, one.tip, other.tip) <= 0.05 for tip in tips):
+                continue
+            for line in lines:
+                start, end = tuple(line["start"]), tuple(line["end"])
+                if max(_off_line(start, one.tip, other.tip), _off_line(end, one.tip, other.tip)) > 0.05:
+                    continue
+                low, high = sorted((along(start), along(end)))
+                if low <= one.length + ON_LINE and high >= length - other.length - ON_LINE:
+                    spans.append((one.tip, other.tip, length))
+                    break
+    return spans
+
+
 def _between(string: dict[str, Any], pairs: list[tuple[Point, Point, float]]) -> tuple[Point, Point, float] | None:
     """The dimension line a value sits on: the arrowhead pair that brackets the text's middle and lies nearest
     it. None where there is none within reach, or where another line is as near."""
@@ -396,7 +547,7 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
              ) -> dict[str, Any]:
     """What the page's paths and characters say: ``lines``, ``circles``, ``arcs``, ``curves``, ``texts``,
     ``dims``, the line ``weights`` in use and how many paths are ``fills``. With a ``region`` (x0, y0, x1, y1 in
-    page mm), only what lies wholly inside it."""
+    page mm), only what lies wholly inside it (a dimension with no value: both points it measures between)."""
     lines: list[dict[str, Any]] = []
     circles: list[dict[str, Any]] = []
     arcs: list[dict[str, Any]] = []
@@ -413,12 +564,15 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
             for found, into in zip(_entities(path), (lines, circles, arcs, curves)):
                 into.extend(found)
     texts = _strings(chars)
+    lines = _join_dashes(lines, arcs, curves)
+    spans = _spans(arrows, lines)
     if region is not None:
         lines = [line for line in lines if _inside(line["start"], region) and _inside(line["end"], region)]
         circles = [circle for circle in circles if _round_inside(circle["center"], circle["diameter"] / 2, region)]
         arcs = [arc for arc in arcs if _round_inside(arc["center"], arc["radius"], region)]
         curves = [curve for curve in curves if all(_inside(point, region) for point in curve["points"])]
         texts = [text for text in texts if _inside(text["at"], region)]
+        spans = [span for span in spans if _inside(_point(span[0]), region) and _inside(_point(span[1]), region)]
     pairs = _pairs(arrows)
     dims: list[dict[str, Any]] = []
     for string in texts:
@@ -429,6 +583,12 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
         dims.append({"text": string["text"], **read, "at": string["at"],
                      "between": [_point(found[0]), _point(found[1])] if found else None,
                      "measured": _round(found[2]) if found else None})
+    named = [dim["between"] for dim in dims if dim["between"]]
+    for start, end, length in spans:  # a dimension no value names: what it measures is still said
+        between = [_point(start), _point(end)]
+        if between not in named and between[::-1] not in named:
+            dims.append({"text": None, "value": None, "kind": "linear", "at": None, "between": between,
+                         "measured": _round(length)})
     counted = Counter(entity["width"] for group in (lines, circles, arcs, curves) for entity in group)
     weights = [{"width": width, "count": count} for width, count in sorted(counted.items(), key=lambda item: -item[1])]
     return {"lines": lines, "circles": circles, "arcs": arcs, "curves": curves, "texts": texts, "dims": dims,

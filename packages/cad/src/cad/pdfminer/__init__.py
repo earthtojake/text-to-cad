@@ -7,9 +7,11 @@ this integration adds, is what those say as a drawing:
 - ``read(path, page=...)`` reads one page: ``cad pdfminer read``. Its **lines**, its **circles** and **arcs**,
   fitted back from the Beziers a PDF draws them as, each with the fit's residual; the **curves** no circle fits,
   as their control points; each with its stroke width, since a drawing's line weight says what a line is
-  (visible, hidden, thin), and the **weights** in use counted. Its **texts**, from the text layer, each where it
+  (visible, hidden, thin), and the **weights** in use counted; a dashed line drawn as its dashes, each a path
+  of its own, is one line again. Its **texts**, from the text layer, each where it
   is set, at any angle. Its **dims**: the texts that read as a value, each with the two points it measures
-  between where two arrowheads bracket it. And **warnings** naming what the page does not hold: no text layer
+  between where two arrowheads bracket it, and the dimension lines no value names, each with what it measures
+  and its value null. And **warnings** naming what the page does not hold: no text layer
   (its values are outlines, and need OCR), or no vectors at all (a scan).
 
 Everything is in millimetres on the page, origin at its bottom left corner, y up, angles counter-clockwise in
@@ -33,7 +35,9 @@ class Read:
     """One page of a drawing, read: the file, the page and how many the file has, the page's size, and what it
     says (``cad.pdfminer``): every length in mm on the page, origin bottom left, y up.
 
-    - ``lines``: ``start``, ``end``, ``width`` (the stroke's), ``dashed``.
+    - ``lines``: ``start``, ``end``, ``width`` (the stroke's), ``dashed``: the PDF strokes it with a dash
+      pattern, or it was joined from the ``dashes`` it says, three or more of one width drawn one after the
+      other along one line, with short gaps and nothing else ending at them.
     - ``circles``: ``center``, ``diameter``, ``residual`` (the farthest a point of its Beziers lies from the
       fitted circle), ``width``, ``dashed``.
     - ``arcs``: ``center``, ``radius``, ``start_angle`` and ``end_angle`` (counter-clockwise from start to end),
@@ -43,7 +47,9 @@ class Read:
       length along the baseline), ``rotation``.
     - ``dims``: ``text``, ``value``, ``kind`` (linear, diameter, radius, angle or thread), ``count`` where it
       says one (``4x``), ``at``, and ``between`` with ``measured`` -- the two arrowhead tips it sits between and
-      their distance -- or null where no two arrowheads bracket it alone.
+      their distance -- or null where no two arrowheads bracket it alone. Two arrowheads that point apart at the
+      ends of one stroked line, and that no value names, are one too: ``between`` and ``measured`` said,
+      ``text``, ``value`` and ``at`` null (on a page with no text layer, every one is).
     - ``weights``: each stroke ``width`` in use and the ``count`` of what is drawn in it, most first.
     - ``fills``: how many paths are filled; ``images``: how many pictures the page places.
     - ``warnings``: what the page does not hold, in words.
@@ -98,7 +104,8 @@ def read(path: Path, *, page: int = 1, region: str = "") -> Read:
 
     A circle is fitted back from the Beziers the PDF draws it as, and says the fit's residual. Each line, circle
     and arc says its stroke width, which tells a visible edge from a hidden or a thin line. A text that reads as
-    a value is a dimension, with the two points it measures between where two arrowheads bracket it. Lengths are
+    a value is a dimension, with the two points it measures between where two arrowheads bracket it; a dimension
+    line no value names is one with its value null. A line drawn as its dashes is one dashed line. Lengths are
     mm on the page, origin bottom left, y up; nothing is scaled to the part, and no view is guessed. A page with
     no text layer, or with pictures and no vectors, is said in a warning: nothing is recognised from outlines or
     pixels.
@@ -122,7 +129,10 @@ def read(path: Path, *, page: int = 1, region: str = "") -> Read:
     if held.paths and not held.chars:
         outlines = (f": its {said['fills']} filled paths may be its text as outlines, and its dimensions need OCR"
                     if said["fills"] else "")
-        warnings.append(f"this page has no text layer{outlines}")
+        measured = len(said["dims"])
+        spans = (f"; dims holds the {measured} that two arrowheads measure, {'each ' if measured > 1 else ''}with "
+                 "no value" if measured else "")
+        warnings.append(f"this page has no text layer{outlines}{spans}")
     if not held.paths and held.images:
         warnings.append(f"this page holds {held.images} picture{'' if held.images == 1 else 's'} and no vector "
                         "geometry: it is a scan, and nothing of it is read")

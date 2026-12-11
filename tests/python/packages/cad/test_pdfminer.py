@@ -70,11 +70,25 @@ def circle(x: float, y: float, r: float, *, squash: float = 1.0) -> str:
             f"{x + k} {y - ry} {x + r} {y - ky} {x + r} {y} c")
 
 
-def arrow(tip: tuple[float, float], towards: tuple[float, float]) -> str:
-    """A filled arrowhead, 3 long and 1 wide, its tip at ``tip``, pointing along ``towards``."""
+def arrow(tip: tuple[float, float], towards: tuple[float, float], *, size: float = 1.0) -> str:
+    """A filled arrowhead, 3 long and 1 wide times ``size``, its tip at ``tip``, pointing along ``towards``."""
     dx, dy = towards
-    bx, by = tip[0] - 3 * dx, tip[1] - 3 * dy
-    return f"{tip[0]} {tip[1]} m {bx - 0.5 * dy} {by + 0.5 * dx} l {bx + 0.5 * dy} {by - 0.5 * dx} l h f"
+    bx, by = tip[0] - 3 * size * dx, tip[1] - 3 * size * dy
+    half = 0.5 * size
+    return f"{tip[0]} {tip[1]} m {bx - half * dy} {by + half * dx} l {bx + half * dy} {by - half * dx} l h f"
+
+
+def dashes(start: tuple[float, float], towards: tuple[float, float], count: int, *, dash: float = 0.5,
+           gap: float = 0.3, pieces: int = 1) -> str:
+    """A dashed line as a program that flattens its dashes draws it: ``count`` dashes one after the other, each
+    ``pieces`` paths of two points end to end, and no dash pattern."""
+    drawn = []
+    for index in range(count * pieces):
+        at = (index // pieces) * (dash + gap) + (index % pieces) * dash / pieces
+        drawn.append(f"{start[0] + at * towards[0]:.4f} {start[1] + at * towards[1]:.4f} m "
+                     f"{start[0] + (at + dash / pieces) * towards[0]:.4f} "
+                     f"{start[1] + (at + dash / pieces) * towards[1]:.4f} l S")
+    return " ".join(drawn)
 
 
 def dimension(start: tuple[float, float], end: tuple[float, float]) -> str:
@@ -147,6 +161,38 @@ class Geometry(ReadTest):
                          [(line["start"], line["end"]) for line in read.lines])
         self.assertEqual([(0.7, False)] * 4 + [(0.35, True)], [(line["width"], line["dashed"]) for line in read.lines])
         self.assertEqual(({"width": 0.7, "count": 4}, {"width": 0.35, "count": 1}), read.weights)
+
+    def test_a_line_drawn_as_its_dashes_is_one_dashed_line(self) -> None:
+        # Ten dashes along a slant, each a path of its own, and a solid edge: two lines, and the weights count two.
+        read = self.read(f"0.25 w {dashes((20, 20), (0.6, 0.8), 10)} 0.5 w 20 60 m 80 60 l S")
+        self.assertEqual([([20.0, 20.0], [24.62, 26.16], 0.25, True, 10), ([20.0, 60.0], [80.0, 60.0], 0.5, False, None)],
+                         [(line["start"], line["end"], line["width"], line["dashed"], line.get("dashes"))
+                          for line in read.lines])
+        self.assertEqual(({"width": 0.25, "count": 1}, {"width": 0.5, "count": 1}), read.weights)
+
+    def test_dashed_lines_that_lie_over_each_other_are_each_their_own(self) -> None:
+        # Two hidden edges on one line, as a view seen from the side draws them: one to the right, its dashes
+        # three paths each, and one to the left over it, their dashes out of step.
+        read = self.read(f"{dashes((20, 20), (1, 0), 6, pieces=3)} {dashes((30.05, 20), (-1, 0), 8, dash=0.7)}")
+        self.assertEqual([([20.0, 20.0], [24.5, 20.0], 6), ([30.05, 20.0], [22.35, 20.0], 8)],
+                         [(line["start"], line["end"], line["dashes"]) for line in read.lines])
+
+    def test_fragments_on_one_line_that_are_no_dashes_stay_as_they_are(self) -> None:
+        for said, content, count in (
+                ("two fragments are no run", dashes((20, 20), (1, 0), 2), 2),
+                ("an edge drawn in pieces, end to end", dashes((20, 20), (1, 0), 1, pieces=5), 5),
+                ("dashes not drawn one after the other",
+                 " ".join(dashes((20 + 0.8 * place, 20), (1, 0), 1) for place in (0, 2, 1, 3)), 4),
+                ("a gap far longer than its dashes", dashes((20, 20), (1, 0), 4, dash=0.5, gap=2.0), 4),
+                ("a gap longer than any dash's", dashes((20, 20), (1, 0), 4, dash=10, gap=4), 4),
+                ("two that start at one point and overlap", "20 20 m 21 20 l S 21.3 20 m 20 20 l S", 2),
+                ("another weight", f"0.25 w {dashes((20, 20), (1, 0), 2)} 0.5 w {dashes((21.6, 20), (1, 0), 2)}", 4),
+                # A comb's teeth: three edges on one line, but each ends at a corner, where a wall ends too.
+                ("edges that end at corners", "20 20 m 20 25 l 24 25 l 24 20 l 26 20 l 26 25 l 30 25 l 30 20 l "
+                                              "32 20 l 32 25 l 36 25 l 36 20 l S", 11)):
+            with self.subTest(said=said):
+                lines = self.read(content).lines
+                self.assertEqual((count, []), (len(lines), [line for line in lines if line["dashed"]]))
 
     def test_a_bezier_along_its_chord_is_a_line(self) -> None:
         [line] = self.read("10 10 m 20 10 30 10 40 10 c S").lines
@@ -246,12 +292,46 @@ class Dimensions(ReadTest):
     def test_a_value_as_near_two_lines_names_neither(self) -> None:
         # The text sits midway between two dimension lines: either could be its own, so neither is said.
         content = f"{dimension((50, 40), (150, 40))} {dimension((50, 46), (150, 46))} {text(95, 41.8, '100')}"
-        [dim] = self.read(content).dims
-        self.assertEqual((None, None), (dim["between"], dim["measured"]))
+        value, *lines = self.read(content).dims
+        self.assertEqual((100.0, None, None), (value["value"], value["between"], value["measured"]))
+        # Each line is a dimension still, with what it measures and no value.
+        self.assertEqual([(None, [[50.0, 40.0], [150.0, 40.0]]), (None, [[50.0, 46.0], [150.0, 46.0]])],
+                         [(line["value"], line["between"]) for line in lines])
 
     def test_a_number_with_no_arrowheads_is_a_value_and_names_no_points(self) -> None:
         read = self.read(f"0.13 w 50 40 m 150 40 l S {text(95, 41.5, '100')}")
         [dim] = read.dims
+        self.assertEqual((100.0, None), (dim["value"], dim["between"]))
+
+    def test_a_page_with_no_text_layer_still_says_what_each_dimension_measures(self) -> None:
+        # Two dimensions set on one line, 80 and 12 long, their values outlines (a filled path each): each is its
+        # own span, and the stretch between the two, where no dimension line runs, is none.
+        outline = "88 42 m 92 42 l 92 45 l 88 45 l h f 174 42 m 178 42 l 178 45 l 174 45 l h f"
+        read = self.read(f"{dimension((50, 40), (130, 40))} {dimension((170, 40), (182, 40))} {outline}")
+        self.assertEqual([{"text": None, "value": None, "kind": "linear", "at": None,
+                           "between": [[50.0, 40.0], [130.0, 40.0]], "measured": 80.0},
+                          {"text": None, "value": None, "kind": "linear", "at": None,
+                           "between": [[170.0, 40.0], [182.0, 40.0]], "measured": 12.0}], list(read.dims))
+        self.assertEqual(("this page has no text layer: its 6 filled paths may be its text as outlines, and its "
+                          "dimensions need OCR; dims holds the 2 that two arrowheads measure, each with no value",),
+                         read.warnings)
+        self.assertEqual([[[170.0, 40.0], [182.0, 40.0]]],
+                         [dim["between"] for dim in self.read(f"{dimension((50, 40), (130, 40))} "
+                                                              f"{dimension((170, 40), (182, 40))}",
+                                                              region="160,30,200,50").dims])
+
+    def test_arrowheads_with_no_line_between_them_or_pointing_at_each_other_are_no_dimension(self) -> None:
+        apart = f"{arrow((50, 40), (-1, 0))} {arrow((150, 40), (1, 0))}"
+        facing = f"0.13 w 50 40 m 150 40 l S {arrow((50, 40), (1, 0))} {arrow((150, 40), (-1, 0))}"
+        for content in (apart, facing):
+            with self.subTest(content=content):
+                self.assertEqual((), self.read(content).dims)
+
+    def test_a_points_mark_is_no_arrowhead(self) -> None:
+        # A filled triangle 0.18 long, as one marks a feature's centre, shaped as an arrowhead is and a
+        # seventeenth of its size, opposite a real one on a stroked line.
+        content = f"0.13 w 50 40 m 150 40 l S {arrow((50, 40), (-1, 0), size=0.06)} {arrow((150, 40), (1, 0))}"
+        [dim] = self.read(f"{content} {text(95, 41.5, '100')}").dims
         self.assertEqual((100.0, None), (dim["value"], dim["between"]))
 
     def test_what_reads_as_a_value_and_what_does_not(self) -> None:

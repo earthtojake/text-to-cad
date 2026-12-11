@@ -330,6 +330,12 @@ pdfminer keeps. What those say is our own code, the standard library alone (`_ge
   circle. A cubic no circle fits is a `curve`, its four control points as they are.
 - Every line, circle, arc and curve says its stroke `width` and whether it is `dashed`: a drawing's line weight
   is what tells a visible edge from a hidden or a thin line, and `weights` counts each in use.
+- A program may draw a dashed line as its dashes, each a path of its own (a dash, several end to end) with no
+  dash pattern left in the PDF: `@eng_drawing`'s hidden lines are. Three or more dashes of one width, drawn one
+  after the other along one line, each gap at most 3 mm and twice the longer dash beside it, with nothing else
+  ending where a gap begins or ends, are one line again, `dashed` and saying the `dashes` it was joined from; so
+  `lines` and `weights` count lines, not dashes. Dashed lines lying over each other stay each its own, and
+  fragments that do not pass stay as they are: a dashed curve drawn as a polyline is not joined.
 - Characters are joined into a text while each starts where the one before ended, on one baseline, at one
   height, at any angle; a gap wider than a fifth of the height is a space.
 - A text that reads as a value (`349.3 ±1.5`, `Ø40 H7`, `4x M8`, `45°`) is a `dim`. It names the two points it
@@ -337,9 +343,16 @@ pdfminer keeps. What those say is our own code, the standard library alone (`_ge
   one line, pointing opposite ways, bracket the text's middle and no other such line is as near: the shortest
   such span, so a chain's values each get their own. Its `value` over `measured` is the scale, which the reader
   works out. A number with no arrowheads about it is still listed, `between` null: a number alone is no proof
-  of a dimension.
+  of a dimension. An arrowhead's long sides are 0.5 to 12 mm: the smaller filled triangle that marks a point is
+  none.
+- Two arrowheads that point apart, with no other between them and one stroked line running from one to the
+  other, are a dimension by the vectors alone. Where no value names them they are a `dim` with `between` and
+  `measured` said and `text`, `value` and `at` null: on a page with no text layer every dimension drawn so is
+  still listed with what it measures on the page, and only its value is left to OCR. Arrowheads that point at
+  each other from outside, or whose line is broken for the value, are not: without a value they prove nothing.
 - `warnings` say what the page does not hold: no text layer (its filled paths may be its text as outlines, as
-  `@eng_drawing`'s own are, and its values need OCR, which cad does not do), pictures and no vectors (a scan),
+  `@eng_drawing`'s own are, and its values need OCR, which cad does not do; it says how many dimensions `dims`
+  still holds), pictures and no vectors (a scan),
   characters whose font names no Unicode for them, or text set top to bottom, which is not read.
 
 Lengths are millimetres on the page, origin at its bottom left corner as it is shown, y up. No view is found, no
