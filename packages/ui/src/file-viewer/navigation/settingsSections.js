@@ -1,15 +1,17 @@
-import { Heart, Info, Languages, Monitor, Moon, Palette, Shield, Sun } from "lucide-react";
+import { CircleHelp, Heart, Info, Languages, Monitor, Moon, Palette, Shield, Sun } from "lucide-react";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
 import { LOCALES } from "@cad/ui/i18n";
 
 import { NAVIGATION_GIZMOS, normalizeNavigationGizmo } from "@cad/core/lib/navigationGizmo.js";
+import { DRAWING_SHORTCUTS, PROJECTION_SHORTCUT, TOOL_SHORTCUTS, pageShortcuts, undoShortcuts, zoomShortcuts } from "../../lib/shortcuts.js";
 
 // What Settings shows (`SettingsDialog.jsx`), as data: its sections, in groups a hairline parts in its list, each a
 // name, a glyph and its rows, under sub-headings where a section has more than one kind of row. A row is a label, one
 // muted sentence that says what it does, and ONE control: a switch, a segmented control (two to four choices), a
 // dropdown, a link out or a button that opens a dialog of its own (Send feedback's). Only what is the person's goes
 // here, the same in every file: a file's own settings stay in its view (the display column). A row is there only where the host keeps that setting (an absent one is no row), and a section with no
-// row is left out.
+// row is left out. Help is the one section of rows that set nothing: each says a control of the viewer and shows its
+// key or its gesture where a setting's control would be, the key read from what binds it.
 //
 // Importing this module has no environmental effects.
 
@@ -23,7 +25,8 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  *   | { kind: "segmented", value: string, options: { value: string, label: string, Icon?: any }[], onChange(value: string): void }
  *   | { kind: "select", value: string, options: { value: string, label: string, lang?: string }[], onChange(value: string): void }
  *   | { kind: "link", label: string, href: string, onClick?(event: any): void }
- *   | { kind: "dialog", label: string, open: boolean, onClick(): void }} SettingControl
+ *   | { kind: "dialog", label: string, open: boolean, onClick(): void }
+ *   | { kind: "keys", keys: string[] }} SettingControl
  * @typedef {{ id: string, label: string, description?: string, control: SettingControl | null }} SettingRow
  * @typedef {{ heading?: string, rows: SettingRow[] }} SettingGroup
  * @typedef {{ id: string, label: string, Icon: any, groups: SettingGroup[] }} SettingSection
@@ -36,11 +39,11 @@ const SCHEME_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
  * `appSettings` (Telemetry), `community` (navbar visibility) and `links` (the host's About and community links).
  * `follow` opens a link the host's way (`useFollow`); `used` counts what a change counts (`usage/controls.js`);
  * `feedback`, where the host sends reports (`ViewerHost.feedback`), is About's Send feedback: whether its dialog is
- * open, and how to open it.
+ * open, and how to open it. `mobile`: a phone, whose Help says its gestures and no key.
  * @returns {SettingSection[][]}
  */
-export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null }) {
-  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null } = menu ?? {};
+export function settingsSections(menu, { t, follow = undefined, used = () => {}, feedback = null, mobile = false }) {
+  const { colorScheme = null, display = null, language = null, appSettings = [], community = null, links = null, platform = "" } = menu ?? {};
   const schemes = word => VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`${word}.${value}`), Icon: SCHEME_ICONS[value] }));
   const appearance = [
     { heading: t("settings.interface"), rows: colorScheme ? [{ id: "theme", label: t("menu.theme"), description: t("settings.themeInfo"),
@@ -87,15 +90,67 @@ export function settingsSections(menu, { t, follow = undefined, used = () => {},
   return [
     [section("appearance", t("settings.appearance"), Palette, appearance), section("language", t("menu.language"), Languages, [{ rows: languageRows }])],
     [section("privacy", t("settings.privacy"), Shield, [{ rows: privacy }]), section("community", t("settings.community"), Heart, [{ rows: communityRows }])],
-    [section("about", t("settings.about"), Info, [{ rows: about }])],
+    [section("help", t("settings.help"), CircleHelp, helpGroups({ t, links, follow, platform, mobile })), section("about", t("settings.about"), Info, [{ rows: about }])],
   ].map(group => group.filter(found => found.groups.length)).filter(group => group.length);
 }
 
-/** The words a search reads in a row: its label and its description, lower-cased. */
-const wordsOf = row => `${row.label} ${row.description ?? ""}`.toLocaleLowerCase();
+/**
+ * Help's rows: the viewer's controls, each with its key or its gesture. The documentation first, where the host links
+ * to it; then, at a mouse and a keyboard, the mouse, the tools' letters, the view's keys and the edit's, each read
+ * from what binds it (`lib/shortcuts.js`) for the host's platform; on a phone, its gestures alone. The same
+ * list over every file: a key does something only in a view that has what it is for.
+ * @returns {SettingGroup[]}
+ */
+function helpGroups({ t, links, follow, platform, mobile }) {
+  const row = (id, label, keys, description = "") => ({ id: `help-${id}`, label, ...(description ? { description } : {}), control: { kind: "keys", keys } });
+  const docs = { rows: links?.docs ? [{ id: "help-docs", label: t("help.docs"), description: t("help.docsInfo"),
+    control: { kind: "link", label: t("settings.open"), href: links.docs, onClick: follow } }] : [] };
+  if (mobile) {
+    return [docs, { heading: t("help.touch"), rows: [
+      row("orbit", t("help.orbit"), [t("help.oneFinger")], t("help.orbitTouchInfo")),
+      row("pan", t("help.panZoom"), [t("help.twoFingers")]),
+      row("pick", t("tool.select"), [t("help.tap")], t("help.tapInfo")),
+      row("menu", t("help.viewMenu"), [t("help.longPress")], t("help.viewMenuInfo")),
+    ] }];
+  }
+  const zoom = zoomShortcuts(platform), undo = undoShortcuts(platform), page = pageShortcuts(platform);
+  return [docs,
+    { heading: t("help.mouse"), rows: [
+      row("orbit", t("help.orbit"), [t("help.drag"), "← ↑ ↓ →"], t("help.orbitInfo")),
+      row("pan", t("help.pan"), [t("help.rightDrag")]),
+      row("zoom", t("zoom.label"), [t("help.scroll")], t("help.zoomInfo")),
+      row("menu", t("help.viewMenu"), [t("help.rightClick")], t("help.viewMenuInfo")),
+    ] },
+    { heading: t("help.tools"), rows: [
+      row("select", t("tool.select"), [TOOL_SHORTCUTS.select]),
+      row("measure", t("tool.measure"), [TOOL_SHORTCUTS.measure]),
+      ...Object.entries(DRAWING_SHORTCUTS).map(([tool, key]) => row(tool, t(`annotate.tool.${tool}`), [key])),
+    ] },
+    { heading: t("help.view"), rows: [
+      row("fit", t("menu.zoomToFit"), [zoom.fit, "⇧1"]),
+      row("selection", t("menu.zoomToSelection"), [zoom.selection]),
+      row("actual", t("zoom.to100"), [zoom.actual]),
+      row("zoom-in", t("zoom.in"), ["+", zoom.in]),
+      row("zoom-out", t("zoom.out"), ["-", zoom.out]),
+      row("projection", t("projection.label"), [PROJECTION_SHORTCUT], t("help.projectionInfo")),
+      row("panel", t("help.panel"), [page.panel]),
+      row("search", t("flatPanel.searchModel"), [page.search]),
+      row("settings", t("menu.settings"), [page.settings]),
+    ] },
+    { heading: t("help.edit"), rows: [
+      row("undo", t("annotate.undo"), [undo.undo]),
+      row("redo", t("annotate.redo"), [undo.redo]),
+      row("copy", t("alert.copy"), [page.copy], t("help.copyInfo")),
+      row("delete", t("annotate.delete"), [page.remove], t("help.deleteInfo")),
+    ] },
+  ];
+}
+
+/** The words a search reads in a row: its label, its description and its keys, lower-cased. */
+const wordsOf = row => `${row.label} ${row.description ?? ""} ${row.control?.kind === "keys" ? row.control.keys.join(" ") : ""}`.toLocaleLowerCase();
 
 /**
- * The rows that hold `query` in their label or description (whole, case aside: no fuzzy matching), each section with
+ * The rows that hold `query` in their label, description or keys (whole, case aside: no fuzzy matching), each section with
  * what it keeps of them, in the list's order; a section that keeps none is left out. An empty query keeps nothing.
  * @param {SettingSection[][]} groups
  * @param {string} query

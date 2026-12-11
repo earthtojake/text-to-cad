@@ -578,7 +578,9 @@ cog opens, built from the person's `FileViewerProps.appSettings`, `colorScheme` 
 passes on) and the host's `background`, `navigationGizmo`, `showGrid`, `community` and `links`: **Appearance**
 (Theme, then the model view's Background, Navigation and Show grid),
 **Language**, **Privacy** (the host's on/off settings), **Community** (whether Donate and Discord show, where the host
-links to them) and **About**: the version, a link to its release notes (`links.release`); where the host sends
+links to them), **Help** (the viewer's controls, each with its key for the host's platform or its gesture on a phone,
+no host's but its first row, the documentation, `links.docs`: `viewerLinks` fills in the viewer's page, and `docs: ""`
+offers none) and **About**: the version, a link to its release notes (`links.release`); where the host sends
 reports (`feedback`), **Send feedback**, which opens the feedback dialog over Settings (Feedback, below); **GitHub**, where the host links to the source
 (`links.github`); and "Made by @<handle>", the host's X account. The version is the release's own build's
 as it is (`v0.10.0`), and any other build's with its id (`v0.10.0-dev.b80844940`, the commit

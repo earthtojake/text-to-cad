@@ -33,7 +33,7 @@ const SECTION_CLASS = "flex min-h-[calc(var(--cad-control)+4px)] w-full shrink-0
  * cog (`SettingsButton.jsx`), which hands it `open` and `onOpenChange` and gets the focus back (`returnFocus`) as it
  * closes. Its header is the title and its X; at its left a search, then the sections (`settingsSections.js`), a hairline
  * between their groups, the one shown on a soft fill; at its right the section's name and its rows, each a label, one
- * muted sentence and one control. A change is made, and kept, as it is made: there is no OK, Apply or Cancel. The
+ * muted sentence and one control (Help's rows, the viewer's controls, show a key or a gesture there). A change is made, and kept, as it is made: there is no OK, Apply or Cancel. The
  * search narrows every section's rows by their words to those that hold it, each under its section's name; Enter in it
  * takes the first row's control, and Escape there empties it before it closes the dialog. The sections' list is one
  * Tab stop, its keys ↑ and ↓ (← and → on a phone's row), Home and End, a section shown as it is reached. About's Send
@@ -42,7 +42,7 @@ const SECTION_CLASS = "flex min-h-[calc(var(--cad-control)+4px)] w-full shrink-0
  * @param {{ open: boolean, onOpenChange(open: boolean): void, returnFocus?: import("react").RefObject<HTMLElement | null>,
  *   links?: import("../../host/types.js").ViewerLinks, appSettings?: readonly import("../types.js").AppSetting[],
  *   colorScheme?: import("../types.js").ColorSchemeSetting, language?: import("../types.js").LanguageSetting,
- *   display?: object | null, community?: import("../../host/types.js").ViewerHost["community"] }} props
+ *   display?: object | null, platform?: string, community?: import("../../host/types.js").ViewerHost["community"] }} props
  */
 export function SettingsDialog({ open, onOpenChange, returnFocus = null, ...menu }) {
   return <Dialog open={open} onOpenChange={onOpenChange}>
@@ -59,7 +59,7 @@ function SettingsCard({ menu, returnFocus }) {
   const sends = Boolean(useContext(ViewerHostContext)?.feedback);
   const [writing, setWriting] = useState(false);
   const feedback = useMemo(() => (sends ? { open: writing, onOpen: () => setWriting(true) } : null), [sends, writing]);
-  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback }), [menu, t, follow, usage, feedback]);
+  const groups = useMemo(() => settingsSections(menu, { t, follow, used: name => usage.used(name), feedback, mobile }), [menu, t, follow, usage, feedback, mobile]);
   const sections = groups.flat();
   const [chosen, setChosen] = useState(sections[0]?.id ?? null);
   const [query, setQuery] = useState("");
@@ -180,6 +180,11 @@ function Row({ row }) {
 function Control({ control, label, named }) {
   if (control.kind === "switch") {
     return <Switch checked={control.value} disabled={control.disabled} onCheckedChange={checked => control.onChange(checked === true)} {...named} />;
+  }
+  // Help's: no control, the key or the gesture that does what the row says, each on a keycap.
+  if (control.kind === "keys") {
+    return <span className="flex flex-wrap justify-end gap-1.5">{control.keys.map(key => <kbd key={key}
+      className="rounded-sm border border-border bg-muted px-1.5 py-0.5 font-sans text-xs whitespace-nowrap text-muted-foreground">{key}</kbd>)}</span>;
   }
   if (control.kind === "segmented") return <SegmentedControl value={control.value} options={control.options} onChange={control.onChange} label={label} />;
   if (control.kind === "dialog") {
