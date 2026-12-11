@@ -66,7 +66,6 @@ export const docSections: DocSection[] = [
     pages: [
       { slug: "", source: { kind: "content", file: "index.md" }, label: "Introduction" },
       repo("install", "docs/install.md", "Install"),
-      repo("install-wsl", "docs/install-wsl.md", "Install on WSL"),
       content("first-model"),
       content("viewer"),
       content("agents"),
