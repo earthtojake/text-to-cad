@@ -267,6 +267,14 @@ const ShellViewport = forwardRef(function ShellViewport({
   const surfaceLook = useMemo(() => (surfaceLookRef.current = shareSettingsValue(surfaceLookRef.current, resolveSceneSurfaceLook({
     themeSettings: normalizedThemeSettings, displaySettings: normalizedDisplaySettings, renderMode, renderConfiguration, appearance
   }))), [normalizedThemeSettings, normalizedDisplaySettings, renderMode, renderConfiguration, appearance]);
+  // Scribble: the frame redrawn as a sketch on paper (`lib/viewer/scribble.js`), never in Render.
+  const scribble = !renderMode && normalizedDisplaySettings.surfaces?.scribble === true;
+  useEffect(() => {
+    const runtime = runtimeRef.current;
+    if (!runtime) return;
+    runtime.scribble = scribble ? { appearance } : null;
+    runtime.requestFrame?.();
+  }, [scribble, appearance, viewerReadyTick]);
   const floorSettings = normalizedThemeSettings.floor || {};
   const guideFloorSettings = useMemo(() => ({
     ...floorSettings,

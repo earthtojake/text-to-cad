@@ -53,7 +53,7 @@ test("Preview's settings are sparse, canonical and its own", () => {
 });
 
 test("each mode is its own look at its defaults; Preview, asked for on its own, alone is in perspective, whatever the camera says", () => {
-  assert.deepEqual(VIEW_MODE_VALUES, ["solid", "shaded", "parts", "xray", "hidden-line", "wireframe"]);
+  assert.deepEqual(VIEW_MODE_VALUES, ["solid", "shaded", "parts", "xray", "hidden-line", "wireframe", "scribble"]);
   for (const mode of VIEW_MODE_VALUES) {
     const view = resolveViewSettings({ mode, camera: { projection: "orthographic" } });
     assert.deepEqual([view.mode, view.camera.projection], [mode, "orthographic"]);
@@ -182,10 +182,20 @@ test("a file that is not a CAD model has no edges, explode or section, and shows
   assert.equal(normalizeViewSettings(saved).mode, "wireframe", "the saved settings still mean Wireframe on the next STEP file");
 });
 
+test("Scribble is the shaded surfaces as a sketch: no CAD edges, and only where the view offers it", () => {
+  const view = resolveViewSettings({ mode: "scribble" });
+  assert.deepEqual([view.mode, view.surfaces.style, view.surfaces.scribble, view.surfaces.opacity, view.edges.enabled],
+    ["scribble", "shaded", true, 1, false]);
+  for (const mode of VIEW_MODE_VALUES.filter(mode => mode !== "scribble")) assert.equal(resolveViewSettings({ mode }).surfaces.scribble, false, mode);
+  assert.equal(resolveViewSettings({ mode: "scribble" }, PREVIEW).surfaces.scribble, false, "Preview is Render, never a sketch");
+  const mesh = resolveViewSettings({ mode: "scribble" }, { features: viewFeaturesForKind("stl", { parts: 1 }) });
+  assert.deepEqual([mesh.mode, mesh.surfaces.scribble], ["solid", false]);
+});
+
 test("what each kind of file offers: an engine document every mode, any other 3D file Solid, and Parts where it has several parts", () => {
   assert.equal(viewFeaturesForKind("xbf", { parts: 2 }), ALL_VIEW_FEATURES);
   assert.equal(viewFeaturesForKind("xbf", { parts: 1 }), STEP_PART_VIEW_FEATURES, "a part file has no Parts and no Explode");
-  assert.deepEqual(STEP_PART_VIEW_FEATURES, { modes: ["solid", "shaded", "xray", "hidden-line", "wireframe"], settings: ["edges", "clip"] });
+  assert.deepEqual(STEP_PART_VIEW_FEATURES, { modes: ["solid", "shaded", "xray", "hidden-line", "wireframe", "scribble"], settings: ["edges", "clip"] });
   assert.deepEqual(viewFeaturesForKind("stl", { parts: 1 }), { modes: ["solid"], settings: ["clip"] });
   assert.deepEqual(viewFeaturesForKind("3mf", { parts: 3 }), { modes: ["solid", "parts"], settings: ["clip"] });
   assert.deepEqual(viewFeaturesForKind("urdf", { parts: 4 }), { modes: ["solid", "parts"], settings: ["clip"] });

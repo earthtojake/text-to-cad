@@ -474,6 +474,7 @@ export default {
   "mode.xray": "X 線",
   "mode.hidden-line": "隠線",
   "mode.wireframe": "ワイヤーフレーム",
+  "mode.scribble": "らくがき",
 
   "projection.label": "投影",
   "projection.orthographic": "平行投影",

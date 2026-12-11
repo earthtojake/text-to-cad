@@ -55,7 +55,7 @@ protocol relationship never imports Python or discovers an interpreter.
   release retires the worker and its pending work. Mechanism:
   [docs/resource-ownership.md](docs/resource-ownership.md) §4.
 - **One view state, a mode and a grid**: `common/viewSettings.js` validates the
-  display: a mode (Solid, Shaded, Parts, X-ray, Hidden line, Wireframe), each a look
+  display: a mode (Solid, Shaded, Parts, X-ray, Hidden line, Wireframe, Scribble), each a look
   at its own defaults with nothing to set, the Grid switch, and what modes share
   (appearance, camera, clipping, explode). Preview's own settings are kept apart
   from it, and Preview's look (Render) is no mode but asked for on its own
