@@ -546,3 +546,15 @@ never touches uv's cache by itself.
   off is under Settings › Privacy & security › Windows Security › App & browser control › Smart App
   Control settings, and once off it can be turned back on only by reinstalling Windows. Under WSL it
   does not apply.
+
+## On WSL
+
+Run the Linux install command (above) in the distro's home, not under `/mnt/c/`. On Debian and
+Ubuntu, `libGL.so.1` is in a package of its own:
+
+```bash
+sudo apt install libgl1
+```
+
+The viewer link cad prints in the WSL terminal opens in the Windows browser: WSL 2 forwards
+localhost, so the link works as it is.
