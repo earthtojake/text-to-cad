@@ -6,10 +6,15 @@ from __future__ import annotations
 import base64
 import contextlib
 import hashlib
+import http.server
 import io
 import json
 import os
+import sys
+import threading
+import types
 import unittest
+from unittest import mock
 
 from tests.python.hosted.aws_service import FACTS, HOST, ORIGIN, Service, payload
 from tests.python.support.tmp_root import temporary_directory
@@ -77,6 +82,88 @@ class ServerTest(unittest.TestCase):
         self.assertNotIn("arn:", answered["body"])
         self.assertIn("RuntimeError", payload(answered)["error"])
         self.assertIn("arn:aws:iam", logged.getvalue())  # the log has it whole
+
+
+class FeedbackTest(unittest.TestCase):
+    """A person's feedback: offered to an account where the stage names its own API (its stack's ``API_URL``) and sent
+    there; to a visitor, or on a stage that names none, not offered at all."""
+
+    REPORT = json.dumps({"kind": "idea", "message": "Bolts.", "include_context": True}).encode()
+    SEND = {"x-cad-viewer": "1", "content-type": "application/json"}
+
+    def test_a_visitor_is_not_offered_it_and_an_account_is(self) -> None:
+        service = Service()
+        alice = service.account("alice")
+        shared = service.document(alice, {"plate.step": STEP}, shared=True)
+        # A shared document's page, read by no one signed in: it reads the document, and what it is told of the
+        # service names no feedback, so it shows no Feedback; a report sent anyway is refused as every route refuses
+        # no one.
+        self.assertEqual(service.call("GET", f"/api/documents/{shared['id']}")["statusCode"], 200)
+        self.assertNotIn("feedback", payload(service.call("GET", "/api/server"))["features"])
+        self.assertEqual(service.call("POST", "/api/feedback", headers=self.SEND, body=self.REPORT)["statusCode"], 401)
+        # The account, by its browser's session or a token, one that only reads among them: offered.
+        for asked in ({"cookies": [service.session(alice)]}, {"token": service.token(alice)},
+                      {"token": service.token(alice, ["cad:read"])}):
+            with self.subTest(asked=sorted(asked)):
+                self.assertEqual(payload(service.call("GET", "/api/server", **asked))["features"]["feedback"], {})
+                self.assertEqual(payload(service.call("GET", "/api/feedback", **asked)),
+                                 {"source": "viewer", "version": FACTS.release})
+
+    def test_a_stage_that_names_no_api_offers_none(self) -> None:
+        service = Service(api="")
+        token = service.token("alice")
+        self.assertNotIn("feedback", payload(service.call("GET", "/api/server", token=token))["features"])
+        for method, body in (("GET", None), ("POST", self.REPORT)):
+            with self.subTest(method=method):
+                answered = service.call(method, "/api/feedback", token=token, headers=self.SEND, body=body)
+                self.assertEqual((answered["statusCode"], payload(answered)["code"]), (501, "absent"))
+        # An address that is not http(s) is none.
+        self.assertNotIn("feedback", payload(Service(api="api.example/v1").call("GET", "/api/server",
+                                                                                 token=token))["features"])
+
+    def test_a_report_goes_to_the_stages_own_api(self) -> None:
+        received: list[tuple[str, dict]] = []
+
+        class Api(http.server.BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802
+                received.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+                answer = b'{"id": "0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e"}'
+                self.send_response(201)
+                self.send_header("Content-Length", str(len(answer)))
+                self.end_headers()
+                self.wfile.write(answer)
+
+            def log_message(self, *args) -> None:
+                pass
+
+        api = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=api.serve_forever, daemon=True).start()
+        self.addCleanup(api.server_close)
+        self.addCleanup(api.shutdown)
+        service = Service(api=f"http://127.0.0.1:{api.server_address[1]}/stage/v1/")
+        token = service.token("alice")
+        # CAD_API_URL, which points a computer's cad at another API, is not the stage's.
+        with mock.patch.dict(os.environ, {"CAD_API_URL": "http://127.0.0.1:9/elsewhere"}):
+            answered = service.call("POST", "/api/feedback", token=token, headers=self.SEND, body=self.REPORT)
+        self.assertEqual((answered["statusCode"], payload(answered)), (201, {"id": "0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e"}))
+        self.assertEqual(received, [("/stage/v1/feedback", {"schema": 1, "kind": "idea", "message": "Bolts.",
+                                                            "source": "viewer", "version": FACTS.release})])
+
+    def test_the_function_reads_the_address_its_stack_names(self) -> None:
+        from cad_fun import function
+
+        boto3, botocore, config = (types.ModuleType(name) for name in ("boto3", "botocore", "botocore.config"))
+        boto3.client = lambda *args, **kwargs: mock.MagicMock(name=str(args[:1]))
+        config.Config = lambda **kwargs: kwargs
+        botocore.config = config
+        environ = {"AWS_REGION": "us-east-2", "BUCKET": "b", "ACCOUNTS_TABLE": "a", "DOCUMENTS_TABLE": "d",
+                   "FEED_TABLE": "f", "TOKENS_TABLE": "t", "IDENTITIES_TABLE": "i", "SESSIONS_TABLE": "s",
+                   "CODES_TABLE": "c", "OAUTH_TABLE": "o"}
+        with mock.patch.dict(sys.modules, {"boto3": boto3, "botocore": botocore, "botocore.config": config}):
+            self.assertEqual(function.app_of_environment({**environ, "API_URL": "https://api.example/v1/"}).api,
+                             "https://api.example/v1")
+            self.assertEqual(function.app_of_environment({**environ, "API_URL": ""}).api, "")
+            self.assertIsNone(function.app_of_environment(environ).backend.feedback)
 
 
 class HomeTest(unittest.TestCase):

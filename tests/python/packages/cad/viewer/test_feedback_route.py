@@ -108,6 +108,11 @@ class FeedbackRouteTest(unittest.TestCase):
         finally:
             connection.close()
 
+    def test_a_computer_offers_it_to_whoever_its_service_admits(self) -> None:
+        # What the page reads of its service names feedback, so it shows Feedback; the CAD app's launch says the same.
+        self.assertEqual(self.app.server_read()["features"]["feedback"], {})
+        self.assertTrue(self.app.backend.feedback.sends(None))
+
     def test_left_out_the_server_adds_nothing_of_this_computer(self) -> None:
         status, _, _ = self.post({"kind": "idea", "message": "Bolts.", "email": "", "include_context": False})
         self.assertEqual(status, 201)
@@ -137,7 +142,7 @@ class FeedbackRouteTest(unittest.TestCase):
         recorder = Recorder(process="viewer", path=self.tmp / "state" / "settings.json", send=lambda payload: True)
         session = Caller(analytics=recorder.of("codex"), start=str(self.tmp))
         with CadApp.serving(session):
-            self.assertEqual(self.app.backend.server.feedback(None),
+            self.assertEqual(self.app.backend.feedback.context(None),
                              {"source": "app", "version": installation_version(), "platform": platform_name(), "app": "codex"})
         app = router(start=str(self.tmp))
         app.consent_by = "app"

@@ -54,7 +54,7 @@ class Status { constructor(readonly status: number, readonly body: unknown) {} }
 /** What the engine says of itself to this session (`GET /api/server`), as a launch carries it, with `more`. */
 const facts = (more: Record<string, unknown> = {}) => ({ instance: 'first', identityToken: 't1', release: version, update: null,
   notices: [], platform: 'darwin', features: { computer: { pick: true, pickAny: false, reveal: true, link: true },
-    openIn: {}, projects: {}, update: {}, usage: {} }, ...more });
+    openIn: {}, projects: {}, update: {}, usage: {}, feedback: {} }, ...more });
 /** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, as `readLaunch` puts them. */
 // Each file's document id, as the engine derives it, made up here once per path.
 const ids = new Map<string, string>();

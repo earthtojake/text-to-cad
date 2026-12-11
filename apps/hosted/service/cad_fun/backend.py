@@ -6,7 +6,8 @@ Its parts: who asks (``Who``: an account's credential, held to its scopes and it
 addresses answered before any route), who the service is (``Server``), its documents (``Documents``: an account's,
 read by their owner and, where shared, by anyone), its pieces (``pieces.Pieces``), the home, the settings
 (``Settings``: an account's), the events and the pages; and the features a deployment has: an account's documents
-sent, committed and shared (``Account``) and, where it has the CAD functions, CAD work as tasks (``Tasks``). It is no
+sent, committed and shared (``Account``), where it has the CAD functions CAD work as tasks (``Tasks``) and, where
+it names the API they go to, a person's feedback sent on (``Feedback``). It is no
 computer of the asker's: it has none of a computer's own actions, apps, projects, update or usage, and it
 builds no previews.
 """
@@ -61,18 +62,6 @@ class Server(_Part):
 
     def handover(self) -> None:
         return None  # no page of an earlier release reads a deployment: its page is deployed with it
-
-    # Feedback is forwarded within the function's own time (29 s, as long as API Gateway waits for it), with room
-    # to read the report and write the API's answer.
-    feedback_seconds = 20
-
-    def feedback(self, request) -> dict[str, Any]:
-        """Where the report comes from (``source``: the viewer's page, or the CAD app's through ``cad_http``:
-        ``HostedApp.page_of``) and the release this deployment answers as. No platform and no agent app: the
-        service is no computer of the asker's, and counts no app's use."""
-        from cad.hosted import feedback
-
-        return feedback.context(source=self.app.page_of, version=self.app.facts.release)
 
     def failed(self, error: Exception) -> wire.ApiError:
         """A mistake of ours: logged whole, said by its kind alone (what a backend's error says, its resources'
@@ -204,6 +193,33 @@ class Account(_Part):
         wire.send_json(response, 200, self.app._share(request, ident))
 
 
+class Feedback(_Part):
+    """A person's report, sent on to the API the deployment names (``HostedApp.api``: its stack's ``ApiUrl``), so a
+    stage's reports reach its own API and no other; an account's alone, as every route but a visitor's."""
+
+    # Feedback is forwarded within the function's own time (29 s, as long as API Gateway waits for it), with room
+    # to read the report and write the API's answer.
+    seconds = 20
+
+    @property
+    def address(self) -> str:
+        return self.app.api
+
+    def sends(self, request) -> bool:
+        """An account that may read: one ``HostedApp._asker`` admits with ``cad:read`` (it counts nothing here).
+        A visitor of a shared document, and a request no one is known to send, are not offered it."""
+        asker = self.app.who.ask(request) if request is not None else None
+        return asker is not None and asker.suspended is None and "cad:read" in asker.scopes
+
+    def context(self, request) -> dict[str, Any]:
+        """Where the report comes from (``source``: the viewer's page, or the CAD app's through ``cad_http``:
+        ``HostedApp.page_of``) and the release this deployment answers as. No platform and no agent app: the
+        service is no computer of the asker's, and counts no app's use."""
+        from cad.hosted import feedback
+
+        return feedback.context(source=self.app.page_of, version=self.app.facts.release)
+
+
 class Tasks(_Part):
     """Builds and the command's verbs, as tasks (``tasks.py``)."""
 
@@ -233,9 +249,14 @@ class Backend:
         self.pieces = pieces.Pieces(app)
         self.home, self.settings, self.events, self.pages = Home(app), Settings(app), Events(app), Pages(app)
         self.account = Account(app)
-        self._tasks = Tasks(app)
+        self._tasks, self._feedback = Tasks(app), Feedback(app)
 
     @property
     def tasks(self) -> Tasks | None:
         """Tasks, where the deployment has the CAD functions."""
         return self._tasks if self.app.tasks is not None else None
+
+    @property
+    def feedback(self) -> Feedback | None:
+        """A person's feedback, where the deployment names the API it goes to (``HostedApp.api``)."""
+        return self._feedback if self.app.api else None

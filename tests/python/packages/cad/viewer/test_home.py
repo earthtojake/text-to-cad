@@ -224,8 +224,8 @@ class TheServer(HomeTestCase):
                                                         "platform", "features"]))
         features = server["features"]
         # What a computer's service has, each said by its being named: no account's documents, no tasks, and here
-        # no previews (no viewer service's engine) and no use counted (no recorder).
-        self.assertEqual(list(features), ["computer", "openIn", "projects", "update"])
+        # no previews (no viewer service's engine) and no use counted (no recorder); feedback, for whoever it admits.
+        self.assertEqual(list(features), ["computer", "openIn", "projects", "update", "feedback"])
         self.assertEqual(list(features["computer"]), ["pick", "pickAny", "reveal", "link"])
         self.assertTrue(all(type(value) is bool for value in features["computer"].values()))
         self.assertFalse(features["computer"]["link"], "this engine's application gives no link")

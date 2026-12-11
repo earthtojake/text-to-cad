@@ -242,6 +242,25 @@ class DeployTest(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "give --domain too"):
             self.deploy(former=FORMER)
 
+    def test_the_api_a_stages_feedback_goes_to_is_the_stacks_and_kept(self) -> None:
+        # Named: the stack's ApiUrl, which the function is given (API_URL); not named, kept (CloudFormation's
+        # previous value); taken away, none, and the stage offers no feedback.
+        self.assertEqual(self.deploy(api="https://api.example/v1")["ApiUrl"], "https://api.example/v1")
+        self.assertIsNone(self.deploy()["ApiUrl"])
+        self.assertEqual(self.deploy(no_api=True)["ApiUrl"], "")
+        template = (Path(__file__).resolve().parents[3] / "apps" / "hosted" / "template.yaml").read_text(encoding="utf-8")
+        self.assertRegex(template, r'\n  ApiUrl:\n    Type: String\n    Default: ""\n')
+        self.assertIn("          API_URL: !Ref ApiUrl\n", template)
+        given = []
+        self.script.deploy = lambda *args: given.append(args[-2:])
+        self.script.main(["deploy", "--stage", "staging", "--api", "https://api.example/v1/"])
+        self.script.main(["deploy", "--stage", "staging", "--no-api"])
+        self.assertEqual(given, [("https://api.example/v1", False), (None, True)])
+        for wrong in (["--api", "http://api.example/v1"], ["--api", "api.example"],
+                      ["--api", "https://api.example/v1", "--no-api"]):
+            with self.subTest(wrong=wrong), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.script.main(["deploy", "--stage", "staging", *wrong])
+
     def test_the_command_line_takes_one_or_the_other(self) -> None:
         with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
             self.script.main(["deploy", "--stage", "staging", "--domain", HOST, "--no-domain"])

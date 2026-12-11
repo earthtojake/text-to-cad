@@ -239,24 +239,27 @@ class Service:
 
     # --- who the service is ---
 
-    def server(self) -> dict:
+    def server(self, request=None) -> dict:
         """``GET /api/server``: who the service is -- the facts its event socket says (``Server.facts``:
         ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
         (``platform``; null where it is no computer of the asker's) -- and the features it has here for whoever
-        asks (``features``)."""
-        return {**self.backend.server.facts(), "platform": self.backend.server.platform, "features": self.features()}
+        sent ``request`` (``features``)."""
+        return {**self.backend.server.facts(), "platform": self.backend.server.platform,
+                "features": self.features(request)}
 
-    def features(self) -> dict:
-        """The features the backend has for the caller asking (``wire.FEATURES``), each with what it says of itself
-        (``backend.Feature.offers``): a computer's own actions and which of them it has, the apps it opens a
+    def features(self, request=None) -> dict:
+        """The features the backend has for whoever sent ``request`` (``wire.FEATURES``), each with what it says of
+        itself (``backend.Feature.offers``): a computer's own actions and which of them it has, the apps it opens a
         document in, projects, previews, cad's update of itself, usage counted, an account's
-        documents and the addresses its page reaches the account at, tasks. One it has none of is not named: a
-        page shows nothing of it, and its routes answer the one refusal (``absent``)."""
+        documents and the addresses its page reaches the account at, tasks, and a person's feedback where they may
+        send one (``Feedback.sends``; None: no one is known to ask). One it has none of is not named: a page shows
+        nothing of it, and its routes answer the one refusal (``absent``)."""
         return {key: getattr(self.backend, feature).offers()
-                for feature, (key, _of) in wire.FEATURES.items() if self.has(feature)}
+                for feature, (key, _of) in wire.FEATURES.items() if self.has(feature)
+                and (feature != "feedback" or self.backend.feedback.sends(request))}
 
     def _server(self, request, response) -> None:
-        send_json(response, 200, self.server())
+        send_json(response, 200, self.server(request))
 
     def _handover(self, request, response) -> None:
         """``GET /api/v1/server``: what a page of an earlier release reads to reload into this one
@@ -299,16 +302,17 @@ class Service:
     # --- feedback ---
 
     def _feedback_context(self, request, response) -> None:
-        """``GET /api/feedback``: what this service adds to a person's report (``Server.feedback``), which the
+        """``GET /api/feedback``: what this service adds to a person's report (``Feedback.context``), which the
         feedback dialog shows before it is sent; to whoever may send one (``_feedback``)."""
         self.backend.who.admit(request, "cad:read")
-        send_json(response, 200, self.backend.server.feedback(request))
+        send_json(response, 200, self.backend.feedback.context(request))
 
     def _feedback(self, request, response) -> None:
         """``POST /api/feedback``: a person's report from the page's feedback dialog, ``{"kind", "message",
         "email"?, "language"?, "alert"?, "screenshots"?, "include_context"}`` (``feedback.MAX_BODY_BYTES`` at most,
-        each screenshot ``feedback.MAX_SCREENSHOT_BYTES``: 413 past either), forwarded to the API (``feedback``)
-        with what the service adds (``Server.feedback``; all but ``source`` left out where ``include_context`` is
+        each screenshot ``feedback.MAX_SCREENSHOT_BYTES``: 413 past either), forwarded to the API at the address the
+        backend names (``Feedback.address``) with what the service adds (``Feedback.context``; all but ``source``
+        left out where ``include_context`` is
         false). A field that is the service's to say (``source``, ``version``) is refused, as is any other a page
         does not send. Answered with the API's status and JSON (``{"id"}`` or ``{"error"}``, and a 429's
         ``Retry-After``), or ``502 {"error": "unreachable"}``. Sent whatever the telemetry setting: the person
@@ -318,13 +322,13 @@ class Service:
         from . import feedback
 
         self.backend.who.admit(request, "cad:read")
-        server = self.backend.server
+        part = self.backend.feedback
         payload = wire.body(request, feedback.MAX_BODY_BYTES)
         try:
-            sent = feedback.report(payload, server.feedback(request))
+            sent = feedback.report(payload, part.context(request))
         except feedback.TooLarge as refusal:
             raise ApiError(413, str(refusal), "add a smaller screenshot") from None
-        status, answer, headers = feedback.send(sent, server.feedback_seconds)
+        status, answer, headers = feedback.send(sent, part.seconds, part.address)
         send_json(response, status, answer, headers)
 
     # --- the home ---
@@ -469,8 +473,8 @@ ROUTES: tuple[Route, ...] = (
     Route("GET", "/api/v1/server", Service._handover),
     Route("GET", "/api/settings", Service._settings),
     Route("PUT", "/api/settings", Service._change_settings),
-    Route("GET", "/api/feedback", Service._feedback_context),
-    Route("POST", "/api/feedback", Service._feedback),
+    Route("GET", "/api/feedback", Service._feedback_context, "feedback"),
+    Route("POST", "/api/feedback", Service._feedback, "feedback"),
     Route("GET", "/api/home", Service._home),
     Route("POST", "/api/home", Service._change_home),
     Route("GET", "/api/events", Service._events),

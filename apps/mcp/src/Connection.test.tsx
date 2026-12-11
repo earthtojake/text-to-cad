@@ -21,7 +21,7 @@ const PAGE = 'http://127.0.0.1:3245/p/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token
 // step at once and asks nothing first.
 const launch: Launch = { protocol: 11, page: 'viewer', model: '/work/parts/a.step', surface: 'tab', browser: PAGE,
   server: { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'darwin',
-    features: { computer: { pick: true, pickAny: false, reveal: true, link: true }, openIn: {}, projects: {}, update: {}, usage: {} } },
+    features: { computer: { pick: true, pickAny: false, reveal: true, link: true }, openIn: {}, projects: {}, update: {}, usage: {}, feedback: {} } },
   document: { id: '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', kind: 'step', name: 'a.step', version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }],
     exports: [] } as never };
 // What a host that draws the page and carries none of its calls answers each tools/call with.

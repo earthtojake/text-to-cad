@@ -43,13 +43,14 @@ SURFACES: Mapping[str, str] = MappingProxyType({"cli": "CLI", "mcp": "MCP tools"
                                                 "viewer": "viewer"})
 # A backend, in a refusal's words.
 _BACKEND_SAID = {"local": "a computer's own service", "hosted": "the hosted service"}
-# The features the hosted service's backend may have; a computer's own may have every other
-# (``wire.FEATURES``). Each backend's class says the same by the members it fixes as none, which
-# ``tests/python/hosted/test_conformance.py`` holds this to.
-_HOSTED = ("account", "tasks")
+# The features the hosted service's backend may have: its own, which a computer's has none of, and those both may
+# have; a computer's own may have every other (``wire.FEATURES``). Each backend's class says the same by the members it
+# fixes as none, which ``tests/python/hosted/test_conformance.py`` holds this to.
+_HOSTED_ONLY = ("account", "tasks")
+_HOSTED = (*_HOSTED_ONLY, "feedback")
 #: The features each backend may have, by its members' names (``wire.FEATURES``'s keys).
 MAY_HAVE: Mapping[str, tuple[str, ...]] = MappingProxyType({
-    "local": tuple(name for name in wire.FEATURES if name not in _HOSTED), "hosted": _HOSTED})
+    "local": tuple(name for name in wire.FEATURES if name not in _HOSTED_ONLY), "hosted": _HOSTED})
 if set(MAY_HAVE) != set(BACKENDS) or not set(_HOSTED) <= set(wire.FEATURES):
     raise RuntimeError("MAY_HAVE names each backend, and features alone")
 

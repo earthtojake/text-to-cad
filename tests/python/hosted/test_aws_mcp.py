@@ -308,6 +308,8 @@ class ViewsTest(unittest.TestCase):
                                   "surface": "agent", "browser": self.made["link"], "version": "0.0.0-test"})
         self.assertEqual(result["_meta"]["dev.texttocad/document"]["id"], self.made["id"])
         self.assertNotIn("computer", result["_meta"]["dev.texttocad/server"]["features"])
+        # The page may send feedback: the launch says so for the account it is (``Tunnel.server``).
+        self.assertEqual(result["_meta"]["dev.texttocad/server"]["features"]["feedback"], {})
         self.assertIn(self.made["link"], result["content"][1]["text"])  # no view yet: the link too
         self.alice.sync(app)
         again, same = self.alice.opened(self.made["link"])
@@ -503,8 +505,8 @@ class TunnelTest(unittest.TestCase):
         self.assertEqual(added, {"source": "app", "version": "0.0.0-test"})
         viewers = self.service.call("GET", "/api/feedback", token=self.alice.token)
         self.assertEqual(payload(viewers), {"source": "viewer", "version": "0.0.0-test"})
-        # A report is forwarded to the API (a stand-in here: CAD_API_URL) as the computer's service forwards one, and
-        # the API's answer is the page's.
+        # A report is forwarded to the stage's own API (its stack's API_URL: a stand-in here), never to the one
+        # CAD_API_URL names, as the computer's service forwards one, and the API's answer is the page's.
         received: list[dict] = []
 
         class Api(http.server.BaseHTTPRequestHandler):
@@ -525,7 +527,8 @@ class TunnelTest(unittest.TestCase):
         self.addCleanup(api.server_close)
         self.addCleanup(api.shutdown)
         report = json.dumps({"kind": "idea", "message": "Bolts.", "include_context": True}).encode()
-        with mock.patch.dict(os.environ, {"CAD_API_URL": f"http://127.0.0.1:{api.server_address[1]}/v1"}):
+        self.service.app.api = f"http://127.0.0.1:{api.server_address[1]}/v1"
+        with mock.patch.dict(os.environ, {"CAD_API_URL": "http://127.0.0.1:9/elsewhere"}):
             sent = self.alice.http(self.app, "POST", "/api/feedback", {"x-cad-viewer": "1", **JSON}, report)
             # No account, no relay: a report needs whoever sends it signed in.
             refused = self.service.call("POST", "/api/feedback", headers={"x-cad-viewer": "1", **JSON}, body=report)

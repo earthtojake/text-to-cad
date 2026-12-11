@@ -5,7 +5,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { createWorkspace } from '@cad/core/client';
-import { useAppearance, useViewerShell } from '../../dist/shell/index.js';
+import { feedbackOf, useAppearance, useViewerShell } from '../../dist/shell/index.js';
 import { createTabStore, memoryTabRecord } from '../../dist/tab-store/index.js';
 
 afterEach(() => { cleanup(); document.documentElement.classList.remove('dark'); });
@@ -179,6 +179,35 @@ it('a host with no description of the engine has it read once, and its file menu
   await act(settle);
   expect(engineReads.asked.filter(([, path]) => path === '/api/server')).toHaveLength(1);
   expect([result.current.host.fileActions.platform, Object.keys(result.current.host.fileActions.perform ?? {}).sort()]).toEqual(['darwin', ['copy-path', 'reveal']]);
+});
+
+it('Send feedback is the host\'s only where the engine offers it to this person, and comes and goes with what it says', async () => {
+  // A computer's service, or the hosted one to a signed-in account, names it; a visitor of a shared document, or a
+  // deployment that names no API, is told nothing of it: no Feedback, Send feedback or Report bug is shown there.
+  const offered = { ...SERVER, features: { ...SERVER.features, feedback: {} } };
+  const visitor = { ...SERVER, platform: null, features: { account: { home: '/home' } } };
+  expect(feedbackOf(createWorkspace({ server: offered }))).toBeDefined();
+  expect(feedbackOf(createWorkspace({ server: visitor }))).toBeUndefined();
+  expect(feedbackOf(createWorkspace({ server: null }))).toBeUndefined();
+  const said: object = offered;
+  const asked: string[] = [];
+  const fetch = (async (url: RequestInfo | URL, init: RequestInit = {}) => {
+    const path = new URL(String(url)).pathname;
+    asked.push(`${init.method ?? 'GET'} ${path}`);
+    if (path === '/api/server') return Response.json(said);
+    if (path === '/api/feedback') return init.method === 'POST' ? Response.json({ id: 'r1' }, { status: 201 }) : Response.json({ source: 'viewer' });
+    return Response.json({});
+  }) as typeof globalThis.fetch;
+  // Handed what a visitor was told, the host has no port; the engine read again (here: a host with no description of
+  // it) says the person may send one now, and the port is there.
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch, events: port(), server: visitor });
+  const { result } = shellOver(workspace, { described: false });
+  expect(result.current.host.feedback).toBeUndefined();
+  await act(settle);
+  expect(asked.filter(each => each === 'GET /api/server')).toHaveLength(1);
+  expect(result.current.host.feedback).toBeDefined();
+  expect(await result.current.host.feedback!.send({ kind: 'idea', message: 'Bolts.', include_context: false } as never)).toEqual({ id: 'r1' });
+  expect(asked).toContain('POST /api/feedback');
 });
 
 it("the appearance is the tab's choice over the system's, on the document, kept in the tab's settings", async () => {

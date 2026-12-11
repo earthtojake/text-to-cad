@@ -82,7 +82,8 @@ FEATURES = {"computer": ("computer", "a computer's own files, file manager, clip
             "update": ("update", "an update cad runs of itself"),
             "usage": ("usage", "usage counted"),
             "account": ("account", "an account's documents, sent to it and shared from it"),
-            "tasks": ("tasks", "CAD work run as tasks")}
+            "tasks": ("tasks", "CAD work run as tasks"),
+            "feedback": ("feedback", "a person's feedback, sent on to the project")}
 
 
 def send_json(response, status: int, payload, headers=()) -> None:

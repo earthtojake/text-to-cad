@@ -38,7 +38,8 @@ account queued) and ``SWEEP_GRACE_SECONDS`` (``storage.SWEEP_GRACE`` where it is
 need) and ``MAIL_FROM`` (empty, no mail is sent); ``CODE_DIGEST``, the SHA-256 of this function's package, which the
 service's facts name it by; the moderation table, ``MODERATION_TABLE`` (``moderation.py``: without it, no report is
 taken and no share is held to a takedown), the topic a report is told to the operator by, ``REPORTS_TOPIC``
-(``reports.py``: without it, none is told), and the ``STAGE`` the notice names. Every caller is held to the limits
+(``reports.py``: without it, none is told), the ``STAGE`` the notice names, and ``API_URL``, the base of the
+stage's own API a person's feedback is sent to (the stack's ``ApiUrl``; empty, the service offers no feedback). Every caller is held to the limits
 (``limits.py``), counted in the codes table, its waits for a task's end by the function's reserved concurrency,
 ``API_CONCURRENCY`` (the stack's ``ApiConcurrency``; 0 or unset, none reserved). Its clients and route table are made
 once an instance, as it starts (``app_of_environment``). The task mechanism (``tasks.of_environment``: ``TASKS_TABLE``,
@@ -271,7 +272,7 @@ def app_of_environment(environ=os.environ) -> HostedApp:
                           origins_of(environ)[0])
     return HostedApp(store, auth, Facts(instance=digest[:16], identity=digest, release=__version__), auth=auth,
                      views=views, work=tasks.of_environment(store, environ), limits=limits,
-                     reports=reports)
+                     reports=reports, api=environ.get("API_URL", ""))
 
 
 def notifier(sns: Any, topic: str) -> Callable[[str, str], None]:

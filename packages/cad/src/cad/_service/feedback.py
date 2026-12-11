@@ -6,7 +6,7 @@ posts the report to the service that serves it (``POST /api/feedback``, every ba
 forwards it. The page sends what the person wrote and chose: the kind, the message, an email for a reply, the
 screenshots they added (each made afresh in the page, so nothing of the file it came from goes with it), its
 language and, for a bug, the error card it came from (its paths already written as the file's name). The service
-adds what it knows and the page does not (``context``, from its backend: ``backend.Server.feedback``): where the
+adds what it knows and the page does not (``context``, from its backend: ``backend.Feedback.context``): where the
 report comes from (``source``: the viewer's page or the CAD app's), and where it knows them the release it runs, the
 platform and the agent app, which it answers at ``GET /api/feedback`` too, so the dialog shows it before the person
 sends it. The person leaves those out with ``include_context: false``: then only ``source`` goes with what they
@@ -15,10 +15,11 @@ wrote.
 Pressing Send is the person's consent: a report goes whatever the telemetry setting says, and nothing else goes
 with it. It is the one request a page makes its service wait on the network for, a person's by name (law 17):
 ``TIMEOUT_SECONDS`` at most (``SCREENSHOTS_TIMEOUT_SECONDS`` with screenshots, or less where the backend is held to
-less: ``backend.Server.feedback_seconds``), and the API's answer goes back to the page as it came (``201 {"id"}``,
+less: ``backend.Feedback.seconds``), and the API's answer goes back to the page as it came (``201 {"id"}``,
 ``400 {"error"}``, ``413``, ``429`` with its ``Retry-After``, ``503``); no answer at all is ``502 {"error":
-"unreachable"}``. Nothing is kept: a report that could not be sent is the page's to send again. ``CAD_API_URL``
-points it at another API, a test's receiver.
+"unreachable"}``. Nothing is kept: a report that could not be sent is the page's to send again. It goes to the
+API the backend names (``backend.Feedback.address``): a computer's is ours, or ``CAD_API_URL``'s (a test's
+receiver); the hosted service's is its stack's setting, and without one it offers no feedback at all.
 
 The standard library alone, beside the address of the API (``cad._state.services``), read as a report is sent.
 """
@@ -123,9 +124,10 @@ def _screenshots(screenshots: Any) -> list[dict[str, str]]:
     return screenshots
 
 
-def send(sent: dict[str, Any],
-         most: float = SCREENSHOTS_TIMEOUT_SECONDS) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
-    """``sent`` posted to the API: its status, its JSON (``{"error": "HTTP <status>"}`` where it answered none)
+def send(sent: dict[str, Any], most: float = SCREENSHOTS_TIMEOUT_SECONDS,
+         to: str | None = None) -> tuple[int, dict[str, Any], list[tuple[str, str]]]:
+    """``sent`` posted to the API whose base is ``to`` (a backend's ``Feedback.address``; None: ours, or
+    ``CAD_API_URL``'s, ``cad._state.services``): its status, its JSON (``{"error": "HTTP <status>"}`` where it answered none)
     and the headers the page reads (``Retry-After``). Waits ``TIMEOUT_SECONDS`` at most, ``most`` for one with
     screenshots (``SCREENSHOTS_TIMEOUT_SECONDS``, or what the backend is held to), and never longer than ``most``;
     no answer is ``502 {"error": "unreachable"}``."""
@@ -135,12 +137,13 @@ def send(sent: dict[str, Any],
     from cad._state.services import api_url
 
     data = json.dumps(sent, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
-    request = urllib.request.Request(f"{api_url()}/feedback", data=data, method="POST",
+    base = (to or api_url()).rstrip("/")
+    request = urllib.request.Request(f"{base}/feedback", data=data, method="POST",
                                      headers={"Content-Type": "application/json", "Accept": "application/json", "User-Agent": "cad"})
     try:
         try:
             wait = most if sent.get("screenshots") else min(TIMEOUT_SECONDS, most)
-            with urllib.request.urlopen(request, timeout=wait) as response:  # noqa: S310 - http(s) only (`api_url`)
+            with urllib.request.urlopen(request, timeout=wait) as response:  # noqa: S310 - http(s) only (`api_url`, a backend's address)
                 return _answer(response.status, response.read(), response.headers)
         except urllib.error.HTTPError as refusal:
             with refusal:

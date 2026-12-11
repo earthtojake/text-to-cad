@@ -5,8 +5,8 @@ computer's service keeps: the engine's server, the library, the projects, the wa
 Its parts: who asks (``Who``: one person, held to the ``Host`` check), who the service is (``Server``), its documents
 (``Documents``: a file's, by its id), its pieces (``Pieces``), the home, the settings (``Settings``: this
 computer's), the events and the pages; and the features a computer has: its own actions (``Computer``), its apps
-(``OpenIn``), projects (``Projects``), cad's update (``Update``) and, where usage
-is counted, ``Usage``. It has no account and runs no tasks."""
+(``OpenIn``), projects (``Projects``), cad's update (``Update``), a person's feedback sent on (``Feedback``)
+and, where usage is counted, ``Usage``. It has no account and runs no tasks."""
 
 from __future__ import annotations
 
@@ -162,24 +162,6 @@ class Server(_Part):
 
     def handover(self) -> dict:
         return self.app.handover()
-
-    @property
-    def feedback_seconds(self) -> float:
-        from cad._service.feedback import SCREENSHOTS_TIMEOUT_SECONDS
-
-        return SCREENSHOTS_TIMEOUT_SECONDS
-
-    def feedback(self, request) -> dict:
-        """Where the report comes from (``source``: the browser page's, or the CAD app's, whose MCP session's
-        requests this router serves as its ``Caller``: ``CadApp.consent_by``), the release this installation runs
-        as, this computer's platform, and the agent app the asker's use is counted under (where it has a
-        recorder, and one is detected)."""
-        from cad._service.feedback import context
-        from cad._telemetry.recorder import installation_version, platform_name
-
-        app = self.app
-        return context(source=app.consent_by, version=installation_version(), platform=platform_name(),
-                       app=app.analytics.app() if app.analytics is not None else None)
 
     def failed(self, error: Exception) -> ApiError:
         """Counted as a crash where it is one (a bad request is the caller's; a mistake in our code is a crash),
@@ -455,6 +437,38 @@ class Usage(_Part):
         self.app._activity(request, response)
 
 
+class Feedback(_Part):
+    """A person's report, sent on to ours, or to ``CAD_API_URL``'s API (``cad._state.services``): whoever this
+    computer's service admits may send one."""
+
+    @property
+    def address(self) -> str:
+        from cad._state.services import api_url
+
+        return api_url()
+
+    @property
+    def seconds(self) -> float:
+        from cad._service.feedback import SCREENSHOTS_TIMEOUT_SECONDS
+
+        return SCREENSHOTS_TIMEOUT_SECONDS
+
+    def sends(self, request) -> bool:
+        return True
+
+    def context(self, request) -> dict:
+        """Where the report comes from (``source``: the browser page's, or the CAD app's, whose MCP session's
+        requests this router serves as its ``Caller``: ``CadApp.consent_by``), the release this installation runs
+        as, this computer's platform, and the agent app the asker's use is counted under (where it has a
+        recorder, and one is detected)."""
+        from cad._service.feedback import context
+        from cad._telemetry.recorder import installation_version, platform_name
+
+        app = self.app
+        return context(source=app.consent_by, version=installation_version(), platform=platform_name(),
+                       app=app.analytics.app() if app.analytics is not None else None)
+
+
 class Backend:
     """A computer's backend (the module), over its viewer service's router (``app``)."""
 
@@ -467,7 +481,7 @@ class Backend:
         self.pieces = Pieces(app)
         self.home, self.settings, self.events, self.pages = Home(app), Settings(app), Events(app), Pages(app)
         self.computer, self.open_in, self.projects = Computer(app), OpenIn(app), Projects(app)
-        self.update = Update(app)
+        self.update, self.feedback = Update(app), Feedback(app)
         self._previews, self._usage = Previews(app), Usage(app)
 
     @property

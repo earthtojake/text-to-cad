@@ -11,10 +11,11 @@ const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 const ROW = { id: ID, kind: 'step', name: 'bracket.step', path: 'C:/work/bracket.step', project: { id: 'p1', path: 'bracket.step' },
   folder: false, gone: false, version: 'v1', size: 10, updated: 5, opened: 6, starred: false, picture: '77', parts: 3 };
 const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'win32',
-  features: { computer: { pick: true, pickAny: false, reveal: true, link: true }, openIn: {}, projects: {}, previews: {}, update: {}, usage: {} } };
+  features: { computer: { pick: true, pickAny: false, reveal: true, link: true }, openIn: {}, projects: {}, previews: {}, update: {}, usage: {},
+    feedback: {} } };
 const ACCOUNT = { home: '/home', manage: '/account', read: '/v1/account', signin: '/signin', signout: '/signout', report: '/report',
   contact: 'contact@service.test', guide: '/site/connect.json', install: '/install' };
-const HOSTED = { ...SERVER, platform: null, features: { account: ACCOUNT, tasks: {} } };
+const HOSTED = { ...SERVER, platform: null, features: { account: ACCOUNT, tasks: {}, feedback: {} } };
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
 function engine(answer) {
@@ -43,20 +44,25 @@ test('the features the service has are the data it said, null for each it did no
   assert.equal(workspace.server.platform, 'win32');
   assert.deepEqual(Object.keys(workspace.server).sort(), ['features', 'identityToken', 'instance', 'notices', 'platform', 'release',
     'update'], 'what the page reads of the engine, and nothing else');
-  assert.deepEqual([workspace.computer, workspace.openIn, workspace.projects, workspace.update, workspace.usage].map(Boolean), [true, true, true, true, true]);
+  assert.deepEqual([workspace.computer, workspace.openIn, workspace.projects, workspace.update, workspace.usage, workspace.feedback].map(Boolean),
+    [true, true, true, true, true, true]);
   assert.equal(workspace.account, null);
   assert.equal(workspace.computer, workspace.computer, 'a member is one object while the service says the same');
   // A computer says which of its actions it has: one it has not is null, and no chooser is no chooser of either.
   const bare = createWorkspace({ server: { features: { computer: { pickAny: true } } } });
   assert.deepEqual({ ...bare.server.features.computer }, { pick: false, pickAny: false, reveal: false, link: false });
   assert.deepEqual([bare.computer.pick, bare.computer.pickAny, bare.computer.reveal, bare.computer.link], [null, false, null, null]);
-  assert.deepEqual([bare.openIn, bare.projects, bare.update, bare.usage, bare.account], [null, null, null, null, null]);
+  assert.deepEqual([bare.openIn, bare.projects, bare.update, bare.usage, bare.account, bare.feedback], [null, null, null, null, null, null]);
   // A hosted service: an account and nothing of a computer's; a service that says nothing has no feature.
   const hosted = createWorkspace({ server: HOSTED });
   assert.deepEqual([hosted.computer, hosted.openIn, hosted.projects, hosted.update, hosted.usage], [null, null, null, null, null]);
   assert.deepEqual([hosted.account.home, hosted.account.manage, hosted.account.contact, hosted.account.install],
     ['/home', '/account', 'contact@service.test', '/install']);
-  assert.deepEqual(Object.values(createWorkspace({ server: null }).server.features), Array(8).fill(null));
+  assert.deepEqual(Object.values(createWorkspace({ server: null }).server.features), Array(9).fill(null));
+  // Feedback is named only to whoever may send one: a visitor of a hosted document is told no such thing.
+  const visitor = createWorkspace({ server: { ...HOSTED, features: { account: ACCOUNT, tasks: {} } } });
+  assert.equal(visitor.feedback, null);
+  assert.notEqual(hosted.feedback, null);
 });
 
 test('what the service has is read again: a member comes and goes with its feature', async () => {
@@ -386,8 +392,8 @@ test('Send feedback posts the report with the guard header, and a report not tak
     if (!answer) throw new TypeError('Failed to fetch');
     return answer;
   };
-  // Every service has it, whatever features it names.
-  const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: { features: {} } });
+  // Where the service names it (`features.feedback`).
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: { features: { feedback: {} } } });
   assert.deepEqual(await workspace.feedback.context(), { source: 'viewer', version: '0.12.0', platform: 'darwin' });
   const report = { kind: 'idea', message: 'Bolts, please.', include_context: false };
   assert.deepEqual(await workspace.feedback.send(report), { id: '0b8f2c1e-6a4d-4c1b-9d7e-2f3a4b5c6d7e' });

@@ -439,7 +439,7 @@ class McpServer:
                            "tell the user a tab opened. Use cad_show next: it says where a model went.",
                            {"launch": launch})
             result["content"].append({"type": "text", "text": UNPROVEN.format(link=launch["browser"])})
-        result["_meta"] = {protocol.DOCUMENT_META: read, protocol.SERVER_META: self.app.server_read()}
+        result["_meta"] = {protocol.DOCUMENT_META: read, protocol.SERVER_META: self.tunnel.server(request, asker)}
         capability = self._capability(asker.account)
         if capability is not None:
             result["_meta"][protocol.APP_TOKEN_META] = capability
@@ -523,7 +523,7 @@ class McpServer:
                                   "version": self.app.facts.release}
         if isinstance(surface, str) and surface in protocol.SURFACES:
             launch["surface"] = surface
-        meta: dict[str, Any] = {protocol.SERVER_META: self.app.server_read()}
+        meta: dict[str, Any] = {protocol.SERVER_META: self.tunnel.server(request, asker)}
         model = arguments.get("model")
         if arguments.get("page") == "viewer" and model is not None:
             if not isinstance(model, str) or not ids.is_id(model):

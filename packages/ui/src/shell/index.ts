@@ -19,7 +19,8 @@ import { useWhatsNew } from '../whats-new/useWhatsNew.js';
  * their usage stats answer, whether sharing is on and cad updates itself, What's new, the notices they dismissed,
  * the Background, Navigation and Show grid, the same in every view, and whether the navbar shows Donate and Discord), read once and again as they change (the engine's `settings` events), never on a page's focus; cad's update (`useUpdate` over the engine's facts, heard as they change); the
  * appearance (the person's theme over the system's colour scheme, on the document); and the host's ports a view's
- * engine answers (its file actions, the usage it counts, Send feedback, how a Quick Edit names this computer's files).
+ * engine answers (its file actions, the usage it counts, Send feedback where the engine offers it to the person, how a
+ * Quick Edit names this computer's files).
  */
 
 /** The person's theme as the engine keeps it, for `useAppearance`: `mode` undefined until read, null where none is chosen. */
@@ -95,8 +96,22 @@ export interface ShellUpdate {
   button?: boolean;
 }
 
-/** The pieces of a `ViewerHost` a page's engine answers. */
-export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage' | 'feedback'>>;
+/**
+ * The pieces of a `ViewerHost` a page's engine answers: its file actions and the usage it counts, and Send feedback
+ * only where the engine offers it to whoever asks (`feedbackOf`), so no Feedback, Send feedback or Report bug is shown
+ * where pressing it would be refused.
+ */
+export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage'>> & Pick<ViewerHost, 'feedback'>;
+
+/**
+ * Where a person's report goes (`ViewerHost.feedback`): the workspace's Send feedback while its service names the
+ * feature for whoever asks (`GET /api/server`'s `features.feedback`: a computer's service always; the hosted one to a
+ * signed-in account, on a deployment that names its API), else none.
+ */
+export function feedbackOf(workspace: Pick<Workspace, 'feedback'>): ViewerHost['feedback'] {
+  const port = workspace.feedback;
+  return port ? { send: report => port.send(report), context: () => port.context() } : undefined;
+}
 
 /** The person's settings as the shell holds them (`useEngineSettings`): null before they are read. */
 interface ShellSettings {
@@ -296,14 +311,18 @@ export function useViewerShell({ workspace, tabStore, system, preferred, setting
   const { colorScheme, scheme } = useAppearance(tabStore, system, person);
 
   // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in), what a person
-  // used, counted where the engine counts usage, and Send feedback and Report bug, which every engine forwards to
-  // text-to-cad's API (the CAD app's frame reaches nothing else); made again once the engine's description is.
-  const host = useMemo<ShellHost>(() => ({
-    fileActions: createCadFileActions({ workspace, clipboard, origin }),
-    usage: { used: feature => { if (feature === 'quickEdit') workspace.usage?.activity({ quickEdit: true }); },
-      controls: counts => workspace.usage?.activity({ controls: counts }) },
-    feedback: { send: report => workspace.feedback.send(report), context: () => workspace.feedback.context() },
-  }), [workspace, clipboard, origin, server]);
+  // used, counted where the engine counts usage, and Send feedback and Report bug, which an engine forwards to
+  // text-to-cad's API (the CAD app's frame reaches nothing else) where it offers them to this person (`feedbackOf`);
+  // made again once the engine's description is.
+  const host = useMemo<ShellHost>(() => {
+    const feedback = feedbackOf(workspace);
+    return {
+      fileActions: createCadFileActions({ workspace, clipboard, origin }),
+      usage: { used: feature => { if (feature === 'quickEdit') workspace.usage?.activity({ quickEdit: true }); },
+        controls: counts => workspace.usage?.activity({ controls: counts }) },
+      ...(feedback ? { feedback } : {}),
+    };
+  }, [workspace, clipboard, origin, server]);
   const updating = updater.phase.phase !== 'idle';
   const offered = updates.button !== false && workspace.update !== null;
   const button = useMemo(() => (offered && updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),

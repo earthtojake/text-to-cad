@@ -558,8 +558,9 @@ to `_viewer/clipboard.py`. It never reads the clipboard. Where this computer has
 on (Windows; a Linux with neither `wl-copy` nor `xclip`, or with no display for them) it answers 501 in words, and
 the page copies the picture with the browser's own clipboard instead.
 
-**Send feedback** (`POST /api/feedback`, `_service/feedback.py`, every service's route: the hosted service answers it
-too). The page's feedback dialog cannot reach the API itself (the CAD app's page is in a frame whose policy reaches
+**Send feedback** (`POST /api/feedback`, `_service/feedback.py`, the `feedback` feature: a computer's service has it
+for whoever it admits; the hosted service for a signed-in account, where its stack names its own API, so a page shows
+Feedback only where `GET /api/server`'s `features` name it, [hosted.md](hosted.md)). The page's feedback dialog cannot reach the API itself (the CAD app's page is in a frame whose policy reaches
 only its service), so it posts the report here: `{kind, message?, email?, language?, alert?, screenshots?,
 include_context}`, `kind` one of `bug`, `idea`, `other`; `message` what the person wrote, which a bug that carries its
 `alert` may leave out (empty, it is sent as none); `alert`, a bug's, the error card it came from (`title`, `message`,
@@ -568,7 +569,7 @@ the person added, each `{type, data}` (`image/png`, `image/jpeg` or `image/webp`
 no `data:` prefix, 5 MiB at most decoded), passed on as they came. The service adds where it comes from (`source`:
 `viewer`, or `app` for the CAD app's page, whose requests are its MCP session's) and, unless the person left them out
 (`include_context: false`), the release it runs (`version`), the platform and the agent app its telemetry counts the
-asker's use under (`app`, none where it detects none), from its backend (`backend.Server.feedback`); and posts it to
+asker's use under (`app`, none where it detects none), from its backend (`backend.Feedback.context`); and posts it to
 the API's `/feedback` (`_state/services.py`) with a 10 s timeout, 30 s with screenshots. `GET /api/feedback`
 answers what it adds, which the dialog shows before the person sends it. A field that is the service's to say
 (`source`, `version`, `platform`, `app`, `schema`), and any the page does not send, is refused (400), as is a

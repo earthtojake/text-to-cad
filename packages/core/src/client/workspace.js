@@ -1,10 +1,10 @@
 // A service's workspace (`Workspace`): what a page with a service behind it reads and changes beside its documents --
 // the home, a place at a time (`GET /api/home?place=`, one row for every list, its revision), what a person does to it
 // (`POST /api/home`, a document deleted), the person's settings, the service itself (who it is, the features it has),
-// a person's feedback, which every service forwards to the project (`POST /api/feedback`),
 // and a member for each feature a service may have, null where this one has none of it (`GET /api/server`'s
 // `features`): a computer's own actions (Import's chooser, Reveal, the page's link, the file a document is), Open in,
-// projects, cad's update of itself, usage counted, an account (who is signed in, its addresses, a document's share) --
+// projects, cad's update of itself, usage counted, an account (who is signed in, its addresses, a document's share),
+// a person's feedback, which the service forwards to the project (`POST /api/feedback`) where it offers it to who asks --
 // with the fetch the host sends every request with (the CAD app's goes through its tunnel). What changes is heard on the host's events port (`CadEventsPort`: the web's stream, the CAD app's sync),
 // never asked again on a timer: every revision of a place the engine says is told to whoever watches that place (who
 // compares it with the read it shows: `@cad/ui`'s `usePlace`), and the engine's facts and the settings come as they
@@ -40,7 +40,7 @@ async function refusal(response, otherwise) {
 }
 
 // The features a service may have, as `GET /api/server`'s `features` names them (the keys of `cad._service.wire.FEATURES`).
-const FEATURES = Object.freeze(['computer', 'openIn', 'projects', 'previews', 'update', 'usage', 'account', 'tasks']);
+const FEATURES = Object.freeze(['computer', 'openIn', 'projects', 'previews', 'update', 'usage', 'account', 'tasks', 'feedback']);
 // What an account's feature says: the addresses a page reaches the account at.
 const ACCOUNT_SAYS = Object.freeze(['home', 'manage', 'read', 'signin', 'signout', 'report', 'contact', 'guide', 'install']);
 
@@ -221,8 +221,8 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
   });
   const update = Object.freeze({ run: () => engineChange({}), dismiss: at => engineChange({ dismiss: at }) });
   // Send feedback (`POST /api/feedback`): the service forwards the report to the project's API and answers what it
-  // said; every service has it. Through `fetchImpl`, as every request of the page's goes (the CAD app's through its
-  // host's channel).
+  // said, where it offers it to who asks (`features.feedback`). Through `fetchImpl`, as every request of the page's goes
+  // (the CAD app's through its host's channel).
   const feedback = Object.freeze({
     async send(report) {
       let response;
@@ -312,7 +312,6 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       read: () => json('/api/settings', { operation: 'settings' }).then(settingsOf),
       write: changed => json('/api/settings', { method: 'PUT', body: changed, operation: 'settings' }).then(settingsOf),
     }),
-    feedback,
     engine: Object.freeze({
       async read({ signal } = {}) {
         known = serverOf(await json('/api/server', { signal, operation: 'server' }));
@@ -328,6 +327,7 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     get projects() { return known.features.projects ? projects : null; },
     get update() { return known.features.update ? update : null; },
     get usage() { return known.features.usage ? usage : null; },
+    get feedback() { return known.features.feedback ? feedback : null; },
     get account() {
       const said = known.features.account;
       if (said !== accountFor) { accountFor = said; accountNow = said ? accountOf(said) : null; }

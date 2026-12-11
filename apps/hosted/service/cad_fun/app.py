@@ -102,9 +102,14 @@ class HostedApp:
     """The service (the module) over an account's documents (``store``), asking ``who`` who is asking."""
 
     def __init__(self, store: Store, who: Who, facts: Facts, auth: Any = None, views: Views | None = None,
-                 work: tasks.Tasks | None = None, limits: Limits | None = None, reports: Any = None) -> None:
+                 work: tasks.Tasks | None = None, limits: Limits | None = None, reports: Any = None,
+                 api: str = "") -> None:
         self.store, self.who, self.facts, self.auth = store, who, facts, auth
         self.limits, self.reports = limits, reports
+        # The base of the project's API a person's feedback is sent to (its ``/feedback``): the stage's own, as its
+        # stack names it (``API_URL``). None named, or one that is not http(s), the service offers no feedback
+        # (``backend.Feedback``): it never sends a stage's reports to another stage's API.
+        self.api = api.rstrip("/") if api.startswith(("https://", "http://")) else ""
         if auth is not None and limits is not None:
             auth.limits = limits
         # The task mechanism (``tasks.py``), where the deployment has the CAD functions: /api/tasks and the MCP
@@ -120,7 +125,7 @@ class HostedApp:
         # bytes to send (``backend.Bytes``).
         self.inline: Any = None
         # Whose page the requests are: the viewer's (``viewer``), or the CAD app's (``app``, through ``tunnel.py``),
-        # which a person's feedback names as its ``source`` (``backend.Server.feedback``).
+        # which a person's feedback names as its ``source`` (``backend.Feedback.context``).
         self.page_of = "viewer"
         # The MCP server at /mcp (``mcp.py``), where there is a views table: sign-in hands it its callers.
         self.mcp = McpServer(self, views, secret=auth.origin_secret if auth is not None else None) \
@@ -207,10 +212,11 @@ class HostedApp:
 
     # --- who this service is -----------------------------------------------------------------------------------
 
-    def server_read(self) -> dict[str, Any]:
-        """``GET /api/server``, as the API answers it (``Service.server``) over this service's backend: no update
-        (null) and no notices; no ``platform`` (null): the system it runs on is no computer of the asker's."""
-        return self.service.server()
+    def server_read(self, request: Any = None) -> dict[str, Any]:
+        """``GET /api/server``, as the API answers it (``Service.server``) over this service's backend, for whoever
+        sent ``request``: no update (null) and no notices; no ``platform`` (null): the system it runs on is no
+        computer of the asker's."""
+        return self.service.server(request)
 
     # --- the home ----------------------------------------------------------------------------------------------
 

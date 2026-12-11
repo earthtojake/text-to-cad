@@ -4,7 +4,7 @@ import type { HomeProject, HomeRead, HomeRow, Workspace, WorkspaceChange, Worksp
  * An engine's workspace for shared component tests and the harnesses: the home answered from a test's own fixture
  * (`read(place, q)`), each read and change noted (`asked`, `changed`), and its watch spoken through (`say`). Its
  * features are a computer's unless a test says otherwise (`features`: a computer with none of its actions, Open in,
- * projects and an update; no usage counted, no account), each member null where its feature is. Never a production
+ * projects, an update and Send feedback; no usage counted, no account), each member null where its feature is. Never a production
  * default.
  */
 export interface FakeWorkspace extends Workspace {
@@ -42,7 +42,7 @@ export type FakeFeatures = Partial<Omit<WorkspaceFeatures, 'computer'>> & { comp
 /** `GET /api/server`'s `features` as a test says them, over a computer's. */
 export function fakeFeatures({ computer = {}, ...rest }: FakeFeatures = {}): WorkspaceFeatures {
   return { computer: computer ? { pick: false, pickAny: false, reveal: false, link: false, ...computer } : null, openIn: {}, projects: {},
-    previews: null, update: {}, usage: null, account: null, tasks: null, ...rest };
+    previews: null, update: {}, usage: null, account: null, tasks: null, feedback: {}, ...rest };
 }
 
 export function fakeWorkspace({ read = async (place: string) => homeRead(place), features = {}, platform = 'linux',
@@ -106,6 +106,8 @@ export function fakeWorkspace({ read = async (place: string) => homeRead(place),
     } : null,
     update: has.update ? { run: async () => workspace.server, dismiss: async () => workspace.server } : null,
     usage: has.usage ? { activity: (activity: unknown) => { changed.push(['activity', activity]); } } : null,
+    feedback: has.feedback ? { send: async (report: unknown) => { changed.push(['feedback', report]); return { id: 'r1' }; },
+      context: async () => ({ source: 'viewer' }) } : null,
     account: said ? {
       home: said.home, manage: said.manage, contact: said.contact, install: said.install,
       signin: (next: string) => `${said.signin}?${new URLSearchParams({ next })}`,

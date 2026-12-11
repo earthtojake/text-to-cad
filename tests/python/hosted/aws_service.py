@@ -56,14 +56,19 @@ class Clock:
         return self.now
 
 
+#: The stage's own API a person's feedback goes to, as the stack's ``API_URL`` names it: an address nothing answers at
+#: (a test that sends one gives its own receiver).
+FEEDBACK_API = "http://127.0.0.1:9/v1"
+
+
 class Service:
     """The function's route table, sign-in, store, moderation and limits over fresh stand-ins (``secrets``: SSM's parameters under the
-    stage's path, by name; ``origin``: the stack's ``ORIGIN``), and a token for each account a test names. Its
+    stage's path, by name; ``origin``: the stack's ``ORIGIN``; ``api``: its ``API_URL``, "" for a stage with none), and a token for each account a test names. Its
     sweeper (``sweeper``) is called as the stack calls it: by a deletion, without waiting (``functions``, which
     ``sweeps`` runs), and by its schedule (``scheduled``)."""
 
     def __init__(self, *, secrets: dict[str, str] | None = None, origin: str = "", mail: bool = True,
-                 ssm: FakeSsm | None = None, work: Any = None) -> None:
+                 ssm: FakeSsm | None = None, work: Any = None, api: str = FEEDBACK_API) -> None:
         self.clock = Clock()
         self.s3 = FakeS3(self.clock)
         self.dynamodb = FakeDynamoDB({"accounts": TABLES.accounts, "documents": TABLES.documents,
@@ -96,7 +101,8 @@ class Service:
         self.reports = Reports(self.moderation, self.store.site_file, self.limits, notifier(self.sns, TOPIC), "test")
         # ``work``: the task mechanism, or what makes it over this service's store (``aws_tasks.TaskService``).
         self.app = HostedApp(self.store, self.auth, FACTS, auth=self.auth, views=self.views,
-                             work=work(self.store) if callable(work) else work, limits=self.limits, reports=self.reports)
+                             work=work(self.store) if callable(work) else work, limits=self.limits, reports=self.reports,
+                             api=api)
         self.functions = FakeLambda()
         self.auth.start_deletion = deletion_of(self.functions, SWEEPER)
         self.sockets = FakeSockets()

@@ -654,7 +654,8 @@ def _failure(case, service) -> tuple[int, Any]:
 _FEATURE_ROUTES = {"computer": ("POST", "/api/local/reveal"), "open_in": ("GET", "/api/local/open-in"),
                    "projects": ("POST", "/api/projects"),
                    "update": ("POST", "/api/local/update"), "usage": ("POST", "/api/local/activity"),
-                   "account": ("POST", "/api/uploads"), "tasks": ("POST", "/api/tasks")}
+                   "account": ("POST", "/api/uploads"), "tasks": ("POST", "/api/tasks"),
+                   "feedback": ("POST", "/api/feedback")}
 
 DIFFERENCES: tuple[Difference, ...] = (
     # --- who the service is, and what it does here ---
@@ -664,11 +665,12 @@ DIFFERENCES: tuple[Difference, ...] = (
                why="a computer's file manager has a system; a deployment's is no computer of the asker's"),
     Difference("server: the features a backend has",
                lambda case, service: sorted(service.call("GET", "/api/server").json()["features"]),
-               local=["computer", "openIn", "projects", "update"],
-               hosted=["account", "tasks"],
+               local=["computer", "feedback", "openIn", "projects", "update"],
+               hosted=["account", "feedback", "tasks"],
                why="what each backend is, its feature members: a computer's own actions, apps, projects and "
-                   "update; an account's documents and tasks. A route of one a backend lacks is the one refusal "
-                   "(``service.absent``), and a page shows nothing of it"),
+                   "update; an account's documents and tasks; both a person's feedback, here where the stage names "
+                   "its API. A route of one a backend lacks is the one refusal (``service.absent``), and a page "
+                   "shows nothing of it"),
     # --- the route table ---
     Difference("a failure of the service's own",
                _failure,
@@ -966,7 +968,7 @@ class BackendsTest(unittest.TestCase):
                  "events": backend.Events, "pages": backend.Pages, "computer": backend.Computer,
                  "open_in": backend.OpenIn, "projects": backend.Projects, "previews": backend.Previews,
                  "update": backend.Update, "usage": backend.Usage, "account": backend.Account,
-                 "tasks": backend.Tasks}
+                 "tasks": backend.Tasks, "feedback": backend.Feedback}
         self.assertEqual(set(parts), set(backend.Backend.__annotations__))
         self.assertEqual({name for name in parts if name not in wire.FEATURES},
                          {"who", "server", "documents", "pieces", "home", "settings", "events", "pages"})
@@ -989,8 +991,8 @@ class BackendsTest(unittest.TestCase):
             self.assertEqual({name for name in wire.FEATURES if getattr(kind, name, kind) is not None},
                              set(support.MAY_HAVE[held]), held)
         # (No viewer service serves the test's router, so nothing builds a preview there either.)
-        self.assertEqual(has, {"local": ["computer", "open_in", "projects", "update"],
-                               "hosted": ["account", "tasks"]})
+        self.assertEqual(has, {"local": ["computer", "feedback", "open_in", "projects", "update"],
+                               "hosted": ["account", "feedback", "tasks"]})
         # Every route is of a part a backend may have, and names a function of it.
         from cad._service.app import ROUTES
 

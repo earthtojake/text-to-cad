@@ -273,7 +273,8 @@ export interface CadClientOptions {
  * manager Reveal opens, `reveal`; the page's link, `link`), a document's files opened in the computer's apps
  * (`openIn`), folders opened as projects (`projects`), a model built at other values (`previews`), cad's update of
  * itself (`update`), usage counted (`usage`), documents that are a signed-in account's and the addresses a page
- * reaches the account at (`account`), CAD work run as tasks (`tasks`).
+ * reaches the account at (`account`), CAD work run as tasks (`tasks`), a person's feedback sent on to the project,
+ * named only to whoever may send one (`feedback`).
  */
 export interface WorkspaceFeatures {
   computer: { pick: boolean; pickAny: boolean; reveal: boolean; link: boolean } | null;
@@ -284,6 +285,7 @@ export interface WorkspaceFeatures {
   usage: {} | null;
   account: { home: string; manage: string; read: string; signin: string; signout: string; report: string; contact: string; guide: string; install: string } | null;
   tasks: {} | null;
+  feedback: {} | null;
 }
 /** The engine's own facts, as its `engine` event says them: this start of it, its code's token, its release, its update and the project's notices. */
 export interface EngineFacts {
@@ -499,16 +501,17 @@ export interface Workspace {
     write(change: CadSettingsChange): Promise<CadSettings>;
   };
   /**
-   * Send feedback (`POST /api/feedback`), which every service has: the person's report, which the service forwards to
-   * the project's API with its release, platform and agent app (unless `include_context` is false). `send` answers the
-   * report's `id`; a report not taken rejects with a `CadFeedbackError`. Sent whatever the telemetry setting: the person
-   * pressed Send. `context` is what the service adds to a report (`GET /api/feedback`): where it comes from, and its
-   * release, platform and agent app where known, which the dialog shows before it is sent.
+   * Send feedback (`POST /api/feedback`), where the service offers it to whoever asks (`features.feedback`; null
+   * where it does not: a visitor of a hosted document, a deployment that names no API): the person's report, which the
+   * service forwards to the project's API with its release, platform and agent app (unless `include_context` is
+   * false). `send` answers the report's `id`; a report not taken rejects with a `CadFeedbackError`. Sent whatever the
+   * telemetry setting: the person pressed Send. `context` is what the service adds to a report (`GET /api/feedback`):
+   * where it comes from, and its release, platform and agent app where known, which the dialog shows before it is sent.
    */
   readonly feedback: {
     send(report: CadFeedbackReport): Promise<{ id: string }>;
     context(): Promise<CadFeedbackContext>;
-  };
+  } | null;
   readonly engine: {
     /** `GET /api/server` read again. */
     read(options?: CadRequestOptions): Promise<WorkspaceServer>;

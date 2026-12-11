@@ -133,6 +133,7 @@ scripts/deploy/hosted_aws.py image                       # the CAD functions' im
 scripts/deploy/hosted_aws.py deploy --stage staging --image   # the same, the image pushed and its functions deployed
 scripts/deploy/hosted_aws.py deploy --stage trial --sweep-grace 120   # a trial's sweep: unnamed bytes go at 2 minutes
 scripts/deploy/hosted_aws.py deploy --stage staging --reports-to ops@example.com   # where new reports are mailed (kept)
+scripts/deploy/hosted_aws.py deploy --stage staging --api https://<staging api>/v1   # the API its feedback goes to (kept)
 scripts/deploy/hosted_aws.py deploy --stage trial --api-concurrency 0   # an account too small to reserve the API's 50
 scripts/deploy/hosted_aws.py deploy --stage trial --account-bytes 1048576   # each account's budget of bytes (none by default; kept)
 scripts/deploy/hosted_aws.py certificate --stage staging --domain <host>  # its certificate (us-east-1), and its record
@@ -197,7 +198,9 @@ A stack is made in two steps, since the function's package is kept in its own bu
 to that one resource), then everything, the template sent without its comments through the bucket (it is larger than
 CloudFormation takes with a request); a stack made new is deployed once more with its `Origin` (the authorization
 server's issuer) set to CloudFront's address, known only then (`--origin` names another, a domain's; `--mail-from` the
-address codes are mailed from). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from
+address codes are mailed from; `--api` the base of the stage's own API a person's feedback is sent to, the
+stack's `ApiUrl`, kept until `--no-api`: production's is `https://api.texttocad.dev/v1`, a staging stage names its own,
+and a stage with none offers no feedback at all, no Feedback button and `/api/feedback` refused as absent). Sign-in's secrets are SSM parameters under `/cad-fun/<stage>/`, put by `secrets` from
 the environment (its `--help` names the variables) and never printed, beside `origin-secret`, which `deploy` makes once
 a stage and hands the stack (CloudFront sends it to both APIs: the functions answer nothing without it, and believe
 CloudFront's `x-viewer-address` beside it alone); a function instance reads them once, so one already running keeps what

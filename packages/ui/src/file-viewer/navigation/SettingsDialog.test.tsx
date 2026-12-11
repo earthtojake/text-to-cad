@@ -53,6 +53,16 @@ const tabs = () => within(dialog()).getAllByRole('tab');
 const rowsShown = () => [...dialog().querySelectorAll('[data-setting]')].map(row => row.getAttribute('data-setting'));
 const row = (id: string) => dialog().querySelector<HTMLElement>(`[data-setting="${id}"]`)!;
 
+it("About has no Send feedback where the host sends no reports, on a computer's screen and a phone's", async () => {
+  for (const mobile of [false, true]) {
+    const user = userEvent.setup({ skipHover: true });
+    await user.click(settings(everything().menu, { mobile, host: {} }));
+    await user.click(within(dialog()).getByRole('tab', { name: 'About' }));
+    expect(rowsShown()).toEqual(['version', 'github']);
+    cleanup();
+  }
+});
+
 it('lists its sections in their groups, each with its glyph, the first shown; Appearance under two sub-headings; a section the host keeps nothing of is left out', async () => {
   const user = userEvent.setup({ skipHover: true });
   await user.click(settings(everything().menu));

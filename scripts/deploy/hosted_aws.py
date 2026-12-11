@@ -7,6 +7,7 @@
                                         [--origin URL] [--mail-from ADDRESS]
                                         [--sweep-grace SECONDS] [--api-concurrency N] [--account-bytes N]
                                         [--reports-to ADDRESS] [--domain HOST [--former HOST]... | --no-domain]
+                                        [--api URL | --no-api]
     scripts/deploy/hosted_aws.py certificate --stage S --domain HOST [--former HOST]...
     scripts/deploy/hosted_aws.py mail --stage S --domain HOST
     scripts/deploy/hosted_aws.py warm --stage S
@@ -52,7 +53,9 @@ CloudFront's own address; neither, the domain is kept as it was. ``--former``, w
 there are hosts, names the hosts the project's site answered at before (the stack's ``FormerDomains``: CloudFront's
 aliases beside the domain, each sending a read on to the same path of the domain, but the one-line installer, which
 it answers itself): the certificate must name them too, and a deploy that names the domain without them takes them
-off.
+off. ``--api`` is the base of the project's API the stage sends a person's feedback to (the stack's ``ApiUrl``, an
+https address: the stage's own API, ``https://api.texttocad.dev/v1`` for production's, so a stage's reports never
+reach another's); ``--no-api`` takes it away; neither, it is kept as it was. A stage with none offers no feedback.
 
 ``certificate`` finds the host's certificate in us-east-1 (where CloudFront reads them), one that names every
 ``--former`` host too, or requests one, validated by DNS, and prints its status and the validation records to create
@@ -730,6 +733,15 @@ def _host(name: str) -> str:
     return name
 
 
+def _api(address: str) -> str:
+    """The base of the project's API a stage's feedback goes to: one https address, no trailing slash (the
+    template's ``ApiUrl``)."""
+    address = address.strip().rstrip("/")
+    if not re.fullmatch(r"https://[^\s/]+(/[^\s]*)?", address):
+        raise argparse.ArgumentTypeError(f"{address!r} is no API's base: say it as https://api.example.com/v1")
+    return address
+
+
 def _json(found: subprocess.CompletedProcess) -> dict:
     return json.loads(found.stdout) if found.stdout.strip() else {}
 
@@ -852,7 +864,8 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
            library: Path | None = None, sweep_grace: int | None = None, reports_to: str | None = None,
            api_concurrency: int | None = None, domain: str | None = None, no_domain: bool = False,
            account_bytes: int | None = None, image_archive: Path | None = None,
-           packaged: Path | None = None, former: tuple[str, ...] = ()) -> None:
+           packaged: Path | None = None, former: tuple[str, ...] = (), api: str | None = None,
+           no_api: bool = False) -> None:
     if former and not domain:
         raise SystemExit("--former names hosts beside the stage's domain: give --domain too")
     if image_archive is not None and not with_image:
@@ -890,7 +903,8 @@ def deploy(stage: str, origin: str | None = None, mail_from: str | None = None, 
     _deploy_stack(stage, key, digest, bucket, Origin=origin, MailFrom=mail_from, OriginSecret=vouch, ImageUri=image_uri,
                   SweepGraceSeconds=grace, ReportsTo=reports_to, ApiConcurrency=concurrency, Domain=host,
                   FormerDomains=formerly, CertificateArn=certificate_arn,
-                  AccountBytes=str(account_bytes) if account_bytes is not None else None)
+                  AccountBytes=str(account_bytes) if account_bytes is not None else None,
+                  ApiUrl=api if api else "" if no_api else None)
     address = (outputs(stage) or {}).get("Address")
     if not origin and address:  # a stack made new: CloudFront's address, known now
         _deploy_stack(stage, key, digest, bucket, Origin=address, OriginSecret=vouch)
@@ -1275,6 +1289,10 @@ def main(argv: list[str] | None = None) -> int:
             placed.add_argument("--domain", type=_host, metavar="HOST",
                                 help="put the stage on its own host, whose certificate is issued (certificate)")
             placed.add_argument("--no-domain", action="store_true", help="take the stage back to CloudFront's address")
+            fed = command.add_mutually_exclusive_group()
+            fed.add_argument("--api", type=_api, metavar="URL",
+                             help="the base of the project's API this stage sends feedback to (its own)")
+            fed.add_argument("--no-api", action="store_true", help="send no feedback: the stage offers none")
         if name in ("certificate", "mail"):
             command.add_argument("--domain", required=True, type=_host, metavar="HOST", help="the stage's own host")
         if name in ("certificate", "deploy"):
@@ -1329,7 +1347,7 @@ def main(argv: list[str] | None = None) -> int:
         deploy(arguments.stage, arguments.origin, arguments.mail_from, arguments.image, arguments.library,
                arguments.sweep_grace, arguments.reports_to, arguments.api_concurrency, arguments.domain,
                arguments.no_domain, arguments.account_bytes, arguments.image_archive, arguments.package,
-               tuple(arguments.former))
+               tuple(arguments.former), arguments.api, arguments.no_api)
     elif arguments.command == "certificate":
         certificate(arguments.stage, arguments.domain, tuple(arguments.former))
     elif arguments.command == "mail":

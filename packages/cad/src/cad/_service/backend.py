@@ -13,7 +13,7 @@ read of them is answered by, ``PieceStore`` and ``PieceMaker``), the home (``Hom
 the events and the pages -- and its features, each a member that is None where a backend has none of it: a
 computer's own actions (``Computer``), its apps (``OpenIn``), projects (``Projects``), a model built at other values
 of its parameters (``Previews``), cad's update (``Update``), usage counted (``Usage``),
-an account's documents (``Account``) and CAD work as tasks (``Tasks``). A route of a feature a backend lacks is
+an account's documents (``Account``), CAD work as tasks (``Tasks``) and a person's feedback sent on (``Feedback``). A route of a feature a backend lacks is
 refused in one place (``app.absent``). The bytes a backend answers are a ``Bytes``: ``wire.Stream``, ``wire.Blob``
 and ``wire.Link``, or a backend's own.
 
@@ -174,15 +174,6 @@ class Server(Protocol):
         """What a page of an earlier release, left open while the service became this one, reads to reload
         (``GET /api/v1/server``); None where no such page reads this service."""
 
-    #: The longest a report with screenshots is waited on at the API, in seconds (``feedback.send``): its
-    #: ``SCREENSHOTS_TIMEOUT_SECONDS``, or less where the service is held to less.
-    feedback_seconds: float
-
-    def feedback(self, request) -> dict:
-        """What the service adds to a person's report (``GET`` and ``POST /api/feedback``; ``feedback.context``):
-        where it comes from (``source``: ``viewer``, a viewer's page, or ``app``, the CAD app's) and, where the
-        service knows them, the release it runs (``version``), the platform and the agent app."""
-
     def failed(self, error: Exception) -> Any:
         """A request failed with ``error``, which no route answered: what the backend does of it (counts it, logs
         it), and the ``wire.ApiError`` a mistake of the service's own is answered with, in as many of the
@@ -335,6 +326,25 @@ class Usage(Feature, Protocol):
         """``POST /api/local/activity``."""
 
 
+class Feedback(Feature, Protocol):
+    """A person's report sent on to the project's API (``feedback``). Named in ``GET /api/server``'s features only to
+    whoever may send one (``sends``), so a page shows Send feedback only where pressing it can work."""
+
+    #: The API's base a report is posted to (its ``/feedback``).
+    address: str
+    #: The longest a report with screenshots is waited on at the API, in seconds (``feedback.send``): its
+    #: ``SCREENSHOTS_TIMEOUT_SECONDS``, or less where the service is held to less.
+    seconds: float
+
+    def sends(self, request) -> bool:
+        """Whether whoever sent ``request`` may send a report (None: no one is known to ask)."""
+
+    def context(self, request) -> dict:
+        """What the service adds to a person's report (``GET`` and ``POST /api/feedback``; ``feedback.context``):
+        where it comes from (``source``: ``viewer``, a viewer's page, or ``app``, the CAD app's) and, where the
+        service knows them, the release it runs (``version``), the platform and the agent app."""
+
+
 class Account(Feature, Protocol):
     """Documents an account keeps: sent, committed, shared. It says the addresses a page of its service reaches the
     account at (``offers``): its ``home``, its own page (``manage``), ``signin`` and ``signout``, the ``report``
@@ -383,3 +393,4 @@ class Backend(Protocol):
     usage: Usage | None
     account: Account | None
     tasks: Tasks | None
+    feedback: Feedback | None

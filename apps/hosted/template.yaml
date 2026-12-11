@@ -71,6 +71,14 @@ Parameters:
       CloudFront's aliases beside Domain, on the same certificate. Each sends a read to the same path of Domain, but
       for the one-line installer (/install.sh, /install.ps1, /install.py), which it answers itself, as installed
       copies and published commands name it there. Only with Domain.
+  ApiUrl:
+    Type: String
+    Default: ""
+    AllowedPattern: "https://[^\\s]+|"
+    Description: >-
+      The base of the project's API this stage sends a person's feedback to (its /feedback): the stage's own
+      (https://api.texttocad.dev/v1 for production's). Empty, the service offers no feedback: no Feedback button, and
+      /api/feedback answers 501. hosted_aws.py deploy --api sets it, and keeps it where not given.
   MailFrom:
     Type: String
     Default: ""
@@ -412,6 +420,7 @@ Resources:
           MCP_ORIGIN: !If [HasOrigin, !Ref Origin, !If [HasDomain, !Sub "https://${Domain}", ""]]
           SECRETS_PATH: !Sub /cad-fun/${Stage}/
           MAIL_FROM: !Ref MailFrom
+          API_URL: !Ref ApiUrl
           SWEEPER_FUNCTION: !Sub cad-fun-${Stage}-sweeper
           SWEEP_GRACE_SECONDS: !Ref SweepGraceSeconds
           MODERATION_TABLE: !Ref Moderation

@@ -152,6 +152,11 @@ class Tunnel:
     def __init__(self, app: Any, store: Store) -> None:
         self.app, self.store = app, store
 
+    def server(self, request: Any, asker: Any) -> dict[str, Any]:
+        """``GET /api/server`` as the CAD app's page reads it through ``cad_http``: for the MCP call's ``asker``, so
+        what a launch hands the page (``mcp_protocol.SERVER_META``) says what that page may do (feedback)."""
+        return self.app.over(who=_As(asker), limits=None, page_of="app").server_read(request)
+
     def serve(self, outer: Any, asker: Any, *, method: str, url: str, headers: dict[str, str],
               body: bytes) -> dict[str, Any]:
         method = method.upper()

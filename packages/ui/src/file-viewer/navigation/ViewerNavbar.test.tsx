@@ -323,9 +323,10 @@ it('counts a press of Home, and of Back and Forward', () => {
 describe('a phone\'s row', () => {
   const LINKS = { donate: 'https://donate.example/', discord: 'https://discord.example/' };
   const HIDDEN = { donate: { value: false, onChange() {} }, discord: { value: false, onChange() {} } };
-  const host = { feedback: { send: async () => ({ id: '3f2a9c1e' }) } };
+  const sending = { feedback: { send: async () => ({ id: '3f2a9c1e' }) } };
   const fileMenu = { platform: 'darwin' as const, capabilities: new Set(['copy-path'] as const), onAction: vi.fn() };
-  function show({ mobile = true, file = FILE as string | null, report = (_: unknown) => {}, viewRows = undefined as unknown[] | undefined } = {}) {
+  function show({ mobile = true, file = FILE as string | null, report = (_: unknown) => {}, viewRows = undefined as unknown[] | undefined,
+    host = sending as object } = {}) {
     return render(<ControlUsageProvider report={report}><ViewerHostContext.Provider value={host as never}><ViewerMobileContext.Provider value={mobile}>
       <ViewerNavbar file={file} onHome={() => {}} menu={{ ...menu, links: LINKS, community: HIDDEN }} fileMenu={file ? fileMenu : null} viewRows={viewRows as never}
         panels={file ? { left: { open: false, label: 'Show panel', toggle() {} } } : null} homeSlots={{ left() {}, right() {} }}
@@ -351,6 +352,17 @@ describe('a phone\'s row', () => {
     expect(rows(await openMore())).toEqual(['Copy path', '—', 'Feedback', 'Settings', 'Discord', 'Donate']);
     expect([...document.querySelectorAll('[data-more-row] svg')].length).toBe(4);
     expect(document.querySelector('[data-more-row="discord"]')!.getAttribute('href')).toBe(LINKS.discord);
+  });
+
+  it('has no Feedback row where the host sends no reports, and a computer\'s screen no Feedback button', async () => {
+    show({ host: {} });
+    expect(rows(await openMore())).toEqual(['Copy path', '—', 'Settings', 'Discord', 'Donate']);
+    cleanup();
+    show({ mobile: false, host: {} });
+    expect(document.querySelector('[data-navbar-feedback]')).toBeNull();
+    cleanup();
+    show({ mobile: false });
+    expect(document.querySelector('[data-navbar-feedback]')).not.toBeNull();
   });
 
   it('opens Feedback and Settings from its rows, each counted, and gives the focus back to the ⋯', async () => {
