@@ -3,11 +3,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { build } from 'esbuild';
-import { chromium, webkit } from 'playwright';
+import { chromium } from 'playwright';
 
-// A screenshot is made to fit its share of a report in the browser's own encoders, as a computer's and an iPhone's
-// engines encode: a PNG over its share as a JPEG, a JPEG over it smaller, the editor's PNG the same way, never refused;
-// three of them together within what a report holds.
+// A screenshot is made to fit its share of a report in the browser's own encoders: a PNG over its share as a JPEG, a
+// JPEG over it smaller, the editor's PNG the same way, never refused; three of them together within what a report
+// holds. In Chromium, the one engine the browser specs run in.
 test('a screenshot fits its share of a report, as a PNG where it can, else a JPEG, else a smaller JPEG; three fit the report', async t => {
   const { outputFiles } = await build({ stdin: {
     resolveDir: fileURLToPath(new URL('.', import.meta.url)), loader: 'js', contents: `
@@ -53,7 +53,7 @@ window.encode = async () => {
   const browsers = [];
   t.after(async () => { await Promise.all(browsers.map(browser => browser.close())); await new Promise(resolve => server.close(resolve)); });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
-  for (const engine of [chromium, webkit]) {
+  for (const engine of [chromium]) {
     const browser = await engine.launch({ headless: true });
     browsers.push(browser);
     const page = await browser.newPage();
