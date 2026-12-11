@@ -2033,10 +2033,19 @@ def _label_color(label: Any) -> tuple | None:
 
 
 def _f32(value: float) -> float:
-    """A value as the document keeps it, a 32-bit float, rounded as colours read back."""
+    """A value as the document keeps it, a 32-bit float, rounded as colours read back.
+
+    A foreign file can carry a material value past the 32-bit range; it reads
+    as the largest 32-bit float instead of failing the load.
+    """
     import struct
 
-    return round(struct.unpack("<f", struct.pack("<f", float(value)))[0], 6)
+    value = float(value)
+    if value > 3.4028234663852886e38:
+        value = 3.4028234663852886e38
+    elif value < -3.4028234663852886e38:
+        value = -3.4028234663852886e38
+    return round(struct.unpack("<f", struct.pack("<f", value))[0], 6)
 
 
 def material_json(material: Any) -> dict[str, Any] | None:

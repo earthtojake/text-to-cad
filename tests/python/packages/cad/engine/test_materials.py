@@ -586,6 +586,13 @@ class MaterialsTest(unittest.TestCase):
         with self.assertRaises(KeyError):
             document.material_from_json(payload)
 
+    def test_a_material_value_beyond_float32_reads_as_the_largest_float32(self):
+        # A foreign STEP can carry a PBR value past the 32-bit range; packing
+        # it used to fail the whole load with OverflowError.
+        self.assertEqual(document._f32(1e39), 3.4028234663852886e38)
+        self.assertEqual(document._f32(-1e39), -3.4028234663852886e38)
+        self.assertEqual(document._f32(1.45), 1.45)
+
 
 if __name__ == "__main__":
     unittest.main()
