@@ -49,9 +49,10 @@ class Read:
       says one (``4x``), ``at``, and ``between`` with ``measured`` -- the two arrowhead tips it sits between and
       their distance -- or null where no two arrowheads bracket it alone. Two arrowheads that point apart at the
       ends of one stroked line, and that no value names, are one too: ``between`` and ``measured`` said,
-      ``text``, ``value`` and ``at`` null (on a page with no text layer, every one is).
+      ``text``, ``value``, ``kind`` and ``at`` null (on a page with no text layer, every one is).
     - ``weights``: each stroke ``width`` in use and the ``count`` of what is drawn in it, most first.
-    - ``fills``: how many paths are filled; ``images``: how many pictures the page places.
+    - ``fills``: how many closed shapes are filled; ``images``: how many pictures the page places. Both count
+      the whole page, whatever the region.
     - ``warnings``: what the page does not hold, in words.
     """
 
@@ -112,7 +113,7 @@ def read(path: Path, *, page: int = 1, region: str = "") -> Read:
 
     path: the drawing, a .pdf file.
     page: the page to read, from 1.
-    region: only what lies inside X0,Y0,X1,Y1, mm on the page (a view's box).
+    region: only what lies inside X0,Y0,X1,Y1, mm on the page (a view's box): a text by where it starts.
     """
     from cad._internal.refused import ArgumentRefused
     from cad.pdfminer import _geometry, _page
@@ -134,8 +135,9 @@ def read(path: Path, *, page: int = 1, region: str = "") -> Read:
                  "no value" if measured else "")
         warnings.append(f"this page has no text layer{outlines}{spans}")
     if not held.paths and held.images:
+        read = "only its text layer is read" if held.chars else "nothing of it is read"
         warnings.append(f"this page holds {held.images} picture{'' if held.images == 1 else 's'} and no vector "
-                        "geometry: it is a scan, and nothing of it is read")
+                        f"geometry: it is a scan, and {read}")
     elif not held.paths and not held.chars:
         warnings.append("this page draws nothing")
     if held.unmapped:

@@ -95,7 +95,7 @@ write code for that tool: OCP is a dependency of `build123d`, not an integration
         variables naming its own settings folders, which a run points at private folders;
       - `commands`, the tool's own command lines its extra installs;
       - for an external program, its `Probe`;
-      - only for the tool's own files that are no document type, `operations` and the `files` those
+      - only for files that are no document type (the tool's own, or ones no tool owns that it reads), `operations` and the `files` those
         that take one file take (`FILE_OPERATIONS`).
 
       `python -m cad.registry <name>` prints the entry's help. `cad run`'s choice of extra and

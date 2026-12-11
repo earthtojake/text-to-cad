@@ -74,7 +74,8 @@ These words mean one thing each, in the code, the commands and every document.
   capability. It is
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
-  or both. An integration has an operation of its own only on a file of its tool's that is no document type:
+  or both. An integration has an operation of its own only on a file that is no document type, its tool's own or one
+  no tool owns that its tool reads:
   `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`),
   or `thumbnails`, writing into one the pictures its printer's screen shows (`cad orcaslicer thumbnails
   plate_1.gcode --image part.png`, `cad.orcaslicer.thumbnails`): OrcaSlicer's command line writes a G-code

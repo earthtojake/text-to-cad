@@ -9,7 +9,7 @@ The words are the library README's (**Definitions**, laws 22 to 27); this is how
 `Operation` with the integration it needs -- `decorator`, `reader` and `wire`) and `INTEGRATIONS` (each
 an `Integration`: `name`, `extra`, `process`, the `commands` its extra installs, for an external program
 its `Probe` -- the program, the minimum version, the install hint and the variable that names it outright
--- and, only for its tool's own files that are no document type, its `operations` and the `files` those on
+-- and, only for files that are no document type (its tool's own, or ones no tool owns that its tool reads), its `operations` and the `files` those on
 one file take (`FILE_OPERATIONS`): `mujoco`'s `check` on `.xml` and `.mjcf`; `pdfminer`'s `read` on `.pdf`;
 `orcaslicer`'s `thumbnails` on `.gcode`, beside its deprecated `presets` and `complete`, which take presets found by name and no file; an
 `Operation` set `deprecated` still runs, unlisted, and an integration all of whose operations are is left out of
@@ -332,13 +332,15 @@ pdfminer keeps. What those say is our own code, the standard library alone (`_ge
   is what tells a visible edge from a hidden or a thin line, and `weights` counts each in use.
 - A program may draw a dashed line as its dashes, each a path of its own (a dash, several end to end) with no
   dash pattern left in the PDF: `@eng_drawing`'s hidden lines are. Three or more dashes of one width, drawn one
-  after the other along one line, each gap at most 3 mm and twice the longer dash beside it, with nothing else
+  after the other along one line, each gap at most 3 mm and twice the longer dash beside it, neither dash beside
+  it longer than nine gaps (an edge that goes on from a dashed line is none of its dashes), with nothing else
   ending where a gap begins or ends, are one line again, `dashed` and saying the `dashes` it was joined from; so
   `lines` and `weights` count lines, not dashes. Dashed lines lying over each other stay each its own, and
   fragments that do not pass stay as they are: a dashed curve drawn as a polyline is not joined.
 - Characters are joined into a text while each starts where the one before ended, on one baseline, at one
   height, at any angle; a gap wider than a fifth of the height is a space.
-- A text that reads as a value (`349.3 ±1.5`, `Ø40 H7`, `4x M8`, `45°`) is a `dim`. It names the two points it
+- A text that reads as a value (`349.3 ±1.5`, `Ø40 H7`, `4x M8`, `45°`) is a `dim`; two numbers about an x (a
+  chamfer's `2x45°`, a size's `10 x 20`) and a date are none. It names the two points it
   measures `between`, and their `measured` distance on the page, only where two filled-triangle arrowheads on
   one line, pointing opposite ways, bracket the text's middle and no other such line is as near: the shortest
   such span, so a chain's values each get their own. Its `value` over `measured` is the scale, which the reader
@@ -347,15 +349,17 @@ pdfminer keeps. What those say is our own code, the standard library alone (`_ge
   none.
 - Two arrowheads that point apart, with no other between them and one stroked line running from one to the
   other, are a dimension by the vectors alone. Where no value names them they are a `dim` with `between` and
-  `measured` said and `text`, `value` and `at` null: on a page with no text layer every dimension drawn so is
+  `measured` said and `text`, `value`, `kind` and `at` null: on a page with no text layer every dimension drawn so is
   still listed with what it measures on the page, and only its value is left to OCR. Arrowheads that point at
   each other from outside, or whose line is broken for the value, are not: without a value they prove nothing.
 - `warnings` say what the page does not hold: no text layer (its filled paths may be its text as outlines, as
   `@eng_drawing`'s own are, and its values need OCR, which cad does not do; it says how many dimensions `dims`
-  still holds), pictures and no vectors (a scan),
+  still holds), pictures and no vectors (a scan, of which a text layer is still read), a page that draws nothing,
   characters whose font names no Unicode for them, or text set top to bottom, which is not read.
 
-Lengths are millimetres on the page, origin at its bottom left corner as it is shown, y up. No view is found, no
+Lengths are millimetres on the page, origin at its bottom left corner as it is shown, y up. `--region` keeps
+what lies wholly inside it: a text by where it starts, an arc by its whole circle, a dimension with no value by
+both its points; `fills` and `images` count the whole page. No view is found, no
 part rebuilt and nothing recognised from outlines or pixels. It runs in the command's own process where that
 holds pdfminer.six, else in the environment of `cad[pdfminer]` at the installation's release, made once
 (`pdfminer.six`, with `cryptography` and `charset-normalizer`, about 13 MB), and the answer of that run is made

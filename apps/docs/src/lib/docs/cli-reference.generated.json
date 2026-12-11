@@ -4249,7 +4249,7 @@
   "Read one page of a drawing's PDF: its geometry from the vectors, its values from the text layer.",
   "the drawing, a .pdf file.",
   "the page to read, from 1.",
-  "only what lies inside X0,Y0,X1,Y1, mm on the page (a view's box).",
+  "only what lies inside X0,Y0,X1,Y1, mm on the page (a view's box): a text by where it starts.",
   "Write a picture into a G-code as the thumbnails its printer's screen shows.",
   "the .gcode file, as OrcaSlicer's command line wrote it.",
   "the picture to show, e.g. a snapshot of the sliced model (cad stl snapshot part.stl part.png).",

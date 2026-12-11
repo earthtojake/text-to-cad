@@ -38,7 +38,8 @@ class Interpreter(PDFPageInterpreter):
     matrix a path is painted under. pdfminer scales a width by the matrix its ``w`` was read under, which is
     another where a ``cm`` or a form comes between; it starts a page at width 0 where a PDF starts at 1; it starts
     a form from that default where a form starts from the state it is invoked in; and it leaves a graphics state
-    dictionary (``gs``) unread, which may set the width and the dashes."""
+    dictionary (``gs``) unread, which may set the width and the dashes. And it leaves the device at a form's
+    matrix after the form: what the page paints next is the page's again."""
 
     inherited: PDFGraphicState | None = None
 
@@ -53,6 +54,10 @@ class Interpreter(PDFPageInterpreter):
         nested = super().subinterp()
         nested.inherited = self.graphicstate  # type: ignore[attr-defined]
         return nested
+
+    def do_Do(self, xobjid_arg: Any) -> None:
+        super().do_Do(xobjid_arg)
+        self.device.set_ctm(self.ctm)
 
     def do_w(self, linewidth: Any) -> None:
         width = safe_float(linewidth)
@@ -171,7 +176,7 @@ def read_page(path: FilePath, number: int) -> tuple[Page, int]:
                                       f"{'' if len(pages) == 1 else 's'}")
             page = pages[number - 1]
             try:
-                user_unit = float(page.attrs.get("UserUnit", 1.0))
+                user_unit = float(resolve1(page.attrs.get("UserUnit", 1.0)))
             except (TypeError, ValueError):
                 user_unit = 1.0
             resources = PDFResourceManager()

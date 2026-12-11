@@ -44,8 +44,8 @@ __all__ = ["DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPE
 #: The operations, a closed set: ``export`` and ``snapshot`` shared by every type that has them, ``inspect``
 #: where a type has it, and the others named for what they do -- each a type implements where it makes sense.
 OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "ranges", "drc", "erc", "validate")
-#: What an integration does to its tool's own files, which are no document type (files we check or write and
-#: never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
+#: What an integration does to its tool's own files, or to ones no tool owns that its tool reads, which are no
+#: document type (files we check, write or read and never show): a closed set too. ``check`` takes one file and answers findings, as a type's check does
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
 #: and ``complete`` writes chosen ones complete for the tool's command line, answering the files it wrote (the
 #: orcaslicer integration's, whose presets are found by name, never handed over as a file); ``thumbnails`` writes

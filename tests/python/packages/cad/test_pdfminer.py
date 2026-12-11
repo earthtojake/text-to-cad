@@ -177,6 +177,22 @@ class Geometry(ReadTest):
         self.assertEqual([([20.0, 20.0], [24.5, 20.0], 6), ([30.05, 20.0], [22.35, 20.0], 8)],
                          [(line["start"], line["end"], line["dashes"]) for line in read.lines])
 
+    def test_an_edge_that_goes_on_from_a_dashed_line_is_none_of_its_dashes(self) -> None:
+        # A hidden edge of eight dashes that runs into a visible edge of its width, on its line: touching its
+        # last dash, and a gap away.
+        for said, edge_from, dashed_to, count in (("touching", 16.1, 15.3, 7), ("a gap away", 16.4, 16.1, 8)):
+            with self.subTest(said=said):
+                lines = self.read(f"0.25 w {dashes((10, 10), (1, 0), 8)} {edge_from} 10 m 40 10 l S").lines
+                self.assertEqual(([10.0, 10.0], [dashed_to, 10.0], True, count),
+                                 (lines[0]["start"], lines[0]["end"], lines[0]["dashed"], lines[0]["dashes"]))
+                self.assertEqual(([edge_from, 10.0], [40.0, 10.0], False),
+                                 (lines[-1]["start"], lines[-1]["end"], lines[-1]["dashed"]))
+
+    def test_a_dashed_line_broken_by_a_longer_gap_is_two(self) -> None:
+        read = self.read(f"{dashes((10, 10), (1, 0), 8)} {dashes((18.1, 10), (1, 0), 8)}")
+        self.assertEqual([([10.0, 10.0], [16.1, 10.0], 8), ([18.1, 10.0], [24.2, 10.0], 8)],
+                         [(line["start"], line["end"], line["dashes"]) for line in read.lines])
+
     def test_fragments_on_one_line_that_are_no_dashes_stay_as_they_are(self) -> None:
         for said, content, count in (
                 ("two fragments are no run", dashes((20, 20), (1, 0), 2), 2),
@@ -185,6 +201,7 @@ class Geometry(ReadTest):
                  " ".join(dashes((20 + 0.8 * place, 20), (1, 0), 1) for place in (0, 2, 1, 3)), 4),
                 ("a gap far longer than its dashes", dashes((20, 20), (1, 0), 4, dash=0.5, gap=2.0), 4),
                 ("a gap longer than any dash's", dashes((20, 20), (1, 0), 4, dash=10, gap=4), 4),
+                ("edges far longer than the gaps between them", dashes((20, 20), (1, 0), 3, dash=20, gap=2), 3),
                 ("two that start at one point and overlap", "20 20 m 21 20 l S 21.3 20 m 20 20 l S", 2),
                 ("another weight", f"0.25 w {dashes((20, 20), (1, 0), 2)} 0.5 w {dashes((21.6, 20), (1, 0), 2)}", 4),
                 # A comb's teeth: three edges on one line, but each ends at a corner, where a wall ends too.
@@ -206,6 +223,15 @@ class Geometry(ReadTest):
         [found] = read.circles
         # The form's matrix doubles it and the page's moves it: both reach the centre, the size and the weight.
         self.assertEqual(([100.0, 150.0], 20.0, 1.0), (found["center"], round(found["diameter"], 2), found["width"]))
+
+    def test_what_the_page_paints_after_a_form_is_the_pages_again(self) -> None:
+        stream = "0 0 m 10 0 l S"
+        form = (f"<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Matrix [1 0 0 1 100 100] "
+                f"/Length {len(stream)} >>\nstream\n{stream}\nendstream")
+        read = self.read(f"/Fm1 Do 0 50 m 20 50 l S {text(10, 20, 'A')}", xobjects={"Fm1": form})
+        self.assertEqual([([100.0, 100.0], [110.0, 100.0]), ([0.0, 50.0], [20.0, 50.0])],
+                         [(line["start"], line["end"]) for line in read.lines])
+        self.assertEqual([[10.0, 20.0]], [found["at"] for found in read.texts])
 
     def test_a_stroke_is_as_wide_as_the_matrix_it_is_painted_under_makes_it(self) -> None:
         # A width set before the matrix changes, one a form takes from where it is invoked, one a graphics state
@@ -268,6 +294,10 @@ class Texts(ReadTest):
         read = self.read("q 200 0 0 280 5 5 cm /Im1 Do Q", xobjects={"Im1": image})
         self.assertEqual((1, ("this page holds 1 picture and no vector geometry: it is a scan, and nothing of it is "
                               "read",)), (read.images, read.warnings))
+        # A scan with a text layer over it (an OCR'd one): the text is read, and the warning says so.
+        read = self.read(f"q 200 0 0 280 5 5 cm /Im1 Do Q {text(20, 20, '349.3')}", xobjects={"Im1": image})
+        self.assertEqual(([349.3], ("this page holds 1 picture and no vector geometry: it is a scan, and only its "
+                                    "text layer is read",)), ([dim["value"] for dim in read.dims], read.warnings))
 
 
 class Dimensions(ReadTest):
@@ -298,6 +328,10 @@ class Dimensions(ReadTest):
         self.assertEqual([(None, [[50.0, 40.0], [150.0, 40.0]]), (None, [[50.0, 46.0], [150.0, 46.0]])],
                          [(line["value"], line["between"]) for line in lines])
 
+    def test_a_thread_on_a_dimension_line_names_its_points_as_any_value_does(self) -> None:
+        [dim] = self.read(f"{dimension((50, 40), (58, 40))} {text(51, 41.5, 'M8')}").dims
+        self.assertEqual(("thread", [[50.0, 40.0], [58.0, 40.0]], 8.0), (dim["kind"], dim["between"], dim["measured"]))
+
     def test_a_number_with_no_arrowheads_is_a_value_and_names_no_points(self) -> None:
         read = self.read(f"0.13 w 50 40 m 150 40 l S {text(95, 41.5, '100')}")
         [dim] = read.dims
@@ -308,9 +342,9 @@ class Dimensions(ReadTest):
         # own span, and the stretch between the two, where no dimension line runs, is none.
         outline = "88 42 m 92 42 l 92 45 l 88 45 l h f 174 42 m 178 42 l 178 45 l 174 45 l h f"
         read = self.read(f"{dimension((50, 40), (130, 40))} {dimension((170, 40), (182, 40))} {outline}")
-        self.assertEqual([{"text": None, "value": None, "kind": "linear", "at": None,
+        self.assertEqual([{"text": None, "value": None, "kind": None, "at": None,
                            "between": [[50.0, 40.0], [130.0, 40.0]], "measured": 80.0},
-                          {"text": None, "value": None, "kind": "linear", "at": None,
+                          {"text": None, "value": None, "kind": None, "at": None,
                            "between": [[170.0, 40.0], [182.0, 40.0]], "measured": 12.0}], list(read.dims))
         self.assertEqual(("this page has no text layer: its 6 filled paths may be its text as outlines, and its "
                           "dimensions need OCR; dims holds the 2 that two arrowheads measure, each with no value",),
@@ -335,11 +369,13 @@ class Dimensions(ReadTest):
         self.assertEqual((100.0, None), (dim["value"], dim["between"]))
 
     def test_what_reads_as_a_value_and_what_does_not(self) -> None:
-        strings = ["\\33040 H7", "R5", "4x M8", "45\\260", "\\(12,5\\)", "10 +0.1/-0.2", "1:2", "SCALE", "A3", "P-1"]
+        strings = ["\\33040 H7", "R5", "4x M8", "45\\260", "\\(12,5\\)", "10 +0.1/-0.2", "1:2", "SCALE", "A3", "P-1",
+                   "2x45\\260", "10 x 20", "2024-05-01", "12-3", "10 -0.1"]
         content = " ".join(text(20, 20 + 10 * row, string) for row, string in enumerate(strings))
         dims = self.read(content).dims
         self.assertEqual([("Ø40 H7", 40.0, "diameter"), ("R5", 5.0, "radius"), ("4x M8", 8.0, "thread"),
-                          ("45°", 45.0, "angle"), ("(12,5)", 12.5, "linear"), ("10 +0.1/-0.2", 10.0, "linear")],
+                          ("45°", 45.0, "angle"), ("(12,5)", 12.5, "linear"), ("10 +0.1/-0.2", 10.0, "linear"),
+                          ("10 -0.1", 10.0, "linear")],
                          [(dim["text"], dim["value"], dim["kind"]) for dim in dims])
         self.assertEqual([4], [dim["count"] for dim in dims if "count" in dim])
 

@@ -167,7 +167,8 @@ omega = [
 # (cad.pdfminer): every painted path as its own segments and Beziers in page space, whatever forms it is nested in,
 # and every character of the text layer with its own matrix, so text set at any angle is read. Pure Python, MIT;
 # it brings charset-normalizer (MIT) and cryptography (Apache-2.0 or BSD-3-Clause, abi3 wheels for every platform
-# the server runs on, with cffi and pycparser), about 13 MB of wheels in all. Pinned exactly: its releases are
+# the server runs on but macOS x86-64, where it is built from its source and needs Rust; with cffi and
+# pycparser), about 13 MB of wheels in all. Pinned exactly: its releases are
 # dated, not versioned, so no range says which is compatible, and the reader subclasses its page aggregator
 # (paint_path, render_string), whose arguments a release is free to change.
 pdfminer = [

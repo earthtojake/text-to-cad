@@ -92,7 +92,7 @@ cad_server/
   export MODEL.gsl OUT.{glb,stl,3mf} [--define NAME=NUMBER] [--depth N]` writes that mesh once it passes, and
   `cad gsl snapshot MODEL.gsl OUT.png` draws it as a GLB's still, both from the mesh kept by what made it; `cad
   run gsl ...` is `gsl` as it is.
-- **Integrations**, for a tool's own files that are no document type: `cad mujoco check MODEL.xml`, `cad
+- **Integrations**, for the files that are no document type, a tool's own or ones its tool reads: `cad mujoco check MODEL.xml`, `cad
   orcaslicer thumbnails PLATE.gcode --image PICTURE.png` and `cad pdfminer read SHEET.pdf`, a page of a
   drawing read back as data (`cli/integrations.py`). `cad orcaslicer
   presets|complete` are deprecated: unlisted, still run, and say so.

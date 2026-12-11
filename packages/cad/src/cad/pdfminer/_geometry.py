@@ -13,8 +13,9 @@ bracket it and no other line is as near.
   they are.
 - **Dashes.** A program may draw a dashed line as its dashes, each a path of its own, with no dash pattern left
   in the PDF, and a dash as several fragments end to end. Three or more dashes of one width, drawn one after
-  the other along one line, each gap no longer than ``DASH_GAP`` and than twice the longer dash beside it, with
-  nothing else ending at the ends a gap lies between, are one line again: ``dashed``, and saying how many
+  the other along one line, each gap no longer than ``DASH_GAP`` and than twice the longer dash beside it, and
+  neither dash beside it longer than ``DASH_LONG`` gaps (an edge that goes on from a dashed line is none of its
+  dashes), with nothing else ending at the ends a gap lies between, are one line again: ``dashed``, and saying how many
   ``dashes`` it was joined from. Dashed lines that lie over each other stay each its own.
 - **Texts.** Characters are joined into a string while each starts where the one before ended, on one baseline,
   at one height, whatever the angle.
@@ -44,6 +45,7 @@ FULL_TURN = 359.5  # degrees of sweep from which joined arcs are a circle
 ARROW_SIDE = 12.0  # the longest side of an arrowhead, mm
 ARROW_SHORT = 0.5  # the shortest an arrowhead's long sides are, mm: a smaller filled triangle is a point's mark
 DASH_GAP = 3.0  # the longest gap between two dashes of one line, mm
+DASH_LONG = 9.0  # the longest a dash is, in gaps beside it: the long dash of a chain line is eight
 ON_LINE = 0.01  # how far a point may lie from a line and be on it, mm
 ARROW_ANGLE = 45.0  # the widest tip of an arrowhead, degrees
 
@@ -316,33 +318,39 @@ def _join_dashes(lines: list[dict[str, Any]], arcs: list[dict[str, Any]], curves
             return 0.0 if shared == 2 else None
         return gap if shared == 1 and len(ends.near(there, ON_LINE / 2)) == 1 else None
 
-    def whole(run: list[dict[str, Any]], gaps: list[float]) -> dict[str, Any] | None:
-        """The one line a run of fragments is, each going on as the one before: None where it is no dashed
-        line."""
-        start, end = tuple(run[0]["start"]), tuple(run[-1]["end"])
-        dashes: list[float] = []
-        between: list[float] = []
-        dash_from = start
-        for fragment, gap, after in zip(run, gaps, run[1:]):
-            if gap:
-                dashes.append(math.dist(dash_from, tuple(fragment["end"])))
-                between.append(gap)
-                dash_from = tuple(after["start"])
-        dashes.append(math.dist(dash_from, end))
-        if (len(dashes) < 3 or any(gap > 2 * max(dashes[place], dashes[place + 1]) for place, gap in enumerate(between))
-                or any(_off_line(tuple(fragment[side]), start, end) > ON_LINE
-                       for fragment in run for side in ("start", "end"))):
-            return None
-        return {"start": list(start), "end": list(end), "width": run[0]["width"], "dashed": True,
-                "dashes": len(dashes)}
-
     joined: list[dict[str, Any]] = []
     run: list[dict[str, Any]] = []
     gaps: list[float] = []
 
     def close() -> None:
-        line = whole(run, gaps) if len(run) >= 3 else None
-        joined.extend(run if line is None else [line])
+        """The run, each fragment going on as the one before, as the dashed lines it holds and the fragments
+        that are none."""
+        if not run:
+            return
+        dashes = [[0, 0]]  # each dash: its first and its last fragment
+        between: list[float] = []
+        for place, gap in enumerate(gaps):
+            if gap:
+                between.append(gap)
+                dashes.append([place + 1, place + 1])
+            else:
+                dashes[-1][1] = place + 1
+        lengths = [math.dist(tuple(run[first]["start"]), tuple(run[last]["end"])) for first, last in dashes]
+        first = 0
+        while first < len(dashes):
+            last = first
+            while (last < len(between) and between[last] <= 2 * max(lengths[last], lengths[last + 1])
+                   and max(lengths[last], lengths[last + 1]) <= DASH_LONG * between[last]):
+                last += 1
+            fragments = run[dashes[first][0]:dashes[last][1] + 1]
+            start, end = tuple(fragments[0]["start"]), tuple(fragments[-1]["end"])
+            if last - first >= 2 and all(_off_line(tuple(fragment[side]), start, end) <= ON_LINE
+                                         for fragment in fragments for side in ("start", "end")):
+                joined.append({"start": list(start), "end": list(end), "width": run[0]["width"], "dashed": True,
+                               "dashes": last - first + 1})
+            else:
+                joined.extend(fragments)
+            first = last + 1
         run.clear()
         gaps.clear()
 
@@ -438,12 +446,16 @@ _NUMBER = r"\d+(?:[.,]\d+)?"
 _VALUE = re.compile(rf"^(?:(?P<count>\d+)\s*[x×X]\s*)?(?P<prefix>S?[Ø⌀∅]|SR|R|M)?\s*(?P<value>{_NUMBER})"
                     rf"(?P<degree>\s*°)?(?P<rest>.*)$")
 #: What may follow a value and leave it a dimension: a tolerance, limits, or a fit (``H7``, ``g6``).
-_REST = re.compile(rf"^\s*(?:±\s*{_NUMBER}|[+\-−]\s*{_NUMBER}(?:\s*/?\s*[+\-−]\s*{_NUMBER})?|[A-Za-z]{{1,2}}\d{{1,2}})?\s*$")
+_REST = re.compile(rf"^(?:\s*±\s*{_NUMBER}|(?:\s*\+|\s+[\-−])\s*{_NUMBER}(?:\s*/?\s*[+\-−]\s*{_NUMBER})?"
+                   rf"|\s*[A-Za-z]{{1,2}}\d{{1,2}})?\s*$")
 _KINDS = {"R": "radius", "SR": "radius", "M": "thread"}
 
 
 def _value(text: str) -> dict[str, Any] | None:
-    """A text that reads as a dimension's value: its number, what it measures, and how many times."""
+    """A text that reads as a dimension's value: its number, what it measures, and how many times. A count
+    stands before a diameter, a radius or a thread (``4x Ø6.6``, ``4x M8``): two numbers about an x are a chamfer
+    (``2x45°``) or a size (``10 x 20``), and no one value. A number a hyphen follows at once is a date or a part
+    number (``2024-05-01``), not a value with its limit."""
     inner = text.strip()
     if inner.startswith("(") and inner.endswith(")"):
         inner = inner[1:-1].strip()
@@ -451,6 +463,8 @@ def _value(text: str) -> dict[str, Any] | None:
     if found is None or not _REST.match(found["rest"]):
         return None
     prefix = found["prefix"] or ""
+    if found["count"] and not prefix:
+        return None
     kind = "angle" if found["degree"] else _KINDS.get(prefix, "diameter" if prefix else "linear")
     read: dict[str, Any] = {"value": float(found["value"].replace(",", ".")), "kind": kind}
     if found["count"]:
@@ -547,7 +561,8 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
              ) -> dict[str, Any]:
     """What the page's paths and characters say: ``lines``, ``circles``, ``arcs``, ``curves``, ``texts``,
     ``dims``, the line ``weights`` in use and how many paths are ``fills``. With a ``region`` (x0, y0, x1, y1 in
-    page mm), only what lies wholly inside it (a dimension with no value: both points it measures between)."""
+    page mm), only what lies wholly inside it: a text where it starts, an arc where its whole circle does, a
+    dimension with no value where both points it measures between do. ``fills`` counts the whole page."""
     lines: list[dict[str, Any]] = []
     circles: list[dict[str, Any]] = []
     arcs: list[dict[str, Any]] = []
@@ -579,7 +594,7 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
         read = _value(string["text"])
         if read is None:
             continue
-        found = _between(string, pairs) if read["kind"] in ("linear", "diameter") else None
+        found = _between(string, pairs)
         dims.append({"text": string["text"], **read, "at": string["at"],
                      "between": [_point(found[0]), _point(found[1])] if found else None,
                      "measured": _round(found[2]) if found else None})
@@ -587,7 +602,7 @@ def describe(paths: list[Path], chars: list[Char], region: tuple[float, float, f
     for start, end, length in spans:  # a dimension no value names: what it measures is still said
         between = [_point(start), _point(end)]
         if between not in named and between[::-1] not in named:
-            dims.append({"text": None, "value": None, "kind": "linear", "at": None, "between": between,
+            dims.append({"text": None, "value": None, "kind": None, "at": None, "between": between,
                          "measured": _round(length)})
     counted = Counter(entity["width"] for group in (lines, circles, arcs, curves) for entity in group)
     weights = [{"width": width, "count": count} for width, count in sorted(counted.items(), key=lambda item: -item[1])]
