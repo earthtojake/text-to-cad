@@ -49,11 +49,13 @@ OPERATIONS = ("export", "snapshot", "inspect", "dfm", "interference", "solve", "
 #: (``cad.results.CheckResult``); ``presets`` lists the presets of one kind the tool's own folders hold, by name,
 #: and ``complete`` writes chosen ones complete for the tool's command line, answering the files it wrote (the
 #: orcaslicer integration's, whose presets are found by name, never handed over as a file); ``thumbnails`` writes
-#: a picture into one file as the previews its printer's screen shows (the orcaslicer integration's, on a G-code).
-INTEGRATION_OPERATIONS = ("check", "presets", "complete", "thumbnails")
+#: a picture into one file as the previews its printer's screen shows (the orcaslicer integration's, on a G-code);
+#: ``read`` takes one file and answers what it says, as data, where no type of ours holds it (the pdfminer
+#: integration's, on a drawing's PDF: its lines, circles, texts and dimensions).
+INTEGRATION_OPERATIONS = ("check", "presets", "complete", "thumbnails", "read")
 #: The integration operations that take a file of the tool's (``cad <integration> <operation> FILE``), whose
 #: suffixes the integration names (``files``).
-FILE_OPERATIONS = ("check", "thumbnails")
+FILE_OPERATIONS = ("check", "thumbnails", "read")
 #: How a type is viewed: an engine document (a B-rep scene the engine serves), a triangle mesh, a 2D
 #: drawing, a robot description, a plot, a field (an implicit model the page marches itself, with no mesh of it).
 VIEWS = ("document", "mesh", "drawing", "robot", "plot", "field")
@@ -513,6 +515,19 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
                "BLENDER_USER_EXTENSIONS"),
         # PyPI's wheels with what they need: 262 MB on macOS arm64, 356 on Windows x86-64, 429 on Linux x86-64.
         holds="Blender as a Python module", download_mb=430),
+    "pdfminer": Integration(
+        "pdfminer", "pdfminer.six, the PDF parser: `cad pdfminer read drawing.pdf` reads a page of an engineering "
+                    "drawing back -- its lines, its circles and arcs fitted from the Beziers a PDF draws them as, "
+                    "each with its stroke width, the text layer's strings, and the values that are dimensions with "
+                    "the two points each measures between -- and says what the page does not hold (no text layer, "
+                    "a scan)",
+        extra="pdfminer",
+        operations=(Operation("read", "read a page of a drawing's PDF: lines, circles and arcs from its vectors, "
+                                      "texts and dimensions from its text layer, and what is missing", "pdfminer"),),
+        # A PDF is no document type: cad writes one (@eng_drawing) and never shows one.
+        files=(".pdf",),
+        process="in-process", modules=("pdfminer",), distributions=("pdfminer.six",), identity=("pdfminer.six",),
+        holds="the pdfminer.six PDF parser", download_mb=13),
     "orcaslicer": Integration(
         "orcaslicer", "OrcaSlicer, the slicer, whose command line writes a G-code with no picture for the printer's "
                       "screen: `cad orcaslicer thumbnails plate_1.gcode --image part.png` writes a picture into it as "

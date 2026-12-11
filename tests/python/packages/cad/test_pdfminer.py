@@ -1,0 +1,300 @@
+"""``cad.pdfminer.read``: a drawing's page read back -- lines, circles and arcs from its vectors, texts and
+dimensions from its text layer, and a warning for what the page does not hold.
+
+Every PDF here is written by the test, by hand: one page whose content stream is the operators under test, drawn
+in millimetres (a ``cm`` of 72/25.4), with Helvetica for its text.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+import tempfile
+import unittest
+
+from tests.python.support.paths import add_repo_path
+
+add_repo_path("packages/cad/src")
+
+from cad import pdfminer as drawing  # noqa: E402
+from cad._internal.refused import ArgumentRefused  # noqa: E402
+from cad.pdfminer import _geometry  # noqa: E402
+
+MM = 72 / 25.4
+KAPPA = 0.5522847498  # a quarter circle's control point, as a fraction of its radius
+
+
+def pdf(content: str, *, size: tuple[float, float] = (210.0, 297.0), rotate: int = 0, pages: int = 1,
+        xobjects: dict[str, str] | None = None, states: str = "") -> bytes:
+    """A PDF of ``pages`` pages, each drawing ``content`` in millimetres; ``xobjects`` are its named XObjects, each
+    a whole object body (a form or an image), and ``states`` its named graphics state dictionaries."""
+    body = f"q {MM:.6f} 0 0 {MM:.6f} 0 0 cm\n{content}\nQ".encode("latin-1")
+    named = xobjects or {}
+    first_xobject = 5
+    resources = "/Font << /F1 4 0 R >>" + (f" /ExtGState << {states} >>" if states else "")
+    if named:
+        resources += " /XObject << " + " ".join(f"/{name} {first_xobject + index} 0 R"
+                                                for index, name in enumerate(named)) + " >>"
+    first_page = first_xobject + len(named)
+    kids = " ".join(f"{first_page + 2 * index} 0 R" for index in range(pages))
+    objects: list[bytes] = [
+        b"<< /Type /Catalog /Pages 2 0 R >>",
+        f"<< /Type /Pages /Kids [{kids}] /Count {pages} >>".encode(),
+        b"null",
+        b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+        *(text.encode("latin-1") for text in named.values()),
+    ]
+    for index in range(pages):
+        contents = first_page + 2 * index + 1
+        objects.append(f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {size[0] * MM:.4f} {size[1] * MM:.4f}] "
+                       f"/Rotate {rotate} /Resources << {resources} >> /Contents {contents} 0 R >>".encode())
+        objects.append(b"<< /Length %d >>\nstream\n" % len(body) + body + b"\nendstream")
+    out = bytearray(b"%PDF-1.4\n")
+    offsets = []
+    for number, text in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + text + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1)
+    out += b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref)
+    return bytes(out)
+
+
+def circle(x: float, y: float, r: float, *, squash: float = 1.0) -> str:
+    """A circle as the four Beziers a PDF draws it as, counter-clockwise from its east point; ``squash`` scales
+    its height, which makes it an ellipse."""
+    k, ry, ky = r * KAPPA, r * squash, r * KAPPA * squash
+    return (f"{x + r} {y} m {x + r} {y + ky} {x + k} {y + ry} {x} {y + ry} c "
+            f"{x - k} {y + ry} {x - r} {y + ky} {x - r} {y} c {x - r} {y - ky} {x - k} {y - ry} {x} {y - ry} c "
+            f"{x + k} {y - ry} {x + r} {y - ky} {x + r} {y} c")
+
+
+def arrow(tip: tuple[float, float], towards: tuple[float, float]) -> str:
+    """A filled arrowhead, 3 long and 1 wide, its tip at ``tip``, pointing along ``towards``."""
+    dx, dy = towards
+    bx, by = tip[0] - 3 * dx, tip[1] - 3 * dy
+    return f"{tip[0]} {tip[1]} m {bx - 0.5 * dy} {by + 0.5 * dx} l {bx + 0.5 * dy} {by - 0.5 * dx} l h f"
+
+
+def dimension(start: tuple[float, float], end: tuple[float, float]) -> str:
+    """A dimension line from ``start`` to ``end`` with an arrowhead at each end, pointing outward."""
+    length = math.dist(start, end)
+    d = ((end[0] - start[0]) / length, (end[1] - start[1]) / length)
+    return (f"0.13 w {start[0]} {start[1]} m {end[0]} {end[1]} l S "
+            f"{arrow(start, (-d[0], -d[1]))} {arrow(end, d)}")
+
+
+def text(x: float, y: float, string: str, *, angle: float = 0.0, height: float = 3.5) -> str:
+    c, s = math.cos(math.radians(angle)), math.sin(math.radians(angle))
+    return f"BT /F1 {height} Tf {c:.6f} {s:.6f} {-s:.6f} {c:.6f} {x} {y} Tm ({string}) Tj ET"
+
+
+class ReadTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def read(self, content: str, *, page: int = 1, region: str = "", **made: object) -> drawing.Read:
+        path = self.folder / "sheet.pdf"
+        path.write_bytes(pdf(content, **made))  # type: ignore[arg-type]
+        return drawing.read(path, page=page, region=region)
+
+
+class Geometry(ReadTest):
+    def test_four_beziers_are_a_circle_again_with_the_fits_residual_and_its_weight(self) -> None:
+        read = self.read(f"0.25 w {circle(100, 150, 20)} S")
+        self.assertEqual((210.0, 297.0, 1, 1), (read.width, read.height, read.page, read.pages))
+        self.assertEqual(((), (), ()), (read.lines, read.arcs, read.curves))
+        [found] = read.circles
+        self.assertEqual(([100.0, 150.0], 40.0, 0.25, False),
+                         (found["center"], round(found["diameter"], 2), found["width"], found["dashed"]))
+        # Four cubics miss a circle by 0.027% of its radius: the residual says so, and stays under the tolerance.
+        self.assertLess(0.0, found["residual"])
+        self.assertLess(found["residual"], 0.01)
+        self.assertEqual(({"width": 0.25, "count": 1},), read.weights)
+
+    def test_a_quarter_is_an_arc_counter_clockwise_whichever_way_it_was_drawn(self) -> None:
+        k = 30 * KAPPA
+        forward = f"130 100 m 130 {100 + k} {100 + k} 130 100 130 c S"
+        backward = f"100 130 m {100 + k} 130 130 {100 + k} 130 100 c S"
+        for drawn in (forward, backward):
+            with self.subTest(drawn=drawn):
+                [arc] = self.read(drawn).arcs
+                self.assertEqual(([100.0, 100.0], 30.0, 0.0, 90.0),
+                                 (arc["center"], round(arc["radius"], 1), round(arc["start_angle"], 1),
+                                  round(arc["end_angle"], 1)))
+
+    def test_an_ellipse_is_no_circle_and_stays_its_control_points(self) -> None:
+        read = self.read(f"{circle(100, 150, 20, squash=0.5)} S")
+        self.assertEqual(((), ()), (read.circles, read.arcs))
+        self.assertEqual(4, len(read.curves))
+        self.assertEqual([[120.0, 150.0], [120.0, 155.523], [111.046, 160.0], [100.0, 160.0]],
+                         [[round(x, 3), round(y, 3)] for x, y in read.curves[0]["points"]])
+
+    def test_two_circles_drawn_as_one_run_of_beziers_are_two(self) -> None:
+        # Arcs of different circles that follow each other in one subpath are not joined into one.
+        k, small = 30 * KAPPA, 10 * KAPPA
+        read = self.read(f"130 100 m 130 {100 + k} {100 + k} 130 100 130 c "
+                         f"100 {130 + small} {90 + small} 140 90 140 c S")
+        self.assertEqual([30.0, 10.0], [round(arc["radius"], 1) for arc in read.arcs])
+
+    def test_lines_say_their_weight_and_their_dashes(self) -> None:
+        read = self.read("0.7 w 20 20 60 30 re S 0.35 w [2 1] 0 d 20 60 m 80 60 l S")
+        self.assertEqual([([20.0, 20.0], [80.0, 20.0]), ([80.0, 20.0], [80.0, 50.0]), ([80.0, 50.0], [20.0, 50.0]),
+                          ([20.0, 50.0], [20.0, 20.0]), ([20.0, 60.0], [80.0, 60.0])],
+                         [(line["start"], line["end"]) for line in read.lines])
+        self.assertEqual([(0.7, False)] * 4 + [(0.35, True)], [(line["width"], line["dashed"]) for line in read.lines])
+        self.assertEqual(({"width": 0.7, "count": 4}, {"width": 0.35, "count": 1}), read.weights)
+
+    def test_a_bezier_along_its_chord_is_a_line(self) -> None:
+        [line] = self.read("10 10 m 20 10 30 10 40 10 c S").lines
+        self.assertEqual(([10.0, 10.0], [40.0, 10.0]), (line["start"], line["end"]))
+
+    def test_a_form_is_read_where_the_page_places_it(self) -> None:
+        stream = f"0.5 w {circle(0, 0, 5)} S"
+        form = (f"<< /Type /XObject /Subtype /Form /BBox [-10 -10 10 10] /Matrix [2 0 0 2 0 0] "
+                f"/Length {len(stream)} >>\nstream\n{stream}\nendstream")
+        read = self.read("q 1 0 0 1 100 150 cm /Fm1 Do Q", xobjects={"Fm1": form})
+        [found] = read.circles
+        # The form's matrix doubles it and the page's moves it: both reach the centre, the size and the weight.
+        self.assertEqual(([100.0, 150.0], 20.0, 1.0), (found["center"], round(found["diameter"], 2), found["width"]))
+
+    def test_a_stroke_is_as_wide_as_the_matrix_it_is_painted_under_makes_it(self) -> None:
+        # A width set before the matrix changes, one a form takes from where it is invoked, one a graphics state
+        # dictionary sets, and the width a PDF starts at, 1: each as wide as it is drawn.
+        stream = "0 0 m 10 0 l S"
+        form = f"<< /Type /XObject /Subtype /Form /BBox [0 0 10 10] /Length {len(stream)} >>\nstream\n{stream}\nendstream"
+        content = ("0 10 m 10 10 l S "
+                   "0.5 w q 0.5 0 0 0.5 0 0 cm 0 40 m 20 40 l S Q "
+                   "q 0.3 w 1 0 0 1 0 30 cm /Fm1 Do Q "
+                   "/Thin gs [3 1] 0 d 0 40 m 10 40 l S /Dashed gs 0 50 m 10 50 l S")
+        read = self.read(content, xobjects={"Fm1": form}, states="/Thin << /LW 0.13 >> /Dashed << /D [[2 1] 0] /LW 0.2 >>")
+        self.assertEqual([(10.0, 1.0, False), (20.0, 0.25, False), (30.0, 0.3, False), (40.0, 0.13, True), (50.0, 0.2, True)],
+                         [(line["start"][1], line["width"], line["dashed"]) for line in read.lines])
+
+    def test_a_clip_and_an_unpainted_path_draw_nothing(self) -> None:
+        read = self.read("10 10 50 50 re W n 20 20 m 30 30 l n")
+        self.assertEqual(((), 0, ("this page draws nothing",)), (read.lines, read.fills, read.warnings))
+
+    def test_a_rotated_page_is_read_as_it_is_shown(self) -> None:
+        read = self.read("10 20 m 10 60 l S", rotate=90)
+        self.assertEqual((297.0, 210.0), (read.width, read.height))
+        [line] = read.lines
+        self.assertEqual(([20.0, 200.0], [60.0, 200.0]), (line["start"], line["end"]))
+
+    def test_a_region_keeps_only_what_lies_inside_it(self) -> None:
+        content = f"{circle(50, 50, 10)} S {circle(150, 50, 10)} S 30 30 m 70 30 l S {text(40, 80, 'IN')} {text(140, 80, 'OUT')}"
+        read = self.read(content, region="20,20,90,100")
+        self.assertEqual(([[50.0, 50.0]], 1, ["IN"]),
+                         ([found["center"] for found in read.circles], len(read.lines), [t["text"] for t in read.texts]))
+
+    def test_points_on_a_line_fit_no_circle(self) -> None:
+        self.assertIsNone(_geometry.fit_circle([(0.0, 0.0), (1.0, 1.0), (2.0, 2.0), (3.0, 3.0)]))
+
+
+class Texts(ReadTest):
+    def test_a_string_says_where_it_is_set_its_height_and_its_angle(self) -> None:
+        read = self.read(f"{text(50, 60, 'PLATE')} {text(120, 60, '56.57', angle=45)}")
+        self.assertEqual([("PLATE", [50.0, 60.0], 3.5, 0.0), ("56.57", [120.0, 60.0], 3.5, 45.0)],
+                         [(t["text"], t["at"], t["height"], t["rotation"]) for t in read.texts])
+        # Helvetica sets PLATE 3.168 em wide: the width is the string's own, along its baseline.
+        self.assertAlmostEqual(3.5 * 3.168, read.texts[0]["width"], places=3)
+
+    def test_characters_shown_one_by_one_are_one_string_and_a_gap_is_a_space(self) -> None:
+        one_by_one = "BT /F1 3.5 Tf 1 0 0 1 50 60 Tm (1) Tj (0) Tj (0) Tj ET"
+        kerned = "BT /F1 3.5 Tf 1 0 0 1 50 80 Tm [(349.3) -600 (H7)] TJ ET"
+        apart = f"{text(50, 100, 'A')} {text(90, 100, 'B')}"
+        read = self.read(f"{one_by_one} {kerned} {apart}")
+        self.assertEqual(["100", "349.3 H7", "A", "B"], [t["text"] for t in read.texts])
+
+    def test_a_page_of_outlines_says_it_has_no_text_layer(self) -> None:
+        read = self.read("20 20 m 30 20 l 25 30 l h f 40 40 m 80 40 l S")
+        self.assertEqual(((), (), 1), (read.texts, read.dims, read.fills))
+        self.assertEqual(("this page has no text layer: its 1 filled paths may be its text as outlines, and its "
+                          "dimensions need OCR",), read.warnings)
+        self.assertEqual(["warning: " + read.warnings[0]], read.warning_lines())
+
+    def test_a_scan_says_it_is_one(self) -> None:
+        image = ("<< /Type /XObject /Subtype /Image /Width 1 /Height 1 /ColorSpace /DeviceGray /BitsPerComponent 8 "
+                 "/Length 1 >>\nstream\n0\nendstream")
+        read = self.read("q 200 0 0 280 5 5 cm /Im1 Do Q", xobjects={"Im1": image})
+        self.assertEqual((1, ("this page holds 1 picture and no vector geometry: it is a scan, and nothing of it is "
+                              "read",)), (read.images, read.warnings))
+
+
+class Dimensions(ReadTest):
+    def test_a_value_between_two_arrowheads_names_them_and_their_distance(self) -> None:
+        value = text(92, 41.5, "200 \\2610.5")  # 200 ±0.5, the sign as its octal code in WinAnsi
+        read = self.read(f"{dimension((50, 40), (150, 40))} {value}")
+        [dim] = read.dims
+        self.assertEqual({"text": "200 ±0.5", "value": 200.0, "kind": "linear", "at": [92.0, 41.5],
+                          "between": [[50.0, 40.0], [150.0, 40.0]], "measured": 100.0}, dim)
+
+    def test_a_chain_on_one_line_gives_each_value_its_own_span(self) -> None:
+        content = (f"{dimension((50, 30), (90, 30))} {dimension((90, 30), (150, 30))} "
+                   f"{text(67, 31.5, '40')} {text(117, 31.5, '60')}")
+        self.assertEqual([("40", [[50.0, 30.0], [90.0, 30.0]]), ("60", [[90.0, 30.0], [150.0, 30.0]])],
+                         [(dim["text"], dim["between"]) for dim in self.read(content).dims])
+
+    def test_a_value_set_along_a_slanted_line_is_paired_with_it(self) -> None:
+        read = self.read(f"{dimension((100, 40), (140, 80))} {text(116, 58, '56.57', angle=45)}")
+        [dim] = read.dims
+        self.assertEqual(([[100.0, 40.0], [140.0, 80.0]], 56.5685), (dim["between"], dim["measured"]))
+
+    def test_a_value_as_near_two_lines_names_neither(self) -> None:
+        # The text sits midway between two dimension lines: either could be its own, so neither is said.
+        content = f"{dimension((50, 40), (150, 40))} {dimension((50, 46), (150, 46))} {text(95, 41.8, '100')}"
+        [dim] = self.read(content).dims
+        self.assertEqual((None, None), (dim["between"], dim["measured"]))
+
+    def test_a_number_with_no_arrowheads_is_a_value_and_names_no_points(self) -> None:
+        read = self.read(f"0.13 w 50 40 m 150 40 l S {text(95, 41.5, '100')}")
+        [dim] = read.dims
+        self.assertEqual((100.0, None), (dim["value"], dim["between"]))
+
+    def test_what_reads_as_a_value_and_what_does_not(self) -> None:
+        strings = ["\\33040 H7", "R5", "4x M8", "45\\260", "\\(12,5\\)", "10 +0.1/-0.2", "1:2", "SCALE", "A3", "P-1"]
+        content = " ".join(text(20, 20 + 10 * row, string) for row, string in enumerate(strings))
+        dims = self.read(content).dims
+        self.assertEqual([("Ø40 H7", 40.0, "diameter"), ("R5", 5.0, "radius"), ("4x M8", 8.0, "thread"),
+                          ("45°", 45.0, "angle"), ("(12,5)", 12.5, "linear"), ("10 +0.1/-0.2", 10.0, "linear")],
+                         [(dim["text"], dim["value"], dim["kind"]) for dim in dims])
+        self.assertEqual([4], [dim["count"] for dim in dims if "count" in dim])
+
+    def test_a_triangle_that_is_no_arrowhead_ends_no_dimension(self) -> None:
+        # Two blunt, equal-sided triangles on one line, facing apart: marks, not arrowheads.
+        blunt = "50 40 m 53 42 l 53 38 l h f 150 40 m 147 42 l 147 38 l h f"
+        [dim] = self.read(f"{blunt} {text(95, 41.5, '100')}").dims
+        self.assertIsNone(dim["between"])
+
+
+class Refusals(ReadTest):
+    def test_each_is_said_by_name_before_anything_is_read(self) -> None:
+        sheet = self.folder / "sheet.pdf"
+        sheet.write_bytes(pdf("10 10 m 20 20 l S", pages=2))
+        self.assertEqual((2, 2), (drawing.read(sheet, page=2).page, drawing.read(sheet, page=2).pages))
+        notes = self.folder / "notes.pdf"
+        notes.write_text("not a drawing", encoding="utf-8")
+        for call, said in ((lambda: drawing.read(sheet, page=3), "--page 3: sheet.pdf has 2 pages"),
+                           (lambda: drawing.read(sheet, page=0), "--page 0: pages are counted from 1"),
+                           (lambda: drawing.read(sheet, region="1,2,3"), "--region '1,2,3': give X0,Y0,X1,Y1"),
+                           (lambda: drawing.read(sheet, region="5,5,1,9"), "X0 must be less than X1"),
+                           (lambda: drawing.read(self.folder / "none.pdf"), "no such file: "),
+                           (lambda: drawing.read(notes), "notes.pdf is not a PDF pdfminer can read")):
+            with self.subTest(said=said), self.assertRaises(ArgumentRefused) as refused:
+                call()
+            self.assertIn(said, str(refused.exception))
+
+    def test_the_summary_says_what_was_read_and_where_the_rest_is(self) -> None:
+        read = self.read(f"{dimension((50, 40), (150, 40))} {text(95, 41.5, '100')} 0.25 w {circle(100, 150, 20)} S")
+        self.assertEqual([f"{read.path}: page 1 of 1, 210 x 297 mm",
+                          "  lines 1 · circles 1 · arcs 0 · curves 0 · fills 2 · images 0",
+                          "  texts 1 · dims 1 (1 between two arrowheads)",
+                          "  weights 0.13 mm x1, 0.25 mm x1",
+                          "  --json gives every one of them"], read.human_lines())
+
+
+if __name__ == "__main__":
+    unittest.main()

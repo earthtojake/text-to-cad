@@ -70,14 +70,18 @@ These words mean one thing each, in the code, the commands and every document.
   integration's `gsl` is the tool behind its operations.
 - **Document**: one instance of a document type, either a file read on its own or one built from code.
 - **Integration**: our support for one third-party tool, named for the tool's own project (`build123d`,
-  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`, `omega`), never for a capability. It is
+  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`, `omega`, `pdfminer`), never for a
+  capability. It is
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration has an operation of its own only on a file of its tool's that is no document type:
   `check`, answering findings as a type's check does (`cad mujoco check robot.xml`, `cad.mujoco.check`),
   or `thumbnails`, writing into one the pictures its printer's screen shows (`cad orcaslicer thumbnails
   plate_1.gcode --image part.png`, `cad.orcaslicer.thumbnails`): OrcaSlicer's command line writes a G-code
-  that names its thumbnails and holds none. The `orcaslicer` integration's `presets` and `complete` are
+  that names its thumbnails and holds none; or `read`, answering what one says as data, where no type of ours
+  holds it (`cad pdfminer read drawing.pdf`, `cad.pdfminer.read`): a page of an engineering drawing's PDF, which
+  cad writes (`@eng_drawing`) and never shows, as its lines, its circles and arcs fitted back from the Beziers a
+  PDF draws them as, its texts and its dimensions. The `orcaslicer` integration's `presets` and `complete` are
   deprecated: they completed the presets OrcaSlicer stores, from its own folders, for its command line, and
   cannot from OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project saved from the app
   slices as it is (law 28). They are kept, unlisted, for the 30 days law 14's first tier gives a command the
@@ -348,9 +352,11 @@ renumbers the list and every citation in the same change.
     `drc`, `erc`, `validate`. One result shape per operation: a check returns findings, each with
     a severity, a code and a location (`cad.results.CheckResult`), and `export` says the files it wrote.
     A new shared operation must be code-free, frequently needed and meaningful across types. A file cad
-    checks and never shows has no document type, and its check is its tool's integration's (`cad mujoco
-    check robot.xml`, the one such operation). A name is a type's or an integration's, never both, and
-    an operation lives in one place.
+    checks, writes into or reads and never shows has no document type, and what cad does with it is an
+    integration's operation: its tool's (`cad mujoco check robot.xml`, `cad orcaslicer thumbnails
+    plate_1.gcode`), or, for a file no one tool owns, the integration's whose tool reads it (`cad pdfminer read
+    drawing.pdf`: a drawing's PDF comes from any CAD program, and pdfminer.six is what parses it). A name is a
+    type's or an integration's, never both, and an operation lives in one place.
 27. **An integration runs where its extra is installed.** *The package.* In the command's own process
     when that environment holds the extra, else in the integration's own environment
     (`cad[<integration>]` at the installation's release, made once on first need), as a subprocess. No
@@ -481,6 +487,12 @@ src/cad/
                          #   (_decomposer), which the engine starts and keeps the hulls of (engine/hulls.py)
   netgen/                # the netgen integration: the mesher, always in a process of its own
                          #   (_mesher: a BREP in, a mesh out, every face kept under its ref)
+  pdfminer/              # the pdfminer integration, pdfminer.six: read, its one operation, on a drawing's
+                         #   PDF, which is no document type: a page as pdfminer interprets it, every painted
+                         #   path and character in page mm, a stroke's width as the PDF states it (_page), and
+                         #   what those say -- lines, circles and arcs fitted from Beziers, texts joined from
+                         #   characters, the values that are dimensions and the arrowheads each sits between
+                         #   (_geometry, the standard library alone)
   blender/               # the blender integration, bpy: a GLB loaded into Blender's scene for a
                          #   render, every node's object found by its place in the file, each node
                          #   a clip moves put back where the file places it, and one clip played at

@@ -163,6 +163,16 @@ coacd = [
 omega = [
   "omega-core==0.2.0; sys_platform == 'darwin' or (sys_platform == 'linux' and (platform_machine == 'x86_64' or platform_machine == 'aarch64'))",
 ]
+# The pdfminer integration's extra: pdfminer.six, the PDF parser `cad pdfminer read` reads a drawing's page with
+# (cad.pdfminer): every painted path as its own segments and Beziers in page space, whatever forms it is nested in,
+# and every character of the text layer with its own matrix, so text set at any angle is read. Pure Python, MIT;
+# it brings charset-normalizer (MIT) and cryptography (Apache-2.0 or BSD-3-Clause, abi3 wheels for every platform
+# the server runs on, with cffi and pycparser), about 13 MB of wheels in all. Pinned exactly: its releases are
+# dated, not versioned, so no range says which is compatible, and the reader subclasses its page aggregator
+# (paint_path, render_string), whose arguments a release is free to change.
+pdfminer = [
+  "pdfminer.six==20260107",
+]
 # The blender integration's extra: Blender as a Python module (bpy, the Blender Foundation's wheel, GPL: a
 # script that imports it runs it, and the library links nothing of it), which cad.blender loads a GLB into
 # for a render. Pinned exactly, as kicode is: the loader leans on what Blender's own glTF importer does

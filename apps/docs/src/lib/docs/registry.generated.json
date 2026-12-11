@@ -15,7 +15,8 @@
     "check",
     "presets",
     "complete",
-    "thumbnails"
+    "thumbnails",
+    "read"
   ],
   "views": [
     "document",
@@ -981,6 +982,36 @@
         "Windows x86-64",
         "Windows arm64"
       ],
+      "program": null
+    },
+    {
+      "name": "pdfminer",
+      "summary": "pdfminer.six, the PDF parser: `cad pdfminer read drawing.pdf` reads a page of an engineering drawing back -- its lines, its circles and arcs fitted from the Beziers a PDF draws them as, each with its stroke width, the text layer's strings, and the values that are dimensions with the two points each measures between -- and says what the page does not hold (no text layer, a scan)",
+      "extra": "pdfminer",
+      "process": "in-process",
+      "operations": [
+        {
+          "name": "read",
+          "summary": "read a page of a drawing's PDF: lines, circles and arcs from its vectors, texts and dimensions from its text layer, and what is missing",
+          "integration": "pdfminer",
+          "engine": false
+        }
+      ],
+      "files": [
+        ".pdf"
+      ],
+      "modules": [
+        "pdfminer"
+      ],
+      "distributions": [
+        "pdfminer.six"
+      ],
+      "commands": [],
+      "holds": "the pdfminer.six PDF parser",
+      "downloadMb": 13,
+      "alongside": [],
+      "python": null,
+      "platforms": [],
       "program": null
     },
     {

@@ -298,8 +298,8 @@ class MujocoCheck(unittest.TestCase):
         self.model.write_text(_MJCF, encoding="utf-8")
 
     def test_the_command_table_names_the_integration_apart_from_the_types(self) -> None:
-        self.assertEqual({"mujoco": "cad_server.cli.mujoco", "orcaslicer": "cad_server.cli.orcaslicer"},
-                         cli.INTEGRATION_COMMANDS)
+        self.assertEqual({"mujoco": "cad_server.cli.mujoco", "orcaslicer": "cad_server.cli.orcaslicer",
+                          "pdfminer": "cad_server.cli.pdfminer"}, cli.INTEGRATION_COMMANDS)
         self.assertFalse(set(cli.INTEGRATION_COMMANDS) & set(cli.TYPE_COMMANDS), "a name is a type's or an integration's")
         self.assertEqual(("mujoco check", ["arm.xml"]), cli.resolve(["mujoco", "check", "arm.xml"]))
         self.assertIsNone(cli.resolve(["mujoco", "validate", "arm.xml"]))
@@ -378,6 +378,85 @@ class MujocoCheck(unittest.TestCase):
         answer = json.loads(said)
         self.assertEqual(("OK elsewhere", {"collisions": {"geoms": 1}}), (answer["summary"], answer["measurements"]))
         self.assertEqual([("/env/mujoco/python", "mujoco", "check", [str(self.model.resolve())], {"strict": True})], calls)
+
+
+def _one_line_pdf() -> bytes:
+    """A PDF of one page, 100 points square, that strokes one line across it, 1 point wide."""
+    stream = b"10 50 m 90 50 l S"
+    objects = [b"<< /Type /Catalog /Pages 2 0 R >>", b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+               b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 100] /Contents 4 0 R >>",
+               b"<< /Length %d >>\nstream\n" % len(stream) + stream + b"\nendstream"]
+    out, offsets = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, start=1):
+        offsets.append(len(out))
+        out += b"%d 0 obj\n" % number + body + b"\nendobj\n"
+    xref = len(out)
+    out += b"xref\n0 5\n0000000000 65535 f \n" + b"".join(b"%010d 00000 n \n" % offset for offset in offsets)
+    return bytes(out + b"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % xref)
+
+
+class PdfminerRead(unittest.TestCase):
+    """``cad pdfminer read``: an integration's operation that answers what a file says, as data, not findings
+    (``cad_server.cli.integrations``). The generated mirror of ``cad.pdfminer.read``, run here where this
+    environment holds pdfminer.six, else in the environment of ``cad[pdfminer]``, whose answer is made the
+    function's own result again."""
+
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.sheet = Path(folder.name) / "sheet.pdf"
+        self.sheet.write_bytes(_one_line_pdf())
+
+    def test_the_command_reads_a_page_and_its_json_is_the_whole_reading(self) -> None:
+        self.assertEqual(("pdfminer read", ["sheet.pdf"]), cli.resolve(["pdfminer", "read", "sheet.pdf"]))
+        code, said, err = _run(["pdfminer", "read", str(self.sheet)])
+        self.assertEqual((0, "warning: this page has no text layer\n"), (code, err))
+        self.assertEqual([f"{self.sheet.resolve()}: page 1 of 1, 35.2778 x 35.2778 mm",
+                          "  lines 1 · circles 0 · arcs 0 · curves 0 · fills 0 · images 0",
+                          "  texts 0 · dims 0 (0 between two arrowheads)", "  weights 0.3528 mm x1",
+                          "  --json gives every one of them"], said.splitlines())
+        code, said, err = _run(["pdfminer", "read", str(self.sheet), "--json"])
+        self.assertEqual((0, ""), (code, err))
+        answer = json.loads(said)
+        self.assertEqual(["path", "page", "pages", "width", "height", "lines", "circles", "arcs", "curves", "texts",
+                          "dims", "weights", "fills", "images", "warnings"], list(answer))
+        self.assertEqual([{"start": [3.5278, 17.6389], "end": [31.75, 17.6389], "width": 0.3528, "dashed": False}],
+                         answer["lines"])
+        self.assertEqual(["this page has no text layer"], answer["warnings"])
+
+    def test_its_refusals_are_the_command_lines_mistake(self) -> None:
+        for argv, said in (
+                (["pdfminer", "read", "part.dxf"], "cad pdfminer read: part.dxf is a dxf, not a file cad pdfminer read "
+                                                   "takes (.pdf): use cad dxf dfm\n"),
+                (["pdfminer", "read", "nowhere.pdf"], "cad pdfminer read: no such file: nowhere.pdf\n"),
+                (["pdfminer", "read", str(self.sheet), "--page", "2"], "cad pdfminer read: --page 2: sheet.pdf has 1 page\n"),
+                (["pdfminer", "read", str(self.sheet), "--region", "1,2"],
+                 "cad pdfminer read: --region '1,2': give X0,Y0,X1,Y1 in mm on the page, origin bottom left\n")):
+            with self.subTest(argv=argv):
+                code, _, err = _run(argv)
+                self.assertEqual((2, said), (code, err))
+
+    def test_without_pdfminer_here_the_reading_is_made_again_from_its_environments_answer(self) -> None:
+        from unittest import mock
+
+        from cad_server._internal import integration_env
+
+        _, here, _ = _run(["pdfminer", "read", str(self.sheet), "--json"])
+        calls: list[tuple] = []
+
+        def call(python, name, operation, args, kwargs):
+            calls.append((python, name, operation, args, kwargs))
+            return json.loads(here)  # what the runner answers: the result as data, its path a string
+
+        with mock.patch.object(integration_env, "carries", lambda name: False), \
+                mock.patch.object(integration_env, "environment", lambda name, told: f"/env/{name}/python"), \
+                mock.patch.object(integration_env, "call", call):
+            code, elsewhere, _ = _run(["pdfminer", "read", str(self.sheet), "--page", "1", "--json"])
+            _, human, warned = _run(["pdfminer", "read", str(self.sheet)])
+        self.assertEqual((0, here), (code, elsewhere))
+        self.assertEqual([("/env/pdfminer/python", "pdfminer", "read", [str(self.sheet.resolve())], {"page": 1})], calls[:1])
+        self.assertIn("  lines 1 · circles 0 · arcs 0 · curves 0 · fills 0 · images 0\n", human)
+        self.assertEqual("warning: this page has no text layer\n", warned)
 
 
 # What `cad orcaslicer ...` runs, in a process of its own: the preset folders are the test's alone (the app's own
