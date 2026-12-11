@@ -2314,10 +2314,11 @@ def _analysis_part(value: Any, state: "_Run", read: list | None) -> Any:
         made, placed = _query_handle(value, state)
         read.append(made)
         return placed
+    # nanocct's enums are IntEnums, so numbers too: asked first, they key as they did.
+    if hasattr(type(value), "__members__") and (type(value).__module__ or "").startswith("nanocct"):
+        return ("enum", type(value).__name__, int(value))
     if value is None or isinstance(value, (bool, str, numbers.Real)):
         return _normalize(value, state)
-    if hasattr(type(value), "__members__") and (type(value).__module__ or "").startswith("OCP"):
-        return ("enum", type(value).__name__, int(value))
     raise _Unkeyable(f"unkeyable analysis argument: {type(value).__name__}")
 
 
@@ -3959,7 +3960,7 @@ def _refusal(op: str, kind: str, args: tuple, kwargs: dict) -> Iterator[None]:
     try:
         yield
     except Exception as error:
-        if type(error).__module__.startswith("OCP") and getattr(error, "kernel_call", None) is None:
+        if type(error).__module__.startswith("nanocct") and getattr(error, "kernel_call", None) is None:
             try:
                 error.kernel_call = _shown_call(op, kind, args, kwargs)
             except Exception:  # noqa: BLE001 - naming the call never hides the failure
@@ -4568,10 +4569,11 @@ def _maker_value(value: Any, state: _Run, base: Any) -> Any:
     if isinstance(value, (gp_Trsf, gp_GTrsf)):
         return ("trsf" if isinstance(value, gp_Trsf) else "gtrsf",
                 tuple(("n", _DOUBLE.pack(value.Value(row, column))) for row in (1, 2, 3) for column in (1, 2, 3, 4)))
+    # nanocct's enums are IntEnums, so numbers too: asked first, they key as they did.
+    if hasattr(type(value), "__members__") and (type(value).__module__ or "").startswith("nanocct"):
+        return ("enum", type(value).__name__, int(value))
     if value is None or isinstance(value, (bool, str, numbers.Real)):
         return _normalize(value, state)
-    if hasattr(type(value), "__members__") and (type(value).__module__ or "").startswith("OCP"):
-        return ("enum", type(value).__name__, int(value))
     raise _Unkeyable(f"unkeyable maker argument: {type(value).__name__}")
 
 

@@ -44,7 +44,7 @@ class KernelRefusalTest(unittest.TestCase):
 
     def test_a_zero_size_box_names_the_call_the_kernel_refused(self) -> None:
         report = self.built("plate")
-        self.assertRegex(report["error"], r"OCP\.OCP\.Standard\.Standard_\w+")
+        self.assertRegex(report["error"], r"nanocct\.Standard\.Standard_\w+")
         self.assertEqual(report["failedAt"], "Solid.make_box(0, 60, 5)")
         self.assertEqual(said.describe(report, 0.1, None),
                          "failed parts.py::plate at Solid.make_box(0, 60, 5): the kernel refused it")

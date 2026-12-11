@@ -136,7 +136,7 @@ class PthTest(unittest.TestCase):
     def test_the_installed_library_runs_the_pth_editable_or_not(self) -> None:
         """setup.py ships it in an editable wheel too, so a checkout's development
         environment (``uv sync``, CI's included) defers the kernel as a user's install does."""
-        found = subprocess.run([sys.executable, "-c", "import build123d, sys; print('OCP' in sys.modules)"],
+        found = subprocess.run([sys.executable, "-c", "import build123d, sys; print('nanocct' in sys.modules)"],
                                capture_output=True, text=True, cwd=tempfile.gettempdir(),
                                env={name: value for name, value in os.environ.items() if name != "PYTHONPATH"})
         self.assertEqual(found.returncode, 0, found.stderr)
@@ -147,15 +147,15 @@ class PthTest(unittest.TestCase):
         self.assertEqual((PACKAGE / PTH).read_text(encoding="utf-8"), "import cad._internal.lazy_kernel\n")
 
     def test_import_build123d_leaves_the_kernel_untouched(self) -> None:
-        self.assertEqual(self.run_python("import build123d as bd; import sys; print('OCP' in sys.modules)"), "False")
+        self.assertEqual(self.run_python("import build123d as bd; import sys; print('nanocct' in sys.modules)"), "False")
 
     def test_a_second_import_build123d_leaves_the_kernel_untouched(self) -> None:
         self.assertEqual(self.run_python("import build123d as bd; import build123d; import sys; "
-                                         "print('OCP' in sys.modules)"), "False")
+                                         "print('nanocct' in sys.modules)"), "False")
 
     def test_the_first_attribute_loads_the_kernel(self) -> None:
         self.assertEqual(self.run_python("import build123d as bd; import sys; bd.Box(1, 1, 1); "
-                                         "print('OCP' in sys.modules)"), "True")
+                                         "print('nanocct' in sys.modules)"), "True")
 
     def test_dir_of_a_lazy_module_lists_its_public_names_and_loads_nothing(self) -> None:
         """An agent discovering the API with ``dir()`` sees every name ``__all__`` offers, and
@@ -165,7 +165,7 @@ class PthTest(unittest.TestCase):
             import cad, cad.build123d, cad._engine, cad.step
             seen = {module.__name__: [name for name in dir(module) if not name.startswith("_")]
                     for module in (cad, cad.build123d, cad._engine, cad.step)}
-            print(json.dumps([seen, [name for name in ("OCP", "build123d", "cad._engine.model")
+            print(json.dumps([seen, [name for name in ("nanocct", "build123d", "cad._engine.model")
                                      if name in sys.modules and type(sys.modules[name]) is type(sys)]]))
         """))
         import json

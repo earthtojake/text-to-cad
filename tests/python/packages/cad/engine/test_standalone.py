@@ -26,7 +26,7 @@ OURS = {"cad", "cadgen", "cad_server"}
 # Law 3: what the engine imports besides itself and the standard library. Pillow is the renderer's
 # rasteriser (a dependency of the library's kernel already). OCCT draws every snapshot, of every kind,
 # so no module drives a browser.
-LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "PIL"}
+LIBRARIES = {"nanocct", "build123d", "bd_materials", "threejs_materials", "numpy", "PIL"}
 # By module, what one imports beyond those: ezdxf, build123d's own DXF library, which the DXF
 # export writes and checks a drawing with (the viewer's DXF pane draws in the page, by libcad's module); and
 # libcad, a required dependency, whose library the server's pools read kernel files and a still's DXF through

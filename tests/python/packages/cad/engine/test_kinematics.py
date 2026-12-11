@@ -1040,10 +1040,9 @@ class ConformanceTest(_Folder):
             allowed = CONTAINER_ATTRIBUTES if label.IsEqual(root) else {"entity", *AP242_ATTRIBUTES}
             # Every key the label holds is an allowed one: of each kind, the count OCCT dumps is
             # the allowed keys it has (OCP iterates none of the maps), and of the others none.
-            dumped = io.BytesIO()
-            data.DumpJson(dumped)
+            dumped = data.DumpJson().encode()
             sizes = {kind: int(size)
-                     for kind, size in re.findall(rb'"(\w+)->Map\(\)\.Size": (\d+)', dumped.getvalue())}
+                     for kind, size in re.findall(rb'"(\w+)->Map\(\)\.Size": (\d+)', dumped)}
             for kind, one in ((b"Strings", data.HasString), (b"Reals", data.HasReal),
                               (b"ArraysOfReals", data.HasArrayOfReals)):
                 self.assertEqual(sizes.pop(kind, 0), sum(bool(one(mechanism._text(key))) for key in allowed),
